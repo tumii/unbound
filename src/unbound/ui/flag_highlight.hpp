@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -41,7 +42,7 @@ struct FlagHighlight {
 [[nodiscard]] inline std::vector<FlagHighlight> flagHighlights(std::vector<FlagState> const& flags,
                                                                std::uint64_t viewer_agent_id,
                                                                std::uint8_t viewer_team) {
-    bool const numbered_viewer = viewer_team >= 1 && viewer_team <= k_max_teams;
+    bool const numbered_viewer = isNumberedTeam(viewer_team);
     std::vector<FlagHighlight> out;
     for (std::size_t i = 0; i < flags.size(); ++i) {
         FlagState const& flag = flags[i];

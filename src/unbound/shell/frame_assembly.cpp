@@ -372,8 +372,12 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.follow_state = followed != nullptr ? *followed : PlayerState{};
     scene.ego_has_body = ego_in_world;
     scene.ego = snapshot;
-    scene.ego_body_color = context.ego_body_color;
-    scene.ego_effect_color = context.ego_effect_color;
+    scene.ego_player =
+        Color{static_cast<U8>(config.player_color_r), static_cast<U8>(config.player_color_g),
+              static_cast<U8>(config.player_color_b), 255};
+    scene.ego_effect =
+        Color{static_cast<U8>(config.effect_color_r), static_cast<U8>(config.effect_color_g),
+              static_cast<U8>(config.effect_color_b), 255};
     scene.ego_name = config.player_name;
     scene.bots = bots;
     scene.roster = roster;
@@ -430,8 +434,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     return out;
 }
 
-FrameScene buildAssembledScene(FrameAssembly const& assembly) {
-    FrameScene scene = app::buildFrameScene(assembly.scene);
+FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const& palette) {
+    FrameScene scene = app::buildFrameScene(assembly.scene, palette);
     SceneOverlays const& overlays = assembly.overlays;
     scene.ego_attach_face = overlays.ego_attach_face;
     scene.suit_model = overlays.suit_model;

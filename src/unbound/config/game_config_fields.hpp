@@ -15,6 +15,8 @@ namespace unbound {
 // place. Member pointers wire each descriptor straight to the GameConfig slot
 // it reads/writes -- no name-string lookup at the call site.
 
+/// \brief A decimal integer key bounded to [min, max]: a value outside the range (or not an
+///   integer) is a bad value, so the parse keeps the default and adds one note.
 struct IntField {
     int GameConfig::* member;
     int min;
@@ -60,13 +62,19 @@ struct FieldDescriptor {
     // click away from being edited into a collision.
     bool hidden = false;
     // True for a field both EDITORS show only while their "advanced options" tick is on
-    // (fine-tuning and bookkeeping). Exactly these 25 keys, no others:
+    // (fine-tuning and bookkeeping). Exactly these 41 keys, no others:
     // tutorial_completed, spectator_fly_speed_mps, spectator_fly_boost,
     // spectator_flyto_max_speed_mps, spectator_flyto_accel_mps2, spectator_flyto_turn_dps,
     // glow_percent, third_1_distance_m, third_1_height_m, third_1_side_m, third_2_distance_m,
     // third_2_height_m, third_2_side_m, third_3_distance_m, third_3_height_m, third_3_side_m,
     // fov_step_deg, fov_transition_ms, dash_double_tap_ms, dash_while_carrying,
-    // spawn_reservation_distance_m, ctf_overtime_min, bot_team, upnp, net_port.
+    // spawn_reservation_distance_m, ctf_overtime_min, bot_team, upnp, net_port, and the 16
+    // colour overrides color_own_team, color_own_team_percent, color_own_player,
+    // color_own_player_percent, color_own_effect, color_own_effect_percent,
+    // color_own_projectile, color_own_projectile_percent, color_enemy_team,
+    // color_enemy_team_percent, color_enemy_player, color_enemy_player_percent,
+    // color_enemy_effect, color_enemy_effect_percent, color_enemy_projectile,
+    // color_enemy_projectile_percent.
     // Parsing, serialization and the files are unaffected; configSchemaJson marks it
     // "advanced":true.
     bool advanced = false;

@@ -8,6 +8,7 @@
 
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/color.hpp"
 #include "unbound/common/types.hpp"
@@ -73,6 +74,23 @@ inline constexpr SDL_FColor colorForProjectileKind(weapon::ProjectileType kind) 
 /// \todo ISSUE 26-09-16-01 Fix shuriken round, launcher and trail look
 inline constexpr SDL_FColor colorForProjectile(weapon::WeaponType fired_by) {
     return opaqueSdlColor(weaponHue(fired_by));
+}
+
+/// \brief A round's (and its trail's) draw colour as the palette resolves it for its owner:
+///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, weaponHue(fired_by)))`.
+///   Equals `colorForProjectile(fired_by)` whenever the palette leaves the round unmixed.
+[[nodiscard]] inline SDL_FColor roundColor(ColorPalette const& palette, std::uint64_t owner_agent,
+                                           std::uint8_t owner_team, weapon::WeaponType fired_by) {
+    return opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, weaponHue(fired_by)));
+}
+
+/// \brief `roundColor` for a call site that knows only the round's body kind:
+///   `opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileHue(kind)))`.
+///   Equals `colorForProjectileKind(kind)` whenever the palette leaves the round unmixed.
+[[nodiscard]] inline SDL_FColor roundKindColor(ColorPalette const& palette,
+                                               std::uint64_t owner_agent, std::uint8_t owner_team,
+                                               weapon::ProjectileType kind) {
+    return opaqueSdlColor(paletteProjectile(palette, owner_agent, owner_team, projectileHue(kind)));
 }
 
 // --- Weapon box palette ----------------------------------------------------
@@ -310,7 +328,7 @@ struct BeamSegment {
 
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
 // default). The ego's trail is normally drawn in the player's configured effect
-// color; this green matches drawPlayer's default body color.
+// color.
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
 
 // --- Grapple line (screen-space width bound, polyline/fade)
@@ -327,11 +345,6 @@ inline constexpr double k_grapple_line_target_px = 2.5;  // desired on-screen fu
 inline constexpr double k_grapple_line_min_radius_mm = 2.0;
 inline constexpr double k_grapple_line_min_camera_distance_mm = 600.0;  // ~0.6m
 
-// --- Skiing / jet "effect color" glow -------------------------------------
-// Effect color for bots (agents with no roster entry) -- a neutral light gray,
-// the effect-color analogue of main.cpp's k_bot_color body tint.
-inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
-
 // --- Map-screen spawn markers -------------------------------------------------
 namespace render {
 // Yellow, matching the 2D birds-eye crosshair (255,220,60); the heading arrow
@@ -340,53 +353,10 @@ inline constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f}
 inline constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 }  // namespace render
 
-// --- Team tint ------------------------------------------------------------
-// The one team palette: capsules and nameplates in BOTH render paths tint from
-// here, never from a second table. Identity (the roster's per-player color)
-// still comes from the roster -- a team only pulls it toward the team hue, so
-// two teammates stay individually recognizable.
-//
-// Team 0 is "no team" (FFA) and the spectator sentinel has no body to draw, so
-// both return nullopt: the consumer keeps the plain identity color.
-inline constexpr float k_team_tint_strength = 0.6f;
-
-/// \brief `team_id`'s hue from the one team palette (1-4), or nullopt for team 0 ("no team", FFA)
-///   or the spectator sentinel -- neither has a body to draw.
-/// \detail The palette itself is `world/team_palette.hpp`'s `teamHue`, SDL-free so the dedicated
-///   server and the browser panel can name the same hues -- this is just that converted to
-///   `SDL_FColor`, never a second table.
-/// \todo ISSUE 26-08-04-00 Make team/deployable/marker colours viewer-aware and configurable
-inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
-    std::optional<TeamHue> const hue = teamHue(team_id);
-    if (!hue) return std::nullopt;
-    return SDL_FColor{hue->r, hue->g, hue->b, 1.0f};
-}
-
-/// \brief A marker turret's colour (beam, path tube, emitter): `teamColor(team_id)` for a team
-///   with a hue, else `k_bot_effect_color` (team 0 in a teamless mode, or a team id without a
-///   hue); alpha 1. Pure.
-inline constexpr SDL_FColor markerTeamColor(std::uint8_t team_id) {
-    return teamColor(team_id).value_or(k_bot_effect_color);
-}
-
-/// \brief `base` pulled `k_team_tint_strength` of the way toward `team_id`'s hue -- the single
-///   blend both paths use, for capsule bodies and nameplate text alike. `base` unchanged if
-///   `team_id` has no team hue (see teamColor).
-inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
-    std::optional<SDL_FColor> const tint = teamColor(team_id);
-    if (!tint) return base;
-    auto const mix = [](float from, float to) { return from + (to - from) * k_team_tint_strength; };
-    return SDL_FColor{mix(base.r, tint->r), mix(base.g, tint->g), mix(base.b, tint->b), base.a};
-}
-
 // --- Spawn zones (map overview) --------------------------------------------
 // The picker paints every authored spawn zone (world/spawn_zone.hpp) in its
-// team's own hue from the palette above -- NOT a second table. An UNBOUND zone
-// (team 0, which serves every team) has no team hue to take, so it gets this
-// neutral slate; deliberately not a fifth team colour, because it is not a
-// team.
-inline constexpr SDL_FColor k_spawn_zone_unbound_color{k_no_team_hue.r, k_no_team_hue.g,
-                                                       k_no_team_hue.b, 1.0f};
+// team's resolved effect colour (`paletteTeam(palette, zone_team).effect`; an
+// UNBOUND zone, team 0, takes the no-team effect colour).
 // A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
 // other team comes up is map knowledge -- but sunk toward the dark overview
 // ground by this factor, so the zones that ARE yours read first.
@@ -396,20 +366,20 @@ inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
 // toward white, so the exact footprint edge stays crisp against the fill.
 inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 
-/// \brief `zone_team`'s fill colour for a viewer that may (`serves_viewer`) or may not spawn
-///   there. Alpha is always 1: opacity is the point.
-[[nodiscard]] inline constexpr SDL_FColor spawnZoneColor(std::uint8_t zone_team,
+/// \brief A spawn zone's fill: `zone_effect` (the zone team's resolved effect) for a zone that
+///   serves the viewer, else `zone_effect`'s RGB scaled by `k_spawn_zone_foreign_dim`. Alpha is
+///   always 1: opacity is the point.
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneColor(SDL_FColor zone_effect,
                                                          bool serves_viewer) {
-    SDL_FColor const hue = teamColor(zone_team).value_or(k_spawn_zone_unbound_color);
     float const k = serves_viewer ? 1.0f : k_spawn_zone_foreign_dim;
-    return SDL_FColor{hue.r * k, hue.g * k, hue.b * k, 1.0f};
+    return SDL_FColor{zone_effect.r * k, zone_effect.g * k, zone_effect.b * k, 1.0f};
 }
 
-/// \brief The footprint outline colour for `zone_team`'s `spawnZoneColor` fill: its own colour
-///   lifted toward white.
-[[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(std::uint8_t zone_team,
+/// \brief The footprint outline colour for the `spawnZoneColor(zone_effect, serves_viewer)` fill:
+///   that fill lifted `k_spawn_zone_outline_lift` of the way toward white, alpha 1.
+[[nodiscard]] inline constexpr SDL_FColor spawnZoneOutlineColor(SDL_FColor zone_effect,
                                                                 bool serves_viewer) {
-    SDL_FColor const fill = spawnZoneColor(zone_team, serves_viewer);
+    SDL_FColor const fill = spawnZoneColor(zone_effect, serves_viewer);
     auto const lift = [](float c) { return c + (1.0f - c) * k_spawn_zone_outline_lift; };
     return SDL_FColor{lift(fill.r), lift(fill.g), lift(fill.b), 1.0f};
 }
@@ -419,16 +389,13 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // thresholds/timing) stay in unbound/game/shield.hpp -- those are simulation
 // data, referenced directly by both render paths, not restated here.
 
-// Blue capsule border / shell. On a SUIT this is invisible except for up to 600ms after the shield
-// last blocked damage, faded by render::shieldFlashAlpha (render/shield_flash.hpp) -- a suit has no
+// The capsule border / shell draws in the agent's (or a deployable owner's) resolved effect
+// colour. On a SUIT it is invisible except for up to 600ms after the shield last blocked damage,
+// faded by render::shieldFlashAlpha (render/shield_flash.hpp) -- a suit has no
 // solid-while-holding or blinking-while-regenerating border (the HUD shield bar's own regen pulse,
 // drawShieldRegenPulse in hud.cpp, is the only place regeneration still shows). A DEPLOYABLE's
 // shield uses the solid-while-holding, blinking-while-regenerating rule (render::shieldDrawBorder,
-// suit_render.hpp), so its shell stays permanent and recognisable before the first hit. rgba here
-// is the 2D border's exact color (drawn opaque, alpha overridden per-draw by shieldFlashAlpha on a
-// suit); the 3D shell reuses the same rgb at its own translucency (a 3D-only tuning choice, see
-// main.cpp), likewise alpha-scaled by shieldFlashAlpha on a suit.
-inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
+// suit_render.hpp), so its shell stays permanent and recognisable before the first hit.
 // Semi-transparent overlay filling the health-bar frame left-to-right by
 // shield / k_shield_max_hitpoints, drawn after the health fill so it
 // overlays it. Byte values (not SDL_FColor) since the 2D path sets this via
@@ -448,47 +415,51 @@ inline constexpr SDL_FColor k_structure_slice_fill{0.42f, 0.46f, 0.52f, 0.55f};
 inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f};
 
 // --- Deployable visuals ------------------------------------------------
-// Engineering choices: a grey block turning red as it dies; the shield
+// Engineering choices: a block in its owner's team colour turning red as it dies; the shield
 // shell's inflate/alpha match the agent capsule's own shell look.
-inline constexpr SDL_FColor k_deployable_full_color{0.55f, 0.58f, 0.62f, 1.0f};
+/// \brief The flag stand's (pole, T-bar, disc, socket) colour in both backends: a neutral grey,
+///   because a stand has no owner; only the flag patch carries the team colour.
+inline constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
 inline constexpr SDL_FColor k_deployable_empty_color{0.85f, 0.20f, 0.15f, 1.0f};
 inline constexpr float k_deployable_shield_shell_alpha = 0.35f;
 inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
 
-/// \brief A deployable's body colour by hitpoint fraction: linear from k_deployable_full_color
-///   (fraction 1) to k_deployable_empty_color (fraction 0); `fraction` clamped to [0, 1]. Pure.
-/// \todo ISSUE 26-08-04-00 Make team/deployable/marker colours viewer-aware and configurable
-[[nodiscard]] constexpr SDL_FColor deployableColor(double hitpoint_fraction) {
+/// \brief A deployable's body colour: `base` (its owner's resolved team colour) at full hit
+///   points, linear in RGB to `k_deployable_empty_color` at 0; `hitpoint_fraction` is clamped to
+///   [0, 1]; alpha always 1. Pure.
+[[nodiscard]] constexpr SDL_FColor deployableColor(SDL_FColor base, double hitpoint_fraction) {
     double const clamped =
         hitpoint_fraction < 0.0 ? 0.0 : (hitpoint_fraction > 1.0 ? 1.0 : hitpoint_fraction);
     auto const lerp = [&](float full, float empty) {
-        return static_cast<float>(empty + (full - empty) * clamped);
+        return static_cast<float>((static_cast<double>(full) * clamped) +
+                                  (static_cast<double>(empty) * (1.0 - clamped)));
     };
-    return SDL_FColor{lerp(k_deployable_full_color.r, k_deployable_empty_color.r),
-                      lerp(k_deployable_full_color.g, k_deployable_empty_color.g),
-                      lerp(k_deployable_full_color.b, k_deployable_empty_color.b), 1.0f};
+    return SDL_FColor{lerp(base.r, k_deployable_empty_color.r),
+                      lerp(base.g, k_deployable_empty_color.g),
+                      lerp(base.b, k_deployable_empty_color.b), 1.0f};
 }
 
-// --- Mine visuals -------------------------------- A mine reads in its payload's colour like any
-// grenade (mineCoreColor below) at rest, flashing red once right after it arms, then blinking red
-// at 4Hz while an agent sits inside its capture radius (DeployableLive::mine_alert).
+// --- Mine visuals -------------------------------- A mine's body reads in its owner's team colour,
+// reddening with damage (mineBodyColor below), flashing red once right after it arms, then blinking
+// red at 4Hz while an agent sits inside its capture radius (DeployableLive::mine_alert); its core
+// carries the payload's colour (mineCoreColor).
 
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
 
-// The payload core -- the body above stays dark brown/red regardless of payload (the arm flash and
-// alert blink read on any mine), but a small inset/cap in the payload's own colour lets a player
-// tell an explosive, kinetic or shock mine apart before it goes off. `k_mine_core_radius_scale` is
-// shared by both backends' own geometry (2D's inset rectangle, 3D's cap quad);
-// `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat quad's own half-height, engineering
-// choice: thin enough to read as a marking, not a second disc) -- until night6's own hover-mine
-// model replaces this placeholder cap.
+// The payload core -- the body takes its owner's team colour whatever the payload (the arm flash
+// and alert blink read on any mine), but a small inset/cap in the payload's own colour lets a
+// player tell an explosive, kinetic or shock mine apart before it goes off.
+// `k_mine_core_radius_scale` is shared by both backends' own geometry (2D's inset rectangle, 3D's
+// cap quad); `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat quad's own half-height,
+// engineering choice: thin enough to read as a marking, not a second disc) -- until night6's own
+// hover-mine model replaces this placeholder cap.
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 
 /// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadHue(payload))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`) -- explosive red, kinetic orange or
 ///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
-///   (never instead of) `mineDisplayColor`'s body colour.
+///   (never instead of) the `mineBodyColor` body.
 [[nodiscard]] constexpr SDL_FColor mineCoreColor(weapon::PayloadType payload) {
     return opaqueSdlColor(payloadHue(payload));
 }
@@ -501,6 +472,20 @@ inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
 ///   -- engineering value, a 4Hz blink ("blinking red repeatedly").
 inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
+/// \brief Whether a `k_mine` deployable shows `k_mine_alert_color` at `sim_now_ns`: while
+///   `d.live.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since
+///   `d.live.mine_armed_at` (the post-arm flash), or while `d.live.mine_alert` and the elapsed time
+///   since `mine_armed_at` falls in the first half of every `k_mine_alert_blink_period_ns` period
+///   (the alert blink); false otherwise, including the whole time a mine is still arming. Pure.
+/// \pre `d.spawn.kind == k_mine`.
+[[nodiscard]] constexpr bool mineAlertOn(DeployableState const& d, std::int64_t sim_now_ns) {
+    if (!d.live.mine_armed) return false;
+    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.live.mine_armed_at);
+    if (since_armed_ns < k_mine_arm_flash_ns) return true;
+    return d.live.mine_alert &&
+           (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2);
+}
+
 /// \brief The colour a `k_mine` deployable draws at `sim_now_ns` (the sim tick's own raw
 ///   nanoseconds, `common/units.hpp`'s `toNanos`, never wall-clock): `k_mine_alert_color` while
 ///   `d.live.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since
@@ -511,15 +496,23 @@ inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 /// \pre `d.spawn.kind == k_mine`.
 [[nodiscard]] constexpr SDL_FColor mineDisplayColor(DeployableState const& d,
                                                     std::int64_t sim_now_ns) {
-    SDL_FColor const rest = mineCoreColor(d.spawn.payload);
-    if (!d.live.mine_armed) return rest;
-    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.live.mine_armed_at);
-    if (since_armed_ns < k_mine_arm_flash_ns) return k_mine_alert_color;
-    if (d.live.mine_alert &&
-        (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2)) {
-        return k_mine_alert_color;
-    }
-    return rest;
+    return mineAlertOn(d, sim_now_ns) ? k_mine_alert_color : mineCoreColor(d.spawn.payload);
+}
+
+/// \brief The body colour of a `k_mine` deployable at `sim_now_ns`: `k_mine_alert_color` while
+///   `mineAlertOn(d, sim_now_ns)` (the post-arm flash and the alert blink), else
+///   `deployableColor(owner_team, d.live.hitpoints / d.spawn.hitpoints_max)` (fraction 0 for
+///   `hitpoints_max <= 0`), so the body is the owner's team colour at full hit points and reddens
+///   with damage. The payload colour stays on the mine's core (`mineCoreColor`). Pure.
+/// \pre `d.spawn.kind == k_mine`.
+[[nodiscard]] constexpr SDL_FColor mineBodyColor(DeployableState const& d, std::int64_t sim_now_ns,
+                                                 SDL_FColor owner_team) {
+    if (mineAlertOn(d, sim_now_ns)) return k_mine_alert_color;
+    double const fraction =
+        d.spawn.hitpoints_max > 0
+            ? static_cast<double>(d.live.hitpoints) / static_cast<double>(d.spawn.hitpoints_max)
+            : 0.0;
+    return deployableColor(owner_team, fraction);
 }
 
 // --- HUD overlay panel background ------------------------------------------
@@ -583,11 +576,12 @@ inline constexpr SDL_FColor k_chat_all_color{1.0f, 1.0f, 1.0f, 1.0f};
 inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
 
 /// \brief The colour a chat line's text draws in, for a line of `scope` sent by `sender_team` as
-///   seen by a viewer on `own_team`.
+///   seen by a viewer on `own_team`; `sender_effect` is the sender team's resolved effect colour
+///   (`paletteTeam(palette, sender_team).effect`), nullopt for a sender on no numbered team.
 /// \detail Neutral white for all-chat (yellow if the sender was a spectator, tagged "(spec)"),
-///   that team's own colour (teamColor) for a team line the viewer may read, yellow for a
-///   spectator-to-spectator team line. DELIBERATE ASYMMETRY: a SPECTATOR (`own_team ==
-///   k_spectator_team`) is a permitted recipient of EVERY team's chat --
+///   `*sender_effect` for a team line the viewer may read when it is set, yellow for a
+///   spectator-to-spectator team line, white for any other team line. DELIBERATE ASYMMETRY: a
+///   SPECTATOR (`own_team == k_spectator_team`) is a permitted recipient of EVERY team's chat --
 ///   `GameServer::chatVisibleTo` lets a spectator viewer through regardless of the line's team --
 ///   while a PLAYER still only ever receives its own team's line, so a team line whose `sender_team
 ///   != own_team` and `own_team != k_spectator_team` falls back to `k_chat_all_color` (never
@@ -595,7 +589,8 @@ inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
 ///   plain `sender_team == own_team` equality check -- that would silently re-hide spectator
 ///   visibility.
 inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
-                                          std::uint8_t own_team) {
+                                          std::uint8_t own_team,
+                                          std::optional<SDL_FColor> sender_effect) {
     if (scope == ChatScope::k_all) {
         // A spectator's all-chat line is tagged "(spec)" in this same yellow.
         return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
@@ -604,7 +599,7 @@ inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_t
     if (sender_team != own_team && !viewer_may_read_every_team) {
         return k_chat_all_color;  // never delivered live: a team line never leaves its team
     }
-    if (std::optional<SDL_FColor> const team_color = teamColor(sender_team)) return *team_color;
+    if (sender_effect.has_value()) return *sender_effect;
     // Sender has no numbered team (team 0, or spectator-to-spectator team chat).
     return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
 }
@@ -675,12 +670,6 @@ struct MatchBannerViewer {
     std::uint64_t agent_id = 0;
     std::uint8_t team_id = 0;
 };
-
-/// \brief Whether `team_id` is one of the numbered teams `[1, k_max_teams]` (excludes 0/"no team"
-///   and the spectator sentinel).
-inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
-    return team_id >= 1 && team_id <= k_max_teams;
-}
 
 /// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
 ///   viewer's business (someone else's promotion or elimination).
@@ -763,6 +752,10 @@ struct TrailEntry {
     ///   never left the map). A projectile trail's non-beam alpha is multiplied by its newest
     ///   entry's value, so the whole trail fades with its round and is gone once the round expires.
     float out_of_map_fade = 1.0f;
+    /// The source projectile's owner and owner team (`ProjectileSpawn::owner`/`owner_team`), so a
+    ///   trail that outlives its round keeps the round's `roundColor`; 0 when unknown.
+    std::uint64_t owner = 0;
+    std::uint8_t owner_team = 0;
 };
 
 /// \brief Completes `trail` (head-last, timestamps ascending) with `round`: an empty trail
@@ -771,8 +764,10 @@ struct TrailEntry {
 ///   `{round.end_tick: round.end_position}`; otherwise (its newest entry at or after
 ///   `round.end_tick`) it is unchanged. Entries carry `round.spawn.weapon`. Pure.
 /// \detail Positions are the rounds' fixed-point millimetres as `Vec3i`. The two entries of an
-///   empty trail carry `out_of_map_fade` 1; an appended entry carries the trail's newest entry's
-///   `out_of_map_fade`, so a round already fading outside the map does not flash back to full.
+///   empty trail carry `out_of_map_fade` 1, `owner` `round.owner` and `owner_team`
+///   `round.owner_team`; an appended entry carries the trail's newest entry's
+///   `out_of_map_fade`, `owner` and `owner_team`, so a round already fading outside the map does
+///   not flash back to full and keeps its colour.
 ///   Every renderer calls this for each `FrameScene::ended_rounds` entry of a non-beam kind (and
 ///   the 2D backend for beam kinds too), so a round that spawned and ended between two rendered
 ///   frames is still drawn from its muzzle to where it ended.
@@ -783,13 +778,16 @@ inline void mergeEndedRound(std::deque<TrailEntry>& trail, EndedRound const& rou
     std::int64_t const end_ns = toNanos(round.end_tick);
     if (trail.empty()) {
         trail.push_back(TrailEntry{toNanos(round.spawn_tick) - k_physics_tick_ns,
-                                   to_vec3i(round.muzzle), round.weapon});
-        trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon});
+                                   to_vec3i(round.muzzle), round.weapon, 1.0f, round.owner,
+                                   round.owner_team});
+        trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon, 1.0f,
+                                   round.owner, round.owner_team});
         return;
     }
     if (trail.back().timestamp_ns >= end_ns) return;
+    TrailEntry const newest = trail.back();
     trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon,
-                               trail.back().out_of_map_fade});
+                               newest.out_of_map_fade, newest.owner, newest.owner_team});
 }
 
 }  // namespace unbound

@@ -69,6 +69,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:team_palette",
         ":host_port_mapping",
         "//src/unbound/shell:killcam",
         "//src/unbound/shell:spawn_hold",
@@ -384,6 +385,7 @@ cc_library(
     hdrs = ["preview_overlays.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
         "//src/unbound/preview",
@@ -448,8 +450,11 @@ cc_test(
         "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
         "//unbound/game:game_mode",
         "//unbound/common:angle",
+        "//unbound/common:color",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -758,6 +763,7 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:team_palette",
         ":key_picker",
         "//src/unbound/shell:loadout_config",
         ":tutorial_shell",
@@ -1081,6 +1087,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         ":ballistic_tilt",
         ":binding_resolve",
         ":cli_args",

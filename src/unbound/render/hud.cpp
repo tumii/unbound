@@ -35,6 +35,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render/weapon_pips.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/angle.hpp"
@@ -270,13 +271,32 @@ namespace {
 
 ImU32 colorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a); }
 
-/// \brief The colour an element's border draws in: the local team's hue (`k_no_team_hue` when
-///   teamless) at `e.color`'s own alpha when `e.team_border` is set, else `e.color` unchanged.
-ImU32 borderColorU32(HudState const& hud_state, render::HudElement const& e) {
+/// \brief The colour an element's border draws in: `paletteTeam(palette, team).effect`'s RGB at
+///   `e.color`'s own alpha when `e.team_border` is set, else `e.color` unchanged.
+ImU32 borderColorU32(ColorPalette const& palette, render::HudElement const& e, std::uint8_t team) {
     if (!e.team_border) return colorU32(e.color);
-    SDL_FColor const hue = teamColor(hud_state.local_team).value_or(k_spawn_zone_unbound_color);
-    return IM_COL32(static_cast<int>(hue.r * 255.0f), static_cast<int>(hue.g * 255.0f),
-                    static_cast<int>(hue.b * 255.0f), e.color.a);
+    Color const c = paletteTeam(palette, team).effect;
+    return IM_COL32(c.r, c.g, c.b, e.color.a);
+}
+
+/// \brief `borderColorU32` for the local team (`hud_state.local_team`).
+ImU32 borderColorU32(HudState const& hud_state, ColorPalette const& palette,
+                     render::HudElement const& e) {
+    return borderColorU32(palette, e, hud_state.local_team);
+}
+
+/// \brief The colour an element's background fills in: `paletteTeam(palette, team).team`'s RGB at
+///   `e.bg`'s own alpha when `e.team_bg` is set, else `e.bg` unchanged.
+ImU32 bgColorU32(ColorPalette const& palette, render::HudElement const& e, std::uint8_t team) {
+    if (!e.team_bg) return colorU32(e.bg);
+    Color const c = paletteTeam(palette, team).team;
+    return IM_COL32(c.r, c.g, c.b, e.bg.a);
+}
+
+/// \brief `bgColorU32` for the local team (`hud_state.local_team`).
+ImU32 bgColorU32(HudState const& hud_state, ColorPalette const& palette,
+                 render::HudElement const& e) {
+    return bgColorU32(palette, e, hud_state.local_team);
 }
 
 std::string capitalizedToken(std::string_view token) {
@@ -303,8 +323,7 @@ void addTextAt(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
 // it most (a "threw the flag" line, alpha 0.4/0.2 over a mid-tone structure face, measures under
 // 1.2:1 contrast) -- `color`'s own alpha still fades, only the halo does not.
 void addTextWithHalo(ImDrawList* draw_list, ImVec2 pos, ImU32 color, char const* text,
-                     float font_px) {
-    ImU32 const halo = IM_COL32(0, 0, 0, 255);
+                     float font_px, ImU32 halo = IM_COL32(0, 0, 0, 255)) {
     addTextAt(draw_list, ImVec2(pos.x - 1.0f, pos.y - 1.0f), halo, text, font_px);
     addTextAt(draw_list, ImVec2(pos.x + 1.0f, pos.y + 1.0f), halo, text, font_px);
     addTextAt(draw_list, pos, color, text, font_px);
@@ -620,14 +639,15 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
-void drawPanelElement(HudState const& hud_state, render::HudRect const& rect,
-                      render::HudElement const& e) {
+void drawPanelElement(HudState const& hud_state, ColorPalette const& palette,
+                      render::HudRect const& rect, render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
-    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
+                           e.border_px);
     }
 }
 
@@ -1280,8 +1300,8 @@ void drawMinimapFovWedge(ImDrawList* draw_list, ImVec2 center,
 ///   no centre tick. Otherwise the viewer gets the single heading tick of
 ///   `render::k_overview_heading_tick_factor * radius` from `render::minimapHeadingDirection`, and
 ///   a non-viewer gets no tick.
-void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
-                      OverviewAgent const& agent, float scale,
+void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
+                      render::OverviewView const& view, OverviewAgent const& agent, float scale,
                       std::optional<double> viewer_heading_yaw,
                       std::optional<double> viewer_fov_deg) {
     render::OverviewScreenPoint const center =
@@ -1311,19 +1331,20 @@ void drawMinimapAgent(ImDrawList* draw_list, render::OverviewView const& view,
         }
     }
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
-                            agent.team_id, agent.is_viewer, heading_dx, heading_dy);
+                            paletteTeam(palette, agent.team_id).effect, agent.is_viewer, heading_dx,
+                            heading_dy);
 }
 
 // ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
-void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
-                        render::HudElement const& e) {
+void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
+                        render::HudRect const& rect, render::HudElement const& e) {
     if (!hud_state.world_hud || hud_state.overview == nullptr) return;
     OverviewFrame const& frame = *hud_state.overview;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     draw_list->PushClipRect(box_min, box_max, true);
-    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
 
     OverviewAgent const* viewer = nullptr;
     for (OverviewAgent const& agent : frame.agents) {
@@ -1389,29 +1410,30 @@ void drawMinimapElement(HudState const& hud_state, render::HudRect const& rect,
         render::OverviewScreenPoint const base =
             render::overviewToScreen(view, flag.stand_x_mm, flag.stand_y_mm);
         drawOverviewFlagSymbol(draw_list, ImVec2(base.x, base.y),
-                               render::k_overview_flag_height_px * scale, scale, flag.team_id,
-                               /*filled=*/false);
+                               render::k_overview_flag_height_px * scale, scale,
+                               paletteTeam(palette, flag.team_id).effect, /*filled=*/false);
     }
     for (OverviewFlag const& flag : frame.flags) {
         render::OverviewScreenPoint const base =
             render::overviewToScreen(view, flag.x_mm, flag.y_mm);
         drawOverviewFlagSymbol(draw_list, ImVec2(base.x, base.y),
-                               render::k_overview_flag_height_px * scale, scale, flag.team_id,
-                               /*filled=*/true);
+                               render::k_overview_flag_height_px * scale, scale,
+                               paletteTeam(palette, flag.team_id).effect, /*filled=*/true);
     }
 
     for (OverviewAgent const& agent : frame.agents) {
         if (agent.is_viewer) continue;
-        drawMinimapAgent(draw_list, view, agent, scale, std::nullopt, std::nullopt);
+        drawMinimapAgent(draw_list, palette, view, agent, scale, std::nullopt, std::nullopt);
     }
     if (viewer != nullptr) {
-        drawMinimapAgent(draw_list, view, *viewer, scale, hud_state.viewer_heading_yaw_override,
-                         hud_state.viewer_fov_deg);
+        drawMinimapAgent(draw_list, palette, view, *viewer, scale,
+                         hud_state.viewer_heading_yaw_override, hud_state.viewer_fov_deg);
     }
 
     draw_list->PopClipRect();
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
+                           e.border_px);
     }
 }
 
@@ -1452,7 +1474,8 @@ float segmentsWidth(std::vector<HudTextSegment> const& segments, float font_px) 
 }
 
 /// \brief Draws `segments` left to right starting at `(x, y)`, each in its own colour
-///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` -- whose own outline is always
+///   (segmentColorU32) at `alpha`, haloed by `addTextWithHalo` in the segment's `outline` colour
+///   (black when it has none) -- whose own outline is always
 ///   fully opaque regardless of `alpha`, the same convention every other haloed HUD text here uses
 ///   (drawScoreElement/compass labels never scale their halo down either). A feed line that has
 ///   faded most of the way out still needs its dark outline at full strength to stay legible over
@@ -1464,34 +1487,41 @@ float drawTextSegments(ImDrawList* draw_list, std::vector<HudTextSegment> const&
     float cursor_x = x;
     for (HudTextSegment const& segment : segments) {
         ImU32 const color = segmentColorU32(segment, tone_color, alpha);
-        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px);
+        ImU32 const halo = segment.outline ? IM_COL32(segment.outline->r, segment.outline->g,
+                                                      segment.outline->b, 255)
+                                           : IM_COL32(0, 0, 0, 255);
+        addTextWithHalo(draw_list, ImVec2(cursor_x, y), color, segment.text.c_str(), font_px, halo);
         cursor_x += calcTextSizeAt(segment.text.c_str(), font_px).x;
     }
     return cursor_x;
 }
 
 /// \brief Row 2 of a score-box flag column while that flag is carried: "has the " (untinted,
-///   drawn in the row's grey) then the word "flag" in team `flag_team`'s colour (white when the
-///   team has none) -- the HUD-side twin of ui::flagWordSegment, never a colour word.
+///   drawn in the row's grey) then the word "flag" in team `flag_team`'s resolved effect colour
+///   (white for a team that is not numbered) -- the HUD-side twin of ui::flagWordSegment, never a
+///   colour word.
 /// \todo ISSUE 26-09-15-04 Unify flag vocabulary across score bar, banner and feed
-std::vector<HudTextSegment> scoreFlagCarriedSegments(std::uint8_t flag_team) {
-    SDL_FColor const c = teamColor(flag_team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-    return {HudTextSegment{"has the "},
-            HudTextSegment{"flag", SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),
-                                                static_cast<std::uint8_t>(c.g * 255.0f),
-                                                static_cast<std::uint8_t>(c.b * 255.0f)}}};
+std::vector<HudTextSegment> scoreFlagCarriedSegments(ColorPalette const& palette,
+                                                     std::uint8_t flag_team) {
+    SegmentColor flag_color{255, 255, 255};
+    if (isNumberedTeam(flag_team)) {
+        Color const c = paletteTeam(palette, flag_team).effect;
+        flag_color = SegmentColor{c.r, c.g, c.b};
+    }
+    return {HudTextSegment{"has the "}, HudTextSegment{"flag", flag_color}};
 }
 
 // ISSUE 26-09-15-03 CTF flag highlight, score bar and carried-flag art
-void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
-                      render::HudElement const& e) {
+void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
+                      render::HudRect const& rect, render::HudElement const& e) {
     MatchHudView const& match = *hud_state.match;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
-    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
+                           e.border_px);
     }
 
     constexpr float k_score_ref_w = 440.0f;
@@ -1513,12 +1543,8 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
     } else {
         for (std::size_t i = 0; i < match.team_scores.size(); ++i) {
             if (i > 0) segments.push_back({":", IM_COL32(255, 255, 255, 255)});
-            ImU32 const team_color =
-                i < match.team_colors.size()
-                    ? colorU32FromSDL(SDL_FColor{match.team_colors[i].r, match.team_colors[i].g,
-                                                 match.team_colors[i].b, 1.0f},
-                                      1.0f)
-                    : IM_COL32(255, 255, 255, 255);
+            ImU32 const team_color = colorU32FromPalette(
+                paletteTeam(palette, static_cast<std::uint8_t>(i + 1)).effect, 1.0f);
             segments.push_back({std::to_string(match.team_scores[i]), team_color});
         }
     }
@@ -1551,9 +1577,10 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
         ImU32 row1_color = IM_COL32(255, 255, 255, 255);
         if (flag.phase == FlagPhase::k_carried) {
             row1_text = flag.carrier_name;
-            row2_segments = scoreFlagCarriedSegments(flag.team_id);
-            if (std::optional<SDL_FColor> const c = teamColor(flag.carrier_team)) {
-                row1_color = colorU32FromSDL(*c, 1.0f);
+            row2_segments = scoreFlagCarriedSegments(palette, flag.team_id);
+            if (isNumberedTeam(flag.carrier_team)) {
+                row1_color =
+                    colorU32FromPalette(paletteTeam(palette, flag.carrier_team).effect, 1.0f);
             }
         } else if (flag.phase == FlagPhase::k_flying || flag.phase == FlagPhase::k_dropped) {
             row1_text = "dropped";
@@ -1575,12 +1602,12 @@ void drawScoreElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
-void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
-                        render::HudElement const& e) {
+void drawCompassElement(HudState const& hud_state, ColorPalette const& palette,
+                        render::HudRect const& rect, render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
-    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
 
     PlayerState const& snapshot = hud_state.snapshot;
     std::vector<render::CompassTarget> targets;
@@ -1629,8 +1656,8 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
                 break;
             }
             case render::CompassMarkKind::k_target: {
-                ImU32 const color = colorU32FromSDL(
-                    teamColor(mark.team_id).value_or(k_spawn_zone_unbound_color), 1.0f);
+                ImU32 const color =
+                    colorU32FromPalette(paletteTeam(palette, mark.team_id).effect, 1.0f);
                 if (mark.side == 0) {
                     // Inset 3 px off the top/bottom borders with a small triangular head, own and
                     // enemy ticks alike -- a full-height tick in the local team's own hue is the
@@ -1664,7 +1691,8 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
     }
 
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
+                           e.border_px);
     }
 }
 
@@ -1712,8 +1740,8 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   it).
 /// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
 /// \todo ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
-void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
-                         render::HudElement const& e) {
+void drawEventLogElement(HudState const& hud_state, ColorPalette const& palette,
+                         render::HudRect const& rect, render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     float const content_h =
@@ -1735,7 +1763,8 @@ void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
     }
     draw_list->PopClipRect();
     if (e.border_px > 0.0f) {
-        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, e), 0.0f, 0, e.border_px);
+        draw_list->AddRect(box_min, box_max, borderColorU32(hud_state, palette, e), 0.0f, 0,
+                           e.border_px);
     }
 }
 
@@ -1746,19 +1775,18 @@ ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
     return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
 }
 
-/// \brief The hue of `team` (`k_no_team_hue` for team 0 or an unknown team) at `alpha`.
-ImU32 teamHueU32(std::uint8_t team, float alpha) {
-    TeamHue const hue = teamHue(team).value_or(k_no_team_hue);
-    return colorU32FromSDL(SDL_FColor{hue.r, hue.g, hue.b, 1.0f}, alpha);
+/// \brief `team`'s resolved effect colour (`paletteTeam(palette, team).effect`) at `alpha`.
+ImU32 teamEffectU32(ColorPalette const& palette, std::uint8_t team, float alpha) {
+    return colorU32FromPalette(paletteTeam(palette, team).effect, alpha);
 }
 
-/// \brief Draws a spectator-HUD element's backdrop: `bg` fill, then the `border` outline in
-///   `border_color` when `border_px > 0`.
+/// \brief Draws a spectator-HUD element's backdrop: the `bg` fill in `bg_color` (when `bg` is not
+///   transparent), then the `border` outline in `border_color` when `border_px > 0`.
 void drawSpectatorBackdrop(ImDrawList* draw_list, render::HudRect const& rect,
-                           render::HudElement const& e, ImU32 border_color) {
+                           render::HudElement const& e, ImU32 bg_color, ImU32 border_color) {
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
-    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bg_color);
     if (e.border_px > 0.0f) {
         draw_list->AddRect(box_min, box_max, border_color, 0.0f, 0, e.border_px);
     }
@@ -1796,11 +1824,13 @@ void drawRowBar(ImDrawList* draw_list, render::HudRect const& rect, float fracti
 
 /// \brief Draws one resolved spectator row into its `RowLayout`; a dead row at half alpha, the
 ///   followed row outlined 1 px white.
-void drawSpectatorRow(ImDrawList* draw_list, render::RowLayout const& layout,
-                      render::SpectatorRow const& row, float font_px, render::SpeedUnit unit) {
+void drawSpectatorRow(ImDrawList* draw_list, ColorPalette const& palette,
+                      render::RowLayout const& layout, render::SpectatorRow const& row,
+                      float font_px, render::SpeedUnit unit) {
     float const alpha_scale = row.status == render::SpectatorStatus::k_dead ? 0.5f : 1.0f;
     ImU32 const white = scaleAlpha(IM_COL32(255, 255, 255, 255), alpha_scale);
-    drawRowSuitGlyph(draw_list, layout.suit, row.suit, teamHueU32(row.team, alpha_scale));
+    drawRowSuitGlyph(draw_list, layout.suit, row.suit,
+                     teamEffectU32(palette, row.team, alpha_scale));
     float const text_y = layout.row.y + (layout.row.h - font_px) * 0.5f;
     if (layout.name.w > 0.0f) {
         draw_list->PushClipRect(
@@ -1829,7 +1859,8 @@ void drawSpectatorRow(ImDrawList* draw_list, render::RowLayout const& layout,
     } else if (row.status == render::SpectatorStatus::k_flag) {
         float const flag_h = layout.status.h * 0.6f;
         ImVec2 const base(status_center.x - flag_h * 0.375f, status_center.y + flag_h * 0.5f);
-        drawOverviewFlagSymbol(draw_list, base, flag_h, 1.0f, row.flag_team, true);
+        drawOverviewFlagSymbol(draw_list, base, flag_h, 1.0f,
+                               paletteTeam(palette, row.flag_team).effect, true);
     }
     if (row.followed) {
         draw_list->AddRect(ImVec2(layout.row.x, layout.row.y),
@@ -1838,19 +1869,27 @@ void drawSpectatorRow(ImDrawList* draw_list, render::RowLayout const& layout,
     }
 }
 
-/// \brief Draws a `player_list` element: backdrop (the border in the list's own team hue when
-///   `team_border`), the title "TEAM <n>" / "PLAYERS", then one row per matching entry of
-///   `hud_state.spectator_rows` that fits (render/spectator_hud_geometry.hpp's playerListRows).
-void drawPlayerListElement(HudState const& hud_state, render::HudRect const& rect,
-                           render::HudElement const& e) {
+/// \brief `name` in upper case (ASCII).
+std::string upperCased(std::string_view name) {
+    std::string out(name);
+    for (char& c : out) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return out;
+}
+
+/// \brief Draws a `player_list` element: backdrop (the background in the list's own team colour
+///   when `team_bg`, the border in its own team's effect colour when `team_border`), the title
+///   (the upper-cased `k_team_names` entry of the list's team, "PLAYERS" for team 0), then one row
+///   per matching entry of `hud_state.spectator_rows` that fits
+///   (render/spectator_hud_geometry.hpp's playerListRows).
+void drawPlayerListElement(HudState const& hud_state, ColorPalette const& palette,
+                           render::HudRect const& rect, render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    ImU32 const border_color = e.team_border
-                                   ? teamHueU32(e.team, static_cast<float>(e.color.a) / 255.0f)
-                                   : colorU32(e.color);
-    drawSpectatorBackdrop(draw_list, rect, e, border_color);
+    drawSpectatorBackdrop(draw_list, rect, e, bgColorU32(palette, e, e.team),
+                          borderColorU32(palette, e, e.team));
     float const row_h = e.font_px * render::k_player_row_height_em;
-    std::string const title = e.team == 0 ? "PLAYERS" : "TEAM " + std::to_string(e.team);
-    ImU32 const title_color = e.team == 0 ? IM_COL32(255, 255, 255, 255) : teamHueU32(e.team, 1.0f);
+    std::string const title = isNumberedTeam(e.team) ? upperCased(k_team_names[e.team]) : "PLAYERS";
+    ImU32 const title_color = isNumberedTeam(e.team) ? teamEffectU32(palette, e.team, 1.0f)
+                                                     : IM_COL32(255, 255, 255, 255);
     addTextWithHalo(draw_list, ImVec2(rect.x + row_h * 0.2f, rect.y + (row_h - e.font_px) * 0.5f),
                     title_color, title.c_str(), e.font_px);
     std::size_t const listed = render::rowsForTeam(*hud_state.spectator_rows, e.team).size();
@@ -1867,7 +1906,7 @@ void drawPlayerListElement(HudState const& hud_state, render::HudRect const& rec
                         IM_COL32(255, 255, 255, 255), more.c_str(), e.font_px);
     }
     for (std::size_t i = 0; i < layouts.size(); ++i) {
-        drawSpectatorRow(draw_list, layouts[i], rows[i], e.font_px, hud_state.speed_unit);
+        drawSpectatorRow(draw_list, palette, layouts[i], rows[i], e.font_px, hud_state.speed_unit);
     }
 }
 
@@ -1876,7 +1915,7 @@ void drawPlayerListElement(HudState const& hud_state, render::HudRect const& rec
 void drawTimelineElement(PlaybackView const& playback, render::HudRect const& rect,
                          render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
     double const span = static_cast<double>(playback.end_ns - playback.start_ns);
     double const fraction =
         span > 0.0 ? static_cast<double>(playback.position_ns - playback.start_ns) / span : 0.0;
@@ -1927,7 +1966,7 @@ void drawCenteredInRect(ImDrawList* draw_list, render::HudRect const& rect, char
 void drawTransportElement(PlaybackView const& playback, render::HudRect const& rect,
                           render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
     std::array<render::HudRect, 5> const buttons = render::transportButtons(rect);
     std::array<char const*, 5> const labels = {"-30", "-5", "", "+5", "+30"};
     float const label_px = std::min(e.font_px, buttons[0].h * 0.5f);
@@ -1958,7 +1997,7 @@ void drawTransportElement(PlaybackView const& playback, render::HudRect const& r
 void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& rect,
                           render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
     render::SpeedDialLayout const dial = render::speedDialLayout(rect);
     std::array<render::HudRect, 3> const& parts = dial.buttons;
     drawHudButton(draw_list, parts[0]);
@@ -2053,7 +2092,7 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 }  // namespace
 
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
-                             suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
+                             suit::SuitType suit, Color team_effect, bool is_viewer,
                              float heading_dx, float heading_dy) {
     render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
     float const disc_radius_px = glyph.disc_radius_px;
@@ -2069,10 +2108,8 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
                            ImVec2(center.x + segment.to.x, center.y + segment.to.y), glyph_color,
                            segment.thickness_px);
     }
-    TeamHue const ring_hue = teamHue(team_id).value_or(k_no_team_hue);
     draw_list->AddCircle(
-        center, disc_radius_px,
-        colorU32FromSDL(SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f}, 1.0f), 0,
+        center, disc_radius_px, colorU32FromPalette(team_effect, 1.0f), 0,
         render::overviewGlyphRingPx(glyph, render::k_overview_team_ring_px, scale));
     if (is_viewer) {
         draw_list->AddCircle(
@@ -2127,14 +2164,13 @@ void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
 }
 
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,
-                            std::uint8_t team_id, bool filled) {
+                            Color team_effect, bool filled) {
     render::OverviewFlagSymbol const symbol =
         render::overviewFlagSymbol(render::OverviewScreenPoint{base.x, base.y}, height_px);
     ImVec2 const pole_top(symbol.pole_top.x, symbol.pole_top.y);
     ImVec2 const tip(symbol.pennant[1].x, symbol.pennant[1].y);
     ImVec2 const attach(symbol.pennant[2].x, symbol.pennant[2].y);
-    TeamHue const hue = teamHue(team_id).value_or(k_no_team_hue);
-    ImU32 const team_col = colorU32FromSDL(SDL_FColor{hue.r, hue.g, hue.b, 1.0f}, 1.0f);
+    ImU32 const team_col = colorU32FromPalette(team_effect, 1.0f);
     ImU32 const white_col = IM_COL32(255, 255, 255, 255);
     float const pole_thickness = 1.5f * scale;
     if (filled) {
@@ -2244,7 +2280,8 @@ void drawDeathPrompt(HudState const& hud_state) {
 
 /// \brief Draws every enabled, gated element of `hud_state.layout` (drawHudLayout's element
 ///   pass); nothing for a null layout.
-void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float viewport_h) {
+void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palette, float viewport_w,
+                           float viewport_h) {
     if (hud_state.layout == nullptr) return;
     for (render::HudElement const& element : hud_state.layout->elements) {
         if (!element.enabled) continue;
@@ -2260,9 +2297,10 @@ void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float vi
         switch (element.type) {
             case render::HudElementType::k_panel:
                 if (panelBackdropsAWeaponsElement(*hud_state.layout, element)) {
-                    drawPanelElement(hud_state, growWeaponsBackdropRect(hud_state, rect), element);
+                    drawPanelElement(hud_state, palette, growWeaponsBackdropRect(hud_state, rect),
+                                     element);
                 } else {
-                    drawPanelElement(hud_state, rect, element);
+                    drawPanelElement(hud_state, palette, rect, element);
                 }
                 break;
             case render::HudElementType::k_bar:
@@ -2294,25 +2332,25 @@ void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float vi
                                   hud_state.slice_view);
                 break;
             case render::HudElementType::k_minimap:
-                drawMinimapElement(hud_state, rect, element);
+                drawMinimapElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_crosshair:
                 drawCrosshairElement(hud_state, rect, viewport_w, viewport_h);
                 break;
             case render::HudElementType::k_score:
-                drawScoreElement(hud_state, rect, element);
+                drawScoreElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_compass:
-                drawCompassElement(hud_state, rect, element);
+                drawCompassElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_announce:
                 drawAnnounceElement(hud_state, rect, element);
                 break;
             case render::HudElementType::k_eventlog:
-                drawEventLogElement(hud_state, rect, element);
+                drawEventLogElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_player_list:
-                drawPlayerListElement(hud_state, rect, element);
+                drawPlayerListElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_timeline:
                 drawTimelineElement(*hud_state.playback, rect, element);
@@ -2331,10 +2369,11 @@ void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float vi
 
 }  // namespace
 
-void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
+void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, int window_width,
+                   int window_height) {
     float const viewport_w = static_cast<float>(window_width);
     float const viewport_h = static_cast<float>(window_height);
-    drawHudLayoutElements(hud_state, viewport_w, viewport_h);
+    drawHudLayoutElements(hud_state, palette, viewport_w, viewport_h);
     drawDeathPrompt(hud_state);
     drawFollowAnnouncement(hud_state, viewport_w, viewport_h);
 }

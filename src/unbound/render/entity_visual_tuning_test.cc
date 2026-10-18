@@ -68,7 +68,7 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
 
 // k_overcharge_shell_color's own comment names its rgb as render::k_overcharge_color's own (the
 // single colour source, shared with the HUD overlay) and its alpha as the dedicated
-// k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_color's own alpha (at that
+// k_overcharge_outline_alpha -- deliberately NOT k_shield_shell_alpha (at that
 // alpha, EntityRenderer::addTranslucentCapsule's whole-face blend read as a muddy olive/brown over
 // a coloured body). Asserted as relations, not either colour's own component literals.
 TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOutlineConstant) {
@@ -85,51 +85,7 @@ void expectColorEq(SDL_FColor expected, SDL_FColor actual, char const* what) {
     EXPECT_FLOAT_EQ(expected.a, actual.a) << what;
 }
 
-// The dulled armour colour, the team plate colour and the three-colour palette, as relations to the
-// named constants (no colour value pinned).
-
-float maxChannel(SDL_FColor c) { return std::max({c.r, c.g, c.b}); }
-float minChannel(SDL_FColor c) { return std::min({c.r, c.g, c.b}); }
-
-TEST(DulledArmorColorTest, AGrayStaysGrayAtTheValueShareOfItsLevel) {
-    for (float const level : {0.0F, 0.3F, 1.0F}) {
-        SCOPED_TRACE(level);
-        SDL_FColor const out = dulledArmorColor(SDL_FColor{level, level, level, 0.6F});
-        auto const expected = static_cast<float>(level * k_armor_value);
-        EXPECT_NEAR(out.r, expected, 1e-5F);
-        EXPECT_NEAR(out.g, expected, 1e-5F);
-        EXPECT_NEAR(out.b, expected, 1e-5F);
-        EXPECT_FLOAT_EQ(out.a, 0.6F);
-    }
-}
-
-TEST(DulledArmorColorTest, SaturationDropsByTheDocumentedShareAndNoChannelRises) {
-    for (SDL_FColor const c :
-         {SDL_FColor{1.0F, 0.0F, 0.0F, 1.0F}, SDL_FColor{0.2F, 0.9F, 0.4F, 0.5F},
-          SDL_FColor{0.1F, 0.3F, 1.0F, 0.0F}}) {
-        SDL_FColor const out = dulledArmorColor(c);
-        EXPECT_NEAR(maxChannel(out) - minChannel(out),
-                    (maxChannel(c) - minChannel(c)) * k_armor_saturation * k_armor_value, 1e-5);
-        EXPECT_LT(maxChannel(out) - minChannel(out), maxChannel(c) - minChannel(c));
-        for (float const ch : {out.r, out.g, out.b}) EXPECT_LE(ch, maxChannel(c) + 1e-6F);
-        EXPECT_FLOAT_EQ(out.a, c.a);
-    }
-}
-
-TEST(SuitArmorColorTest, OneTeamGivesOneColourWhateverThePlayersOwn) {
-    SDL_FColor const red{0.9F, 0.1F, 0.1F, 1.0F};
-    SDL_FColor const green{0.1F, 0.8F, 0.2F, 1.0F};
-    expectColorEq(suitArmorColor(1, red), suitArmorColor(1, green), "team 1");
-    SDL_FColor const t1 = suitArmorColor(1, red);
-    SDL_FColor const t2 = suitArmorColor(2, red);
-    EXPECT_FALSE(t1.r == t2.r && t1.g == t2.g && t1.b == t2.b);
-    expectColorEq(dulledArmorColor(*teamColor(1)), t1, "team 1 hue dulled");
-}
-
-TEST(SuitArmorColorTest, TeamZeroDullsThePlayersOwnColour) {
-    SDL_FColor const player{0.9F, 0.5F, 0.1F, 1.0F};
-    expectColorEq(dulledArmorColor(player), suitArmorColor(0, player), "team 0");
-}
+// The suit mesh palette, as relations to the named constants (no colour value pinned).
 
 TEST(SuitMeshPaletteTest, EachToneIsItsDocumentedColour) {
     SDL_FColor const armor{0.6F, 0.4F, 0.2F, 0.8F};

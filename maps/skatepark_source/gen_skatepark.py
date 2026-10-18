@@ -82,9 +82,11 @@ ROOF_SHAFT_HALF_M = 4.0
 ROOF_SHAFT_OVERLAP_M = 1.0
 TOWER_GRID_ALPHA = 0.85
 TOWER_GRID_MUTE = 0.5
-# A copy of src/unbound/world/team_palette.hpp teamHue (team 1 red, team 2 blue): change both.
+# A copy of the canonical effect colours of teams 1 and 2 (src/unbound/world/team_palette.hpp
+# canonicalTeamColors: CORE #35B6A4, DEEP #F2C14E), as linear RGB in [0, 1]: change both.
 # ISSUE 26-10-11-15 Skatepark tower grids carry baked team RGB
-TEAM_HUES = {1: (0.95, 0.30, 0.25), 2: (0.25, 0.55, 1.00)}
+TEAM_HUES = {1: (0x35 / 255.0, 0xB6 / 255.0, 0xA4 / 255.0),
+             2: (0xF2 / 255.0, 0xC1 / 255.0, 0x4E / 255.0)}
 
 UPPER_RADIUS_M = 12.0
 UPPER_WALL_M = 0.5

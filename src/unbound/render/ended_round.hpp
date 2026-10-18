@@ -24,6 +24,8 @@ struct EndedRound {
     TickPoint spawn_tick = tickFromNanos(0);  ///< its spawn_timestamp
     Vec3Point<ExactLength> end_position;      ///< position of its last observed state
     TickPoint end_tick = tickFromNanos(0);    ///< the world tick of its last observed state
+    std::uint64_t owner = 0;                  ///< its `ProjectileSpawn::owner`
+    std::uint8_t owner_team = 0;              ///< its `ProjectileSpawn::owner_team`
 };
 
 }  // namespace unbound

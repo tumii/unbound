@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 
 // Spawn-zone draw pass for the 3D map-select camera. PICKER-ONLY: the pipeline
@@ -55,14 +56,14 @@ class SpawnZoneRenderer {
     /// \detail `mvp` is 16 floats, column-major (projection * view -- the fills are already in
     ///   world space, so the entity shader's model matrix is the identity). `viewer_team` is the
     ///   team doing the picking: the zones it may spawn in draw at full strength, the rest dimmed
-    ///   (render/visuals.hpp owns both). `effective_teams` (FrameScene::spawn_zone_effective_teams,
-    ///   empty = none) overrides each zone's authored team via `render3d::teamOfFill`, one entry
-    ///   per `map.spawn_zones` -- a mode's live per-zone ownership. `own_dimmed`
-    ///   (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use dimmed like the
-    ///   rest.
+    ///   (render/visuals.hpp's spawnZoneColor of the zone team's `paletteTeam(palette, t).effect`).
+    ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
+    ///   zone's authored team via `render3d::teamOfFill`, one entry per `map.spawn_zones` -- a
+    ///   mode's live per-zone ownership. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the
+    ///   zones `viewer_team` may use dimmed like the rest.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                std::uint8_t viewer_team, std::span<std::uint8_t const> effective_teams = {},
-                bool own_dimmed = false);
+                ColorPalette const& palette, std::uint8_t viewer_team,
+                std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false);
 
    private:
     // One zone's index range within the shared buffers, drawn with a base

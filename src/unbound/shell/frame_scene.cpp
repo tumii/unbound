@@ -12,10 +12,6 @@ namespace unbound::app {
 
 namespace {
 
-// The RenderColor analogue of a bot with no roster entry.
-constexpr RenderColor k_bot_body_color{0.6f, 0.6f, 0.68f, 1.0f};
-constexpr RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
-
 [[nodiscard]] AgentIdentity const* findRosterTag(std::vector<AgentIdentity> const& roster,
                                                  std::uint64_t agent_id) {
     for (AgentIdentity const& tag : roster) {
@@ -24,14 +20,15 @@ constexpr RenderColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
     return nullptr;
 }
 
-[[nodiscard]] RenderColor colorFromRgb255(int r, int g, int b) {
-    return RenderColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
-                       static_cast<float>(b) / 255.0f, 1.0f};
+/// \brief `color` with alpha 255.
+[[nodiscard]] Color opaque(Color color) {
+    color.a = 255;
+    return color;
 }
 
 }  // namespace
 
-FrameScene buildFrameScene(FrameSceneInput const& input) {
+FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& palette) {
     FrameScene scene;
     scene.now_ns = input.now_ns;
     scene.snapshot_ns = input.snapshot_ns;
@@ -79,8 +76,13 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
     scene.ego_has_body = input.ego_has_body;
     scene.ego = interpolate_agent(input.ego);
     scene.ego_presentation = presentationOf(input.presentation, input.ego.spawn.agent_id);
-    scene.ego_body_color = input.ego_body_color;
-    scene.ego_effect_color = input.ego_effect_color;
+    ColorIdentity const ego_identity =
+        input.ego_has_body
+            ? ColorIdentity{input.ego.spawn.agent_id, input.ego.spawn.team_id, input.ego_player,
+                            input.ego_effect}
+            : ColorIdentity{palette.viewer.agent_id.value_or(input.ego.spawn.agent_id),
+                            palette.viewer.team_id, input.ego_player, input.ego_effect};
+    scene.ego_colors = renderAgentColorsOf(paletteAgent(palette, ego_identity));
     scene.ego_name = input.ego_name;
 
     scene.agents.reserve(input.bots.size());
@@ -90,14 +92,14 @@ FrameScene buildFrameScene(FrameSceneInput const& input) {
         agent.presentation = presentationOf(input.presentation, other.spawn.agent_id);
         if (AgentIdentity const* tag = findRosterTag(input.roster, other.spawn.agent_id);
             tag != nullptr) {
-            agent.body_color =
-                colorFromRgb255(tag->body_color.r, tag->body_color.g, tag->body_color.b);
-            agent.effect_color =
-                colorFromRgb255(tag->effect_color.r, tag->effect_color.g, tag->effect_color.b);
+            agent.colors = renderAgentColorsOf(paletteAgent(
+                palette, ColorIdentity{other.spawn.agent_id, other.spawn.team_id,
+                                       opaque(tag->body_color), opaque(tag->effect_color)}));
             agent.name = tag->name;
         } else {
-            agent.body_color = k_bot_body_color;
-            agent.effect_color = k_bot_effect_color;
+            agent.colors = renderAgentColorsOf(
+                paletteAgent(palette, ColorIdentity{other.spawn.agent_id, other.spawn.team_id,
+                                                    std::nullopt, std::nullopt}));
             agent.name = botDisplayName(other.spawn.suit_type);
         }
         scene.agents.push_back(std::move(agent));

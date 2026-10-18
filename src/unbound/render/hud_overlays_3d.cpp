@@ -19,7 +19,7 @@
 namespace unbound::render {
 
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                     unbound::PlayerState const& state, char const* name) {
+                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims =
         capsuleDimsForSuit(state.spawn.suit_type);
     double const total_height_mm =
@@ -76,9 +76,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
         ImVec2 const text_size = ImGui::CalcTextSize(name);
         ImVec2 const text_pos(x - text_size.x * 0.5f,
                               bar_top_y - b - unbound::k_status_bar_gap_px - text_size.y);
-        // White, pulled toward the team hue for a teamed agent (visuals.hpp).
-        SDL_FColor const plate =
-            unbound::teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.spawn.team_id);
+        SDL_FColor const plate = name_color;
         draw_list->AddText(
             text_pos,
             IM_COL32(static_cast<int>(plate.r * 255.0f), static_cast<int>(plate.g * 255.0f),

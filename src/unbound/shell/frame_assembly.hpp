@@ -31,6 +31,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -120,8 +121,6 @@ struct AssemblyContext {
     HudKeyLabels key_labels;                     ///< the keymap element's labels, copied to the HUD
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
-    RenderColor ego_body_color;                  ///< the ego's body colour in the scene
-    RenderColor ego_effect_color;                ///< the ego's effect colour in the scene
     float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
     float mouse_y = 0.0F;                        ///< the cursor's y in pixels, copied to the scene
     double reservation_distance_mm = 0.0;        ///< the session's spawn reservation distance
@@ -253,19 +252,19 @@ void endHudDrags(AssemblyState& state);
 ///   spectator frame's override and look when set; then, while death.death_zoom is set,
 ///   scene.camera_override = ui::deathZoomPose(death_zoom->start, context.top_view_pose,
 ///   in.now_ns - death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the
-///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the others
-///   and the world lists. The overlays: the config's suit model, body motion, death debris, glow
-///   and tilt; the live spawn pick; the spawn zones off play and connecting (the picking team's,
-///   dimmed while the exit refusal blinks off); the view's spawn markers (roster colours and name,
-///   else grey "player"; an exclusion ring of reservation_distance_mm on the picking team's side)
-///   plus, in local play off play, the remembered spawn in the player's colours; the tutorial's
-///   checkpoint marker in its own fixed hue, chosen so the marker never reads as a team, a
-///   spawn zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab
-///   is held at the pump; and `*context.match` copied (a default MatchHudView, and hud.match null,
-///   when context.match is null). The hit marker and the death prompt are not assembled here. Runs
-///   after every other module's update of the frame and after the hot reload: it reads `funnel`,
-///   `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the value
-///   beginAssemblyFrame took from last frame's death state.
+///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the
+///   others and the world lists. The overlays: the config's suit model, body motion, death debris,
+///   glow and tilt; the live spawn pick; the spawn zones off play and connecting (the picking
+///   team's, dimmed while the exit refusal blinks off); the view's spawn markers (roster colours
+///   and name, else grey "player"; an exclusion ring of reservation_distance_mm on the picking
+///   team's side) plus, in local play off play, the remembered spawn in the player's colours; the
+///   tutorial's checkpoint marker in its own fixed hue, chosen so the marker never reads as a team,
+///   a spawn zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while
+///   Tab is held at the pump; and `*context.match` copied (a default MatchHudView, and hud.match
+///   null, when context.match is null). The hit marker and the death prompt are not assembled here.
+///   Runs after every other module's update of the frame and after the hot reload: it reads
+///   `funnel`, `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the
+///   value beginAssemblyFrame took from last frame's death state.
 /// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
 ///   context.overview_structures and context.flag_stands are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
@@ -273,8 +272,9 @@ void endHudDrags(AssemblyState& state);
                                           CameraState const& cameras, DeathState const& death,
                                           FunnelState const& funnel, HotReloadState const& reload);
 
-/// \brief The FrameScene of `assembly`: app::buildFrameScene(assembly.scene) with every overlay
-///   field copied in.
-[[nodiscard]] FrameScene buildAssembledScene(FrameAssembly const& assembly);
+/// \brief The FrameScene of `assembly`: app::buildFrameScene(assembly.scene, palette) with every
+///   overlay field copied in.
+[[nodiscard]] FrameScene buildAssembledScene(FrameAssembly const& assembly,
+                                             ColorPalette const& palette);
 
 }  // namespace unbound::shell

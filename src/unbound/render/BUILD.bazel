@@ -62,10 +62,12 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//src/unbound/world:overview_terrain",
+        "//unbound/common:color",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/game:flag",
@@ -362,6 +364,8 @@ cc_test(
     srcs = ["renderer_api_test.cc"],
     deps = [
         ":api",
+        "//src/unbound/world:color_palette",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
@@ -375,6 +379,7 @@ cc_library(
     deps = [
         ":ended_round",
         "//src/unbound/world:chat",
+        "//src/unbound/world:color_palette",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
         "//src/unbound/world:team_palette",
@@ -829,6 +834,8 @@ cc_library(
     hdrs = ["hud_common.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:team_palette",
         ":api",
         ":hud_overlay_tuning",
         ":view_tuning",
@@ -1365,6 +1372,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         ":api",
         ":compass_layout",
         ":hud_bar_values",

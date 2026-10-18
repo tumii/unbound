@@ -117,6 +117,7 @@ cc_library(
     hdrs = ["game_host.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:team_palette",
         ":chat_commands",
         ":game_server",
         ":server_command",
@@ -149,6 +150,7 @@ cc_test(
     name = "game_host_commands_test",
     srcs = ["game_host_commands_test.cc"],
     deps = [
+        "//src/unbound/world:team_palette",
         ":bot_roster",
         ":game_host",
         ":server_command",

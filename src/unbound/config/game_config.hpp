@@ -159,6 +159,45 @@ struct GameConfig {
     // touch a currently-connected player's live one. A central identity
     // service is the mid-term fix; this is the interim.
     std::string player_uid;
+    // The local colour scheme: "default" (each player's own colours), "canonical" (the team's
+    // colours for numbered teams) or "override" (canonical plus the per-side mixins below). Any
+    // other value is rejected at parse time (the EnumField path). Applies live.
+    std::string color_scheme = "default";
+    // The override mixins ("color_<side>_<role> = #RRGGBB" and "color_<side>_<role>_percent",
+    // 0-100) for the own and the enemy side, per role (team, player, effect, projectile). Read
+    // only under color_scheme = override; 0 % changes nothing. Apply live.
+    int color_own_team_r = 255;
+    int color_own_team_g = 255;
+    int color_own_team_b = 255;
+    int color_own_team_percent = 0;
+    int color_own_player_r = 255;
+    int color_own_player_g = 255;
+    int color_own_player_b = 255;
+    int color_own_player_percent = 0;
+    int color_own_effect_r = 255;
+    int color_own_effect_g = 255;
+    int color_own_effect_b = 255;
+    int color_own_effect_percent = 0;
+    int color_own_projectile_r = 255;
+    int color_own_projectile_g = 255;
+    int color_own_projectile_b = 255;
+    int color_own_projectile_percent = 0;
+    int color_enemy_team_r = 255;
+    int color_enemy_team_g = 255;
+    int color_enemy_team_b = 255;
+    int color_enemy_team_percent = 0;
+    int color_enemy_player_r = 255;
+    int color_enemy_player_g = 255;
+    int color_enemy_player_b = 255;
+    int color_enemy_player_percent = 0;
+    int color_enemy_effect_r = 255;
+    int color_enemy_effect_g = 255;
+    int color_enemy_effect_b = 255;
+    int color_enemy_effect_percent = 0;
+    int color_enemy_projectile_r = 255;
+    int color_enemy_projectile_g = 255;
+    int color_enemy_projectile_b = 255;
+    int color_enemy_projectile_percent = 0;
     // Whether this player has finished the 2D tutorial course at least
     // once: 0 = not yet (main.cpp routes a fresh local session there instead of free play,
     // and the browser panel's Play buttons grey out), 1 = done. Written by main.cpp the first
@@ -485,7 +524,7 @@ struct GameConfig {
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
         "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=186,112 "
-        "bg=#00000070 border=1 team_border=1";
+        "bg=#00000070 border=1 team_border=1 team_bg=1";
     std::string hud_element_4 =
         "type=bar name=shield group=status anchor=bottom-left offset=24,-88 size=170,12 "
         "stat=shield";
@@ -499,7 +538,7 @@ struct GameConfig {
         "type=bar name=speed anchor=right offset=-16,0 size=28,144 orientation=v stat=speed";
     std::string hud_element_8 =
         "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
-        "size=216,176 bg=#00000070 border=1 team_border=1";
+        "size=216,176 bg=#00000070 border=1 team_border=1 team_bg=1";
     std::string hud_element_9 =
         "type=weapons name=weapons group=weapons anchor=bottom-right offset=-24,-24 "
         "size=200,160";
@@ -511,15 +550,15 @@ struct GameConfig {
         "size=160,160";
     std::string hud_element_13 =
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
-        "border=1 team_border=1";
+        "border=1 team_border=1 team_bg=1";
     std::string hud_element_14 =
         "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=230,90 set=auto";
     std::string hud_element_15 =
         "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
-        "team_border=1";
+        "team_border=1 team_bg=1";
     std::string hud_element_16 =
         "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
-        "team_border=1";
+        "team_border=1 team_bg=1";
     std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_18 =
         "type=eventlog name=eventlog anchor=top-right offset=-16,88 size=520,360";
@@ -579,10 +618,10 @@ struct GameConfig {
     std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
     std::string spectator_element_2 =
         "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
-        "bg=#00000080 border=2 team_border=1";
+        "bg=#00000080 border=2 team_border=1 team_bg=1";
     std::string spectator_element_3 =
         "type=player_list name=team2 anchor=right pivot=right offset=-12,20 size=380,240 team=2 "
-        "bg=#00000080 border=2 team_border=1";
+        "bg=#00000080 border=2 team_border=1 team_bg=1";
     std::string spectator_element_4 =
         "type=eventlog name=eventlog anchor=top-right offset=-12,60 size=420,180";
     std::string spectator_element_5 =
@@ -797,8 +836,9 @@ struct GameConfig {
 };
 
 /// \brief Parses `key = value` lines ('#' comments, blank lines ignored) into a `GameConfig`.
-/// \detail Unknown keys and malformed values leave the default in place and append a
-///   human-readable note to `warnings` (if given) -- a config typo must never take the game down.
+/// \detail Unknown keys and malformed values (including an IntField value outside its [min, max])
+///   leave the default in place and append a human-readable note to `warnings` (if given), one
+///   note per offending line -- a config typo must never take the game down.
 /// \todo ISSUE 26-09-19-11 Config loader: legacy aliases, bad-key policy, arm field
 GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
 

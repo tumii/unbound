@@ -524,16 +524,6 @@ TEST(EventLogLineForTest, OvertimeReturnsNulloptForEveryViewer) {
     }
 }
 
-// -- eventLogNumberedTeam ---------------------------------------------------------------------
-
-TEST(EventLogNumberedTeamTest, TrueOnlyInsideOneToKMaxTeamsInclusive) {
-    EXPECT_FALSE(eventLogNumberedTeam(0));
-    EXPECT_TRUE(eventLogNumberedTeam(1));
-    EXPECT_TRUE(eventLogNumberedTeam(k_max_teams));
-    EXPECT_FALSE(eventLogNumberedTeam(k_max_teams + 1));
-    EXPECT_FALSE(eventLogNumberedTeam(k_spectator_team));
-}
-
 // -- eventLogAlpha ----------------------------------------------------------------------------
 
 TEST(EventLogAlphaTest, HoldsAtOneThenFadesLinearlyToZeroAndClampsNegativeAgeToOne) {

@@ -2,13 +2,20 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -60,7 +67,7 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     input.mouse_x = 42.0f;
     input.mouse_y = 24.0f;
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     EXPECT_EQ(scene.now_ns, input.now_ns);
     EXPECT_EQ(scene.snapshot_ns, input.snapshot_ns);
@@ -96,14 +103,14 @@ TEST(BuildFrameSceneTest, FovTargetAndTransitionAreCopiedThrough) {
     input.fov_target_deg = 45.0;
     input.fov_transition_ms = 250.0;
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     EXPECT_DOUBLE_EQ(scene.fov_target_deg, 45.0);
     EXPECT_DOUBLE_EQ(scene.fov_transition_ms, 250.0);
 }
 
 TEST(BuildFrameSceneTest, FovFieldsDefaultToNinetyDegreesAndAnInstantSnap) {
-    FrameScene const scene = buildFrameScene(FrameSceneInput{});
+    FrameScene const scene = buildFrameScene(FrameSceneInput{}, ColorPalette{});
 
     EXPECT_DOUBLE_EQ(scene.fov_target_deg, 90.0);
     EXPECT_DOUBLE_EQ(scene.fov_transition_ms, 0.0);
@@ -117,7 +124,7 @@ TEST(BuildFrameSceneTest, ThirdPersonCameraYawAndPitchPassThroughWhenSet) {
     input.third_person_camera_yaw = 1.75;
     input.third_person_camera_pitch = -0.6;
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     ASSERT_TRUE(scene.third_person_camera_yaw.has_value());
     EXPECT_DOUBLE_EQ(*scene.third_person_camera_yaw, 1.75);
@@ -136,7 +143,7 @@ TEST(BuildFrameSceneTest, EgoPositionIsSubTickBlendedByAgentFrac) {
     input.ego = makeState(5, prev, now);
     input.agent_frac = 0.25;
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
     Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.25);
 
     EXPECT_TRUE(scene.ego_has_body);
@@ -158,7 +165,7 @@ TEST(BuildFrameSceneTest, DefaultAgentFracLeavesPositionAtTheLiveValue) {
     input.ego_has_body = true;
     input.ego = makeState(5, prev, now);
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     EXPECT_QUANTITY_EQ(now.x, scene.ego.live.body.position.x);
     EXPECT_QUANTITY_EQ(now.y, scene.ego.live.body.position.y);
@@ -175,7 +182,7 @@ TEST(BuildFrameSceneTest, FollowStateIsBlendedLikeTheEgo) {
     input.follow_state = makeState(9, prev, now);
     input.agent_frac = 0.5;
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
     Vec3Point<ExactLength> const expected = lerpPoint(prev, now, 0.5);
 
     EXPECT_QUANTITY_EQ(expected.x, scene.follow_state.live.body.position.x);
@@ -192,7 +199,7 @@ TEST(BuildFrameSceneTest, EveryBotIsPresentAndBlended) {
     input.bots.push_back(makeState(102, Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
                                    Vec3Point<ExactLength>{0 * mm, 2000 * mm, 0 * mm}));
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
     ASSERT_EQ(scene.agents.size(), 2u);
 
     auto const find = [&](std::uint64_t id) -> RenderAgent const& {
@@ -217,7 +224,7 @@ TEST(BuildFrameSceneTest, MatchedRosterTagSuppliesTheName) {
     tag.name = "Nova";
     input.roster.push_back(tag);
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_EQ(scene.agents[0].name, "Nova");
@@ -229,7 +236,7 @@ TEST(BuildFrameSceneTest, UnmatchedBotGetsTheTableDefaultName) {
     FrameSceneInput input;
     input.bots.push_back(makeState(99, {}, {}, suit::SuitType::k_heavy));
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(suit::SuitType::k_heavy)));
@@ -242,7 +249,7 @@ TEST(BuildFrameSceneTest, EmptyRosterIsAcceptedForAnUnmatchedBot) {
     input.bots.push_back(makeState(7, {}, {}, suit::SuitType::k_light));
     input.roster.clear();
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_EQ(scene.agents[0].name, std::string(botDisplayName(suit::SuitType::k_light)));
@@ -264,7 +271,7 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
     explosion.position = Vec3Point<ExactLength>{300 * mm, 0 * mm, 0 * mm};
     input.explosions.push_back(explosion);
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     ASSERT_EQ(scene.projectiles.size(), 1u);
     EXPECT_EQ(scene.projectiles[0].spawn.id, 7u);
@@ -293,7 +300,7 @@ TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
     stand.x_mm = 1234.0;
     input.flag_stands.push_back(stand);
 
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     ASSERT_EQ(scene.flags.size(), 1u);
     EXPECT_EQ(scene.flags[0].spawn.team_id, 2);
@@ -311,7 +318,7 @@ TEST(BuildFrameSceneTest, FlagsAndFlagStandsPassThroughUnblended) {
 // is main.cpp-owned the same way spawn_markers
 // is -- buildFrameScene never touches it either.
 TEST(BuildFrameSceneTest, UnlistedHudFieldsAreDefaultConstructed) {
-    FrameScene const scene = buildFrameScene(FrameSceneInput{});
+    FrameScene const scene = buildFrameScene(FrameSceneInput{}, ColorPalette{});
 
     EXPECT_TRUE(scene.spawn_markers.empty());
     EXPECT_FALSE(scene.have_live_pick);
@@ -331,7 +338,7 @@ TEST(BuildFrameSceneTest, EndedRoundsAndRoundEpochAreCopiedThrough) {
     r.end_tick = tickFromNanos(3 * k_physics_tick_ns);
     input.ended_rounds = {r};
     input.round_epoch = 5;
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
     ASSERT_EQ(scene.ended_rounds.size(), 1u);
     EXPECT_EQ(scene.ended_rounds[0].id, 77u);
     EXPECT_EQ(scene.ended_rounds[0].end_tick, r.end_tick);
@@ -342,8 +349,8 @@ TEST(BuildFrameSceneTest, EndedRoundsAndRoundEpochAreCopiedThrough) {
 TEST(BuildFrameSceneTest, TickWallNsIsCopiedThroughAndDefaultsToTheSimTick) {
     FrameSceneInput input;
     input.tick_wall_ns = 2 * k_physics_tick_ns;
-    EXPECT_EQ(buildFrameScene(input).tick_wall_ns, 2 * k_physics_tick_ns);
-    EXPECT_EQ(buildFrameScene(FrameSceneInput{}).tick_wall_ns, k_physics_tick_ns);
+    EXPECT_EQ(buildFrameScene(input, ColorPalette{}).tick_wall_ns, 2 * k_physics_tick_ns);
+    EXPECT_EQ(buildFrameScene(FrameSceneInput{}, ColorPalette{}).tick_wall_ns, k_physics_tick_ns);
 }
 
 // Every agent with a running timer of each kind, so subTickPoseState has something to change.
@@ -389,7 +396,7 @@ void expectTimersEqual(PlayerState const& expected, PlayerState const& actual) {
 // input timers, only its position blended.
 TEST(BuildFrameSceneTest, ZeroPoseFracDrawsAtTheSnapshotWithTheInputTimers) {
     FrameSceneInput const input = timedInput(0.0);
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     EXPECT_EQ(scene.pose_ns, input.snapshot_ns);
     expectTimersEqual(input.ego, scene.ego);
@@ -404,7 +411,7 @@ TEST(BuildFrameSceneTest, ZeroPoseFracDrawsAtTheSnapshotWithTheInputTimers) {
 // pose_frac = 0.5 draws half a sim tick ahead and advances every agent's timers by that much.
 TEST(BuildFrameSceneTest, HalfPoseFracAdvancesPoseNsAndEveryAgentsTimersByHalfATick) {
     FrameSceneInput const input = timedInput(0.5);
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
 
     EXPECT_EQ(scene.pose_ns, input.snapshot_ns + k_physics_tick_ns / 2);
     NanosecondI64 const ahead = (scene.pose_ns - input.snapshot_ns) * ns;
@@ -417,9 +424,9 @@ TEST(BuildFrameSceneTest, HalfPoseFracAdvancesPoseNsAndEveryAgentsTimersByHalfAT
 // pose_ns counts sim time, not wall time: a slowed tick_wall_ns does not stretch it.
 TEST(BuildFrameSceneTest, PoseNsIsIndependentOfTickWallNs) {
     FrameSceneInput input = timedInput(0.5);
-    FrameScene const normal = buildFrameScene(input);
+    FrameScene const normal = buildFrameScene(input, ColorPalette{});
     input.tick_wall_ns = 20 * k_physics_tick_ns;
-    EXPECT_EQ(buildFrameScene(input).pose_ns, normal.pose_ns);
+    EXPECT_EQ(buildFrameScene(input, ColorPalette{}).pose_ns, normal.pose_ns);
 }
 
 // The position blend carries a set aim_target along rigidly, for the ego,
@@ -439,7 +446,7 @@ TEST(BuildFrameSceneTest, TheBlendKeepsAimTargetMinusPositionAtTheTicksValue) {
         input.follow_active = true;
         input.follow_state = aiming;
         input.bots.push_back(aiming);
-        FrameScene const scene = buildFrameScene(input);
+        FrameScene const scene = buildFrameScene(input, ColorPalette{});
         ASSERT_EQ(scene.agents.size(), 1u);
         for (PlayerState const* s : {&scene.ego, &scene.follow_state, &scene.agents[0].state}) {
             SCOPED_TRACE(frac);
@@ -461,11 +468,212 @@ TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
     input.follow_active = true;
     input.follow_state = input.ego;
     input.bots.push_back(input.ego);
-    FrameScene const scene = buildFrameScene(input);
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
     EXPECT_FALSE(scene.ego.live.look.aim_target.has_value());
     EXPECT_FALSE(scene.follow_state.live.look.aim_target.has_value());
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_FALSE(scene.agents[0].state.live.look.aim_target.has_value());
+}
+
+// -- Colour smoke: a viewer on team 1 (own human ego), an enemy human and an enemy bot on team 2,
+// under each scheme, checked against the relations buildFrameScene's and resolveAgentColors' docs
+// promise (never the canonical hex values).
+
+constexpr std::uint64_t k_ego_id = 1;
+constexpr std::uint64_t k_enemy_human_id = 2;
+constexpr std::uint64_t k_enemy_bot_id = 3;
+constexpr Color k_ego_player{200, 10, 10, 255};
+constexpr Color k_ego_effect{10, 200, 10, 255};
+constexpr Color k_enemy_player{10, 10, 200, 255};
+constexpr Color k_enemy_effect{200, 200, 10, 255};
+constexpr Color k_enemy_mix{255, 0, 255, 255};
+
+bool sameRender(RenderColor a, Color b) {
+    RenderColor const e = renderColorOf(b);
+    return a.r == e.r && a.g == e.g && a.b == e.b && a.a == e.a;
+}
+
+bool sameRenderColor(RenderColor a, RenderColor b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+bool sameRoles(RenderAgentColors const& a, RenderAgentColors const& b) {
+    return sameRenderColor(a.team, b.team) && sameRenderColor(a.player, b.player) &&
+           sameRenderColor(a.effect, b.effect);
+}
+
+bool renderBetween(float v, std::uint8_t a, std::uint8_t b) {
+    float const lo = static_cast<float>(std::min(a, b)) / 255.0f;
+    float const hi = static_cast<float>(std::max(a, b)) / 255.0f;
+    return v >= lo && v <= hi;
+}
+
+FrameSceneInput threeAgentInput() {
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = makeState(k_ego_id, {}, {});
+    input.ego.spawn.team_id = 1;
+    input.ego_player = k_ego_player;
+    input.ego_effect = k_ego_effect;
+    PlayerState enemy_human = makeState(k_enemy_human_id, {}, {});
+    enemy_human.spawn.team_id = 2;
+    PlayerState enemy_bot = makeState(k_enemy_bot_id, {}, {});
+    enemy_bot.spawn.team_id = 2;
+    input.bots = {enemy_human, enemy_bot};
+    AgentIdentity tag;
+    tag.agent_id = k_enemy_human_id;
+    tag.name = "Rival";
+    tag.body_color = k_enemy_player;
+    tag.effect_color = k_enemy_effect;
+    input.roster.push_back(tag);
+    return input;
+}
+
+struct ThreeAgents {
+    RenderAgentColors ego;
+    RenderAgentColors enemy_human;
+    RenderAgentColors enemy_bot;
+};
+
+ThreeAgents sceneColours(ColorSettings const& settings) {
+    FrameScene const scene =
+        buildFrameScene(threeAgentInput(), buildColorPalette(settings, ColorViewer{k_ego_id, 1}));
+    ThreeAgents out{scene.ego_colors, {}, {}};
+    bool human = false;
+    bool bot = false;
+    for (RenderAgent const& a : scene.agents) {
+        if (a.state.spawn.agent_id == k_enemy_human_id) {
+            out.enemy_human = a.colors;
+            human = true;
+        }
+        if (a.state.spawn.agent_id == k_enemy_bot_id) {
+            out.enemy_bot = a.colors;
+            bot = true;
+        }
+    }
+    EXPECT_TRUE(human && bot);
+    return out;
+}
+
+ColorSettings schemeOnly(ColorScheme scheme) {
+    ColorSettings s;
+    s.scheme = scheme;
+    return s;
+}
+
+TEST(FrameSceneColorSmokeTest, DefaultDrawsConfiguredColoursAndBotsTheirTeamsCanon) {
+    ThreeAgents const c = sceneColours(schemeOnly(ColorScheme::k_default));
+    TeamColors const one = *canonicalTeamColors(1);
+    TeamColors const two = *canonicalTeamColors(2);
+    EXPECT_TRUE(sameRender(c.ego.player, k_ego_player));
+    EXPECT_TRUE(sameRender(c.ego.effect, k_ego_effect));
+    EXPECT_TRUE(sameRender(c.ego.team, one.team));
+    EXPECT_TRUE(sameRender(c.enemy_human.player, k_enemy_player));
+    EXPECT_TRUE(sameRender(c.enemy_human.effect, k_enemy_effect));
+    EXPECT_TRUE(sameRender(c.enemy_human.team, two.team));
+    EXPECT_TRUE(sameRender(c.enemy_bot.player, two.player));
+    EXPECT_TRUE(sameRender(c.enemy_bot.effect, two.effect));
+    EXPECT_TRUE(sameRender(c.enemy_bot.team, two.team));
+}
+
+TEST(FrameSceneColorSmokeTest, CanonicalDrawsTeamEffectsAndPlayersBetweenCanonAndOwn) {
+    ThreeAgents const c = sceneColours(schemeOnly(ColorScheme::k_canonical));
+    TeamColors const one = *canonicalTeamColors(1);
+    TeamColors const two = *canonicalTeamColors(2);
+    EXPECT_TRUE(sameRender(c.ego.effect, one.effect));
+    EXPECT_TRUE(sameRender(c.ego.team, one.team));
+    EXPECT_TRUE(renderBetween(c.ego.player.r, one.player.r, k_ego_player.r));
+    EXPECT_TRUE(renderBetween(c.ego.player.g, one.player.g, k_ego_player.g));
+    EXPECT_TRUE(renderBetween(c.ego.player.b, one.player.b, k_ego_player.b));
+    EXPECT_TRUE(sameRender(c.enemy_human.effect, two.effect));
+    EXPECT_TRUE(sameRender(c.enemy_human.team, two.team));
+    EXPECT_TRUE(renderBetween(c.enemy_human.player.r, two.player.r, k_enemy_player.r));
+    EXPECT_TRUE(renderBetween(c.enemy_human.player.g, two.player.g, k_enemy_player.g));
+    EXPECT_TRUE(renderBetween(c.enemy_human.player.b, two.player.b, k_enemy_player.b));
+    EXPECT_TRUE(sameRender(c.enemy_bot.player, two.player));
+    EXPECT_TRUE(sameRender(c.enemy_bot.effect, two.effect));
+    EXPECT_TRUE(sameRender(c.enemy_bot.team, two.team));
+}
+
+TEST(FrameSceneColorSmokeTest, OverrideAtZeroPercentDrawsLikeCanonical) {
+    ThreeAgents const o = sceneColours(schemeOnly(ColorScheme::k_override));
+    ThreeAgents const k = sceneColours(schemeOnly(ColorScheme::k_canonical));
+    EXPECT_TRUE(sameRoles(o.ego, k.ego));
+    EXPECT_TRUE(sameRoles(o.enemy_human, k.enemy_human));
+    EXPECT_TRUE(sameRoles(o.enemy_bot, k.enemy_bot));
+}
+
+TEST(FrameSceneColorSmokeTest, FullEnemyEffectOverridePaintsOnlyTheTwoEnemies) {
+    ColorSettings s = schemeOnly(ColorScheme::k_override);
+    s.enemy.effect = ColorOverride{k_enemy_mix, 100};
+    ThreeAgents const o = sceneColours(s);
+    ThreeAgents const k = sceneColours(schemeOnly(ColorScheme::k_canonical));
+    EXPECT_TRUE(sameRender(o.enemy_human.effect, k_enemy_mix));
+    EXPECT_TRUE(sameRender(o.enemy_bot.effect, k_enemy_mix));
+    EXPECT_TRUE(sameRoles(o.ego, k.ego));
+    EXPECT_TRUE(sameRenderColor(o.enemy_human.player, k.enemy_human.player));
+    EXPECT_TRUE(sameRenderColor(o.enemy_human.team, k.enemy_human.team));
+    EXPECT_TRUE(sameRenderColor(o.enemy_bot.player, k.enemy_bot.player));
+    EXPECT_TRUE(sameRenderColor(o.enemy_bot.team, k.enemy_bot.team));
+}
+
+TEST(BuildFrameSceneTest, EgoColoursResolveWithThePaletteViewerWithoutABody) {
+    FrameSceneInput input = threeAgentInput();
+    input.ego_has_body = false;
+    input.ego = PlayerState{};
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{k_ego_id, 2});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(scene.ego_colors,
+                          renderAgentColorsOf(paletteAgent(
+                              palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
+}
+
+TEST(BuildFrameSceneTest, EgoColoursResolveWithTheEgoSpawnWithABody) {
+    FrameSceneInput const input = threeAgentInput();
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{k_ego_id, 1});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(scene.ego_colors,
+                          renderAgentColorsOf(paletteAgent(
+                              palette, {k_ego_id, 1, input.ego_player, input.ego_effect}))));
+}
+
+// A dead local player: its own deployable (by owner id and team) draws in its ego colours.
+TEST(FrameSceneColorSmokeTest, ADeadLocalPlayersOwnDeployableDrawsInItsEgoColours) {
+    FrameSceneInput input = threeAgentInput();
+    input.ego_has_body = false;
+    input.ego = PlayerState{};
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_default), ColorViewer{k_ego_id, 1});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(sceneAgentColors(scene, palette, k_ego_id, 1), scene.ego_colors));
+    EXPECT_TRUE(sameRender(scene.ego_colors.player, k_ego_player));
+}
+
+TEST(BuildFrameSceneTest, WithABodyTheBodysTeamWinsOverTheViewersTeam) {
+    FrameSceneInput const input = threeAgentInput();  // the body is on team 1
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{k_ego_id, 2});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(scene.ego_colors,
+                          renderAgentColorsOf(paletteAgent(
+                              palette, {k_ego_id, 1, input.ego_player, input.ego_effect}))));
+    EXPECT_FALSE(sameRoles(scene.ego_colors,
+                           renderAgentColorsOf(paletteAgent(
+                               palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
+}
+
+TEST(BuildFrameSceneTest, BodilessWithoutAViewerIdResolvesTheEgoSpawnIdOnTheViewersTeam) {
+    FrameSceneInput input = threeAgentInput();
+    input.ego_has_body = false;
+    input.ego.spawn.team_id = 1;
+    ColorPalette const palette =
+        buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{std::nullopt, 2});
+    FrameScene const scene = buildFrameScene(input, palette);
+    EXPECT_TRUE(sameRoles(scene.ego_colors,
+                          renderAgentColorsOf(paletteAgent(
+                              palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
 }
 
 }  // namespace

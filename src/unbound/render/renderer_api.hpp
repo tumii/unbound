@@ -12,7 +12,9 @@
 #include "src/unbound/render/screenshot.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -43,6 +45,27 @@ struct RenderColor {
     float a = 1.0f;
 };
 
+/// \brief `color` as a `RenderColor` (each channel / 255, alpha included).
+[[nodiscard]] constexpr RenderColor renderColorOf(Color const& color) {
+    return RenderColor{static_cast<float>(color.r) / 255.0f, static_cast<float>(color.g) / 255.0f,
+                       static_cast<float>(color.b) / 255.0f, static_cast<float>(color.a) / 255.0f};
+}
+
+/// \brief An agent's three resolved colour roles, ready to draw: `team` (armour plates, deployable
+///   body, 2D capsule), `player` (emissives, eye orbs, hands, lasers, nameplate), `effect`
+///   (thrusters, shield, melee slabs, suit secondary).
+struct RenderAgentColors {
+    RenderColor team;    ///< the team role
+    RenderColor player;  ///< the player role
+    RenderColor effect;  ///< the effect role
+};
+
+/// \brief `colors` converted role by role with `renderColorOf`.
+[[nodiscard]] constexpr RenderAgentColors renderAgentColorsOf(ResolvedColors const& colors) {
+    return RenderAgentColors{renderColorOf(colors.team), renderColorOf(colors.player),
+                             renderColorOf(colors.effect)};
+}
+
 /// \brief Presentation view: `k_side` is the 2D slice / 3D chase view; `k_third`/`k_first` are the
 ///   3D mouselook views.
 /// \detail The shell owns this (it feeds the sim heading); the renderer only reads it to pick a
@@ -55,8 +78,8 @@ enum class ViewMode { k_side, k_third, k_first };
 struct RenderAgent {
     PlayerState state;
     AgentPresentation presentation;
-    RenderColor body_color;
-    RenderColor effect_color;
+    /// The agent's resolved roles (`paletteAgent` of its roster identity, set by the shell).
+    RenderAgentColors colors;
     std::string name;
 };
 
@@ -114,9 +137,8 @@ struct MatchHudView {
     // Slice wars' own readout ("front: slice 3/5"), drawn under the score line when non-empty;
     // empty in every other mode (main.cpp only fills it for k_slice_wars).
     std::string front_label;
-    // Per-team score with the team's own colour, ordered team 1..team_count.
+    // Per-team score, ordered team 1..team_count (the HUD colours each from the palette).
     std::vector<std::int64_t> team_scores;
-    std::vector<RenderColor> team_colors;
 
     // Spectator strip: 1-based place on the ladder (0 = not queued) and who
     // takes the next duelist slot. Names are already joined from the roster.
@@ -315,8 +337,8 @@ struct FrameScene {
     /// (`SessionView::agent_debug`): the debug overlays and the thruster flames look an agent up
     /// with `agentDebugOf`.
     std::vector<AgentDebugSample> agent_debug;
-    RenderColor ego_body_color;
-    RenderColor ego_effect_color;
+    /// The ego's resolved roles (`paletteAgent` of the local identity, set by the shell).
+    RenderAgentColors ego_colors;
     std::string ego_name;
 
     std::vector<RenderAgent> agents;
@@ -416,6 +438,29 @@ struct FrameScene {
     return AgentPresentation{};
 }
 
+/// \brief The drawn roles of agent `agent_id`, the first that applies:
+///   1. `scene.ego_colors` when `scene.ego_has_body` and `agent_id == scene.ego.spawn.agent_id`;
+///   2. else the `colors` of the first `scene.agents` entry with that id;
+///   3. else `scene.ego_colors` when `palette.viewer.agent_id == agent_id` (the bodiless local
+///      agent's own turret, protector, mines and beams; a nullopt viewer id never matches, and id
+///      0 matches only a viewer whose id is 0);
+///   4. else (an agent not in the scene, e.g. a departed owner) `paletteTeam(palette, team_id)`
+///      converted with `renderAgentColorsOf`.
+/// \detail The local agent is the one `palette.viewer` names, the same one `colorRelation`
+///   treats as own; an agent drawn in `scene.agents` keeps its own colours even when its id
+///   equals the viewer's. Pure.
+[[nodiscard]] inline RenderAgentColors sceneAgentColors(FrameScene const& scene,
+                                                        ColorPalette const& palette,
+                                                        std::uint64_t agent_id,
+                                                        std::uint8_t team_id) {
+    if (scene.ego_has_body && scene.ego.spawn.agent_id == agent_id) return scene.ego_colors;
+    for (RenderAgent const& agent : scene.agents) {
+        if (agent.state.spawn.agent_id == agent_id) return agent.colors;
+    }
+    if (palette.viewer.agent_id == agent_id) return scene.ego_colors;
+    return renderAgentColorsOf(paletteTeam(palette, team_id));
+}
+
 /// \brief The presentation of `scene.flags[index]`: `scene.flag_presentation[index]` when it
 ///   exists, else a default `FlagPresentation` (never grabbed). Pure.
 [[nodiscard]] inline FlagPresentation sceneFlagPresentationOf(FrameScene const& scene,
@@ -458,10 +503,11 @@ class Renderer {
     virtual void beginFrame() = 0;
 
     /// \brief Updates this frame's cameras from `scene`, draws the HUD overlays + world, then
-    ///   presents.
+    ///   presents; every team, round and owner colour is looked up in `palette`.
     /// \detail Runs `ImGui::Render()` internally (after the shell's own ImGui is already
     ///   submitted this frame) and composites the HUD over the world.
-    virtual void drawFrame(FrameScene const& scene, HudState const& hud) = 0;
+    virtual void drawFrame(FrameScene const& scene, HudState const& hud,
+                           ColorPalette const& palette) = 0;
 
     /// \brief Mouse pixel -> world aim point, using the given view mode and last frame's cameras
     ///   (one-frame lag -- the sim derives launch direction from this point minus the ego, so the

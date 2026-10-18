@@ -841,5 +841,38 @@ TEST(SuitMeshDrawsTest, FirstPersonArmsDrawOnlyElbowsAndForearmsThenTheHands) {
     }
 }
 
+// --- fullValueColor: same hue at full value, never lifted toward white, alpha kept.
+
+TEST(FullValueColorTest, ScalesTheLargestChannelToOneAndKeepsTheRatiosAndAlpha) {
+    SDL_FColor const c = fullValueColor(RenderColor{0.2f, 0.4f, 0.1f, 0.5f});
+    EXPECT_FLOAT_EQ(c.g, 1.0f);
+    EXPECT_FLOAT_EQ(c.r, 0.5f);
+    EXPECT_FLOAT_EQ(c.b, 0.25f);
+    EXPECT_FLOAT_EQ(c.a, 0.5f);
+}
+
+TEST(FullValueColorTest, AZeroChannelStaysZero) {
+    SDL_FColor const c = fullValueColor(RenderColor{0.0f, 0.0f, 0.3f, 1.0f});
+    EXPECT_FLOAT_EQ(c.r, 0.0f);
+    EXPECT_FLOAT_EQ(c.g, 0.0f);
+    EXPECT_FLOAT_EQ(c.b, 1.0f);
+}
+
+TEST(FullValueColorTest, AnAlreadyFullValueColourIsUnchanged) {
+    SDL_FColor const c = fullValueColor(RenderColor{1.0f, 0.3f, 0.6f, 0.8f});
+    EXPECT_FLOAT_EQ(c.r, 1.0f);
+    EXPECT_FLOAT_EQ(c.g, 0.3f);
+    EXPECT_FLOAT_EQ(c.b, 0.6f);
+    EXPECT_FLOAT_EQ(c.a, 0.8f);
+}
+
+TEST(FullValueColorTest, BlackBecomesWhiteWithItsAlpha) {
+    SDL_FColor const c = fullValueColor(RenderColor{0.0f, 0.0f, 0.0f, 0.25f});
+    EXPECT_FLOAT_EQ(c.r, 1.0f);
+    EXPECT_FLOAT_EQ(c.g, 1.0f);
+    EXPECT_FLOAT_EQ(c.b, 1.0f);
+    EXPECT_FLOAT_EQ(c.a, 0.25f);
+}
+
 }  // namespace
 }  // namespace unbound::render

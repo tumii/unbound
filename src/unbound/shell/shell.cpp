@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -15,6 +16,7 @@
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/speed_unit.hpp"
+#include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
@@ -33,6 +35,7 @@
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -133,6 +136,14 @@ struct ReleaseBindings {
     return out;
 }
 
+/// \brief The colour viewer of the local player: `{agent_id, team}`, or the neutral
+///   `{nullopt, k_spectator_team}` while a replay plays back.
+ColorViewer colorViewerOf(ShellSession const& session, std::optional<std::uint64_t> agent_id,
+                          std::uint8_t team) {
+    if (session.replay_mode) return ColorViewer{std::nullopt, k_spectator_team};
+    return ColorViewer{agent_id, team};
+}
+
 /// \brief One frame of stepShell: the state, the inputs and the outputs, and the frame-local
 ///   values the steps hand each other.
 class Frame {
@@ -218,6 +229,9 @@ class Frame {
     /// \brief The frame top: the death and funnel frame starts, the backend swap, the map change,
     ///   the session's map and clamp.
     void frameTop() {
+        refreshColorPalette(
+            m_s.palette, colorSettingsFromConfig(m_config),
+            colorViewerOf(m_session, m_view.local.agent_id, m_view.local.server_team));
         beginDeathFrame(m_s.death, m_s.screen, m_view, m_in.now_ns,
                         spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config)),
                         m_s.request_ids, m_out.requests);
@@ -626,10 +640,11 @@ class Frame {
         context.flag_stands = m_in.map.flag_stands;
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
-                                  match.local_team, m_in.epoch_now_ns);
-        context.event_log = ui::eventLogFrom(
-            match.events, roster, bots, m_s.assembly.bot_suit_memory, *m_view.stats,
-            match.local_agent_id, match.local_team, event_speed_unit, m_in.epoch_now_ns);
+                                  match.local_team, m_in.epoch_now_ns, m_s.palette);
+        context.event_log =
+            ui::eventLogFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
+                             *m_view.stats, match.local_agent_id, match.local_team,
+                             event_speed_unit, m_in.epoch_now_ns, m_s.palette);
         context.slice = m_s.active_slice;
         context.fov_target_deg = m_out.controls.fov_target_deg;
         context.tick_wall_ns = tick_wall_ns;
@@ -641,8 +656,6 @@ class Frame {
         context.key_labels = m_in.key_labels;
         context.modal_open = m_panels.settings_open || m_panels.loadout_screen_open || m_connecting;
         context.tutorial = m_session.tutorial_active ? &tutorial_view : nullptr;
-        context.ego_body_color = m_in.ego_body_color;
-        context.ego_effect_color = m_in.ego_effect_color;
         context.mouse_x = m_in.mouse_x;
         context.mouse_y = m_in.mouse_y;
         context.reservation_distance_mm =
@@ -694,7 +707,8 @@ class Frame {
         if (m_spawn_button_shown && !m_connecting && on_spawn_screen) {
             labels.spawn_button = SpawnButtonView{
                 app::spawnButtonText(local_view.spawn_hold_left, local_view.spawn_release_ready),
-                local_view.spawn_release_ready, local_view.server_team,
+                local_view.spawn_release_ready,
+                paletteTeam(m_s.palette, local_view.server_team).effect,
                 std::string(app::spawnButtonKeyHint(on_spawn_screen)), m_spawn_button_rect};
         }
         std::int64_t const hold_ns = toNanos(snapshot.live.vitals.spawn_hold_remaining_ns);
@@ -750,6 +764,8 @@ ShellState makeShellState(ShellSession const& session, GameConfig const& config)
     state.cameras = makeCameraState(session, config, session.ego_start_mm);
     state.controls = makeControlsState(config);
     state.assembly = makeAssemblyState(0);
+    state.palette =
+        buildColorPalette(colorSettingsFromConfig(config), colorViewerOf(session, std::nullopt, 0));
     return state;
 }
 

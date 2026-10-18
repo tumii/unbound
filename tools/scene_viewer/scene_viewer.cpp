@@ -46,6 +46,8 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -141,8 +143,8 @@ constexpr double k_scripted_ping_ms = 25.0;
             std::uint64_t const id = 1000 + static_cast<std::uint64_t>(team * 100 + i);
             unbound::AgentIdentity tag;
             tag.agent_id = id;
-            tag.name = std::string(team == 1 ? "Red" : "Blue") + "Player_With_A_Long_Name_" +
-                       std::to_string(i + 1);
+            tag.name =
+                "Team" + std::to_string(team) + "Player_With_A_Long_Name_" + std::to_string(i + 1);
             roster.push_back(tag);
             unbound::PlayerScore score;
             score.agent_id = id;
@@ -404,6 +406,7 @@ int main(int argc, char** argv) {
         unbound::DeployableState protector;
         protector.spawn.id = 1;
         protector.spawn.owner = initial_state.spawn.agent_id;
+        protector.spawn.team_id = initial_state.spawn.team_id;
         protector.spawn.kind = unbound::DeployableKind::k_protector_turret;
         protector.spawn.half_extents =
             unbound::deployableHalfExtents(unbound::DeployableKind::k_protector_turret);
@@ -430,6 +433,7 @@ int main(int argc, char** argv) {
         unbound::DeployableState mine;
         mine.spawn.id = 2;
         mine.spawn.owner = initial_state.spawn.agent_id;
+        mine.spawn.team_id = initial_state.spawn.team_id;
         mine.spawn.kind = unbound::DeployableKind::k_mine;
         mine.spawn.half_extents = unbound::deployableHalfExtents(unbound::DeployableKind::k_mine);
         mine.spawn.center = unbound::Vec3Point<unbound::ExactLength>{
@@ -459,6 +463,9 @@ int main(int argc, char** argv) {
     // --match: a scripted MatchHudView for the `score` HUD element -- two team scores, phase "live"
     // with 4:20 remaining, and (with --flags) the carried team-2 flag shown held by "guy". Built
     // once, outside render_tick, since nothing about it changes per tick.
+    unbound::ColorPalette const palette = unbound::buildColorPalette(
+        unbound::ColorSettings{}, unbound::ColorViewer{std::nullopt, unbound::k_spectator_team});
+
     unbound::MatchHudView scripted_match;
     if (script.match) {
         scripted_match.show = true;
@@ -466,11 +473,6 @@ int main(int argc, char** argv) {
         scripted_match.phase_remaining_s = 4.0 * 60.0 + 20.0;
         scripted_match.round_based = false;
         scripted_match.team_scores = {1, 0};
-        for (std::uint8_t team = 1; team <= 2; ++team) {
-            SDL_FColor const c =
-                unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-            scripted_match.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
-        }
         for (unbound::FlagState const& f : world.flags) {
             unbound::FlagStatusView status;
             status.team_id = f.spawn.team_id;
@@ -487,15 +489,25 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Team 1/2's own hues (already computed into scripted_match.team_colors when --match is on,
-    // but this lambda stands alone so the two scripted feeds below don't depend on that block's
-    // own loop order) -- what a name segment's colour comes from in both scripted feeds, the same
-    // roster-colour role app/main.cpp fills from AgentIdentity/bot team.
-    auto const scripted_name_color = [](std::uint8_t team) -> unbound::SegmentColor {
-        SDL_FColor const c = unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-        return unbound::SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),
-                                     static_cast<std::uint8_t>(c.g * 255.0f),
-                                     static_cast<std::uint8_t>(c.b * 255.0f)};
+    // A team's resolved effect colour in the scene's palette (white for a team that is not
+    // numbered): what a scripted "flag" word is tinted in.
+    auto const scripted_flag_color = [&palette](std::uint8_t team) -> unbound::SegmentColor {
+        if (!unbound::isNumberedTeam(team)) return unbound::SegmentColor{255, 255, 255};
+        unbound::Color const c = unbound::paletteTeam(palette, team).effect;
+        return unbound::SegmentColor{c.r, c.g, c.b};
+    };
+    // A scripted actor's name segment: the player colour the palette resolves for an agent on
+    // `team` with no configured colours, outlined in its team colour when `outlined` (the event
+    // log's rule; the announce feed draws names without an outline).
+    auto const scripted_name = [&palette](std::string text, std::uint8_t team,
+                                          bool outlined) -> unbound::HudTextSegment {
+        unbound::ResolvedColors const c = unbound::paletteAgent(
+            palette,
+            unbound::ColorIdentity{std::uint64_t{team} + 100, team, std::nullopt, std::nullopt});
+        unbound::HudTextSegment segment{std::move(text),
+                                        unbound::SegmentColor{c.player.r, c.player.g, c.player.b}};
+        if (outlined) segment.outline = unbound::SegmentColor{c.team.r, c.team.g, c.team.b};
+        return segment;
     };
 
     // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
@@ -503,8 +515,8 @@ int main(int argc, char** argv) {
     // tinted "flag" word are their own segments, exactly how app/main.cpp resolves a real line.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
-        unbound::HudTextSegment const guy{"guy", scripted_name_color(1)};
-        unbound::HudTextSegment const team2_flag{"flag", scripted_name_color(2)};
+        unbound::HudTextSegment const guy = scripted_name("guy", 1, false);
+        unbound::HudTextSegment const team2_flag{"flag", scripted_flag_color(2)};
         scripted_announcements.push_back(
             unbound::HudAnnouncement{{{"the "}, team2_flag, {" was taken by "}, guy},
                                      unbound::AnnouncementTone::k_good,
@@ -522,11 +534,11 @@ int main(int argc, char** argv) {
     // "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
     // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
     // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
-    // "flag" word its own segment tinted by world::teamColor(2), never "your"/"enemy"), a throw
-    // (the k_flag_dropped kind), a team join, a capture naming team 1's own flag inside a bad-tone
-    // line, and a return naming team 4's flag inside a good-tone line (a numbered team's own
-    // colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so a
-    // `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
+    // "flag" word its own segment tinted by team 2's palette effect colour, never "your"/"enemy"),
+    // a throw (the k_flag_dropped kind), a team join, a capture naming team 1's own flag inside a
+    // bad-tone line, and a return naming team 4's flag inside a good-tone line (a numbered team's
+    // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so
+    // a `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
     // every one of the four team-tinted "flag" colours this scene can reach, each against both a
     // good and a bad tone.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
@@ -534,16 +546,16 @@ int main(int argc, char** argv) {
         unbound::Color const disc_hue =
             unbound::projectileHue(unbound::weapon::ProjectileType::k_disc);
         unbound::SegmentColor const disc_color{disc_hue.r, disc_hue.g, disc_hue.b};
-        unbound::HudTextSegment const killer{"guy", scripted_name_color(1)};
-        unbound::HudTextSegment const victim{"bot_medium", scripted_name_color(2)};
-        unbound::HudTextSegment const grabber{"guy", scripted_name_color(1)};
-        unbound::HudTextSegment const thrower{"bot_medium", scripted_name_color(2)};
-        unbound::HudTextSegment const joiner{"bot_light", scripted_name_color(2)};
-        unbound::HudTextSegment const capturer{"bot_medium", scripted_name_color(2)};
-        unbound::HudTextSegment const returner{"guy", scripted_name_color(1)};
-        unbound::HudTextSegment const enemy_flag_word{"flag", scripted_name_color(2)};
-        unbound::HudTextSegment const team1_flag_word{"flag", scripted_name_color(1)};
-        unbound::HudTextSegment const team4_flag_word{"flag", scripted_name_color(4)};
+        unbound::HudTextSegment const killer = scripted_name("guy", 1, true);
+        unbound::HudTextSegment const victim = scripted_name("bot_medium", 2, true);
+        unbound::HudTextSegment const grabber = scripted_name("guy", 1, true);
+        unbound::HudTextSegment const thrower = scripted_name("bot_medium", 2, true);
+        unbound::HudTextSegment const joiner = scripted_name("bot_light", 2, true);
+        unbound::HudTextSegment const capturer = scripted_name("bot_medium", 2, true);
+        unbound::HudTextSegment const returner = scripted_name("guy", 1, true);
+        unbound::HudTextSegment const enemy_flag_word{"flag", scripted_flag_color(2)};
+        unbound::HudTextSegment const team1_flag_word{"flag", scripted_flag_color(1)};
+        unbound::HudTextSegment const team4_flag_word{"flag", scripted_flag_color(4)};
         scripted_event_log.push_back(unbound::HudAnnouncement{
             {killer, {" killed "}, victim, {" with "}, {"disc", disc_color}},
             unbound::AnnouncementTone::k_neutral,
@@ -556,11 +568,12 @@ int main(int argc, char** argv) {
             0.7f});
         scripted_event_log.push_back(unbound::HudAnnouncement{
             {thrower, {" threw the "}, enemy_flag_word}, unbound::AnnouncementTone::k_bad, 0.55f});
-        scripted_event_log.push_back(unbound::HudAnnouncement{
-            {joiner, {" joined blue"}}, unbound::AnnouncementTone::k_neutral, 0.4f});
-        // Team 1's own flag captured (by the enemy) reads bad -- the flag word still tints team
-        // 1's own red, never the line's own red tone colour by coincidence: they read identically
-        // here only because both happen to be reddish, not because the tint borrows the tone.
+        scripted_event_log.push_back(
+            unbound::HudAnnouncement{{joiner, {" joined " + std::string(unbound::k_team_names[2])}},
+                                     unbound::AnnouncementTone::k_neutral,
+                                     0.4f});
+        // Team 1's own flag captured (by the enemy) reads bad -- the flag word still tints in team
+        // 1's own effect colour, never the line's own tone colour.
         scripted_event_log.push_back(
             unbound::HudAnnouncement{{capturer, {" captured the "}, team1_flag_word},
                                      unbound::AnnouncementTone::k_bad,
@@ -702,11 +715,10 @@ int main(int argc, char** argv) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
         // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
-        // #00FFFF) -- a flat white effect colour would make the arm's hand (and every other
-        // effect_color accent -- thruster outlets, ski dish, melee trail) read as washed-out
-        // near-white instead of a distinct accent.
-        scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
-        scene_input.ego_effect_color = unbound::RenderColor{0.0f, 1.0f, 1.0f, 1.0f};
+        // #00FFFF) -- a flat white effect colour would make every effect accent (thruster outlets,
+        // ski dish, melee trail) read as washed-out near-white instead of a distinct accent.
+        scene_input.ego_player = unbound::Color{255, 255, 255, 255};
+        scene_input.ego_effect = unbound::Color{0, 255, 255, 255};
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
@@ -722,7 +734,7 @@ int main(int argc, char** argv) {
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
 
-        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input, palette);
         scene.ego_attach_face =
             scene_input.ego_has_body
                 ? unbound::skiLockFaceNear(scene_input.ego, map,
@@ -756,7 +768,6 @@ int main(int argc, char** argv) {
             preview_inputs.ego = scene_input.ego;
             preview_inputs.viewer_id = scene_input.ego.spawn.agent_id;
             preview_inputs.viewer_team = scene_input.ego.spawn.team_id;
-            preview_inputs.effect_color = scene_input.ego_effect_color;
             preview_inputs.presentation = &presentation;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =
@@ -781,7 +792,7 @@ int main(int argc, char** argv) {
                 }
             }
             unbound::app::PreviewOverlays const overlays =
-                unbound::app::buildPreviewOverlays(preview_inputs);
+                unbound::app::buildPreviewOverlays(preview_inputs, scene, palette);
             scene.trajectory_tubes = overlays.tubes;
             if (overlays.beam.has_value()) scene.marker_beams.push_back(*overlays.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), overlays.turret_beams.begin(),
@@ -928,7 +939,7 @@ int main(int argc, char** argv) {
             case SceneMenu::k_none:
                 break;
         }
-        renderer->drawFrame(scene, hud_state);
+        renderer->drawFrame(scene, hud_state, palette);
         if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer->takeScreenshot()) {
             std::string const path =

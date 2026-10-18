@@ -237,14 +237,14 @@ void drawFootprintBirdsEye(SDL_Renderer* renderer, render::OverviewView const& v
 // render/hud.cpp's drawOverviewFlagSymbol. `filled` draws the flag itself (team-filled, white
 // rim/pole); `!filled` draws the stand (team-coloured contour only, no fill).
 void drawFlagBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
-                      OverviewFlag const& flag, bool filled, float scale) {
+                      ColorPalette const& palette, OverviewFlag const& flag, bool filled,
+                      float scale) {
     render::OverviewScreenPoint const base =
         filled ? render::overviewToScreen(view, flag.x_mm, flag.y_mm)
                : render::overviewToScreen(view, flag.stand_x_mm, flag.stand_y_mm);
     render::OverviewFlagSymbol const symbol =
         render::overviewFlagSymbol(base, render::k_overview_flag_height_px * scale);
-    TeamHue const hue = teamHue(flag.team_id).value_or(k_no_team_hue);
-    SDL_FColor const team_color{hue.r, hue.g, hue.b, 1.0f};
+    SDL_FColor const team_color = opaqueSdlColor(paletteTeam(palette, flag.team_id).effect);
     SDL_FPoint const pole_base{base.x, base.y};
     SDL_FPoint const pole_top{symbol.pole_top.x, symbol.pole_top.y};
     SDL_FPoint const tip{symbol.pennant[1].x, symbol.pennant[1].y};
@@ -269,7 +269,7 @@ void drawFlagBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
 // spawn/map screen shows the same overview symbols the in-game minimap does, scaled by `view`'s
 // own footprint (overviewSymbolScale) instead of a small HUD box.
 void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
-                                 OverviewFrame const& frame) {
+                                 ColorPalette const& palette, OverviewFrame const& frame) {
     float const scale = render::overviewSymbolScale(view);
 
     for (OverviewBlast const& blast : frame.blasts) {
@@ -296,9 +296,9 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
     // Every stand's contour first, then every flag's filled pennant -- at home the two coincide
     // and the filled pennant covers the contour (render/hud.cpp's drawMinimapElement order).
     for (OverviewFlag const& flag : frame.flags)
-        drawFlagBirdsEye(renderer, view, flag, false, scale);
+        drawFlagBirdsEye(renderer, view, palette, flag, false, scale);
     for (OverviewFlag const& flag : frame.flags)
-        drawFlagBirdsEye(renderer, view, flag, true, scale);
+        drawFlagBirdsEye(renderer, view, palette, flag, true, scale);
 
     auto const draw_agent = [&](OverviewAgent const& agent) {
         render::OverviewScreenPoint const c =
@@ -313,9 +313,8 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
         drawScreenFilledCircle(renderer, center, disc_radius_px,
                                SDL_FColor{luma, luma, luma, 1.0f});
         drawOverviewSuitGlyphSdl(renderer, center, glyph);
-        TeamHue const ring_hue = teamHue(agent.team_id).value_or(k_no_team_hue);
         drawScreenCircleOutline(renderer, center, disc_radius_px,
-                                SDL_FColor{ring_hue.r, ring_hue.g, ring_hue.b, 1.0f});
+                                opaqueSdlColor(paletteTeam(palette, agent.team_id).effect));
         if (agent.is_viewer) {
             drawScreenCircleOutline(renderer, center, disc_radius_px + 1.5f * scale,
                                     SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
@@ -544,7 +543,7 @@ SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inne
 // exactly, filled left-to-right by shield fraction.
 void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
                            double capsule_top_z, double radius_mm, PlayerState const& state,
-                           char const* name) {
+                           char const* name, SDL_FColor const& name_color) {
     double const armor_max = static_cast<double>(suit::describe(state.spawn.suit_type).armor);
     float const armor_frac =
         armor_max > 0.0
@@ -572,9 +571,7 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
                              static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
         float const text_y = border_rect.y - k_status_bar_gap_px -
                              static_cast<float>(SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
-        // White, pulled toward the team hue for a teamed agent (visuals.hpp).
-        SDL_FColor const plate =
-            teamTinted(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f}, state.spawn.team_id);
+        SDL_FColor const plate = name_color;
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(plate.r * 255.0f),
                                static_cast<Uint8>(plate.g * 255.0f),
                                static_cast<Uint8>(plate.b * 255.0f), 255);
@@ -1107,7 +1104,7 @@ void drawHoverMineSpinLine(SDL_Renderer* renderer, Camera const& camera, Slice c
 
 void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
-                          TickPoint now) {
+                          TickPoint now, FrameScene const& scene, ColorPalette const& palette) {
     for (DeployableState const& d : deployables) {
         StructurePrimitive const solid = deployableSolid(d);
         auto const span = sliceRectSpan(slice, solid.center_x_mm, solid.center_y_mm, solid.yaw_rad,
@@ -1119,9 +1116,12 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                 ? std::clamp(static_cast<double>(d.live.hitpoints) / d.spawn.hitpoints_max, 0.0,
                              1.0)
                 : 0.0;
-        SDL_FColor const fill_color = d.spawn.kind == DeployableKind::k_mine
-                                          ? mineDisplayColor(d, toNanos(now))
-                                          : deployableColor(hitpoint_fraction);
+        RenderAgentColors const owner =
+            sceneAgentColors(scene, palette, d.spawn.owner, d.spawn.team_id);
+        SDL_FColor const owner_team{owner.team.r, owner.team.g, owner.team.b, 1.0f};
+        bool const is_mine = d.spawn.kind == DeployableKind::k_mine;
+        SDL_FColor const fill_color = is_mine ? mineBodyColor(d, toNanos(now), owner_team)
+                                              : deployableColor(owner_team, hitpoint_fraction);
 
         bool const regenerating =
             render::shieldRegenerating(d.live.shield, d.spawn.shield_max, d.live.last_damage, now);
@@ -1129,7 +1129,9 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
         bool const show_shield_outline =
             d.spawn.shield_max > 0 && (regenerating ? blink_on : d.live.shield > 0);
         SDL_FColor const outline_color =
-            show_shield_outline ? k_shield_border_color : k_structure_slice_outline;
+            show_shield_outline ? SDL_FColor{owner.effect.r, owner.effect.g, owner.effect.b, 1.0f}
+            : is_mine           ? mineCoreColor(d.spawn.payload)
+                                : k_structure_slice_outline;
 
         std::array<StructurePrimitive, 1> const one_solid{solid};
         drawStructureSlices(renderer, camera, one_solid, slice, fill_color, outline_color);
@@ -1173,10 +1175,6 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
     }
 }
 
-// The flag stand/pole's own colour: the deployable grey at full hitpoints -- only the patch itself
-// carries the team hue. Matches renderer3d_impl.cpp's own k_flag_stand_color.
-constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
-
 namespace {
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene. Matches
@@ -1196,7 +1194,8 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<FlagState> const& flags,
                     std::vector<FlagPresentation> const& flag_presentation, Slice const& slice,
                     bool ego_has_body, PlayerState const& ego, WeaponAim const& ego_aim,
-                    std::vector<RenderAgent> const& agents, TickPoint now) {
+                    std::vector<RenderAgent> const& agents, TickPoint now,
+                    ColorPalette const& palette) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -1248,7 +1247,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
         patch.half_y_mm = toMillimetersF64(k_flag_patch_half_thickness_mm);
         patch.half_z_mm = toMillimetersF64(k_flag_patch_mm) * 0.5;
         SDL_FColor const patch_color =
-            teamColor(flag.spawn.team_id).value_or(k_spawn_zone_unbound_color);
+            opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
         std::array<StructurePrimitive, 1> const patch_solid{patch};
         drawStructureSlices(renderer, camera, patch_solid, slice, patch_color,
                             k_structure_slice_outline);
@@ -1533,12 +1532,13 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 
 // The deployable held into view while it is charged for placing (2D): animation/arm_pose.hpp's
 // heldPlaceablePose(state, aim, now, BodyMotion{}) projected like the arm-held weapon box, in
-// deployableColor(1.0); nothing when it is nullopt.
+// deployableColor(team_color, 1.0) (the holder's team colour); nothing when it is nullopt.
 void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                       PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+                       PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                       SDL_FColor team_color) {
     std::optional<WeaponBoxPose> const pose = heldPlaceablePose(state, aim, now, BodyMotion{});
     if (!pose.has_value()) return;
-    drawWeaponBoxRect(renderer, camera, slice, *pose, deployableColor(1.0));
+    drawWeaponBoxRect(renderer, camera, slice, *pose, deployableColor(team_color, 1.0));
 }
 
 // The arm-held item's own box (2D). ArmItem::k_weapon: animation/arm_pose.hpp's
@@ -1610,8 +1610,13 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 GameMap const& map, PlayerState const& state, AgentPresentation const& presentation,
                 WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
                 std::span<FlagPresentation const> flag_presentation,
-                render::SkiDishHold& ski_dish_hold, SDL_FColor const& color, char const* name,
-                SDL_FColor const& effect_color) {
+                render::SkiDishHold& ski_dish_hold, RenderAgentColors const& colors,
+                char const* name) {
+    SDL_FColor const color{colors.team.r, colors.team.g, colors.team.b, colors.team.a};
+    SDL_FColor const player_color{colors.player.r, colors.player.g, colors.player.b,
+                                  colors.player.a};
+    SDL_FColor const effect_color{colors.effect.r, colors.effect.g, colors.effect.b,
+                                  colors.effect.a};
     Capsule const capsule = suitCapsule(state.spawn.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1638,14 +1643,14 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                            static_cast<int>(ghost_indices.size()));
     }
 
-    // Blue shield border: invisible until the shield blocks damage, then flashes at peak and
-    // fades over 600 ms (render::shieldFlashAlpha) -- nothing drawn while merely holding or
+    // Effect-coloured shield border: invisible until the shield blocks damage, then flashes at peak
+    // and fades over 600 ms (render::shieldFlashAlpha) -- nothing drawn while merely holding or
     // regenerating a shield. Drawn as a slightly larger capsule behind the body so it reads as an
     // outline ring.
     float const shield_flash_alpha = render::shieldFlashAlpha(state, presentation, now);
     if (shield_flash_alpha > 0.0f) {
         double const border_mm = k_capsule_border_px / camera.pixels_per_mm;
-        SDL_FColor border_color = k_shield_border_color;
+        SDL_FColor border_color = effect_color;
         border_color.a = shield_flash_alpha;
         drawCapsule(renderer, camera, s, base_z - border_mm, radius_mm + border_mm,
                     height_mm + 2.0 * border_mm, border_color);
@@ -1676,11 +1681,12 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, presentation, aim, now);
     drawArmWeaponBox(renderer, camera, slice, state, presentation, aim, now);
-    drawHeldPlaceable(renderer, camera, slice, state, aim, now);
-    drawArm(renderer, camera, slice, state, presentation, aim, now, flags, flag_presentation, color,
-            effect_color);
+    drawHeldPlaceable(renderer, camera, slice, state, aim, now, color);
+    drawArm(renderer, camera, slice, state, presentation, aim, now, flags, flag_presentation,
+            player_color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, presentation, aim);
-    drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
+    drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name,
+                          player_color);
 }
 
 // Draws a chain of swept capsules connecting `trail`'s consecutive entries
@@ -1743,7 +1749,8 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 }
 
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                         std::deque<TrailEntry> const& trail, std::int64_t now_ns) {
+                         std::deque<TrailEntry> const& trail, std::int64_t now_ns,
+                         ColorPalette const& palette) {
     drawTrailTube(
         renderer, camera, slice, trail, now_ns, 0.0,
         [&camera](TrailEntry const& e) {
@@ -1752,7 +1759,9 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
             if (isBeamTrailProjectile(kind)) return radius_mm;
             return sliceProjectileDrawRadiusMm(radius_mm, camera.pixels_per_mm);
         },
-        [](TrailEntry const& e) { return colorForProjectile(e.weapon); },
+        [&palette, &trail](TrailEntry const& e) {
+            return roundColor(palette, trail.back().owner, trail.back().owner_team, e.weapon);
+        },
         [](TrailEntry const& e) {
             return trailWindowNsForProjectile(weapon::projectile(e.weapon));
         },
@@ -1834,7 +1843,8 @@ double sliceProjectileDrawRadiusMm(double radius_mm, double pixels_per_mm) {
 }
 
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     std::vector<ProjectileState> const& projectiles, std::int64_t now_ns) {
+                     std::vector<ProjectileState> const& projectiles, std::int64_t now_ns,
+                     ColorPalette const& palette) {
     for (ProjectileState const& p : projectiles) {
         if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
         // A capsule spanning this tick's actual swept path (prev ->
@@ -1861,7 +1871,8 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
                           : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm),
                       camera.pixels_per_mm);
         float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(now_ns)));
-        SDL_FColor body_color = colorForProjectile(p.spawn.weapon);
+        SDL_FColor body_color =
+            roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
         body_color.a *= fade;
         double const position_z_mm = static_cast<double>(p.live.position.z.numerical_value_in(mm));
         drawSweptCapsule(renderer, camera, prev_s,
@@ -1953,6 +1964,7 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
+                      ColorPalette const& palette,
                       std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team,
                       OverviewFrame const* overview, OverviewStructures const* structures,
                       std::span<std::uint8_t const> effective_teams, bool own_dimmed) {
@@ -2024,7 +2036,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 
     // Zones sit on the terrain, under every structure/pick/marker overlay.
     if (zones != nullptr) {
-        drawSpawnZonesBirdsEye(renderer, view, *zones, viewer_team, effective_teams, own_dimmed);
+        drawSpawnZonesBirdsEye(renderer, view, *zones, palette, viewer_team, effective_teams,
+                               own_dimmed);
     }
 
     if (structures != nullptr) {
@@ -2033,7 +2046,7 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
         }
     }
 
-    if (overview != nullptr) drawOverviewSymbolsBirdsEye(renderer, view, *overview);
+    if (overview != nullptr) drawOverviewSymbolsBirdsEye(renderer, view, palette, *overview);
 
     if (spawn_point != nullptr) {
         render::OverviewScreenPoint const p =
@@ -2053,8 +2066,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
-                            std::uint8_t viewer_team, std::span<std::uint8_t const> effective_teams,
-                            bool own_dimmed) {
+                            ColorPalette const& palette, std::uint8_t viewer_team,
+                            std::span<std::uint8_t const> effective_teams, bool own_dimmed) {
     auto const to_screen = [&](double x_mm, double y_mm) {
         render::OverviewScreenPoint const p = render::overviewToScreen(view, x_mm, y_mm);
         return SDL_FPoint{p.x, p.y};
@@ -2064,7 +2077,8 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
         std::uint8_t const dim_team =
             render3d::teamOfFill(fill.team_id, effective_teams, fill.zone_index);
         bool const serves_viewer = !own_dimmed && zoneTeamServes(dim_team, viewer_team);
-        SDL_FColor const color = spawnZoneColor(dim_team, serves_viewer);
+        SDL_FColor const zone_effect = opaqueSdlColor(paletteTeam(palette, dim_team).effect);
+        SDL_FColor const color = spawnZoneColor(zone_effect, serves_viewer);
 
         // The 3D path's own draped triangles, flattened: the fill's z is the
         // ground it lies on, which a top-down view has no room for.
@@ -2086,7 +2100,7 @@ void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& 
                                static_cast<int>(indices.size()));
         }
 
-        SDL_FColor const outline = spawnZoneOutlineColor(dim_team, serves_viewer);
+        SDL_FColor const outline = spawnZoneOutlineColor(zone_effect, serves_viewer);
         SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(outline.r * 255.0f),
                                static_cast<Uint8>(outline.g * 255.0f),
                                static_cast<Uint8>(outline.b * 255.0f), 255);

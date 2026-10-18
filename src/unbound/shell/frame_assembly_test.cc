@@ -30,6 +30,8 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -525,7 +527,7 @@ TEST_F(FrameAssemblyTest, ScoreboardShowsWhileTabIsHeldAtThePump) {
     m_in.held_keys[k_key_tab] = true;
     FrameAssembly const held = assemble();
     EXPECT_TRUE(held.overlays.show_scoreboard);
-    EXPECT_TRUE(buildAssembledScene(held).show_scoreboard);
+    EXPECT_TRUE(buildAssembledScene(held, ColorPalette{}).show_scoreboard);
 }
 
 TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
@@ -536,7 +538,7 @@ TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
     FrameAssembly const a = assemble();
     EXPECT_TRUE(a.overlays.match.show);
     EXPECT_EQ(a.overlays.match.phase_name, "live");
-    EXPECT_EQ(buildAssembledScene(a).match.phase_name, "live");
+    EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).match.phase_name, "live");
 }
 
 TEST_F(FrameAssemblyTest, DeathZoomOverridesTheCameraWithTheZoomPoseOfItsAge) {
@@ -602,9 +604,27 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     FrameAssembly a = assemble();
     a.overlays.glow_percent = 37;
     a.overlays.show_spawn_zones = true;
-    FrameScene const scene = buildAssembledScene(a);
+    FrameScene const scene = buildAssembledScene(a, ColorPalette{});
     EXPECT_EQ(scene.glow_percent, 37);
     EXPECT_TRUE(scene.show_spawn_zones);
+}
+
+// Smoke: a dead player's own turret/protector (owner = its id and team) keeps its ego colours.
+TEST_F(FrameAssemblyTest, ADeadLocalPlayersOwnDeployablesResolveToItsEgoColours) {
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_owed;
+    m_view->local.server_team = 2;
+    m_view->local.agent_id = 7;
+    begin();
+    ColorPalette const palette = buildColorPalette(ColorSettings{}, ColorViewer{7, 2});
+    FrameScene const scene = buildAssembledScene(assemble(), palette);
+    RenderAgentColors const own = sceneAgentColors(scene, palette, 7, 2);
+    auto same = [](RenderColor a, RenderColor b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    };
+    EXPECT_TRUE(same(own.team, scene.ego_colors.team) &&
+                same(own.player, scene.ego_colors.player) &&
+                same(own.effect, scene.ego_colors.effect));
 }
 
 }  // namespace

@@ -2976,20 +2976,15 @@ std::string queryGameServer(std::string const& address, int default_port) {
     }
 }
 
-// The team palette readout below: a [0, 1] linear channel to its 0-255 byte.
-int hueByteChannel(float c) {
-    return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f));
-}
-
-// The browser watch view's own colour: world/team_palette.hpp's teamHue (or the neutral hue for
-// team 0), rendered "#rrggbb" -- the SAME palette the HUD minimap's rings and the spawn zones
-// draw, never a second table (serve links no SDL, so it names TeamHue directly, not visuals.hpp's
-// SDL_FColor teamColor).
+// The browser watch view's own colour: world/team_palette.hpp's canonical effect colour of the team
+// (k_no_team_colors.effect for team 0 and any other team that is not numbered), rendered
+// "#rrggbb" -- the canonical colours the HUD minimap's rings and the spawn zones draw, never a
+// second table.
 std::string overviewAgentColorHex(std::uint8_t team_id) {
-    TeamHue const hue = teamHue(team_id).value_or(k_no_team_hue);
+    Color const c = canonicalTeamColors(team_id).value_or(k_no_team_colors).effect;
     char buf[8];
-    std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", hueByteChannel(hue.r), hueByteChannel(hue.g),
-                  hueByteChannel(hue.b));
+    std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", static_cast<unsigned>(c.r),
+                  static_cast<unsigned>(c.g), static_cast<unsigned>(c.b));
     return std::string(buf);
 }
 
