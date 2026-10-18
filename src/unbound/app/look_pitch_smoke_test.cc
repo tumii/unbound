@@ -227,7 +227,11 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
         ASSERT_EQ(author->live.look.view_pitch, state.live.look.view_pitch);
         ASSERT_FALSE(events.fires.empty());
         WeaponAim const fired_aim = weaponAimOf(*author);
-        Vec3<Length> const expected = firingPoint(*author, fired_aim.frame, FiringMount::k_sidearm);
+        Vec3<Length> const expected =
+            heldGunMuzzleAnchor(*author, fired_aim.frame,
+                                author->spawn.loadout.weapons[author->live.slots.current],
+                                HoldClass::k_side_arm)
+                .muzzle_anchor;
         Vec3<Length> const spawn{events.fires.front().position.x, events.fires.front().position.y,
                                  events.fires.front().position.z};
         EXPECT_QUANTITY_NEAR(expected.x, spawn.x, 1.0 * mm);

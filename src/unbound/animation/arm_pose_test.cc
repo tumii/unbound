@@ -638,9 +638,9 @@ void expectNearPoint(Vec3<Length> const& expected, Vec3<Length> const& actual) {
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
 }
 
-// A held arm-slot weapon: its muzzle end plus the rotated muzzle anchor is the right-shoulder
-// firing point, for every suit.
-TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForEverySuit) {
+// A held arm-slot weapon: its muzzle end plus the rotated muzzle anchor is the arm hold's muzzle
+// anchor, for every suit.
+TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheArmHoldsMuzzleAnchorForEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
@@ -651,7 +651,10 @@ TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForE
             Vec3<Length> const muzzle =
                 box.center + box.forward * box.half_extents.z + box.right * MilliMeterF64{m.right} +
                 box.up * MilliMeterF64{m.up} + box.forward * MilliMeterF64{m.forward};
-            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder), muzzle);
+            expectNearPoint(
+                heldGunMuzzleAnchor(state, aim, weapon::WeaponType::k_railgun, HoldClass::k_arm)
+                    .muzzle_anchor,
+                muzzle);
         }
     }
 }

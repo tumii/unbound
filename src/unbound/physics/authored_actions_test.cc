@@ -1917,12 +1917,23 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
         heavy_shot->basis.origin,
         muzzlePoint(heavy_before, WeaponAim{aim, toLength(*heavy_in.controls.aim_target)},
                     heavy_shot->first_projectile_id & 0xFFFF'FFFFULL));
-    expectOriginAt(heavy_shot->basis.origin,
-                   firingPoint(heavy_before, aim, FiringMount::k_left_shoulder));
+    expectOriginAt(
+        heavy_shot->basis.origin,
+        heldGunMuzzleAnchor(heavy_before, aim,
+                            heavy_before.spawn.loadout.weapons[static_cast<std::size_t>(*large)],
+                            holdClassForSlot(heavy_before.spawn.suit_type, *large,
+                                             heavy_before.spawn.loadout.weapons))
+            .muzzle_anchor);
 
     ASSERT_TRUE(light_shot.has_value());
-    expectOriginAt(light_shot->basis.origin,
-                   firingPoint(light_before, aim, FiringMount::k_sidearm));
+    auto const light_slot = static_cast<InventorySlot>(light_before.live.slots.current);
+    expectOriginAt(
+        light_shot->basis.origin,
+        heldGunMuzzleAnchor(light_before, aim,
+                            light_before.spawn.loadout.weapons[light_before.live.slots.current],
+                            holdClassForSlot(light_before.spawn.suit_type, light_slot,
+                                             light_before.spawn.loadout.weapons))
+            .muzzle_anchor);
 }
 
 // A heavy's mortar shot whose laser rests on the floor is decided

@@ -117,21 +117,6 @@ TEST(ThrowOffsetTest, EqualsTheRowsThrowOffsetAndSitsRight) {
     }
 }
 
-TEST(FiringMountTest, MapsEveryCategoryAndNeverReturnsThrow) {
-    using C = weapon::WeaponCategoryType;
-    EXPECT_EQ(firingMount(C::k_side_arm), FiringMount::k_sidearm);
-    EXPECT_EQ(firingMount(C::k_small), FiringMount::k_hand);
-    EXPECT_EQ(firingMount(C::k_medium), FiringMount::k_hand);
-    EXPECT_EQ(firingMount(C::k_large), FiringMount::k_left_shoulder);
-    EXPECT_EQ(firingMount(C::k_arm), FiringMount::k_right_shoulder);
-    EXPECT_EQ(firingMount(C::k_melee), FiringMount::k_hand);
-    EXPECT_EQ(firingMount(C::k_none), FiringMount::k_hand);
-    EXPECT_EQ(firingMount(C::k_count), FiringMount::k_hand);
-    for (std::size_t i = 0; i <= toUnderlying(C::k_count); ++i) {
-        EXPECT_NE(firingMount(static_cast<C>(i)), FiringMount::k_throw) << i;
-    }
-}
-
 // -- Attachments derived from the body ----------------
 
 BodyPart const& bodyCenterPart(suit::SuitType t, BodyPartKind kind) {
