@@ -81,6 +81,17 @@ cc_library(
     deps = ["//unbound/common:suit"],
 )
 
+cc_test(
+    name = "model_shot_spec_test",
+    srcs = ["model_shot_spec_test.cc"],
+    deps = [
+        ":model_shot_spec",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The first-start setup wizard's model: player-set creation, listing and selection in a config
 # dir, and the pure display/key presets the wizard applies. No sockets.
 cc_library(
