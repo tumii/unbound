@@ -180,6 +180,7 @@ cc_binary(
         "//src/unbound/shell:hud_weapon_keys",
         "//src/unbound/shell:loadout_config",
         "//src/unbound/app:loadout_screen",
+        "//src/unbound/app:offscreen_renderer",
         "//src/unbound/app:preview_overlays",
         "//src/unbound/app:screenshot_writer",
         "//src/unbound/app:session",
@@ -191,7 +192,6 @@ cc_binary(
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/render:api",
-        "//src/unbound/render:backend_3d",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:speed_unit",
@@ -218,7 +218,6 @@ cc_binary(
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:flag",
-        "@imgui",
     ],
 )
 
