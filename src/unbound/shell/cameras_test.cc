@@ -485,6 +485,88 @@ TEST_F(CamerasTest, DebugSpectateFreeFlyLeavesTheMotionAndHoldsTheHeading) {
     EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
 }
 
+// --- debug spectate ---
+
+TEST_F(CamerasTest, SpectatorCamerasAreOnWhileSpectatingOrInDebugSpectate) {
+    EXPECT_FALSE(spectatorCamerasOn(m_state));
+    m_state.debug_spectate = true;
+    EXPECT_TRUE(spectatorCamerasOn(m_state));
+    m_state.debug_spectate = false;
+    m_state.spectating = true;
+    EXPECT_TRUE(spectatorCamerasOn(m_state));
+}
+
+TEST_F(CamerasTest, DebugSpectateRouteIsUnsetOutsideDebugSpectate) {
+    m_state.spectator_camera.followInstant(42, ui::FollowView::k_first);
+    EXPECT_FALSE(debugSpectateRoute(m_state).has_value());
+}
+
+TEST_F(CamerasTest, DebugSpectateRouteFollowsTheSpectatorModeAndView) {
+    m_state.debug_spectate = true;
+    m_state.spectator_camera.followInstant(42, ui::FollowView::k_third);
+    EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_full});
+    m_state.spectator_camera.setFollowView(ui::FollowView::k_freelook);
+    EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_keys});
+    m_state.spectator_camera.freeFly();
+    EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_none});
+}
+
+TEST_F(CamerasTest, SpectatorTargetsAreTheOthersOutsideDebugSpectate) {
+    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+    std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), 2u);
+    EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+    EXPECT_EQ(targets[1].spawn.agent_id, 9u);
+}
+
+TEST_F(CamerasTest, SpectatorTargetsAppendTheEgoLastInDebugSpectateWithABody) {
+    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+    m_state.debug_spectate = true;
+    std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), 3u);
+    EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+    EXPECT_EQ(targets[1].spawn.agent_id, 9u);
+    EXPECT_EQ(targets[2].spawn.agent_id, 42u);
+}
+
+TEST_F(CamerasTest, SpectatorTargetsLeaveOutABodilessEgo) {
+    setView(false, ui::BodilessKind::k_owed, {makeAgent(5)});
+    m_state.debug_spectate = true;
+    std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+}
+
+TEST_F(CamerasTest, ToggleDebugSpectateOnFollowsTheEgoInThirdPerson) {
+    (void)run({ToggleDebugSpectate{}});
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{42});
+    EXPECT_EQ(m_state.spectator_camera.followView(), ui::FollowView::k_third);
+}
+
+TEST_F(CamerasTest, ToggleDebugSpectateOnWithoutABodyFliesFree) {
+    setView(false);
+    (void)run({ToggleDebugSpectate{}});
+    EXPECT_TRUE(m_state.debug_spectate);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+}
+
+TEST_F(CamerasTest, ToggleDebugSpectateOffFliesFreeAndRestoresThePlayersView) {
+    (void)run({SelectView{0}});
+    ViewMode const view = m_state.view_mode;
+    double const yaw = m_state.look_heading_yaw;
+    double const pitch = m_state.look_view_pitch;
+    (void)run({ToggleDebugSpectate{}});
+    (void)run({ToggleDebugSpectate{}});
+    EXPECT_FALSE(m_state.debug_spectate);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(m_state.spectator_camera.target().has_value());
+    EXPECT_EQ(m_state.view_mode, view);
+    EXPECT_EQ(activeViewMode(m_state), view);
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, pitch);
+}
+
 // --- spectator stepping ---
 
 TEST_F(CamerasTest, StepWithoutSpectatingReturnsNothingAndClearsNotches) {

@@ -52,7 +52,6 @@ TEST(BodyFramePointTest, AGeneralYawKeepsRightAndForwardOrthonormalAndLevel) {
         EXPECT_NEAR(dot(right, forward), 0.0, k_eps) << yaw;
         EXPECT_NEAR(right.z, 0.0, k_eps) << yaw;
         EXPECT_NEAR(forward.z, 0.0, k_eps) << yaw;
-        // Forward points along the yaw (CameraPose's convention).
         EXPECT_NEAR(forward.x, std::cos(yaw), k_eps) << yaw;
         EXPECT_NEAR(forward.y, std::sin(yaw), k_eps) << yaw;
     }
