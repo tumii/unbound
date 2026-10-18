@@ -2286,7 +2286,7 @@ TEST(SpawnThrownProjectileTest, SpawnMatchesThrowOriginForEachSuit) {
     expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType::k_heavy);
 }
 
-// The throw origin sits exactly |firingOffset(suit, k_throw)| from the thrower's eye (firingPoint
+// The throw origin sits exactly |throwOffset(suit)| from the thrower's eye (firingPoint
 // is rigid in the aim frame), for a Light and a Heavy.
 TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightAndHeavy) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
@@ -2305,7 +2305,7 @@ TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightA
         magnitude(throwOrigin(heavy_state, aim_dir) - eyePoint(heavy_state));
 
     auto const offset_length_mm = [](suit::SuitType suit) {
-        FrameOffsetMm const o = firingOffset(suit, FiringMount::k_throw);
+        FrameOffsetMm const o = throwOffset(suit);
         return magnitude(Vec3<double>{static_cast<double>(o.right.numerical_value_in(mm)),
                                       static_cast<double>(o.forward.numerical_value_in(mm)),
                                       static_cast<double>(o.up.numerical_value_in(mm))});

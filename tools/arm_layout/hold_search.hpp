@@ -1,0 +1,220 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <span>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/joint_limits.hpp"
+#include "src/unbound/animation/view_cover.hpp"
+#include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
+#include "unbound/state/agent.hpp"
+
+// The hold search: measures a suit's hold curve for one hold class against the hold rules (the
+// holder on the grip within comfortable reach and its joint limits, no clip of gun or holder with
+// the look-posed core body, the first-person view cover and the gun's visibility, the barrel
+// along the view) and refines it locally from its seed, one key at a time, within a hard time
+// budget. A tool library: nothing in the game links it; its rows are pasted into
+// `k_hold_curves` (unbound/modelling/suit/hold_table.hpp).
+namespace unbound::tools {
+
+/// \brief How far out on the view ray the aim-error target lies (30 m, a typical engagement
+///   distance).
+inline constexpr MilliMeterF64 k_hold_aim_target_mm = 30'000.0 * mm;
+
+/// \brief The view-cover ceiling (developer decision): at most 30 % of the first-person rays.
+inline constexpr double k_hold_cover_max = 0.30;
+
+/// \brief The visibility floor (developer decision): the gun is the first hit of at least 1 % of
+///   the rays.
+inline constexpr double k_hold_gun_min = 0.01;
+
+/// \brief The aim-error ceiling (degrees) inside the aim band (`holdAimBand`).
+inline constexpr double k_hold_aim_error_max_deg = 20.0;
+
+/// \brief The largest spread (mm) of the small and medium grips of one suit at one key.
+inline constexpr double k_hold_small_medium_spread_mm = 60.0;
+
+/// \brief The search's time budget per suit and class (seconds of one core).
+inline constexpr double k_hold_budget_s = 30.0;
+
+/// \brief Whether `cls` is held by the human right hand (`k_side_arm`, `k_small`, `k_medium`).
+[[nodiscard]] constexpr bool handHold(HoldClass cls) {
+    return cls == HoldClass::k_side_arm || cls == HoldClass::k_small || cls == HoldClass::k_medium;
+}
+
+/// \brief The strict cover band of `cls`: the pitches (degrees) at which the cover must stay at or
+///   below `k_hold_cover_max` without a residual: [-30, 30] for a hand-held class, [-10, 10] for
+///   `k_large` and `k_arm`.
+[[nodiscard]] constexpr bool holdCoverStrict(HoldClass cls, double pitch_deg) {
+    double const half = handHold(cls) ? 30.0 : 10.0;
+    return pitch_deg >= -half && pitch_deg <= half;
+}
+
+/// \brief The visible band of `cls`: the pitches (degrees) at which the gun share must reach
+///   `k_hold_gun_min`, strictly inside `holdCoverStrict`'s band, else as a listed residual:
+///   [-89, 30] for a hand-held class, [-10, 10] for `k_large` and `k_arm`.
+[[nodiscard]] constexpr bool holdGunBand(HoldClass cls, double pitch_deg) {
+    if (handHold(cls)) return pitch_deg <= 30.0;
+    return pitch_deg >= -10.0 && pitch_deg <= 10.0;
+}
+
+/// \brief The aim band of `cls`: [-60, 30] for a hand-held class, [-10, 10] for `k_large` and
+///   `k_arm`; inside it the aim error stays within `k_hold_aim_error_max_deg`.
+[[nodiscard]] constexpr bool holdAimBand(HoldClass cls, double pitch_deg) {
+    if (handHold(cls)) return pitch_deg >= -60.0 && pitch_deg <= 30.0;
+    return pitch_deg >= -10.0 && pitch_deg <= 10.0;
+}
+
+/// \brief The guns the hold rules cover for `cls` on `suit`, ascending `WeaponType`: for a
+///   hand-held class every weapon whose category is `k_side_arm`, `k_small` or `k_medium` and
+///   ranks at or below the class, except the ball launcher (a development tool, outside the hold
+///   rules); `k_large` (only on a suit with a large carrier, else empty)
+///   every `k_large` and `k_medium` weapon (the large carrier's guns); `k_arm` the railgun and the
+///   grapple. Empty for a class the suit has no carrier of. Pure.
+[[nodiscard]] std::vector<weapon::WeaponType> holdGunSet(suit::SuitType suit, HoldClass cls);
+
+/// \brief One hold sample's state: `suit` holding `weapon` on `cls`'s carrier, at the origin with
+///   view yaw 90 degrees and view pitch `pitch_deg` (animation's `armLayoutState`), settled; `aim`
+///   the model aim (`armLayoutAim`), `motion` the look-posed body (`armLayoutMotion`).
+struct HoldCase {
+    PlayerState state;
+    WeaponAim aim;
+    BodyMotion motion;
+    HoldClass cls = HoldClass::k_small;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    double pitch_deg = 0.0;
+};
+
+/// \brief The case of `weapon` on `cls` at `pitch_deg`: the loadout `placedOn(suit, weapon,
+///   carrier)` for a hand-held class and `k_large` (current that slot), the gun alone in the arm
+///   slot for `k_arm` (current `k_arm`, `arm.item` `k_weapon`, or `k_grapple` for the grapple).
+///   Pure.
+/// \pre `suit` has a carrier of `cls`; `weapon` in `holdGunSet(suit, cls)`; `pitch_deg` in [-89,
+///   89].
+[[nodiscard]] HoldCase holdCase(suit::SuitType suit, HoldClass cls, weapon::WeaponType weapon,
+                                double pitch_deg);
+
+/// \brief What one hold sample measures, the candidate `curve` in place of the table's row.
+///   `aim_error_deg`: the angle between the barrel and the direction from the muzzle anchor to the
+///   point `k_hold_aim_target_mm` out on the view ray from the eye. `cover`: `viewCoverOf` of the
+///   held set at zero `BodyMotion`, as `viewCover` builds it. `reach_margin_mm`: for a hand-held
+///   class `k_hold_reach_fraction * (upper_arm_length + forearm_length)` minus the distance from
+///   the right shoulder to the grip's wrist target, the smaller over the zero and the look-posed
+///   motion; for `k_large` and `k_arm` the weapon arm's comfortable reach (`(1 -
+///   k_rail_arm_soft_reach_band) * 2 l`) minus the distance from its root to the claw anchor on the
+///   grip (look-posed). `limits_ok` (look-posed; always true for the robot arms, whose hinge has
+///   no table): the right arm inside the joint-limit table, or inside the anatomy
+///   (`withinAnatomy`) with no axis sample of its upper arm (beyond its shoulder ball) or forearm
+///   within its core radius of a core trunk part; with `exact` the held-arm model's own rule
+///   instead
+///   (`heldArmPoseViolations` has no right-arm `k_limits` entry, the greenlight included).
+///   `clip`: the number of the gun's part samples strictly inside the look-posed core body
+///   (human arms excepted; the trigger box excepted, it sits in the fist), for a hand-held class
+///   plus the right upper arm's and forearm's axis samples within their core radius of a gun part
+///   (with `exact` instead one per right-arm `k_limb` or `k_arm_gun` entry of
+///   `heldArmPoseViolations`), and for the robot arms plus the `armFiringViolationsAt` entries
+///   of kinds `k_hint_chord`, `k_arm_body`, `k_arm_head`, `k_arm_gun`, `k_gun_body`,
+///   `k_gun_head` and `k_view`; `gun_clip` the gun's own samples of that count, `holder_clip` the
+///   rest. `barrel_up`: `|barrel.up|`.
+struct HoldMeasure {
+    double aim_error_deg = 0.0;
+    ViewCover cover;
+    double reach_margin_mm = 0.0;
+    bool limits_ok = true;
+    std::size_t clip = 0;
+    std::size_t gun_clip = 0;
+    std::size_t holder_clip = 0;
+    double barrel_up = 0.0;
+};
+
+/// \brief The measure of `c` held by `curve` (the held-arm model's exact holder rule with
+///   `exact`, the search's faster one without). Pure, deterministic.
+/// \pre `table.suit == c.state.spawn.suit_type`, well formed; `c` from `holdCase`.
+[[nodiscard]] HoldMeasure measureHold(JointLimitTable const& table, HoldCase const& c,
+                                      HoldCurve const& curve, bool exact = false);
+
+/// \brief Whether `m` of a sample of `cls` at `pitch_deg` breaks a hard rule: the reach margin
+///   below 0, the joint limits, a clip, `|barrel.up| > sin 89 degrees`, the cover above
+///   `k_hold_cover_max` inside `holdCoverStrict`, the gun share below `k_hold_gun_min` inside
+///   `holdCoverStrict` and `holdGunBand`, or the aim error above `k_hold_aim_error_max_deg` inside
+///   `holdAimBand`. Pure.
+[[nodiscard]] bool holdHardFailure(HoldClass cls, double pitch_deg, HoldMeasure const& m);
+
+/// \brief How far `m` breaks the hard rules of `holdHardFailure` (0 when it keeps them): the clip
+///   count, plus the reach deficit in mm, plus 10 for a joint-limit break, plus 10000 times the
+///   barrel's excess over `sin 89 degrees`, plus 1000 times the cover's excess over
+///   `k_hold_cover_max` and the gun share's shortfall below `k_hold_gun_min` where those are hard,
+///   plus the aim error's excess over `k_hold_aim_error_max_deg` (degrees) inside `holdAimBand`.
+///   The search's tie-breaker among equal failure counts. Pure.
+[[nodiscard]] double holdFailureDepth(HoldClass cls, double pitch_deg, HoldMeasure const& m);
+
+/// \brief Whether `m` is an acceptable residual outside the strict bands: the cover above
+///   `k_hold_cover_max` outside `holdCoverStrict`, or the gun share below `k_hold_gun_min` inside
+///   `holdGunBand` but outside `holdCoverStrict`. Pure.
+[[nodiscard]] bool holdResidual(HoldClass cls, double pitch_deg, HoldMeasure const& m);
+
+/// \brief The pitches every hold rule is checked at: -89, -85, -80, ..., 85, 89 (37 values).
+[[nodiscard]] std::span<double const> holdCheckPitches();
+
+/// \brief The guns of `guns` the search evaluates: for each of the envelope's three axes (right,
+///   forward, up; `weaponBoxHalfExtents`, the launcher's own envelope for the grapple) the gun with
+///   the smallest and the one with the largest half extent (the first in `guns` on ties), without
+///   repeats, ascending `WeaponType`. Pure.
+[[nodiscard]] std::vector<weapon::WeaponType> holdRepresentatives(
+    std::vector<weapon::WeaponType> const& guns);
+
+/// \brief One reported sample.
+struct HoldSampleReport {
+    weapon::WeaponType weapon;
+    double pitch_deg;
+    HoldMeasure measure;
+};
+
+/// \brief The exact measures (`measureHold` with `exact`) of `curve` for every gun of
+///   `holdGunSet(suit, cls)` at every pitch of `holdCheckPitches()`, gun-major, pitch ascending.
+///   Deterministic (evaluated in parallel threads; the order does not depend on their count).
+/// \pre `table.suit == suit`; `suit` has a carrier of `cls`.
+[[nodiscard]] std::vector<HoldSampleReport> holdReport(JointLimitTable const& table,
+                                                       suit::SuitType suit, HoldClass cls,
+                                                       HoldCurve const& curve);
+
+/// \brief The refined curve and what it reached: the curve, the number of hard failures of its
+///   report, and the seconds used.
+struct HoldSearchResult {
+    HoldCurve curve;
+    std::size_t hard_failures = 0;
+    double seconds = 0.0;
+};
+
+/// \brief The local refinement of `seed` for `suit` and `cls`, one key at a time from the first,
+///   within `budget_s` seconds (a share per key).
+/// \detail Per key its grip (right, forward, up), its barrel (yaw and pitch of the direction, in
+///   degrees, about the hold frame's up and right) and its elbow hint (right, forward, up) form
+///   the state; the objective, lexicographic, is (the hard failures, then their summed depth, then
+///   the sum of the cover above `k_hold_cover_max` and of the gun share below `k_hold_gun_min`
+///   over the residual samples, then the L1 distance of the grip and the elbow hint from the seed
+///   in mm, then the summed aim error in degrees: the search moves a key only to remove a failure
+///   or a residual, and otherwise only turns its barrel)
+///   over the samples the key moves (every check pitch strictly between its neighbouring keys and
+///   the key's own) of the class's representative guns (`holdRepresentatives(holdGunSet(suit,
+///   cls))`), evaluated on one thread; for `k_small` and `k_medium` a grip more than
+///   `k_hold_small_medium_spread_mm` from the other class's key of `curves` counts as a hard
+///   failure, and among equal failure counts the summed `holdFailureDepth` of the failing samples
+///   decides before the residual. Coordinate descent: each parameter in turn by -s, +s, the best
+///   strictly better move applied, with steps 80, 40, 20, 10, 5, 2, 1 mm and 8, 4, 2, 1, 0.5,
+///   0.25, 0.25 degrees, each step until no move improves; no restarts, no random sampling. A key
+///   that runs out of its share keeps the best found. Deterministic up to the budget's cut. Prints
+///   its progress to stderr.
+/// \pre `table.suit == suit`; `suit` has a carrier of `cls`; `budget_s > 0`.
+[[nodiscard]] HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit,
+                                          HoldClass cls, HoldCurve const& seed,
+                                          SuitHoldCurves const& curves, double budget_s);
+
+}  // namespace unbound::tools

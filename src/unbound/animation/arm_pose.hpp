@@ -223,14 +223,17 @@ struct FlagReach {
     return nullptr;
 }
 
-/// \brief The grapple launcher's firing pose, as documented on `armWeaponBoxPose` (`held`): a
-///   `k_grapple_launcher_half_extents` box pointing along `roundDirection(grappleMuzzlePoint(state,
-///   aim.frame), aim)`, rolled by `aimBasis` with the aim frame's heading, its muzzle end on
-///   `grappleMuzzlePoint(state, aim.frame)`. Pure.
+/// \brief The grapple launcher's firing pose, as documented on `armWeaponBoxPose` (`held`): the
+///   launcher held by the arm's hold curve, `detail::heldGunBox(heldGunMuzzleAnchor(state,
+///   aim.frame, k_grapple, HoldClass::k_arm), k_grapple)`: a `k_grapple_launcher_half_extents` box
+///   along the hold's barrel, its muzzle end (the front-face centre) on `grappleMuzzlePoint(state,
+///   aim.frame)`. Pure.
 /// \pre `aim.frame` unit.
 [[nodiscard]] inline WeaponBoxPose grappleLauncherHeldPose(PlayerState const& state,
                                                            WeaponAim const& aim) {
-    return grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim);
+    return heldGunBox(
+        heldGunMuzzleAnchor(state, aim.frame, weapon::WeaponType::k_grapple, HoldClass::k_arm),
+        weapon::WeaponType::k_grapple);
 }
 
 /// \brief The arm slot's ready progress at `now`:
@@ -407,14 +410,12 @@ struct FlagReach {
 ///   So the box is exactly the hang (`hangingWeaponPose(state, aim.frame, +1, w, motion)`, muzzle
 ///   up from the claws) at `tau == 0` and exactly the held pose at `tau == 1`: `firingWeaponPose(
 ///   state, aim, k_arm)` for `k_weapon`, for `k_grapple` the launcher's firing pose
-///   `detail::grappleLauncherHeldPose(state, aim)` (an `L =
-///   weaponFrameVec(k_grapple_launcher_half_extents)` box, `forward =
-///   roundDirection(grappleMuzzlePoint(state, aim.frame), aim)`, `right`/`up` from
-///   `detail::aimBasis(forward, detail::headingBasis(aim.frame).horizontal)`, its muzzle end on
-///   `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and while the cord is
-///   attached, the box is exactly it). In between the gun pitches over and slides through the
-///   claws as `armReadySolve` documents; clearance, rail contact, evenness and detour over that
-///   path are promised as `armReadyViolationAsserted` states (see `armReadyViolations`). Pure.
+///   `detail::grappleLauncherHeldPose(state, aim)` (the launcher held by the arm's hold curve, its
+///   muzzle end on `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and
+///   while the cord is attached, the box is exactly it). In between the gun pitches over and slides
+///   through the claws as `armReadySolve` documents; clearance, rail contact, evenness and detour
+///   over that path are promised as `armReadyViolationAsserted` states (see `armReadyViolations`).
+///   Pure.
 /// \pre `aim.frame` unit; `state.live.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
@@ -491,9 +492,9 @@ struct FlagReach {
 ///     `FK(k_hold_in_view)`; throwing -> `blend(FK(k_fling_ready), release, p)`, so the hand
 ///     reaches the release point as `p` reaches 1.
 ///     `release = reach(throwOrigin(state, aim.frame), world(k_release_level d1))`: its hand is
-///     on `throwOrigin` within 1e-6 mm (`throwOrigin` is `eye` plus `firingOffset(suit, k_throw)`
+///     on `throwOrigin` within 1e-6 mm (`throwOrigin` is `eye` plus `throwOffset(suit)`
 ///     turned rigidly with the aim, whose pitch turns it about the heading's `right`, which the
-///     body frame shares; so with `o = firingOffset(suit, k_throw)` and `r = R - eye` in the body
+///     body frame shares; so with `o = throwOffset(suit)` and `r = R - eye` in the body
 ///     frame, the `right` components differ by `x = derivedArmReleaseOffset(l).right` at every aim
 ///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(x^2 +
 ///     (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(356^2 + (428

@@ -142,8 +142,8 @@ TEST(LookPitchSmokeTest, APistolHolderLookingSteeplyDownSeesPastItsBodyAndFiresC
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState const state = pistolHolder(suit);
-        ASSERT_EQ(firingMountForSlot(suit, k_slot, state.spawn.loadout.weapons),
-                  FiringMount::k_sidearm);
+        ASSERT_EQ(holdClassForSlot(suit, k_slot, state.spawn.loadout.weapons),
+                  HoldClass::k_side_arm);
         WeaponAim const aim = weaponAimOf(state);
         BodyMotion const motion = bodyMotionTarget(state, aim);
         Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,

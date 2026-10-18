@@ -78,6 +78,10 @@ struct RailClawGeometry {
         .hub_offset = {.right = 0 * mm, .forward = 0 * mm, .up = -(2 * saddle_half.up)}};
 }
 
+static_assert(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section)
+                      .saddle_half.forward == k_rail_grip_saddle_half_length,
+              "the rail grip's saddle half length is the claw set's");
+
 }  // namespace modelling
 
 namespace detail {

@@ -21,11 +21,10 @@
 
 // The two-segment weapon arm that clamps the rail of every robot-carried gun:
 // the arm slot's gun and the grapple launcher on
-// the utility root (side +1), any gun on the heavy's large arm (side -1). The claws slide along the
-// rail to a comfortably reachable point (the drawn slide is the middle of the comfortable reach),
-// the arm eases out near full stretch instead of snapping straight, and the elbow bends toward the
-// suit's body-fixed fire hint. The rail anchor and the hang are arm_rig.hpp's. Presentation only;
-// no simulation code reads it. Pure, header-only.
+// the utility root (side +1), any gun on the heavy's large arm (side -1). The drawn claws hold the
+// gun by its grip (the hold table's), the arm eases out near full stretch instead of snapping
+// straight, and the elbow bends toward the hold's pole. The rail anchor and the hang are
+// arm_rig.hpp's. Presentation only; no simulation code reads it. Pure, header-only.
 namespace unbound {
 
 /// \brief The share of the weapon arm's full reach (`l1 + l2`) over which `railArmPose` eases the
@@ -167,32 +166,54 @@ struct RailReach {
                                              std::sin(polar) * std::cos(azimuth), std::cos(polar)});
 }
 
-/// \brief The two-segment weapon arm on `side` clamping the rail of the gun posed as `box`,
-///   preferring the slide `preferred`: `railArmSolve(R, l, l, h, box, rail, preferred)` with `R =
-///   weaponArmRoot(state, aim_frame, side, motion)`, `(l, l) =
-///   detail::weaponArmSegmentLengths(suit)` and `h = railArmFireHint(Q,
-///   suitGeometry(suit).arm.fire_hint, side)`, `Q` the chest bone of `torsoSkeletonPose(state,
-///   aim_frame, motion)`: body-fixed, so the hint does not roll with the gun.
+/// \brief The hold class whose curve the weapon arm on `side` holds its gun by: `k_arm` for side
+///   +1 (the utility arm), `k_large` for side -1 (the heavy's large arm). Pure.
+[[nodiscard]] constexpr HoldClass railArmHoldClass(double side) {
+    return side > 0.0 ? HoldClass::k_arm : HoldClass::k_large;
+}
+
+/// \brief The elbow hint of the weapon arm on `side` rooted at `root` for the aim frame
+///   `aim_frame`: `poleBendHint(root, holdElbowPole(state, aim_frame, railArmHoldClass(side)),
+///   chest.right * side)`: the elbow bends toward the hold's pole (`chest` the chest bone of the
+///   posed torso, the fallback when the pole sits on the root). Pure.
+/// \pre `aim_frame` unit; `side` +1, or -1 on a suit with a large carrier.
+[[nodiscard]] inline Vec3<double> railArmHoldHint(PlayerState const& state,
+                                                  Vec3<double> const& aim_frame, double side,
+                                                  Vec3<Length> const& root,
+                                                  BoneFrame const& chest) {
+    return poleBendHint(root, holdElbowPole(state, aim_frame, railArmHoldClass(side)),
+                        chest.right * side);
+}
+
+/// \brief The two-segment weapon arm on `side` holding the gun posed as `box` by its grip (the
+///   claws at slide `railGripSlide(rail)`, where `weaponGripPoint` of the rail lies):
+///   `railArmSolve(R, l, l, h, box, rail, railGripSlide(rail))` with `R = weaponArmRoot(state,
+///   aim_frame, side, motion)`, `(l, l) = detail::weaponArmSegmentLengths(suit)` and `h =
+///   railArmHoldHint(state, aim_frame, side, R, Q)`, `Q` the chest bone of
+///   `torsoSkeletonPose(state, aim_frame, motion)`.
 /// \pre as `weaponArmRoot` (`side` +1, or -1 on a suit with a large carrier; `aim_frame` unit;
 ///   every field of `motion` finite); `box`'s axes unit and orthogonal; `rail` a `weaponRail`
-///   result. `preferred` may be any finite length.
-/// \detail Every statement of `railArmSolve` holds with these arguments: the result is continuous
-///   in `box`, `preferred`, `aim_frame` and `motion` wherever `h` is not parallel to the
-///   root-to-target chord. `motion`: the root and `Q` follow `torsoSkeletonPose(state, aim_frame,
-///   motion)`; `box` and `preferred` are the caller's and are not moved by it. Pure,
-///   deterministic.
+///   result.
+/// \detail Every statement of `railArmSolve` holds with these arguments: with the grip within the
+///   comfortable reach of `R` the claws are on it exactly (`railClawAnchor(box, rail,
+///   railGripSlide(rail))`), else
+///   they sit on the comfortable interval's end nearest it or, with no comfortable interval, the
+///   arm reaches toward it softly. Continuous in `box`, `aim_frame` and `motion` wherever `h` is
+///   not parallel to the root-to-target chord. `motion`: the root and `Q` follow
+///   `torsoSkeletonPose(state, aim_frame, motion)`; `box` is the caller's and is not moved by it.
+///   Pure, deterministic.
 /// \todo ISSUE 26-09-28-16 Heavy impaler holds
 [[nodiscard]] inline RailArmPose railArmPose(PlayerState const& state,
                                              Vec3<double> const& aim_frame, double side,
                                              WeaponBoxPose const& box, WeaponPart const& rail,
-                                             Length preferred, BodyMotion const& motion = {}) {
+                                             BodyMotion const& motion = {}) {
     SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.spawn.suit_type);
-    Vec3<double> const hint =
-        railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, side);
-    return railArmSolve(detail::weaponArmRootOn(state, torso, side), lengths[0], lengths[1], hint,
-                        box, rail, preferred);
+    Vec3<Length> const root = detail::weaponArmRootOn(state, torso, side);
+    return railArmSolve(root, lengths[0], lengths[1],
+                        railArmHoldHint(state, aim_frame, side, root, chest), box, rail,
+                        MilliMeterF64{railGripSlide(rail)});
 }
 
 }  // namespace unbound

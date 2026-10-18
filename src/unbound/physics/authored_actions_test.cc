@@ -1922,9 +1922,7 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
 
     ASSERT_TRUE(light_shot.has_value());
     expectOriginAt(light_shot->basis.origin,
-                   firingPoint(light_before, aim,
-                               firingMountForSlot(light_before.spawn.suit_type, *sidearm,
-                                                  light_before.spawn.loadout.weapons)));
+                   firingPoint(light_before, aim, FiringMount::k_sidearm));
 }
 
 // A heavy's mortar shot whose laser rests on the floor is decided

@@ -110,45 +110,10 @@ TEST(SuitGeometryTest, ArmSegmentsArePositiveAndRootSitsBehindBetweenWaistAndEye
     }
 }
 
-TEST(FiringOffsetTest, EqualsTheRowsFiringEntryForEveryMount) {
+TEST(ThrowOffsetTest, EqualsTheRowsThrowOffsetAndSitsRight) {
     for (suit::SuitType const t : k_suits) {
-        for (FiringMount const m :
-             {FiringMount::k_hand, FiringMount::k_left_shoulder, FiringMount::k_right_shoulder,
-              FiringMount::k_throw, FiringMount::k_sidearm}) {
-            EXPECT_EQ(firingOffset(t, m), suitGeometry(t).firing[toUnderlying(m)]) << suit::name(t);
-        }
-    }
-}
-
-TEST(FiringOffsetTest, HandAndShouldersSitInFrontWithinTheCapsuleRadius) {
-    for (suit::SuitType const t : k_suits) {
-        MilliMeterI32 const radius = suit::describe(t).radius;
-        FrameOffsetMm const hand = firingOffset(t, FiringMount::k_hand);
-        FrameOffsetMm const left = firingOffset(t, FiringMount::k_left_shoulder);
-        FrameOffsetMm const right = firingOffset(t, FiringMount::k_right_shoulder);
-        EXPECT_GT(hand.right, 0 * mm) << suit::name(t);
-        EXPECT_LT(hand.up, 0 * mm) << suit::name(t);
-        EXPECT_GT(hand.forward, 0 * mm) << suit::name(t);
-        EXPECT_GT(left.up, 0 * mm) << suit::name(t);
-        EXPECT_GT(left.forward, 0 * mm) << suit::name(t);
-        EXPECT_GT(right.up, 0 * mm) << suit::name(t);
-        EXPECT_GT(right.forward, 0 * mm) << suit::name(t);
-        EXPECT_LT(absMm(hand.right), radius) << suit::name(t);
-        EXPECT_LT(absMm(left.right), radius) << suit::name(t);
-        EXPECT_LT(absMm(right.right), radius) << suit::name(t);
-        EXPECT_GT(firingOffset(t, FiringMount::k_throw).right, 0 * mm) << suit::name(t);
-    }
-}
-
-TEST(FiringOffsetTest, HandAndRightShoulderMagnitudesDoNotShrinkFromLightToHeavy) {
-    for (std::size_t i = 1; i < k_suits.size(); ++i) {
-        for (FiringMount const m : {FiringMount::k_hand, FiringMount::k_right_shoulder}) {
-            FrameOffsetMm const a = firingOffset(k_suits[i - 1], m);
-            FrameOffsetMm const b = firingOffset(k_suits[i], m);
-            EXPECT_LE(absMm(a.right), absMm(b.right)) << i;
-            EXPECT_LE(absMm(a.forward), absMm(b.forward)) << i;
-            EXPECT_LE(absMm(a.up), absMm(b.up)) << i;
-        }
+        EXPECT_EQ(throwOffset(t), suitGeometry(t).throw_offset) << suit::name(t);
+        EXPECT_GT(throwOffset(t).right, 0 * mm) << suit::name(t);
     }
 }
 
@@ -326,7 +291,6 @@ TEST(MakeSuitGeometryTest, TheThrustersAreTheDerivedLayoutsOrbs) {
     SuitGeometryInputs const in{
         .type = light.type,
         .body_proportions = light.body_proportions,
-        .firing = light.firing,
         .arm_root = {.right = 0 * mm, .forward = -150 * mm, .up = 1500 * mm}};
     SuitGeometry const made = makeSuitGeometry(in);
     ThrusterLayout const layout = derivedThrusterLayout(in.type, in.body_proportions);
@@ -498,24 +462,21 @@ TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrow
             .forward = g.arm.root.forward + release_of_row.forward - eye.forward,
             .up = g.arm.root.up + release_of_row.up - eye.up};
         EXPECT_EQ(derivedThrowOffset(g.arm.root, release_of_row, eye), expected) << suit::name(t);
-        EXPECT_EQ(firingOffset(t, FiringMount::k_throw), expected) << suit::name(t);
+        EXPECT_EQ(throwOffset(t), expected) << suit::name(t);
     }
 }
 
-TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
-    SuitGeometryInputs in = k_suit_geometry_inputs[toUnderlying(suit::SuitType::k_medium)];
-    in.firing[toUnderlying(FiringMount::k_throw)] = {
-        .right = 1 * mm, .forward = 2 * mm, .up = 3 * mm};
+TEST(MakeSuitGeometryTest, DerivesTheThrowOffsetCarriersAndAnchors) {
+    SuitGeometryInputs const in = k_suit_geometry_inputs[toUnderlying(suit::SuitType::k_medium)];
     SuitGeometry const g = makeSuitGeometry(in);
     EXPECT_EQ(
-        g.firing[toUnderlying(FiringMount::k_throw)],
+        g.throw_offset,
         derivedThrowOffset(g.arm.root, derivedArmReleaseOffset(k_utility_arm_weapon_segment_length),
                            eyeRestPoint(in.body_proportions)));
     EXPECT_EQ(g.carriers, derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                              in.small_pair, in.medium_pair, g.arm.root,
                                              k_utility_arm_weapon_segment_length));
     EXPECT_EQ(g.arm.hang, in.arm_hang);
-    EXPECT_EQ(g.arm.fire_hint, in.arm_fire_hint);
     EXPECT_EQ(g.handover, derivedHandover(in.body_proportions, in.handover));
 }
 
@@ -879,192 +840,6 @@ TEST(SuitGeometryTest, TheEyeHeightIsTheMannequinsEye) {
         EXPECT_EQ(suitGeometry(t).eye_height, suitGeometry(t).body_proportions.eye_up)
             << suit::name(t);
     }
-}
-
-// --- derivedSteepStandoff / derivedSteepStandoffs / firingSteepStandoff ---
-
-constexpr MilliMeterI32 k_test_eye = 1600 * mm;
-constexpr MilliMeterI32 k_test_held_half_up = 30 * mm;
-
-// A body with only the fields `derivedSteepStandoff` reads set (no inflation, the helmet centred on
-// the axis, so `L.chest_front` is `chest_front` and `L.head_front` is `head_front`); every other
-// field zero.
-constexpr BodyProportions steepBody(MilliMeterI32 chest_front, MilliMeterI32 head_front) {
-    BodyProportions p{};
-    p.shoulder_up = 1400 * mm;
-    p.chest.half_forward = chest_front;
-    p.helmet_half.forward = head_front;
-    return p;
-}
-
-// The `clear` of `derivedSteepStandoff`'s contract.
-constexpr MilliMeterI32 clearOf(MilliMeterI32 held_half_up) {
-    return held_half_up + (2 * k_weapon_trigger_half_extents.up) + k_steep_aim_margin;
-}
-
-// A firing offset whose `lift` on `p` with eye `k_test_eye` is `lift`.
-constexpr FrameOffsetMm offsetWithLift(BodyProportions const& p, MilliMeterI32 lift) {
-    return FrameOffsetMm{
-        .right = 150 * mm, .forward = 400 * mm, .up = lift - k_test_eye + p.shoulder_up};
-}
-
-// The documented formulas, recomputed.
-SteepStandoff expectedStandoff(BodyProportions const& p, MilliMeterI32 eye, FrameOffsetMm o,
-                               MilliMeterI32 held_half_up) {
-    MilliMeterI32 const clear = clearOf(held_half_up);
-    MilliMeterI32 const lift = o.up + eye - p.shoulder_up;
-    BodyLandmarks const land = bodyLandmarks(p);
-    return {.up = std::max(0 * mm, std::max(land.chest_front, land.head_front) + clear + lift),
-            .down = std::max(0 * mm, land.chest_front + clear - lift)};
-}
-
-static_assert(derivedSteepStandoff(steepBody(120 * mm, 100 * mm), k_test_eye,
-                                   offsetWithLift(steepBody(120 * mm, 100 * mm), 0 * mm),
-                                   k_test_held_half_up)
-                      .down > 0 * mm,
-              "DerivedSteepStandoffIsUsableInAConstantExpression");
-
-TEST(DerivedSteepStandoffTest, RecomputesTheDocumentedFormulasOverAGridOfInputs) {
-    for (MilliMeterI32 const chest : {80 * mm, 120 * mm, 160 * mm}) {
-        for (MilliMeterI32 const head : {60 * mm, 120 * mm, 200 * mm}) {
-            BodyProportions const p = steepBody(chest, head);
-            for (int lift_mm = -600; lift_mm <= 600; lift_mm += 50) {
-                for (MilliMeterI32 const held : {0 * mm, 30 * mm, 75 * mm}) {
-                    FrameOffsetMm const o = offsetWithLift(p, lift_mm * mm);
-                    SteepStandoff const got = derivedSteepStandoff(p, k_test_eye, o, held);
-                    EXPECT_EQ(got, expectedStandoff(p, k_test_eye, o, held))
-                        << "chest " << chest.numerical_value_in(mm) << " head "
-                        << head.numerical_value_in(mm) << " lift " << lift_mm << " held "
-                        << held.numerical_value_in(mm);
-                    EXPECT_GE(got.up, 0 * mm);
-                    EXPECT_GE(got.down, 0 * mm);
-                }
-            }
-        }
-    }
-}
-
-TEST(DerivedSteepStandoffTest, DownIsPositiveBelowTheChestClearanceAndZeroAtAndAboveIt) {
-    BodyProportions const p = steepBody(120 * mm, 100 * mm);
-    MilliMeterI32 const edge = bodyLandmarks(p).chest_front + clearOf(k_test_held_half_up);
-    auto const down = [&](MilliMeterI32 lift) {
-        return derivedSteepStandoff(p, k_test_eye, offsetWithLift(p, lift), k_test_held_half_up)
-            .down;
-    };
-    EXPECT_GT(down(edge - 1 * mm), 0 * mm);
-    EXPECT_EQ(down(edge), 0 * mm);
-    EXPECT_EQ(down(edge + 1 * mm), 0 * mm);
-    EXPECT_EQ(down(edge + 200 * mm), 0 * mm);
-}
-
-TEST(DerivedSteepStandoffTest, UpClampsToZeroForALiftFarEnoughBelowTheShoulderLine) {
-    BodyProportions const p = steepBody(120 * mm, 100 * mm);
-    MilliMeterI32 const front = std::max(bodyLandmarks(p).chest_front, bodyLandmarks(p).head_front);
-    MilliMeterI32 const edge = -(front + clearOf(k_test_held_half_up));
-    auto const up = [&](MilliMeterI32 lift) {
-        return derivedSteepStandoff(p, k_test_eye, offsetWithLift(p, lift), k_test_held_half_up).up;
-    };
-    EXPECT_GT(up(edge + 1 * mm), 0 * mm);
-    EXPECT_EQ(up(edge), 0 * mm);
-    EXPECT_EQ(up(edge - 300 * mm), 0 * mm);
-}
-
-TEST(DerivedSteepStandoffTest, UpClearsTheHeadWhenItIsDeeperThanTheChestAndDownDoesNot) {
-    MilliMeterI32 const chest = 120 * mm;
-    BodyProportions const shallow_head = steepBody(chest, chest - 40 * mm);
-    BodyProportions const deep_head = steepBody(chest, chest + 50 * mm);
-    FrameOffsetMm const o = offsetWithLift(shallow_head, 0 * mm);
-    SteepStandoff const a = derivedSteepStandoff(shallow_head, k_test_eye, o, k_test_held_half_up);
-    SteepStandoff const b = derivedSteepStandoff(deep_head, k_test_eye, o, k_test_held_half_up);
-    EXPECT_EQ(a.up, chest + clearOf(k_test_held_half_up));
-    EXPECT_EQ(b.up - a.up, 50 * mm);
-    EXPECT_EQ(a.down, b.down);
-}
-
-TEST(DerivedSteepStandoffTest, ReadsOnlyTheDocumentedFields) {
-    BodyProportions const p = steepBody(120 * mm, 100 * mm);
-    FrameOffsetMm const o = offsetWithLift(p, 40 * mm);
-    SteepStandoff const base = derivedSteepStandoff(p, k_test_eye, o, k_test_held_half_up);
-    BodyProportions other = suitGeometry(suit::SuitType::k_heavy).body_proportions;
-    other.shoulder_up = p.shoulder_up;
-    other.inflation = p.inflation;
-    other.chest.half_forward = p.chest.half_forward;
-    other.helmet_forward = p.helmet_forward;
-    other.helmet_half.forward = p.helmet_half.forward;
-    FrameOffsetMm const moved{.right = -o.right, .forward = o.forward + 300 * mm, .up = o.up};
-    EXPECT_EQ(derivedSteepStandoff(other, k_test_eye, moved, k_test_held_half_up), base);
-}
-
-TEST(DerivedSteepStandoffsTest, TheHandMountTakesTheMediumClassOnlyWithAMediumCarrier) {
-    std::size_t const hand = toUnderlying(FiringMount::k_hand);
-    std::size_t const sidearm = toUnderlying(FiringMount::k_sidearm);
-    for (suit::SuitType const t : k_suits) {
-        SuitGeometry const& row = suitGeometry(t);
-        for (int const medium : {0, 1}) {
-            suit::WeaponCapacity capacity = suit::describe(t).capacity;
-            capacity.medium = static_cast<decltype(capacity.medium)>(medium);
-            weapon::WeaponCategoryType const hand_class = medium > 0
-                                                              ? weapon::WeaponCategoryType::k_medium
-                                                              : weapon::WeaponCategoryType::k_small;
-            auto const steep =
-                derivedSteepStandoffs(row.body_proportions, row.eye_height, row.firing, capacity);
-            EXPECT_EQ(steep[hand],
-                      derivedSteepStandoff(row.body_proportions, row.eye_height, row.firing[hand],
-                                           weaponClassTarget(hand_class).up))
-                << suit::name(t) << " medium " << medium;
-            EXPECT_EQ(
-                steep[sidearm],
-                derivedSteepStandoff(row.body_proportions, row.eye_height, row.firing[sidearm],
-                                     weaponClassTarget(weapon::WeaponCategoryType::k_side_arm).up))
-                << suit::name(t);
-            for (FiringMount const m : {FiringMount::k_left_shoulder, FiringMount::k_right_shoulder,
-                                        FiringMount::k_throw}) {
-                EXPECT_EQ(steep[toUnderlying(m)], SteepStandoff{}) << suit::name(t);
-            }
-        }
-    }
-}
-
-TEST(FiringSteepStandoffTest, FollowsTheDocumentedRuleForEverySuitAndMount) {
-    for (suit::SuitType const t : k_suits) {
-        SuitGeometry const& row = suitGeometry(t);
-        weapon::WeaponCategoryType const hand_class = suit::describe(t).capacity.medium > 0
-                                                          ? weapon::WeaponCategoryType::k_medium
-                                                          : weapon::WeaponCategoryType::k_small;
-        SteepStandoff const hand = firingSteepStandoff(t, FiringMount::k_hand);
-        SteepStandoff const sidearm = firingSteepStandoff(t, FiringMount::k_sidearm);
-        EXPECT_EQ(hand, derivedSteepStandoff(row.body_proportions, row.eye_height,
-                                             firingOffset(t, FiringMount::k_hand),
-                                             weaponClassTarget(hand_class).up))
-            << suit::name(t);
-        EXPECT_EQ(sidearm,
-                  derivedSteepStandoff(
-                      row.body_proportions, row.eye_height, firingOffset(t, FiringMount::k_sidearm),
-                      weaponClassTarget(weapon::WeaponCategoryType::k_side_arm).up))
-            << suit::name(t);
-        EXPECT_GT(hand.up, 0 * mm) << suit::name(t);
-        EXPECT_GT(hand.down, 0 * mm) << suit::name(t);
-        EXPECT_GT(sidearm.up, 0 * mm) << suit::name(t);
-        EXPECT_GT(sidearm.down, 0 * mm) << suit::name(t);
-        for (FiringMount const m :
-             {FiringMount::k_left_shoulder, FiringMount::k_right_shoulder, FiringMount::k_throw}) {
-            EXPECT_EQ(firingSteepStandoff(t, m), SteepStandoff{}) << suit::name(t);
-        }
-        EXPECT_EQ(row.steep, derivedSteepStandoffs(row.body_proportions, row.eye_height, row.firing,
-                                                   suit::describe(t).capacity))
-            << suit::name(t);
-    }
-}
-
-TEST(FiringSteepStandoffTest, TheRowPredicateRejectsASteepEntryThatBreaksAClause) {
-    SuitGeometry const& good = suitGeometry(suit::SuitType::k_medium);
-    EXPECT_TRUE(detail::steepHolds(good));
-    SuitGeometry off_rule = good;
-    off_rule.steep[toUnderlying(FiringMount::k_hand)].up += 1 * mm;
-    EXPECT_FALSE(detail::steepHolds(off_rule));
-    SuitGeometry shoulder = good;
-    shoulder.steep[toUnderlying(FiringMount::k_left_shoulder)].down = 1 * mm;
-    EXPECT_FALSE(detail::steepHolds(shoulder));
 }
 
 // --- thrusterEntries, derivedThrusters' formula, thrusterBone ---

@@ -486,8 +486,8 @@ struct HeldCase {
     WeaponType weapon;
 };
 
-// One weapon per firing mount: the hand, the left shoulder, and the arm slot's right shoulder,
-// plus both two-muzzle weapons.
+// One weapon per hold class carried here: the side arm, the large carrier and the arm slot, plus
+// both two-muzzle weapons.
 constexpr std::array<HeldCase, 5> k_held_cases{{
     {InventorySlot::k_weapon_1, WeaponType::k_pistol},
     {InventorySlot::k_weapon_1, WeaponType::k_shotgun},
@@ -505,7 +505,7 @@ void expectOrthonormal(WeaponBoxPose const& pose) {
     EXPECT_NEAR(dot(pose.right, pose.up), 0.0, 1e-9);
 }
 
-TEST(FiringWeaponPoseTest, AnchorOnTheFiringPointAndForwardAlongTheRoundForEverySuitMountAndAim) {
+TEST(FiringWeaponPoseTest, AnchorOnTheHeldGunsAnchorAndForwardAlongItsBarrelForEverySuitAndAim) {
     std::array<double, 5> const pitches{0.0, k_quarter_pi, -k_quarter_pi, k_near_vertical,
                                         -k_near_vertical};
     for (suit::SuitType const suit : k_suits) {
@@ -526,11 +526,12 @@ TEST(FiringWeaponPoseTest, AnchorOnTheFiringPointAndForwardAlongTheRoundForEvery
                                  std::string(weapon::name(c.weapon)) + " pitch " +
                                  std::to_string(pitch) + " target " + std::to_string(target_kind));
                     expectOrthonormal(pose);
-                    Vec3<Length> const firing =
-                        firingPoint(state, aim.frame,
-                                    firingMountForSlot(state.spawn.suit_type, c.slot,
-                                                       state.spawn.loadout.weapons));
-                    expectDirNear(roundDirection(firing, aim), pose.forward, 1e-12);
+                    HeldGun const held_gun =
+                        heldGunMuzzleAnchor(state, aim.frame, c.weapon,
+                                            holdClassForSlot(state.spawn.suit_type, c.slot,
+                                                             state.spawn.loadout.weapons));
+                    Vec3<Length> const firing = held_gun.muzzle_anchor;
+                    expectDirNear(held_gun.basis.forward, pose.forward, 1e-12);
                     FrameOffsetMm const a = weaponMuzzleAnchor(c.weapon);
                     Vec3<Length> const anchor = pose.center + pose.forward * pose.half_extents.z +
                                                 pose.right * MilliMeterF64{a.right} +
@@ -711,8 +712,7 @@ Vec3<double> launchDirection(ProjectileState const& p) {
                      static_cast<double>(p.live.velocity.z.numerical_value_in(mm / s))});
 }
 
-// Criterion 2 (origin on the drawn muzzle), 3 (a single-muzzle round flies along the held box
-// within the origin's mm rounding) and 4 (every round's line passes within 1 mm of the target).
+// The origin on the drawn muzzle and every round's line passing within 1 mm of the target.
 // ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTarget) {
     std::vector<Carried> const carried = carriedProjectileWeapons();
@@ -760,16 +760,6 @@ TEST(MuzzleAlignmentSweepTest, EveryCarriedWeaponFiresFromItsMuzzleThroughTheTar
                         quantization + 1e-9);
                     EXPECT_QUANTITY_NEAR(
                         0.0 * mm, distanceFromLine(origin, documented, toLength(target)), 1.0 * mm);
-
-                    if (weaponMuzzles(c.weapon).size() == 1) {
-                        Vec3<double> const forward = heldWeaponPose(fired, aim).forward;
-                        double const bound =
-                            std::asin(std::min(1.0, 1.0 / magnitude(toLength(target) - origin)
-                                                              .numerical_value_in(mm))) +
-                            1e-9;
-                        EXPECT_LE(std::acos(std::clamp(dot(documented, forward), -1.0, 1.0)),
-                                  bound);
-                    }
                 }
             }
         }

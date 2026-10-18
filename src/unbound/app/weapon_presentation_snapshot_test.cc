@@ -135,9 +135,10 @@ TEST(WeaponPresentationSnapshotTest, WeaponPartsSpinAngleAndArmPoseSurviveAWorld
         *weaponBoxPoses(state, original_aim, k_now)[static_cast<std::size_t>(current_slot)];
     WeaponBoxPose const decoded_box =
         *weaponBoxPoses(decoded, decoded_aim, k_now)[static_cast<std::size_t>(current_slot)];
-    EXPECT_NEAR(original_box.forward.x, 0.0, 1e-3);
-    EXPECT_NEAR(original_box.forward.y, 1.0, 1e-3);
-    EXPECT_NEAR(original_box.forward.z, 0.0, 1e-3);
+    WeaponBoxPose const firing = firingWeaponPose(state, original_aim, current_slot);
+    EXPECT_NEAR(original_box.forward.x, firing.forward.x, 1e-9);
+    EXPECT_NEAR(original_box.forward.y, firing.forward.y, 1e-9);
+    EXPECT_NEAR(original_box.forward.z, firing.forward.z, 1e-9);
 
     double const original_spin =
         chaingunSpinAngle(state, AgentPresentation{}, current_slot, world.tick);

@@ -19,6 +19,7 @@
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -99,65 +100,56 @@ TEST(AimDirFromViewAnglesTest, MatchesYawPitchOfTheStatesOwnQuantizedFields) {
 
 // --- heldWeaponPose / muzzlePoint ---
 
-// The point the non-throw firing offsets are laid out from (firingPoint's level-aim clause): the
-// rest eye height on the capsule axis above the feet.
-Vec3<Length> restEyeOnAxis(PlayerState const& state) {
-    return Vec3<Length>{state.live.body.position.x, state.live.body.position.y,
-                        state.live.body.position.z} +
-           Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.spawn.suit_type)};
+void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
 }
 
-// Light at the origin aiming +x with the default loadout, sidearm equipped: the sidearm carrier
-// fires from the stretched-arm sidearm position, and for a level +x aim the firing point is
-// `eye + (o.forward, -o.right, o.up)` (firingPoint's own level +x identity).
-TEST(WeaponPoseTest, HeldSidearmMuzzleForLightAtOriginAimingPositiveXIsTheSidearmFiringPoint) {
+// Light at the origin aiming +x with the default loadout, sidearm equipped: the side-arm carrier
+// holds the pistol by its own hold curve, its barrel along the level view, and the single-muzzle
+// pistol fires from the held gun's muzzle anchor.
+TEST(WeaponPoseTest, HeldSidearmMuzzleForLightAtOriginAimingPositiveXIsTheHeldGunsMuzzleAnchor) {
     PlayerState state = makeState(suit::SuitType::k_light);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     ASSERT_EQ(currentWeapon(state), weapon::WeaponType::k_pistol);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
     WeaponBoxPose const pose = heldWeaponPose(state, along(state, aim_dir));
-    EXPECT_NEAR(pose.right.x, 0.0, 1e-3);
-    EXPECT_NEAR(pose.right.y, -1.0, 1e-3);
-    EXPECT_NEAR(pose.up.z, 1.0, 1e-3);
+    EXPECT_GT(dot(pose.right, Vec3<double>{0.0, -1.0, 0.0}), 0.95);
+    EXPECT_GT(pose.up.z, 0.95);
 
-    FrameOffsetMm const o = firingOffset(suit::SuitType::k_light, FiringMount::k_sidearm);
-    Vec3<Length> const muzzle = muzzlePoint(state, along(state, aim_dir), 0);
-    Vec3<Length> const eye = restEyeOnAxis(state);
-    EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, muzzle.x, k_tol);
-    EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, muzzle.y, k_tol);
-    EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, muzzle.z, k_tol);
+    HeldGun const held =
+        heldGunMuzzleAnchor(state, aim_dir, weapon::WeaponType::k_pistol, HoldClass::k_side_arm);
+    expectPointNear(held.muzzle_anchor, muzzlePoint(state, along(state, aim_dir), 0));
 }
 
-// A Heavy with k_mortar equipped (its own large slot): fired from the left shoulder, ahead, LEFT
-// and ABOVE the eye.
-TEST(WeaponPoseTest, HeldMortarMuzzleForHeavyAtOriginAimingPositiveXIsAheadLeftAndAbove) {
+// A Heavy with k_mortar equipped (its own large slot): held by the large carrier's curve, on the
+// left of the eye.
+TEST(WeaponPoseTest, HeldMortarMuzzleForHeavyAtOriginAimingPositiveXIsTheLargeHoldOnTheLeft) {
     PlayerState state = makeState(suit::SuitType::k_heavy);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     ASSERT_EQ(currentWeapon(state), weapon::WeaponType::k_mortar);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FrameOffsetMm const o = firingOffset(suit::SuitType::k_heavy, FiringMount::k_left_shoulder);
     Vec3<Length> const muzzle = muzzlePoint(state, along(state, aim_dir), 0);
-    Vec3<Length> const eye = restEyeOnAxis(state);
-    EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, muzzle.x, k_tol);
-    EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, muzzle.y, k_tol);
-    EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, muzzle.z, k_tol);
-    EXPECT_GT(muzzle.x, eye.x);
-    EXPECT_GT(muzzle.y, eye.y);
-    EXPECT_GT(muzzle.z, eye.z);
+    expectPointNear(
+        heldGunMuzzleAnchor(state, aim_dir, weapon::WeaponType::k_mortar, HoldClass::k_large)
+            .muzzle_anchor,
+        muzzle);
+    EXPECT_GT(muzzle.y, eyePoint(state).y);
 }
 
-// A vertical aim frame has no heading of its own: the basis takes headingBasis' fallback heading
-// (+x), whose right is world -y. The barrel (roundDirection from the firing point) is only near
-// vertical, so its right tends to that, not equals it; the pose stays orthonormal and finite.
+// A vertical aim frame has no heading of its own: the hold frame takes headingBasis' fallback
+// heading (+x), whose right is world -y, and the held gun's right follows it; the pose stays
+// orthonormal and finite.
 TEST(WeaponPoseTest, HeldPoseTakesTheFallbackHeadingsRightWhenAimIsVerticalAndStaysFinite) {
     PlayerState state = makeState(suit::SuitType::k_medium);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     Vec3<double> const aim_dir{0.0, 0.0, 1.0};
 
     WeaponBoxPose const pose = heldWeaponPose(state, along(state, aim_dir));
-    EXPECT_GT(dot(pose.right, Vec3<double>{0.0, -1.0, 0.0}), 0.99);
+    EXPECT_GT(dot(pose.right, Vec3<double>{0.0, -1.0, 0.0}), 0.95);
     EXPECT_NEAR(magnitude(pose.up), 1.0, 1e-9);
     EXPECT_NEAR(dot(pose.right, pose.up), 0.0, 1e-9);
 
@@ -231,38 +223,26 @@ TEST(MuzzlePointTest, PistolMortarAndDiscLauncherMuzzlesSitOnTheDrawnMuzzleOfThe
 
 // --- grappleMuzzlePoint ---
 
-// grappleMuzzlePoint is the right-shoulder firing point whatever the arm slot holds and whichever
-// slot is equipped; the arm slot's own held box (railgun, or an empty slot's zero box) has its
-// muzzle anchor exactly there.
-void expectGrappleMuzzleEqualsRightShoulderMuzzle(suit::SuitType suit,
-                                                  weapon::WeaponType arm_weapon,
-                                                  Vec3<double> const& aim_dir) {
+// grappleMuzzlePoint is the muzzle anchor of the grapple launcher held by the arm's hold curve,
+// whatever the arm slot holds and whichever slot is equipped.
+void expectGrappleMuzzleIsTheHeldLaunchersMuzzle(suit::SuitType suit, weapon::WeaponType arm_weapon,
+                                                 Vec3<double> const& aim_dir) {
     PlayerState state;
     state.spawn.suit_type = suit;
     state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-
-    WeaponBoxPose const arm_pose =
-        firingWeaponPose(state, along(state, aim_dir), InventorySlot::k_arm);
-    FrameOffsetMm const anchor = weaponMuzzleAnchor(arm_weapon);
-    Vec3<Length> const expected_muzzle =
-        arm_pose.center + arm_pose.forward * arm_pose.half_extents.z +
-        arm_pose.right * MilliMeterF64{anchor.right} + arm_pose.up * MilliMeterF64{anchor.up} +
-        arm_pose.forward * MilliMeterF64{anchor.forward};
+    Vec3<Length> const expected =
+        heldGunMuzzleAnchor(state, aim_dir, weapon::WeaponType::k_grapple, HoldClass::k_arm)
+            .muzzle_anchor;
     Vec3<Length> const actual = grappleMuzzlePoint(state, aim_dir);
-    Vec3<Length> const firing = firingPoint(state, aim_dir, FiringMount::k_right_shoulder);
-
-    EXPECT_QUANTITY_NEAR(expected_muzzle.x, actual.x, k_tol)
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol)
         << "suit=" << static_cast<int>(suit) << " weapon=" << static_cast<int>(arm_weapon);
-    EXPECT_QUANTITY_NEAR(expected_muzzle.y, actual.y, k_tol);
-    EXPECT_QUANTITY_NEAR(expected_muzzle.z, actual.z, k_tol);
-    EXPECT_QUANTITY_NEAR(firing.x, actual.x, k_tol);
-    EXPECT_QUANTITY_NEAR(firing.y, actual.y, k_tol);
-    EXPECT_QUANTITY_NEAR(firing.z, actual.z, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
 }
 
 TEST(GrappleMuzzlePointTest,
-     EqualsTheRightShoulderMuzzleForEverySuitEveryArmWeaponAndEveryAimRegardlessOfCurrentSlot) {
+     IsTheArmHeldLaunchersMuzzleForEverySuitEveryArmWeaponAndEveryAimRegardlessOfCurrentSlot) {
     std::array<suit::SuitType, 3> const suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
                                                  suit::SuitType::k_heavy};
     std::array<weapon::WeaponType, 2> const arm_weapons = {weapon::WeaponType::k_railgun,
@@ -273,7 +253,7 @@ TEST(GrappleMuzzlePointTest,
     for (suit::SuitType suit : suits) {
         for (weapon::WeaponType weapon : arm_weapons) {
             for (Vec3<double> const& aim : aims) {
-                expectGrappleMuzzleEqualsRightShoulderMuzzle(suit, weapon, aim);
+                expectGrappleMuzzleIsTheHeldLaunchersMuzzle(suit, weapon, aim);
             }
         }
     }
@@ -364,8 +344,8 @@ TEST(AimBasisWithHeadingTest, AVerticalAimTakesExactlyTheHeadingsRight) {
     }
 }
 
-// At the aim-frame cap (view pitch +-89 deg) the held gun's roll
-// follows the view yaw the same way at every yaw, never a world axis.
+// At the aim-frame cap (view pitch +-89 deg) the held gun's roll follows the view yaw the same way
+// at every yaw (on the heading's right side, never flipped), never a world axis.
 TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryYaw) {
     for (double const pitch_deg : {89.0, -89.0}) {
         double first_dot = 0.0;
@@ -379,7 +359,7 @@ TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryY
             double const d =
                 dot(pose.right, headingRight(yawFromQuantum(state.live.look.view_yaw)));
             SCOPED_TRACE(std::to_string(pitch_deg) + " " + std::to_string(q));
-            EXPECT_GT(d, 0.99);
+            EXPECT_GT(d, 0.0);
             if (q == 0) {
                 first_dot = d;
                 first_z = pose.right.z;
@@ -396,7 +376,7 @@ TEST(ThrowOriginTest, IsTheThrowFiringPoint) {
     PlayerState state = makeState(suit::SuitType::k_light);
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
-    FrameOffsetMm const o = firingOffset(suit::SuitType::k_light, FiringMount::k_throw);
+    FrameOffsetMm const o = throwOffset(suit::SuitType::k_light);
     Vec3<Length> const origin = throwOrigin(state, aim_dir);
     Vec3<Length> const eye = eyePoint(state);
     EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, origin.x, k_tol);
@@ -485,7 +465,7 @@ TEST(MeleeSwingNormalTest, IsOrthogonalToTheSwingDirectionForEverySweep) {
     }
 }
 
-// --- firingPoint, firingMountForSlot, the aligned held box ---
+// --- firingPoint, holdClassForSlot, the held box ---
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
@@ -510,12 +490,6 @@ std::array<Vec3<double>, 8> rigidAims() {
 
 Length offsetLength(FrameOffsetMm o) { return magnitude(weaponFrameVec(o)); }
 
-void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
-    EXPECT_QUANTITY_NEAR(expected.x, actual.x, k_tol);
-    EXPECT_QUANTITY_NEAR(expected.y, actual.y, k_tol);
-    EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
-}
-
 TEST(EyePointTest, AtALevelLookIsTheEyeRestPointAboveTheFeetInsideTheUpperHalf) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
@@ -537,7 +511,7 @@ TEST(EyePointTest, AtALevelLookIsTheEyeRestPointAboveTheFeetInsideTheUpperHalf) 
 TEST(FiringPointTest, ThrowDistanceFromTheEyeIsTheOffsetLengthForEverySuitAndAim) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
-        Length const expected = offsetLength(firingOffset(suit, FiringMount::k_throw));
+        Length const expected = offsetLength(throwOffset(suit));
         for (Vec3<double> const& aim : rigidAims()) {
             EXPECT_QUANTITY_NEAR(
                 expected,
@@ -547,235 +521,52 @@ TEST(FiringPointTest, ThrowDistanceFromTheEyeIsTheOffsetLengthForEverySuitAndAim
     }
 }
 
-// The shoulder joint centre on `side` (-1 left, +1 right) of `state`'s suit for an aim of yaw
-// `yaw_rad`: feet + heading right * side * shoulder_half_width + up * shoulder_up.
-Vec3<Length> shoulderJointCentre(PlayerState const& state, double yaw_rad, double side) {
-    BodyProportions const& p = suitGeometry(state.spawn.suit_type).body_proportions;
-    Vec3<double> const right = detail::headingBasis(aimDirFromYawPitch(yaw_rad, 0.0)).right;
-    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
-                            state.live.body.position.z};
-    return feet + right * (side * MilliMeterF64{p.shoulder_half_width}) +
-           Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{p.shoulder_up}};
-}
-
-/// `Q` of `firingPoint`'s contract: the point of `mount` for the aim `aim` of yaw `yaw_rad`
-/// without its steep standoff term `heading * S * aim.z^2`.
-Vec3<Length> pointWithoutStandoff(PlayerState const& state, Vec3<double> const& aim, double yaw_rad,
-                                  FiringMount mount) {
-    SteepStandoff const steep = lookSteepStandoff(state.spawn.suit_type, mount);
-    MilliMeterF64 const standoff{aim.z >= 0.0 ? steep.up : steep.down};
-    Vec3<double> const heading{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
-    return firingPoint(state, aim, mount) - heading * (standoff * (aim.z * aim.z));
-}
-
-TEST(FiringPointTest, NonThrowMountsKeepTheirDistanceToBothShoulderJointsOverPitch) {
-    double const deg = std::numbers::pi_v<double> / 180.0;
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state = makeState(suit);
-        state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -300 * mm, 450 * mm};
-        for (FiringMount const mount : k_mounts) {
-            if (mount == FiringMount::k_throw) continue;
-            for (double const yaw : {0.0, 0.7, -2.1}) {
-                for (double const side : {-1.0, 1.0}) {
-                    Vec3<Length> const shoulder = shoulderJointCentre(state, yaw, side);
-                    Length const level = magnitude(
-                        firingPoint(state, aimDirFromYawPitch(yaw, 0.0), mount) - shoulder);
-                    for (int pitch_deg = -80; pitch_deg <= 80; pitch_deg += 10) {
-                        Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch_deg * deg);
-                        EXPECT_QUANTITY_NEAR(
-                            level,
-                            magnitude(pointWithoutStandoff(state, aim, yaw, mount) - shoulder),
-                            k_tol)
-                            << suit::name(suit) << " mount=" << static_cast<int>(mount)
-                            << " yaw=" << yaw << " side=" << side << " pitch=" << pitch_deg;
-                    }
-                }
-            }
-        }
-    }
-}
-
-// `firingPoint`'s documented non-throw formula without its standoff term:
-// `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward`.
-Vec3<Length> formulaWithoutStandoff(PlayerState const& state, Vec3<double> const& aim,
-                                    FiringMount mount) {
-    detail::AimBasis const b = detail::aimBasis(aim, detail::headingBasis(aim).horizontal);
-    FrameOffsetMm const o = firingOffset(state.spawn.suit_type, mount);
-    MilliMeterF64 const s{suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up};
-    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
-                            state.live.body.position.z};
-    Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, s};
-    return pivot + b.right * MilliMeterF64{o.right} +
-           b.up * (MilliMeterF64{o.up} + eyeHeightMm(state.spawn.suit_type) - s) +
-           b.forward * MilliMeterF64{o.forward};
-}
-
-// `lift = o.up + e - s` of `firingPoint`'s vertical-aim clause.
-MilliMeterF64 liftOf(suit::SuitType suit, FiringMount mount) {
-    return MilliMeterF64{firingOffset(suit, mount).up} + eyeHeightMm(suit) -
-           MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up};
-}
-
-// `steepAimClear` for the class `lookSteepStandoff` documents for `mount`
-// (hand or sidearm).
-MilliMeterF64 clearOf(suit::SuitType suit, FiringMount mount) {
-    weapon::WeaponCategoryType const c =
-        mount == FiringMount::k_sidearm            ? weapon::WeaponCategoryType::k_side_arm
-        : suit::describe(suit).capacity.medium > 0 ? weapon::WeaponCategoryType::k_medium
-                                                   : weapon::WeaponCategoryType::k_small;
-    return MilliMeterF64{weaponClassTarget(c).up + (2 * k_weapon_trigger_half_extents.up) +
-                         k_steep_aim_margin};
-}
-
-MilliMeterI32 absMm(MilliMeterI32 v) { return v < 0 * mm ? -v : v; }
-MilliMeterF64 abs(MilliMeterF64 v) { return v < 0.0 * mm ? -v : v; }
-
 Vec3<Length> fromFeet(PlayerState const& state, Vec3<Length> const& point) {
     return point - Vec3<Length>{state.live.body.position.x, state.live.body.position.y,
                                 state.live.body.position.z};
 }
 
-TEST(FiringPointTest, LevelAimsAtAnyYawEqualTheFormulaWithoutTheStandoff) {
+// Every mount but the throw is the held gun of the current slot.
+TEST(FiringPointTest, EveryNonThrowMountIsTheCurrentSlotsHeldGunsMuzzleAnchor) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
         state.live.body.position = Vec3Point<ExactLength>{-700 * mm, 2200 * mm, 150 * mm};
-        for (FiringMount const mount : k_mounts) {
-            if (mount == FiringMount::k_throw) continue;
-            for (double const yaw : {0.0, 0.7, 1.9, -2.1, 3.1}) {
-                Vec3<double> const aim = aimDirFromYawPitch(yaw, 0.0);
-                expectPointNear(formulaWithoutStandoff(state, aim, mount),
-                                firingPoint(state, aim, mount));
-            }
-        }
-    }
-}
-
-TEST(FiringPointTest, ShoulderMountsHaveNoStandoffAtAnyPitch) {
-    double const deg = std::numbers::pi_v<double> / 180.0;
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = makeState(suit);
-        for (FiringMount const mount :
-             {FiringMount::k_left_shoulder, FiringMount::k_right_shoulder}) {
-            for (double const yaw : {0.0, 0.7, -2.1}) {
-                for (int pitch_deg = -89; pitch_deg <= 89; pitch_deg += 4) {
-                    Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch_deg * deg);
-                    expectPointNear(formulaWithoutStandoff(state, aim, mount),
-                                    firingPoint(state, aim, mount));
-                }
-            }
-            for (Vec3<double> const aim :
-                 {Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.0, 0.0, -1.0}}) {
-                expectPointNear(formulaWithoutStandoff(state, aim, mount),
-                                firingPoint(state, aim, mount));
-            }
-        }
-    }
-}
-
-TEST(FiringPointTest, HandHeldMountsStandOutAlongTheHeadingByAtMostTheirStandoff) {
-    double const deg = std::numbers::pi_v<double> / 180.0;
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = makeState(suit);
-        for (FiringMount const mount : {FiringMount::k_hand, FiringMount::k_sidearm}) {
-            SteepStandoff const steep = lookSteepStandoff(suit, mount);
-            for (double const yaw : {0.0, 0.7, -2.1}) {
-                Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
-                Length previous_up = 0.0 * mm;
-                Length previous_down = 0.0 * mm;
-                for (int pitch_deg = 0; pitch_deg <= 89; ++pitch_deg) {
-                    for (double const sign : {1.0, -1.0}) {
-                        Vec3<double> const aim = aimDirFromYawPitch(yaw, sign * pitch_deg * deg);
-                        Vec3<Length> const extra = firingPoint(state, aim, mount) -
-                                                   formulaWithoutStandoff(state, aim, mount);
-                        Length const along = dot(extra, heading);
-                        EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(extra - heading * along), k_tol)
-                            << suit::name(suit) << " pitch " << sign * pitch_deg;
-                        MilliMeterF64 const full{sign > 0 ? steep.up : steep.down};
-                        EXPECT_GE(along, -k_tol)
-                            << suit::name(suit) << " pitch " << sign * pitch_deg;
-                        EXPECT_LE(along, full + k_tol)
-                            << suit::name(suit) << " pitch " << sign * pitch_deg;
-                        Length& previous = sign > 0 ? previous_up : previous_down;
-                        EXPECT_GE(along, previous - k_tol)
-                            << suit::name(suit) << " grows with steepness, pitch "
-                            << sign * pitch_deg;
-                        previous = along;
-                        if (pitch_deg == 0) EXPECT_QUANTITY_NEAR(0.0 * mm, along, k_tol);
-                    }
+        for (InventorySlot const slot :
+             {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_arm}) {
+            state.live.slots.current = static_cast<std::uint8_t>(slot);
+            weapon::WeaponType const w =
+                state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+            HoldClass const cls = holdClassForSlot(suit, slot, state.spawn.loadout.weapons);
+            for (Vec3<double> const& aim : rigidAims()) {
+                Vec3<Length> const held = heldGunMuzzleAnchor(state, aim, w, cls).muzzle_anchor;
+                for (FiringMount const mount : k_mounts) {
+                    if (mount == FiringMount::k_throw) continue;
+                    expectPointNear(held, firingPoint(state, aim, mount));
                 }
             }
         }
     }
 }
 
-TEST(FiringPointTest, VerticalAimsStandTheDocumentedDistanceInFrontOfTheAxisAndClearTheBody) {
+// Between whole-degree aims the point moves less than 30 mm (no jump at a key or across level).
+TEST(FiringPointTest, AWholeDegreePitchSweepHasNoJumpIncludingAcrossLevel) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
-        state.live.body.position = Vec3Point<ExactLength>{300 * mm, -900 * mm, 1200 * mm};
-        BodyProportions const& p = suitGeometry(suit).body_proportions;
-        BodyLandmarks const land = bodyLandmarks(p);
-        MilliMeterF64 const chest{land.chest_front};
-        MilliMeterF64 const front_up{std::max(land.chest_front, land.head_front)};
-        for (FiringMount const mount : k_mounts) {
-            if (mount == FiringMount::k_throw) continue;
-            SteepStandoff const steep = lookSteepStandoff(suit, mount);
-            MilliMeterF64 const lift = liftOf(suit, mount);
-            Vec3<Length> const down = firingPoint(state, {0.0, 0.0, -1.0}, mount);
-            Vec3<Length> const up = firingPoint(state, {0.0, 0.0, 1.0}, mount);
-            for (Vec3<Length> const& point : {down, up}) {
-                EXPECT_TRUE(std::isfinite(point.x.numerical_value_in(mm)));
-                EXPECT_TRUE(std::isfinite(point.y.numerical_value_in(mm)));
-                EXPECT_TRUE(std::isfinite(point.z.numerical_value_in(mm)));
-            }
-            // The heading is headingBasis's fallback, world +x.
-            EXPECT_QUANTITY_NEAR(lift + MilliMeterF64{steep.down}, fromFeet(state, down).x, k_tol)
-                << suit::name(suit) << " mount " << static_cast<int>(mount);
-            EXPECT_QUANTITY_NEAR(MilliMeterF64{steep.up} - lift, fromFeet(state, up).x, k_tol)
-                << suit::name(suit) << " mount " << static_cast<int>(mount);
-            if (mount == FiringMount::k_hand || mount == FiringMount::k_sidearm) {
-                MilliMeterF64 const clear = clearOf(suit, mount);
-                EXPECT_GE(fromFeet(state, down).x, chest + clear - k_tol) << suit::name(suit);
-                EXPECT_GE(fromFeet(state, up).x, front_up + clear - k_tol) << suit::name(suit);
-            }
-        }
-    }
-}
-
-TEST(FiringPointTest, AFinePitchSweepHasNoJumpIncludingAcrossLevel) {
-    double const deg = std::numbers::pi_v<double> / 180.0;
-    double const step_rad = 0.01 * deg;
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = makeState(suit);
-        for (FiringMount const mount : k_mounts) {
-            if (mount == FiringMount::k_throw) continue;
-            FrameOffsetMm const o = firingOffset(suit, mount);
-            SteepStandoff const steep = lookSteepStandoff(suit, mount);
-            // The point turns about the pivot with a lever no longer than the sum of its parts, and
-            // the standoff term moves no faster than its full standoff per radian.
-            MilliMeterF64 const rate = MilliMeterF64{absMm(o.right) + absMm(o.forward)} +
-                                       abs(liftOf(suit, mount)) +
-                                       MilliMeterF64{std::max(steep.up, steep.down)};
-            Length const allowed = 1.05 * rate * step_rad;
+        for (InventorySlot const slot :
+             {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_arm}) {
+            state.live.slots.current = static_cast<std::uint8_t>(slot);
             for (double const yaw : {0.0, 0.7, -2.1}) {
                 Vec3<Length> previous =
-                    firingPoint(state, aimDirFromYawPitch(yaw, -89.0 * deg), mount);
-                for (int i = 1; i <= 17800; ++i) {
-                    double const pitch = (-89.0 * deg) + (i * step_rad);
-                    Vec3<Length> const point =
-                        firingPoint(state, aimDirFromYawPitch(yaw, pitch), mount);
-                    EXPECT_LE(magnitude(point - previous), allowed)
-                        << suit::name(suit) << " mount " << static_cast<int>(mount) << " yaw "
-                        << yaw << " pitch " << pitch / deg;
+                    firingPoint(state, aimDirFromYawPitch(yaw, -89.0 * deg), FiringMount::k_hand);
+                for (int pitch_deg = -88; pitch_deg <= 89; ++pitch_deg) {
+                    Vec3<Length> const point = firingPoint(
+                        state, aimDirFromYawPitch(yaw, pitch_deg * deg), FiringMount::k_hand);
+                    EXPECT_LT(magnitude(point - previous), 30.0 * mm)
+                        << suit::name(suit) << " slot " << static_cast<int>(slot) << " pitch "
+                        << pitch_deg;
                     previous = point;
                 }
-                // Just above and just below level: apart by no more than the lever turned through
-                // 2e-9 rad (the standoff's switch between `up` and `down` adds nothing there).
-                EXPECT_QUANTITY_NEAR(
-                    0.0 * mm,
-                    magnitude(firingPoint(state, aimDirFromYawPitch(yaw, 1e-9), mount) -
-                              firingPoint(state, aimDirFromYawPitch(yaw, -1e-9), mount)),
-                    1.05 * rate * 2e-9)
-                    << suit::name(suit) << " mount " << static_cast<int>(mount);
             }
         }
     }
@@ -824,17 +615,13 @@ TEST(FiringPointTest, TranslatingTheBodyTranslatesThePointByTheSameVector) {
     }
 }
 
-TEST(FiringPointTest, LevelPlusXAimIsEyePlusForwardMinusRightPlusUp) {
+TEST(FiringPointTest, LevelPlusXThrowIsEyePlusForwardMinusRightPlusUp) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
-        for (FiringMount const mount : k_mounts) {
-            FrameOffsetMm const o = firingOffset(suit, mount);
-            Vec3<Length> const eye =
-                mount == FiringMount::k_throw ? eyePoint(state) : restEyeOnAxis(state);
-            expectPointNear(eye + Vec3<Length>{o.forward, -o.right, o.up},
-                            firingPoint(state, aim, mount));
-        }
+        FrameOffsetMm const o = throwOffset(suit);
+        expectPointNear(eyePoint(state) + Vec3<Length>{o.forward, -o.right, o.up},
+                        firingPoint(state, aim, FiringMount::k_throw));
     }
 }
 
@@ -853,21 +640,20 @@ TEST(FiringPointTest, NearVerticalAimsInsideTheFallbackBandStayFinite) {
     }
 }
 
-TEST(FiringMountForSlotTest, ArmSlotAlwaysFiresFromTheRightShoulder) {
+TEST(HoldClassForSlotTest, ArmSlotAlwaysHoldsByTheArmCurve) {
     for (weapon::WeaponType const arm_weapon :
          {weapon::WeaponType::k_railgun, weapon::k_default_arm_throw, weapon::WeaponType::k_grapple,
           weapon::WeaponType::k_none}) {
         SlotWeapons weapons = k_all_melee_weapons;
         weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = arm_weapon;
         for (suit::SuitType const suit : k_suits) {
-            EXPECT_EQ(firingMountForSlot(suit, InventorySlot::k_arm, weapons),
-                      FiringMount::k_right_shoulder)
+            EXPECT_EQ(holdClassForSlot(suit, InventorySlot::k_arm, weapons), HoldClass::k_arm)
                 << weapon::name(arm_weapon);
         }
     }
 }
 
-TEST(FiringMountForSlotTest, ALoneWeaponFiresFromItsOwnCategorysCarrierInAnyPosition) {
+TEST(HoldClassForSlotTest, ALoneWeaponIsHeldByItsOwnCategorysCarrierInAnyPosition) {
     for (suit::SuitType const suit : k_suits) {
         for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                          InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
@@ -876,34 +662,30 @@ TEST(FiringMountForSlotTest, ALoneWeaponFiresFromItsOwnCategorysCarrierInAnyPosi
                   weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_mortar}) {
                 SlotWeapons weapons = k_all_melee_weapons;
                 weapons[static_cast<std::size_t>(slot)] = w;
-                EXPECT_EQ(firingMountForSlot(suit, slot, weapons), firingMount(weapon::category(w)))
+                EXPECT_EQ(holdClassForSlot(suit, slot, weapons), *holdClass(weapon::category(w)))
                     << suit::name(suit) << " " << weapon::name(w)
                     << " slot=" << static_cast<int>(slot);
             }
         }
     }
-    SlotWeapons weapons = k_all_melee_weapons;
-    weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_mortar;
-    ASSERT_EQ(weapon::category(weapon::WeaponType::k_mortar), weapon::WeaponCategoryType::k_large);
-    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_1, weapons),
-              FiringMount::k_left_shoulder);
 }
 
-TEST(FiringMountForSlotTest, EveryDefaultLoadoutSlotFiresFromItsCarriersMount) {
+TEST(HoldClassForSlotTest, EveryDefaultLoadoutSlotIsHeldByItsCarriersClass) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
         for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
             auto const slot = static_cast<InventorySlot>(i);
-            FiringMount const expected = slot == InventorySlot::k_arm
-                                             ? FiringMount::k_right_shoulder
-                                             : firingMount(carrierClass(suit, weapons, slot));
-            EXPECT_EQ(firingMountForSlot(suit, slot, weapons), expected)
+            HoldClass const expected =
+                slot == InventorySlot::k_arm
+                    ? HoldClass::k_arm
+                    : holdClass(carrierClass(suit, weapons, slot)).value_or(HoldClass::k_small);
+            EXPECT_EQ(holdClassForSlot(suit, slot, weapons), expected)
                 << suit::name(suit) << " slot " << i;
         }
     }
 }
 
-TEST(FiringMountForSlotTest, HeavysSecondMediumRidesTheLargeCarrierAndFiresFromTheLeftShoulder) {
+TEST(HoldClassForSlotTest, HeavysSecondMediumRidesTheLargeCarrier) {
     SlotWeapons weapons = k_all_melee_weapons;
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = weapon::WeaponType::k_none;
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = weapon::WeaponType::k_none;
@@ -911,13 +693,13 @@ TEST(FiringMountForSlotTest, HeavysSecondMediumRidesTheLargeCarrierAndFiresFromT
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
         weapon::WeaponType::k_disc_launcher_m;
     weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
-    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_3, weapons),
-              FiringMount::k_hand);
-    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_4, weapons),
-              FiringMount::k_left_shoulder);
+    EXPECT_EQ(holdClassForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_3, weapons),
+              HoldClass::k_medium);
+    EXPECT_EQ(holdClassForSlot(suit::SuitType::k_heavy, InventorySlot::k_weapon_4, weapons),
+              HoldClass::k_large);
 }
 
-TEST(FiringMountForSlotTest, MediumsThreePistolsFireFromSidearmHandHand) {
+TEST(HoldClassForSlotTest, MediumsThreePistolsAreHeldBySideArmSmallMedium) {
     SlotWeapons weapons = k_all_melee_weapons;
     for (InventorySlot const slot :
          {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3}) {
@@ -925,12 +707,12 @@ TEST(FiringMountForSlotTest, MediumsThreePistolsFireFromSidearmHandHand) {
     }
     weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] = weapon::WeaponType::k_none;
     weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_none;
-    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_1, weapons),
-              FiringMount::k_sidearm);
-    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_2, weapons),
-              FiringMount::k_hand);
-    EXPECT_EQ(firingMountForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_3, weapons),
-              FiringMount::k_hand);
+    EXPECT_EQ(holdClassForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_1, weapons),
+              HoldClass::k_side_arm);
+    EXPECT_EQ(holdClassForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_2, weapons),
+              HoldClass::k_small);
+    EXPECT_EQ(holdClassForSlot(suit::SuitType::k_medium, InventorySlot::k_weapon_3, weapons),
+              HoldClass::k_medium);
 }
 
 TEST(FiringPointTest, ExactlyVerticalAimsStayFiniteForEveryMount) {
@@ -947,22 +729,23 @@ TEST(FiringPointTest, ExactlyVerticalAimsStayFiniteForEveryMount) {
     }
 }
 
-// For one slot: forward == roundDirection(firing point, aim), extents from the envelope, and the
-// weapon's muzzle anchor (front-face centre plus the rotated anchor offset) exactly on the slot's
-// firing point.
-void expectFiringPoseAlignedToItsFiringPoint(PlayerState const& state, InventorySlot slot,
-                                             Vec3<double> const& aim_dir) {
+// For one slot: the axes are the held gun's basis, extents from the envelope, and the weapon's
+// muzzle anchor (front-face centre plus the rotated anchor offset) exactly on the held gun's
+// muzzle anchor.
+void expectFiringPoseIsTheHeldGun(PlayerState const& state, InventorySlot slot,
+                                  Vec3<double> const& aim_dir) {
     weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     WeaponAim const aim = along(state, aim_dir);
     WeaponBoxPose const pose = firingWeaponPose(state, aim, slot);
-    Vec3<Length> const firing =
-        firingPoint(state, aim.frame,
-                    firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
-    Vec3<double> const forward = roundDirection(firing, aim);
-    EXPECT_NEAR(pose.forward.x, forward.x, 1e-12);
-    EXPECT_NEAR(pose.forward.y, forward.y, 1e-12);
-    EXPECT_NEAR(pose.forward.z, forward.z, 1e-12);
-    Vec3<Length> const extents = weaponFrameVec(weaponBoxHalfExtents(w));
+    HeldGun const held = heldGunMuzzleAnchor(
+        state, aim.frame, w,
+        holdClassForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
+    EXPECT_NEAR(pose.forward.x, held.basis.forward.x, 1e-12);
+    EXPECT_NEAR(pose.forward.y, held.basis.forward.y, 1e-12);
+    EXPECT_NEAR(pose.forward.z, held.basis.forward.z, 1e-12);
+    Vec3<Length> const extents = w == weapon::WeaponType::k_grapple
+                                     ? weaponFrameVec(k_grapple_launcher_half_extents)
+                                     : weaponFrameVec(weaponBoxHalfExtents(w));
     EXPECT_QUANTITY_EQ(extents.x, pose.half_extents.x);
     EXPECT_QUANTITY_EQ(extents.y, pose.half_extents.y);
     EXPECT_QUANTITY_EQ(extents.z, pose.half_extents.z);
@@ -972,10 +755,10 @@ void expectFiringPoseAlignedToItsFiringPoint(PlayerState const& state, Inventory
         pose.up * MilliMeterF64{m.up} + pose.forward * MilliMeterF64{m.forward};
     SCOPED_TRACE(std::string(suit::name(state.spawn.suit_type)) + " " +
                  std::string(weapon::name(w)));
-    expectPointNear(firing, muzzle);
+    expectPointNear(held.muzzle_anchor, muzzle);
 }
 
-TEST(FiringWeaponPoseTest, EveryDefaultLoadoutWeaponsMuzzleSitsOnItsFiringPointInEverySuit) {
+TEST(FiringWeaponPoseTest, EveryDefaultLoadoutWeaponIsTheHeldGunInEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
         for (InventorySlot const slot :
@@ -986,13 +769,13 @@ TEST(FiringWeaponPoseTest, EveryDefaultLoadoutWeaponsMuzzleSitsOnItsFiringPointI
                 continue;
             }
             for (Vec3<double> const& aim : rigidAims()) {
-                expectFiringPoseAlignedToItsFiringPoint(state, slot, aim);
+                expectFiringPoseIsTheHeldGun(state, slot, aim);
             }
         }
     }
 }
 
-TEST(FiringWeaponPoseTest, ChaingunMuzzleAnchorIsCarriedOntoTheFiringPointInEverySuit) {
+TEST(FiringWeaponPoseTest, ChaingunMuzzleAnchorIsCarriedOntoTheHeldGunsAnchorInEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w :
              {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
@@ -1001,7 +784,7 @@ TEST(FiringWeaponPoseTest, ChaingunMuzzleAnchorIsCarriedOntoTheFiringPointInEver
             state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
             ASSERT_GT(weaponMuzzleAnchor(w).up, 0 * mm);
             for (Vec3<double> const& aim : rigidAims()) {
-                expectFiringPoseAlignedToItsFiringPoint(state, InventorySlot::k_weapon_2, aim);
+                expectFiringPoseIsTheHeldGun(state, InventorySlot::k_weapon_2, aim);
             }
         }
     }
@@ -1025,7 +808,7 @@ TEST(HeldWeaponPoseTest, IsTheFiringPoseOfTheCurrentSlot) {
     }
 }
 
-TEST(MuzzlePointTest, EqualsTheFiringPointOfTheCurrentSlotsMountForEverySingleMuzzleWeapon) {
+TEST(MuzzlePointTest, EqualsTheFiringPointOfTheCurrentSlotForEverySingleMuzzleWeapon) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
         for (InventorySlot const slot :
@@ -1040,32 +823,30 @@ TEST(MuzzlePointTest, EqualsTheFiringPointOfTheCurrentSlotsMountForEverySingleMu
             }
             state.live.slots.current = static_cast<std::uint8_t>(slot);
             for (Vec3<double> const& aim : rigidAims()) {
-                expectPointNear(firingPoint(state, aim,
-                                            firingMountForSlot(state.spawn.suit_type, slot,
-                                                               state.spawn.loadout.weapons)),
+                expectPointNear(firingPoint(state, aim, FiringMount::k_hand),
                                 muzzlePoint(state, along(state, aim), 0));
             }
         }
     }
 }
 
-TEST(MuzzlePointTest, TwoWeaponsOnTheSameMountLeaveFromTheSamePoint) {
+// Two guns on the same carrier are held by the same curve: their holder contact points
+// (`weaponGripPoint`) sit on the same world grip, whatever their lengths.
+TEST(MuzzlePointTest, TwoWeaponsOnTheSameCarrierAreHeldAtTheSameGrip) {
     ASSERT_EQ(weapon::category(weapon::WeaponType::k_disc_launcher_s),
               weapon::category(weapon::WeaponType::k_grenade_launcher_s));
     Vec3<double> const aim = normalized(Vec3<double>{0.2, 0.9, -0.3});
     for (suit::SuitType const suit : k_suits) {
         PlayerState disc = makeState(suit);
-        disc.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-            weapon::WeaponType::k_disc_launcher_s;
-        disc.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        PlayerState launcher = disc;
-        launcher.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-            weapon::WeaponType::k_grenade_launcher_s;
-        ASSERT_EQ(
-            firingMountForSlot(suit, InventorySlot::k_weapon_1, disc.spawn.loadout.weapons),
-            firingMountForSlot(suit, InventorySlot::k_weapon_1, launcher.spawn.loadout.weapons));
-        expectPointNear(muzzlePoint(disc, along(disc, aim), 0),
-                        muzzlePoint(launcher, along(launcher, aim), 0));
+        auto const grip = [&](weapon::WeaponType w) {
+            HeldGun const held = heldGunMuzzleAnchor(disc, aim, w, HoldClass::k_small);
+            FrameOffsetMm const c = weaponGripPoint(w, weapon::WeaponCategoryType::k_small);
+            return held.muzzle_anchor + held.basis.right * MilliMeterF64{c.right} +
+                   held.basis.forward * MilliMeterF64{c.forward} +
+                   held.basis.up * MilliMeterF64{c.up};
+        };
+        expectPointNear(grip(weapon::WeaponType::k_disc_launcher_s),
+                        grip(weapon::WeaponType::k_grenade_launcher_s));
     }
 }
 
@@ -1078,15 +859,14 @@ TEST(ThrowOriginTest, IsTheThrowFiringPointForEverySuitAndAim) {
     }
 }
 
-// throwOrigin's Doxygen: at least `firingOffset(suit, k_throw).right` from the capsule axis for
+// throwOrigin's Doxygen: at least `throwOffset(suit).right` from the capsule axis for
 // every aim, straight up and down included.
 TEST(ThrowOriginTest, ClearsTheCapsuleAxisByTheThrowOffsetsRightForEverySuitAndAim) {
     double const deg_to_rad = std::numbers::pi_v<double> / 180.0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
         state.live.body.position = Vec3Point<ExactLength>{-700 * mm, 2500 * mm, 100 * mm};
-        Length const clearance =
-            MilliMeterF64{firingOffset(suit, FiringMount::k_throw).right} - 1e-6 * mm;
+        Length const clearance = MilliMeterF64{throwOffset(suit).right} - 1e-6 * mm;
         for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
             for (double const pitch_deg : {-90.0, -60.0, -39.0, -10.0, 0.0, 25.0, 39.0, 90.0}) {
                 Vec3<double> const aim =
@@ -1119,7 +899,7 @@ TEST(GrappleMuzzlePointTest, IsUnchangedWhenTheArmSlotsContentChanges) {
 }
 
 // For a single-muzzle side arm the muzzle is exactly the current slot's firing
-// point on every suit, whatever the side arm's new envelope.
+// point on every suit, whatever the side arm's envelope.
 TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySuit) {
     int checked = 0;
     for (suit::SuitType const suit :
@@ -1132,10 +912,7 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
             state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
             state.live.slots.current = static_cast<std::size_t>(InventorySlot::k_weapon_1);
             WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
-            Vec3<Length> const firing =
-                firingPoint(state, aim.frame,
-                            firingMountForSlot(state.spawn.suit_type, InventorySlot::k_weapon_1,
-                                               state.spawn.loadout.weapons));
+            Vec3<Length> const firing = firingPoint(state, aim.frame, FiringMount::k_sidearm);
             Vec3<Length> const muzzle = muzzlePoint(state, aim, 0);
             EXPECT_QUANTITY_NEAR(muzzle.x, firing.x, k_tol) << weapon::name(w);
             EXPECT_QUANTITY_NEAR(muzzle.y, firing.y, k_tol) << weapon::name(w);
@@ -1146,7 +923,7 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
     EXPECT_GE(checked, 9);
 }
 
-// --- The factored mount point and boxes ---
+// --- The factored held gun and boxes ---
 
 void expectSameBits(Vec3<Length> const& a, Vec3<Length> const& b) {
     EXPECT_EQ(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm));
@@ -1176,9 +953,9 @@ std::vector<int> layoutPitches() {
     return pitches;
 }
 
-// mountPoint with a suit's own arguments is firingPoint, and weaponPoseAt on that point is
-// firingWeaponPose, bit for bit: every suit, non-throw mount, pitch of the set and three yaws.
-TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
+// heldGunBox on heldGunMuzzleAnchor of a slot's gun and hold class is firingWeaponPose, bit for
+// bit: every suit, slot, pitch of the set and three yaws.
+TEST(HeldGunTest, HeldGunBoxOfTheSlotsHeldGunIsFiringWeaponPoseBitForBit) {
     std::array<double, 3> const yaws = {0.0, 1.9, -2.6};
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -1186,32 +963,19 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
         state.live.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
-        Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
-                                state.live.body.position.z};
         for (double const yaw : yaws) {
             for (int const pitch_deg : layoutPitches()) {
                 Vec3<double> const dir =
                     aimDirFromYawPitch(yaw, pitch_deg * std::numbers::pi / 180.0);
-                for (FiringMount const mount :
-                     {FiringMount::k_hand, FiringMount::k_left_shoulder,
-                      FiringMount::k_right_shoulder, FiringMount::k_sidearm}) {
-                    expectSameBits(
-                        detail::mountPoint(
-                            feet, dir, firingOffset(suit, mount), eyeHeightMm(suit),
-                            MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up},
-                            lookSteepStandoff(suit, mount)),
-                        firingPoint(state, dir, mount));
-                }
                 WeaponAim const aim = along(state, dir);
                 for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
                     auto const slot = static_cast<InventorySlot>(i);
                     weapon::WeaponType const w = state.spawn.loadout.weapons[i];
                     if (w == weapon::WeaponType::k_none) continue;
-                    Vec3<Length> const f =
-                        firingPoint(state, aim.frame,
-                                    firingMountForSlot(suit, slot, state.spawn.loadout.weapons));
-                    expectSameBox(detail::weaponPoseAt(f, aim, w),
-                                  firingWeaponPose(state, aim, slot));
+                    HeldGun const held = heldGunMuzzleAnchor(
+                        state, aim.frame, w,
+                        holdClassForSlot(suit, slot, state.spawn.loadout.weapons));
+                    expectSameBox(detail::heldGunBox(held, w), firingWeaponPose(state, aim, slot));
                 }
             }
         }

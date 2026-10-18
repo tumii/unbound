@@ -1,9 +1,9 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The deterministic search for every suit's weapon-arm layout (the root on the yoke, the shortest
-# segment length, arm-gun firing offset, fire hint, hang, idle tilt and ready via) and its hand-held
-# mounts, against animation:arm_layout, and its carrier pairs and hand-over key, against
-# animation:carrier_layout. Tool only; nothing in the game links it.
+# segment length, hang, idle tilt and ready via), against animation:arm_layout, its left hand's
+# steady intervals, against animation:held_arm_model, and its carrier pairs and hand-over key,
+# against animation:carrier_layout. Tool only; nothing in the game links it.
 cc_library(
     name = "layout_search",
     srcs = [
@@ -15,19 +15,55 @@ cc_library(
     deps = [
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:carrier_layout",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:joint_limits",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_layout_check",
+        "//unbound/common:angle",
         "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/state:agent",
+    ],
+)
+
+# The hold search: measures a suit's hold curves against the hold rules (reach, joint limits, no
+# clip, view cover and visibility, aim error) and refines them locally within a time budget.
+# Tool only; nothing in the game links it.
+cc_library(
+    name = "hold_search",
+    srcs = ["hold_search.cpp"],
+    hdrs = ["hold_search.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:held_arm_model",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:joint_limits",
+        "//src/unbound/animation:rail_arm",
+        "//src/unbound/animation:skeleton",
+        "//src/unbound/animation:view_cover",
+        "//src/unbound/animation:weapon",
+        "//unbound/common:angle",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:hold_table",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
     ],
 )
 
@@ -36,6 +72,7 @@ cc_binary(
     srcs = ["search_main.cpp"],
     data = ["//src/unbound/animation:joint_limit_tables"],
     deps = [
+        ":hold_search",
         ":layout_search",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:carrier_layout",
@@ -46,6 +83,7 @@ cc_binary(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:hold_table",
         "//unbound/modelling:suit",
     ],
 )
@@ -64,15 +102,15 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:hold_table",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
 
-# Test contract: the held-arm searches on the light suit (rightHandViolations is the report's
-# right-arm count; steady intervals hold level aim and clear the left arm; the held-mount descent is
-# deterministic, admissible and no worse than the row).
+# Test contract: the steady search on the light suit (steady intervals hold level aim and clear
+# the left arm, and are what the table holds).
 cc_test(
     name = "held_search_test",
     size = "medium",
@@ -84,13 +122,11 @@ cc_test(
         ":layout_search",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:held_arm_model",
-        "//src/unbound/animation:human_arm",
         "//src/unbound/animation:joint_limits",
-        "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
-        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:hold_table",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

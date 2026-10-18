@@ -105,10 +105,8 @@ cc_library(
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
     ],
 )
 
@@ -182,6 +180,7 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:hold_table",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",

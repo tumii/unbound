@@ -541,13 +541,16 @@ ArmReadyPose documented(PlayerState const& s, WeaponAim const& aim, double side,
     Vec3<Length> const hh = weaponFrameVec(
         w == WeaponType::k_grapple ? k_grapple_launcher_half_extents : weaponFoldedHalfExtents(w));
     Length const g0 = railHangSlide(rail, hh, g.arm.hang.rear_drop);
-    WeaponBoxPose const b1 = w == WeaponType::k_grapple
-                                 ? detail::grappleBoxAt(grappleMuzzlePoint(s, aim.frame), aim)
-                                 : firingWeaponPose(s, aim, slot);
-    Length const g1 = railReachSlide(root, l * 2.0 * (1.0 - k_rail_arm_soft_reach_band), b1, rail);
+    WeaponBoxPose const b1 =
+        w == WeaponType::k_grapple
+            ? detail::heldGunBox(
+                  heldGunMuzzleAnchor(s, aim.frame, WeaponType::k_grapple, HoldClass::k_arm),
+                  WeaponType::k_grapple)
+            : firingWeaponPose(s, aim, slot);
+    Length const g1 = MilliMeterF64{railGripSlide(rail)};
     Vec3<double> const hv =
         railArmFireHint(q, side > 0.0 ? g.arm.ready.via_hint : g.arm.ready.large_via_hint, side);
-    Vec3<double> const h1 = railArmFireHint(q, g.arm.fire_hint, side);
+    Vec3<double> const h1 = railArmHoldHint(s, aim.frame, side, root, q);
     return armReadySolve(q, root, l, {fk[0], fk[1], fk[2]}, b0, g0, b1, g1, rail,
                          armReadyVia(s, aim, side, motion), hv, h1, tau);
 }
