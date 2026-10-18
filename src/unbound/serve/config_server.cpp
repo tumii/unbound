@@ -3598,6 +3598,53 @@ std::string playersJson(std::string const& config_dir) {
     return out.str();
 }
 
+/// \brief The model viewer's memory across requests: the last PNG and the render count.
+struct ModelViewState {
+    std::string png_path;
+    int renders = 0;
+};
+
+/// \brief One POST /model_view answer.
+struct ModelViewReply {
+    char const* status = "200 OK";
+    char const* content_type = "application/json";
+    std::string body;
+};
+
+/// \brief Answers POST /model_view with `body` (see the endpoint table in the header).
+/// \detail Parses first, so a bad spec answers 400 whether or not a renderer exists.
+ModelViewReply postModelView(ModelViewState* state,
+                             std::function<ModelRenderResult(ModelShotSpec const&)> const& render,
+                             std::string const& body) {
+    std::variant<ModelShotSpec, std::string> const parsed = parseModelShotText(body);
+    if (std::string const* error = std::get_if<std::string>(&parsed)) {
+        return {"400 Bad Request", "text/plain", *error + "\n"};
+    }
+    if (!render) {
+        return {"503 Service Unavailable", "application/json",
+                "{\"error\":\"model viewer unavailable\"}"};
+    }
+    ModelRenderResult const result = render(std::get<ModelShotSpec>(parsed));
+    if (!result.ok) {
+        return {"500 Internal Server Error", "application/json",
+                "{\"error\":" + jsonString(result.message) + "}"};
+    }
+    state->png_path = result.png_path;
+    ++state->renders;
+    return {"200 OK", "application/json",
+            "{\"image\":\"/model_view.png?v=" + std::to_string(state->renders) + "\"}"};
+}
+
+/// \brief The remembered PNG's bytes, nullopt before the first render or when unreadable.
+std::optional<std::string> readModelViewPng(ModelViewState const& state) {
+    if (state.png_path.empty()) return std::nullopt;
+    std::ifstream in(state.png_path, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    return bytes.str();
+}
+
 }  // namespace
 
 bool isReplayFileName(std::string_view name) {
@@ -3634,7 +3681,9 @@ std::uint16_t ConfigServer::port() const {
 
 void ConfigServer::servePanel(std::string const& config_dir,
                               std::function<std::string(StartAction const&)> launch,
-                              std::string const& replays_dir, std::string const& maps_dir) {
+                              std::string const& replays_dir, std::string const& maps_dir,
+                              std::function<ModelRenderResult(ModelShotSpec const&)> render_model) {
+    ModelViewState model_view;
     ReplayPanel replay_panel;
     replay_panel.replays_dir = replays_dir;
     replay_panel.maps_dir = maps_dir;
@@ -3861,6 +3910,17 @@ void ConfigServer::servePanel(std::string const& config_dir,
         } else if (request.method == "POST" && request.target == "/replay_overview") {
             respond(fd, "200 OK", "application/json",
                     replayOverviewJson(&replay_panel, request.body));
+        } else if (request.method == "POST" && request.target == "/model_view") {
+            ModelViewReply const reply = postModelView(&model_view, render_model, request.body);
+            respond(fd, reply.status, reply.content_type, reply.body);
+        } else if (request.method == "GET" && (request.target == "/model_view.png" ||
+                                               request.target.starts_with("/model_view.png?"))) {
+            std::optional<std::string> const png = readModelViewPng(model_view);
+            if (png) {
+                respond(fd, "200 OK", "image/png", *png);
+            } else {
+                respond(fd, "404 Not Found", "text/plain", "no model view\n");
+            }
         } else if (request.method == "POST" && request.target == "/start") {
             if (trimmed(request.body) == "quit") {
                 respond(fd, "200 OK", "text/plain", "panel closed\n");
