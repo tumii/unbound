@@ -47,6 +47,7 @@ cc_library(
     name = "api",
     hdrs = [
         "camera_pose.hpp",
+        "look_at.hpp",
         "renderer_api.hpp",
         "screenshot.hpp",
         "session_types.hpp",
