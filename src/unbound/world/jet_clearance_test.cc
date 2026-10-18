@@ -17,7 +17,7 @@ namespace {
 // A single flat layer at z=0 over a wide extent -- ground solid at and below z=0, open air
 // above. Matches the flat-map convention other packages' tests use (e.g.
 // physics_world_test.cc's makeFlatTestMap).
-GameMap flatGroundMap() {
+GameMap wideFlatGroundMap() {
     GameMap map;
     map.width_m = 100.0;
     map.depth_m = 100.0;
@@ -63,7 +63,7 @@ StructurePrimitive boxAt(double cx, double cy, double cz, double hx, double hy, 
 }  // namespace
 
 TEST(ClearanceAlongTest, StraightDownFromAboveFlatTerrainHitsAtTheGroundDistance) {
-    GameMap const map = flatGroundMap();
+    GameMap const map = wideFlatGroundMap();
     ClearanceHit const hit =
         clearanceAlong(map, Vec3<double>{0, 0, 1000}, Vec3<double>{0, 0, -1}, 3000.0, 250.0, 20.0);
     ASSERT_TRUE(hit.hit);
@@ -71,7 +71,7 @@ TEST(ClearanceAlongTest, StraightDownFromAboveFlatTerrainHitsAtTheGroundDistance
 }
 
 TEST(ClearanceAlongTest, StartingJustAboveTheGroundHitsOnTheProbeSample) {
-    GameMap const map = flatGroundMap();
+    GameMap const map = wideFlatGroundMap();
     ClearanceHit const hit =
         clearanceAlong(map, Vec3<double>{0, 0, 20}, Vec3<double>{0, 0, -1}, 3000.0, 250.0, 20.0);
     ASSERT_TRUE(hit.hit);
@@ -79,14 +79,14 @@ TEST(ClearanceAlongTest, StartingJustAboveTheGroundHitsOnTheProbeSample) {
 }
 
 TEST(ClearanceAlongTest, CastingUpAwayFromTerrainNeverHits) {
-    GameMap const map = flatGroundMap();
+    GameMap const map = wideFlatGroundMap();
     ClearanceHit const hit =
         clearanceAlong(map, Vec3<double>{0, 0, 1000}, Vec3<double>{0, 0, 1}, 3000.0, 250.0, 20.0);
     EXPECT_FALSE(hit.hit);
 }
 
 TEST(ClearanceAlongTest, FloorBeyondTheRangeIsNeverSampled) {
-    GameMap const map = flatGroundMap();
+    GameMap const map = wideFlatGroundMap();
     // The ground is 3200mm below the start; the cast only reaches 3000mm (12 * 250mm).
     ClearanceHit const hit =
         clearanceAlong(map, Vec3<double>{0, 0, 3200}, Vec3<double>{0, 0, -1}, 3000.0, 250.0, 20.0);
@@ -94,7 +94,7 @@ TEST(ClearanceAlongTest, FloorBeyondTheRangeIsNeverSampled) {
 }
 
 TEST(ClearanceAlongTest, ZeroProbeStartingExactlyOnTheSurfaceHitsAtZero) {
-    GameMap const map = flatGroundMap();
+    GameMap const map = wideFlatGroundMap();
     ClearanceHit const hit =
         clearanceAlong(map, Vec3<double>{0, 0, 0}, Vec3<double>{0, 0, -1}, 3000.0, 250.0, 0.0);
     ASSERT_TRUE(hit.hit);

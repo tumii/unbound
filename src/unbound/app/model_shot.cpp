@@ -1,0 +1,191 @@
+#include "src/unbound/app/model_shot.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <numbers>
+#include <utility>
+#include <variant>
+
+#include "src/unbound/app/offscreen_renderer.hpp"
+#include "src/unbound/app/session.hpp"
+#include "src/unbound/render/look_at.hpp"
+#include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/shell/frame_scene.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
+#include "src/unbound/world/flat_map.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/game_mode.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/state/flag.hpp"
+
+namespace unbound::app {
+
+namespace {
+
+constexpr std::uint64_t k_model_agent_id = 1;
+constexpr int k_exit_bad_spec = 2;
+constexpr int k_exit_no_render = 3;
+constexpr int k_physics_tick_ms = 10;
+
+/// \brief Degrees to radians.
+double radiansOf(double degrees) { return degrees * std::numbers::pi / 180.0; }
+
+/// \brief A spec channel triple as an opaque Color.
+Color colorOf(std::array<int, 3> const& rgb) {
+    return Color{static_cast<U8>(rgb[0]), static_cast<U8>(rgb[1]), static_cast<U8>(rgb[2]), 255};
+}
+
+}  // namespace
+
+/// \brief The aim point along the quantised look; see the header.
+Vec3Point<ExactLength> modelShotAimTarget(PlayerState const& agent, std::uint16_t view_yaw,
+                                          std::int16_t view_pitch) {
+    double const yaw = yawFromQuantum(view_yaw);
+    double const pitch = pitchFromQuantum(view_pitch);
+    Vec3<Length> const eye = eyePoint(agent);
+    double const dx = std::cos(pitch) * std::cos(yaw);
+    double const dy = std::cos(pitch) * std::sin(yaw);
+    double const dz = std::sin(pitch);
+    return Vec3Point<ExactLength>{
+        exactLengthFromMm(
+            std::llround(eye.x.numerical_value_in(mm) + dx * k_model_shot_aim_distance_mm)),
+        exactLengthFromMm(
+            std::llround(eye.y.numerical_value_in(mm) + dy * k_model_shot_aim_distance_mm)),
+        exactLengthFromMm(
+            std::llround(eye.z.numerical_value_in(mm) + dz * k_model_shot_aim_distance_mm))};
+}
+
+/// \brief The tick-0 world of a model shot; see the header.
+WorldState buildModelShotWorld(ModelShotSpec const& spec, GameConfig const& config) {
+    Loadout const loadout =
+        spec.loadout == 0 ? defaultLoadout(spec.suit) : loadoutFromConfig(config, spec.loadout);
+    PlayerState agent = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
+    agent.spawn.agent_id = k_model_agent_id;
+    agent.spawn.team_id = 0;
+    agent.live.body.position.z = exactLengthFromMm(0);
+    agent.live.vitals.spawn_hold_remaining_ns = 0 * ns;
+    agent.live.look.view_yaw = yawToQuantum(radiansOf(spec.look_yaw_deg));
+    agent.live.look.view_pitch = pitchToQuantum(radiansOf(spec.look_pitch_deg));
+    agent.live.look.aim_target =
+        modelShotAimTarget(agent, agent.live.look.view_yaw, agent.live.look.view_pitch);
+
+    WorldState world;
+    world.tick = tickFromNanos(0);
+    world.rules.constraint = freeHeading();
+    if (spec.flag_team != 0) {
+        agent.live.arm.item = ArmItem::k_flag;
+        agent.live.arm.items_ready = 1;
+        FlagState flag;
+        flag.spawn.team_id = static_cast<std::uint8_t>(spec.flag_team);
+        flag.spawn.stand = agent.live.body.position;
+        flag.live.phase = FlagPhase::k_carried;
+        flag.live.holder = agent.spawn.agent_id;
+        flag.live.position = agent.live.body.position;
+        world.flags.push_back(flag);
+    }
+    world.agents.push_back(agent);
+    return world;
+}
+
+/// \brief The look-holding input; see the header.
+PlayerInputState modelShotHoldInput(PlayerState const& agent) {
+    PlayerInputState input;
+    input.controls.view_yaw = agent.live.look.view_yaw;
+    input.controls.view_pitch = agent.live.look.view_pitch;
+    input.controls.aim_target =
+        modelShotAimTarget(agent, agent.live.look.view_yaw, agent.live.look.view_pitch);
+    return input;
+}
+
+/// \brief The body-frame look-at camera; see the header.
+CameraPose modelShotCamera(ModelShotSpec const& spec, PlayerState const& agent) {
+    Vec3d const origin{static_cast<double>(toMillimeters(agent.live.body.position.x)),
+                       static_cast<double>(toMillimeters(agent.live.body.position.y)),
+                       static_cast<double>(toMillimeters(agent.live.body.position.z))};
+    double const yaw = yawFromQuantum(agent.live.look.view_yaw);
+    Vec3d const eye = render::bodyFramePoint(
+        origin, yaw, Vec3d{spec.camera_at[0], spec.camera_at[1], spec.camera_at[2]});
+    Vec3d const target = render::bodyFramePoint(
+        origin, yaw, Vec3d{spec.look_at[0], spec.look_at[1], spec.look_at[2]});
+    return render::lookAtCameraPose(eye, target).value();
+}
+
+/// \brief Parses, steps, renders and writes one model shot; see the header.
+int runModelShot(std::vector<std::string> const& args, GameConfig const& config) {
+    auto const parsed = parseModelShotArgs(args);
+    if (std::string const* error = std::get_if<std::string>(&parsed)) {
+        std::fprintf(stderr, "model-shot: %s\n", error->c_str());
+        return k_exit_bad_spec;
+    }
+    auto const& [spec, out_png] = std::get<std::pair<ModelShotSpec, std::string>>(parsed);
+
+    GameMap const map = flatGroundMap();
+    WorldState world = buildModelShotWorld(spec, config);
+    WorldPresentation presentation;
+    int const ticks = spec.settle_ms / k_physics_tick_ms;
+    for (int tick = 0; tick < ticks; ++tick) {
+        WorldInput input;
+        for (PlayerState const& agent : world.agents) {
+            input.agent_inputs.emplace_back(modelShotHoldInput(agent));
+        }
+        WorldStepEvents events;
+        WorldState const before = world;
+        world = stepWorld(world, input, map, nullptr, &events);
+        presentation = foldWorldPresentation(presentation, before, world, events);
+    }
+
+    std::unique_ptr<OffscreenRenderer> offscreen =
+        OffscreenRenderer::create("model-shot", map, k_model_shot_width_px, k_model_shot_height_px);
+    if (!offscreen) return k_exit_no_render;
+
+    ColorPalette const palette =
+        buildColorPalette(ColorSettings{}, ColorViewer{std::nullopt, k_spectator_team});
+    PlayerState const& agent = world.agents.front();
+    std::int64_t const now_ns = static_cast<std::int64_t>(ticks) * k_physics_tick_ns;
+
+    FrameSceneInput scene_input;
+    scene_input.now_ns = now_ns;
+    scene_input.snapshot_ns = now_ns;
+    scene_input.slice = world.rules.slice;
+    scene_input.app_mode = AppMode::k_playing;
+    scene_input.view_mode = ViewMode::k_third;
+    scene_input.fly_active = false;
+    scene_input.camera_override = modelShotCamera(spec, agent);
+    scene_input.look_heading_yaw = yawFromQuantum(agent.live.look.view_yaw);
+    scene_input.look_view_pitch = pitchFromQuantum(agent.live.look.view_pitch);
+    scene_input.ego_has_body = true;
+    scene_input.ego = agent;
+    if (agent.live.look.aim_target) {
+        scene_input.ego_aim_point =
+            Vec3d{static_cast<double>(toMillimeters(agent.live.look.aim_target->x)),
+                  static_cast<double>(toMillimeters(agent.live.look.aim_target->y)),
+                  static_cast<double>(toMillimeters(agent.live.look.aim_target->z))};
+    }
+    scene_input.ego_player = colorOf(spec.body_color);
+    scene_input.ego_effect = colorOf(spec.effect_color);
+    scene_input.ego_name = "model";
+    scene_input.flags = world.flags;
+    scene_input.presentation = presentation;
+    scene_input.agent_frac = 1.0;
+
+    FrameScene scene = buildFrameScene(scene_input, palette);
+    scene.suit_model =
+        render::suitModelFromToken(spec.suit_model).value_or(render::SuitModel::k_mesh);
+    scene.mesh_armor = spec.mesh_armor;
+
+    HudState hud;
+    hud.show_debug_panel = false;
+    if (!offscreen->shoot(scene, hud, palette, out_png)) {
+        std::fprintf(stderr, "model-shot: failed to write '%s'\n", out_png.c_str());
+        return k_exit_no_render;
+    }
+    return 0;
+}
+
+}  // namespace unbound::app
