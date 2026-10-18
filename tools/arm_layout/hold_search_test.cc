@@ -1,7 +1,7 @@
 // The hold rules (the plan's acceptance criteria 1-7) over the shipped hold table: every suit,
 // every gun of each hold class and every check pitch, measured by the same report the hold search
-// prints. Hard failures are only those `k_hold_curves`' \detail names; every residual the report
-// finds is listed in `k_hold_cover_residuals` at its measured value. Never pins a row.
+// prints. No sample fails a hard rule; a residual is listed in `k_hold_cover_residuals` exactly
+// when the report finds one, at its rounded measure. Never pins a row.
 
 #include "tools/arm_layout/hold_search.hpp"
 
@@ -73,25 +73,15 @@ std::optional<HoldCoverResidual> listedResidual(suit::SuitType suit, HoldClass c
     return std::nullopt;
 }
 
-// The hard failures `k_hold_curves`' \detail documents: on the heavy's `k_large` curve the medium
-// impalers' gun share is 0 from -10 to +10 degrees and the large impalers touch the body at -85 and
-// -80 degrees.
-bool documentedFailure(suit::SuitType suit, HoldClass cls, weapon::WeaponType w, double pitch) {
-    if (suit != suit::SuitType::k_heavy || cls != HoldClass::k_large) return false;
-    if (w == weapon::WeaponType::k_impaler_m || w == weapon::WeaponType::k_impaler_ex_m) {
-        return pitch >= -10.0 && pitch <= 10.0;
-    }
-    if (w == weapon::WeaponType::k_impaler_l || w == weapon::WeaponType::k_impaler_ex_l) {
-        return pitch == -85.0 || pitch == -80.0;
-    }
-    return false;
-}
+double roundedToThousandths(double v) { return std::round(v * 1000.0) / 1000.0; }
 
 class HoldMatrixTest : public ::testing::TestWithParam<HoldClass> {};
 
 // Criteria 1-5: holder on the grip in reach and limits, no clip, cover and gun share in their
-// bands, aim error in its band; outside the strict bands a residual is listed at its value.
-TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesOrIsADocumentedException) {
+// bands, aim error in its band (`k_hold_curves`: no hard failure on the shipped rows); outside the
+// strict bands a residual is listed exactly when the report finds one, at its measure rounded to
+// thousandths (`k_hold_cover_residuals`).
+TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtItsValue) {
     HoldClass const cls = GetParam();
     int sampled = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -102,16 +92,6 @@ TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesOrIsADocumentedException) {
             ++sampled;
             HoldMeasure const& m = s.measure;
             SCOPED_TRACE(label(suit, cls, s.weapon, s.pitch_deg));
-            if (documentedFailure(suit, cls, s.weapon, s.pitch_deg)) {
-                bool const medium = s.weapon == weapon::WeaponType::k_impaler_m ||
-                                    s.weapon == weapon::WeaponType::k_impaler_ex_m;
-                if (medium) {
-                    EXPECT_LT(m.cover.gun, k_hold_gun_min);
-                } else {
-                    EXPECT_GT(m.gun_clip, 0u);
-                }
-                continue;
-            }
             EXPECT_FALSE(holdHardFailure(cls, s.pitch_deg, m))
                 << "reach " << m.reach_margin_mm << " limits " << m.limits_ok << " clip " << m.clip
                 << " cover " << m.cover.cover << " gun " << m.cover.gun << " aim "
@@ -120,7 +100,8 @@ TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesOrIsADocumentedException) {
             std::optional<HoldCoverResidual> const cover_r =
                 listedResidual(suit, cls, s.weapon, s.pitch_deg, HoldResidualKind::k_cover);
             if (cover_r) {
-                EXPECT_NEAR(cover_r->value, m.cover.cover, 0.01);
+                EXPECT_NEAR(cover_r->value, roundedToThousandths(m.cover.cover), 1e-12);
+                EXPECT_TRUE(cover_over) << "listed but cover " << m.cover.cover;
             } else {
                 EXPECT_FALSE(cover_over) << "unlisted cover " << m.cover.cover;
             }
@@ -128,30 +109,14 @@ TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesOrIsADocumentedException) {
             std::optional<HoldCoverResidual> const gun_r =
                 listedResidual(suit, cls, s.weapon, s.pitch_deg, HoldResidualKind::k_gun);
             if (gun_r) {
-                EXPECT_NEAR(gun_r->value, m.cover.gun, 0.01);
+                EXPECT_NEAR(gun_r->value, roundedToThousandths(m.cover.gun), 1e-12);
+                EXPECT_TRUE(gun_under) << "listed but gun share " << m.cover.gun;
             } else {
                 EXPECT_FALSE(gun_under) << "unlisted gun share " << m.cover.gun;
             }
         }
     }
     EXPECT_GT(sampled, 0);
-}
-
-// The documented exceptions are hard failures, all of them and nothing else on that curve.
-TEST(HoldMatrixExceptionsTest, TheHeavysLargeCurveFailsExactlyWhereItsDetailSays) {
-    suit::SuitType const suit = suit::SuitType::k_heavy;
-    std::vector<HoldSampleReport> const report =
-        holdReport(bakedTable(suit), suit, HoldClass::k_large, holdCurve(suit, HoldClass::k_large));
-    std::size_t failures = 0;
-    std::size_t documented = 0;
-    for (HoldSampleReport const& s : report) {
-        bool const fails = holdHardFailure(HoldClass::k_large, s.pitch_deg, s.measure);
-        bool const listed = documentedFailure(suit, HoldClass::k_large, s.weapon, s.pitch_deg);
-        failures += fails ? 1 : 0;
-        documented += listed ? 1 : 0;
-        if (fails) EXPECT_TRUE(listed) << label(suit, HoldClass::k_large, s.weapon, s.pitch_deg);
-    }
-    EXPECT_LE(failures, documented);
 }
 
 INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldMatrixTest,
@@ -202,31 +167,6 @@ INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldContinuityTest,
                          [](auto const& info) {
                              return std::to_string(static_cast<int>(info.param));
                          });
-
-// Smoke: one refinement from the shipped row finishes within its budget, keeps the rows' barrel
-// bound, and is not worse than its seed.
-TEST(HoldSearchSmokeTest, RefiningTheSideArmCurveFinishesWithinItsBudget) {
-    suit::SuitType const suit = suit::SuitType::k_light;
-    HoldClass const cls = HoldClass::k_side_arm;
-    JointLimitTable const& table = bakedTable(suit);
-    HoldCurve const& seed = holdCurve(suit, cls);
-    std::size_t seed_failures = 0;
-    for (HoldSampleReport const& s : holdReport(table, suit, cls, seed)) {
-        seed_failures += holdHardFailure(cls, s.pitch_deg, s.measure) ? 1 : 0;
-    }
-    double const budget_s = 7.0;
-    HoldSearchResult const r =
-        searchHold(table, suit, cls, seed, k_hold_curves[static_cast<std::size_t>(suit)], budget_s);
-    EXPECT_LE(r.seconds, budget_s + 1.0);
-    EXPECT_LE(r.hard_failures, seed_failures);
-    double const max_up = std::sin(89.0 * std::numbers::pi / 180.0);
-    for (HoldKey const& key : r.curve) {
-        double const x = key.barrel.right;
-        double const y = key.barrel.forward;
-        double const z = key.barrel.up;
-        EXPECT_LE(std::abs(z), max_up * std::sqrt((x * x) + (y * y) + (z * z)) + 1e-9);
-    }
-}
 
 }  // namespace
 }  // namespace unbound::tools

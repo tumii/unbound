@@ -228,12 +228,13 @@ TEST(HoldCoverResidualTest, EveryResidualBreaksItsRuleAtAGridPitch) {
         EXPECT_GE(r.pitch_deg, -89);
         EXPECT_LE(r.pitch_deg, 89);
         EXPECT_TRUE(r.pitch_deg % 5 == 0 || std::abs(r.pitch_deg) == 89) << r.pitch_deg;
-        // The rows store the measured value to the thousandth: a sample just past a limit may
-        // read as the limit itself.
+        // The value is the measure rounded to thousandths: a sample just past its limit may read
+        // as the limit itself, never as the other side of it.
+        EXPECT_NEAR(r.value * 1000.0, std::round(r.value * 1000.0), 1e-6) << r.value;
         if (r.kind == HoldResidualKind::k_cover) {
-            EXPECT_GT(r.value, 0.30 - 0.0005);
+            EXPECT_GE(r.value, 0.300 - 1e-12);
         } else {
-            EXPECT_LT(r.value, 0.01 + 0.0005);
+            EXPECT_LE(r.value, 0.010 + 1e-12);
         }
     }
 }
