@@ -1508,10 +1508,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     } else if (command.agent_id == k_ego_agent_id &&
                                server.assignTeam(k_ego_agent_id, command.team)) {
                         watching_by_choice = false;
-                        force_local_move("you were moved to " +
-                                         (isNumberedTeam(command.team)
-                                              ? std::string(k_team_names[command.team])
-                                              : "team " + std::to_string(command.team)));
+                        force_local_move("you were moved to " + teamDisplayName(command.team));
                     }
                 }
             },

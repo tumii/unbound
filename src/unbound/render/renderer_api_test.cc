@@ -106,18 +106,20 @@ TEST(SceneAgentColorsTest, AnAbsentIdFallsBackToItsTeamsPaletteTriple) {
 TEST(SceneAgentColorsTest, ABodilessEgoIdIsStillTheEgo) {
     unbound::FrameScene scene = sceneWithEgoAndOneAgent();
     scene.ego_has_body = false;
+    scene.ego.spawn.agent_id = 0;
+    scene.local_agent = unbound::LocalAgent{5, 1};
     unbound::ColorPalette const palette;
     EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1), scene.ego_colors));
 }
 
-TEST(SceneAgentColorsTest, IdZeroIsNeverTheEgoEvenWhenTheEgosIdIsZero) {
+TEST(SceneAgentColorsTest, IdZeroIsTheEgoWhenItIsTheLocalAgentsId) {
     unbound::FrameScene scene = sceneWithEgoAndOneAgent();
+    scene.local_agent = unbound::LocalAgent{0, 2};
     unbound::ColorPalette const palette;
     for (bool const has_body : {true, false}) {
         scene.ego_has_body = has_body;
         scene.ego.spawn.agent_id = 0;
-        EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 0, 2),
-                              unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 2))))
+        EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 0, 2), scene.ego_colors))
             << has_body;
     }
 }

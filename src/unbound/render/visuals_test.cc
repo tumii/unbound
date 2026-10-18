@@ -26,17 +26,6 @@
 namespace unbound {
 namespace {
 
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
-
 bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
@@ -185,8 +174,8 @@ TEST(DeployableColorTest, MovesMonotonicallyFromEmptyToBaseAsHitPointsRise) {
     }
 }
 
-// --- mineDisplayColor --------------------------------- dark brown at rest/while arming, a red
-// flash for k_mine_arm_flash_ns right after arming, then a red/brown blink at
+// --- mineDisplayColor --------------------------------- the payload colour at rest/while arming, a
+// red flash for k_mine_arm_flash_ns right after arming, then a red/brown blink at
 // k_mine_alert_blink_period_ns while an agent is inside the capture radius. Exact colours are
 // engineering choices (never pinned); the timed transitions ARE the contract.
 

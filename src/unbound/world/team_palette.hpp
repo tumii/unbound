@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "unbound/common/color.hpp"
@@ -57,6 +58,13 @@ inline constexpr std::array<std::string_view, k_max_teams + 1> k_team_names = {"
 ///   sentinel).
 [[nodiscard]] constexpr bool isNumberedTeam(std::uint8_t team_id) {
     return team_id >= 1 && team_id <= k_max_teams;
+}
+
+/// \brief The text naming team `team_id`: `k_team_names[team_id]` for a numbered team, else
+///   "team <team_id>" (decimal).
+[[nodiscard]] inline std::string teamDisplayName(std::uint8_t team_id) {
+    if (isNumberedTeam(team_id)) return std::string(k_team_names[team_id]);
+    return "team " + std::to_string(team_id);
 }
 
 }  // namespace unbound
