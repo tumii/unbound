@@ -32,6 +32,15 @@ cc_library(
     ],
 )
 
+# The flat test floor as a shipped map builder (the model shot's stage, the fixtures' flatFloor).
+cc_library(
+    name = "flat_map",
+    srcs = ["flat_map.cpp"],
+    hdrs = ["flat_map.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":world"],
+)
+
 # Point-in-primitive test for a StructurePrimitive, split from :world so a
 # pure-geometry consumer (jet_clearance) can name it without any query-side
 # algorithm baggage.
