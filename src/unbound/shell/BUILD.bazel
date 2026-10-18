@@ -212,6 +212,19 @@ cc_test(
     ],
 )
 
+# The local colour settings read from the live config (scheme and the per-side override mixins).
+cc_library(
+    name = "color_settings",
+    srcs = ["color_settings.cpp"],
+    hdrs = ["color_settings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:color",
+    ],
+)
+
 # The live HUD layouts and crosshair set: re-parsed when the config lines change and re-read when
 # the hud or crosshair file changes on disk (the one shell module that reads the filesystem).
 cc_library(
