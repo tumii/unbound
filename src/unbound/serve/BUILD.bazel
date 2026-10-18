@@ -86,7 +86,6 @@ cc_test(
     srcs = ["model_shot_spec_test.cc"],
     deps = [
         ":model_shot_spec",
-        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -126,6 +125,7 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":first_start",
+        ":model_shot_spec",
         ":serve",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
