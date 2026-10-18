@@ -694,7 +694,7 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
     for (unbound::TubeCurve const& curve :
          unbound::tubeCurves(state, aim, now, motion, presentation)) {
         std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);
-        double const stripe_half_width =
+        double const stripe_radius =
             std::numbers::pi * curve.radius_mm / static_cast<double>(k_tube_draw_sides);
         for (TubeDrawSegment const& segment : segments) {
             unbound::Vec3<double> const delta = segment.end - segment.start;
@@ -717,20 +717,36 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                     toRenderDir(axis), toRenderDir(segment.across), toRenderDir(segment.normal),
                     armor_color);
             }
-            if (!mesh) continue;
+        }
+        if (mesh && !segments.empty()) {
             for (std::size_t k = 0; k < k_tube_stripe_count; ++k) {
                 double const angle = 2.0 * std::numbers::pi * static_cast<double>(k) /
                                      static_cast<double>(k_tube_stripe_count);
-                unbound::Vec3<double> const radial =
-                    segment.across * std::cos(angle) + segment.normal * std::sin(angle);
-                unbound::Vec3<double> const offset =
-                    segment.across * ((segment.half_width_mm + 0.5) * std::cos(angle)) +
-                    segment.normal * ((segment.half_depth_mm + 0.5) * std::sin(angle));
-                entity_renderer.addOrientedBox(
-                    toRenderVec3(middle + offset),
-                    unbound::render3d::Vec3{stripe_half_width, 0.5, length * 0.5},
-                    toRenderDir(axis), toRenderDir(unbound::cross(axis, radial)),
-                    toRenderDir(radial), body_color, stripe_glow);
+                std::optional<unbound::Vec3<double>> previous;
+                for (std::size_t j = 0; j <= segments.size(); ++j) {
+                    TubeDrawSegment const& frame = segments[std::min(j, segments.size() - 1)];
+                    unbound::Vec3<double> const joint =
+                        j < segments.size() ? frame.start : frame.end;
+                    unbound::Vec3<double> const point =
+                        joint +
+                        frame.across *
+                            ((frame.half_width_mm + (0.5 * stripe_radius)) * std::cos(angle)) +
+                        frame.normal *
+                            ((frame.half_depth_mm + (0.5 * stripe_radius)) * std::sin(angle));
+                    entity_renderer.addSphere(toRenderVec3(point), stripe_radius, body_color,
+                                              stripe_glow);
+                    if (previous.has_value()) {
+                        unbound::Vec3<double> const delta = point - *previous;
+                        double const length = unbound::magnitude(delta);
+                        if (length > 1e-6) {
+                            entity_renderer.addOrientedCylinder(
+                                toRenderVec3(*previous + delta * 0.5),
+                                toRenderDir(delta * (1.0 / length)), stripe_radius, length * 0.5,
+                                body_color, stripe_glow);
+                        }
+                    }
+                    previous = point;
+                }
             }
         }
         if (!segments.empty()) {

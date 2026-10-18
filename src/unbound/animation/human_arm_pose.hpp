@@ -9,7 +9,6 @@
 
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/body_motion.hpp"
-#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"

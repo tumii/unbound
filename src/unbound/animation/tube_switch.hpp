@@ -51,6 +51,15 @@ inline constexpr double k_tube_in_end = 1.0 / 3.0;
 ///   key (100 ms of the 150 ms switch).
 inline constexpr double k_hand_back_end = 2.0 / 3.0;
 
+/// \brief Share of the switch over which the right tube's end, released at the right hand-over,
+///   returns to its rest end (60 ms of the 150 ms switch; engineering: back at rest before the gun
+///   the hand lifts reaches the aim, slow enough for 20 mm per ms).
+inline constexpr double k_tube_release_share = 0.4;
+
+/// \brief How far behind its release point (mm, along the chest's `-forward`) the released right
+///   tube's end path bends, so the end pulls back away from the gun instead of through it.
+inline constexpr double k_tube_release_retreat_mm = 150.0;
+
 /// \brief Share of the switch over which the utility arm lifts at its start and lowers at its
 ///   end (`tubeLiftWeight`).
 inline constexpr double k_switch_lift_blend = 0.2;
@@ -137,13 +146,14 @@ inline constexpr double k_switch_lift_blend = 0.2;
 ///   `holder` is the leg's holder (`k_right_tube`, `k_right_hand`, `k_left_hand`, `k_left_tube`).
 ///   Each key is a box: the tube keys `tubeKeyPose(state, aim, slot, key, motion)` (folded
 ///   envelope), `aim` the firing box; a key's anchor is its box's rear-face centre (`center -
-///   forward * half_extents.z`). Along the path the anchor follows the uniform Catmull-Rom spline
-///   through the path's key anchors (end tangents along the first and last leg: the phantom end
-///   points are the end anchors reflected through their neighbours), and between two keys the
-///   axes follow the shortest-arc slerp of their orthonormal frames by the segment's spline
-///   parameter. Within each leg the anchor moves at uniform speed along the leg's arc length
-///   (measured on 32 samples per spline segment, linear between them). The box's half extents are
-///   the folded envelope (`weaponFoldedHalfExtents`) blended linearly toward the held envelope
+///   forward * half_extents.z`). Along the path the anchor follows the centripetal Catmull-Rom
+///   spline (knots spaced by the square root of the chord) through the path's key anchors (end
+///   tangents along the first and last leg: the phantom end points are the end anchors reflected
+///   through their neighbours), and between two keys the axes follow the shortest-arc slerp of
+///   their orthonormal frames by the segment's spline parameter. Within each leg the anchor moves
+///   at uniform speed along the leg's arc length (measured on 32 samples per spline segment, linear
+///   between them). The box's half extents are the folded envelope (`weaponFoldedHalfExtents`)
+///   blended linearly toward the held envelope
 ///   (`heldGunHalfExtents`) by the gun's open fraction: 0 on the tube legs and the left hand's
 ///   leg, the leg share on the incoming hand leg (opening on its way to the aim), one minus the
 ///   leg share on the outgoing right-hand leg (folding as the right hand hands it over); they
@@ -215,22 +225,29 @@ struct TubeCurve {
 ///   - stowed (neither on a path nor the current slot): both attached, right on `R`, left on `F`;
 ///   - drawn (the current slot, its path done): both free, at their rest ends;
 ///   - incoming (`p_in = tubeIncomingProgress`): the right tube attached on `R(B)` while `p_in <
-///     k_tube_in_end`, then free, its end moving linearly from `R` of the hand-over box to its rest
-///     end over `[k_tube_in_end, 2 k_tube_in_end]`; the left tube free, its end moving linearly
-///     from `F` of the stow box to its rest end over `[0, k_tube_in_end]`;
+///     k_tube_in_end`, then free, its end moving from `R` of the hand-over box to its rest end over
+///     `[k_tube_in_end, k_tube_in_end + k_tube_release_share]` along the quadratic Bezier through
+///     the point `k_tube_release_retreat_mm` behind the release point (`D(0, -1, 0)`): it pulls
+///     back away from the gun the hand lifts, then curls to rest; the left tube free, its end
+///     moving linearly from `F` of the stow box to its rest end over `[0, k_tube_in_end]`;
 ///   - outgoing (`p_out = tubeOutgoingProgress`): the left tube attached on `F(B)` from
 ///     `k_hand_back_end` on, before that free, its end moving linearly from its rest end to `F` of
 ///     the left hand-over box over `[k_hand_back_end - k_tube_in_end, k_hand_back_end]`; the right
 ///     tube free, its end moving linearly from its rest end to `R(B)` over `[k_hand_back_end, 1]`
 ///     (so it is on `R` of the stow box when the gun arrives).
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
-///   every tube end is continuous in time. The curve is `(root, root + t0 * k, end - t1 * k, end)`
-///   with `k = |end - root| / 3` and `t1` the end tangent: an attached right tube arrives along
-///   `B.forward` (into the rear face), an attached left tube along `-B.up` (down onto the barrel's
-///   top), a free end along the rest tangent; a moving end's tangent is the normalised linear blend
-///   of its two ends' tangents. `radius_mm` and `base_flatten` are the tube's (`tubeArm`). Every
-///   control point is finite. The tube's length is the curve's; no length bound is enforced (the
-///   tube may stretch, see `tools/arm_layout --tubes`'s report). Pure.
+///   every tube end is continuous in time. Measured on the shipped rows (every gun of every slot,
+///   pitch 0, 1 ms samples): every tube end moves at most 18 mm per ms, except the left tube's on
+///   the outgoing tube leg, where it rides the gun's front attach while the gun tilts and rolls
+///   from the left hand-over key to the stow in 50 ms: up to 34.7 mm per ms on the light, 51.9 on
+///   the medium and 53.5 on the heavy (inherent in the keys and the timeline; not promised). The
+///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
+///   end tangent: an attached tube arrives along `B.forward` (the right one into the rear face, the
+///   left one along the barrel's top toward the muzzle), a free end along the rest tangent; a
+///   moving end's tangent is the normalised linear blend of its two ends' tangents. `radius_mm` and
+///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
+///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout
+///   --tubes`'s report). Pure.
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});

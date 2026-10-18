@@ -94,12 +94,10 @@ cc_library(
     ],
 )
 
-# The stow and swing keyframes of a pair-carried gun and the box blend
-# every switch path uses, placed on the torso skeleton. Depends on no other pose
-# target except :skeleton_frame and :body_motion.
+# The weapon box blend the switch paths of the hand-held and robot-carried guns use.
 cc_library(
-    name = "handover",
-    hdrs = ["handover_pose.hpp"],
+    name = "weapon_blend",
+    hdrs = ["weapon_blend.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/common:units",
@@ -412,7 +410,6 @@ cc_library(
     deps = [
         ":arm_chain",
         ":body_motion",
-        ":handover",
         ":skeleton_frame",
         ":tube_switch",
         ":weapon_parts",
@@ -442,7 +439,7 @@ cc_library(
     deps = [
         ":arm_ready",
         ":body_motion",
-        ":handover",
+        ":weapon_blend",
         ":human_arm",
         ":skeleton_frame",
         ":tube_switch",
@@ -502,6 +499,7 @@ cc_library(
         ":body_motion",
         ":human_arm",
         ":tube_switch",
+        ":weapon",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -579,7 +577,6 @@ cc_library(
         ":body",
         ":body_motion",
         ":body_motion_drive",
-        ":handover",
         ":rail_arm",
         ":skeleton_frame",
         ":tube_switch",
@@ -1377,7 +1374,6 @@ cc_test(
         ":body_motion",
         ":body_motion_drive",
         ":large_arm",
-        ":handover",
         ":pose",
         ":rail_arm",
         ":skeleton_frame",

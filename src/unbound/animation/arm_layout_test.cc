@@ -27,7 +27,6 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"

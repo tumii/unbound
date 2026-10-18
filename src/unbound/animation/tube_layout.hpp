@@ -66,7 +66,9 @@ struct TubeLayoutState {
 ///   right wrist target's distance at the hand-over key (`gripTarget` on the hand-over box) beyond
 ///   `k_hold_reach_fraction` of the right arm's reach from its shoulder (`readyArmPose`);
 ///   `left_reach_mm` likewise for the left hand's `frontAttachTarget` on the take-over and the
-///   hand-back box, the larger; negative means within reach.
+///   hand-back box, the larger; negative means within reach. `anchor_step_mm`: the largest move of
+///   the gun's anchor (its rear-face centre) between consecutive 1 ms samples of either path (the
+///   suit's switch duration), at view pitches -60, 0 and 60 degrees.
 struct TubePathMeasure {
     double body_mm;
     std::size_t body_part;
@@ -82,12 +84,44 @@ struct TubePathMeasure {
     std::array<double, 3> outgoing_length_mm;
     double right_reach_mm;
     double left_reach_mm;
+    double anchor_step_mm;
 };
 
 /// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`).
 /// \pre `sample_mm > 0`; `keys`' directions unit within 1/1000.
 [[nodiscard]] TubePathMeasure measureTubePaths(TubeLayoutState const& layout,
                                                TubeSwitchKeys const& keys, double sample_mm);
+
+/// \brief How many tube radii from its root a tube sample must lie to count in
+///   `measureTubeClearance`: the root itself is seated in the pack's side.
+inline constexpr double k_tube_root_skip = 2.5;
+
+/// \brief The measured clearance of the tubes over the switches of one gun, each entry `[0]` for
+///   the incoming switch (from the melee slot to the gun) and `[1]` for the outgoing one (back to
+///   the melee slot); every clearance is the least, over the samples (every 1 ms of the suit's
+///   switch duration, ends included, pitch 0, zero motion) and over every tube of the suit
+///   (`tubeCurves`, each curve sampled at 33 evenly spaced parameters, those within
+///   `k_tube_root_skip` radii of the root skipped), of the signed distance (mm) from the sample to
+///   the obstacle minus the tube's radius: negative means the tube enters it. `body_mm`: the core
+///   body (`suitCoreBody`) without the human arm parts; `main_mm`: the main thruster orbs;
+///   `gun_mm`: every other stowed gun's box (`idleWeaponPose`; the guns of the other tube slot and
+///   of the large carrier that `measureTubeClearance` adds), the tube's own gun excluded. `+inf`
+///   when there is no such obstacle. `end_step_mm`: the largest move of any tube's end between
+///   consecutive 1 ms samples.
+struct TubeClearance {
+    std::array<double, 2> body_mm;
+    std::array<double, 2> main_mm;
+    std::array<double, 2> gun_mm;
+    std::array<double, 2> end_step_mm;
+};
+
+/// \brief The tube clearance (`TubeClearance`) over the switches of `layout`'s gun, with the suit's
+///   other stowed guns present: the layout's loadout plus, in free numbered positions, a chaingun M
+///   on the other tube slot (a chaingun S when that is the small slot) and a mortar on the large
+///   carrier where the suit has them and adding them keeps `layout.slot` on its carrier. Measured,
+///   not promised. Reads the table's keys. Pure.
+/// \pre `layout` from `tubeLayoutState`.
+[[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout);
 
 /// \brief The largest stretch of `suit`'s tubes over every switch of `layout`'s gun (incoming and
 ///   outgoing, `k_tube_sample_share` steps, pitch 0): the greatest ratio of a tube curve's length

@@ -38,7 +38,7 @@ void note(std::vector<Holder>& seq, std::optional<SwitchGunPose> const& gun) {
 
 TEST(TubeSwitchSceneTest, AMediumSwitchingBackAndForthRunsBothPathsAndEndsWithTheGunsInPlace) {
     std::variant<tools::SceneScript, std::string> const parsed =
-        tools::parseSceneArgs({"--out", "/tmp/s", "--suit", "medium", "--weapons",
+        tools::parseSceneArgs({"--out", "unwritten", "--suit", "medium", "--weapons",
                                "melee,chaingun_s,disc_launcher_m,pistol,none,none", "--do",
                                "switch:1@0,switch:2@500,switch:1@1000"});
     ASSERT_TRUE(std::holds_alternative<tools::SceneScript>(parsed))
