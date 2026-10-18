@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "src/unbound/platform/socket_types.hpp"
+#include "src/unbound/serve/model_shot_spec.hpp"
 
 namespace unbound {
 
@@ -21,6 +22,13 @@ struct StartAction {
                               ///< passed isReplayFileName and exists there (no directory part).
 };
 
+/// \brief The outcome of one model render: the PNG written, or why not.
+struct ModelRenderResult {
+    bool ok = false;
+    std::string png_path;  ///< ok only: the PNG the render wrote
+    std::string message;   ///< !ok only: shown in the page's status line
+};
+
 /// \brief Whether `name` may be served as a replay file name: at least one character followed by
 ///   ".ubreplay", and no '/', '\\' or ".." anywhere in it. Pure; says nothing about whether
 ///   the file exists.
@@ -29,7 +37,7 @@ struct StartAction {
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
-// binary. The page is tabbed (player / settings / hud / bindings / loadouts /
+// binary. The page is tabbed (player / settings / hud / bindings / loadouts / model /
 // play / serve / replays); bindings capture real key/mouse presses in the browser and
 // store SDL scancode names; the Play tab can query a running server's
 // name/map/player-count (the out-of-band k_server_info protocol).
@@ -266,6 +274,23 @@ struct StartAction {
 //                                 trimmed) when <file> passes isReplayFileName and names a
 //                                 regular file in the replays directory, else answers 400
 //                                 "bad replay name". body "quit" closes the panel.
+//   POST /model_view             body = a model shot in parseModelShotText's text form ->
+//                                 400 text/plain with the parser's message (and a trailing
+//                                 '\n') when it does not parse, the callback not called;
+//                                 503 application/json {"error":"model viewer unavailable"}
+//                                 when servePanel got no render_model callback; else the
+//                                 callback renders it (blocking): on ok 200 application/json
+//                                 {"image":"/model_view.png?v=<n>"}, n counting this
+//                                 servePanel call's successful renders from 1, and the PNG path
+//                                 is remembered; on failure 500 application/json
+//                                 {"error":"<message>"} (JSON-escaped) and the remembered PNG
+//                                 stays the previous one.
+//   GET  /model_view.png         (any query string ignored) the remembered PNG's bytes as
+//                                 image/png, read from disk on every request; 404 text/plain
+//                                 "no model view\n" before the first successful render or
+//                                 when the file cannot be read.
+//   GET  /                       (in addition) a "model" tab after "loadouts" that builds the
+//                                 spec text from its fields and posts it to /model_view.
 //
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
@@ -293,9 +318,13 @@ class ConfigServer {
     ///   load a replay's map from `maps_dir` + "/" + stem + ".fpsmap". An empty `replays_dir`
     ///   means platform::resolveRuntimePath("replays"), the directory recordings are written to;
     ///   an empty `maps_dir` means platform::resolveRuntimePath("maps/" + stem + ".fpsmap").
+    ///   `render_model` serves POST /model_view: it renders the parsed spec and returns the PNG
+    ///   path or an error message; it is called on the serving thread and blocks it. When empty,
+    ///   POST /model_view answers 503.
     void servePanel(std::string const& config_dir,
                     std::function<std::string(StartAction const&)> launch,
-                    std::string const& replays_dir = {}, std::string const& maps_dir = {});
+                    std::string const& replays_dir = {}, std::string const& maps_dir = {},
+                    std::function<ModelRenderResult(ModelShotSpec const&)> render_model = {});
 
    private:
     platform::SocketHandle m_listen_fd = platform::k_invalid_socket;

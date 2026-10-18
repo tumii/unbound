@@ -40,6 +40,7 @@
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
+#include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_thread.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -413,9 +414,16 @@ int main(int argc, char** argv) {
         std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/";
         std::printf("[config] launcher at %s\n", url.c_str());
         unbound::platform::openUrl(url);
-        config_server.servePanel(config_dir, [&self_path](unbound::StartAction const& action) {
-            return launchGameProcess(self_path, action);
-        });
+        config_server.servePanel(
+            config_dir,
+            [&self_path](unbound::StartAction const& action) {
+                return launchGameProcess(self_path, action);
+            },
+            {}, {},
+            [&self_path, &config_dir](unbound::ModelShotSpec const& spec) {
+                return unbound::app::renderModelShot(self_path, config_dir, spec,
+                                                     unbound::app::modelViewPngPath());
+            });
         return 0;
     }
     std::vector<std::string> config_warnings;
@@ -428,6 +436,9 @@ int main(int argc, char** argv) {
     unbound::GameConfig config = unbound::loadGameConfigFromDomains(config_dir, &config_warnings);
     for (std::string const& warning : config_warnings) {
         std::printf("[config] %s\n", warning.c_str());
+    }
+    if (early_net.mode == NetMode::k_model_shot) {
+        return unbound::app::runModelShot(early_net.model_shot_args, config);
     }
     std::printf("[config] playing as '%s'\n", config.player_name.c_str());
     // The live HUD layouts and crosshair set (shell/hot_reload.hpp): parsed once here, kept up
@@ -945,6 +956,7 @@ int main(int argc, char** argv) {
                 &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
             break;
         case NetMode::k_serve:
+        case NetMode::k_model_shot:
             break;  // handled above (headless path never reaches here)
         case NetMode::k_replay:
             physics_thread = std::jthread(

@@ -56,4 +56,41 @@ std::string launchGameProcess(std::string const& self_path, unbound::StartAction
     return label + " (pid " + std::to_string(*pid) + ")";
 }
 
+/// \brief Runs the model shot child and maps its outcome; see the header.
+ModelRenderResult renderModelShot(std::string const& self_path, std::string const& config_dir,
+                                  ModelShotSpec const& spec, std::string const& out_png,
+                                  std::chrono::milliseconds timeout) {
+    constexpr int k_exit_bad_spec = 2;
+    constexpr int k_exit_no_gpu = 3;
+    std::error_code ec;
+    std::filesystem::path const parent = std::filesystem::path(out_png).parent_path();
+    if (!parent.empty()) std::filesystem::create_directories(parent, ec);
+
+    std::vector<std::string> args{"--config-dir", config_dir, "--model-shot"};
+    std::vector<std::string> const shot_args = modelShotArgs(spec);
+    args.insert(args.end(), shot_args.begin(), shot_args.end());
+    args.push_back("--out");
+    args.push_back(out_png);
+
+    auto const started = std::chrono::steady_clock::now();
+    std::optional<int> const code = platform::runAndWait(self_path, args, timeout);
+    if (!code.has_value()) {
+        bool const timed_out = std::chrono::steady_clock::now() - started >= timeout;
+        return {false, {}, timed_out ? "model shot timed out" : "launch failed"};
+    }
+    switch (*code) {
+        case 0:
+            return {true, out_png, {}};
+        case k_exit_bad_spec:
+            return {false, {}, "invalid model shot"};
+        case k_exit_no_gpu:
+            return {false, {}, "no GPU: the model viewer needs a display"};
+        default:
+            return {false, {}, "model shot failed (exit " + std::to_string(*code) + ")"};
+    }
+}
+
+/// \brief The model viewer's PNG path; see the header.
+std::string modelViewPngPath() { return platform::resolveRuntimePath("generated/model_view.png"); }
+
 }  // namespace unbound::app
