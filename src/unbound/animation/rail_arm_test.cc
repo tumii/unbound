@@ -1,6 +1,7 @@
 // rail_arm.hpp: railSlideLimit and the two-segment
-// weapon arm railArmPose (reach interval, preferred slide, soft reach band, the suit's body-fixed
-// fire hint, segment lengths, determinism), from the header's Doxygen.
+// weapon arm (railArmSolve with railArmPose's root, lengths and hold hint: reach interval,
+// preferred slide, soft reach band, the hold's elbow hint, segment lengths, determinism;
+// railArmPose holding the grip), from the header's Doxygen.
 
 #include "src/unbound/animation/rail_arm.hpp"
 
@@ -73,6 +74,18 @@ WeaponBoxPose boxWithAnchorAt(PlayerState const& state, WeaponPart const& rail,
     return box;
 }
 
+// The weapon arm on `side` of `state` clamping `rail` of `box` at the preferred slide `preferred`:
+// railArmSolve with railArmPose's root, segment lengths and hold hint.
+RailArmPose solveAt(PlayerState const& state, double side, WeaponBoxPose const& box,
+                    WeaponPart const& rail, Length preferred) {
+    BoneFrame const chest =
+        torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
+    Vec3<Length> const root = weaponArmRoot(state, k_aim, side);
+    return railArmSolve(root, l[0], l[1], railArmHoldHint(state, k_aim, side, root, chest), box,
+                        rail, preferred);
+}
+
 // An offset from the root orthogonal to the box's forward (world x), so `|a(g) - R|^2 = d^2 + g^2`.
 Vec3<Length> sideways(double d_mm) { return Vec3<Length>{0.0 * mm, 0.0 * mm, -d_mm * mm}; }
 
@@ -109,7 +122,7 @@ TEST(RailArmPoseTest, ChainIsTwoSegmentsFromTheRootWithExactLengths) {
     for (double const d : {0.3, 0.9, 2.0}) {
         Probe const p = firstArmGun();
         WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(d * reachMm(state)));
-        RailArmPose const pose = railArmPose(state, k_aim, 1.0, box, p.rail, 0.0 * mm);
+        RailArmPose const pose = solveAt(state, 1.0, box, p.rail, 0.0 * mm);
         EXPECT_EQ(pose.chain.segment_count, 2u);
         EXPECT_LT(lengthMm(magnitude(pose.chain.joint[0] - weaponArmRoot(state, k_aim, 1.0))),
                   1e-9);
@@ -132,7 +145,7 @@ TEST(RailArmPoseTest, InReachThePreferredSlideIsKeptAndTheClawsHoldTheAnchor) {
     Length const limit = railSlideLimit(p.rail);
     for (double const share : {-0.5, 0.0, 0.5}) {
         Length const preferred = limit * share;
-        RailArmPose const pose = railArmPose(state, k_aim, 1.0, box, p.rail, preferred);
+        RailArmPose const pose = solveAt(state, 1.0, box, p.rail, preferred);
         EXPECT_TRUE(pose.reached);
         EXPECT_QUANTITY_NEAR(pose.slide, preferred, 1e-9 * mm);
         EXPECT_LT(
@@ -152,7 +165,7 @@ TEST(RailArmPoseTest, APreferredSlideOutOfReachClampsToTheReachInterval) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const box = boxWithAnchorAt(state, rail, sideways(0.9 * c));
         for (double const far : {-5000.0, 5000.0}) {
-            RailArmPose const pose = railArmPose(state, k_aim, 1.0, box, rail, far * mm);
+            RailArmPose const pose = solveAt(state, 1.0, box, rail, far * mm);
             ASSERT_TRUE(pose.reached);
             double const g = lengthMm(pose.slide);
             EXPECT_LE(std::abs(g), lengthMm(railSlideLimit(rail)) + 1e-9);
@@ -180,7 +193,7 @@ TEST(RailArmPoseTest, OutOfReachTheArmEasesOutOnTheLineToTheNearestAnchor) {
     for (double const d : {c + 0.25 * (r - c), c + 0.75 * (r - c), r, 1.5 * r, 3.0 * r}) {
         SCOPED_TRACE(d);
         WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(d));
-        RailArmPose const pose = railArmPose(state, k_aim, 1.0, box, p.rail, 40.0 * mm);
+        RailArmPose const pose = solveAt(state, 1.0, box, p.rail, 40.0 * mm);
         EXPECT_FALSE(pose.reached);
         EXPECT_NEAR(lengthMm(pose.slide), 0.0, 1e-6);
         Vec3<Length> const anchor = railClawAnchor(box, p.rail, pose.slide);
@@ -205,8 +218,8 @@ TEST(RailArmPoseTest, TheEffectorIsContinuousAcrossTheComfortableReach) {
     Probe const p = firstArmGun();
     WeaponBoxPose const inside = boxWithAnchorAt(state, p.rail, sideways(c - 1e-4));
     WeaponBoxPose const outside = boxWithAnchorAt(state, p.rail, sideways(c + 1e-4));
-    RailArmPose const a = railArmPose(state, k_aim, 1.0, inside, p.rail, 0.0 * mm);
-    RailArmPose const b = railArmPose(state, k_aim, 1.0, outside, p.rail, 0.0 * mm);
+    RailArmPose const a = solveAt(state, 1.0, inside, p.rail, 0.0 * mm);
+    RailArmPose const b = solveAt(state, 1.0, outside, p.rail, 0.0 * mm);
     EXPECT_TRUE(a.reached);
     EXPECT_FALSE(b.reached);
     for (std::size_t i = 0; i < 3; ++i) {
@@ -214,18 +227,16 @@ TEST(RailArmPoseTest, TheEffectorIsContinuousAcrossTheComfortableReach) {
     }
 }
 
-// The elbow lies on the suit's body-fixed fire hint's side of the chord; the hint does not roll
-// with the gun.
-TEST(RailArmPoseTest, TheElbowBendsTowardTheBodyFixedHintAndIgnoresTheGunsRoll) {
+// The elbow lies on the hold hint's side of the chord; the hint does not roll with the gun.
+TEST(RailArmPoseTest, TheElbowBendsTowardTheHoldHintAndIgnoresTheGunsRoll) {
     PlayerState const state = mediumState();
     BoneFrame const chest =
         torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
-    Vec3<double> const h =
-        railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, 1.0);
     Probe const p = firstArmGun();
     Vec3<Length> const root = weaponArmRoot(state, k_aim, 1.0);
+    Vec3<double> const h = railArmHoldHint(state, k_aim, 1.0, root, chest);
     WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(0.6 * reachMm(state)));
-    RailArmPose const pose = railArmPose(state, k_aim, 1.0, box, p.rail, 0.0 * mm);
+    RailArmPose const pose = solveAt(state, 1.0, box, p.rail, 0.0 * mm);
     Vec3<double> const chord = normalized(pose.chain.joint[2] - root);
     Vec3<double> const n = h - chord * dot(h, chord);
     EXPECT_GE(lengthMm(dot(pose.chain.joint[1] - root, n)), 0.0);
@@ -235,7 +246,7 @@ TEST(RailArmPoseTest, TheElbowBendsTowardTheBodyFixedHintAndIgnoresTheGunsRoll) 
     Vec3<Length> const anchor = railClawAnchor(box, p.rail, pose.slide);
     rolled.up = -box.up;
     rolled.center = box.center + (anchor - railClawAnchor(rolled, p.rail, pose.slide));
-    RailArmPose const again = railArmPose(state, k_aim, 1.0, rolled, p.rail, 0.0 * mm);
+    RailArmPose const again = solveAt(state, 1.0, rolled, p.rail, 0.0 * mm);
     ASSERT_LT(lengthMm(magnitude(railClawAnchor(rolled, p.rail, pose.slide) - anchor)), 1e-9);
     EXPECT_LT(lengthMm(magnitude(again.chain.joint[1] - pose.chain.joint[1])), 1e-6);
 }
@@ -245,8 +256,8 @@ TEST(RailArmPoseTest, IsDeterministic) {
     Probe const p = firstArmGun();
     for (double const d : {0.4, 1.2}) {
         WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(d * reachMm(state)));
-        RailArmPose const a = railArmPose(state, k_aim, 1.0, box, p.rail, 12.5 * mm);
-        RailArmPose const b = railArmPose(state, k_aim, 1.0, box, p.rail, 12.5 * mm);
+        RailArmPose const a = solveAt(state, 1.0, box, p.rail, 12.5 * mm);
+        RailArmPose const b = solveAt(state, 1.0, box, p.rail, 12.5 * mm);
         EXPECT_EQ(a.reached, b.reached);
         EXPECT_EQ(lengthMm(a.slide), lengthMm(b.slide));
         for (std::size_t i = 0; i < 3; ++i) {
@@ -279,7 +290,7 @@ TEST(RailArmPoseLeftTest, ReachAndSoftBandHoldOnTheLargeArm) {
     for (auto const& [w, rail] : guns) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const near = boxWithAnchorAt(state, rail, sideways(0.5 * r), -1.0);
-        RailArmPose const in = railArmPose(state, k_aim, -1.0, near, rail, railSlideLimit(rail));
+        RailArmPose const in = solveAt(state, -1.0, near, rail, railSlideLimit(rail));
         EXPECT_TRUE(in.reached);
         EXPECT_EQ(in.chain.segment_count, 2u);
         EXPECT_LT(lengthMm(magnitude(in.chain.joint[0] - root)), 1e-9);
@@ -291,7 +302,7 @@ TEST(RailArmPoseLeftTest, ReachAndSoftBandHoldOnTheLargeArm) {
                   1e-6);
 
         WeaponBoxPose const far = boxWithAnchorAt(state, rail, sideways(0.5 * (c + r)), -1.0);
-        RailArmPose const out = railArmPose(state, k_aim, -1.0, far, rail, 0.0 * mm);
+        RailArmPose const out = solveAt(state, -1.0, far, rail, 0.0 * mm);
         EXPECT_FALSE(out.reached);
         double const gap =
             lengthMm(magnitude(out.chain.joint[2] - railClawAnchor(far, rail, out.slide)));
@@ -300,20 +311,18 @@ TEST(RailArmPoseLeftTest, ReachAndSoftBandHoldOnTheLargeArm) {
     }
 }
 
-// The hint mirrors: on side -1 it is the suit's fire hint with its right component negated, and
-// the elbow lies on its side of the chord.
-TEST(RailArmPoseLeftTest, TheElbowBendsTowardTheMirroredHint) {
+// On side -1 the elbow lies on the large hold's hint's side of the chord.
+TEST(RailArmPoseLeftTest, TheElbowBendsTowardTheLargeHoldsHint) {
     PlayerState const state = heavyState();
     BoneFrame const chest =
         torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
-    Vec3<double> const h =
-        railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, -1.0);
     Vec3<Length> const root = weaponArmRoot(state, k_aim, -1.0);
+    Vec3<double> const h = railArmHoldHint(state, k_aim, -1.0, root, chest);
     for (auto const& [w, rail] : railGuns(Category::k_large)) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const box =
             boxWithAnchorAt(state, rail, sideways(0.6 * reachMm(state)), -1.0);
-        RailArmPose const pose = railArmPose(state, k_aim, -1.0, box, rail, 0.0 * mm);
+        RailArmPose const pose = solveAt(state, -1.0, box, rail, 0.0 * mm);
         Vec3<double> const chord = normalized(pose.chain.joint[2] - root);
         Vec3<double> const n = h - chord * dot(h, chord);
         EXPECT_GE(lengthMm(dot(pose.chain.joint[1] - root, n)), 0.0);
@@ -331,8 +340,8 @@ TEST(RailArmPoseTest, APreferredSlidePastTheReachIntervalLandsOnItsEnds) {
         double const half = 0.5 * limit;
         WeaponBoxPose const box =
             boxWithAnchorAt(state, rail, sideways(std::sqrt((c * c) - (half * half))));
-        RailArmPose const high = railArmPose(state, k_aim, 1.0, box, rail, 5000.0 * mm);
-        RailArmPose const low = railArmPose(state, k_aim, 1.0, box, rail, -5000.0 * mm);
+        RailArmPose const high = solveAt(state, 1.0, box, rail, 5000.0 * mm);
+        RailArmPose const low = solveAt(state, 1.0, box, rail, -5000.0 * mm);
         EXPECT_TRUE(high.reached);
         EXPECT_TRUE(low.reached);
         EXPECT_NEAR(lengthMm(high.slide), half, 1e-6);
@@ -354,11 +363,9 @@ TEST(RailArmPoseTest, AWhollyReachableRailClampsThePreferredSlideToItsEnds) {
         if (lengthMm(limit) >= 0.9 * c) continue;
         WeaponBoxPose const box = boxWithAnchorAt(state, rail, sideways(0.3 * c));
         for (double const sign : {1.0, -1.0}) {
-            EXPECT_QUANTITY_EQ(railArmPose(state, k_aim, 1.0, box, rail, limit * sign).slide,
-                               limit * sign);
+            EXPECT_QUANTITY_EQ(solveAt(state, 1.0, box, rail, limit * sign).slide, limit * sign);
             EXPECT_QUANTITY_EQ(
-                railArmPose(state, k_aim, 1.0, box, rail, (lengthMm(limit) + 500.0) * sign * mm)
-                    .slide,
+                solveAt(state, 1.0, box, rail, (lengthMm(limit) + 500.0) * sign * mm).slide,
                 limit * sign);
         }
         ++checked;
@@ -537,7 +544,7 @@ TEST(RailArmFireHintTest, IsUnitAndItsPolesAreTheChestsUpForwardAndTheArmsSide) 
 
 // --- railArmPose is railArmSolve of its documented arguments ---
 
-TEST(RailArmPoseTest, IsRailArmSolveOfTheRootLengthsAndHint) {
+TEST(RailArmPoseTest, IsRailArmSolveOfTheRootLengthsAndHoldHintAtTheGripSlide) {
     for (PlayerState const& state : {mediumState(), heavyState()}) {
         std::vector<double> const sides = state.spawn.suit_type == suit::SuitType::k_heavy
                                               ? std::vector<double>{1.0, -1.0}
@@ -546,17 +553,16 @@ TEST(RailArmPoseTest, IsRailArmSolveOfTheRootLengthsAndHint) {
             Category const carrier = side > 0.0 ? Category::k_arm : Category::k_large;
             BoneFrame const chest =
                 torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
-            Vec3<double> const hint =
-                railArmFireHint(chest, suitGeometry(state.spawn.suit_type).arm.fire_hint, side);
             std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
             Vec3<Length> const root = weaponArmRoot(state, k_aim, side);
+            Vec3<double> const hint = railArmHoldHint(state, k_aim, side, root, chest);
             for (auto const& [w, rail] : railGuns(carrier)) {
                 for (double const d : {0.4, 1.3}) {
                     WeaponBoxPose const box =
                         boxWithAnchorAt(state, rail, sideways(d * reachMm(state)), side);
-                    RailArmPose const a = railArmPose(state, k_aim, side, box, rail, 17.0 * mm);
-                    RailArmPose const b =
-                        railArmSolve(root, l[0], l[1], hint, box, rail, 17.0 * mm);
+                    RailArmPose const a = railArmPose(state, k_aim, side, box, rail);
+                    RailArmPose const b = railArmSolve(root, l[0], l[1], hint, box, rail,
+                                                       MilliMeterF64{railGripSlide(rail)});
                     EXPECT_EQ(a.reached, b.reached);
                     EXPECT_QUANTITY_NEAR(a.slide, b.slide, 1e-9 * mm);
                     for (std::size_t j = 0; j < 3; ++j) {

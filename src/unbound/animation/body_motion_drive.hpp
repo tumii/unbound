@@ -25,11 +25,12 @@
 // The promises the constants below are bounded by (the body posed by `posedBodyPartPoses(state,
 // aim, now, bodyMotionTarget(state, aim))` of animation/body_pose.hpp, a settled hold, the target
 // on the view ray 10 m and 1 km out, `state.live.look.view_yaw` the view's yaw; "a gun" is every
-// side arm, small and medium gun on every carrier of that class or a larger one the suit has, as in
-// `firingWeaponPose`'s clearance contract; "clear" is that contract's clearance: no point of a
-// weapon part but the trigger box strictly inside a body part other than the arm parts that hold
-// it; "reaches" means the right wrist target `humanArmPoses` derives for the gun's grip lies within
-// `upper_arm_length + forearm_length` of the posed right shoulder):
+// side arm, small and medium gun but the ball launcher (a development tool, outside the hold rules
+// of modelling/suit/hold_table.hpp) on every carrier of that class or a larger one the suit has,
+// held by `firingWeaponPose`; "clear": no point of a weapon part but the trigger box strictly
+// inside a body part other than the arm parts that hold it; "reaches" means the right wrist target
+// `humanArmPoses` derives for the gun's grip lies within `upper_arm_length + forearm_length` of the
+// posed right shoulder):
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `presentation.structure_supported` set and any horizontal
@@ -42,17 +43,11 @@
 //   a walkable structure top strides as on terrain (`walksOnFoot`); A, D and E cover such a
 //   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
 //   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
-//   right hand reaches the grip of every gun but the ball launcher (a
-//      development tool that never blocks, outside `firingWeaponPose`'s reach contract too). D (and
-//      the reach half of E) is measured, not promised, on every suit
-//      (the torso does not bend forward looking up and the hand-held guns stand further out at
-//      steep downward looks, `lookSteepStandoff`). Measured at the
-//      promises' pitches (5-degree grid and the ends, view yaws 0 and 125): standing (A, also
-//      attached and for walkers at every pitch) the right hand falls short by up to 113.7 mm
-//      (light), 110.4 mm (medium), both the side-arm thumper at +85, and 129.0 mm (heavy, the
-//      chaingun M at +85); skiing (B, also attached) by up to 31.9, 22.9 and 12.7 mm, airborne (C)
-//      by 26.5, 12.7 and 4.3 mm, walking (E) by 34.6, 12.7 and 5.4 mm, each the side-arm thumper
-//      at +45. A, B, C and E's clearance still hold on every suit.
+//   right hand reaches the grip of every gun. D (and the reach half of E) is measured, not
+//      promised, on every suit. Measured at the promises' pitches (5-degree grid and the ends,
+//      view yaws 0 and 125) on the shipped hold rows the right hand reaches the grip everywhere,
+//      with at least 171 mm to spare (standing, A, also attached and for walkers at every pitch,
+//      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 239 mm walking (E).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
 //      the right hand reaches the grip of every gun but the ball launcher.

@@ -10,6 +10,7 @@
 
 #include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
@@ -129,8 +130,10 @@ ViewCover viewCoverOf(Vec3<Length> const& eye, double yaw_rad, double pitch_rad,
         for (int i = 0; i < k_view_cover_columns; ++i) {
             double const x = ((2.0 * (i + 0.5) / k_view_cover_columns) - 1.0) * half_width;
             P const ray = normalized(forward + right * x + up * y);
-            double const gun_t =
-                solids.gun.has_value() ? boxHit(origin, ray, *solids.gun) : k_no_hit;
+            double gun_t = k_no_hit;
+            for (WeaponBoxPose const& part : solids.gun) {
+                gun_t = std::min(gun_t, boxHit(origin, ray, part));
+            }
             double other_t = k_no_hit;
             for (ViewCapsule const& c : solids.capsules) {
                 other_t = std::min(other_t, capsuleHit(origin, ray, mmOf(c.a), mmOf(c.b),
@@ -150,19 +153,22 @@ ViewCover viewCoverOf(Vec3<Length> const& eye, double yaw_rad, double pitch_rad,
     return ViewCover{.cover = covered / total, .gun = gun / total};
 }
 
-HeldViewSolids heldViewSolids(PlayerState const& state) {
-    suit::SuitType const suit = state.spawn.suit_type;
-    WeaponAim const aim = weaponAimOf(state);
-    auto const current = static_cast<InventorySlot>(state.live.slots.current);
-    Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
-    weapon::WeaponType const weapon =
-        state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
+HeldViewSolids heldViewSolidsOf(suit::SuitType suit, std::optional<WeaponBoxPose> const& gun,
+                                weapon::WeaponType weapon, Category carrier,
+                                HumanArmPoses const& arms,
+                                std::optional<std::array<Vec3<Length>, 3>> const& robot) {
     HeldViewSolids solids;
-    WeaponBoxPose held{};
-    bool const holding = holdsGun(weapon, carrier);
-    if (holding) {
-        held = firingWeaponPose(state, aim, current);
-        solids.gun = held;
+    if (gun.has_value()) {
+        WeaponPartPoses const parts = weaponPartPoses(*gun, weapon, 0.0, 0.0, 0.0, carrier);
+        for (std::size_t i = 0; i < parts.count; ++i) {
+            WeaponBoxPose part = parts.parts[i].pose;
+            if (parts.parts[i].shape != WeaponPartShape::k_box) {
+                Length const radial = std::max(part.half_extents.x, part.half_extents.y);
+                part.half_extents.x = radial;
+                part.half_extents.y = radial;
+            }
+            solids.gun.push_back(part);
+        }
     }
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     Length const upper = MilliMeterF64{std::max(p.upper_arm_radius.start, p.upper_arm_radius.end) +
@@ -170,23 +176,40 @@ HeldViewSolids heldViewSolids(PlayerState const& state) {
     Length const lower =
         MilliMeterF64{std::max(p.forearm_radius.start, p.forearm_radius.end) + (p.inflation / 2)};
     Length const palm = MilliMeterF64{suitHand(suit).palm_half.forward};
-    HumanArmPoses const arms = settledHoldArms(state, aim, held);
     for (HumanArmPose const* arm : {&arms.left, &arms.right}) {
         solids.capsules.push_back(
             ViewCapsule{.a = arm->shoulder, .b = arm->elbow, .radius = upper});
         solids.capsules.push_back(ViewCapsule{.a = arm->elbow, .b = arm->wrist, .radius = lower});
         solids.spheres.push_back(ViewSphere{.center = palmCenter(suit, *arm), .radius = palm});
     }
-    std::optional<double> const side = robotSide(carrier);
-    if (holding && side.has_value()) {
-        ArmReadyPose const robot = armReadyPose(state, aim, *side, weapon, 1.0);
+    if (robot.has_value()) {
         Length const radius = MilliMeterF64{k_utility_arm_segment_radius};
         solids.capsules.push_back(
-            ViewCapsule{.a = robot.joint[0], .b = robot.joint[1], .radius = radius});
+            ViewCapsule{.a = (*robot)[0], .b = (*robot)[1], .radius = radius});
         solids.capsules.push_back(
-            ViewCapsule{.a = robot.joint[1], .b = robot.joint[2], .radius = radius});
+            ViewCapsule{.a = (*robot)[1], .b = (*robot)[2], .radius = radius});
     }
     return solids;
+}
+
+HeldViewSolids heldViewSolids(PlayerState const& state) {
+    suit::SuitType const suit = state.spawn.suit_type;
+    WeaponAim const aim = weaponAimOf(state);
+    auto const current = static_cast<InventorySlot>(state.live.slots.current);
+    Category const carrier = carrierClass(suit, state.spawn.loadout.weapons, current);
+    weapon::WeaponType const weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(current)];
+    WeaponBoxPose held{};
+    std::optional<WeaponBoxPose> gun;
+    bool const holding = holdsGun(weapon, carrier);
+    if (holding) {
+        held = firingWeaponPose(state, aim, current);
+        gun = held;
+    }
+    std::optional<std::array<Vec3<Length>, 3>> robot;
+    std::optional<double> const side = robotSide(carrier);
+    if (holding && side.has_value()) robot = armReadyPose(state, aim, *side, weapon, 1.0).joint;
+    return heldViewSolidsOf(suit, gun, weapon, carrier, settledHoldArms(state, aim, held), robot);
 }
 
 ViewCover viewCover(PlayerState const& state) {

@@ -234,14 +234,8 @@ Length largeHangSlide(PlayerState const& state, weapon::WeaponType w) {
                          suitGeometry(state.spawn.suit_type).arm.hang.rear_drop);
 }
 
-// The large arm's drawn slide on `held` (railReachSlide from the side -1 root with the comfortable
-// reach).
-Length largeDrawnSlide(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& held,
-                       WeaponPart const& rail) {
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
-    return railReachSlide(weaponArmRoot(state, aim.frame, -1.0),
-                          (l[0] + l[1]) * (1.0 - k_rail_arm_soft_reach_band), held, rail);
-}
+// The large arm's drawn slide on `rail`: the grip slide (railGripSlide).
+Length largeDrawnSlide(WeaponPart const& rail) { return MilliMeterF64{railGripSlide(rail)}; }
 
 // The large arm's slide for `slot` (header \detail, armReadySolve): the hang slide moved toward
 // the drawn slide by the eased draw weight.
@@ -252,7 +246,7 @@ Length largePreferred(PlayerState const& state, AgentPresentation const& present
     Length const hang = largeHangSlide(state, w);
     double const draw = largeDraw(state, presentation, slot);
     if (draw <= 0.0) return hang;
-    Length const drawn = largeDrawnSlide(state, aim, firingWeaponPose(state, aim, slot), rail);
+    Length const drawn = largeDrawnSlide(rail);
     return draw >= 1.0 ? drawn : hang + (drawn - hang) * armReadyEase(draw);
 }
 
@@ -292,12 +286,14 @@ Vec3<Length> documentedTarget(PlayerState const& state, AgentPresentation const&
 
 // Whether `arm`'s documented target is within the documented reach class: a pair's within 9/10 of
 // its free links' length of its waypoint (then the pin-shifted target is too), the large arm's
-// within its two segments of the root.
+// within its comfortable reach of the root (`railArmSolve`: its two segments less the soft band).
 bool withinReach(PlayerState const& state, WeaponAim const& aim, CarrierArmPose const& arm,
                  Vec3<Length> const& target) {
     CarrierArmGeometry const& g = carrierGeometry(state.spawn.suit_type, arm.carrier);
     Length const l = MilliMeterF64{g.segment_length};
-    if (arm.carrier == Category::k_large) return magnitude(target - arm.joint[0]) <= 2.0 * l;
+    if (arm.carrier == Category::k_large) {
+        return magnitude(target - arm.joint[0]) <= 2.0 * l * (1.0 - k_rail_arm_soft_reach_band);
+    }
     return magnitude(target - waypointOf(state, aim, arm)) <=
            0.9 * static_cast<double>(g.segment_count - 1) * l;
 }
@@ -1043,8 +1039,7 @@ TEST(CarrierLargeArmTest, TheLargeArmsDistanceFromTheRailPastTheSoftBandIsLogged
             WeaponAim const aim = aimOf(state, 0.0, 0.0);
             WeaponBoxPose const held = firingWeaponPose(state, aim, slot);
             WeaponPart const rail = largeRail(w);
-            RailArmPose const expected = railArmPose(state, aim.frame, -1.0, held, rail,
-                                                     largeDrawnSlide(state, aim, held, rail));
+            RailArmPose const expected = railArmPose(state, aim.frame, -1.0, held, rail);
             EXPECT_LE(abs(expected.slide), railSlideLimit(rail));
             Vec3<Length> const drawn = railClawAnchor(held, rail, expected.slide);
             CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);

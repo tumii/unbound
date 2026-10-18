@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <thread>
@@ -18,24 +19,26 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::tools {
 namespace {
-
-using Firing = std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)>;
 
 /// \brief The hang grid's engineering cap on scanned candidates.
 constexpr std::size_t k_hang_candidate_cap = 200000;
@@ -61,42 +64,6 @@ char const* suitName(suit::SuitType type) {
             break;
     }
     return "heavy";
-}
-
-/// \brief The suit before `type` (light before medium before heavy), if any.
-std::optional<suit::SuitType> previousSuit(suit::SuitType type) {
-    if (type == suit::SuitType::k_medium) return suit::SuitType::k_light;
-    if (type == suit::SuitType::k_heavy) return suit::SuitType::k_medium;
-    return std::nullopt;
-}
-
-/// \brief The previous suit's row's firing offset at `mount`, if `type` has a previous suit.
-std::optional<FrameOffsetMm> previousRowOffset(suit::SuitType type, FiringMount mount) {
-    std::optional<suit::SuitType> const before = previousSuit(type);
-    if (!before.has_value()) return std::nullopt;
-    return firingOffset(*before, mount);
-}
-
-/// \brief Whether `value`'s magnitude is at least `floor`'s on every component.
-bool grows(FrameOffsetMm value, std::optional<FrameOffsetMm> floor) {
-    if (!floor.has_value()) return true;
-    return magnitudeOf(value.right) >= magnitudeOf(floor->right) &&
-           magnitudeOf(value.forward) >= magnitudeOf(floor->forward) &&
-           magnitudeOf(value.up) >= magnitudeOf(floor->up);
-}
-
-/// \brief `value` with each component's magnitude raised to `floor`'s where it is below it (the
-///   sign kept).
-FrameOffsetMm raisedTo(FrameOffsetMm value, std::optional<FrameOffsetMm> floor) {
-    if (!floor.has_value()) return value;
-    auto const raise = [](MilliMeterI32 v, MilliMeterI32 f) -> MilliMeterI32 {
-        if (magnitudeOf(v) >= magnitudeOf(f)) return v;
-        MilliMeterI32 const size = f < 0 * mm ? -f : f;
-        return v < 0 * mm ? -size : size;
-    };
-    return {.right = raise(value.right, floor->right),
-            .forward = raise(value.forward, floor->forward),
-            .up = raise(value.up, floor->up)};
 }
 
 /// \brief The L1 distance between `a` and `b`, whole mm.
@@ -134,26 +101,6 @@ std::size_t readyAssertedCount(suit::SuitType type, std::vector<ArmViolation> co
         [type](ArmViolation const& v) { return armReadyViolationAsserted(type, v); }));
 }
 
-/// \brief The component moves: each of right, forward, up by -5, +5, -10, +10, -20, +20, -40, +40
-///   mm (the steps of `steps`).
-std::vector<FrameOffsetMm> offsetMoves(FrameOffsetMm o, std::initializer_list<int> steps,
-                                       int components) {
-    std::vector<FrameOffsetMm> moves;
-    for (int component = 0; component < components; ++component) {
-        for (int const step : steps) {
-            for (int const sign : {-1, 1}) {
-                FrameOffsetMm m = o;
-                MilliMeterI32 const d = (sign * step) * mm;
-                if (component == 0) m.right += d;
-                if (component == 1) m.forward += d;
-                if (component == 2) m.up += d;
-                moves.push_back(m);
-            }
-        }
-    }
-    return moves;
-}
-
 /// \brief The root moves of the firing descent: forward, up, then (with a large carrier) right,
 ///   each by -5, +5, -10, +10, -20, +20 mm.
 std::vector<FrameOffsetMm> rootMoves(FrameOffsetMm o, bool large) {
@@ -173,11 +120,9 @@ std::vector<FrameOffsetMm> rootMoves(FrameOffsetMm o, bool large) {
     return moves;
 }
 
-/// \brief The firing descent's state.
+/// \brief The root descent's state.
 struct FiringState {
     FrameOffsetMm root;
-    FrameOffsetMm right_shoulder;
-    ArmFireHint hint;
 };
 
 /// \brief One evaluated state: violation count and score.
@@ -189,11 +134,9 @@ struct Evaluation {
     }
 };
 
-/// \brief `layout` with the firing descent state `s` (root, right shoulder, hint) in place.
+/// \brief `layout` with the root descent state `s` in place.
 ArmLayout withState(ArmLayout layout, FiringState const& s) {
     layout.root = s.root;
-    layout.right_shoulder = s.right_shoulder;
-    layout.fire_hint = s.hint;
     return layout;
 }
 
@@ -220,99 +163,40 @@ class RootAdmissibility {
     std::map<std::tuple<I64, I64, I64>, bool> m_known;
 };
 
-/// \brief Stage 1: the root and firing descent from the four starts on `base`.
+/// \brief Stage 1: the root descent from `armRootStart(type)` on `base`.
 FiringState firingDescent(suit::SuitType type, ArmLayout const& base) {
-    FrameOffsetMm const anchor = rightShoulderAnchor(type);
-    std::optional<FrameOffsetMm> const floor =
-        previousRowOffset(type, FiringMount::k_right_shoulder);
-    I64 const radius = mmOf(suit::describe(type).radius);
     bool const large = suit::describe(type).capacity.large > 0;
     RootAdmissibility root_ok(type);
-    auto const shoulder_ok = [&](FiringState const& s) {
-        FrameOffsetMm const o = s.right_shoulder;
-        I32 const polar = s.hint.polar.numerical_value_in(deg);
-        I32 const azimuth = s.hint.azimuth.numerical_value_in(deg);
-        return o.up > 0 * mm && o.forward > 0 * mm && magnitudeOf(o.right) < radius &&
-               std::abs(mmOf(o.right - anchor.right)) <= k_firing_window_mm &&
-               std::abs(mmOf(o.forward - anchor.forward)) <= k_firing_window_mm &&
-               std::abs(mmOf(o.up - anchor.up)) <= k_firing_window_mm && grows(o, floor) &&
-               polar >= 0 && polar <= 180 && azimuth >= -180 && azimuth <= 180;
-    };
     auto const evaluate = [&](FiringState const& s) {
         ArmLayout const layout = withState(base, s);
         return Evaluation{assertedCount(armFiringViolations(layout, type)),
                           firingScore(type, layout)};
     };
-    std::vector<ArmFireHint> starts = {ArmFireHint{.polar = 45 * deg, .azimuth = 90 * deg},
-                                       ArmFireHint{.polar = 0 * deg, .azimuth = 0 * deg},
-                                       ArmFireHint{.polar = 90 * deg, .azimuth = 90 * deg},
-                                       ArmFireHint{.polar = 45 * deg, .azimuth = 0 * deg}};
-    for (I32 polar = 0; polar <= 180; polar += k_hint_start_grid_deg) {
-        for (I32 azimuth = -180; azimuth < 180; azimuth += k_hint_start_grid_deg) {
-            starts.push_back(ArmFireHint{.polar = polar * deg, .azimuth = azimuth * deg});
+    FiringState state{.root = armRootStart(type)};
+    Evaluation current = evaluate(state);
+    for (;;) {
+        std::vector<FiringState> admissible;
+        for (FrameOffsetMm const& r : rootMoves(state.root, large)) {
+            if (root_ok(r)) admissible.push_back(FiringState{.root = r});
         }
-    }
-    std::optional<std::pair<Evaluation, FiringState>> best;
-    for (std::size_t start = 0; start < starts.size(); ++start) {
-        FiringState state{.root = armRootStart(type),
-                          .right_shoulder = raisedTo(anchor, floor),
-                          .hint = starts[start]};
-        Evaluation current = evaluate(state);
-        for (;;) {
-            std::vector<FiringState> moves;
-            for (FrameOffsetMm const& r : rootMoves(state.root, large)) {
-                FiringState m = state;
-                m.root = r;
-                moves.push_back(m);
-            }
-            for (FrameOffsetMm const& o : offsetMoves(state.right_shoulder, {5, 10, 20, 40}, 3)) {
-                FiringState m = state;
-                m.right_shoulder = o;
-                moves.push_back(m);
-            }
-            for (int angle = 0; angle < 2; ++angle) {
-                for (int const step : {5, 15}) {
-                    for (int const sign : {-1, 1}) {
-                        FiringState m = state;
-                        DegreeI32 const d = (sign * step) * deg;
-                        if (angle == 0) m.hint.polar += d;
-                        if (angle == 1) m.hint.azimuth += d;
-                        moves.push_back(m);
-                    }
-                }
-            }
-            std::vector<FiringState> admissible;
-            for (FiringState const& m : moves) {
-                if (shoulder_ok(m) && root_ok(m.root)) admissible.push_back(m);
-            }
-            std::vector<Evaluation> const evaluations = parallelMap<Evaluation>(
-                admissible.size(), [&](std::size_t i) { return evaluate(admissible[i]); });
-            std::optional<std::size_t> step_best;
-            for (std::size_t i = 0; i < admissible.size(); ++i) {
-                if (!step_best.has_value() || evaluations[i] < evaluations[*step_best]) {
-                    step_best = i;
-                }
-            }
-            if (!step_best.has_value() || !(evaluations[*step_best] < current)) break;
-            current = evaluations[*step_best];
-            state = admissible[*step_best];
+        std::vector<Evaluation> const evaluations = parallelMap<Evaluation>(
+            admissible.size(), [&](std::size_t i) { return evaluate(admissible[i]); });
+        std::optional<std::size_t> step_best;
+        for (std::size_t i = 0; i < admissible.size(); ++i) {
+            if (!step_best.has_value() || evaluations[i] < evaluations[*step_best]) step_best = i;
         }
-        std::fprintf(stderr,
-                     "[arm_layout] %s l %lld start %zu: root (%lld, %lld, %lld), hint (%d, %d), "
-                     "right shoulder (%lld, %lld, %lld): %zu asserted, score %lld\n",
-                     suitName(type), static_cast<long long>(mmOf(base.segment_length)), start + 1,
-                     static_cast<long long>(mmOf(state.root.right)),
-                     static_cast<long long>(mmOf(state.root.forward)),
-                     static_cast<long long>(mmOf(state.root.up)),
-                     state.hint.polar.numerical_value_in(deg),
-                     state.hint.azimuth.numerical_value_in(deg),
-                     static_cast<long long>(mmOf(state.right_shoulder.right)),
-                     static_cast<long long>(mmOf(state.right_shoulder.forward)),
-                     static_cast<long long>(mmOf(state.right_shoulder.up)), current.count,
-                     static_cast<long long>(current.score));
-        if (!best.has_value() || current < best->first) best = {current, state};
+        if (!step_best.has_value() || !(evaluations[*step_best] < current)) break;
+        current = evaluations[*step_best];
+        state = admissible[*step_best];
     }
-    return best->second;
+    std::fprintf(stderr,
+                 "[arm_layout] %s l %lld: root (%lld, %lld, %lld): %zu asserted, score %lld\n",
+                 suitName(type), static_cast<long long>(mmOf(base.segment_length)),
+                 static_cast<long long>(mmOf(state.root.right)),
+                 static_cast<long long>(mmOf(state.root.forward)),
+                 static_cast<long long>(mmOf(state.root.up)), current.count,
+                 static_cast<long long>(current.score));
+    return state;
 }
 
 /// \brief Whether `kind` with `obstacle` is one of the hang grid's arm-alone kinds.
@@ -403,50 +287,6 @@ std::optional<DegreeI32> idleTilt(suit::SuitType type, ArmLayout base) {
         if (idleTiltViolations(base, type).empty()) return tilt * deg;
     }
     return std::nullopt;
-}
-
-/// \brief The hand-mount descent.
-std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type) {
-    BodyProportions const& body = suitGeometry(type).body_proportions;
-    FrameOffsetMm const row_hand = firingOffset(type, FiringMount::k_hand);
-    FrameOffsetMm const row_sidearm = firingOffset(type, FiringMount::k_sidearm);
-    I64 const radius = mmOf(suit::describe(type).radius);
-    std::optional<FrameOffsetMm> const hand_floor = previousRowOffset(type, FiringMount::k_hand);
-    std::optional<FrameOffsetMm> const sidearm_floor =
-        previousRowOffset(type, FiringMount::k_sidearm);
-    auto const admissible = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
-        return hand.right > 0 * mm && hand.up < 0 * mm && hand.forward > 0 * mm &&
-               magnitudeOf(hand.right) < radius && sidearm.right > 0 * mm && sidearm.up < 0 * mm &&
-               sidearm.forward > hand.forward && magnitudeOf(sidearm.right) < radius &&
-               grows(hand, hand_floor) && grows(sidearm, sidearm_floor);
-    };
-    auto const evaluate = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
-        return Evaluation{handMountViolations(type, body, hand, sidearm).size(),
-                          l1(hand, row_hand) + l1(sidearm, row_sidearm)};
-    };
-    FrameOffsetMm hand = row_hand;
-    FrameOffsetMm sidearm = row_sidearm;
-    Evaluation current = evaluate(hand, sidearm);
-    if (current.count == 0) return {hand, sidearm};
-    for (int which = 0; which < 2; ++which) {
-        for (;;) {
-            std::optional<std::pair<Evaluation, FrameOffsetMm>> step_best;
-            for (FrameOffsetMm const& o :
-                 offsetMoves(which == 0 ? hand : sidearm, {5, 10, 20, 40}, 3)) {
-                FrameOffsetMm const h = which == 0 ? o : hand;
-                FrameOffsetMm const s = which == 0 ? sidearm : o;
-                if (!admissible(h, s)) continue;
-                Evaluation const e = evaluate(h, s);
-                if (!step_best.has_value() || e < step_best->first) step_best = {e, o};
-            }
-            if (!step_best.has_value() || !(step_best->first < current)) break;
-            current = step_best->first;
-            (which == 0 ? hand : sidearm) = step_best->second;
-        }
-    }
-    std::fprintf(stderr, "[arm_layout] %s hand mounts: %zu violations\n", suitName(type),
-                 current.count);
-    return {hand, sidearm};
 }
 
 /// \brief `v` rounded to the nearest multiple of 10 mm, half away from zero.
@@ -556,22 +396,11 @@ ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
         .ready = layout.ready, .violations = current.count, .score_r = current.score};
 }
 
-/// \brief The result of `layout` for `type`: the firing offsets with the hand mounts `hand`,
-///   `sidearm`, `found`, the recounts and the scores.
-ArmSearchResult resultOf(suit::SuitType type, ArmLayout const& layout, bool found,
-                         FrameOffsetMm hand, FrameOffsetMm sidearm) {
+/// \brief The result of `layout` for `type`: `found`, the recounts and the scores.
+ArmSearchResult resultOf(suit::SuitType type, ArmLayout const& layout, bool found) {
     ArmSearchResult result{};
     result.layout = layout;
     result.found = found;
-    result.firing = suitGeometry(type).firing;
-    result.firing[toUnderlying(FiringMount::k_throw)] = FrameOffsetMm{};
-    result.firing[toUnderlying(FiringMount::k_hand)] = hand;
-    result.firing[toUnderlying(FiringMount::k_sidearm)] = sidearm;
-    result.firing[toUnderlying(FiringMount::k_right_shoulder)] = layout.right_shoulder;
-    if (suit::describe(type).capacity.large > 0) {
-        result.firing[toUnderlying(FiringMount::k_left_shoulder)] =
-            mirroredAcrossRight(layout.right_shoulder);
-    }
     std::vector<ArmViolation> const firing = armFiringViolations(layout, type);
     std::vector<ArmViolation> const ready = armReadyViolations(layout, type);
     result.firing_asserted = assertedCount(firing);
@@ -580,8 +409,6 @@ ArmSearchResult resultOf(suit::SuitType type, ArmLayout const& layout, bool foun
     result.idle_violations = idleTiltViolations(layout, type).size();
     result.ready_asserted = readyAssertedCount(type, ready);
     result.ready_total = ready.size();
-    result.hand_violations =
-        handMountViolations(type, suitGeometry(type).body_proportions, hand, sidearm).size();
     result.score_f = firingScore(type, layout);
     result.score_h = hangScore(type, layout);
     result.score_r = readyScore(type, layout);
@@ -688,8 +515,7 @@ FrameOffsetMm armRootStart(suit::SuitType type) {
 }
 
 I64 firingScore(suit::SuitType type, ArmLayout const& layout) {
-    return (2 * l1(layout.right_shoulder, rightShoulderAnchor(type))) +
-           l1(layout.root, armRootStart(type));
+    return l1(layout.root, armRootStart(type));
 }
 
 I64 hangScore(suit::SuitType type, ArmLayout const& layout) {
@@ -758,7 +584,8 @@ ArmReadySearchResult searchArmReady(suit::SuitType type, ArmLayout const& base) 
     WeaponPart const rail = *weaponRail(first, weapon::WeaponCategoryType::k_arm);
     Vec3<Length> const middle =
         (hang.joint[2] + railClawAnchor(drawn.gun, rail, drawn.slide)) * 0.5;
-    double const shoulder_right = static_cast<double>(mmOf(base.right_shoulder.right));
+    double const shoulder_right =
+        static_cast<double>(mmOf(base.arm_hold[k_hold_key_count / 2].grip.right));
     double const root_right = static_cast<double>(mmOf(base.root.right));
     double const root_forward = static_cast<double>(mmOf(base.root.forward));
     ArmFireHint const outward{.polar = 90 * deg, .azimuth = 90 * deg};
@@ -771,7 +598,7 @@ ArmReadySearchResult searchArmReady(suit::SuitType type, ArmLayout const& base) 
                             .large_via_hint = hint};
     };
     std::vector<ArmReadyPath> starts;
-    for (ArmFireHint const hint : {base.fire_hint, outward}) {
+    for (ArmFireHint const hint : {ArmFireHint{.polar = 45 * deg, .azimuth = 90 * deg}, outward}) {
         starts.push_back(level(middle.x.numerical_value_in(mm), middle.y.numerical_value_in(mm),
                                height_mm, hint));
         starts.push_back(level(shoulder_right, root_forward, height_mm + 100.0, hint));
@@ -793,11 +620,7 @@ ArmSearchResult searchArmLayoutAt(suit::SuitType type, MilliMeterI32 l) {
     ArmLayout layout = suitArmLayout(type);
     layout.segment_length = l;
     layout.root = armRootStart(type);
-    layout.right_shoulder = rightShoulderAnchor(type);
-    auto const finish = [&](bool found) {
-        auto const [hand, sidearm] = handMounts(type);
-        return resultOf(type, layout, found, hand, sidearm);
-    };
+    auto const finish = [&](bool found) { return resultOf(type, layout, found); };
     FiringState const firing = firingDescent(type, layout);
     layout = withState(layout, firing);
     if (assertedCount(armFiringViolations(layout, type)) != 0) return finish(false);
@@ -852,155 +675,49 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
     return *best;
 }
 
-std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
-                                FrameOffsetMm hand, FrameOffsetMm sidearm) {
-    HeldArmReport const report =
-        heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm,
-                         std::span<SteadyPitchEntry const>{}, std::span<GripPitchEntry const>{});
-    return static_cast<std::size_t>(
-        std::count_if(report.violations.begin(), report.violations.end(),
-                      [](HeldArmViolation const& v) { return v.arm == BodySide::k_right; }));
+namespace {
+
+/// \brief The largest step (mm) of the settled left palm centre of `weapon` held on `carrier` by
+///   `type` with the steady interval `interval`, standing, between view pitches 0.1 degrees apart
+///   from -89 to +89 (view yaw 0, the target 10 m out on the view ray, the laser not shown, the
+///   motion `bodyMotionTarget`), and the pitch it ends at.
+std::pair<double, double> largestPalmStep(suit::SuitType type, weapon::WeaponType weapon,
+                                          weapon::WeaponCategoryType carrier,
+                                          SteadyPitchInterval interval) {
+    auto const [weapons, slot] = placedOn(type, weapon, carrier);
+    std::optional<Vec3<Length>> previous;
+    std::pair<double, double> largest{0.0, 0.0};
+    for (int k = -890; k <= 890; ++k) {
+        double const pitch = k / 10.0;
+        PlayerState state;
+        state.spawn.suit_type = type;
+        state.live.body.position = Vec3Point<ExactLength>{1200 * mm, -700 * mm, 300 * mm};
+        state.live.body.prev_position = state.live.body.position;
+        state.live.body.grounded = true;
+        state.live.look.view_yaw = yawToQuantum(0.0);
+        state.live.look.view_pitch = pitchToQuantum(pitch * std::numbers::pi / 180.0);
+        state.spawn.loadout.weapons = weapons;
+        state.live.slots.current = static_cast<std::uint8_t>(slot);
+        Vec3<double> const view = aimDirFromYawPitch(0.0, pitch * std::numbers::pi / 180.0);
+        WeaponAim const aim = weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+        Vec3<Length> const palm =
+            palmCenter(type, settledHoldArms(state, aim, firingWeaponPose(state, aim, slot),
+                                             interval, bodyMotionTarget(state, aim))
+                                 .left);
+        if (previous.has_value()) {
+            double const step = magnitude(palm - *previous).numerical_value_in(mm);
+            if (step > largest.first) largest = {step, pitch};
+        }
+        previous = palm;
+    }
+    return largest;
 }
 
-HeldMountSearchResult searchHeldMounts(suit::SuitType type, JointLimitTable const& table,
-                                       MountGrowth growth) {
-    BodyProportions const& body = suitGeometry(type).body_proportions;
-    FrameOffsetMm const row_hand = firingOffset(type, FiringMount::k_hand);
-    FrameOffsetMm const row_sidearm = firingOffset(type, FiringMount::k_sidearm);
-    I64 const radius = mmOf(suit::describe(type).radius);
-    bool const kept = growth == MountGrowth::k_kept;
-    std::optional<FrameOffsetMm> const hand_floor =
-        kept ? previousRowOffset(type, FiringMount::k_hand) : std::nullopt;
-    std::optional<FrameOffsetMm> const sidearm_floor =
-        kept ? previousRowOffset(type, FiringMount::k_sidearm) : std::nullopt;
-    auto const admissible = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
-        return hand.right > 0 * mm && hand.up < 0 * mm && hand.forward > 0 * mm &&
-               magnitudeOf(hand.right) < radius && sidearm.right > 0 * mm && sidearm.up < 0 * mm &&
-               sidearm.forward > hand.forward && magnitudeOf(sidearm.right) < radius &&
-               hand.right <= row_hand.right && sidearm.right <= row_sidearm.right &&
-               grows(hand, hand_floor) && grows(sidearm, sidearm_floor);
-    };
-    auto const distance = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
-        return l1(hand, row_hand) + l1(sidearm, row_sidearm);
-    };
-    struct Objective {
-        std::size_t count;
-        I64 right;
-        I64 distance;
-        bool operator<(Objective const& other) const {
-            return std::tie(count, right, distance) <
-                   std::tie(other.count, other.right, other.distance);
-        }
-    };
-    auto const evaluate = [&](FrameOffsetMm hand, FrameOffsetMm sidearm) {
-        std::size_t const count = handMountViolations(type, body, hand, sidearm).size() +
-                                  rightHandViolations(table, type, hand, sidearm);
-        return Objective{count, mmOf(hand.right) + mmOf(sidearm.right), distance(hand, sidearm)};
-    };
-    FrameOffsetMm hand = row_hand;
-    FrameOffsetMm sidearm = row_sidearm;
-    Objective current = evaluate(hand, sidearm);
-    std::fprintf(stderr, "[arm_layout] %s held mounts: start %zu right-hand violations\n",
-                 suitName(type), current.count);
-    for (bool moved = true; moved;) {
-        moved = false;
-        for (int which = 0; which < 2; ++which) {
-            for (;;) {
-                std::optional<std::pair<Objective, FrameOffsetMm>> step_best;
-                for (FrameOffsetMm const& o :
-                     offsetMoves(which == 0 ? hand : sidearm, {5, 10, 20, 40}, 3)) {
-                    FrameOffsetMm const h = which == 0 ? o : hand;
-                    FrameOffsetMm const s = which == 0 ? sidearm : o;
-                    if (!admissible(h, s)) continue;
-                    Objective const e = evaluate(h, s);
-                    if (!step_best.has_value() || e < step_best->first) step_best = {e, o};
-                }
-                if (!step_best.has_value() || !(step_best->first < current)) break;
-                current = step_best->first;
-                (which == 0 ? hand : sidearm) = step_best->second;
-                moved = true;
-                std::fprintf(stderr,
-                             "[arm_layout] %s held mounts: %s (%d, %d, %d), %zu violations, "
-                             "right %lld, distance %lld\n",
-                             suitName(type), which == 0 ? "hand" : "sidearm",
-                             static_cast<int>(mmOf(step_best->second.right)),
-                             static_cast<int>(mmOf(step_best->second.forward)),
-                             static_cast<int>(mmOf(step_best->second.up)), current.count,
-                             static_cast<long long>(current.right),
-                             static_cast<long long>(current.distance));
-            }
-        }
-    }
-    return HeldMountSearchResult{
-        .hand = hand,
-        .sidearm = sidearm,
-        .mount_violations = handMountViolations(type, body, hand, sidearm).size(),
-        .held_violations = rightHandViolations(table, type, hand, sidearm),
-        .distance = distance(hand, sidearm)};
-}
-
-std::vector<GripPitchEntry> searchGripTops(suit::SuitType type, JointLimitTable const& table) {
-    FrameOffsetMm const hand = firingOffset(type, FiringMount::k_hand);
-    FrameOffsetMm const sidearm = firingOffset(type, FiringMount::k_sidearm);
-    std::vector<weapon::WeaponType> guns;
-    for (HeldArmCase const& c : heldCases(type, HeldCaseSet::k_full)) {
-        if (std::find(guns.begin(), guns.end(), c.weapon) == guns.end()) guns.push_back(c.weapon);
-    }
-    std::sort(guns.begin(), guns.end());
-    std::vector<GripPitchEntry> entries;
-    for (weapon::WeaponType const w : guns) {
-        entries.push_back({.suit = type, .weapon = w, .top_deg = k_grip_everywhere_deg});
-    }
-    auto const right_violations = [&](std::vector<GripPitchEntry> const& grip) {
-        HeldArmReport const report =
-            heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm,
-                             std::span<SteadyPitchEntry const>{}, grip);
-        std::vector<HeldArmViolation> right;
-        for (HeldArmViolation const& v : report.violations) {
-            if (v.arm == BodySide::k_right) right.push_back(v);
-        }
-        return right;
-    };
-    auto const below = [](double p) {
-        auto const it = std::find_if(k_arm_layout_pitches.rbegin(), k_arm_layout_pitches.rend(),
-                                     [&](I32 g) { return g < p; });
-        return it == k_arm_layout_pitches.rend() ? std::int16_t{-90}
-                                                 : static_cast<std::int16_t>(*it);
-    };
-    for (HeldArmViolation const& v : right_violations(entries)) {
-        for (GripPitchEntry& entry : entries) {
-            if (entry.weapon != v.where.weapon) continue;
-            entry.top_deg = std::min(entry.top_deg, below(v.where.driven.pitch_deg));
-        }
-    }
-    for (;;) {
-        std::vector<HeldArmViolation> const right = right_violations(entries);
-        bool changed = false;
-        for (HeldArmViolation const& v : right) {
-            for (GripPitchEntry& entry : entries) {
-                if (entry.weapon != v.where.weapon) continue;
-                bool const exempt = v.kind == HeldArmViolationKind::k_reach &&
-                                    v.where.driven.pitch_deg > entry.top_deg;
-                if (exempt) continue;
-                std::int16_t const lowered =
-                    below(std::min<double>(entry.top_deg, v.where.driven.pitch_deg));
-                if (lowered < entry.top_deg) {
-                    entry.top_deg = lowered;
-                    changed = true;
-                }
-            }
-        }
-        std::fprintf(stderr, "[arm_layout] %s grip: %zu right-arm entries\n", suitName(type),
-                     right.size());
-        if (!changed) break;
-    }
-    return entries;
-}
+}  // namespace
 
 std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
                                                     JointLimitTable const& table) {
-    FrameOffsetMm const hand = firingOffset(type, FiringMount::k_hand);
-    FrameOffsetMm const sidearm = firingOffset(type, FiringMount::k_sidearm);
+    SuitHoldCurves const& curves = k_hold_curves[static_cast<std::size_t>(type)];
     std::vector<weapon::WeaponType> guns;
     for (HeldArmCase const& c : heldCases(type, HeldCaseSet::k_full)) {
         if (c.carrier == weapon::WeaponCategoryType::k_side_arm) continue;
@@ -1009,7 +726,7 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
     std::sort(guns.begin(), guns.end());
     auto const steadying_violations = [&](std::vector<SteadyPitchEntry> const& steady) {
         HeldArmReport const report =
-            heldArmReportFor(table, type, HeldCaseSet::k_full, hand, sidearm, steady);
+            heldArmReportFor(table, type, HeldCaseSet::k_full, curves, steady);
         std::vector<HeldArmViolation> left;
         for (HeldArmViolation const& v : report.violations) {
             if (v.arm == BodySide::k_left && !v.where.laser) left.push_back(v);
@@ -1050,11 +767,39 @@ std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
                                                        k_arm_layout_pitches[best->second])}
                              : k_no_steady_pitch;
     }
+    auto const step_in = [](SteadyPitchInterval& in, double p) {
+        if (p - in.min_deg <= in.max_deg - p) {
+            auto const above =
+                std::find_if(k_arm_layout_pitches.begin(), k_arm_layout_pitches.end(),
+                             [&](I32 g) { return g > in.min_deg; });
+            in.min_deg = above == k_arm_layout_pitches.end() ? std::int16_t{1000}
+                                                             : static_cast<std::int16_t>(*above);
+        } else {
+            auto const below =
+                std::find_if(k_arm_layout_pitches.rbegin(), k_arm_layout_pitches.rend(),
+                             [&](I32 g) { return g < in.max_deg; });
+            in.max_deg = below == k_arm_layout_pitches.rend() ? std::int16_t{-1000}
+                                                              : static_cast<std::int16_t>(*below);
+        }
+        if (in.min_deg > in.max_deg) in = k_no_steady_pitch;
+    };
+    suit::WeaponCapacity const& capacity = suit::describe(type).capacity;
     for (;;) {
         std::vector<HeldArmViolation> const left = steadying_violations(entries);
         bool changed = false;
         for (SteadyPitchEntry& entry : entries) {
             SteadyPitchInterval& in = entry.interval;
+            for (weapon::WeaponCategoryType const carrier :
+                 {weapon::WeaponCategoryType::k_small, weapon::WeaponCategoryType::k_medium}) {
+                int const count = carrier == weapon::WeaponCategoryType::k_small ? capacity.small
+                                                                                 : capacity.medium;
+                if (count == 0 || in.min_deg > in.max_deg) continue;
+                if (toUnderlying(weapon::category(entry.weapon)) > toUnderlying(carrier)) continue;
+                auto const [step, at] = largestPalmStep(type, entry.weapon, carrier, in);
+                if (step <= k_steady_palm_step_max_mm) continue;
+                step_in(in, at);
+                changed = true;
+            }
             for (HeldArmViolation const& v : left) {
                 if (v.where.weapon != entry.weapon || in.min_deg > in.max_deg) continue;
                 double const p = v.where.driven.pitch_deg;

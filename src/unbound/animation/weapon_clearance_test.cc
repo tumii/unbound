@@ -1,8 +1,10 @@
-// The clearance contract of kinematics/weapon_pose.hpp's firingWeaponPose: at level and upward aims
-// no held
-// weapon part enters its own suit's body, for every suit, every carrier class that suit has and
-// every weapon that carrier may hold; the arm parts that hold the weapon (upper arm, elbow,
-// forearm, hand) are excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,
+// The clearance the hold table keeps (modelling/suit/hold_table.hpp) for
+// kinematics/weapon_pose.hpp's firingWeaponPose: no held weapon part enters its own suit's body
+// posed for the look
+// (`posedBodyPartPoses` with `bodyMotionTarget`), for every suit, every carrier class that suit
+// has and every weapon that carrier may hold but the ball launcher (a development tool, outside
+// the hold rules); the arm parts that hold the weapon (upper arm, elbow, forearm, hand) are
+// excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,
 // surface included; a sample must not lie strictly inside any posed body part (spheres; capsules,
 // with cylinders taken as capsules of the same radius; boxes as oriented boxes).
 
@@ -284,7 +286,8 @@ std::vector<Held> contractCases(suit::SuitType suit) {
             Category const own = weapon::category(type);
             if (std::find(k_carried_classes.begin(), k_carried_classes.end(), own) ==
                     k_carried_classes.end() ||
-                static_cast<int>(own) > static_cast<int>(carrier)) {
+                static_cast<int>(own) > static_cast<int>(carrier) ||
+                type == weapon::WeaponType::k_ball_launcher) {
                 continue;
             }
             cases.push_back(heldBy(suit, type, carrier));
@@ -333,7 +336,7 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtAnyContractPit
         for (Held const& h : cases) {
             ASSERT_EQ(carrierClass(suit, h.weapons, h.slot), h.carrier)
                 << suit::name(suit) << " " << weapon::name(h.weapon);
-            ASSERT_EQ(firingMountForSlot(suit, h.slot, h.weapons), firingMount(h.carrier));
+            ASSERT_EQ(holdClassForSlot(suit, h.slot, h.weapons), holdClass(h.carrier));
             for (double const yaw_deg : {0.0, 125.0}) {
                 for (double const pitch_deg : contractPitchesDeg(h.carrier)) {
                     for (double const distance_mm : {10'000.0, 1'000'000.0}) {
@@ -344,7 +347,8 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtAnyContractPit
                         WeaponAim const aim =
                             weaponAim(state, eyePoint(state) + view * (distance_mm * mm), view);
                         WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
-                        BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                        BodyPartPoses const body =
+                            posedBodyPartPoses(state, aim, k_now, bodyMotionTarget(state, aim));
                         std::optional<std::pair<double, std::string>> const clash =
                             deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded);
                         EXPECT_FALSE(clash.has_value())
@@ -770,8 +774,7 @@ using Tally = std::array<Measured, 3>;
 
 std::size_t suitIndex(suit::SuitType suit) { return static_cast<std::size_t>(suit); }
 
-// Records the pose `where` of `h` on `tally`: its clash depth and, but for the ball launcher,
-// its reach shortfall.
+// Records the pose `where` of `h` on `tally`: its clash depth and its reach shortfall.
 void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held const& h,
              BodyMotion const& motion, std::string const& where) {
     Measured& m = tally[suitIndex(state.spawn.suit_type)];
@@ -780,7 +783,6 @@ void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held 
         m.clash_mm = clash->first;
         m.clash_where = where + ": " + clash->second;
     }
-    if (h.weapon == weapon::WeaponType::k_ball_launcher) return;
     double const shortfall = reachShortfallMm(state, aim, h, motion);
     if (shortfall > m.shortfall_mm) {
         m.shortfall_mm = shortfall;

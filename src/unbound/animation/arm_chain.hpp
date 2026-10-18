@@ -87,6 +87,16 @@ struct TwoBonePosture {
 ///   offset from the shoulder line would be the square root of that rounding noise.
 inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;
 
+/// \brief The bend hint that turns a limb from `root` toward the pole point `pole`: `unit(pole -
+///   root)` (`solveTwoBone` keeps only its part across the root-to-target chord, so the joint bends
+///   toward the pole); `fallback` when `pole` lies within 1e-6 mm of `root`. Pure.
+[[nodiscard]] inline Vec3<double> poleBendHint(Vec3<Length> const& root, Vec3<Length> const& pole,
+                                               Vec3<double> const& fallback) {
+    Vec3<Length> const toward = pole - root;
+    if (magnitude(toward) < 1e-6 * mm) return fallback;
+    return normalized(toward);
+}
+
 /// \brief The two-segment limb from `root` with segment lengths `first` and `second` that puts
 ///   its effector on `target`, bending toward `bend_hint`.
 /// \pre `first > 0`, `second > 0`; `bend_hint` non-zero.

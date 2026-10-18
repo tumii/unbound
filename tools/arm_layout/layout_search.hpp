@@ -15,28 +15,14 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // The deterministic search for a suit's weapon-arm layout (the utility arm's root on the yoke, the
-// shortest weapon-arm segment length, the arm-gun firing offset, the fire hint, the hang, the idle
-// tilt and the ready via) and its hand-held mounts, against the look-posed layout model of
-// animation/arm_layout.hpp, and for its carrier pairs and hand-over key, against the carrier-pair
-// model of animation/carrier_layout.hpp. A tool library: nothing in the game links it; its output
-// is pasted
-// into `k_suit_geometry_inputs`, the suits in the order light, medium, heavy, each after a rebuild
-// (the growth bound reads the previous suit's pasted row). It prints its progress (per `l`, per
-// start, per stage) to stderr.
+// shortest weapon-arm segment length, the hang, the idle tilt and the ready via), against the
+// look-posed layout model of animation/arm_layout.hpp (the drawn arm guns held by the hold table),
+// for its left hand's steady intervals, against the held-arm model, and for its carrier pairs and
+// hand-over key, against the carrier-pair model of animation/carrier_layout.hpp. A tool library:
+// nothing in the game links it; its output is pasted into `k_suit_geometry_inputs`, the suits in
+// the order light, medium, heavy, each after a rebuild (the growth bound reads the previous suit's
+// pasted row). It prints its progress (per `l`, per start, per stage) to stderr.
 namespace unbound::tools {
-
-/// \brief The fixed anchors of the search: the right-shoulder offsets, indexed by `SuitType`: light
-///   (250, 400, 100), medium (300, 450, 110), heavy (350, 500, 120). The firing window and
-///   `firingScore` are taken around them, never around the table the search writes, so the search
-///   has a fixed point.
-inline constexpr std::array<FrameOffsetMm, 3> k_right_shoulder_anchors{{
-    {.right = 250 * mm, .forward = 400 * mm, .up = 100 * mm},
-    {.right = 300 * mm, .forward = 450 * mm, .up = 110 * mm},
-    {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
-}};
-
-/// \brief How far (mm) each right-shoulder component may move from its anchor (engineering).
-inline constexpr I64 k_firing_window_mm = 400;
 
 /// \brief How many valid hangs the ready stage tries per `l` before the search moves on
 ///   (engineering).
@@ -46,19 +32,10 @@ inline constexpr std::size_t k_hang_ready_tries = 4;
 ///   carrier, before trying the neighbouring multiples of 5 (engineering start).
 inline constexpr I32 k_heavy_root_right_start_mm = 200;
 
-/// \brief The grid step (degrees) of the extra hint starts of the firing descent: polar 0, 30,
-///   ..., 180 crossed with azimuth -180, -150, ..., 150 (84 starts).
-inline constexpr I32 k_hint_start_grid_deg = 30;
-
 /// \brief The segment lengths (mm) the search tries, in order: 150, 160, ..., 450.
 inline constexpr I32 k_segment_length_min_mm = 150;
 inline constexpr I32 k_segment_length_max_mm = 450;
 inline constexpr I32 k_segment_length_step_mm = 10;
-
-/// \brief `k_right_shoulder_anchors[type]`. \pre `type` valid.
-[[nodiscard]] constexpr FrameOffsetMm rightShoulderAnchor(suit::SuitType type) {
-    return k_right_shoulder_anchors[static_cast<std::size_t>(type)];
-}
 
 /// \brief Whether `root` is an admissible start root of `type`, ignoring the flame check: it keeps
 ///   `armRootRelationsHold(row's body_proportions, describe(type).capacity, root)`,
@@ -75,7 +52,7 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 /// \pre `type` valid.
 [[nodiscard]] bool armRootStartAdmissible(suit::SuitType type, FrameOffsetMm root);
 
-/// \brief The root the firing descent starts from and `firingScore` measures from, body frame:
+/// \brief The root the root descent starts from and `firingScore` measures from, body frame:
 ///   among the roots with every component a multiple of 5 mm that are `armRootStartAdmissible`
 ///   (the constexpr root rules, the at-rest root clauses and the head margin at every look, not
 ///   the flame check), at `right` 0 on
@@ -94,9 +71,8 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 ///   constexpr root rules allow, rounded down to multiples of 5 mm).
 [[nodiscard]] FrameOffsetMm armRootStart(suit::SuitType type);
 
-/// \brief The firing score of `layout` for suit `type`, integer mm: `2 * |right_shoulder -
-///   anchor|_1 + |root - armRootStart(type)|_1` (`anchor = rightShoulderAnchor(type)`, L1 norms
-///   over right, forward, up). Pure.
+/// \brief The firing score of `layout` for suit `type`, integer mm: `|root -
+///   armRootStart(type)|_1` (the L1 norm over right, forward, up). Pure.
 /// \pre `type` valid.
 [[nodiscard]] I64 firingScore(suit::SuitType type, ArmLayout const& layout);
 
@@ -119,14 +95,11 @@ inline constexpr I32 k_segment_length_step_mm = 10;
 /// \pre `type` valid; `layout.segment_length > 0`.
 [[nodiscard]] I64 readyScore(suit::SuitType type, ArmLayout const& layout);
 
-/// \brief A searched layout with its five firing offsets (indexed by `FiringMount`; `k_throw` is
-///   `{}`, as in the input rows), whether every stage passed (`found`), the recounts of the
-///   predicates on `layout` (`firing_asserted` the entries with `armViolationAsserted`,
-///   `ready_asserted` those with `armReadyViolationAsserted`, `*_total` every entry) and its
-///   scores.
+/// \brief A searched layout, whether every stage passed (`found`), the recounts of the predicates
+///   on `layout` (`firing_asserted` the entries with `armViolationAsserted`, `ready_asserted`
+///   those with `armReadyViolationAsserted`, `*_total` every entry) and its scores.
 struct ArmSearchResult {
     ArmLayout layout;
-    std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
     bool found;
     std::size_t firing_asserted;
     std::size_t firing_total;
@@ -134,7 +107,6 @@ struct ArmSearchResult {
     std::size_t idle_violations;
     std::size_t ready_asserted;
     std::size_t ready_total;
-    std::size_t hand_violations;
     I64 score_f;
     I64 score_h;
     I64 score_r;
@@ -147,8 +119,8 @@ struct ArmReadySearchResult {
     I64 score_r;
 };
 
-/// \brief The ready descent for `type` on `base` (its hang, drawn pose, root and firing offsets
-///   fixed; only `ready` varies). Deterministic: two calls give equal results.
+/// \brief The ready descent for `type` on `base` (its hang, drawn pose, root and holds fixed;
+///   only `ready` varies). Deterministic: two calls give equal results.
 /// \pre `type` valid; `base.segment_length > 0`.
 /// \detail The state `x = (via_level.right, .forward, .up, via_pitch.right, .forward, .up)`
 ///   together with the via hints (`via_hint` polar and azimuth, and on a suit with a large carrier
@@ -167,10 +139,11 @@ struct ArmReadySearchResult {
 ///   Eight starts, every one with `via_pitch = (0, 0, 0)` and every via component rounded to the
 ///   nearest multiple of 10 mm (half away from zero), with `H = describe(type).height`, `m` the
 ///   midpoint of the hang effector `E0` and the drawn claw anchor `T1` of the first gun of
-///   `armGunSet(type, +1)` at pitch 0 (body frame), `f = base.right_shoulder` and `R = base.root`:
-///   (s1) `(m.right, m.forward, H)`, (s2) `(f.right, R.forward, H + 100)`, (s3) `(R.right,
-///   R.forward, H + 200)`, (s4) `(f.right, 0, H)`, each first with both via hints `base.fire_hint`
-///   (s1 to s4), then with both `(90, 90)` (horizontal, toward the arm's own side; s5 to s8). The
+///   `armGunSet(type, +1)` at pitch 0 (body frame), `f` the level key's grip of `base.arm_hold`
+///   (hold frame) and `R = base.root`: (s1) `(m.right, m.forward, H)`, (s2) `(f.right, R.forward,
+///   H + 100)`, (s3) `(R.right, R.forward, H + 200)`, (s4) `(f.right, 0, H)`, each first with both
+///   via hints `(45, 90)` (s1 to s4), then with both `(90, 90)` (horizontal, toward the arm's own
+///   side; s5 to s8). The
 ///   best final by (count, score, start order) is kept. On the heavy the one via serves both sides
 ///   (side -1 mirrored), so both sides' violations count. Result: `ready` that via, `violations`
 ///   its asserted count, `score_r == readyScore(type, base with ready)`. It prints its progress
@@ -181,27 +154,17 @@ struct ArmReadySearchResult {
 ///   give equal results.
 /// \pre `type` valid; `l` a multiple of 10 mm in [150, 450]. Uses the shipped rows of the suits
 ///   before `type` (light before medium before heavy) as the growth bound.
-/// \detail The base layout is `suitArmLayout(type)` with `segment_length = l`, `root =
-///   armRootStart(type)` and `right_shoulder` the anchor. The stages, each run only when the one
-///   before passed:
-///   1. Root and firing descent. State `(root.forward, root.up, [with a large carrier:
-///      root.right], right_shoulder.right, .forward, .up, fire_hint.polar, .azimuth)`, objective
-///      `(the number of armFiringViolations entries with armViolationAsserted, firingScore)`,
-///      lexicographic. Moves in this order: each root component by -5, +5, -10, +10, -20, +20 mm;
-///      each right-shoulder component (right, forward, up) by -5, +5, -10, +10, -20, +20, -40, +40
-///      mm; the hint's polar, then azimuth, by -5, +5, -15, +15 degrees. A move is admissible iff
-///      the root is admissible (`armRootStartAdmissible` and `armSocketFlameHits(type, root) ==
-///      0`), the right shoulder keeps `up > 0`, `forward > 0`, `|right| < describe(type).radius`,
-///      each component within `k_firing_window_mm` of its anchor and each component's magnitude at
-///      least that of the previous suit's row (`firingOffset(previous, k_right_shoulder)`; none on
-///      the light), and the hint keeps polar in [0, 180] and azimuth in [-180, 180]. Every
-///      admissible move is evaluated (in parallel threads), the best (earliest on ties) is applied
-///      only when strictly better, until none improves. 88 starts, each with the root
-///      `armRootStart(type)` and the anchor offset (each component's magnitude raised to the
-///      previous suit's where it is below it), with the hints (45, 90), (0, 0), (90, 90), (45, 0)
-///      and then the 84 of the `k_hint_start_grid_deg` grid (polar ascending, then azimuth
-///      ascending); the best
-///      final by (count, score, start order) is kept. The stage passes when its count is 0.
+/// \detail The base layout is `suitArmLayout(type)` with `segment_length = l` and `root =
+///   armRootStart(type)` (the drawn arm guns held by the hold table's `k_arm` and `k_large`
+///   curves). The stages, each run only when the one before passed:
+///   1. Root descent. State `(root.forward, root.up, [with a large carrier: root.right])`,
+///      objective `(the number of armFiringViolations entries with armViolationAsserted,
+///      firingScore)`, lexicographic. Moves in this order: each root component by -5, +5, -10,
+///      +10, -20, +20 mm. A move is admissible iff the root is admissible
+///      (`armRootStartAdmissible` and `armSocketFlameHits(type, root) == 0`). Every admissible
+///      move is evaluated (in parallel threads), the best (earliest on ties) is applied only when
+///      strictly better, until none improves; one start, `armRootStart(type)`. The stage passes
+///      when its count is 0.
 ///   2. Hang. Every `(a1, a2)` in {0, 5, ..., 180}^2 whose arm alone is clear (no `k_arm_body`,
 ///      `k_arm_head`, `k_arm_orb`, `k_arm_stow`, `k_silhouette` or arm `k_view` (obstacle 0) among
 ///      `armHangViolations` with `rear_drop` 0, on either side), crossed with every `rear_drop` in
@@ -215,20 +178,11 @@ struct ArmReadySearchResult {
 ///   4. Ready, per remaining hang in order: `searchArmReady(type, layout with that hang and
 ///      tilt)`. The first whose count is 0 wins; with none, the one with the fewest (earliest on
 ///      ties).
-///   Then the hand mounts: a greedy descent on `firing[k_hand]`, then on `firing[k_sidearm]`,
-///   moves -5, +5, -10, +10, -20, +20, -40, +40 per component (right, forward, up), objective
-///   (`handMountViolations` size on the row's body, L1 distance from the row), admissible iff
-///   `hand.right > 0`, `hand.up < 0`, `hand.forward > 0`, `|hand.right| < radius`, `sidearm.right >
-///   0`, `sidearm.up < 0`, `sidearm.forward > hand.forward`, `|sidearm.right| < radius` and each
-///   component's magnitude at least the previous suit's row; the row is kept when it has no
-///   violation.
 ///   Result: `layout` the state the stages reached (an unrun stage leaves its fields as the base
-///   layout has them), `firing` the row's with the searched hand, right shoulder and sidearm, the
-///   left shoulder the mirror of the right on a suit with a large carrier and the row's otherwise,
-///   `k_throw` `{}`; `found` iff stage 1 ended at 0, stage 2 kept a hang, stage 3 a tilt and stage
-///   4 reached 0; the counts the recounts of `armFiringViolations`, `armHangViolations`,
-///   `idleTiltViolations`, `armReadyViolations` and `handMountViolations` on the result;
-///   `score_f = firingScore`, `score_h = hangScore`, `score_r = readyScore` of `layout`.
+///   layout has them); `found` iff stage 1 ended at 0, stage 2 kept a hang, stage 3 a tilt and
+///   stage 4 reached 0; the counts the recounts of `armFiringViolations`, `armHangViolations`,
+///   `idleTiltViolations` and `armReadyViolations` on the result; `score_f = firingScore`,
+///   `score_h = hangScore`, `score_r = readyScore` of `layout`.
 [[nodiscard]] ArmSearchResult searchArmLayoutAt(suit::SuitType type, MilliMeterI32 l);
 
 /// \brief `searchArmLayoutAt(type, l)` for the first `l` in 150, 160, ..., 450 whose result is
@@ -238,75 +192,17 @@ struct ArmReadySearchResult {
 /// \pre as `searchArmLayoutAt`.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
-/// \brief The number of right-arm entries of `heldArmReportFor(table, type, k_full, hand,
-///   sidearm, {}, {})`: the right hand's violations with the left hand never steadying and the
-///   right hand gripping at every pitch (so a grip out of comfortable reach counts). Pure.
-/// \pre `type` valid; `table.suit == type`, well formed.
-[[nodiscard]] std::size_t rightHandViolations(JointLimitTable const& table, suit::SuitType type,
-                                              FrameOffsetMm hand, FrameOffsetMm sidearm);
+/// \brief The largest step (mm) the steady search lets the settled left palm centre take between
+///   view pitches 0.1 degrees apart (animation/human_arm_pose.hpp's eased-steady bound).
+inline constexpr double k_steady_palm_step_max_mm = 25.0;
 
-/// \brief The searched hand-held mounts of a suit: `firing[k_hand]` and `firing[k_sidearm]`, the
-///   recounts `mount_violations = handMountViolations(type, row's body_proportions, hand,
-///   sidearm).size()` and `held_violations = rightHandViolations(table, type, hand, sidearm)`, and
-///   `distance` the L1 distance (whole mm) of both from the row's.
-struct HeldMountSearchResult {
-    FrameOffsetMm hand;
-    FrameOffsetMm sidearm;
-    std::size_t mount_violations;
-    std::size_t held_violations;
-    I64 distance;
-};
-
-/// \brief Whether `searchHeldMounts` keeps the growth relation against the previous suit's row.
-enum class MountGrowth : U8 { k_kept, k_ignored };
-
-/// \brief The hand-mount descent on `type`'s row against the held-arm model's right hand.
-///   Deterministic: two calls give equal results.
-/// \pre `type` valid; `table.suit == type`, well formed (the suit's baked joint-limit table).
-/// \detail The objective of a pair `(hand, sidearm)` is `(handMountViolations(type, row's
-///   body_proportions, hand, sidearm).size() + rightHandViolations(table, type, hand, sidearm),
-///   hand.right + sidearm.right, l1(hand, row hand) + l1(sidearm, row sidearm))`, lexicographic:
-///   among equal counts the gun nearer the centre line wins. A pair is admissible iff `hand.right >
-///   0`, `hand.up < 0`, `hand.forward > 0`, `|hand.right| < radius`, `sidearm.right > 0`,
-///   `sidearm.up < 0`, `sidearm.forward > hand.forward`, `|sidearm.right| < radius` (`radius =
-///   describe(type).radius`), neither mount further right than the row's (`hand.right <= row
-///   hand.right`, `sidearm.right <= row sidearm.right`) and, with `growth == k_kept`, each
-///   component's magnitude is at least that of the previous suit's row (light before medium before
-///   heavy; none on the light). Start: the row's pair. A pass descends `hand`, then `sidearm`: each
-///   in turn, repeatedly, every admissible move of that mount (each of right, forward, up by -5,
-///   +5, -10, +10, -20, +20, -40, +40 mm, in that order) is evaluated, and the best (earliest on
-///   ties) is applied only when strictly better than the current pair, until none is. Passes repeat
-///   until one applies no move. The result's objective is never above the start's. Prints its
-///   progress (per applied move) to stderr.
-/// \todo ISSUE 26-10-12-04 Mount search ignores the airborne gun clearance and the view ray
-[[nodiscard]] HeldMountSearchResult searchHeldMounts(suit::SuitType type,
-                                                     JointLimitTable const& table,
-                                                     MountGrowth growth = MountGrowth::k_kept);
-
-/// \brief The right hand's grip tops of `type` on its own row mounts, one entry per gun of
-///   `heldCases(type, k_full)` (ascending `WeaponType`; one top for every carrier of the gun).
-///   Deterministic.
-/// \pre `type` valid; `table.suit == type`, well formed.
-/// \detail The left hand never steadies here (an empty `steady`). First every gun grips at every
-///   pitch (`k_grip_everywhere_deg`): each right-arm entry of `heldArmReportFor(table, type,
-///   k_full, row hand, row sidearm, {}, those entries)` lowers its gun's top to the pitch of
-///   `k_arm_layout_pitches` just below the entry's pitch (-90 below the lowest). Then, repeatedly,
-///   the report is taken with these tops (its cases include the eased band 2.5 degrees above each
-///   top, `heldCases`), and every right-arm entry other than a `k_reach` above its gun's top lowers
-///   that top to the pitch of `k_arm_layout_pitches` just below the smaller of the top and the
-///   entry's pitch; until no top moves. So with the result the right arm has no entry on `k_full`
-///   but `k_reach` above its gun's top (the hand easing off or off the grip there). Prints one
-///   line per round to stderr.
-[[nodiscard]] std::vector<GripPitchEntry> searchGripTops(suit::SuitType type,
-                                                         JointLimitTable const& table);
-
-/// \brief The steady intervals of `type` on its own row mounts, one entry per gun a small or
+/// \brief The steady intervals of `type` on its own holds, one entry per gun a small or
 ///   medium carrier of `type` holds in `heldCases(type, k_full)` (ascending `WeaponType`).
 ///   Deterministic.
 /// \pre `type` valid; `table.suit == type`, well formed.
 /// \detail First every gun steadies everywhere (interval `[-1000, 1000]`): a pitch of
 ///   `k_arm_layout_pitches` is clean for a gun when no left-arm violation of
-///   `heldArmReportFor(table, type, k_full, row hand, row sidearm, those entries)` with the laser
+///   `heldArmReportFor(table, type, k_full, the suit's hold curves, those entries)` with the laser
 ///   not shown has that gun and that pitch. The interval is the run of consecutive clean pitches
 ///   that contains 0, from its first to its last pitch; `k_no_steady_pitch` when 0 is not clean
 ///   (a developer decision: a gun without a clean level-aim run is held one-handed at every
@@ -315,9 +211,14 @@ enum class MountGrowth : U8 { k_kept, k_ignored };
 ///   (laser not shown) of a gun at a pitch inside its interval moves the nearer end past it to the
 ///   next pitch of `k_arm_layout_pitches` (the lower end when equally near); an interval whose ends
 ///   cross, or that no longer steadies fully at level aim (`steadyPitchWeight(interval, 0) < 1`),
-///   becomes `k_no_steady_pitch`; until a report has no such violation. So the left hand has no
-///   violation on `k_full` with the result, and every non-empty result has
-///   `steadyPitchWeight(interval, 0) == 1`.
+///   becomes `k_no_steady_pitch`; and, in the same round, an interval whose settled left palm
+///   centre steps more than `k_steady_palm_step_max_mm` between view pitches 0.1 degrees apart
+///   from -89 to +89 on a small or medium carrier the suit has that holds the gun (standing,
+///   view yaw 0, the target 10 m out on the view ray, the laser not shown, the motion
+///   `bodyMotionTarget`) moves the end nearer to the largest step one pitch of
+///   `k_arm_layout_pitches` inward (the lower end when equally near); until a round changes
+///   nothing. So the left hand has no violation on `k_full` with the result, its palm eases
+///   within that step bound, and every non-empty result has `steadyPitchWeight(interval, 0) == 1`.
 ///   Prints one line per round to stderr.
 [[nodiscard]] std::vector<SteadyPitchEntry> searchSteadyIntervals(suit::SuitType type,
                                                                   JointLimitTable const& table);

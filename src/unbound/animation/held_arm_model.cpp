@@ -277,24 +277,11 @@ struct CaseFinding {
     bool greenlit = false;
 };
 
-/// \brief The candidate mounts and their standoffs.
+/// \brief The candidate hold curves and steady intervals.
 struct Mounts {
-    FrameOffsetMm hand;
-    FrameOffsetMm sidearm;
-    SteepStandoff hand_steep;
-    SteepStandoff sidearm_steep;
+    SuitHoldCurves const& curves;
     std::span<SteadyPitchEntry const> steady;
-    std::span<GripPitchEntry const> grip;
 };
-
-/// \brief The grip top of `weapon` on `suit` in `grip`, or `k_grip_everywhere_deg`.
-std::int16_t topIn(std::span<GripPitchEntry const> grip, suit::SuitType suit,
-                   weapon::WeaponType weapon) {
-    for (GripPitchEntry const& entry : grip) {
-        if (entry.suit == suit && entry.weapon == weapon) return entry.top_deg;
-    }
-    return k_grip_everywhere_deg;
-}
 
 /// \brief The interval of `weapon` on `suit` in `steady`, or `k_no_steady_pitch`.
 SteadyPitchInterval intervalIn(std::span<SteadyPitchEntry const> steady, suit::SuitType suit,
@@ -309,7 +296,7 @@ SteadyPitchInterval intervalIn(std::span<SteadyPitchEntry const> steady, suit::S
 CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
                         WeaponAim const& aim, BodyMotion const& motion, WeaponBoxPose const& held,
                         weapon::WeaponType weapon, Category carrier, HumanArmPoses const& arms,
-                        detail::HoldTargets const* targets, std::int16_t grip_top_deg) {
+                        detail::HoldTargets const* targets) {
     suit::SuitType const suit = state.spawn.suit_type;
     BodyProportions const& p = suitGeometry(suit).body_proportions;
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
@@ -335,10 +322,9 @@ CaseFinding poseFinding(JointLimitTable const& table, PlayerState const& state,
                 detail::gripTarget(targets->grip_box, weapon, suit, BodySide::k_right);
             Length const margin = (reach * k_hold_reach_fraction) -
                                   magnitude(grip.palm - grip.forward * to_palm - arm.shoulder);
-            double const weight = gripPitchWeight(grip_top_deg, steadyViewPitchDeg(state));
-            if (margin < -k_reach_tolerance || weight < 1.0) {
-                finding.violations.push_back({side, HeldArmViolationKind::k_reach,
-                                              std::max(0.0, -margin.numerical_value_in(mm))});
+            if (margin < -k_reach_tolerance) {
+                finding.violations.push_back(
+                    {side, HeldArmViolationKind::k_reach, -margin.numerical_value_in(mm)});
             }
         }
         if (at_ready) continue;
@@ -407,21 +393,18 @@ CaseFinding evaluate(JointLimitTable const& table, HeldArmCase const& c, Mounts 
     WeaponAim const& aim = c.driven.aim;
     BodyMotion const& motion = c.driven.motion;
     suit::SuitType const suit = state.spawn.suit_type;
-    BodyProportions const& p = suitGeometry(suit).body_proportions;
-    bool const side_arm = c.carrier == Category::k_side_arm;
-    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
-                            state.live.body.position.z};
-    Vec3<Length> const point = detail::mountPoint(
-        feet, aim.frame, side_arm ? mounts.sidearm : mounts.hand, eyeHeightMm(suit),
-        MilliMeterF64{p.shoulder_up}, side_arm ? mounts.sidearm_steep : mounts.hand_steep);
-    WeaponBoxPose const held = detail::weaponPoseAt(point, aim, c.weapon);
+    detail::HoldFrame const frame = detail::holdFrame(state, aim.frame);
+    HoldSample const sample = holdAt(mounts.curves[static_cast<std::size_t>(*holdClass(c.carrier))],
+                                     detail::aimElevationDeg(aim.frame));
+    WeaponBoxPose const held =
+        detail::heldGunBox(detail::heldGunAt(frame, sample, c.weapon, c.carrier), c.weapon);
+    Vec3<Length> const pole = detail::holdFramePoint(frame, sample.elbow_hint_mm);
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     SteadyPitchInterval const interval = intervalIn(mounts.steady, suit, c.weapon);
-    std::int16_t const top = topIn(mounts.grip, suit, c.weapon);
     detail::HoldTargets const targets =
-        detail::settledHoldTargets(state, aim, held, torso, interval, top);
-    HumanArmPoses const arms = settledHoldArms(state, aim, held, interval, top, motion);
-    return poseFinding(table, state, aim, motion, held, c.weapon, c.carrier, arms, &targets, top);
+        detail::settledHoldTargets(state, aim, held, torso, interval, pole);
+    HumanArmPoses const arms = settledHoldArms(state, aim, held, interval, pole, motion);
+    return poseFinding(table, state, aim, motion, held, c.weapon, c.carrier, arms, &targets);
 }
 
 /// \brief The sort key of a case.
@@ -542,8 +525,7 @@ std::pair<SlotWeapons, InventorySlot> placedOn(suit::SuitType suit, weapon::Weap
 }
 
 std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
-                                   std::span<SteadyPitchEntry const> steady,
-                                   std::span<GripPitchEntry const> grip) {
+                                   std::span<SteadyPitchEntry const> steady) {
     std::vector<HeldArmCase> cases;
     for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
         if (carriersOf(suit, carrier) == 0) continue;
@@ -551,6 +533,7 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
             if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
+            if (w == weapon::WeaponType::k_ball_launcher) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);
             appendCases(cases, standingSet(suit, weapons, slot), carrier, w);
         }
@@ -562,6 +545,7 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
             if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
+            if (w == weapon::WeaponType::k_ball_launcher) continue;
             SteadyPitchInterval const interval = intervalIn(steady, suit, w);
             if (interval.min_deg > interval.max_deg) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);
@@ -575,22 +559,6 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
                 band.push_back(driven(HeldMotionFamily::k_standing, state, pitch, ""));
             }
             appendCases(cases, band, carrier, w);
-        }
-    }
-    for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
-        if (carriersOf(suit, carrier) == 0) continue;
-        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
-            auto const w = static_cast<weapon::WeaponType>(i);
-            Category const own = weapon::category(w);
-            if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
-            double const pitch = topIn(grip, suit, w) + k_band_sample_deg;
-            if (pitch > 89.0) continue;
-            auto const [weapons, slot] = placedOn(suit, w, carrier);
-            PlayerState state = baseState(suit, pitch);
-            state.spawn.loadout.weapons = weapons;
-            state.live.slots.current = static_cast<std::uint8_t>(slot);
-            appendCases(cases, {driven(HeldMotionFamily::k_standing, state, pitch, "")}, carrier,
-                        w);
         }
     }
     std::vector<std::pair<weapon::WeaponType, Category>> driven_guns;
@@ -617,8 +585,8 @@ std::vector<HeldArmPoseFinding> heldArmPoseViolations(
     JointLimitTable const& table, PlayerState const& state, WeaponAim const& aim,
     BodyMotion const& motion, HumanArmPoses const& arms, WeaponBoxPose const& held,
     weapon::WeaponType weapon, Category carrier) {
-    CaseFinding const finding = poseFinding(table, state, aim, motion, held, weapon, carrier, arms,
-                                            nullptr, k_grip_everywhere_deg);
+    CaseFinding const finding =
+        poseFinding(table, state, aim, motion, held, weapon, carrier, arms, nullptr);
     std::vector<HeldArmPoseFinding> out;
     for (ArmFinding const& f : finding.violations) {
         out.push_back({.arm = f.arm, .kind = f.kind, .depth_mm = f.depth_mm});
@@ -627,22 +595,14 @@ std::vector<HeldArmPoseFinding> heldArmPoseViolations(
 }
 
 HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set) {
-    return heldArmReportFor(table, suit, set, firingOffset(suit, FiringMount::k_hand),
-                            firingOffset(suit, FiringMount::k_sidearm));
+    return heldArmReportFor(table, suit, set, k_hold_curves[static_cast<std::size_t>(suit)]);
 }
 
 HeldArmReport heldArmReportFor(JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set,
-                               FrameOffsetMm hand, FrameOffsetMm sidearm,
-                               std::span<SteadyPitchEntry const> steady,
-                               std::span<GripPitchEntry const> grip) {
-    std::vector<HeldArmCase> const cases = heldCases(suit, set, steady, grip);
-    Mounts const mounts{
-        .hand = hand,
-        .sidearm = sidearm,
-        .hand_steep = detail::lookSteepStandoffAt(suit, FiringMount::k_hand, hand),
-        .sidearm_steep = detail::lookSteepStandoffAt(suit, FiringMount::k_sidearm, sidearm),
-        .steady = steady,
-        .grip = grip};
+                               SuitHoldCurves const& curves,
+                               std::span<SteadyPitchEntry const> steady) {
+    std::vector<HeldArmCase> const cases = heldCases(suit, set, steady);
+    Mounts const mounts{.curves = curves, .steady = steady};
     std::vector<CaseFinding> findings(cases.size());
     std::size_t const workers =
         std::clamp<std::size_t>(std::thread::hardware_concurrency(), 1, cases.size() + 1);
