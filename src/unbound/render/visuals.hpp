@@ -439,26 +439,27 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
                       lerp(base.b, k_deployable_empty_color.b), 1.0f};
 }
 
-// --- Mine visuals -------------------------------- A mine reads in its payload's colour like any
-// grenade (mineCoreColor below) at rest, flashing red once right after it arms, then blinking red
-// at 4Hz while an agent sits inside its capture radius (DeployableLive::mine_alert).
+// --- Mine visuals -------------------------------- A mine's body reads in its owner's team colour,
+// reddening with damage (mineBodyColor below), flashing red once right after it arms, then blinking
+// red at 4Hz while an agent sits inside its capture radius (DeployableLive::mine_alert); its core
+// carries the payload's colour (mineCoreColor).
 
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
 
-// The payload core -- the body above stays dark brown/red regardless of payload (the arm flash and
-// alert blink read on any mine), but a small inset/cap in the payload's own colour lets a player
-// tell an explosive, kinetic or shock mine apart before it goes off. `k_mine_core_radius_scale` is
-// shared by both backends' own geometry (2D's inset rectangle, 3D's cap quad);
-// `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat quad's own half-height, engineering
-// choice: thin enough to read as a marking, not a second disc) -- until night6's own hover-mine
-// model replaces this placeholder cap.
+// The payload core -- the body takes its owner's team colour whatever the payload (the arm flash
+// and alert blink read on any mine), but a small inset/cap in the payload's own colour lets a
+// player tell an explosive, kinetic or shock mine apart before it goes off.
+// `k_mine_core_radius_scale` is shared by both backends' own geometry (2D's inset rectangle, 3D's
+// cap quad); `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat quad's own half-height,
+// engineering choice: thin enough to read as a marking, not a second disc) -- until night6's own
+// hover-mine model replaces this placeholder cap.
 inline constexpr double k_mine_core_radius_scale = 0.5;
 inline constexpr double k_mine_core_cap_half_thickness_mm = 8.0;
 
 /// \brief A `k_mine` deployable's payload core colour: `opaqueSdlColor(payloadHue(payload))`
 ///   (`unbound/common/weapon/projectile_palette.hpp`) -- explosive red, kinetic orange or
 ///   `k_shock_hue` cyan, drawn at `k_mine_core_radius_scale` of the mine's own radius, ON TOP of
-///   (never instead of) `mineDisplayColor`'s body colour.
+///   (never instead of) the `mineBodyColor` body.
 [[nodiscard]] constexpr SDL_FColor mineCoreColor(weapon::PayloadType payload) {
     return opaqueSdlColor(payloadHue(payload));
 }
@@ -471,6 +472,20 @@ inline constexpr std::int64_t k_mine_arm_flash_ns = 200'000'000;
 ///   -- engineering value, a 4Hz blink ("blinking red repeatedly").
 inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 
+/// \brief Whether a `k_mine` deployable shows `k_mine_alert_color` at `sim_now_ns`: while
+///   `d.live.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since
+///   `d.live.mine_armed_at` (the post-arm flash), or while `d.live.mine_alert` and the elapsed time
+///   since `mine_armed_at` falls in the first half of every `k_mine_alert_blink_period_ns` period
+///   (the alert blink); false otherwise, including the whole time a mine is still arming. Pure.
+/// \pre `d.spawn.kind == k_mine`.
+[[nodiscard]] constexpr bool mineAlertOn(DeployableState const& d, std::int64_t sim_now_ns) {
+    if (!d.live.mine_armed) return false;
+    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.live.mine_armed_at);
+    if (since_armed_ns < k_mine_arm_flash_ns) return true;
+    return d.live.mine_alert &&
+           (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2);
+}
+
 /// \brief The colour a `k_mine` deployable draws at `sim_now_ns` (the sim tick's own raw
 ///   nanoseconds, `common/units.hpp`'s `toNanos`, never wall-clock): `k_mine_alert_color` while
 ///   `d.live.mine_armed` and fewer than `k_mine_arm_flash_ns` have elapsed since
@@ -481,30 +496,18 @@ inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
 /// \pre `d.spawn.kind == k_mine`.
 [[nodiscard]] constexpr SDL_FColor mineDisplayColor(DeployableState const& d,
                                                     std::int64_t sim_now_ns) {
-    SDL_FColor const rest = mineCoreColor(d.spawn.payload);
-    if (!d.live.mine_armed) return rest;
-    std::int64_t const since_armed_ns = sim_now_ns - toNanos(d.live.mine_armed_at);
-    if (since_armed_ns < k_mine_arm_flash_ns) return k_mine_alert_color;
-    if (d.live.mine_alert &&
-        (since_armed_ns % k_mine_alert_blink_period_ns) < (k_mine_alert_blink_period_ns / 2)) {
-        return k_mine_alert_color;
-    }
-    return rest;
+    return mineAlertOn(d, sim_now_ns) ? k_mine_alert_color : mineCoreColor(d.spawn.payload);
 }
 
-/// \brief The body colour of a `k_mine` deployable at `sim_now_ns`: `k_mine_alert_color` exactly
-///   when `mineDisplayColor(d, sim_now_ns)` is (the post-arm flash and the alert blink), else
+/// \brief The body colour of a `k_mine` deployable at `sim_now_ns`: `k_mine_alert_color` while
+///   `mineAlertOn(d, sim_now_ns)` (the post-arm flash and the alert blink), else
 ///   `deployableColor(owner_team, d.live.hitpoints / d.spawn.hitpoints_max)` (fraction 0 for
 ///   `hitpoints_max <= 0`), so the body is the owner's team colour at full hit points and reddens
 ///   with damage. The payload colour stays on the mine's core (`mineCoreColor`). Pure.
 /// \pre `d.spawn.kind == k_mine`.
 [[nodiscard]] constexpr SDL_FColor mineBodyColor(DeployableState const& d, std::int64_t sim_now_ns,
                                                  SDL_FColor owner_team) {
-    SDL_FColor const display = mineDisplayColor(d, sim_now_ns);
-    SDL_FColor const rest = mineCoreColor(d.spawn.payload);
-    bool const alert =
-        display.r != rest.r || display.g != rest.g || display.b != rest.b || display.a != rest.a;
-    if (alert) return k_mine_alert_color;
+    if (mineAlertOn(d, sim_now_ns)) return k_mine_alert_color;
     double const fraction =
         d.spawn.hitpoints_max > 0
             ? static_cast<double>(d.live.hitpoints) / static_cast<double>(d.spawn.hitpoints_max)

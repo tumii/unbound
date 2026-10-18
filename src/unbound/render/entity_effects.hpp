@@ -609,9 +609,14 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
 [[nodiscard]] double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
                                              unbound::render3d::Vec3 const& camera_pos_mm);
 
-/// \brief Draws `beam` as an unbroken chain of opaque, emissive cylinders in `beam.color` from
+/// \brief `color`'s RGB divided by its largest channel (full value, same hue, never lifted toward
+///   white), alpha kept; opaque white with `color`'s alpha when every channel is 0. Pure.
+[[nodiscard]] SDL_FColor fullValueColor(unbound::RenderColor color);
+
+/// \brief Draws `beam` as an unbroken chain of opaque, emissive cylinders in
+///   `fullValueColor(beam.color)` from
 ///   `markerBeamStartOffsetMm(beam, camera_pos_mm)` along the beam to `end_mm`, each with glow
-///   `glowForAlpha(k_glow_marker_beam, 1.0f)`, every point at least `k_marker_beam_target_px` wide
+///   `k_glow_peak_marker_beam`, every point at least `k_marker_beam_target_px` wide
 ///   on screen; nothing when start and end coincide.
 /// \detail From the start offset, consecutive segments each span
 ///   `max(k_grapple_line_min_camera_distance_mm,

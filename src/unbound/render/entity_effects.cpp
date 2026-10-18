@@ -877,6 +877,12 @@ double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
     return 0.0;
 }
 
+SDL_FColor fullValueColor(unbound::RenderColor color) {
+    float const peak = std::max({color.r, color.g, color.b});
+    if (peak <= 0.0f) return SDL_FColor{1.0f, 1.0f, 1.0f, color.a};
+    return SDL_FColor{color.r / peak, color.g / peak, color.b / peak, color.a};
+}
+
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {
@@ -894,9 +900,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
             Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
     };
     double const pushed_mm = markerBeamStartOffsetMm(beam, camera_pos_mm);
-    float const glow = glowForAlpha(k_glow_marker_beam, 1.0f);
+    float const glow = k_glow_peak_marker_beam;
     double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
-    SDL_FColor const color{beam.color.r, beam.color.g, beam.color.b, beam.color.a};
+    SDL_FColor const color = fullValueColor(beam.color);
     auto const point_at = [&](double t) {
         return Vec3{beam.start_mm.x + dir.x * t, beam.start_mm.y + dir.y * t,
                     beam.start_mm.z + dir.z * t};

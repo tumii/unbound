@@ -720,6 +720,8 @@ int main(int argc, char** argv) {
         scene_input.ego_player = unbound::Color{255, 255, 255, 255};
         scene_input.ego_effect = unbound::Color{0, 255, 255, 255};
         scene_input.ego_name = "scene_viewer";
+        scene_input.local_agent =
+            unbound::LocalAgent{scene_input.ego.spawn.agent_id, scene_input.ego.spawn.team_id};
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
         // The sim's own deployables (a thrown/placed mine, a placed protector turret, ...) drawn

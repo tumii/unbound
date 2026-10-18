@@ -265,7 +265,9 @@ TEST(GameHostCommandsTest, ForceTeamRefusesABotAMissingTeamAndAnUnknownId) {
     rig.pump({&a}, 4);
     EXPECT_EQ(rig.player(a.agent_id)->team, 2);
     EXPECT_TRUE(a.assigned.empty()) << "a refused move still sent a notice";
-    EXPECT_FALSE(heard(a, "you were moved to " + std::string(k_team_names[3])));
+    EXPECT_TRUE(std::none_of(a.chat.begin(), a.chat.end(), [](auto const& line) {
+        return line.text.find("you were moved to") != std::string::npos;
+    })) << "a refused move still sent a move line";
 }
 
 TEST(GameHostCommandsTest, ForceSpectateMovesAJoinerToSpectatorsAndTellsIt) {

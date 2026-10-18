@@ -59,10 +59,10 @@ inline constexpr GlowLevel k_glow_disc_halo = GlowLevel::k_bright;
 inline constexpr GlowLevel k_glow_disc_tracer = GlowLevel::k_faint;
 /// A hitscan beam trail.
 inline constexpr GlowLevel k_glow_beam_trail = GlowLevel::k_bright;
-/// A laser beam (wrist laser or marker turret). Bright, not flash: at the flash peak every channel
-/// of the 2 px core clips to white; at the bright peak only the channels within half of the
-/// colour's largest one do, so the core reads as the owner's player colour lifted toward white.
-inline constexpr GlowLevel k_glow_marker_beam = GlowLevel::k_bright;
+/// A laser beam's (wrist laser or marker turret) emissive peak: the core draws the owner's player
+/// colour normalised to full value, and this small peak on top keeps every channel below the clip
+/// (a peak at or above a GlowLevel's would push the 2 px core toward white and lose its hue).
+inline constexpr float k_glow_peak_marker_beam = 0.15f;
 /// An explosion sphere. Bright, not flash: the sphere engulfs the agent it hits, and a flash
 /// level bleaches that agent's silhouette and colour.
 inline constexpr GlowLevel k_glow_explosion = GlowLevel::k_bright;

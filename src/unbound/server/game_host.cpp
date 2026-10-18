@@ -351,9 +351,7 @@ bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
     if (joiner != nullptr) {
         joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team, true}));
     }
-    std::string const team_name =
-        isNumberedTeam(team) ? std::string(k_team_names[team]) : "team " + std::to_string(team);
-    std::array<std::string, 1> const line{"you were moved to " + team_name};
+    std::array<std::string, 1> const line{"you were moved to " + teamDisplayName(team)};
     deliverPrivateChat(agent_id, line);
     return true;
 }
