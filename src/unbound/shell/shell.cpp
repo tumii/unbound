@@ -509,6 +509,28 @@ class Frame {
         m_out.window.relative_mouse = m_relative_mouse;
         bool const mode_switched = m_in.applied_relative_mouse != m_relative_mouse;
 
+        beginAssemblyFrame(m_s.assembly, m_view, m_session, m_s.death, m_s.cameras.debug_spectate,
+                           m_in.now_ns);
+        HudPointerInputs pointer;
+        pointer.press = m_hud_press;
+        pointer.mouse_x = m_in.mouse_x;
+        HudPointerOutput const pointer_out = updateHudPointer(
+            m_s.assembly, m_frame_in, m_s.reload, pointer, m_s.request_ids, m_out.requests);
+        if (pointer_out.hit) m_spectator_click = false;
+        if (pointer_out.follow_agent.has_value()) {
+            followFromHud(m_s.cameras, *pointer_out.follow_agent);
+        }
+
+        syncFunnelFromView(m_s.funnel, m_view);
+        WatchContext watch_context;
+        watch_context.killcam_on = m_s.death.killcam_on;
+        watch_context.death_zoom_active = m_s.death.death_zoom.has_value();
+        watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
+        watch_context.supports_mouselook = m_in.supports_mouselook;
+        if (m_spectator_click) watch_context.click_ray = m_spectator_click_ray;
+        WatchOutput const watch_out = updateWatching(
+            m_s.cameras, m_frame_in, killcamCameraRequest(m_s.death, m_view), watch_context);
+        if (watch_out.watch_started) startWatching(m_s.funnel, m_s.screen);
         LookContext look_context;
         look_context.app_mode = m_s.screen.app_mode;
         look_context.chat_input_open = m_s.routing.chat_input_open;
@@ -547,28 +569,6 @@ class Frame {
         controls_context.body_route = debugSpectateRoute(m_s.cameras);
         m_out.controls = updateControls(m_s.controls, m_frame_in, controls_context);
 
-        beginAssemblyFrame(m_s.assembly, m_view, m_session, m_s.death, m_s.cameras.debug_spectate,
-                           m_in.now_ns);
-        HudPointerInputs pointer;
-        pointer.press = m_hud_press;
-        pointer.mouse_x = m_in.mouse_x;
-        HudPointerOutput const pointer_out = updateHudPointer(
-            m_s.assembly, m_frame_in, m_s.reload, pointer, m_s.request_ids, m_out.requests);
-        if (pointer_out.hit) m_spectator_click = false;
-        if (pointer_out.follow_agent.has_value()) {
-            followFromHud(m_s.cameras, *pointer_out.follow_agent);
-        }
-
-        syncFunnelFromView(m_s.funnel, m_view);
-        WatchContext watch_context;
-        watch_context.killcam_on = m_s.death.killcam_on;
-        watch_context.death_zoom_active = m_s.death.death_zoom.has_value();
-        watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
-        watch_context.supports_mouselook = m_in.supports_mouselook;
-        if (m_spectator_click) watch_context.click_ray = m_spectator_click_ray;
-        WatchOutput const watch_out = updateWatching(
-            m_s.cameras, m_frame_in, killcamCameraRequest(m_s.death, m_view), watch_context);
-        if (watch_out.watch_started) startWatching(m_s.funnel, m_s.screen);
         CameraRequest const death_camera =
             updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, funnelContext(),
                         m_s.request_ids, m_out.requests);

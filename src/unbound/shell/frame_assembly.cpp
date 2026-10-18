@@ -264,9 +264,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     bool const connecting = screen.app_mode == AppMode::k_connecting;
 
     FrameAssembly out;
-    std::vector<PlayerState> const targets = spectatorTargets(cameras, view);
+    state.spectator_targets = spectatorTargets(cameras, view);
     PlayerState const* const followed =
-        spectatorCamerasOn(cameras) ? ui::followedAgent(targets, cameras.spectate) : nullptr;
+        spectatorCamerasOn(cameras) ? ui::followedAgent(state.spectator_targets, cameras.spectate)
+                                    : nullptr;
     bool const ego_in_world = view.local.has_body && !death.killcam_on;
     out.ego_in_world = ego_in_world;
 
@@ -381,6 +382,17 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.ego_name = config.player_name;
     scene.bots = bots;
     scene.roster = roster;
+    if (cameras.debug_spectate && ego_in_world) {
+        scene.ego_has_body = false;
+        scene.view_mode = ViewMode::k_third;
+        scene.bots.push_back(snapshot);
+        AgentIdentity tag;
+        tag.agent_id = snapshot.spawn.agent_id;
+        tag.name = config.player_name;
+        tag.body_color = scene.ego_player;
+        tag.effect_color = scene.ego_effect;
+        scene.roster.insert(scene.roster.begin(), tag);
+    }
     scene.projectiles = *view.projectiles;
     scene.explosions = *view.explosions;
     scene.deployables = *view.deployables;
