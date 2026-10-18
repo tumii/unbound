@@ -502,6 +502,29 @@ cc_library(
     ],
 )
 
+# How much of the first-person view the held set covers (64 x 36 view rays): read by the hold
+# search and the hold tests, never by the simulation.
+cc_library(
+    name = "view_cover",
+    srcs = ["view_cover.cpp"],
+    hdrs = ["view_cover.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_ready",
+        ":human_arm",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:hold_table",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+    ],
+)
+
 # The weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
 # poses in the body frame, the firing, hang, idle-tilt and hand-mount violation predicates) that
 # tools/arm_layout searches and the tests assert.
