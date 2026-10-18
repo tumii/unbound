@@ -43,6 +43,7 @@ enum class ArmKeyframe : std::uint8_t {
     k_flag_carry,
     k_hold_in_view,
     k_weapon_idle,
+    k_switch_lift,
 };
 
 /// \brief Three unit segment directions in the chest frame (`boneDirection` of the chest bone),
@@ -149,6 +150,11 @@ namespace detail {
 ///     .segment2_back` (0 straight up, 90 straight back, 180 straight down), and in `segment[2]`
 ///     the hanging gun's axis `(0, 0, 1)` (muzzle up) on both sides. Every `x` is 0, so the side
 ///     flip changes nothing.
+///   - `k_switch_lift` (the utility arm out of the way of a tube switch): (0, -sin φ, cos φ),
+///     unit(1, -1, 2), unit(0, -1, 2): segment 1 as at idle, segment 2 up and out to the right
+///     over the right shoulder, segment 3 up and back, so the arm stands clear above the pack
+///     while a stowed gun swings out to the right and down to the right hand-over key
+///     (engineering; its clearance is measured, not promised).
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
@@ -193,6 +199,10 @@ namespace detail {
             break;
         case ArmKeyframe::k_flag_carry:
             directions.segment = {up, up, back};
+            break;
+        case ArmKeyframe::k_switch_lift:
+            directions.segment = {leaning, normalized(Vec3<double>{1.0, -1.0, 2.0}),
+                                  normalized(Vec3<double>{0.0, -1.0, 2.0})};
             break;
         case ArmKeyframe::k_hold_in_view: {
             std::array<double, 3> const& azimuths = suitGeometry(suit).arm.root.right > 0 * mm

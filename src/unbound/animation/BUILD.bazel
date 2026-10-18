@@ -45,7 +45,7 @@ cc_library(
 # The two-segment weapon arm that clamps a rail
 # (railReachInterval, railReachSlide, railArmFireHint, railArmSolve, railArmPose; the rail anchor
 # and the hang are :arm_rig's), shared by the utility arm's weapon and grapple and the heavy's large
-# arm. Downstream of :arm_rig; :pose, :carrier_arm and :gripper build on it.
+# arm. Downstream of :arm_rig; :pose, :large_arm and :gripper build on it.
 cc_library(
     name = "rail_arm",
     hdrs = ["rail_arm.hpp"],
@@ -67,7 +67,7 @@ cc_library(
 )
 
 # The ready and stow of every robot-carried gun (the arm drives the gun along
-# an eased Bezier through a searched via). Downstream of :rail_arm; :pose, :weapon, :carrier_arm
+# an eased Bezier through a searched via). Downstream of :rail_arm; :pose, :weapon, :large_arm
 # and :arm_layout build on it, so it must not include their headers.
 cc_library(
     name = "arm_ready",
@@ -102,19 +102,9 @@ cc_library(
     hdrs = ["handover_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":body_motion",
-        ":skeleton_frame",
-        "//unbound/common:enum",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "//unbound/state:agent",
-        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -424,6 +414,7 @@ cc_library(
         ":body_motion",
         ":handover",
         ":skeleton_frame",
+        ":tube_switch",
         ":weapon_parts",
         ":weapon_progress",
         "//unbound/common:angle",
@@ -454,6 +445,7 @@ cc_library(
         ":handover",
         ":human_arm",
         ":skeleton_frame",
+        ":tube_switch",
         ":weapon_parts",
         ":weapon_progress",
         "//unbound/common:angle",
@@ -498,30 +490,52 @@ cc_library(
     ],
 )
 
-# The robotic carrier arms that hold every carried weapon: the small
-# and medium pairs and the large arm, posed on the drawn weapon boxes of :weapon.
+# The tube switch's promise model: the guns a stow slot holds, the clearance of their switch
+# paths against the core body and the thruster orbs, the hands' reach and the tubes' stretch.
+# Read by the tube search and the tube tests; never by the game.
 cc_library(
-    name = "carrier_arm",
-    srcs = ["carrier_arm_pose.cpp"],
-    hdrs = ["carrier_arm_pose.hpp"],
+    name = "tube_layout",
+    srcs = ["tube_layout.cpp"],
+    hdrs = ["tube_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":arm_chain",
-        ":arm_ready",
-        ":arm_rig",
         ":body_motion",
-        ":handover",
-        ":skeleton_frame",
-        ":weapon",
-        ":weapon_progress",
-        "//unbound/common:enum",
+        ":human_arm",
+        ":tube_switch",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
+# The heavy's large carrier arm (the utility arm's mirror twin), posed from the large slot's
+# ready pose.
+cc_library(
+    name = "large_arm",
+    srcs = ["large_arm_pose.cpp"],
+    hdrs = ["large_arm_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_ready",
+        ":arm_rig",
+        ":body_motion",
+        ":skeleton_frame",
+        ":weapon_progress",
+        "//unbound/common:enum",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
@@ -568,6 +582,7 @@ cc_library(
         ":handover",
         ":rail_arm",
         ":skeleton_frame",
+        ":tube_switch",
         ":weapon",
         "//unbound/common:angle",
         "//unbound/common:enum",
@@ -580,6 +595,7 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
     ],
@@ -621,41 +637,6 @@ cc_library(
     ],
 )
 
-# The carrier-pair promise model (CarrierLayout, carrierLayoutPose, keyViolations,
-# carrierPairViolations) that tools/arm_layout searches the pair layouts and the hand-over key
-# against and the tests assert. Test and tool time only; nothing in the game links it, and nothing
-# in animation depends on it.
-cc_library(
-    name = "carrier_layout",
-    srcs = ["carrier_layout.cpp"],
-    hdrs = ["carrier_layout.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":arm_layout",
-        ":arm_rig",
-        ":body",
-        ":carrier_arm",
-        ":handover",
-        ":held_arm_model",
-        ":human_arm",
-        ":joint_limits",
-        ":skeleton",
-        ":skeleton_frame",
-        ":weapon",
-        "//unbound/common:enum",
-        "//unbound/common:fundamental_types",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "//unbound/state:agent",
-    ],
-)
-
 cc_library(
     name = "pose",
     hdrs = [
@@ -672,6 +653,7 @@ cc_library(
         ":body_frame",
         ":body_motion",
         ":skeleton_frame",
+        ":tube_switch",
         ":weapon_progress",
         "//unbound/common:enum",
         "//unbound/common:extension",
@@ -820,7 +802,7 @@ cc_test(
 )
 
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
-# carrierGripperPoses, railClawPose). Nothing in this
+# largeGripperPose, railClawPose). Nothing in this
 # package depends on it.
 cc_library(
     name = "gripper",
@@ -828,7 +810,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":body_motion",
-        ":carrier_arm",
+        ":large_arm",
         ":pose",
         ":rail_arm",
         ":skeleton_frame",
@@ -1141,9 +1123,9 @@ cc_test(
     deps = [
         ":arm_ready",
         ":arm_rig",
-        ":handover",
         ":human_arm",
         ":skeleton_frame",
+        ":tube_switch",
         ":weapon",
         ":weapon_parts",
         "//unbound/common:angle",
@@ -1154,30 +1136,6 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:frame_offset",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "//unbound/state:agent",
-        "//unbound/state:agent_presentation",
-        "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# swingKeyframe (the stows and swing keys of a pair-carried gun).
-cc_test(
-    name = "handover_pose_test",
-    srcs = ["handover_pose_test.cc"],
-    deps = [
-        ":body_frame",
-        ":handover",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -1219,59 +1177,6 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# carrierArmPoses (structure, targets, fold, determinism), the reach
-# rule, and the medium default-loadout stepWorld smoke.
-# The carrier-pair promise model: the table's layout and reach sets, its poses against
-# carrierArmPoses, the key violations, hand-made breaks and the table layout's pair violations
-# (logged).
-cc_test(
-    name = "carrier_layout_test",
-    srcs = ["carrier_layout_test.cc"],
-    data = [":joint_limit_tables"],
-    deps = [
-        ":arm_layout",
-        ":carrier_arm",
-        ":carrier_layout",
-        ":handover",
-        ":joint_limits",
-        ":weapon_progress",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-        "//unbound/modelling:suit",
-        "//unbound/state:agent",
-        "//unbound/state:agent_presentation",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The rest boxes of every legal loadout neither overlap each
-# other nor enter the body.
-cc_test(
-    name = "carrier_rest_clearance_test",
-    size = "medium",
-    srcs = ["carrier_rest_clearance_test.cc"],
-    deps = [
-        ":body",
-        ":weapon",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-        "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:body_solid",
-        "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
-        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1471,7 +1376,7 @@ cc_test(
         ":body",
         ":body_motion",
         ":body_motion_drive",
-        ":carrier_arm",
+        ":large_arm",
         ":handover",
         ":pose",
         ":rail_arm",
@@ -1509,7 +1414,7 @@ cc_test(
         ":arm_ready",
         ":arm_rig",
         ":body_motion",
-        ":carrier_arm",
+        ":large_arm",
         ":pose",
         ":rail_arm",
         ":skeleton_frame",

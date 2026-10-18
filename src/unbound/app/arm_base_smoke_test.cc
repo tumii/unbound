@@ -1,7 +1,7 @@
 // Smoke scenario, through stepWorld as the app runs it, with the body moved by bodyMotionTarget:
 // one agent per suit draws its arm gun (the railgun in the arm slot), looks from -60 to +60
 // degrees over 2 s, stows, then looks to -89 and to +89; the heavy also does this with its large
-// slot. Every frame's armPose, carrierArmPoses and weaponBoxPoses are finite with exact segment
+// slot. Every frame's armPose, largeArmPose and weaponBoxPoses are finite with exact segment
 // lengths; on every settled in-band frame no sample of the drawn gun lies inside the posed drawn
 // body; a weapon-arm sample within r of it (the mount region excepted) is measured and logged, not
 // asserted; at every frame no
@@ -31,7 +31,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/carrier_arm_pose.hpp"
+#include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -207,28 +207,13 @@ void checkFrame(PlayerState const& s, TickPoint now, std::optional<InventorySlot
                  what + " weapon arm");
     arms.push_back(Arm{arm.joint[0], {{arm.joint[0], arm.joint[1]}, {arm.joint[1], arm.joint[2]}}});
 
-    CarrierArmPoses const carriers = carrierArmPoses(s, aim, now, motion);
-    for (std::size_t a = 0; a < carriers.count; ++a) {
-        CarrierArmPose const& c = carriers.arms[a];
-        for (std::size_t i = 0; i <= c.segment_count; ++i) EXPECT_TRUE(finite(c.joint[i])) << what;
-        CarrierArmGeometry const& cg = c.carrier == Category::k_small    ? g.carriers.small_pair
-                                       : c.carrier == Category::k_medium ? g.carriers.medium_pair
-                                                                         : g.carriers.large_arm;
-        double const carrier_length_mm =
-            static_cast<double>(cg.segment_length.numerical_value_in(mm));
-        if (c.carrier == Category::k_large) {
-            checkLengths(c.joint, c.segment_count, carrier_length_mm,
-                         what + " carrier " + std::to_string(a));
-        } else {
-            for (std::size_t i = 0; i < c.segment_count; ++i) {
-                double const d = lengthMm(magnitude(c.link_end[i] - c.joint[i]));
-                EXPECT_NEAR(d / carrier_length_mm, 1.0, 1e-9)
-                    << what << " carrier " << a << " link " << i;
-            }
-        }
-        if (c.carrier == Category::k_large) {
-            arms.push_back(Arm{c.joint[0], {{c.joint[0], c.joint[1]}, {c.joint[1], c.joint[2]}}});
-        }
+    if (std::optional<LargeArmPose> const c = largeArmPose(s, aim, now, motion); c.has_value()) {
+        for (Vec3<Length> const& joint : c->joint) EXPECT_TRUE(finite(joint)) << what;
+        checkLengths(
+            c->joint, 2,
+            static_cast<double>(g.carriers.large_arm.segment_length.numerical_value_in(mm)),
+            what + " large arm");
+        arms.push_back(Arm{c->joint[0], {{c->joint[0], c->joint[1]}, {c->joint[1], c->joint[2]}}});
     }
 
     // The robot-carried guns (arm slot and, with a large carrier, the large slot) and their parts.

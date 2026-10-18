@@ -212,6 +212,14 @@ WeaponBoxPose boxOn(Key const& key, Vec3<Length> const& half_extents) {
                          .half_extents = half_extents};
 }
 
+/// \brief The envelope of `weapon` at open fraction `open`: the folded envelope blended linearly
+///   toward the held one.
+Vec3<Length> envelopeOf(weapon::WeaponType weapon, double open) {
+    Vec3<Length> const folded = weaponFrameVec(weaponFoldedHalfExtents(weapon));
+    Vec3<Length> const held = detail::heldGunHalfExtents(weapon);
+    return folded + ((held - folded) * std::clamp(open, 0.0, 1.0));
+}
+
 /// \brief `x` with the linear share `a` toward `y`.
 V lerp(V const& x, V const& y, double a) { return x + ((y - x) * std::clamp(a, 0.0, 1.0)); }
 
@@ -244,17 +252,20 @@ std::optional<StowSlot> tubeSlotOf(PlayerState const& state, InventorySlot slot)
 
 WeaponBoxPose tubeKeyPose(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                           GunKey const& key, BodyMotion const& motion) {
-    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    return tubeKeyPoseOn(state.spawn.suit_type, torsoSkeletonPose(state, aim.frame, motion),
+                         state.spawn.loadout.weapons[static_cast<std::size_t>(slot)], key);
+}
+
+WeaponBoxPose tubeKeyPoseOn(suit::SuitType suit, SkeletonPose const& torso,
+                            weapon::WeaponType weapon, GunKey const& key) {
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     V const forward_local = unitOf(key.forward);
     V const up_raw = unitOf(key.up);
     V const up_local = normalized(up_raw - forward_local * dot(up_raw, forward_local));
     V const forward = boneDirection(chest, forward_local);
     V const up = boneDirection(chest, up_local);
-    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
-    Vec3<Length> const anchor =
-        restPointOn(state.spawn.suit_type, torso, Bone::k_chest, key.anchor);
+    Vec3<Length> const anchor = restPointOn(suit, torso, Bone::k_chest, key.anchor);
     return WeaponBoxPose{.center = anchor + forward * half_extents.z,
                          .forward = forward,
                          .right = normalized(cross(forward, up)),
@@ -286,71 +297,74 @@ double tubeOutgoingProgress(PlayerState const& state, TickPoint now) {
     return std::clamp(elapsed / duration, 0.0, 1.0);
 }
 
+SwitchGunPose tubeIncomingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
+                                 TubeSwitchKeys const& keys, double p, BodyMotion const& motion) {
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    auto const key_box = [&](GunKey const& key) {
+        return keyOf(tubeKeyPose(state, aim, slot, key, motion));
+    };
+    std::array<Key, 4> const path{key_box(keys.stow), key_box(keys.swing), key_box(keys.hand_over),
+                                  keyOf(firingWeaponPose(state, aim, slot))};
+    if (p < k_tube_in_end) {
+        return SwitchGunPose{.box = boxOn(legPose(path, 0, 2, std::max(p, 0.0) / k_tube_in_end),
+                                          envelopeOf(weapon, 0.0)),
+                             .holder = Holder::k_right_tube,
+                             .slot = slot};
+    }
+    double const share = shareOf(p, k_tube_in_end, 1.0);
+    return SwitchGunPose{.box = boxOn(legPose(path, 2, 3, share), envelopeOf(weapon, share)),
+                         .holder = Holder::k_right_hand,
+                         .slot = slot};
+}
+
+SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
+                                 TubeSwitchKeys const& keys, double p, BodyMotion const& motion) {
+    weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    auto const key_box = [&](GunKey const& key) {
+        return keyOf(tubeKeyPose(state, aim, slot, key, motion));
+    };
+    std::array<Key, 5> const path{keyOf(firingWeaponPose(state, aim, slot)),
+                                  key_box(keys.take_over), key_box(keys.hand_back),
+                                  key_box(keys.swing_back), key_box(keys.stow)};
+    if (p < k_take_over_end) {
+        double const share = std::max(p, 0.0) / k_take_over_end;
+        return SwitchGunPose{
+            .box = boxOn(legPose(path, 0, 1, share), envelopeOf(weapon, 1.0 - share)),
+            .holder = Holder::k_right_hand,
+            .slot = slot};
+    }
+    if (p < k_hand_back_end) {
+        return SwitchGunPose{
+            .box = boxOn(legPose(path, 1, 2, shareOf(p, k_take_over_end, k_hand_back_end)),
+                         envelopeOf(weapon, 0.0)),
+            .holder = Holder::k_left_hand,
+            .slot = slot};
+    }
+    return SwitchGunPose{.box = boxOn(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0)),
+                                      envelopeOf(weapon, 0.0)),
+                         .holder = Holder::k_left_tube,
+                         .slot = slot};
+}
+
 TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim, double p_in,
                                   double p_out, BodyMotion const& motion,
                                   AgentPresentation const& presentation) {
     TubeSwitchPoses result;
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
-    suit::SuitType const suit = state.spawn.suit_type;
-    auto const folded = [&](InventorySlot slot) {
-        return weaponFrameVec(
-            weaponFoldedHalfExtents(state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]));
-    };
-    auto const held = [&](InventorySlot slot) {
-        return detail::heldGunHalfExtents(
-            state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
-    };
-    auto const key_box = [&](InventorySlot slot, GunKey const& key) {
-        return keyOf(tubeKeyPose(state, aim, slot, key, motion));
-    };
-
     std::optional<StowSlot> const incoming_slot = tubeSlotOf(state, current);
     if (incoming_slot.has_value() && p_in < 1.0) {
-        TubeSwitchKeys const keys = *tubeSwitchKeys(suit, *incoming_slot);
-        std::array<Key, 4> const path{key_box(current, keys.stow), key_box(current, keys.swing),
-                                      key_box(current, keys.hand_over),
-                                      keyOf(firingWeaponPose(state, aim, current))};
-        if (p_in < k_tube_in_end) {
-            result.incoming = SwitchGunPose{
-                .box = boxOn(legPose(path, 0, 2, p_in / k_tube_in_end), folded(current)),
-                .holder = Holder::k_right_tube,
-                .slot = current};
-        } else {
-            result.incoming = SwitchGunPose{
-                .box = boxOn(legPose(path, 2, 3, shareOf(p_in, k_tube_in_end, 1.0)), held(current)),
-                .holder = Holder::k_right_hand,
-                .slot = current};
-        }
+        result.incoming = tubeIncomingPoseOn(state, aim, current,
+                                             *tubeSwitchKeys(state.spawn.suit_type, *incoming_slot),
+                                             p_in, motion);
     }
-
     auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
     std::optional<StowSlot> const outgoing_slot =
         presentation.previous_slot != state.live.slots.current ? tubeSlotOf(state, previous)
                                                                : std::nullopt;
     if (outgoing_slot.has_value() && p_out < 1.0) {
-        TubeSwitchKeys const keys = *tubeSwitchKeys(suit, *outgoing_slot);
-        std::array<Key, 5> const path{
-            keyOf(firingWeaponPose(state, aim, previous)), key_box(previous, keys.take_over),
-            key_box(previous, keys.hand_back), key_box(previous, keys.swing_back),
-            key_box(previous, keys.stow)};
-        if (p_out < k_take_over_end) {
-            result.outgoing = SwitchGunPose{
-                .box = boxOn(legPose(path, 0, 1, p_out / k_take_over_end), held(previous)),
-                .holder = Holder::k_right_hand,
-                .slot = previous};
-        } else if (p_out < k_hand_back_end) {
-            result.outgoing = SwitchGunPose{
-                .box = boxOn(legPose(path, 1, 2, shareOf(p_out, k_take_over_end, k_hand_back_end)),
-                             held(previous)),
-                .holder = Holder::k_left_hand,
-                .slot = previous};
-        } else {
-            result.outgoing = SwitchGunPose{
-                .box = boxOn(legPose(path, 2, 4, shareOf(p_out, k_hand_back_end, 1.0)),
-                             folded(previous)),
-                .holder = Holder::k_left_tube,
-                .slot = previous};
-        }
+        result.outgoing = tubeOutgoingPoseOn(state, aim, previous,
+                                             *tubeSwitchKeys(state.spawn.suit_type, *outgoing_slot),
+                                             p_out, motion);
     }
     return result;
 }

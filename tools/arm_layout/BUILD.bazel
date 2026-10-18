@@ -1,22 +1,17 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The deterministic search for every suit's weapon-arm layout (the root on the yoke, the shortest
-# segment length, hang, idle tilt and ready via), against animation:arm_layout, its left hand's
-# steady intervals, against animation:held_arm_model, and its carrier pairs and hand-over key,
-# against animation:carrier_layout. Tool only; nothing in the game links it.
+# segment length, hang, idle tilt and ready via), against animation:arm_layout, and its left hand's
+# steady intervals, against animation:held_arm_model. Tool only; nothing in the game links it.
 cc_library(
     name = "layout_search",
-    srcs = [
-        "layout_search.cpp",
-        "pair_search.cpp",
-    ],
+    srcs = ["layout_search.cpp"],
     hdrs = ["layout_search.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion_drive",
-        "//src/unbound/animation:carrier_layout",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:joint_limits",
@@ -67,6 +62,24 @@ cc_library(
     ],
 )
 
+# The tube search: measures the tube switch keys against animation:tube_layout and nudges their
+# anchors within a time budget. Tool only; nothing in the game links it.
+cc_library(
+    name = "tube_search",
+    srcs = ["tube_search.cpp"],
+    hdrs = ["tube_search.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:tube_layout",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
+    ],
+)
+
 cc_binary(
     name = "search",
     srcs = ["search_main.cpp"],
@@ -74,9 +87,8 @@ cc_binary(
     deps = [
         ":hold_search",
         ":layout_search",
+        ":tube_search",
         "//src/unbound/animation:arm_layout",
-        "//src/unbound/animation:carrier_layout",
-        "//src/unbound/animation:handover",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:joint_limits",
         "//unbound/common:enum",
@@ -85,6 +97,7 @@ cc_binary(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:hold_table",
         "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
     ],
 )
 
@@ -127,26 +140,6 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/modelling:hold_table",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# Test contract: the carrier-pair search on the light suit (deterministic, recounted, admissible).
-cc_test(
-    name = "carrier_search_test",
-    size = "medium",
-    srcs = ["carrier_search_test.cc"],
-    data = ["//src/unbound/animation:joint_limit_tables"],
-    tags = ["exclusive"],
-    deps = [
-        ":layout_search",
-        "//src/unbound/animation:carrier_layout",
-        "//src/unbound/animation:joint_limits",
-        "//unbound/common:fundamental_types",
-        "//unbound/common:suit",
-        "//unbound/common:units",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

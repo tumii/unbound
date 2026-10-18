@@ -23,7 +23,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
-#include "src/unbound/animation/carrier_arm_pose.hpp"
+#include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -811,17 +811,11 @@ TEST(ArmReadyWiringTest, TheJustLeftLargeSlotsArmIsTheReadyPoseAtOneMinusTheStow
         ASSERT_LT(tau, 1.0);
         WeaponAim const aim = aimOf(s, yaw, 40.0);
         ArmReadyPose const want = armReadyPose(s, aim, -1.0, w, tau);
-        CarrierArmPoses const poses = carrierArmPoses(s, aim, k_now, {}, presentation);
-        bool found = false;
-        for (std::size_t a = 0; a < poses.count; ++a) {
-            if (poses.arms[a].carrier != Category::k_large) continue;
-            found = true;
-            for (std::size_t j = 0; j < 3; ++j) {
-                EXPECT_LT(distanceMm(poses.arms[a].joint[j], want.joint[j]), 1e-9)
-                    << weapon::name(w);
-            }
+        std::optional<LargeArmPose> const large = largeArmPose(s, aim, k_now, {}, presentation);
+        ASSERT_TRUE(large.has_value()) << weapon::name(w);
+        for (std::size_t j = 0; j < 3; ++j) {
+            EXPECT_LT(distanceMm(large->joint[j], want.joint[j]), 1e-9) << weapon::name(w);
         }
-        EXPECT_TRUE(found) << weapon::name(w);
     }
 }
 

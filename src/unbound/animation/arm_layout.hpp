@@ -35,7 +35,7 @@
 // carries the helmet and the jaw; the held gun is world-referenced, as the simulation places it.
 // At pitch 0 the posed body is the rest body, whose chest axes are the unit axes. For the table's
 // own layout (`suitArmLayout`) the model's poses equal the runtime's (`armPose`,
-// `carrierArmPoses`, `armWeaponBoxPose`, `idleWeaponPose`, `firingWeaponPose`, `armReadyPose` on
+// `largeArmPose`, `armWeaponBoxPose`, `idleWeaponPose`, `firingWeaponPose`, `armReadyPose` on
 // `armLayoutState` with `armLayoutAim` and motion `armLayoutMotion`) within 1e-6 mm.
 // Presentation and tooling only; no simulation code reads it. Pure, deterministic.
 namespace unbound {
@@ -221,22 +221,21 @@ struct ArmLayoutStow {
 /// \brief The stow obstacles of `suit` at rest: for the small carrier (when `capacity.small > 0`)
 ///   every `k_side_arm` and `k_small` weapon, then for the medium carrier (when `capacity.medium >
 ///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order,
-///   except `k_ball_launcher`; each the `detail::swingKeyframeFor(armLayoutState(suit, 0), its
-///   torso, weapon, carrier, k_stow)` box (folded envelope) plus, as a second solid, its trigger
-///   box posed in that box's frame. Each is taken alone (as if the only stowed gun). Reads only the
-///   pack's rear and top, the stow floor (`SuitGeometry::stow_floor_up`) and the small pair's
-///   radius of the table, which the arm-layout search never moves. At view pitch `p` the
-///   predicates use the same stows carried by the chest of `armLayoutTorso(suit, p)` (the
-///   `k_stow` key on that torso). Pure.
+///   except `k_ball_launcher`; each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
+///   tubeSwitchKeys(suit, slot)->stow)` (animation/tube_switch.hpp; folded envelope, pointing
+///   straight back from the pack, grip right) on the torso of `armLayoutState(suit, 0)` plus, as a
+///   second solid, its trigger box posed in that box's frame. Each is taken alone (as if the only
+///   stowed gun). Reads only the tube rows, which the arm-layout search never moves. At view
+///   pitch `p` the predicates use the same stows carried by the chest of `armLayoutTorso(suit, p)`
+///   (the stow key on that torso). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit);
 
 /// \brief `armLayoutStows(suit)` with every small-carrier stow's solids (`carrier == k_small`)
-///   translated by `(0, 0, stow_floor_up - suitGeometry(suit).stow_floor_up)` (mm, body frame);
-///   every other stow unchanged; same order and count. Exact, because the stow floor enters the
-///   small stow only as that offset (`swingKeyframe` `k_stow`). So `armLayoutStowsAt(suit,
-///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)`; any other floor gives the
-///   stows at that floor. Pure.
+///   translated by `(0, 0, stow_floor_up - suitGeometry(suit).stow_floor_up)` (mm, body frame):
+///   the small stows lifted with a moved stow floor, the way the thruster placement checks a
+///   candidate floor; every other stow unchanged; same order and count. So `armLayoutStowsAt(suit,
+///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit,
                                                           MilliMeterI32 stow_floor_up);
@@ -262,7 +261,7 @@ struct ArmLayoutDrawn {
 ///   claws on the gun's grip, `weaponGripPoint`, whenever it lies within the comfortable
 ///   reach). The held gun
 ///   is world-referenced: it does not move with the body. For the table's layout this is `armPose`
-///   (side +1) or the large arm of `carrierArmPoses` (side -1) and `firingWeaponPose` /
+///   (side +1) or the large arm of `largeArmPose` (side -1) and `firingWeaponPose` /
 ///   `armWeaponBoxPose` of a settled draw on `armLayoutState(suit, pitch_deg)` with `armLayoutAim`
 ///   and motion `armLayoutMotion(pitch_deg)`, within 1e-6 mm. Pure.
 /// \pre `suit` valid; `weaponRail(w, side > 0 ? k_arm : k_large)` engaged; `layout.segment_length >
@@ -287,7 +286,7 @@ struct ArmLayoutHang {
 ///   `weaponFrameVec(weaponFoldedHalfExtents(w))`, and `rail = *weaponRail(w, side > 0 ? k_arm :
 ///   k_large)`: the gun's claw anchor is on the effector. The hang rides on the chest: every pitch
 ///   gives the rest hang moved rigidly by the chest. For the table's layout this is the resting arm
-///   of `armPose` / `carrierArmPoses` and `armWeaponBoxPose` / `idleWeaponPose` on
+///   of `armPose` / `largeArmPose` and `armWeaponBoxPose` / `idleWeaponPose` on
 ///   `armLayoutState(suit, pitch_deg)` with motion `armLayoutMotion(pitch_deg)` within 1e-6 mm.
 ///   Pure.
 /// \pre as `armLayoutDrawn`.
