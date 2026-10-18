@@ -36,7 +36,7 @@ ResolvedColors applySide(ResolvedColors const& colors, SideOverrides const& side
 }  // namespace
 
 ColorRelation colorRelation(ColorViewer viewer, std::uint64_t agent_id, std::uint8_t agent_team) {
-    if (viewer.agent_id != 0 && viewer.agent_id == agent_id) return ColorRelation::k_own;
+    if (viewer.agent_id == agent_id) return ColorRelation::k_own;
     if (isNumberedTeam(viewer.team_id)) {
         return agent_team == viewer.team_id ? ColorRelation::k_own : ColorRelation::k_enemy;
     }

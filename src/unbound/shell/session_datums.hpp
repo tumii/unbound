@@ -163,6 +163,10 @@ struct KillCamRequest {
 struct LocalPlayerView {
     PlayerState state;
     bool has_body = false;
+    /// \brief The local player's own agent id, with or without a body; nullopt when it has none
+    ///   (a joining client before its first spawn or while waiting out a map change, a replay).
+    /// \detail 0 is a real id (the local-play and listen-host ego).
+    std::optional<std::uint64_t> agent_id;
     unbound::ui::BodilessKind bodiless_kind = unbound::ui::BodilessKind::k_owed;
     // The published world's own tick -- the frame's clock (the one sim clock; a bodiless view
     // has no agent state to time anything off).
