@@ -14,6 +14,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
+#include "src/unbound/world/team_palette.hpp"
 
 namespace unbound::render {
 
@@ -144,7 +145,7 @@ char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
 }
 
 // A departed row's text color: clearly below the HUD's 165 inactive-caption grey, still readable on
-// the scoreboard's dark panel; below teamColor's own hues, so a departed row never reads as a live
+// the scoreboard's dark panel; below the team colours, so a departed row never reads as a live
 // one even inside a team block. No strike-through, no suffix -- the color alone marks it.
 constexpr ImU32 k_scoreboard_absent_text_color = IM_COL32(120, 120, 120, 255);
 
@@ -181,7 +182,7 @@ void drawScoreboardTotalsCells(std::vector<ui::ScoreboardColumn> const& columns,
 }  // namespace
 
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
-                    int window_width, int window_height) {
+                    ColorPalette const& palette, int window_width, int window_height) {
     ImGui::SetNextWindowPos(ImVec2(window_width * 0.5f, window_height * 0.12f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.0f));
     ImGui::Begin("Scoreboard", nullptr,
@@ -215,7 +216,10 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
             ImVec2 const top_left = ImGui::GetCursorScreenPos();
 
             std::optional<SDL_FColor> const team_hue =
-                block.has_team ? teamColor(block.team_id) : std::nullopt;
+                block.has_team && isNumberedTeam(block.team_id)
+                    ? std::optional<SDL_FColor>(
+                          opaqueSdlColor(paletteTeam(palette, block.team_id).effect))
+                    : std::nullopt;
             ImU32 const frame_color =
                 team_hue ? imColorFromFColor(*team_hue) : k_scoreboard_neutral_color;
 
@@ -228,10 +232,13 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
                             team_hue ? imColorFromFColor(*team_hue, k_scoreboard_name_row_bg_alpha)
                                      : IM_COL32(200, 200, 210, k_scoreboard_name_row_bg_alpha));
                         ImGui::TableSetColumnIndex(0);
-                        if (block.has_team) {
+                        if (team_hue.has_value()) {
                             SDL_FColor const hue = *team_hue;
-                            ImGui::TextColored(ImVec4(hue.r, hue.g, hue.b, 1.0f), "team %u",
-                                               static_cast<unsigned>(block.team_id));
+                            std::string const name(k_team_names[block.team_id]);
+                            ImGui::TextColored(ImVec4(hue.r, hue.g, hue.b, 1.0f), "%s",
+                                               name.c_str());
+                        } else if (block.has_team) {
+                            ImGui::Text("team %u", static_cast<unsigned>(block.team_id));
                         } else {
                             ImGui::TextUnformatted("no team");
                         }

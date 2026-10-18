@@ -59,30 +59,4 @@ inline constexpr std::array<std::string_view, k_max_teams + 1> k_team_names = {"
     return team_id >= 1 && team_id <= k_max_teams;
 }
 
-/// \brief One team hue as linear RGB in [0, 1].
-/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
-struct TeamHue {
-    float r = 1.0f;
-    float g = 1.0f;
-    float b = 1.0f;
-    friend bool operator==(TeamHue const&, TeamHue const&) = default;
-};
-
-/// \brief `k_no_team_colors.effect` as a float hue.
-inline constexpr TeamHue k_no_team_hue{static_cast<float>(k_no_team_colors.effect.r) / 255.0f,
-                                       static_cast<float>(k_no_team_colors.effect.g) / 255.0f,
-                                       static_cast<float>(k_no_team_colors.effect.b) / 255.0f};
-
-/// \brief `canonicalTeamColors(team_id)->effect` as a float hue; nullopt where
-///   `canonicalTeamColors` is.
-[[nodiscard]] constexpr std::optional<TeamHue> teamHue(std::uint8_t team_id) {
-    std::optional<TeamColors> const colors = canonicalTeamColors(team_id);
-    if (!colors) {
-        return std::nullopt;
-    }
-    return TeamHue{static_cast<float>(colors->effect.r) / 255.0f,
-                   static_cast<float>(colors->effect.g) / 255.0f,
-                   static_cast<float>(colors->effect.b) / 255.0f};
-}
-
 }  // namespace unbound

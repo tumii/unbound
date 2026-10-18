@@ -162,11 +162,14 @@ struct SegmentColor {
 /// \brief One run of a feed line's text (the HUD-side counterpart of ui/event_log.hpp's/
 ///   ui/flag_announcement.hpp's `TextSegment`, resolved to an actual colour by main.cpp from the
 ///   roster instead of carrying an agent id).
-/// \detail `color` set means "draw this run in `color`" (a player's own roster/team colour);
-///   `nullopt` means "draw it in the line's own tone colour" (see `HudAnnouncement::tone`).
+/// \detail `color` set means "draw this run in `color`" (a player's resolved colour, a team or
+///   weapon tint); `nullopt` means "draw it in the line's own tone colour" (see
+///   `HudAnnouncement::tone`). `outline` set draws the run's 1 px halo in `outline` instead of
+///   black (an event-log name's resolved team colour).
 struct HudTextSegment {
     std::string text;
     std::optional<SegmentColor> color;
+    std::optional<SegmentColor> outline;
 };
 
 /// \brief One resolved feed line for the `announce`/`eventlog` HUD elements (ui/
@@ -356,8 +359,8 @@ struct HudState {
     ///   `!show` draws nothing. Non-owning, like `layout`/`overview`.
     MatchHudView const* match = nullptr;
     /// \brief The local viewer's own team (0 = no team, `k_spectator_team` = spectating), read by
-    ///   a `team_border=1` outline (`teamColor(local_team)`, `k_no_team_hue` when teamless) and by
-    ///   `drawScoreElement`'s carrier-name colouring.
+    ///   a `team_border=1` outline and a `team_bg=1` background (looked up in the palette
+    ///   `drawHudLayout` is given).
     std::uint8_t local_team = 0;
     /// \brief This frame's flags (`FrameScene::flags`), for the `compass` element's flag ticks;
     ///   nullptr draws no flag ticks (and gates `compass` off entirely -- see hud.hpp). Non-owning.

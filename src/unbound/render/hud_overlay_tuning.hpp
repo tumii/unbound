@@ -137,7 +137,7 @@ constexpr float k_scoreboard_frame_thickness_px = 1.5f;
 // a teamless board, or a stray team_id == 0 group inside a teamed one).
 constexpr ImU32 k_scoreboard_neutral_color = IM_COL32(200, 200, 210, 255);
 // The team-name row's full-row background wash, tinted from the block's own
-// color (teamColor/k_scoreboard_neutral_color) at this alpha -- low enough
+// color (the team effect colour/k_scoreboard_neutral_color) at this alpha -- low enough
 // that the row still reads as a wash, not a solid team-colored bar.
 constexpr int k_scoreboard_name_row_bg_alpha = 60;
 // Total row's background highlight, distinct from the RowBg zebra striping.

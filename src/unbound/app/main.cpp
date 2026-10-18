@@ -102,6 +102,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -142,12 +143,18 @@ constexpr bool k_can_hot_swap = false;
 #endif
 
 // The ui::ScopeColorFn adapter ui::chatOverlayLinesFrom is injected with: render/visuals.hpp's
-// chatLineColor (SDL_FColor) converted to a plain SegmentColor, so ui/session_derivations.hpp
-// stays SDL-free (the render:entity_effects/addWeaponBoxes precedent).
+// chatLineColor (SDL_FColor, with a numbered sender team's palette effect colour) converted to a
+// plain SegmentColor, so ui/session_derivations.hpp stays SDL-free (the
+// render:entity_effects/addWeaponBoxes precedent).
 [[nodiscard]] unbound::SegmentColor chatScopeColor(unbound::ChatScope scope,
-                                                   std::uint8_t sender_team,
-                                                   std::uint8_t own_team) {
-    SDL_FColor const c = unbound::chatLineColor(scope, sender_team, own_team);
+                                                   std::uint8_t sender_team, std::uint8_t own_team,
+                                                   unbound::ColorPalette const& palette) {
+    std::optional<SDL_FColor> const sender_effect =
+        unbound::isNumberedTeam(sender_team)
+            ? std::optional<SDL_FColor>(
+                  unbound::opaqueSdlColor(unbound::paletteTeam(palette, sender_team).effect))
+            : std::nullopt;
+    SDL_FColor const c = unbound::chatLineColor(scope, sender_team, own_team, sender_effect);
     return unbound::SegmentColor{static_cast<std::uint8_t>(std::clamp(c.r, 0.0f, 1.0f) * 255.0f),
                                  static_cast<std::uint8_t>(std::clamp(c.g, 0.0f, 1.0f) * 255.0f),
                                  static_cast<std::uint8_t>(std::clamp(c.b, 0.0f, 1.0f) * 255.0f)};
@@ -1458,9 +1465,9 @@ int main(int argc, char** argv) {
             // Ages on the session's own steady_clock epoch (session.cpp's nowNs(), the convention
             // `received_at_ns` is stamped in), never `now_ns`.
             std::vector<unbound::ui::ChatOverlayLine> const chat_lines =
-                unbound::ui::chatOverlayLinesFrom(*view->chat, roster, *view->stats,
-                                                  labels.chat_own_team, frame.epoch_now_ns,
-                                                  &chatScopeColor, shell.routing.chat_input_open);
+                unbound::ui::chatOverlayLinesFrom(
+                    *view->chat, roster, *view->stats, labels.chat_own_team, frame.epoch_now_ns,
+                    &chatScopeColor, shell.palette, shell.routing.chat_input_open);
             // The chat window's rect comes from the layout's first ENABLED `chat` element.
             unbound::render::HudLayout const& active_hud_layout =
                 unbound::shell::activeHudLayout(shell.assembly, shell.reload);
@@ -1721,9 +1728,6 @@ int main(int argc, char** argv) {
             }
             for (std::uint8_t team = 1; team <= match.team_count; ++team) {
                 match_view.team_scores.push_back(match.team_scores[team]);
-                SDL_FColor const c =
-                    unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-                match_view.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
             }
             match_view.spectating = shell.cameras.spectating && !shell.death.killcam_on &&
                                     !shell.death.death_zoom.has_value();
@@ -1863,12 +1867,7 @@ int main(int argc, char** argv) {
             if (labels.killcam_label.has_value()) drawKillCamLabel(*labels.killcam_label);
             if (labels.spawn_button.has_value()) {
                 unbound::shell::SpawnButtonView const& button = *labels.spawn_button;
-                ImU32 hue = k_time_scale_label_color;
-                if (std::optional<SDL_FColor> const team_hue = unbound::teamColor(button.team);
-                    team_hue.has_value()) {
-                    hue = ImGui::ColorConvertFloat4ToU32(
-                        ImVec4{team_hue->r, team_hue->g, team_hue->b, 1.0f});
-                }
+                ImU32 const hue = IM_COL32(button.hue.r, button.hue.g, button.hue.b, 255);
                 drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
             }
         }

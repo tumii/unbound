@@ -150,10 +150,16 @@ struct HudElement {
     ///   config-name character rule (`[A-Za-z0-9_-]+`). Required for `crosshair`; empty otherwise.
     std::string file;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the `border` in the
-    ///   local team's hue (`teamColor(HudState::local_team)`, `k_no_team_hue` when teamless)
-    ///   instead of `color`; for `player_list` the hue of the list's own `team` instead
-    ///   (`k_no_team_hue` for team 0).
+    ///   local team's resolved effect colour (`paletteTeam(palette, HudState::local_team).effect`,
+    ///   the palette `drawHudLayout` is given; the no-team colours when teamless) instead of
+    ///   `color`, at `color`'s alpha; for `player_list` the effect colour of the list's own `team`.
     bool team_border = false;
+    /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the background with the
+    ///   RGB of the viewer's team colour (`paletteTeam(palette, HudState::local_team).team`, the
+    ///   palette `drawHudLayout` is given; for `player_list` the list's own `team`) and the alpha
+    ///   of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on any other type is
+    ///   "unknown key: team_bg".
+    bool team_bg = false;
     /// \brief `player_list` only: 0 = every player, else the team listed (1..k_hud_max_team).
     std::uint8_t team = 0;
 };
@@ -197,9 +203,10 @@ struct HudParseError {
 ///   -- is an error naming the offending token. Never throws: every failure returns a HudParseError
 ///   instead. Pure.
 /// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
-///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` (the `enabled` 0/1
-///   rule) is accepted on `panel`, `minimap`, `score`, `compass` and `player_list`, and is
-///   "unknown key: team_border" on every other type.
+///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` and `team_bg=0|1`
+///   (the `enabled` 0/1 rule; any other value is "team_border must be 0 or 1" / "team_bg must be
+///   0 or 1") are accepted on `panel`, `minimap`, `score`, `compass` and `player_list`, and are
+///   "unknown key: team_border" / "unknown key: team_bg" on every other type.
 /// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
 ///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
 ///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
@@ -219,7 +226,8 @@ struct HudParseError {
 ///   `stat=` is emitted only for `bar`; `range=` is emitted only when non-zero, `terrain=0`/
 ///   `shots=0` only when false (both default true, so a `minimap` line with the defaults emits
 ///   neither); `set=` is emitted whenever `keyset != HudKeySet::k_free` (so `set=auto` round-trips
-///   the same as `set=slice`); `team_border=1` is emitted right after `border=` only when true;
+///   the same as `set=slice`); `team_border=1` is emitted right after `border=` only when true,
+///   then `team_bg=1` only when true;
 ///   `team=<n>` is emitted right after `size=` for `player_list` (always, 0 included) and never
 ///   for any other type.
 ///   Round-trip identity holds: parseHudElement(serializeHudElement(e))

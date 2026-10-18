@@ -461,6 +461,9 @@ int main(int argc, char** argv) {
     // --match: a scripted MatchHudView for the `score` HUD element -- two team scores, phase "live"
     // with 4:20 remaining, and (with --flags) the carried team-2 flag shown held by "guy". Built
     // once, outside render_tick, since nothing about it changes per tick.
+    unbound::ColorPalette const palette = unbound::buildColorPalette(
+        unbound::ColorSettings{}, unbound::ColorViewer{0, unbound::k_spectator_team});
+
     unbound::MatchHudView scripted_match;
     if (script.match) {
         scripted_match.show = true;
@@ -468,11 +471,6 @@ int main(int argc, char** argv) {
         scripted_match.phase_remaining_s = 4.0 * 60.0 + 20.0;
         scripted_match.round_based = false;
         scripted_match.team_scores = {1, 0};
-        for (std::uint8_t team = 1; team <= 2; ++team) {
-            SDL_FColor const c =
-                unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-            scripted_match.team_colors.push_back(unbound::RenderColor{c.r, c.g, c.b, 1.0f});
-        }
         for (unbound::FlagState const& f : world.flags) {
             unbound::FlagStatusView status;
             status.team_id = f.spawn.team_id;
@@ -489,15 +487,13 @@ int main(int argc, char** argv) {
         }
     }
 
-    // Team 1/2's own hues (already computed into scripted_match.team_colors when --match is on,
-    // but this lambda stands alone so the two scripted feeds below don't depend on that block's
-    // own loop order) -- what a name segment's colour comes from in both scripted feeds, the same
-    // roster-colour role app/main.cpp fills from AgentIdentity/bot team.
-    auto const scripted_name_color = [](std::uint8_t team) -> unbound::SegmentColor {
-        SDL_FColor const c = unbound::teamColor(team).value_or(SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
-        return unbound::SegmentColor{static_cast<std::uint8_t>(c.r * 255.0f),
-                                     static_cast<std::uint8_t>(c.g * 255.0f),
-                                     static_cast<std::uint8_t>(c.b * 255.0f)};
+    // A team's resolved effect colour in the scene's palette (white for a team that is not
+    // numbered) -- what a name segment's and a "flag" word's colour comes from in both scripted
+    // feeds.
+    auto const scripted_name_color = [&palette](std::uint8_t team) -> unbound::SegmentColor {
+        if (!unbound::isNumberedTeam(team)) return unbound::SegmentColor{255, 255, 255};
+        unbound::Color const c = unbound::paletteTeam(palette, team).effect;
+        return unbound::SegmentColor{c.r, c.g, c.b};
     };
 
     // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
@@ -524,10 +520,11 @@ int main(int argc, char** argv) {
     // "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
     // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
     // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
-    // "flag" word its own segment tinted by world::teamColor(2), never "your"/"enemy"), a throw
-    // (the k_flag_dropped kind), a team join, a capture naming team 1's own flag inside a bad-tone
-    // line, and a return naming team 4's flag inside a good-tone line (a numbered team's own
-    // colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so a
+    // "flag" word its own segment tinted by team 2's palette effect colour, never "your"/"enemy"),
+    // a throw (the k_flag_dropped kind), a team join, a capture naming team 1's own flag inside a
+    // bad-tone line, and a return naming team 4's flag inside a good-tone line (a numbered team's
+    // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so
+    // a
     // `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
     // every one of the four team-tinted "flag" colours this scene can reach, each against both a
     // good and a bad tone.
@@ -657,9 +654,6 @@ int main(int argc, char** argv) {
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
     // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
     unbound::WorldPresentation presentation;
-    unbound::ColorPalette const palette = unbound::buildColorPalette(
-        unbound::ColorSettings{}, unbound::ColorViewer{0, unbound::k_spectator_team});
-
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
         double const look_yaw = camera_plan.scripted_look

@@ -11,6 +11,7 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::app {
@@ -111,7 +112,7 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
             }
             std::string const label =
                 team == 0 ? std::string("F1: play")
-                          : "F" + std::to_string(team) + ": team " + std::to_string(team);
+                          : "F" + std::to_string(team) + ": " + std::string(k_team_names[team]);
             ImGui::PushID(0x100 + team);
             if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
                 actions.request_team(team);

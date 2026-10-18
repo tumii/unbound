@@ -497,7 +497,7 @@ class Renderer3d final : public Renderer {
                                          s.view_mode != ViewMode::k_side && !s.fly_active)
                                             ? std::optional<double>(fov_deg)
                                             : std::nullopt;
-        drawHudLayout(hud_for_layout, m_width, m_height);
+        drawHudLayout(hud_for_layout, palette, m_width, m_height);
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
@@ -512,7 +512,7 @@ class Renderer3d final : public Renderer {
             }
         }
         if (s.show_scoreboard)
-            render::drawScoreboard(s.scoreboard, s.match.mode, m_width, m_height);
+            render::drawScoreboard(s.scoreboard, s.match.mode, palette, m_width, m_height);
         render::drawMatchHud(s.match, m_width, m_height);
         // drawDebugVectors3d (the force widget + ground-normal line) and the nameplate loop below
         // both draw to the ImGui foreground draw list, which paints over every ordinary window --
@@ -527,10 +527,12 @@ class Renderer3d final : public Renderer {
         if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
-                render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str());
+                render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str(),
+                                        toFColor(agent.colors.player));
             }
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
-                render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str());
+                render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str(),
+                                        player_color);
             }
             // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
             // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
@@ -569,7 +571,7 @@ class Renderer3d final : public Renderer {
                                          toVec3(pose.pole_top), marker_color, label);
             }
         }
-        if (!playing) drawOverviewSymbols3d(hud, cam);
+        if (!playing) drawOverviewSymbols3d(hud, palette, cam);
         if (!playing) drawSpawnMarkerRings(s, cam);
         if (!playing) drawMapSelectPreviewOverlay(s, cam);
 
@@ -1081,7 +1083,8 @@ class Renderer3d final : public Renderer {
     // anyway. Agent discs read at `render::overviewAgentRadiusPx`'s readable floor only (this
     // camera's perspective gives no single mm -> px ratio either, so the true-occupancy term
     // there -- `view.pixels_per_mm` left at its default 0 -- never contributes).
-    void drawOverviewSymbols3d(HudState const& hud_state, Camera3D const& cam) {
+    void drawOverviewSymbols3d(HudState const& hud_state, ColorPalette const& palette,
+                               Camera3D const& cam) {
         if (hud_state.overview == nullptr) return;
         OverviewFrame const& frame = *hud_state.overview;
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
@@ -1125,13 +1128,15 @@ class Renderer3d final : public Renderer {
         for (OverviewFlag const& flag : frame.flags) {
             if (std::optional<ImVec2> const p = project(flag.stand_x_mm, flag.stand_y_mm)) {
                 drawOverviewFlagSymbol(draw_list, *p, render::k_overview_flag_height_px * scale,
-                                       scale, flag.team_id, /*filled=*/false);
+                                       scale, paletteTeam(palette, flag.team_id).effect,
+                                       /*filled=*/false);
             }
         }
         for (OverviewFlag const& flag : frame.flags) {
             if (std::optional<ImVec2> const p = project(flag.x_mm, flag.y_mm)) {
                 drawOverviewFlagSymbol(draw_list, *p, render::k_overview_flag_height_px * scale,
-                                       scale, flag.team_id, /*filled=*/true);
+                                       scale, paletteTeam(palette, flag.team_id).effect,
+                                       /*filled=*/true);
             }
         }
 
@@ -1151,8 +1156,9 @@ class Renderer3d final : public Renderer {
                 heading_dx = static_cast<float>(screen_dx) * len;
                 heading_dy = static_cast<float>(screen_dy) * len;
             }
-            drawOverviewAgentSymbol(draw_list, *p, radius_px, scale, agent.suit, agent.team_id,
-                                    agent.is_viewer, heading_dx, heading_dy);
+            drawOverviewAgentSymbol(draw_list, *p, radius_px, scale, agent.suit,
+                                    paletteTeam(palette, agent.team_id).effect, agent.is_viewer,
+                                    heading_dx, heading_dy);
         };
         OverviewAgent const* viewer = nullptr;
         for (OverviewAgent const& agent : frame.agents) {
