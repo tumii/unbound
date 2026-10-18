@@ -892,6 +892,8 @@ cc_test(
     deps = [
         ":launch",
         "//src/unbound/serve",
+        "//src/unbound/serve:model_shot_spec",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
