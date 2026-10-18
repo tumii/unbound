@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/vec3.hpp"
@@ -17,9 +18,9 @@
 
 // The shared library behind both scene_viewer (pixels) and scene_trace (a plain-text state trace):
 // builds a GameMap + WorldState from a SceneScript, steps it through the real stepWorld one tick at
-// a time, and formats what happened as text. Never links render/*, SDL or net. scene_viewer.cpp
-// keeps the rendering/camera/screenshot code; everything about WHAT the world contains and HOW it
-// steps lives here so scene_trace (no GPU, sandbox-runnable) can share it.
+// a time, and formats what happened as text. Never links a render backend, SDL or net.
+// scene_viewer.cpp keeps the rendering/camera/screenshot code; everything about WHAT the world
+// contains and HOW it steps lives here so scene_trace (no GPU, sandbox-runnable) can share it.
 namespace unbound::tools {
 
 /// \brief How far from an agent's eye the synthesized aim_target sits on the scripted look ray when
@@ -85,13 +86,13 @@ struct SceneSetup {
 
 /// \brief Builds the scene's map copy and initial world from `script`.
 /// \detail One `PlayerState` per `script.agents` entry (index `i` gets `agent_id == i`, `team_id
-///   == team`, `view_yaw` from `yaw_deg`, the loadout from `loadout_index`/`weapons`/`arm_item`
-///   through `resolveLoadout` for `i == 0` or the analogous per-agent resolution (also consulting
-///   `grenade`, then `sanitizeLoadout`) for `i >= 1`), placed at `(x_mm, y_mm)` via
-///   `makeSpawnState` (a flying start, `k_spawn_height_above_ground_mm` above the ground) then,
-///   unless `z_mm` is given (an exact override) or this is `script.agents[0]` under
-///   `script.spawn == SceneSpawn::k_air` (which keeps the flying start), reset to the surface via
-///   `spawnOnSurface`. `world.rules.constraint = freeHeading()`. Then the top-level seeding:
+///   == team`, `view_yaw` from `yaw_deg`, `view_pitch` from `pitch_deg`, the loadout from
+///   `loadout_index`/`weapons`/`arm_item` through `resolveLoadout` for `i == 0` or the analogous
+///   per-agent resolution (also consulting `grenade`, then `sanitizeLoadout`) for `i >= 1`), placed
+///   at `(x_mm, y_mm)` via `makeSpawnState` (a flying start, `k_spawn_height_above_ground_mm` above
+///   the ground) then, unless `z_mm` is given (an exact override) or this is `script.agents[0]`
+///   under `script.spawn == SceneSpawn::k_air` (which keeps the flying start), reset to the surface
+///   via `spawnOnSurface`. `world.rules.constraint = freeHeading()`. Then the top-level seeding:
 ///   `--flags` forces `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a team-2 home
 ///   flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries; `--flag-dropped`
 ///   (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m left,
@@ -126,6 +127,18 @@ struct SceneSetup {
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);
+
+/// \brief The free camera's pose for `world` (the state being rendered).
+/// \detail For `script.camera != SceneCamera::k_free` returns nullopt. Otherwise the eye and
+///   target are `script.camera_at`/`script.look_at`, for `SceneCameraFrame::k_body` mapped through
+///   render::bodyFramePoint with the feet position (mm) and current view yaw
+///   (`yawFromQuantum(live.look.view_yaw)`) of the agent whose `agent_id` is `script.camera_agent`
+///   in `world.agents`, for `k_world` taken as world mm (`camera_agent` ignored), then
+///   render::lookAtCameraPose. Returns nullopt when that agent is absent from `world` (k_body only)
+///   or the two mapped points are less than 1 mm apart. Pure.
+/// \pre `script` came from parseSceneArgs (so k_free has both points).
+[[nodiscard]] std::optional<CameraPose> sceneFreeCameraPose(SceneScript const& script,
+                                                            WorldState const& world);
 
 /// \brief One stepped tick's result: the world `stepWorld` produced plus the events it emitted.
 struct SceneTick {
