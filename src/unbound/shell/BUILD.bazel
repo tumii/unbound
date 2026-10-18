@@ -1160,3 +1160,16 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "color_settings_test",
+    srcs = ["color_settings_test.cc"],
+    deps = [
+        ":color_settings",
+        "//src/unbound/config",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

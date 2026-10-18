@@ -2468,5 +2468,29 @@ TEST(EnsureNamedConfigFilesTest, PlayerFileGetsItsOwnFreshUid) {
     EXPECT_NE(foo.player_uid, custom.player_uid);
 }
 
+// -- Colour scheme ---------------------------------
+
+TEST(GameConfigTest, ColorSchemeAcceptsItsThreeWordsAndRejectsAnUnknownWord) {
+    std::vector<std::string> warnings;
+    for (std::string const word : {"default", "canonical", "override"}) {
+        EXPECT_EQ(parseGameConfig("color_scheme = " + word + "\n", &warnings).color_scheme, word);
+    }
+    EXPECT_TRUE(warnings.empty());
+    GameConfig const bad = parseGameConfig("color_scheme = canon\n", &warnings);
+    EXPECT_EQ(bad.color_scheme, GameConfig{}.color_scheme);
+    EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, ColorOverridePercentOutsideZeroToHundredWarnsAndKeepsTheDefault) {
+    for (std::string const bad : {"101", "-1"}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("color_enemy_effect_percent = " + bad + "\n", &warnings)
+                      .color_enemy_effect_percent,
+                  GameConfig{}.color_enemy_effect_percent)
+            << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
