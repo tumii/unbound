@@ -17,7 +17,10 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -422,6 +425,28 @@ TEST(PreviewOverlayCacheTest, AnEffectRgbChangeRebuildsBothPartsButAnAlphaChange
     EXPECT_EQ(cache.laserBuilds(), 2u);
     ASSERT_FALSE(out.tubes.empty());
     EXPECT_EQ(out.tubes[0].color.r, 0.7f);
+}
+
+TEST(PreviewOverlayCacheTest, TheSameFrameWithADifferentPaletteRebuildsBothParts) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    f.show_path = true;
+    setLaser(&f.ego, true);
+    PreviewOverlayCache cache;
+    (void)cache.update(f, egoColorScene(), k_palette);
+    (void)cache.update(f, egoColorScene(), k_palette);
+    EXPECT_EQ(cache.pathBuilds(), 1u);
+    EXPECT_EQ(cache.laserBuilds(), 1u);
+    ColorSettings changed;
+    changed.scheme = ColorScheme::k_override;
+    changed.enemy.player = ColorOverride{Color{255, 0, 255, 255}, 100};
+    ColorPalette const other = buildColorPalette(changed, ColorViewer{0, 1});
+    ASSERT_NE(other, k_palette);
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), other);
+    EXPECT_EQ(cache.pathBuilds(), 2u);
+    EXPECT_EQ(cache.laserBuilds(), 2u);
+    WorldState const world = previewWorld(f);
+    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world), egoColorScene(), other), out);
 }
 
 TEST(PreviewOverlayCacheTest, EachHeldMovementKeyRebuildsThePathButNeverTheLaser) {
