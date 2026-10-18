@@ -245,6 +245,63 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
         sameColor(mineDisplayColor(d, base + period + period / 2), mineCoreColor(d.spawn.payload)));
 }
 
+// --- mineBodyColor: the alert flash/blink of mineDisplayColor, else the owner's team colour
+// reddening with damage.
+
+constexpr SDL_FColor k_test_team{0.1f, 0.4f, 0.9f, 1.0f};
+
+DeployableState mineWithHitpoints(int hitpoints, int hitpoints_max) {
+    DeployableState d = makeMineForColor();
+    d.live.hitpoints = hitpoints;
+    d.spawn.hitpoints_max = hitpoints_max;
+    return d;
+}
+
+TEST(MineBodyColorTest, AnUnalertedMineAtFullHitpointsIsItsOwnersTeamColour) {
+    DeployableState const d = mineWithHitpoints(100, 100);
+    EXPECT_TRUE(sameColor(mineBodyColor(d, 0, k_test_team), deployableColor(k_test_team, 1.0)));
+}
+
+TEST(MineBodyColorTest, ADamagedMineReddensLikeADeployableAtItsHitpointFraction) {
+    DeployableState const d = mineWithHitpoints(25, 100);
+    SDL_FColor const body = mineBodyColor(d, 0, k_test_team);
+    EXPECT_TRUE(sameColor(body, deployableColor(k_test_team, 0.25)));
+    EXPECT_FALSE(sameColor(body, deployableColor(k_test_team, 1.0)));
+}
+
+TEST(MineBodyColorTest, ANonPositiveHitpointMaxReadsAsFractionZero) {
+    for (int const max : {0, -5}) {
+        DeployableState const d = mineWithHitpoints(10, max);
+        EXPECT_TRUE(sameColor(mineBodyColor(d, 0, k_test_team), deployableColor(k_test_team, 0.0)))
+            << max;
+    }
+}
+
+TEST(MineBodyColorTest, TheArmFlashIsTheAlertColourWhateverTheTeam) {
+    DeployableState d = mineWithHitpoints(100, 100);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    std::int64_t const flash_ns = toNanos(d.live.mine_armed_at) + (k_mine_arm_flash_ns / 2);
+    EXPECT_TRUE(sameColor(mineBodyColor(d, flash_ns, k_test_team), k_mine_alert_color));
+    std::int64_t const after_ns = toNanos(d.live.mine_armed_at) + k_mine_arm_flash_ns + 100'000'000;
+    EXPECT_TRUE(
+        sameColor(mineBodyColor(d, after_ns, k_test_team), deployableColor(k_test_team, 1.0)));
+}
+
+TEST(MineBodyColorTest, TheAlertBlinkFollowsMineDisplayColor) {
+    DeployableState d = mineWithHitpoints(100, 100);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
+    std::int64_t const period = k_mine_alert_blink_period_ns;
+    std::int64_t const start = k_mine_arm_flash_ns + (2 * period);
+    for (std::int64_t t = start; t < start + (2 * period); t += period / 4) {
+        bool const alert = sameColor(mineDisplayColor(d, t), k_mine_alert_color);
+        SDL_FColor const expected = alert ? k_mine_alert_color : deployableColor(k_test_team, 1.0);
+        EXPECT_TRUE(sameColor(mineBodyColor(d, t, k_test_team), expected)) << t;
+    }
+}
+
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
 // the railgun's near-hitscan slug drawn as one fading beam segment instead of the general per-kind
 // streak of intermediate samples. ---
@@ -540,6 +597,32 @@ TEST(MergeEndedRoundTest, AnOlderTrailGainsTheEndCarryingItsNewestFade) {
     EXPECT_EQ(end.weapon, r.weapon);
     EXPECT_EQ(end.out_of_map_fade, 0.5f);
     EXPECT_EQ(trail[1].position.x, 500) << "existing entries untouched";
+}
+
+TEST(MergeEndedRoundTest, AnEmptyTrailCarriesTheRoundsOwnerAndTeam) {
+    EndedRound r = endedRound();
+    r.owner = 7;
+    r.owner_team = 2;
+    std::deque<TrailEntry> trail;
+    mergeEndedRound(trail, r);
+    ASSERT_EQ(trail.size(), 2u);
+    for (TrailEntry const& e : trail) {
+        EXPECT_EQ(e.owner, 7u);
+        EXPECT_EQ(e.owner_team, 2);
+    }
+}
+
+TEST(MergeEndedRoundTest, AnAppendedEndKeepsTheTrailsOwnerAndTeam) {
+    EndedRound r = endedRound();
+    r.owner = 7;
+    r.owner_team = 2;
+    std::deque<TrailEntry> trail;
+    trail.push_back(
+        TrailEntry{50 * k_physics_tick_ns, Vec3i{500, -180, 1450}, r.weapon, 1.0f, 9, 1});
+    mergeEndedRound(trail, r);
+    ASSERT_EQ(trail.size(), 2u);
+    EXPECT_EQ(trail.back().owner, 9u);
+    EXPECT_EQ(trail.back().owner_team, 1);
 }
 
 TEST(MergeEndedRoundTest, ATrailAtOrPastTheEndTickIsUnchanged) {
