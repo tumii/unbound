@@ -182,6 +182,15 @@ TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndPointsTheThirdUpO
     }
 }
 
+// The idle hand segment points up on the light and the medium, down on the heavy.
+TEST(IdleHandDirectionTest, UpOnTheLightAndTheMediumDownOnTheHeavy) {
+    Vec3<double> const up{0.0, 0.0, 1.0};
+    EXPECT_NEAR(angleBetween(detail::idleHandDirection(suit::SuitType::k_light), up), 0.0, 1e-12);
+    EXPECT_NEAR(angleBetween(detail::idleHandDirection(suit::SuitType::k_medium), up), 0.0, 1e-12);
+    EXPECT_NEAR(angleBetween(detail::idleHandDirection(suit::SuitType::k_heavy), up * -1.0), 0.0,
+                1e-12);
+}
+
 // the hanging weapon arm's segments are the row's hang angles
 // back from straight up in the vertical plane through the root, the third direction the hanging
 // gun's axis, straight up, on both sides.

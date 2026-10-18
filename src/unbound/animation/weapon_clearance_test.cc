@@ -518,8 +518,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
 // its underside part (the railgun's trigger box, a large weapon's rail).
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
-// 10 mm, enters a stow solid grown by 10 mm. The small
-// stows, raised onto the stow floor, are measured (closest sample per stow), not asserted.
+// 10 mm, enters a stow solid grown by 10 mm, on every suit and every stow.
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
@@ -530,23 +529,14 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
         ASSERT_EQ(arm.segment_count, 3);
         double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
         for (auto const& [name, stow] : stowSolids(suit)) {
-            bool const small_stow = name.find("on the small stow") != std::string::npos;
-            double closest = std::numeric_limits<double>::infinity();
             for (std::size_t segment = 0; segment < 3; ++segment) {
                 for (int k = 0; k <= 100; ++k) {
                     P3 const p = mmOf(arm.joint[segment] +
                                       (arm.joint[segment + 1] - arm.joint[segment]) * (k / 100.0));
                     double const d = distanceToBox(stow, p);
-                    closest = std::min(closest, d);
-                    if (small_stow) continue;
                     EXPECT_GE(d, clearance - 1e-9) << suit::name(suit) << " " << name << " segment "
                                                    << segment << " sample " << k;
                 }
-            }
-            if (small_stow && closest < clearance - 1e-9) {
-                std::printf("[measured] %s %s: idle arm %.1f mm from the stow, wanted %.1f\n",
-                            std::string(suit::name(suit)).c_str(), name.c_str(), closest,
-                            clearance);
             }
         }
     }
