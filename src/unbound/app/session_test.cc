@@ -512,6 +512,52 @@ TEST(SessionViewBuilderTest, ForcedTeamMovesAndModeChangesSurviveSetWorld) {
     EXPECT_EQ(buffer.read().local.forced_team_moves, 3u);
 }
 
+// local.agent_id names the local player with or without a body; 0 is a real id.
+TEST(SessionViewBuilderSetWorldTest, TheUnspawnedSentinelPublishesNoAgentId) {
+    WorldState world;
+    PlayerState other;
+    other.spawn.agent_id = 0;
+    world.agents = {other};
+    SessionViewBuilder builder;
+    builder.setWorld(world, k_unspawned_agent_id, Vec3i{}, ui::BodilessKind::k_owed, 1);
+    EXPECT_EQ(builder.current().local.agent_id, std::nullopt);
+    EXPECT_FALSE(builder.current().local.has_body);
+}
+
+TEST(SessionViewBuilderSetWorldTest, AnAbsentAgentKeepsItsIdWithoutABody) {
+    WorldState world;
+    PlayerState other;
+    other.spawn.agent_id = 0;
+    world.agents = {other};
+    SessionViewBuilder builder;
+    builder.setWorld(world, 7, Vec3i{}, ui::BodilessKind::k_owed, 2);
+    EXPECT_EQ(builder.current().local.agent_id, std::optional<std::uint64_t>{7});
+    EXPECT_FALSE(builder.current().local.has_body);
+}
+
+TEST(SessionViewBuilderSetWorldTest, AgentZeroPresentIsTheLocalBodyWithIdZero) {
+    WorldState world;
+    PlayerState ego;
+    ego.spawn.agent_id = 0;
+    world.agents = {ego};
+    SessionViewBuilder builder;
+    builder.setWorld(world, 0, Vec3i{}, ui::BodilessKind::k_owed, 0);
+    EXPECT_EQ(builder.current().local.agent_id, std::optional<std::uint64_t>{0});
+    EXPECT_TRUE(builder.current().local.has_body);
+}
+
+TEST(SessionViewBuilderTest, SetLocalPlayerCarriesTheAgentId) {
+    SessionViewBuilder builder;
+    for (std::optional<std::uint64_t> id :
+         {std::optional<std::uint64_t>{0}, std::optional<std::uint64_t>{9},
+          std::optional<std::uint64_t>{}}) {
+        LocalPlayerView local;
+        local.agent_id = id;
+        builder.setLocalPlayer(local);
+        EXPECT_EQ(builder.current().local.agent_id, id);
+    }
+}
+
 // One body per roster entry, carrying that entry's own id, team and suit
 // (a roster mixes /bot spawn batches, so neither ids nor teams need be uniform).
 TEST(SpawnBotsTest, EachBodyTakesItsEntrysIdTeamAndSuit) {
