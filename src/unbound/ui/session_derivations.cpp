@@ -6,6 +6,7 @@
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_palette.hpp"
@@ -46,48 +47,62 @@ std::uint8_t teamOfAgent(std::uint64_t agent_id, std::vector<PlayerScore> const&
     return fallback;
 }
 
-// [0, 1] linear RGB -> a clamped 0-255 SegmentColor -- shared by segmentColorFor's bot branch and
-// tintColorFor's team branch below, both converting world::teamHue's own float hue.
-SegmentColor toSegmentColor(float r, float g, float b) {
-    return SegmentColor{static_cast<std::uint8_t>(std::clamp(r, 0.0f, 1.0f) * 255.0f),
-                        static_cast<std::uint8_t>(std::clamp(g, 0.0f, 1.0f) * 255.0f),
-                        static_cast<std::uint8_t>(std::clamp(b, 0.0f, 1.0f) * 255.0f)};
+/// \brief `c`'s RGB as a SegmentColor.
+SegmentColor toSegmentColor(Color const& c) { return SegmentColor{c.r, c.g, c.b}; }
+
+/// \brief `agent_id`'s team: its `stats` row's, else a live agent of `others`', else 0.
+std::uint8_t feedTeamOf(std::uint64_t agent_id, std::vector<PlayerScore> const& stats,
+                        std::span<PlayerState const> others) {
+    for (PlayerScore const& s : stats) {
+        if (s.agent_id == agent_id) return s.team_id;
+    }
+    for (PlayerState const& b : others) {
+        if (b.spawn.agent_id == agent_id) return b.spawn.team_id;
+    }
+    return 0;
 }
 
-// A feed name segment's colour: the roster's own colour, a live bot's own team colour, else white
-// -- never the line's tone colour, matching main.cpp's rule.
-std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
-                                            std::vector<AgentIdentity> const& roster,
-                                            std::span<PlayerState const> others) {
+/// \brief `agent_id`'s resolved roles for a feed name, or nullopt for an agent neither in `roster`
+///   nor live in `others`: `paletteAgent` of the roster tag's colours (alpha 255) or, for a bot,
+///   of no configured colours, on `feedTeamOf`'s team.
+std::optional<ResolvedColors> feedAgentColors(std::uint64_t agent_id,
+                                              std::vector<AgentIdentity> const& roster,
+                                              std::span<PlayerState const> others,
+                                              std::vector<PlayerScore> const& stats,
+                                              ColorPalette const& palette) {
+    std::uint8_t const team = feedTeamOf(agent_id, stats, others);
     if (AgentIdentity const* tag = findTag(roster, agent_id); tag != nullptr) {
-        return SegmentColor{static_cast<std::uint8_t>(tag->body_color.r),
-                            static_cast<std::uint8_t>(tag->body_color.g),
-                            static_cast<std::uint8_t>(tag->body_color.b)};
+        Color player = tag->body_color;
+        Color effect = tag->effect_color;
+        player.a = 255;
+        effect.a = 255;
+        return paletteAgent(palette, ColorIdentity{agent_id, team, player, effect});
     }
     for (PlayerState const& b : others) {
         if (b.spawn.agent_id != agent_id) continue;
-        TeamHue const hue = teamHue(b.spawn.team_id).value_or(TeamHue{1.0f, 1.0f, 1.0f});
-        return toSegmentColor(hue.r, hue.g, hue.b);
+        return paletteAgent(palette, ColorIdentity{agent_id, team, std::nullopt, std::nullopt});
     }
-    return SegmentColor{255, 255, 255};
+    return std::nullopt;
 }
 
 // ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_weapon` ->
 // weaponHue(tint_value)'s r, g, b bytes exactly (unbound/common/weapon/projectile_palette.hpp;
-// the raw weapon::WeaponType byte); `k_team` -> world::teamHue (white for a tint_value teamHue does
-// not know, e.g. 0 or the spectator sentinel); `k_none` -> nullopt (the line's own tone colour).
-std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value) {
+// the raw weapon::WeaponType byte); `k_team` -> paletteTeam(palette, tint_value).effect for a
+// numbered team, white otherwise (0 or the spectator sentinel); `k_none` -> nullopt (the line's
+// own tone colour).
+std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value,
+                                         ColorPalette const& palette) {
     switch (tint) {
         case SegmentTint::k_weapon: {
             if (tint_value >= toUnderlying(weapon::WeaponType::k_count)) {
-                return toSegmentColor(1.0f, 1.0f, 1.0f);
+                return SegmentColor{255, 255, 255};
             }
             Color const c = weaponHue(static_cast<weapon::WeaponType>(tint_value));
             return SegmentColor{c.r, c.g, c.b};
         }
         case SegmentTint::k_team: {
-            TeamHue const hue = teamHue(tint_value).value_or(TeamHue{1.0f, 1.0f, 1.0f});
-            return toSegmentColor(hue.r, hue.g, hue.b);
+            if (!isNumberedTeam(tint_value)) return SegmentColor{255, 255, 255};
+            return toSegmentColor(paletteTeam(palette, tint_value).effect);
         }
         case SegmentTint::k_none:
             return std::nullopt;
@@ -95,15 +110,31 @@ std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_val
     return std::nullopt;
 }
 
+/// \brief `segments` resolved to drawn colours: a name segment (`agent != 0`) in its agent's
+///   resolved player colour (white for an unknown agent), outlined in its resolved team colour
+///   when `outline_names`; every other segment by `tintColorFor`.
 std::vector<HudTextSegment> toHudSegments(std::vector<TextSegment> const& segments,
                                           std::vector<AgentIdentity> const& roster,
-                                          std::span<PlayerState const> others) {
+                                          std::span<PlayerState const> others,
+                                          std::vector<PlayerScore> const& stats,
+                                          ColorPalette const& palette, bool outline_names) {
     std::vector<HudTextSegment> out;
     out.reserve(segments.size());
     for (TextSegment const& segment : segments) {
-        out.push_back(HudTextSegment{
-            segment.text, segment.agent != 0 ? segmentColorFor(segment.agent, roster, others)
-                                             : tintColorFor(segment.tint, segment.tint_value)});
+        if (segment.agent == 0) {
+            out.push_back(HudTextSegment{segment.text,
+                                         tintColorFor(segment.tint, segment.tint_value, palette)});
+            continue;
+        }
+        std::optional<ResolvedColors> const colors =
+            feedAgentColors(segment.agent, roster, others, stats, palette);
+        if (!colors) {
+            out.push_back(HudTextSegment{segment.text, SegmentColor{255, 255, 255}});
+            continue;
+        }
+        HudTextSegment hud{segment.text, toSegmentColor(colors->player)};
+        if (outline_names) hud.outline = toSegmentColor(colors->team);
+        out.push_back(std::move(hud));
     }
     return out;
 }
@@ -129,11 +160,10 @@ std::vector<ScoreRow> scoreRowsFrom(
     return rows;
 }
 
-std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const& chat,
-                                                  std::vector<AgentIdentity> const& roster,
-                                                  std::vector<PlayerScore> const& stats,
-                                                  std::uint8_t viewer_team, std::int64_t now_ns,
-                                                  ScopeColorFn scope_color, bool chat_input_open) {
+std::vector<ChatOverlayLine> chatOverlayLinesFrom(
+    std::vector<ChatLineTag> const& chat, std::vector<AgentIdentity> const& roster,
+    std::vector<PlayerScore> const& stats, std::uint8_t viewer_team, std::int64_t now_ns,
+    ScopeColorFn scope_color, ColorPalette const& palette, bool chat_input_open) {
     std::vector<ChatOverlayLine> lines;
     lines.reserve(chat.size());
     for (ChatLineTag const& line : chat) {
@@ -165,7 +195,7 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(std::vector<ChatLineTag> const
                              : SegmentColor{200, 200, 200};
         std::uint8_t const from_team = teamOfAgent(line.from_agent, stats, viewer_team);
         out.scope = line.scope;
-        out.line_color = scope_color(line.scope, from_team, viewer_team);
+        out.line_color = scope_color(line.scope, from_team, viewer_team, palette);
         out.spectator_tag =
             !from_server && line.scope == ChatScope::k_all && from_team == k_spectator_team;
         out.text = line.text;
@@ -180,7 +210,7 @@ std::vector<HudAnnouncement> eventLogFrom(
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
-    render::SpeedUnit speed_unit, std::int64_t now_ns) {
+    render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette) {
     std::vector<HudAnnouncement> out;
     for (MatchEventTag const& tag : events) {
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;
@@ -198,8 +228,9 @@ std::vector<HudAnnouncement> eventLogFrom(
         if (!log_line) continue;
         double const alpha = eventLogAlpha(age_s);
         if (alpha <= 0.0) continue;
-        out.push_back(HudAnnouncement{toHudSegments(log_line->segments, roster, others),
-                                      log_line->tone, static_cast<float>(alpha)});
+        out.push_back(
+            HudAnnouncement{toHudSegments(log_line->segments, roster, others, stats, palette, true),
+                            log_line->tone, static_cast<float>(alpha)});
     }
     std::reverse(out.begin(), out.end());
     if (out.size() > k_event_log_max_visible) out.resize(k_event_log_max_visible);
@@ -210,7 +241,7 @@ std::vector<HudAnnouncement> announcementsFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
-    std::uint8_t viewer_team, std::int64_t now_ns) {
+    std::uint8_t viewer_team, std::int64_t now_ns, ColorPalette const& palette) {
     std::vector<HudAnnouncement> out;
     for (MatchEventTag const& tag : events) {
         double const age_s = static_cast<double>(now_ns - tag.received_at_ns) / 1e9;
@@ -221,8 +252,9 @@ std::vector<HudAnnouncement> announcementsFrom(
         if (!line) continue;
         double const alpha = announcementAlpha(age_s);
         if (alpha <= 0.0) continue;
-        out.push_back(HudAnnouncement{toHudSegments(line->segments, roster, others), line->tone,
-                                      static_cast<float>(alpha)});
+        out.push_back(
+            HudAnnouncement{toHudSegments(line->segments, roster, others, {}, palette, false),
+                            line->tone, static_cast<float>(alpha)});
     }
     std::reverse(out.begin(), out.end());
     if (out.size() > k_announce_max_visible) out.resize(k_announce_max_visible);

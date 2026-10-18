@@ -137,9 +137,8 @@ struct MatchHudView {
     // Slice wars' own readout ("front: slice 3/5"), drawn under the score line when non-empty;
     // empty in every other mode (main.cpp only fills it for k_slice_wars).
     std::string front_label;
-    // Per-team score with the team's own colour, ordered team 1..team_count.
+    // Per-team score, ordered team 1..team_count (the HUD colours each from the palette).
     std::vector<std::int64_t> team_scores;
-    std::vector<RenderColor> team_colors;
 
     // Spectator strip: 1-based place on the ladder (0 = not queued) and who
     // takes the next duelist slot. Names are already joined from the roster.

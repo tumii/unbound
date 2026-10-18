@@ -832,6 +832,8 @@ cc_library(
     hdrs = ["hud_common.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:team_palette",
         ":api",
         ":hud_overlay_tuning",
         ":view_tuning",
@@ -1368,6 +1370,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         ":api",
         ":compass_layout",
         ":hud_bar_values",

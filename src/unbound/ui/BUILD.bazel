@@ -319,6 +319,8 @@ cc_library(
     hdrs = ["session_derivations.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
         ":event_log",
         ":flag_announcement",
         ":scoreboard_layout",

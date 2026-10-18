@@ -61,7 +61,7 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
            a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
            a.name == b.name && a.group == b.group && a.file == b.file &&
-           a.team_border == b.team_border && a.team == b.team;
+           a.team_border == b.team_border && a.team_bg == b.team_bg && a.team == b.team;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the

@@ -112,10 +112,12 @@ struct LoadoutNoticeView {
 /// \brief The SPAWN NOW button (or its countdown) on the spawn screen.
 struct SpawnButtonView {
     std::string text;
-    bool ready = false;     ///< the held body can be released (the button, not a countdown)
-    std::uint8_t team = 0;  ///< the local team, whose hue the button takes
-    std::string key_hint;   ///< app::spawnButtonKeyHint
-    app::ScreenRect rect;   ///< where it sits on the display
+    bool ready = false;  ///< the held body can be released (the button, not a countdown)
+    /// The local team's resolved effect colour (`paletteTeam(palette, team).effect`), the hue the
+    /// button takes.
+    Color hue{255, 255, 255, 255};
+    std::string key_hint;  ///< app::spawnButtonKeyHint
+    app::ScreenRect rect;  ///< where it sits on the display
 };
 
 /// \brief The labels the app draws over the frame with ImGui, from this frame's shell state.

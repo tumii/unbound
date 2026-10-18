@@ -524,7 +524,7 @@ struct GameConfig {
     std::string hud_element_2 = "type=fps name=fps anchor=top-right offset=-12,34";
     std::string hud_element_3 =
         "type=panel name=status_box group=status anchor=bottom-left offset=16,-16 size=186,112 "
-        "bg=#00000070 border=1 team_border=1";
+        "bg=#00000070 border=1 team_border=1 team_bg=1";
     std::string hud_element_4 =
         "type=bar name=shield group=status anchor=bottom-left offset=24,-88 size=170,12 "
         "stat=shield";
@@ -538,7 +538,7 @@ struct GameConfig {
         "type=bar name=speed anchor=right offset=-16,0 size=28,144 orientation=v stat=speed";
     std::string hud_element_8 =
         "type=panel name=weapons_box group=weapons anchor=bottom-right offset=-16,-16 "
-        "size=216,176 bg=#00000070 border=1 team_border=1";
+        "size=216,176 bg=#00000070 border=1 team_border=1 team_bg=1";
     std::string hud_element_9 =
         "type=weapons name=weapons group=weapons anchor=bottom-right offset=-24,-24 "
         "size=200,160";
@@ -550,15 +550,15 @@ struct GameConfig {
         "size=160,160";
     std::string hud_element_13 =
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
-        "border=1 team_border=1";
+        "border=1 team_border=1 team_bg=1";
     std::string hud_element_14 =
         "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=230,90 set=auto";
     std::string hud_element_15 =
         "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
-        "team_border=1";
+        "team_border=1 team_bg=1";
     std::string hud_element_16 =
         "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
-        "team_border=1";
+        "team_border=1 team_bg=1";
     std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_18 =
         "type=eventlog name=eventlog anchor=top-right offset=-16,88 size=520,360";
@@ -618,10 +618,10 @@ struct GameConfig {
     std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
     std::string spectator_element_2 =
         "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
-        "bg=#00000080 border=2 team_border=1";
+        "bg=#00000080 border=2 team_border=1 team_bg=1";
     std::string spectator_element_3 =
         "type=player_list name=team2 anchor=right pivot=right offset=-12,20 size=380,240 team=2 "
-        "bg=#00000080 border=2 team_border=1";
+        "bg=#00000080 border=2 team_border=1 team_bg=1";
     std::string spectator_element_4 =
         "type=eventlog name=eventlog anchor=top-right offset=-12,60 size=420,180";
     std::string spectator_element_5 =

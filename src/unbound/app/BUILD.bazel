@@ -759,6 +759,7 @@ cc_library(
     hdrs = ["shell_panels.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:team_palette",
         ":key_picker",
         "//src/unbound/shell:loadout_config",
         ":tutorial_shell",
@@ -1082,6 +1083,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         ":ballistic_tilt",
         ":binding_resolve",
         ":cli_args",

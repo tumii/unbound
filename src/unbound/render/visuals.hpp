@@ -328,7 +328,7 @@ struct BeamSegment {
 
 // Fallback trail color when no per-player effect color is supplied (drawTrail's
 // default). The ego's trail is normally drawn in the player's configured effect
-// color; this green matches drawPlayer's default body color.
+// color.
 inline constexpr SDL_FColor k_ego_trail_color{0.3f, 0.8f, 0.5f, 1.0f};
 
 // --- Grapple line (screen-space width bound, polyline/fade)
@@ -345,11 +345,6 @@ inline constexpr double k_grapple_line_target_px = 2.5;  // desired on-screen fu
 inline constexpr double k_grapple_line_min_radius_mm = 2.0;
 inline constexpr double k_grapple_line_min_camera_distance_mm = 600.0;  // ~0.6m
 
-// --- Skiing / jet "effect color" glow -------------------------------------
-// Effect color for bots (agents with no roster entry) -- a neutral light gray,
-// the effect-color analogue of main.cpp's k_bot_color body tint.
-inline constexpr SDL_FColor k_bot_effect_color{0.7f, 0.7f, 0.78f, 1.0f};
-
 // --- Map-screen spawn markers -------------------------------------------------
 namespace render {
 // Yellow, matching the 2D birds-eye crosshair (255,220,60); the heading arrow
@@ -357,45 +352,6 @@ namespace render {
 inline constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 inline constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 }  // namespace render
-
-// --- Team tint ------------------------------------------------------------
-// The one team palette: capsules and nameplates in BOTH render paths tint from
-// here, never from a second table. Identity (the roster's per-player color)
-// still comes from the roster -- a team only pulls it toward the team hue, so
-// two teammates stay individually recognizable.
-//
-// Team 0 is "no team" (FFA) and the spectator sentinel has no body to draw, so
-// both return nullopt: the consumer keeps the plain identity color.
-inline constexpr float k_team_tint_strength = 0.6f;
-
-/// \brief `team_id`'s hue from the one team palette (1-4), or nullopt for team 0 ("no team", FFA)
-///   or the spectator sentinel -- neither has a body to draw.
-/// \detail The palette itself is `world/team_palette.hpp`'s `teamHue`, SDL-free so the dedicated
-///   server and the browser panel can name the same hues -- this is just that converted to
-///   `SDL_FColor`, never a second table.
-/// \todo ISSUE 26-08-04-00 Make team/deployable/marker colours viewer-aware and configurable
-inline constexpr std::optional<SDL_FColor> teamColor(std::uint8_t team_id) {
-    std::optional<TeamHue> const hue = teamHue(team_id);
-    if (!hue) return std::nullopt;
-    return SDL_FColor{hue->r, hue->g, hue->b, 1.0f};
-}
-
-/// \brief A marker turret's colour (beam, path tube, emitter): `teamColor(team_id)` for a team
-///   with a hue, else `k_bot_effect_color` (team 0 in a teamless mode, or a team id without a
-///   hue); alpha 1. Pure.
-inline constexpr SDL_FColor markerTeamColor(std::uint8_t team_id) {
-    return teamColor(team_id).value_or(k_bot_effect_color);
-}
-
-/// \brief `base` pulled `k_team_tint_strength` of the way toward `team_id`'s hue -- the single
-///   blend both paths use, for capsule bodies and nameplate text alike. `base` unchanged if
-///   `team_id` has no team hue (see teamColor).
-inline constexpr SDL_FColor teamTinted(SDL_FColor base, std::uint8_t team_id) {
-    std::optional<SDL_FColor> const tint = teamColor(team_id);
-    if (!tint) return base;
-    auto const mix = [](float from, float to) { return from + (to - from) * k_team_tint_strength; };
-    return SDL_FColor{mix(base.r, tint->r), mix(base.g, tint->g), mix(base.b, tint->b), base.a};
-}
 
 // --- Spawn zones (map overview) --------------------------------------------
 // The picker paints every authored spawn zone (world/spawn_zone.hpp) in its
@@ -433,16 +389,13 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // thresholds/timing) stay in unbound/game/shield.hpp -- those are simulation
 // data, referenced directly by both render paths, not restated here.
 
-// Blue capsule border / shell. On a SUIT this is invisible except for up to 600ms after the shield
-// last blocked damage, faded by render::shieldFlashAlpha (render/shield_flash.hpp) -- a suit has no
+// The capsule border / shell draws in the agent's (or a deployable owner's) resolved effect
+// colour. On a SUIT it is invisible except for up to 600ms after the shield last blocked damage,
+// faded by render::shieldFlashAlpha (render/shield_flash.hpp) -- a suit has no
 // solid-while-holding or blinking-while-regenerating border (the HUD shield bar's own regen pulse,
 // drawShieldRegenPulse in hud.cpp, is the only place regeneration still shows). A DEPLOYABLE's
 // shield uses the solid-while-holding, blinking-while-regenerating rule (render::shieldDrawBorder,
-// suit_render.hpp), so its shell stays permanent and recognisable before the first hit. rgba here
-// is the 2D border's exact color (drawn opaque, alpha overridden per-draw by shieldFlashAlpha on a
-// suit); the 3D shell reuses the same rgb at its own translucency (a 3D-only tuning choice, see
-// main.cpp), likewise alpha-scaled by shieldFlashAlpha on a suit.
-inline constexpr SDL_FColor k_shield_border_color{0.3f, 0.6f, 1.0f, 1.0f};
+// suit_render.hpp), so its shell stays permanent and recognisable before the first hit.
 // Semi-transparent overlay filling the health-bar frame left-to-right by
 // shield / k_shield_max_hitpoints, drawn after the health fill so it
 // overlays it. Byte values (not SDL_FColor) since the 2D path sets this via
@@ -597,11 +550,12 @@ inline constexpr SDL_FColor k_chat_all_color{1.0f, 1.0f, 1.0f, 1.0f};
 inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
 
 /// \brief The colour a chat line's text draws in, for a line of `scope` sent by `sender_team` as
-///   seen by a viewer on `own_team`.
+///   seen by a viewer on `own_team`; `sender_effect` is the sender team's resolved effect colour
+///   (`paletteTeam(palette, sender_team).effect`), nullopt for a sender on no numbered team.
 /// \detail Neutral white for all-chat (yellow if the sender was a spectator, tagged "(spec)"),
-///   that team's own colour (teamColor) for a team line the viewer may read, yellow for a
-///   spectator-to-spectator team line. DELIBERATE ASYMMETRY: a SPECTATOR (`own_team ==
-///   k_spectator_team`) is a permitted recipient of EVERY team's chat --
+///   `*sender_effect` for a team line the viewer may read when it is set, yellow for a
+///   spectator-to-spectator team line, white for any other team line. DELIBERATE ASYMMETRY: a
+///   SPECTATOR (`own_team == k_spectator_team`) is a permitted recipient of EVERY team's chat --
 ///   `GameServer::chatVisibleTo` lets a spectator viewer through regardless of the line's team --
 ///   while a PLAYER still only ever receives its own team's line, so a team line whose `sender_team
 ///   != own_team` and `own_team != k_spectator_team` falls back to `k_chat_all_color` (never
@@ -609,7 +563,8 @@ inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
 ///   plain `sender_team == own_team` equality check -- that would silently re-hide spectator
 ///   visibility.
 inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
-                                          std::uint8_t own_team) {
+                                          std::uint8_t own_team,
+                                          std::optional<SDL_FColor> sender_effect) {
     if (scope == ChatScope::k_all) {
         // A spectator's all-chat line is tagged "(spec)" in this same yellow.
         return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
@@ -618,7 +573,7 @@ inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_t
     if (sender_team != own_team && !viewer_may_read_every_team) {
         return k_chat_all_color;  // never delivered live: a team line never leaves its team
     }
-    if (std::optional<SDL_FColor> const team_color = teamColor(sender_team)) return *team_color;
+    if (sender_effect.has_value()) return *sender_effect;
     // Sender has no numbered team (team 0, or spectator-to-spectator team chat).
     return sender_team == k_spectator_team ? k_chat_spectator_color : k_chat_all_color;
 }

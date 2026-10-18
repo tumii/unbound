@@ -10,6 +10,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "unbound/game/game_mode.hpp"
 
 // The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
@@ -45,9 +46,11 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 /// \detail The roster/bots join happens upstream (the render loop). One team per standalone block
 ///   (ui/scoreboard_layout.hpp decides the row grouping/order and derives each block's total)
 ///   inside a single shared ImGui table, so every block's columns share one set of widths; a
-///   teamless board (no row carries a nonzero team_id) draws as one block.
+///   teamless board (no row carries a nonzero team_id) draws as one block. A numbered team's block
+///   is framed and headed in `paletteTeam(palette, team).effect`, its header naming the team with
+///   `k_team_names`; any other block keeps the neutral frame.
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
-                    int window_width, int window_height);
+                    ColorPalette const& palette, int window_width, int window_height);
 
 /// \brief Whether the top-centre match strip has anything to show: a slice-wars front label
 ///   (`!match.front_label.empty()`) or the spectator line (`match.spectating`). Ignores

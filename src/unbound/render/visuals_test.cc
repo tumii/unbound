@@ -137,22 +137,6 @@ TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockHue) {
         sameColor(mineCoreColor(weapon::PayloadType::k_shock), opaqueSdlColor(k_shock_hue)));
 }
 
-// teamColor(t) is documented as teamHue(t) converted to SDL_FColor -- engaged for exactly the
-// same team ids, with the same channels, opaque.
-TEST(TeamColorTest, MatchesTeamHueForEveryTeamIdAcrossTheRangeIncludingSpectator) {
-    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2},
-                                    std::uint8_t{3}, std::uint8_t{4}, k_spectator_team}) {
-        std::optional<TeamHue> const hue = teamHue(team);
-        std::optional<SDL_FColor> const color = teamColor(team);
-        ASSERT_EQ(hue.has_value(), color.has_value()) << "team " << static_cast<int>(team);
-        if (!hue) continue;
-        EXPECT_EQ(color->r, hue->r) << "team " << static_cast<int>(team);
-        EXPECT_EQ(color->g, hue->g) << "team " << static_cast<int>(team);
-        EXPECT_EQ(color->b, hue->b) << "team " << static_cast<int>(team);
-        EXPECT_EQ(color->a, 1.0f) << "team " << static_cast<int>(team);
-    }
-}
-
 // deployableColor: linear from `base` (fraction 1) to k_deployable_empty_color (fraction 0),
 // clamped to [0, 1]. Exact colours are engineering choices (do not pin), but the
 // endpoints/clamping/monotonicity ARE the documented contract.

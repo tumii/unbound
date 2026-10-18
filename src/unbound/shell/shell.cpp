@@ -639,10 +639,11 @@ class Frame {
         context.flag_stands = m_in.map.flag_stands;
         context.announcements =
             ui::announcementsFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
-                                  match.local_team, m_in.epoch_now_ns);
-        context.event_log = ui::eventLogFrom(
-            match.events, roster, bots, m_s.assembly.bot_suit_memory, *m_view.stats,
-            match.local_agent_id, match.local_team, event_speed_unit, m_in.epoch_now_ns);
+                                  match.local_team, m_in.epoch_now_ns, m_s.palette);
+        context.event_log =
+            ui::eventLogFrom(match.events, roster, bots, m_s.assembly.bot_suit_memory,
+                             *m_view.stats, match.local_agent_id, match.local_team,
+                             event_speed_unit, m_in.epoch_now_ns, m_s.palette);
         context.slice = m_s.active_slice;
         context.fov_target_deg = m_out.controls.fov_target_deg;
         context.tick_wall_ns = tick_wall_ns;
@@ -705,7 +706,8 @@ class Frame {
         if (m_spawn_button_shown && !m_connecting && on_spawn_screen) {
             labels.spawn_button = SpawnButtonView{
                 app::spawnButtonText(local_view.spawn_hold_left, local_view.spawn_release_ready),
-                local_view.spawn_release_ready, local_view.server_team,
+                local_view.spawn_release_ready,
+                paletteTeam(m_s.palette, local_view.server_team).effect,
                 std::string(app::spawnButtonKeyHint(on_spawn_screen)), m_spawn_button_rect};
         }
         std::int64_t const hold_ns = toNanos(snapshot.live.vitals.spawn_hold_remaining_ns);
