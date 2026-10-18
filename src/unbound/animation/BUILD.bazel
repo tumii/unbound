@@ -472,6 +472,32 @@ cc_library(
     ],
 )
 
+# The switch path of a tube-stowed gun (stow, swing, hand-over, hands, aim and back) and the
+# drawn CORE-style tubes. Must not include human_arm_pose.hpp or weapon_motion.hpp (both read it).
+cc_library(
+    name = "tube_switch",
+    srcs = ["tube_switch.cpp"],
+    hdrs = ["tube_switch.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:tube_arms",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 # The robotic carrier arms that hold every carried weapon: the small
 # and medium pairs and the large arm, posed on the drawn weapon boxes of :weapon.
 cc_library(
