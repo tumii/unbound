@@ -620,3 +620,18 @@ cc_library(
         "//unbound/game:game_mode",
     ],
 )
+
+cc_test(
+    name = "color_palette_test",
+    srcs = ["color_palette_test.cc"],
+    deps = [
+        ":color_palette",
+        ":color_resolve",
+        ":color_scheme",
+        ":team_palette",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
