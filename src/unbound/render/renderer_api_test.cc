@@ -124,4 +124,21 @@ TEST(SceneAgentColorsTest, IdZeroIsTheEgoWhenItIsTheLocalAgentsId) {
     }
 }
 
+TEST(SceneAgentColorsTest, WithoutALocalAgentABodilessEgoIdIsNotTheEgo) {
+    unbound::FrameScene scene = sceneWithEgoAndOneAgent();
+    scene.ego_has_body = false;
+    unbound::ColorPalette const palette;
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
+                          unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
+}
+
+TEST(SceneAgentColorsTest, ALocalAgentOverridesTheEgoBodysIdForTheMatch) {
+    unbound::FrameScene scene = sceneWithEgoAndOneAgent();
+    scene.local_agent = unbound::LocalAgent{7, 1};
+    unbound::ColorPalette const palette;
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 7, 1), scene.ego_colors));
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
+                          unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
+}
+
 }  // namespace

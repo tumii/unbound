@@ -691,5 +691,53 @@ TEST(ProjectileTrailRadiusTest, IsTheMaxOfHeadRadiusAndFloorForEveryDistance) {
     }
 }
 
+// --- mineAlertOn: the arm flash and the alert blink, never while arming.
+
+TEST(MineAlertOnTest, IsOffTheWholeTimeAMineIsArming) {
+    DeployableState d = makeMineForColor();
+    d.live.mine_alert = true;
+    EXPECT_FALSE(mineAlertOn(d, 0));
+    EXPECT_FALSE(mineAlertOn(d, 50 * k_mine_alert_blink_period_ns));
+}
+
+TEST(MineAlertOnTest, IsOnInTheArmFlashAndOffJustPastItWithNoAlert) {
+    DeployableState d = makeMineForColor();
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    std::int64_t const armed_ns = toNanos(d.live.mine_armed_at);
+    EXPECT_TRUE(mineAlertOn(d, armed_ns));
+    EXPECT_TRUE(mineAlertOn(d, armed_ns + k_mine_arm_flash_ns - 1));
+    EXPECT_FALSE(mineAlertOn(d, armed_ns + k_mine_arm_flash_ns));
+}
+
+TEST(MineAlertOnTest, AlertBlinksOnForTheFirstHalfOfEachPeriodPastTheFlash) {
+    DeployableState d = makeMineForColor();
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
+    std::int64_t const period = k_mine_alert_blink_period_ns;
+    std::int64_t base = k_mine_arm_flash_ns;
+    if (base % period != 0) base += period - (base % period);
+    base += period;
+    EXPECT_TRUE(mineAlertOn(d, base));
+    EXPECT_TRUE(mineAlertOn(d, base + period / 2 - 1));
+    EXPECT_FALSE(mineAlertOn(d, base + period / 2));
+    EXPECT_FALSE(mineAlertOn(d, base + period - 1));
+    EXPECT_TRUE(mineAlertOn(d, base + period));
+}
+
+TEST(MineAlertOnTest, MineDisplayAndBodyColoursAgreeWithIt) {
+    DeployableState d = mineWithHitpoints(100, 100);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
+    for (std::int64_t t = 0; t < 4 * k_mine_alert_blink_period_ns + k_mine_arm_flash_ns;
+         t += k_mine_alert_blink_period_ns / 8) {
+        bool const on = mineAlertOn(d, t);
+        EXPECT_EQ(sameColor(mineDisplayColor(d, t), k_mine_alert_color), on) << t;
+        EXPECT_EQ(sameColor(mineBodyColor(d, t, k_test_team), k_mine_alert_color), on) << t;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

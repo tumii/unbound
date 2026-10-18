@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <set>
+#include <string>
 #include <string_view>
 
 #include "unbound/game/game_mode.hpp"
@@ -57,6 +58,19 @@ TEST(TeamNamesTest, EmptyAtZeroNonEmptyAndDistinctForNumberedTeams) {
         EXPECT_FALSE(k_team_names[team].empty()) << static_cast<int>(team);
         EXPECT_TRUE(seen.insert(k_team_names[team]).second) << static_cast<int>(team);
     }
+}
+
+TEST(TeamDisplayNameTest, NumberedTeamsUseTheirTableName) {
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        EXPECT_EQ(teamDisplayName(team), std::string(k_team_names[team])) << int{team};
+    }
+}
+
+TEST(TeamDisplayNameTest, OtherIdsReadTeamAndTheirDecimalNumber) {
+    EXPECT_EQ(teamDisplayName(0), "team 0");
+    EXPECT_EQ(teamDisplayName(static_cast<std::uint8_t>(k_max_teams + 1)),
+              "team " + std::to_string(k_max_teams + 1));
+    EXPECT_EQ(teamDisplayName(255), "team 255");
 }
 
 }  // namespace
