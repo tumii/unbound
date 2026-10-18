@@ -882,6 +882,7 @@ cc_library(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/serve",
+        "//src/unbound/serve:model_shot_spec",
     ],
 )
 
@@ -891,6 +892,30 @@ cc_test(
     deps = [
         ":launch",
         "//src/unbound/serve",
+        "//src/unbound/serve:model_shot_spec",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "model_shot_test",
+    srcs = ["model_shot_test.cc"],
+    deps = [
+        ":model_shot",
+        "//src/unbound/config",
+        "//src/unbound/render:api",
+        "//src/unbound/serve:model_shot_spec",
+        "//src/unbound/shell:loadout_config",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1038,6 +1063,59 @@ cc_test(
     ],
 )
 
+# The headless 3D renderer boot (SDL video, hidden window, ImGui context, 3D backend) shared by
+# the scene viewer and the model shot.
+cc_library(
+    name = "offscreen_renderer",
+    srcs = ["offscreen_renderer.cpp"],
+    hdrs = ["offscreen_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":screenshot_writer",
+        "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//third_party/sdl3",
+        "@imgui",
+    ] + select({
+        "//src/unbound/render:backend_2d_flag": [],
+        "//conditions:default": ["//src/unbound/render:backend_3d"],
+    }),
+)
+
+# The --model-shot mode: one suit on the flat floor, posed, drawn once offscreen to a PNG.
+cc_library(
+    name = "model_shot",
+    srcs = ["model_shot.cpp"],
+    hdrs = ["model_shot.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":offscreen_renderer",
+        ":session",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:suit_model",
+        "//src/unbound/serve:model_shot_spec",
+        "//src/unbound/shell:frame_scene",
+        "//src/unbound/shell:loadout_config",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//src/unbound/world:flat_map",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "//unbound/state:rules",
+    ],
+)
+
 cc_library(
     name = "screenshot_writer",
     srcs = ["screenshot_writer.cpp"],
@@ -1105,6 +1183,7 @@ cc_binary(
         ":launch",
         "//src/unbound/shell:loadout_config",
         ":loadout_screen",
+        ":model_shot",
         ":preview_overlays",
         "//src/unbound/shell:replay_label",
         ":replay_thread",

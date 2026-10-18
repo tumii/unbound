@@ -27,6 +27,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/first_start.hpp"
+#include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -2228,6 +2229,208 @@ TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
 
     // Criterion 7, skip: the tutorial counts as done.
     EXPECT_EQ(loaded.tutorial_completed, 1);
+}
+
+// --- POST /model_view and GET /model_view.png (config_server.hpp's route table) ---
+
+// Like withPanel, but serving with a render_model callback.
+void withModelPanel(std::string const& config_dir,
+                    std::function<ModelRenderResult(ModelShotSpec const&)> render,
+                    std::function<void(std::uint16_t port)> const& body) {
+    std::optional<ConfigServer> server;
+    try {
+        server.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback TCP here: " << e.what();
+    }
+    std::uint16_t const port = server->port();
+    std::thread serve_thread([&] {
+        server->servePanel(
+            config_dir, [](StartAction const&) { return "launched (test)"; }, {}, {},
+            std::move(render));
+    });
+    body(port);
+    auto const quit = httpRequest(port, "POST", "/start", "quit");
+    ASSERT_TRUE(quit.has_value());
+    serve_thread.join();
+}
+
+std::string statusLine(std::string const& response) {
+    return response.substr(0, response.find("\r\n"));
+}
+
+std::string responseBody(std::string const& response) {
+    std::size_t const at = response.find("\r\n\r\n");
+    return at == std::string::npos ? std::string{} : response.substr(at + 4);
+}
+
+void writeBytes(std::string const& path, std::string const& bytes) {
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    std::ofstream(path, std::ios::binary) << bytes;
+}
+
+// The route serves the file's bytes verbatim, so distinct byte strings with a PNG signature stand
+// in for two renders (the smoke test below uses a real 1x1 PNG).
+std::string const k_png_a = std::string("\x89PNG\r\n\x1a\n", 8) + "first render";
+std::string const k_png_b = std::string("\x89PNG\r\n\x1a\n", 8) + "second render";
+
+TEST(ConfigServerModelViewTest, WithoutACallbackPostAnswers503) {
+    std::string const config_dir = tempConfigDir("config_server_test_model_503");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "POST", "/model_view", "suit = heavy\n");
+        ASSERT_TRUE(response.has_value());
+        EXPECT_NE(statusLine(*response).find("503"), std::string::npos) << *response;
+        EXPECT_NE(response->find("application/json"), std::string::npos) << *response;
+        EXPECT_EQ(responseBody(*response), R"({"error":"model viewer unavailable"})");
+    });
+}
+
+TEST(ConfigServerModelViewTest, ABadSpecAnswers400WithTheParserMessageAndNoRender) {
+    std::string const config_dir = tempConfigDir("config_server_test_model_400");
+    int calls = 0;
+    withModelPanel(
+        config_dir,
+        [&](ModelShotSpec const&) {
+            ++calls;
+            return ModelRenderResult{};
+        },
+        [&](std::uint16_t port) {
+            std::string const body = "suit = heavy\nloadout = 10\n";
+            auto const response = httpRequest(port, "POST", "/model_view", body);
+            ASSERT_TRUE(response.has_value());
+            EXPECT_NE(statusLine(*response).find("400"), std::string::npos) << *response;
+            EXPECT_NE(response->find("text/plain"), std::string::npos) << *response;
+            auto const parsed = parseModelShotText(body);
+            ASSERT_TRUE(std::holds_alternative<std::string>(parsed));
+            EXPECT_EQ(responseBody(*response), std::get<std::string>(parsed) + "\n");
+        });
+    EXPECT_EQ(calls, 0);
+}
+
+TEST(ConfigServerModelViewTest, RendersCountFromOneAndThePngIsServedAfterwards) {
+    std::string const config_dir = tempConfigDir("config_server_test_model_200");
+    std::string const png_a = config_dir + "/out/a.png";
+    std::string const png_b = config_dir + "/out/b.png";
+    std::vector<ModelShotSpec> seen;
+    withModelPanel(
+        config_dir,
+        [&](ModelShotSpec const& spec) {
+            seen.push_back(spec);
+            std::string const& path = seen.size() == 1 ? png_a : png_b;
+            writeBytes(path, seen.size() == 1 ? k_png_a : k_png_b);
+            return ModelRenderResult{.ok = true, .png_path = path, .message = {}};
+        },
+        [&](std::uint16_t port) {
+            auto const before = httpRequest(port, "GET", "/model_view.png");
+            ASSERT_TRUE(before.has_value());
+            EXPECT_NE(statusLine(*before).find("404"), std::string::npos) << *before;
+            EXPECT_EQ(responseBody(*before), "no model view\n");
+
+            auto const first = httpRequest(port, "POST", "/model_view", "suit = heavy\n");
+            ASSERT_TRUE(first.has_value());
+            EXPECT_NE(statusLine(*first).find("200"), std::string::npos) << *first;
+            EXPECT_NE(first->find("application/json"), std::string::npos) << *first;
+            EXPECT_EQ(responseBody(*first), R"({"image":"/model_view.png?v=1"})");
+
+            auto const png1 = httpRequest(port, "GET", "/model_view.png?v=1");
+            ASSERT_TRUE(png1.has_value());
+            EXPECT_NE(statusLine(*png1).find("200"), std::string::npos) << *png1;
+            EXPECT_NE(png1->find("image/png"), std::string::npos) << *png1;
+            EXPECT_EQ(responseBody(*png1), k_png_a);
+
+            auto const second = httpRequest(port, "POST", "/model_view", "");
+            ASSERT_TRUE(second.has_value());
+            EXPECT_EQ(responseBody(*second), R"({"image":"/model_view.png?v=2"})");
+            auto const png2 = httpRequest(port, "GET", "/model_view.png");
+            ASSERT_TRUE(png2.has_value());
+            EXPECT_EQ(responseBody(*png2), k_png_b);
+        });
+    ASSERT_EQ(seen.size(), 2U);
+    ModelShotSpec heavy;
+    heavy.suit = suit::SuitType::k_heavy;
+    EXPECT_EQ(seen[0], heavy);
+    EXPECT_EQ(seen[1], ModelShotSpec{});
+}
+
+TEST(ConfigServerModelViewTest, AFailedRenderAnswers500AndKeepsThePreviousPng) {
+    std::string const config_dir = tempConfigDir("config_server_test_model_500");
+    std::string const png = config_dir + "/out/a.png";
+    int calls = 0;
+    withModelPanel(
+        config_dir,
+        [&](ModelShotSpec const&) {
+            ++calls;
+            if (calls == 1) {
+                writeBytes(png, k_png_a);
+                return ModelRenderResult{.ok = true, .png_path = png, .message = {}};
+            }
+            return ModelRenderResult{.ok = false, .png_path = {}, .message = "no \"GPU\" here"};
+        },
+        [&](std::uint16_t port) {
+            ASSERT_TRUE(httpRequest(port, "POST", "/model_view", "").has_value());
+            auto const failed = httpRequest(port, "POST", "/model_view", "");
+            ASSERT_TRUE(failed.has_value());
+            EXPECT_NE(statusLine(*failed).find("500"), std::string::npos) << *failed;
+            EXPECT_EQ(responseBody(*failed), R"({"error":"no \"GPU\" here"})");
+
+            auto const still = httpRequest(port, "GET", "/model_view.png");
+            ASSERT_TRUE(still.has_value());
+            EXPECT_EQ(responseBody(*still), k_png_a);
+
+            auto const next = httpRequest(port, "POST", "/model_view", "");
+            ASSERT_TRUE(next.has_value());
+            EXPECT_NE(statusLine(*next).find("500"), std::string::npos) << *next;
+        });
+}
+
+TEST(ConfigServerModelViewTest, ARenderedFileThatCannotBeReadIs404) {
+    std::string const config_dir = tempConfigDir("config_server_test_model_gone");
+    std::string const png = config_dir + "/out/gone.png";
+    withModelPanel(
+        config_dir,
+        [&](ModelShotSpec const&) {
+            writeBytes(png, k_png_a);
+            return ModelRenderResult{.ok = true, .png_path = png, .message = {}};
+        },
+        [&](std::uint16_t port) {
+            ASSERT_TRUE(httpRequest(port, "POST", "/model_view", "").has_value());
+            std::filesystem::remove(png);
+            auto const gone = httpRequest(port, "GET", "/model_view.png");
+            ASSERT_TRUE(gone.has_value());
+            EXPECT_NE(statusLine(*gone).find("404"), std::string::npos) << *gone;
+        });
+}
+
+// Smoke: the page's flow -- post a spec, the renderer writes a real 1x1 PNG, the image URL the
+// answer names serves exactly those bytes (read from disk on every request).
+TEST(ConfigServerModelViewTest, SmokePostThenFetchTheRenderedPng) {
+    std::string const config_dir = tempConfigDir("config_server_test_model_smoke");
+    std::string const png = config_dir + "/generated/model_view.png";
+    std::string const one_pixel(
+        "\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00"
+        "\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0d\x49\x44\x41\x54\x78"
+        "\x9c\x63\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99\x3d\x1d\x00\x00\x00\x00\x49"
+        "\x45\x4e\x44\xae\x42\x60\x82",
+        70);
+    withModelPanel(
+        config_dir,
+        [&](ModelShotSpec const&) {
+            writeBytes(png, one_pixel);
+            return ModelRenderResult{.ok = true, .png_path = png, .message = {}};
+        },
+        [&](std::uint16_t port) {
+            auto const posted = httpRequest(port, "POST", "/model_view",
+                                            "# default suit\nlook_pitch = -89\nflag = 1\n");
+            ASSERT_TRUE(posted.has_value());
+            std::string const json = responseBody(*posted);
+            std::string const prefix = R"({"image":")";
+            ASSERT_EQ(json.rfind(prefix, 0), 0U) << json;
+            std::string const url = json.substr(prefix.size(), json.size() - prefix.size() - 2);
+            auto const fetched = httpRequest(port, "GET", url);
+            ASSERT_TRUE(fetched.has_value());
+            EXPECT_NE(fetched->find("image/png"), std::string::npos) << *fetched;
+            EXPECT_EQ(responseBody(*fetched), one_pixel);
+        });
 }
 
 }  // namespace

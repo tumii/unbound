@@ -17,6 +17,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":first_start",
+        ":model_shot_spec",
         "//unbound/game:loadout_stats",
         "//unbound/game:damage",
         "//unbound/game:flag",
@@ -71,6 +72,25 @@ genrule(
     tools = ["info_page/make_info_page.py"],
 )
 
+# The model viewer's shot description: the panel's text form and the client's --model-shot argv.
+cc_library(
+    name = "model_shot_spec",
+    srcs = ["model_shot_spec.cpp"],
+    hdrs = ["model_shot_spec.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:suit"],
+)
+
+cc_test(
+    name = "model_shot_spec_test",
+    srcs = ["model_shot_spec_test.cc"],
+    deps = [
+        ":model_shot_spec",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The first-start setup wizard's model: player-set creation, listing and selection in a config
 # dir, and the pure display/key presets the wizard applies. No sockets.
 cc_library(
@@ -105,6 +125,7 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":first_start",
+        ":model_shot_spec",
         ":serve",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",

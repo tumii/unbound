@@ -1,5 +1,4 @@
 #include <SDL3/SDL.h>
-#include <imgui.h>
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +19,7 @@
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
+#include "src/unbound/app/offscreen_renderer.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/app/session.hpp"
@@ -637,49 +637,10 @@ int main(int argc, char** argv) {
 
     std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
 
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        std::fprintf(stderr, "scene_viewer: SDL_Init failed: %s\n", SDL_GetError());
-        return 3;
-    }
-    // SDL_WINDOW_HIDDEN: the viewer never shows a window (it renders to
-    // `.png` through GpuContext's offscreen screenshot path), and asking SDL
-    // to show one hangs forever under XWayland with the hermetic x11-only
-    // SDL build -- X11_ShowWindow blocks in xcb_wait_for_event for a
-    // MapNotify the compositor never sends for this window.
-    SDL_Window* window =
-        SDL_CreateWindow("scene_viewer", script.width, script.height, SDL_WINDOW_HIDDEN);
-    if (window == nullptr) {
-        std::fprintf(stderr, "scene_viewer: SDL_CreateWindow failed: %s\n", SDL_GetError());
-        SDL_Quit();
-        return 3;
-    }
-
-    // Mirrors main.cpp exactly: the 3D backend's drawFrame drives ImGui
-    // (ImGui_ImplSDL3_NewFrame/ImGui::NewFrame/ImGui::Render for the HUD
-    // overlays) but never creates the context itself -- GpuContext's ctor/dtor
-    // only cycles the SDLGPU3 backend, assuming a context already exists. A
-    // scripted scene draws the same FrameScene/HudState path the game does, so
-    // it needs the identical context lifetime around renderer construction.
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    // Unlike main.cpp's game session (where a persisted imgui.ini is wanted, so a player's window
-    // layout survives a restart), scene_viewer's own documented contract is "two runs of one
-    // script are byte-identical" -- an imgui.ini left in the CWD by an unrelated interactive game
-    // session (e.g. a collapsed/off-screen "Player Debug" window position) would otherwise leak
-    // into every scripted screenshot silently. Never reads or writes one.
-    ImGui::GetIO().IniFilename = nullptr;
-    ImGui::StyleColorsDark();
-
-    std::unique_ptr<unbound::Renderer> renderer;
-    try {
-        renderer = unbound::create3dRenderer(window, map, script.width, script.height);
-    } catch (std::exception const& e) {
-        std::fprintf(stderr, "scene_viewer: renderer init failed: %s\n", e.what());
-        ImGui::DestroyContext();
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 3;
-    }
+    std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
+        unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height);
+    if (!offscreen) return 3;
+    unbound::Renderer& renderer = offscreen->renderer();
 
     // Sets the third-person dolly to exactly `--distance`: onMouseWheel's own
     // formula is `dolly *= step^(-wheel_y)`, so this is its inverse, solved
@@ -688,7 +649,7 @@ int main(int argc, char** argv) {
         -std::log(script.distance_mm / unbound::render::k_third_distance_default_mm) /
         std::log(unbound::render::k_chase_dolly_step);
     if (script.camera != unbound::tools::SceneCamera::k_third) {
-        renderer->onMouseWheel(static_cast<float>(wheel_y), unbound::ViewMode::k_third);
+        renderer.onMouseWheel(static_cast<float>(wheel_y), unbound::ViewMode::k_third);
     }
 
     CameraPlan const camera_plan = cameraPlanFor(script.camera);
@@ -942,8 +903,8 @@ int main(int argc, char** argv) {
         unbound::HudState const hud_state = unbound::app::buildHudState(
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
 
-        if (want_screenshot) renderer->requestScreenshot();
-        renderer->beginFrame();
+        if (want_screenshot) renderer.requestScreenshot();
+        renderer.beginFrame();
         switch (script.menu) {
             case SceneMenu::k_connecting:
                 unbound::app::drawConnectingBox("scene_viewer", 0, script.width, script.height,
@@ -985,9 +946,9 @@ int main(int argc, char** argv) {
             case SceneMenu::k_none:
                 break;
         }
-        renderer->drawFrame(scene, hud_state, palette);
+        renderer.drawFrame(scene, hud_state, palette);
         if (!want_screenshot) return;
-        if (unbound::ScreenshotPtr shot = renderer->takeScreenshot()) {
+        if (unbound::ScreenshotPtr shot = renderer.takeScreenshot()) {
             std::string const path =
                 script.out_dir + "/" + std::to_string(tick * k_tick_ms) + ".png";
             if (!unbound::app::saveScreenshotTo(*shot, path)) {
@@ -1031,9 +992,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    renderer.reset();
-    ImGui::DestroyContext();
-    SDL_DestroyWindow(window);
-    SDL_Quit();
+    offscreen.reset();
     return free_camera_failed ? 2 : 0;
 }

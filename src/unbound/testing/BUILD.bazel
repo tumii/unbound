@@ -10,7 +10,10 @@ cc_library(
     testonly = True,
     hdrs = ["map_fixtures.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//src/unbound/world"],
+    deps = [
+        "//src/unbound/world",
+        "//src/unbound/world:flat_map",
+    ],
 )
 
 cc_library(

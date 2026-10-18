@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 // Argv parsing, shared by BOTH binaries: the client reads every mode, the
 // dedicated server reads the port and config selection off the same parse.
@@ -21,10 +22,12 @@ namespace unbound::app {
 //                                    "local" start action spawns, so a portable launch's marker
 //                                    does not re-open the panel in the child)
 //   unbound-client --replay FILE -> watch a recorded replay file
+//   unbound-client --model-shot FLAGS... -> render one model shot to a PNG and exit (the
+//                                    configure page's model viewer runs this as a child)
 // `unbound-server` is that same --serve role as its own SDL-free binary, and
 // ignores the modes it cannot play.
 // The map is loaded locally on both ends (not sent); only agent state crosses.
-enum class NetMode { k_local, k_host, k_client, k_serve, k_replay };
+enum class NetMode { k_local, k_host, k_client, k_serve, k_replay, k_model_shot };
 
 struct NetConfig {
     NetMode mode = NetMode::k_local;
@@ -42,9 +45,12 @@ struct NetConfig {
     std::optional<std::string> config_name;
     /// --replay: the replay file to play (k_replay); empty otherwise.
     std::string replay_path;
+    /// --model-shot: every argv entry after the flag, verbatim (the shot's own flags, parsed by
+    /// parseModelShotArgs); empty otherwise.
+    std::vector<std::string> model_shot_args;
     /// True when argv named what to do: --host, --connect, --serve, --configure, --tutorial,
-    /// --play or --replay. False for a bare launch (and for option-only launches such as --port
-    /// 7788).
+    /// --play, --replay or --model-shot. False for a bare launch (and for option-only launches such
+    /// as --port 7788).
     bool explicit_mode = false;
 };
 
@@ -57,8 +63,11 @@ struct NetConfig {
 ///   replay_path (a trailing `--replay` still sets the mode and leaves replay_path empty);
 ///   `--configure` sets configure_first; `--tutorial` sets tutorial (unconditionally, even
 ///   alongside an incompatible mode flag); `--play` selects nothing beyond the k_local default --
-///   it only sets explicit_mode. Any of --host/--connect/--serve/--configure/--tutorial/--play/
-///   --replay appearing anywhere in argv sets explicit_mode true; --port, --config-dir and
+///   it only sets explicit_mode. `--model-shot` sets mode k_model_shot and explicit_mode and ends
+///   the scan: every later argv entry is copied verbatim into model_shot_args (none of them is
+///   read as a flag of this parser, none is warned about). Any of --host/--connect/--serve/
+///   --configure/--tutorial/--play/--replay/--model-shot appearing in the scanned argv sets
+///   explicit_mode true; --port, --config-dir and
 ///   --config alone do not. Any other token is ignored and warned to stdout.
 ///   Later flags win over earlier ones for the same field.
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
