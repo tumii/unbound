@@ -92,6 +92,17 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "process_test",
+    srcs = ["process_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":process",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # CreateProcessW argument quoting: pure text manipulation, no Windows header,
 # no select() -- it builds and is tested on every platform so the one piece of
 # the Windows port with real logic gets covered from the Linux dev box.
