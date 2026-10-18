@@ -2,8 +2,9 @@
 // draws its arm gun (the railgun in the arm slot), looks from -89 to +89 degrees over 2 s and
 // stows it again; the heavy then does the same with its large slot. Every frame's armPose,
 // carrierArmPoses and weaponBoxPoses are finite with exact segment lengths, and on every settled
-// draw frame each weapon arm's effector holds the drawn gun's rail at the middle of its reach
-// where it reaches it; a slot with no reached settled frame is logged, measured.
+// draw frame each weapon arm's effector holds the drawn gun's rail at its grip slide
+// (`railGripSlide`, clamped into the comfortable reach interval) where it reaches it; a slot with
+// no reached settled frame is logged, measured.
 
 #include <gtest/gtest.h>
 
@@ -103,8 +104,9 @@ void checkLengths(std::span<Vec3<Length> const> joints, std::size_t count, doubl
     }
 }
 
-/// \brief The settled weapon arm on `side` holds `held`'s rail at the middle of its comfortable
-///   reach; returns whether that reach is non-empty (the frames the claim covers).
+/// \brief The settled weapon arm on `side` holds `held`'s rail at its grip slide clamped into the
+///   comfortable reach interval; returns whether that interval is non-empty (the frames the claim
+///   covers).
 bool checkSettled(PlayerState const& s, WeaponAim const& aim, double side,
                   WeaponBoxPose const& held, weapon::WeaponType w, Vec3<Length> const& effector,
                   std::string const& what) {
@@ -112,9 +114,11 @@ bool checkSettled(PlayerState const& s, WeaponAim const& aim, double side,
     Length const l = MilliMeterF64{suitGeometry(s.spawn.suit_type).arm.segment_lengths[0]};
     Length const comfort = l * 2.0 * (1.0 - k_rail_arm_soft_reach_band);
     Vec3<Length> const root = weaponArmRoot(s, aim.frame, side);
-    if (!railReachInterval(root, comfort, held, rail).has_value()) return false;
-    Vec3<Length> const anchor =
-        railClawAnchor(held, rail, railReachSlide(root, comfort, held, rail));
+    std::optional<RailReach> const reach = railReachInterval(root, comfort, held, rail);
+    if (!reach.has_value()) return false;
+    Vec3<Length> const anchor = railClawAnchor(
+        held, rail,
+        std::clamp(Length{MilliMeterF64{railGripSlide(rail)}}, reach->low, reach->high));
     EXPECT_LT(lengthMm(magnitude(effector - anchor)), 1e-6) << what;
     return true;
 }
@@ -205,7 +209,7 @@ void drawSweepAndStow(WorldState& world, GameMap const& map, InventorySlot slot,
     }
 }
 
-TEST(ArmLayoutSmokeTest, EverySuitDrawsSweepsAndStowsItsArmGunsWithTheClawsOnTheReachMidpoint) {
+TEST(ArmLayoutSmokeTest, EverySuitDrawsSweepsAndStowsItsArmGunsWithTheClawsOnTheGrip) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {

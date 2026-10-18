@@ -556,7 +556,7 @@ inline namespace modelling {
 /// \detail The drawn body is therefore not "core + inflation" everywhere: that rule holds only for
 ///   the helmet and the feet. Consumers that keep something outside the body (`bodyLandmarks`'s
 ///   `chest_front`, `head_front`, `head_reach`, the stow plane, the wrist laser box,
-///   the forearm rest offset, the swing anchor, the steep standoff) keep reading core sizes plus
+///   the forearm rest offset, the swing anchor) keep reading core sizes plus
 ///   the full `inflation`, an envelope at least as large as every drawn part (`envelopePart`).
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(BodyProportions const& p) {

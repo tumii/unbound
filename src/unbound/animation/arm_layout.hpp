@@ -19,11 +19,13 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 
 // The weapon-arm layout model: one candidate layout of a suit's weapon arms (base, segment
-// length, fire hint, hang, idle tilt, arm-gun firing offset, ready via) evaluated on the body the
+// length, hang, idle tilt, the arm's and the large arm's hold curves, ready via) evaluated on the
+// body the
 // player sees at each view pitch, and the violation predicates the search tool
 // (`//tools/arm_layout`) minimises and the tests assert. The model frame is the body frame read
 // as world coordinates: `x` right, `y` forward, `z` up, feet at the origin; it is the frame of a
@@ -39,25 +41,25 @@
 namespace unbound {
 
 /// \brief One candidate arm layout of a suit: `root` the utility arm's base (side +1; side -1 is
-///   `mirroredAcrossRight(root)`), `segment_length` the weapon arm's `l` (both segments),
-///   `fire_hint`, `hang`, `idle_tilt_back`, and `right_shoulder` the `firing[k_right_shoulder]`
-///   offset (aim frame; side -1 uses its mirror), and `ready` the ready path's via (side -1 uses
-///   its mirror). Every other input, the body (`suitBody(suit)`, its proportions
+///   `mirroredAcrossRight(root)`), `segment_length` the weapon arm's `l` (both segments), `hang`,
+///   `idle_tilt_back`, `arm_hold` the hold curve side +1 holds its gun by (`HoldClass::k_arm`),
+///   `large_hold` the one side -1 holds it by (`HoldClass::k_large`), and `ready` the ready path's
+///   via (side -1 uses its mirror). Every other input, the body (`suitBody(suit)`, its proportions
 ///   `suitGeometry(suit).body_proportions`) included, is read from the suit table; no body field
 ///   is a candidate.
 struct ArmLayout {
     FrameOffsetMm root;
     MilliMeterI32 segment_length;
-    ArmFireHint fire_hint;
     ArmHang hang;
     DegreeI32 idle_tilt_back;
-    FrameOffsetMm right_shoulder;
+    HoldCurve arm_hold;
+    HoldCurve large_hold;
     ArmReadyPath ready;
 };
 
-/// \brief The table's own layout of `suit`: `{arm.root, arm.segment_lengths[0], arm.fire_hint,
-///   arm.hang, arm.idle_tilt_back, firingOffset(suit, k_right_shoulder), arm.ready}` of
-///   `suitGeometry(suit)`. Pure.
+/// \brief The table's own layout of `suit`: `{arm.root, arm.segment_lengths[0], arm.hang,
+///   arm.idle_tilt_back, holdCurve(suit, k_arm), holdCurve(suit, k_large), arm.ready}` of
+///   `suitGeometry(suit)` and the hold table. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] ArmLayout suitArmLayout(suit::SuitType suit);
 
@@ -249,20 +251,20 @@ struct ArmLayoutDrawn {
 
 /// \brief The drawn weapon arm and held gun of `layout` for gun `w` on `side` at view pitch
 ///   `pitch_deg`, model frame, on the look-posed body: with the aim `A = armLayoutAim(suit,
-///   pitch_deg)`, `T = armLayoutTorso(suit, pitch_deg)` and `Q` its chest bone, `F =
-///   detail::mountPoint(0, A.frame, o, eye_height, shoulder_up, {0, 0})` (`o =
-///   layout.right_shoulder`, mirrored for side -1; `eye_height` and `shoulder_up` of the row's
-///   `body_proportions`), `held = detail::weaponPoseAt(F, A, w)` (for `k_grapple`
-///   `detail::grappleBoxAt(F, A)`), `rail = *weaponRail(w, side > 0 ? k_arm : k_large)`, the root
+///   pitch_deg)`, `T = armLayoutTorso(suit, pitch_deg)` and `Q` its chest bone, the hold frame
+///   `F = detail::holdFrame(armLayoutState(suit, pitch_deg), A.frame)`, the hold `X =
+///   holdAt(C, detail::aimElevationDeg(A.frame))` (`C = layout.arm_hold` on side +1,
+///   `layout.large_hold` on side -1), `c = k_arm` or `k_large` accordingly, `held =
+///   detail::heldGunBox(detail::heldGunAt(F, X, w, c), w)`, `rail = *weaponRail(w, c)`, the root
 ///   `R = restPointOn(suit, T, k_chest, layout.root)` (the root mirrored for side -1), `l =
-///   layout.segment_length`, `c = (1 - k_rail_arm_soft_reach_band) * 2 l`, `slide =
-///   railReachSlide(R, c, held, rail)`, `hint = railArmFireHint(Q, layout.fire_hint, side)` and
-///   `arm = railArmSolve(R, l, l, hint, held, rail, slide)`. The held gun is world-referenced: it
-///   does not move with the body. For the table's layout this is `armPose` (side +1) or the large
-///   arm of `carrierArmPoses` (side -1) and `firingWeaponPose` / `armWeaponBoxPose` of a settled
-///   draw on `armLayoutState(suit, pitch_deg)` with `armLayoutAim` and motion
-///   `armLayoutMotion(pitch_deg)`, within 1e-6 mm (the heavy's `firing[k_left_shoulder]` is the
-///   mirror of its right one, static_asserted). Pure.
+///   layout.segment_length`, `hint = poleBendHint(R, detail::holdFramePoint(F, X.elbow_hint_mm),
+///   Q.right * side)` and `arm = railArmSolve(R, l, l, hint, held, rail, railGripSlide(rail))` (the
+///   claws on the gun's grip, `weaponGripPoint`, whenever it lies within the comfortable
+///   reach). The held gun
+///   is world-referenced: it does not move with the body. For the table's layout this is `armPose`
+///   (side +1) or the large arm of `carrierArmPoses` (side -1) and `firingWeaponPose` /
+///   `armWeaponBoxPose` of a settled draw on `armLayoutState(suit, pitch_deg)` with `armLayoutAim`
+///   and motion `armLayoutMotion(pitch_deg)`, within 1e-6 mm. Pure.
 /// \pre `suit` valid; `weaponRail(w, side > 0 ? k_arm : k_large)` engaged; `layout.segment_length >
 ///   0`; `side` +1 or -1.
 [[nodiscard]] ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit,
@@ -299,12 +301,11 @@ struct ArmLayoutHang {
 ///   armLayoutDrawn(layout, suit, w, side, pitch_deg)`, `rail = *weaponRail(w, side > 0 ? k_arm :
 ///   k_large)`, `R` the posed root (as `armLayoutDrawn`), `l = layout.segment_length`, the hang
 ///   slide `g0 = railHangSlide(rail, h, layout.hang.rear_drop)` (`h` the hang half extents as
-///   `armLayoutHang`), the drawn slide `g1 = railReachSlide(R, (1 - k_rail_arm_soft_reach_band) *
-///   2 l, D.held, rail)`, the via `V = restPointOn(suit, T, k_chest,
-///   detail::armReadyViaOffset(layout.ready, e, side))` (`e` the elevation of
-///   `armLayoutAim(suit, pitch_deg).frame` in degrees, `asin` of its `z`) and `h1 = D.hint`:
-///   `armReadySolve(Q, R, l, H.joint, H.gun, g0, D.held, g1, rail, V, hv, h1, tau)` with `hv =
-///   railArmFireHint(Q, layout.ready.via_hint, side)` on side +1 and `railArmFireHint(Q,
+///   `armLayoutHang`), the drawn slide `g1 = railGripSlide(rail)` (the claws on the grip), the via
+///   `V = restPointOn(suit, T, k_chest, detail::armReadyViaOffset(layout.ready, e, side))` (`e` the
+///   elevation of `armLayoutAim(suit, pitch_deg).frame` in degrees, `asin` of its `z`) and `h1 =
+///   D.hint`: `armReadySolve(Q, R, l, H.joint, H.gun, g0, D.held, g1, rail, V, hv, h1, tau)` with
+///   `hv = railArmFireHint(Q, layout.ready.via_hint, side)` on side +1 and `railArmFireHint(Q,
 ///   layout.ready.large_via_hint, side)` on side -1. For the table's layout this is
 ///   `armReadyPose(armLayoutState(suit, pitch_deg), armLayoutAim(suit, pitch_deg), side, w, tau,
 ///   armLayoutMotion(pitch_deg))` within 1e-6 mm. Pure.
@@ -356,12 +357,23 @@ struct ArmLayoutHang {
 ///   Continuity: on the table's layout, for every covered gun and side, each of the drawn arm's
 ///   two segments (`armLayoutDrawn`'s chain) turns by at most 10 degrees between consecutive
 ///   whole-degree pitches `p` and `p + 1` with `-k_arm_fire_band_deg <= p < k_arm_fire_band_deg`
-///   (the in-band elbow never flips). Outside the band the turn is measured: worst 7.73 degrees
-///   below and 4.21 above on the light, 10.76 and 2.40 on the medium, 15.30 and 4.73 on the heavy.
+///   (the in-band elbow never flips). Outside the band the turn is measured on the shipped rows
+///   (the 200 mm segments and the hold table): worst 1.82 degrees below and 0.86 above on the
+///   light, 1.72 and 1.27 on the medium, 2.87 and 2.18 on the heavy.
 /// \todo ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
-/// \todo ISSUE 26-10-12-00 Utility arm at 200/200/400 mm leaves the arm gun unreached at most aims
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
+
+/// \brief The firing violations of `armFiringViolations` on side `side` alone, for the guns `guns`
+///   and the whole-degree view pitches `pitches` only (each predicate as documented there), one
+///   per `(side, gun, pitch, kind)` with the first obstacle in solid order, sorted. Pure,
+///   deterministic.
+/// \pre as `armFiringViolations`; `side` +1, or -1 on a suit with a large carrier; every gun of
+///   `guns` rides a rail on that side's carrier (`weaponRail(w, side > 0 ? k_arm : k_large)`
+///   engaged); every pitch in [-89, 89].
+[[nodiscard]] std::vector<ArmViolation> armFiringViolationsAt(
+    ArmLayout const& layout, suit::SuitType suit, double side,
+    std::span<weapon::WeaponType const> guns, std::span<I32 const> pitches);
 
 /// \brief Every hang violation of `layout` at every pitch of `k_arm_layout_pitches` on the
 ///   look-posed body (the hang on the posed chest, the head pitched), one per `(side, gun, kind,
@@ -516,26 +528,21 @@ struct HandMountViolation {
     auto operator<=>(HandMountViolation const&) const = default;
 };
 
-/// \brief Every `(carrier, weapon, pitch)` at which a hand-held gun clips the core body, sorted.
-///   Pure, deterministic.
+/// \brief Every `(carrier, weapon, pitch)` at which a hand-held gun held by `curves` clips the
+///   look-posed core body, sorted. Pure, deterministic.
 /// \pre `suit` valid.
 /// \detail For every carrier class `c` of `k_side_arm`, `k_small`, `k_medium` that `suit` has
 ///   (`describe(suit).capacity`) and every weapon `w` whose category is `k_side_arm`, `k_small` or
-///   `k_medium` and ranks `<= c` (the set of `firingWeaponPose`'s clearance contract), at every
-///   pitch `p` of `k_arm_layout_pitches`: the mount `F = detail::mountPoint(0, A.frame, o,
-///   body.eye_up, body.shoulder_up, s)` with the rest aim `A = {view, (0, 0, eye_height) + view *
-///   k_arm_layout_target_mm}` (`view = (0, cos p, sin p)`, `eye_height` the row's; the eye on the
-///   capsule axis, not moved by the look), `o = sidearm` for `k_side_arm` and `hand` otherwise,
-///   and `s` the mount's entry of `derivedSteepStandoffs(body, body.eye_up, firing,
-///   describe(suit).capacity)` (`firing` the row's with `hand` and `sidearm` in place); the box
-///   `detail::weaponPoseAt(F, A, w)`; its parts `weaponPartPoses(box, w, spin, 0, 0, c)` at spin 0
-///   and at half a barrel step (`pi / n`, `n` the number of spinning parts; only 0 when there are
-///   none), the trigger box excepted when engaged, sampled as in `armFiringViolations`. One
-///   violation per `(c, w, p)` when a sample lies strictly inside a part of `buildCoreBody(body)`
-///   at rest other than the human arm kinds (`bodyPartOutsideMm < 0`).
+///   `k_medium` and ranks `<= c`, at every pitch `p` of `k_arm_layout_pitches`: with `A =
+///   armLayoutAim(suit, p)` and `F = detail::holdFrame(armLayoutState(suit, p), A.frame)`, the box
+///   `detail::heldGunBox(detail::heldGunAt(F, holdAt(curves[holdClass(c)],
+///   detail::aimElevationDeg(A.frame)), w, c), w)`; its parts `weaponPartPoses(box, w, spin, 0, 0,
+///   c)` at spin 0 and at half a barrel step (`pi / n`, `n` the number of spinning parts; only 0
+///   when there are none), the trigger box excepted when engaged (it sits in the fist), sampled as
+///   in `armFiringViolations`. One violation per `(c, w, p)` when a sample lies strictly inside a
+///   part of the core layer placed on `armLayoutTorso(suit, p)` (`bodyPartPosesOn(..., k_core)`)
+///   other than the human arm kinds (`posedBodyPartOutsideMm < 0`).
 [[nodiscard]] std::vector<HandMountViolation> handMountViolations(suit::SuitType suit,
-                                                                  BodyProportions const& body,
-                                                                  FrameOffsetMm hand,
-                                                                  FrameOffsetMm sidearm);
+                                                                  SuitHoldCurves const& curves);
 
 }  // namespace unbound

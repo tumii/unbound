@@ -356,12 +356,15 @@ double outsideMm(PosedSolid const& solid, P const& p) {
                              solid.joint.z + dot(d, solid.up));
 }
 
-/// \brief The drawn parts of `state`'s suit placed on `torso`, without the human arm kinds, in
-///   `suitBody` order.
-std::vector<PosedSolid> bodyOn(PlayerState const& state, SkeletonPose const& torso) {
-    std::span<BodyPart const> const rest = suitBody(state.spawn.suit_type);
+/// \brief The parts of `state`'s suit of `layer` (the drawn one unless given) placed on `torso`,
+///   without the human arm kinds, in `suitBody` order.
+std::vector<PosedSolid> bodyOn(PlayerState const& state, SkeletonPose const& torso,
+                               BodyLayer layer = BodyLayer::k_drawn) {
+    std::span<BodyPart const> const rest = layer == BodyLayer::k_core
+                                               ? suitCoreBody(state.spawn.suit_type)
+                                               : suitBody(state.spawn.suit_type);
     Skeleton const& skeleton = suitSkeleton(state.spawn.suit_type);
-    BodyPartPoses const poses = bodyPartPosesOn(state, torso, BodyLayer::k_drawn);
+    BodyPartPoses const poses = bodyPartPosesOn(state, torso, layer);
     std::vector<PosedSolid> solids;
     for (std::size_t i = 0; i < poses.count; ++i) {
         BodyPartPose const& pose = poses.parts[i];
@@ -759,21 +762,20 @@ Vec3<Length> rootOn(ArmLayout const& layout, suit::SuitType suit, double side,
 /// \brief `armLayoutDrawn` on the torso `torso` with the aim `aim`.
 ArmLayoutDrawn drawnOn(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType w,
                        double side, WeaponAim const& aim, SkeletonPose const& torso) {
-    BodyProportions const& body = suitGeometry(suit).body_proportions;
-    Vec3<Length> const firing = detail::mountPoint(
-        Vec3<Length>{}, aim.frame, sided(layout.right_shoulder, side), MilliMeterF64{body.eye_up},
-        MilliMeterF64{body.shoulder_up}, SteepStandoff{});
-    WeaponBoxPose const held = w == weapon::WeaponType::k_grapple
-                                   ? detail::grappleBoxAt(firing, aim)
-                                   : detail::weaponPoseAt(firing, aim, w);
+    detail::HoldFrame const frame = detail::holdFrame(stateAt(suit, 0.0), aim.frame);
+    HoldSample const hold = holdAt(side > 0.0 ? layout.arm_hold : layout.large_hold,
+                                   detail::aimElevationDeg(aim.frame));
+    WeaponBoxPose const held =
+        detail::heldGunBox(detail::heldGunAt(frame, hold, w, carrierFor(side)), w);
     WeaponPart const rail = *weaponRail(w, carrierFor(side));
     Vec3<Length> const root = rootOn(layout, suit, side, torso);
     Length const l = MilliMeterF64{layout.segment_length};
-    Length const comfort = (l + l) * (1.0 - k_rail_arm_soft_reach_band);
-    Length const slide = railReachSlide(root, comfort, held, rail);
-    Vec3<double> const hint = railArmFireHint(chestOf(torso), layout.fire_hint, side);
+    Vec3<double> const hint = poleBendHint(root, detail::holdFramePoint(frame, hold.elbow_hint_mm),
+                                           chestOf(torso).right * side);
     return ArmLayoutDrawn{
-        .held = held, .arm = railArmSolve(root, l, l, hint, held, rail, slide), .hint = hint};
+        .held = held,
+        .arm = railArmSolve(root, l, l, hint, held, rail, MilliMeterF64{railGripSlide(rail)}),
+        .hint = hint};
 }
 
 /// \brief `armLayoutHang` on the torso `torso`.
@@ -833,7 +835,6 @@ ReadyInputs readyInputsOn(ArmLayout const& layout, suit::SuitType suit, weapon::
     WeaponPart const rail = *weaponRail(w, carrierFor(side));
     Vec3<Length> const root = rootOn(layout, suit, side, torso);
     Length const l = MilliMeterF64{layout.segment_length};
-    Length const comfort = (l + l) * (1.0 - k_rail_arm_soft_reach_band);
     Vec3<Length> const half = hangHalfExtents(w);
     double const elevation_deg =
         std::asin(std::clamp(aim.frame.z, -1.0, 1.0)) * 180.0 / std::numbers::pi;
@@ -846,7 +847,7 @@ ReadyInputs readyInputsOn(ArmLayout const& layout, suit::SuitType suit, weapon::
         .root = root,
         .l = l,
         .hang_slide = railHangSlide(rail, half, layout.hang.rear_drop),
-        .drawn_slide = railReachSlide(root, comfort, drawn.held, rail),
+        .drawn_slide = MilliMeterF64{railGripSlide(rail)},
         .via = restPointOn(suit, torso, Bone::k_chest, via),
         .via_hint = railArmFireHint(
             chest, side > 0.0 ? layout.ready.via_hint : layout.ready.large_via_hint, side)};
@@ -1162,24 +1163,16 @@ bool aboveTop(std::span<P const> points, double r, double top) {
     return std::any_of(points.begin(), points.end(), [&](P const& p) { return p.z + r > top; });
 }
 
-/// \brief The rest aim of `handMountViolations`: `{view, (0, 0, eye_height) + view *
-///   k_arm_layout_target_mm}`.
-WeaponAim restAim(suit::SuitType suit, double pitch_deg) {
-    P const view = viewAt(pitch_deg);
-    Vec3<Length> const eye{0.0 * mm, 0.0 * mm, MilliMeterF64{suitGeometry(suit).eye_height}};
-    return WeaponAim{view, eye + view * k_arm_layout_target_mm};
-}
-
 }  // namespace
 
 ArmLayout suitArmLayout(suit::SuitType suit) {
     SuitGeometry const& g = suitGeometry(suit);
     return ArmLayout{.root = g.arm.root,
                      .segment_length = g.arm.segment_lengths[0],
-                     .fire_hint = g.arm.fire_hint,
                      .hang = g.arm.hang,
                      .idle_tilt_back = g.arm.idle_tilt_back,
-                     .right_shoulder = firingOffset(suit, FiringMount::k_right_shoulder),
+                     .arm_hold = holdCurve(suit, HoldClass::k_arm),
+                     .large_hold = holdCurve(suit, HoldClass::k_large),
                      .ready = g.arm.ready};
 }
 
@@ -1261,61 +1254,71 @@ std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
 }
 
 std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::SuitType suit) {
+    std::vector<ArmViolation> violations;
+    for (double const side : {1.0, -1.0}) {
+        std::vector<ArmViolation> const of_side =
+            armFiringViolationsAt(layout, suit, side, armGunSet(suit, side), k_arm_layout_pitches);
+        violations.insert(violations.end(), of_side.begin(), of_side.end());
+    }
+    sortUnique(violations);
+    return violations;
+}
+
+std::vector<ArmViolation> armFiringViolationsAt(ArmLayout const& layout, suit::SuitType suit,
+                                                double side,
+                                                std::span<weapon::WeaponType const> guns,
+                                                std::span<I32 const> pitches) {
     double const r = segmentRadiusMm();
     Length const l = MilliMeterF64{layout.segment_length};
     Length const comfort = (l + l) * (1.0 - k_rail_arm_soft_reach_band);
     std::vector<ArmViolation> violations;
-    for (double const side : {1.0, -1.0}) {
-        for (weapon::WeaponType const w : armGunSet(suit, side)) {
-            WeaponPart const rail = *weaponRail(w, carrierFor(side));
-            for (I32 const pitch : k_arm_layout_pitches) {
-                Scene const& scene = sceneAt(suit, pitch);
-                ArmLayoutDrawn const drawn = drawnOn(layout, suit, w, side, scene.aim, scene.torso);
-                Vec3<Length> const root = drawn.arm.chain.joint[0];
-                auto const add = [&](ArmViolationKind kind, std::size_t obstacle) {
-                    violations.push_back({sideOf(side), w, pitch, kind, obstacle});
-                };
-                if (!railReachInterval(root, comfort, drawn.held, rail).has_value()) {
-                    add(ArmViolationKind::k_unreached, 0);
+    for (weapon::WeaponType const w : guns) {
+        WeaponPart const rail = *weaponRail(w, carrierFor(side));
+        for (I32 const pitch : pitches) {
+            Scene const& scene = sceneAt(suit, pitch);
+            ArmLayoutDrawn const drawn = drawnOn(layout, suit, w, side, scene.aim, scene.torso);
+            Vec3<Length> const root = drawn.arm.chain.joint[0];
+            auto const add = [&](ArmViolationKind kind, std::size_t obstacle) {
+                violations.push_back({sideOf(side), w, pitch, kind, obstacle});
+            };
+            if (!railReachInterval(root, comfort, drawn.held, rail).has_value()) {
+                add(ArmViolationKind::k_unreached, 0);
+            }
+            Vec3<Length> const target = railClawAnchor(drawn.held, rail, drawn.arm.slide);
+            P const chord = mmOf(target - root);
+            double const chord_length = lengthOf(chord);
+            if (chord_length > 0.0) {
+                double const cosine = std::clamp(dot(drawn.hint, chord) / chord_length, -1.0, 1.0);
+                if (std::acos(cosine) * 180.0 / std::numbers::pi < k_arm_hint_chord_min_deg) {
+                    add(ArmViolationKind::k_hint_chord, 0);
                 }
-                Vec3<Length> const target = railClawAnchor(drawn.held, rail, drawn.arm.slide);
-                P const chord = mmOf(target - root);
-                double const chord_length = lengthOf(chord);
-                if (chord_length > 0.0) {
-                    double const cosine =
-                        std::clamp(dot(drawn.hint, chord) / chord_length, -1.0, 1.0);
-                    if (std::acos(cosine) * 180.0 / std::numbers::pi < k_arm_hint_chord_min_deg) {
-                        add(ArmViolationKind::k_hint_chord, 0);
-                    }
-                }
-                std::array<Vec3<Length>, 3> const joints = {
-                    drawn.arm.chain.joint[0], drawn.arm.chain.joint[1], drawn.arm.chain.joint[2]};
-                std::vector<P> const arm = segmentSamples(joints);
-                std::optional<MountRegion> const mount = mountRegionOf(scene.body, mmOf(root), r);
-                std::vector<std::size_t> const arm_body =
-                    armBodyHits(scene.body, arm, r, mount, false, true);
-                if (!arm_body.empty()) add(ArmViolationKind::k_arm_body, arm_body.front());
-                std::vector<std::size_t> const arm_head =
-                    armBodyHits(scene.body, arm, r, std::nullopt, true, true);
-                if (!arm_head.empty()) add(ArmViolationKind::k_arm_head, arm_head.front());
-                std::vector<std::size_t> const orb_hits = orbsNear(scene.orbs, arm, r, true);
-                if (!orb_hits.empty()) add(ArmViolationKind::k_arm_orb, orb_hits.front());
-                Gun const gun =
-                    gunOf(weaponPartPoses(drawn.held, w, 0.0, 0.0, 0.0, carrierFor(side)));
-                if (nearGun(arm, gun, r, mmOf(joints[2]), 2.0 * r)) {
-                    add(ArmViolationKind::k_arm_gun, 0);
-                }
-                std::vector<std::size_t> const gun_body = gunBodyHits(scene.body, gun, false, true);
-                if (!gun_body.empty()) add(ArmViolationKind::k_gun_body, gun_body.front());
-                std::vector<std::size_t> const gun_head = gunBodyHits(scene.body, gun, true, true);
-                if (!gun_head.empty()) add(ArmViolationKind::k_gun_head, gun_head.front());
-                std::vector<std::size_t> const gun_orbs = orbsHitByGun(scene.orbs, gun, true);
-                if (!gun_orbs.empty()) add(ArmViolationKind::k_gun_orb, gun_orbs.front());
-                if (viewNearChain(scene, joints, r)) {
-                    add(ArmViolationKind::k_view, 0);
-                } else if (viewInsideGun(scene, gun)) {
-                    add(ArmViolationKind::k_view, 1);
-                }
+            }
+            std::array<Vec3<Length>, 3> const joints = {
+                drawn.arm.chain.joint[0], drawn.arm.chain.joint[1], drawn.arm.chain.joint[2]};
+            std::vector<P> const arm = segmentSamples(joints);
+            std::optional<MountRegion> const mount = mountRegionOf(scene.body, mmOf(root), r);
+            std::vector<std::size_t> const arm_body =
+                armBodyHits(scene.body, arm, r, mount, false, true);
+            if (!arm_body.empty()) add(ArmViolationKind::k_arm_body, arm_body.front());
+            std::vector<std::size_t> const arm_head =
+                armBodyHits(scene.body, arm, r, std::nullopt, true, true);
+            if (!arm_head.empty()) add(ArmViolationKind::k_arm_head, arm_head.front());
+            std::vector<std::size_t> const orb_hits = orbsNear(scene.orbs, arm, r, true);
+            if (!orb_hits.empty()) add(ArmViolationKind::k_arm_orb, orb_hits.front());
+            Gun const gun = gunOf(weaponPartPoses(drawn.held, w, 0.0, 0.0, 0.0, carrierFor(side)));
+            if (nearGun(arm, gun, r, mmOf(joints[2]), 2.0 * r)) {
+                add(ArmViolationKind::k_arm_gun, 0);
+            }
+            std::vector<std::size_t> const gun_body = gunBodyHits(scene.body, gun, false, true);
+            if (!gun_body.empty()) add(ArmViolationKind::k_gun_body, gun_body.front());
+            std::vector<std::size_t> const gun_head = gunBodyHits(scene.body, gun, true, true);
+            if (!gun_head.empty()) add(ArmViolationKind::k_gun_head, gun_head.front());
+            std::vector<std::size_t> const gun_orbs = orbsHitByGun(scene.orbs, gun, true);
+            if (!gun_orbs.empty()) add(ArmViolationKind::k_gun_orb, gun_orbs.front());
+            if (viewNearChain(scene, joints, r)) {
+                add(ArmViolationKind::k_view, 0);
+            } else if (viewInsideGun(scene, gun)) {
+                add(ArmViolationKind::k_view, 1);
             }
         }
     }
@@ -1493,48 +1496,38 @@ std::vector<ArmViolation> armRootViolations(ArmLayout const& layout, suit::SuitT
 }
 
 std::vector<HandMountViolation> handMountViolations(suit::SuitType suit,
-                                                    BodyProportions const& body, FrameOffsetMm hand,
-                                                    FrameOffsetMm sidearm) {
-    std::array<BodyPart, k_body_part_max> const core_parts = buildCoreBody(body);
-    std::vector<PosedSolid> core;
-    for (std::size_t i = 0; i < core_parts.size(); ++i) {
-        if (isHumanArmKind(core_parts[i].kind)) continue;
-        core.push_back(restSolidOf(core_parts[i], i));
-    }
+                                                    SuitHoldCurves const& curves) {
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
-    std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing =
-        suitGeometry(suit).firing;
-    firing[toUnderlying(FiringMount::k_hand)] = hand;
-    firing[toUnderlying(FiringMount::k_sidearm)] = sidearm;
-    std::array<SteepStandoff, static_cast<std::size_t>(FiringMount::k_count)> const steep =
-        derivedSteepStandoffs(body, body.eye_up, firing, capacity);
     std::vector<HandMountViolation> violations;
     for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
         U8 const count = carrier == Category::k_side_arm ? capacity.sidearm
                          : carrier == Category::k_small  ? capacity.small
                                                          : capacity.medium;
         if (count == 0) continue;
-        FiringMount const mount = firingMount(carrier);
-        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
-            auto const w = static_cast<weapon::WeaponType>(i);
-            Category const own = weapon::category(w);
-            if (own != Category::k_side_arm && own != Category::k_small &&
-                own != Category::k_medium) {
-                continue;
-            }
-            if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
-            int spinning = 0;
-            for (WeaponPart const& part : weaponParts(w)) spinning += part.spins ? 1 : 0;
-            std::vector<double> spins = {0.0};
-            if (spinning > 0) spins.push_back(std::numbers::pi / spinning);
-            bool const trigger = weaponTriggerBox(w, carrier).has_value();
-            for (I32 const pitch : k_arm_layout_pitches) {
-                WeaponAim const aim = restAim(suit, pitch);
-                Vec3<Length> const point =
-                    detail::mountPoint(Vec3<Length>{}, aim.frame, firing[toUnderlying(mount)],
-                                       MilliMeterF64{body.eye_up}, MilliMeterF64{body.shoulder_up},
-                                       steep[toUnderlying(mount)]);
-                WeaponBoxPose const box = detail::weaponPoseAt(point, aim, w);
+        HoldCurve const& curve = curves[static_cast<std::size_t>(*holdClass(carrier))];
+        for (I32 const pitch : k_arm_layout_pitches) {
+            PlayerState const state = stateAt(suit, pitch);
+            WeaponAim const aim = armLayoutAim(suit, pitch);
+            std::vector<PosedSolid> const core =
+                bodyOn(state, armLayoutTorso(suit, pitch), BodyLayer::k_core);
+            detail::HoldFrame const frame = detail::holdFrame(state, aim.frame);
+            HoldSample const hold = holdAt(curve, detail::aimElevationDeg(aim.frame));
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                int spinning = 0;
+                for (WeaponPart const& part : weaponParts(w)) spinning += part.spins ? 1 : 0;
+                std::vector<double> spins = {0.0};
+                if (spinning > 0) spins.push_back(std::numbers::pi / spinning);
+                bool const trigger = weaponTriggerBox(w, carrier).has_value();
+                WeaponBoxPose const box =
+                    detail::heldGunBox(detail::heldGunAt(frame, hold, w, carrier), w);
                 bool clash = false;
                 for (double const spin : spins) {
                     WeaponPartPoses poses = weaponPartPoses(box, w, spin, 0.0, 0.0, carrier);

@@ -19,19 +19,18 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
 
 // The weapon geometry the simulation reads: the eye point, the aim model (an aim frame from the
-// eye toward the aim point, and the direction a round flies toward that point), the firing points
-// a round, grapple cast or thrown item leaves from (the suit's firing positions in
-// //unbound/modelling:suit, turning with the aim about the shoulder line, the hand-held ones
-// swinging out in front of the body as the aim steepens), the held weapon box
-// pointing from its firing point to the aim point with its muzzles on the drawn barrels, and the
-// melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no camera
-// state, no render types -- so the sim and both renderers compute the identical pose from the
-// identical inputs. How a weapon is drawn (parts, spin, carrier rests, switch blends, the melee
+// eye toward the aim point, and the direction a round flies toward that point), the held gun (the
+// hold table of //unbound/modelling:hold_table puts every gun in its holder's grip at every aim,
+// its barrel along the view) whose muzzle a round or grapple cast leaves from, the throw point,
+// and the melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no
+// camera state, no render types -- so the sim and both renderers compute the identical pose from
+// the identical inputs. How a weapon is drawn (parts, spin, carrier rests, switch blends, the melee
 // blade) lives in animation/weapon_motion.hpp.
 namespace unbound {
 
@@ -386,213 +385,193 @@ namespace detail {
     return aim.frame;
 }
 
-/// \brief The firing mount of the weapon in `slot` of a `suit` loadout: `k_right_shoulder` for
-///   `InventorySlot::k_arm` whatever it holds; otherwise `firingMount(carrierClass(suit, weapons,
+/// \brief The hold class of the gun in `slot` of a `suit` loadout: `k_arm` for
+///   `InventorySlot::k_arm` whatever it holds; otherwise `holdClass(carrierClass(suit, weapons,
 ///   slot))` -- keyed on the carrier that holds it, not on the weapon's own category: a medium
-///   weapon riding the heavy's large carrier fires from the left shoulder, a pistol riding the
-///   small carrier fires from `k_hand`. An empty slot or the melee slot gives `k_hand`
-///   (`firingMount`'s placeholder).
-/// \pre `suit` valid; `slot < k_inventory_slot_count`; every entry of `weapons` a
-///   valid `weapon::WeaponType`.
-[[nodiscard]] constexpr FiringMount firingMountForSlot(suit::SuitType suit, InventorySlot slot,
-                                                       SlotWeapons const& weapons) {
-    if (slot == InventorySlot::k_arm) return FiringMount::k_right_shoulder;
-    return firingMount(carrierClass(suit, weapons, slot));
+///   weapon riding the heavy's large carrier is held as `k_large`, a pistol riding the small
+///   carrier as `k_small`. An empty slot or the melee slot gives `k_small` (a placeholder: nothing
+///   is held there). Pure.
+/// \pre `suit` valid; `slot < k_inventory_slot_count`; every entry of `weapons` a valid
+///   `weapon::WeaponType`.
+[[nodiscard]] constexpr HoldClass holdClassForSlot(suit::SuitType suit, InventorySlot slot,
+                                                   SlotWeapons const& weapons) {
+    if (slot == InventorySlot::k_arm) return HoldClass::k_arm;
+    return holdClass(carrierClass(suit, weapons, slot)).value_or(HoldClass::k_small);
 }
 
 namespace detail {
 
-/// \brief The mount point for feet `feet`, aim `aim_dir`, offset `offset` (aim frame), eye height
-///   `eye_height`, shoulder height `shoulder_up` and steep standoff `steep`: `pivot +
-///   b.right*offset.right + b.up*(offset.up + eye_height - shoulder_up) + b.forward*offset.forward
-///   + h.horizontal * S * aim_dir.z^2` with `pivot = feet + (0, 0, shoulder_up)`, `h =
-///   headingBasis(aim_dir)`, `b = aimBasis(aim_dir, h.horizontal)` and `S = steep.up` when
-///   `aim_dir.z >= 0`, else `steep.down`. Exactly `firingPoint`'s non-throw formula (`firingPoint`
-///   calls it, so the two are bit-identical). Pure.
-/// \pre `aim_dir` unit.
-[[nodiscard]] inline Vec3<Length> mountPoint(Vec3<Length> const& feet, Vec3<double> const& aim_dir,
-                                             FrameOffsetMm offset, MilliMeterF64 eye_height,
-                                             MilliMeterF64 shoulder_up, SteepStandoff steep) {
-    HeadingBasis const heading = headingBasis(aim_dir);
-    AimBasis const basis = aimBasis(aim_dir, heading.horizontal);
-    MilliMeterF64 const eye_above_shoulder = eye_height - shoulder_up;
-    Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
-    MilliMeterF64 const standoff{aim_dir.z >= 0.0 ? steep.up : steep.down};
-    return pivot + basis.right * MilliMeterF64{offset.right} +
-           basis.up * (MilliMeterF64{offset.up} + eye_above_shoulder) +
-           basis.forward * MilliMeterF64{offset.forward} +
-           heading.horizontal * (standoff * (aim_dir.z * aim_dir.z));
+/// \brief A hold table row's frame (modelling/suit/hold_table.hpp) placed for one aim: `pivot` its
+///   origin, `right`, `forward` and `up` its unit axes.
+struct HoldFrame {
+    Vec3<Length> pivot;
+    Vec3<double> right;
+    Vec3<double> forward;
+    Vec3<double> up;
+};
+
+/// \brief The hold frame of `state` for the aim frame `aim_frame`: `pivot = feet + (0, 0,
+///   shoulder_up)` (`feet` the body position, `shoulder_up` of the suit's body proportions: the
+///   capsule axis at shoulder height), `right = headingBasis(aim_frame).right`, `forward =
+///   headingBasis(aim_frame).horizontal` (the aim heading) and `up = (0, 0, 1)`. Reads only
+///   `state.spawn.suit_type` and `state.live.body.position`; turning `aim_frame` about the vertical
+///   turns the axes with it. Pure.
+/// \pre `aim_frame` unit; `state.spawn.suit_type` valid.
+[[nodiscard]] inline HoldFrame holdFrame(PlayerState const& state, Vec3<double> const& aim_frame) {
+    HeadingBasis const heading = headingBasis(aim_frame);
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
+    MilliMeterF64 const shoulder_up{
+        suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up};
+    return HoldFrame{.pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up},
+                     .right = heading.right,
+                     .forward = heading.horizontal,
+                     .up = Vec3<double>{0.0, 0.0, 1.0}};
 }
 
-/// \brief The box of weapon `w` whose muzzle anchor sits on `firing` for `aim`: `forward =
-///   roundDirection(firing, aim)`, `right`/`up` those of `aimBasis(forward,
-///   headingBasis(aim.frame).horizontal)`, `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`
-///   and the centre such that `center + forward * half_extents.z + right * a.right + up * a.up +
-///   forward * a.forward == firing` (`a = weaponMuzzleAnchor(w)`). Exactly `firingWeaponPose`'s
-///   construction after its firing point (it calls this; bit-identical). Pure.
-/// \pre `aim.frame` unit.
-[[nodiscard]] inline WeaponBoxPose weaponPoseAt(Vec3<Length> const& firing, WeaponAim const& aim,
-                                                weapon::WeaponType w) {
-    AimBasis const basis =
-        aimBasis(roundDirection(firing, aim), headingBasis(aim.frame).horizontal);
-    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(w));
-    FrameOffsetMm const anchor = weaponMuzzleAnchor(w);
-    Vec3<Length> const center =
-        firing - basis.right * MilliMeterF64{anchor.right} - basis.up * MilliMeterF64{anchor.up} -
-        basis.forward * MilliMeterF64{anchor.forward} - basis.forward * half_extents.z;
-    return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+/// \brief The hold-frame point `offset_mm` (`right`, `forward`, `up` in mm as `x`, `y`, `z`; a
+///   `HoldSample`'s `grip_mm` or `elbow_hint_mm`) in the world: `frame.pivot + frame.right *
+///   offset_mm.x + frame.forward * offset_mm.y + frame.up * offset_mm.z`. Pure.
+[[nodiscard]] inline Vec3<Length> holdFramePoint(HoldFrame const& frame,
+                                                 Vec3<double> const& offset_mm) {
+    return frame.pivot + frame.right * (offset_mm.x * mm) + frame.forward * (offset_mm.y * mm) +
+           frame.up * (offset_mm.z * mm);
 }
 
-/// \brief The grapple launcher's box with its muzzle end on `firing`: a
-///   `weaponFrameVec(k_grapple_launcher_half_extents)` box, `forward = roundDirection(firing,
-///   aim)`, `right`/`up` those of `aimBasis(forward, headingBasis(aim.frame).horizontal)`, `center
-///   = firing - forward * half_extents.z`. The factored body of animation's
-///   `detail::grappleLauncherHeldPose` (bit-identical). Pure.
-/// \pre `aim.frame` unit.
-[[nodiscard]] inline WeaponBoxPose grappleBoxAt(Vec3<Length> const& firing, WeaponAim const& aim) {
-    Vec3<Length> const half_extents = weaponFrameVec(k_grapple_launcher_half_extents);
-    AimBasis const basis =
-        aimBasis(roundDirection(firing, aim), headingBasis(aim.frame).horizontal);
-    Vec3<Length> const center = firing - basis.forward * half_extents.z;
+/// \brief The aim elevation of `aim_frame` in degrees, `asin(clamp(aim_frame.z, -1, 1)) * 180 /
+///   pi`: the pitch a hold curve is read at. Pure.
+[[nodiscard]] inline double aimElevationDeg(Vec3<double> const& aim_frame) {
+    return std::asin(std::clamp(aim_frame.z, -1.0, 1.0)) * (180.0 / std::numbers::pi);
+}
+
+}  // namespace detail
+
+/// \brief A held gun: its muzzle anchor (`weaponMuzzleAnchor`'s point) in the world and its basis
+///   (`forward` the barrel, `right` and `up` completing a right-handed orthonormal frame).
+struct HeldGun {
+    Vec3<Length> muzzle_anchor;
+    detail::AimBasis basis;
+};
+
+namespace detail {
+
+/// \brief The gun `weapon` held on `carrier` by the hold `sample` placed in `frame`: with `g =
+///   holdFramePoint(frame, sample.grip_mm)`, the barrel `f = frame.right * b.x + frame.forward *
+///   b.y + frame.up * b.z` (`b = sample.barrel`), the basis `B` with `B.forward = f`, `B.right =
+///   normalize(cross(f, frame.up))` (horizontal) and `B.up = cross(B.right, f)`, and `c =
+///   weaponGripPoint(weapon, carrier)`: `muzzle_anchor = g - B.right * c.right - B.forward *
+///   c.forward - B.up * c.up`, `basis = B`. So the gun's contact point `c` sits exactly on `g` and
+///   its barrel lies along `f`. Pure.
+/// \pre `sample.barrel` unit and not vertical (`|barrel.z| < 1`; every shipped row keeps it
+///   within `sin 89` degrees, so the cross product is never degenerate); `frame` a `holdFrame`
+///   result.
+[[nodiscard]] inline HeldGun heldGunAt(HoldFrame const& frame, HoldSample const& sample,
+                                       weapon::WeaponType weapon,
+                                       weapon::WeaponCategoryType carrier) {
+    Vec3<Length> const grip = holdFramePoint(frame, sample.grip_mm);
+    Vec3<double> const barrel = frame.right * sample.barrel.x + frame.forward * sample.barrel.y +
+                                frame.up * sample.barrel.z;
+    Vec3<double> const right = normalized(cross(barrel, frame.up));
+    AimBasis const basis{.forward = barrel, .right = right, .up = cross(right, barrel)};
+    FrameOffsetMm const contact = weaponGripPoint(weapon, carrier);
+    return HeldGun{.muzzle_anchor = grip - basis.right * MilliMeterF64{contact.right} -
+                                    basis.forward * MilliMeterF64{contact.forward} -
+                                    basis.up * MilliMeterF64{contact.up},
+                   .basis = basis};
+}
+
+/// \brief The envelope a held `weapon` is drawn as, in the weapon-box convention
+///   (`weaponFrameVec`): `k_grapple_launcher_half_extents` for `k_grapple`, else
+///   `weaponBoxHalfExtents(weapon)` (zero for `k_none` and the other arm items). Pure.
+[[nodiscard]] inline Vec3<Length> heldGunHalfExtents(weapon::WeaponType weapon) {
+    return weaponFrameVec(weapon == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
+                                                                  : weaponBoxHalfExtents(weapon));
+}
+
+/// \brief The box of `weapon` held as `gun`: axes those of `gun.basis`, `half_extents =
+///   heldGunHalfExtents(weapon)`, and the centre such that `center + forward * half_extents.z +
+///   right * a.right + up * a.up + forward * a.forward == gun.muzzle_anchor` (`a =
+///   weaponMuzzleAnchor(weapon)`; the front-face centre lies `half_extents.z` ahead of the centre).
+///   Pure.
+[[nodiscard]] inline WeaponBoxPose heldGunBox(HeldGun const& gun, weapon::WeaponType weapon) {
+    Vec3<Length> const half_extents = heldGunHalfExtents(weapon);
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
+    AimBasis const& basis = gun.basis;
+    Vec3<Length> const center = gun.muzzle_anchor - basis.right * MilliMeterF64{anchor.right} -
+                                basis.up * MilliMeterF64{anchor.up} -
+                                basis.forward * MilliMeterF64{anchor.forward} -
+                                basis.forward * half_extents.z;
     return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
 }
 
 }  // namespace detail
 
-/// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`.
-///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
-///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward + h.horizontal *
-///   S * aim_dir.z^2` with `pivot = feet + (0, 0, s)`, `h = detail::headingBasis(aim_dir)`, `T =
-///   lookSteepStandoff(state.spawn.suit_type, mount)` (kinematics/look_rig.hpp) and `S = T.up` when
-///   `aim_dir.z >= 0`, else `T.down` (mm). `T.down` clears the body bent by `lookPose` at a
-///   vertical downward look (`lookSteepStandoff`). Here `b = detail::aimBasis(aim_dir,
-///   h.horizontal)`, `o = firingOffset(state.spawn.suit_type, mount)`, `e =
-///   eyeHeightMm(state.spawn.suit_type)`, `s =
-///   suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up`.
-/// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.spawn.suit_type` valid.
-/// \detail For a level aim (`aim_dir.z == 0`) the standoff term is zero: every mount gives exactly
-///   the point it gave without it (for the aim `(1, 0, 0)`: `feet + (o.forward, -o.right, o.up +
-///   e)`: the non-throw offsets are laid out from the rest eye height on the capsule axis, while
-///   the eye itself rests `eyeRestPoint(...).forward` ahead of it; the
-///   throw offset is relative to the eye, `derivedThrowOffset`).
-///   The standoff term (a hand-held gun swings out
-///   in front of the body as the aim steepens) is zero with zero slope at level, `S / 4` at 30
-///   degrees, `S / 2` at 45 degrees and `S` at a vertical aim; the blend factor is the plain square
-///   of `aim_dir.z` and `k_steep_aim_margin` is 20 mm. The point is continuous in `aim_dir`,
-///   including through level (where `S` switches between `T.up` and `T.down` while its factor is
-///   zero), wherever `b` and `h` are (every aim with a horizontal part longer than 1e-6). With `F`
-///   the result and `Q = F - h.horizontal * S * aim_dir.z^2`: for every non-throw mount `Q` turns
-///   about the horizontal line through both shoulder joint centres (`(+-shoulder_half_width, 0,
-///   shoulder_up)` in the body frame): for two aims of the same yaw whose `|aim_dir.z| <=
-///   k_weapon_pose_near_vertical_dot` (pitches within about +-87 degrees, where `b.right` is
-///   horizontal), the distance from either shoulder joint centre to `Q` is the same (the mount
-///   without its standoff turns about the shoulder line). For the mounts with a zero standoff
-///   (`k_left_shoulder`, `k_right_shoulder`) `F == Q` exactly, the point they gave before the
-///   standoff existed. `k_throw` has no standoff and is rigid about the eye (`|result - eye| ==
-///   |o|`). At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule
-///   axis along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
-///   heading being `headingBasis`'s fallback, world +x, there); for the hand and sidearm mounts
-///   that is at least `L.chest_front + clear` and `max(L.chest_front, L.head_front) + clear`
-///   (`clear = steepAimClear(h)` of `lookSteepStandoff`, `L = bodyLandmarks(body_proportions)`),
-///   and at `(0, 0, -1)` also at least `max(F_head, F_chest) + clear` (`lookSteepStandoff`'s
-///   forward reach of the bent head and chest). `k_throw` moves with `eyePoint(state)`, which
-///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye height
-///   `e`. Translating `state.live.body.position` translates the result by the same vector.
-///   `b.right` is horizontal and the heading's right for every aim with a horizontal part
-///   (including aims steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point
-///   turns with the aim's yaw alike at every yaw (rotating the aim about the vertical rotates the
-///   point about the vertical through the feet); for the vertical aims `(0, 0, +-1)` `b.right` is
-///   world -y (the `headingBasis` fallback heading +x) and the result is finite.
-/// \todo ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
-/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
-/// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
-[[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
-                                              FiringMount mount) {
-    FrameOffsetMm const offset = firingOffset(state.spawn.suit_type, mount);
-    if (mount == FiringMount::k_throw) {
-        detail::AimBasis const basis =
-            detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
-        return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
-               basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
-    }
-    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
-                            state.live.body.position.z};
-    return detail::mountPoint(
-        feet, aim_dir, offset, eyeHeightMm(state.spawn.suit_type),
-        MilliMeterF64{suitGeometry(state.spawn.suit_type).body_proportions.shoulder_up},
-        lookSteepStandoff(state.spawn.suit_type, mount));
+/// \brief The muzzle anchor of `weapon` held by `cls` for the aim frame `aim_frame`, and the gun's
+///   basis.
+/// \detail `detail::heldGunAt(H, holdAt(state.spawn.suit_type, cls, aimElevationDeg(aim_frame)),
+///   weapon, holdClassCarrier(cls))` with `H = detail::holdFrame(state, aim_frame)`: `grip_world =
+///   pivot + H * hold.grip` (`pivot = feet + (0, 0, shoulder_up)`), `forward = H * hold.barrel`,
+///   the basis `right = normalize(cross(forward, world up))`, `up = cross(right, forward)`, and
+///   the anchor `grip_world` minus the basis applied
+///   to `weaponGripPoint(weapon, holdClassCarrier(cls))`. Translating the body (and with it any
+///   target) translates the result; turning `aim_frame` about the vertical turns it about the
+///   vertical through the pivot (the feet); it depends on the aim only through `aim_frame`'s
+///   heading and elevation (never on the view or the target). The barrel never reaches vertical
+///   (every row keeps `|barrel.up| <= sin 89 degrees`), so the basis' `right` is horizontal at
+///   every aim and turns continuously with the pitch: no roll flip at any aim. Pure.
+/// \pre `aim_frame` unit; `state.spawn.suit_type` valid; `cls != HoldClass::k_count`.
+[[nodiscard]] inline HeldGun heldGunMuzzleAnchor(PlayerState const& state,
+                                                 Vec3<double> const& aim_frame,
+                                                 weapon::WeaponType weapon, HoldClass cls) {
+    return detail::heldGunAt(detail::holdFrame(state, aim_frame),
+                             holdAt(state.spawn.suit_type, cls, detail::aimElevationDeg(aim_frame)),
+                             weapon, holdClassCarrier(cls));
 }
 
-/// \brief The box of the weapon in `slot` held at its firing position for `aim`.
+/// \brief The world pole point the elbow of the limb holding a `cls` gun bends toward for the aim
+///   frame `aim_frame`: `detail::holdFramePoint(detail::holdFrame(state, aim_frame),
+///   holdAt(state.spawn.suit_type, cls, detail::aimElevationDeg(aim_frame)).elbow_hint_mm)` (the
+///   human right arm's for `k_side_arm`, `k_small` and `k_medium`, the utility arm's for `k_arm`,
+///   the large arm's for `k_large`). Moves with the body and turns with the aim heading like
+///   `heldGunMuzzleAnchor`. Pure.
+/// \pre as `heldGunMuzzleAnchor`.
+[[nodiscard]] inline Vec3<Length> holdElbowPole(PlayerState const& state,
+                                                Vec3<double> const& aim_frame, HoldClass cls) {
+    return detail::holdFramePoint(
+        detail::holdFrame(state, aim_frame),
+        holdAt(state.spawn.suit_type, cls, detail::aimElevationDeg(aim_frame)).elbow_hint_mm);
+}
+
+/// \brief The box of the weapon in `slot` held by its hold class for `aim`: `w` the slot's
+///   weapon, `detail::heldGunBox(heldGunMuzzleAnchor(state, aim.frame, w,
+///   holdClassForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons)), w)`. Reads `aim`
+///   only through `aim.frame`.
 /// \pre `aim.frame` unit; `slot < k_inventory_slot_count`; `state.spawn.loadout.weapons[slot]` is
 ///   not `k_none` (for `k_none` the result is finite with zero half extents).
-/// \detail With `w` the weapon, `F = firingPoint(state, aim.frame,
-///   firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons))`, `a =
-///   weaponMuzzleAnchor(w)`:
-///   - `forward = roundDirection(F, aim)`; `right`/`up` = `detail::aimBasis(forward,
-///     detail::headingBasis(aim.frame).horizontal)`'s (identical to `detail::aimBasis(forward)`
-///     unless the barrel is within about 2.6 degrees of vertical; there the box's roll follows the
-///     aim frame's heading, the view yaw for steep aims, the same way at every yaw);
-///     `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`;
-///   - `center + forward * half_extents.z + right * a.right + up * a.up + forward * a.forward
-///     == F` (the anchor sits on the firing position).
-///   Hence the box does not depend on which muzzle fires next, and for a single-muzzle weapon the
-///   round of `muzzlePoint` flies exactly along `forward`.
-///   Clearance contract: for every suit and every carrier class `c` of
-///   `k_side_arm`, `k_small` and `k_medium` that suit has (per `suit::describe(suit).capacity`),
-///   every weapon `w` whose category ranks `<= c`, held at the mount `firingMount(c)` -- in a
-///   loadout where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [-89, +89]
-///   degrees with the target on the view ray at least 10 m from the eye (`aim = weaponAim(state,
-///   eye + view * d, view)`): no point of any part of `weaponPartPoses(pose, w, spin, 0, 0, c)`
-///   at any `spin`, except its trigger box when engaged (the last part when `weaponTriggerBox(w,
-///   c)` is engaged; it sits in the fist), lies strictly inside any part of `bodyPartPoses(state,
-///   aim.frame)` other than the arm parts that hold the weapon (the kinds `k_upper_arm`,
-///   `k_elbow_joint`, `k_forearm` and `k_hand`) -- each part's solid as `bodyPartOutsideMm`
-///   (modelling/suit/body_solid.hpp) defines it. For `c =
-///   k_large` (where the suit has it, every `k_large` weapon) and `c = k_arm` (the railgun) the
-///   same holds at view pitches in [0, +45] degrees; there the gun's rail
-///   (`weaponRail(w, c)`, the last part) is not excepted and clears the body like every other part.
-///   Reach contract:
-///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
-///   part, except the ball launcher (a development tool that never blocks; outside this
-///   contract), with the target 10 m out on the view ray and `state.live.look.view_yaw` the view's
-///   yaw (first and third person; side view with the target behind its view yaw is not covered),
-///   the right wrist target the animation package's `humanArmPoses` derives from this pose for the
-///   right hand's grip (the palm point on the grip, moved back along `pose.forward` by the suit
-///   hand's wrist-to-palm distance) lies within `k_hold_reach_fraction` of `upper_arm_length +
-///   forearm_length` from the right shoulder of the body posed by the animation package's body
-///   motion (`bodyMotionTarget`: standing, walking, skiing, airborne, crouching, the torso bending
-///   and leaning with the look, kinematics/look_rig.hpp), so the right hand holds the grip, at
-///   every view pitch up to the gun's grip top (`gripPitchTop`, modelling/suit/steady_pitch.hpp,
-///   searched against the animation package's held-arm model, `heldArmReport` on its full set).
-///   Above the top (looking steeply up, the torso leaning back, the grip leaving comfortable reach)
-///   the animation package's settled hold eases the right hand off the grip toward its resting pose
-///   and keeps it off up to +89 degrees (`settledHoldArms`' eased grip): the hand may leave the
-///   gun, but no arm passes through it. The upright body (the zero motion, the `body_motion = off`
-///   graphics setting) is not covered: there the grip also leaves comfortable reach looking steeply
-///   down (the medium's and the heavy's chaingun M near -89 degrees), and the right arm stretches
-///   toward it. The hand and sidearm mounts start from the search's output (tools/arm_layout
-///   `search --hands`, the right arm of that model); the rows differ from that output where the
-///   airborne gun clearance above (no gun enters the body leaning in flight) or the view ray below
-///   requires it (the light's side-arm and the medium's hand mount sit further right, the medium's
-///   and the heavy's hand mount higher). View ray (measured, not promised): standing (the drawn
-///   body of `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both
-///   quarter turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)`
-///   along the view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except
-///   the impalers and the ball launcher, whose box the ray crosses over these view pitches: light,
-///   impaler S and EX S on the small carrier -90..+34, ball launcher on the side-arm carrier
-///   -90..+28; medium, impaler S and EX S on the small and medium carriers -90..+27, impaler M and
-///   EX M -90..+37; heavy, impaler M and EX M -89..+29.
-/// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
-/// \todo ISSUE 26-10-01-10 firingWeaponPose rolls the held gun about its barrel below -87 degrees
-/// \todo ISSUE 26-10-01-11 Body motion promises fail in specific cases
+/// \detail `forward` is the hold's barrel (not the round's direction: rounds leave the muzzle
+///   toward `aim.target`, `roundDirection`), `right`/`up` complete it as `heldGunMuzzleAnchor`'s
+///   basis (`right` horizontal, `up` the world up made orthogonal to the barrel), `half_extents
+///   = detail::heldGunHalfExtents(w)` (the launcher's envelope for the grapple), and `center +
+///   forward * half_extents.z + right * a.right + up * a.up + forward * a.forward` is the muzzle
+///   anchor (`a = weaponMuzzleAnchor(w)`). So the gun's holder contact point
+///   (`weaponGripPoint(w, c)`, `c` the hold class's carrier) lies on the hold table's grip, the box
+///   does not depend on which muzzle fires next, and `muzzlePoint` is a point of this box. A slot
+///   that is not current is posed as if it were (the switch blends read it). Clearance the
+///   shipped hold rows keep (animation/weapon_clearance_test): for every suit, every carrier class
+///   it has and every weapon that carrier may hold but the ball launcher (outside the hold
+///   rules), and the railgun in the arm slot, view yaws 0 and 125 degrees, the target 10 m and 1
+///   km out on the view ray, the body at rest (zero velocity), at every view pitch of the contract
+///   set (hand-held carriers: -89, -85, -80, ..., 85, 89; the large carrier and the arm slot: 0, 5,
+///   ..., 45), no point of a weapon part but the trigger box, at any spin, lies strictly inside a
+///   part of `posedBodyPartPoses(state, aim, now, bodyMotionTarget(state, aim))` other than the
+///   human arm parts (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`). Pure.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const firing =
-        firingPoint(state, aim.frame,
-                    firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
-    return detail::weaponPoseAt(firing, aim, weapon);
+    return detail::heldGunBox(heldGunMuzzleAnchor(state, aim.frame, weapon,
+                                                  holdClassForSlot(state.spawn.suit_type, slot,
+                                                                   state.spawn.loadout.weapons)),
+                              weapon);
 }
 
 /// \brief `firingWeaponPose(state, aim, state.live.slots.current)` -- the equipped weapon at its
@@ -604,36 +583,41 @@ namespace detail {
     return firingWeaponPose(state, aim, static_cast<InventorySlot>(state.live.slots.current));
 }
 
-/// \brief Where the current weapon's shot with spawn count `spawned_before` leaves: with `b =
-///   heldWeaponPose(state, aim)`, `m = weaponMuzzles(w)[muzzleIndexForShot(w, spawned_before)]`
-///   and `a = weaponMuzzleAnchor(w)`: `b.center + b.forward * b.half_extents.z + b.right *
-///   m.right + b.up * m.up + b.forward * m.forward` -- a point of the drawn box, computed as
-///   `firingPoint(...) + b.right * (m.right - a.right) + b.up * (m.up - a.up) + b.forward *
-///   (m.forward - a.forward)`.
-/// \detail For a single-muzzle weapon this is exactly the firing position of the current slot's
-///   mount for every `spawned_before`. For chaingun L and shotgun two consecutive shots leave
-///   points `|m1 - m0|` apart along `b.right`.
+/// \brief Where the current weapon's shot with spawn count `spawned_before` leaves: with `G =
+///   heldGunMuzzleAnchor(state, aim.frame, w, holdClassForSlot(...))` of the current slot's weapon
+///   `w`, `m = weaponMuzzles(w)[muzzleIndexForShot(w, spawned_before)]` and `a =
+///   weaponMuzzleAnchor(w)`: `G.muzzle_anchor + B.right * (m.right - a.right) + B.up * (m.up -
+///   a.up) + B.forward * (m.forward - a.forward)` with `B = G.basis` -- the muzzle `m` of the drawn
+///   box `heldWeaponPose(state, aim)` (`b.center + b.forward * b.half_extents.z + b.right * m.right
+///   + b.up * m.up + b.forward * m.forward`, up to rounding).
+/// \detail For a single-muzzle weapon this is the muzzle anchor `G.muzzle_anchor` for every
+///   `spawned_before`. For chaingun L and shotgun two consecutive shots leave
+///   points `|m1 - m0|` apart along the box's `right`. Reads `aim` only through `aim.frame`; the
+///   round then flies toward `aim.target` (`roundDirection`).
 /// \pre as `heldWeaponPose`; the current weapon fires rounds (not melee, not `k_none`).
 [[nodiscard]] inline Vec3<Length> muzzlePoint(PlayerState const& state, WeaponAim const& aim,
                                               std::uint64_t spawned_before) {
     auto const slot = static_cast<InventorySlot>(state.live.slots.current);
     weapon::WeaponType const weapon = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
-    Vec3<Length> const firing =
-        firingPoint(state, aim.frame,
-                    firingMountForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
-    detail::AimBasis const basis =
-        detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
+    HeldGun const held = heldGunMuzzleAnchor(
+        state, aim.frame, weapon,
+        holdClassForSlot(state.spawn.suit_type, slot, state.spawn.loadout.weapons));
     FrameOffsetMm const muzzle = weaponMuzzles(weapon)[muzzleIndexForShot(weapon, spawned_before)];
     FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
-    return firing + basis.right * MilliMeterF64{muzzle.right - anchor.right} +
-           basis.up * MilliMeterF64{muzzle.up - anchor.up} +
-           basis.forward * MilliMeterF64{muzzle.forward - anchor.forward};
+    return held.muzzle_anchor + held.basis.right * MilliMeterF64{muzzle.right - anchor.right} +
+           held.basis.up * MilliMeterF64{muzzle.up - anchor.up} +
+           held.basis.forward * MilliMeterF64{muzzle.forward - anchor.forward};
 }
 
-/// \brief Where a thrown item or flag spawns: `firingPoint(state, aim_dir, FiringMount::k_throw)`
-///   (the utility arm's fling-end tip: at level aim `derivedArmReleaseOffset(l)` from the arm root,
-///   above and to the right of the head). At least
-///   `firingOffset(suit, k_throw).right` from the vertical line through `eyePoint(state)` for every
+/// \brief Where a thrown item or flag spawns: `eyePoint(state) + b.right * o.right + b.up * o.up +
+///   b.forward * o.forward` with `b = detail::aimBasis(aim_dir,
+///   detail::headingBasis(aim_dir).horizontal)` and `o = throwOffset(state.spawn.suit_type)`:
+///   rigid about the eye (`|result - eye| == |o|`), following the committed look through
+///   `eyePoint` (the utility arm's fling-end tip: at level aim `derivedArmReleaseOffset(l)` from
+///   the arm root, above and to the right of the head). Translating `state.live.body.position`
+///   translates the result by the same vector; for the vertical aims `(0, 0, +-1)` the heading is
+///   `headingBasis`'s fallback (world +x) and the result is finite. At least
+///   `throwOffset(suit).right` from the vertical line through `eyePoint(state)` for every
 ///   aim, the straight-up/-down aims included (the aim basis' `right` is always horizontal); that
 ///   may be inside the capsule radius. The eye lies `lookEyeOffset(suit, pitch).forward` from the
 ///   capsule axis along the view heading (`eyePointForLook`).
@@ -656,15 +640,21 @@ namespace detail {
 /// \todo ISSUE 26-09-07-10 Throw release point and arm swing envelope geometry
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
-    return firingPoint(state, aim_dir, FiringMount::k_throw);
+    FrameOffsetMm const offset = throwOffset(state.spawn.suit_type);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
+    return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
+           basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
 }
 
-/// \brief The grapple's cast origin and the rope's player end:
-///   `firingPoint(state, aim_dir, FiringMount::k_right_shoulder)`, whatever the arm slot holds.
+/// \brief The grapple's cast origin and the rope's player end: the launcher's muzzle held on the
+///   arm, `heldGunMuzzleAnchor(state, aim_dir, k_grapple, HoldClass::k_arm).muzzle_anchor` (the
+///   front-face centre of the launcher held by the arm's hold curve), whatever the arm slot holds.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> grappleMuzzlePoint(PlayerState const& state,
                                                      Vec3<double> const& aim_dir) {
-    return firingPoint(state, aim_dir, FiringMount::k_right_shoulder);
+    return heldGunMuzzleAnchor(state, aim_dir, weapon::WeaponType::k_grapple, HoldClass::k_arm)
+        .muzzle_anchor;
 }
 
 }  // namespace unbound

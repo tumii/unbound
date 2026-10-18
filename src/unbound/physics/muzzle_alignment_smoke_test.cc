@@ -126,9 +126,9 @@ TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnT
 
             WeaponBoxPose const box = heldWeaponPose(*author, aim);
             Vec3<Length> const anchor =
-                firingPoint(*author, aim.frame,
-                            firingMountForSlot(author->spawn.suit_type, InventorySlot::k_weapon_4,
-                                               author->spawn.loadout.weapons));
+                heldGunMuzzleAnchor(*author, aim.frame, WeaponType::k_chaingun_l,
+                                    HoldClass::k_large)
+                    .muzzle_anchor;
             shots.push_back(
                 Shot{origin, muzzle, dot(origin - anchor, box.right).numerical_value_in(mm)});
         }

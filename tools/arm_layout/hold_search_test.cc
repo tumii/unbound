@@ -1,0 +1,173 @@
+// The hold rules (the plan's acceptance criteria 1-7) over the shipped hold table: every suit,
+// every gun of each hold class and every check pitch, measured by the same report the hold search
+// prints. No sample fails a hard rule; a residual is listed in `k_hold_cover_residuals` exactly
+// when the report finds one, at its rounded measure. Never pins a row.
+
+#include "tools/arm_layout/hold_search.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <numbers>
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/animation/joint_limits.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+
+namespace unbound::tools {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+JointLimitTable const& bakedTable(suit::SuitType suit) {
+    static std::array<std::optional<JointLimitTable>, 3> tables;
+    auto& slot = tables[static_cast<std::size_t>(suit)];
+    if (!slot) {
+        std::string const path = std::string("src/unbound/animation/joint_limits_") +
+                                 std::string(suit::name(suit)) + ".jlt";
+        std::ifstream in(path, std::ios::binary);
+        EXPECT_TRUE(in.good()) << path;
+        std::vector<char> chars((std::istreambuf_iterator<char>(in)),
+                                std::istreambuf_iterator<char>());
+        std::vector<std::byte> bytes(chars.size());
+        std::memcpy(bytes.data(), chars.data(), chars.size());
+        slot = parseJointLimitTable(std::span<std::byte const>(bytes));
+        EXPECT_TRUE(slot.has_value()) << path;
+    }
+    return *slot;
+}
+
+std::string label(suit::SuitType suit, HoldClass cls, weapon::WeaponType w, double pitch) {
+    return std::string(suit::name(suit)) + " class " + std::to_string(static_cast<int>(cls)) + " " +
+           std::string(weapon::name(w)) + " pitch " + std::to_string(pitch);
+}
+
+std::optional<HoldCoverResidual> listedResidual(suit::SuitType suit, HoldClass cls,
+                                                weapon::WeaponType w, double pitch,
+                                                HoldResidualKind kind) {
+    for (HoldCoverResidual const& r : k_hold_cover_residuals) {
+        if (r.suit == suit && r.cls == cls && r.weapon == w && r.kind == kind &&
+            static_cast<double>(r.pitch_deg) == pitch) {
+            return r;
+        }
+    }
+    return std::nullopt;
+}
+
+double roundedToThousandths(double v) { return std::round(v * 1000.0) / 1000.0; }
+
+class HoldMatrixTest : public ::testing::TestWithParam<HoldClass> {};
+
+// Criteria 1-5: holder on the grip in reach and limits, no clip, cover and gun share in their
+// bands, aim error in its band (`k_hold_curves`: no hard failure on the shipped rows); outside the
+// strict bands a residual is listed exactly when the report finds one, at its measure rounded to
+// thousandths (`k_hold_cover_residuals`).
+TEST_P(HoldMatrixTest, EverySampleKeepsTheHoldRulesAndEveryResidualIsListedAtItsValue) {
+    HoldClass const cls = GetParam();
+    int sampled = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (holdGunSet(suit, cls).empty()) continue;
+        std::vector<HoldSampleReport> const report =
+            holdReport(bakedTable(suit), suit, cls, holdCurve(suit, cls));
+        for (HoldSampleReport const& s : report) {
+            ++sampled;
+            HoldMeasure const& m = s.measure;
+            SCOPED_TRACE(label(suit, cls, s.weapon, s.pitch_deg));
+            EXPECT_FALSE(holdHardFailure(cls, s.pitch_deg, m))
+                << "reach " << m.reach_margin_mm << " limits " << m.limits_ok << " clip " << m.clip
+                << " cover " << m.cover.cover << " gun " << m.cover.gun << " aim "
+                << m.aim_error_deg << " barrel_up " << m.barrel_up;
+            bool const cover_over = m.cover.cover > k_hold_cover_max;
+            std::optional<HoldCoverResidual> const cover_r =
+                listedResidual(suit, cls, s.weapon, s.pitch_deg, HoldResidualKind::k_cover);
+            if (cover_r) {
+                EXPECT_NEAR(cover_r->value, roundedToThousandths(m.cover.cover), 1e-12);
+                EXPECT_TRUE(cover_over) << "listed but cover " << m.cover.cover;
+            } else {
+                EXPECT_FALSE(cover_over) << "unlisted cover " << m.cover.cover;
+            }
+            bool const gun_under = holdGunBand(cls, s.pitch_deg) && m.cover.gun < k_hold_gun_min;
+            std::optional<HoldCoverResidual> const gun_r =
+                listedResidual(suit, cls, s.weapon, s.pitch_deg, HoldResidualKind::k_gun);
+            if (gun_r) {
+                EXPECT_NEAR(gun_r->value, roundedToThousandths(m.cover.gun), 1e-12);
+                EXPECT_TRUE(gun_under) << "listed but gun share " << m.cover.gun;
+            } else {
+                EXPECT_FALSE(gun_under) << "unlisted gun share " << m.cover.gun;
+            }
+        }
+    }
+    EXPECT_GT(sampled, 0);
+}
+
+INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldMatrixTest,
+                         ::testing::Values(HoldClass::k_side_arm, HoldClass::k_small,
+                                           HoldClass::k_medium, HoldClass::k_large,
+                                           HoldClass::k_arm),
+                         [](auto const& info) {
+                             return std::to_string(static_cast<int>(info.param));
+                         });
+
+class HoldContinuityTest : public ::testing::TestWithParam<HoldClass> {};
+
+// `k_hold_curves`' \detail: on the report's holder state, between adjacent whole-degree pitches the
+// muzzle moves less than 30 mm and the gun's right axis never flips; and the round leaves the drawn
+// muzzle (firingWeaponPose, muzzlePoint) within 0.5 mm.
+TEST_P(HoldContinuityTest, TheMuzzleIsTheDrawnOneAndMovesSmoothlyWithThePitch) {
+    HoldClass const cls = GetParam();
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const w : holdGunSet(suit, cls)) {
+            std::optional<Vec3<Length>> previous;
+            Vec3<double> previous_right{};
+            for (int p = -89; p <= 89; ++p) {
+                HoldCase const c = holdCase(suit, cls, w, p);
+                auto const slot = static_cast<InventorySlot>(c.state.live.slots.current);
+                WeaponBoxPose const drawn = firingWeaponPose(c.state, c.aim, slot);
+                FrameOffsetMm const mz = weaponMuzzles(w)[muzzleIndexForShot(w, 0)];
+                Vec3<Length> const drawn_muzzle =
+                    drawn.center + drawn.forward * drawn.half_extents.z +
+                    drawn.right * MilliMeterF64{mz.right} + drawn.up * MilliMeterF64{mz.up} +
+                    drawn.forward * MilliMeterF64{mz.forward};
+                Vec3<Length> const sim = muzzlePoint(c.state, c.aim, 0);
+                SCOPED_TRACE(label(suit, cls, w, p));
+                EXPECT_LT(magnitude(sim - drawn_muzzle), 0.5 * mm);
+                if (previous) {
+                    EXPECT_LT(magnitude(sim - *previous), 30.0 * mm);
+                    EXPECT_GT(dot(drawn.right, previous_right), 0.0);
+                }
+                previous = sim;
+                previous_right = drawn.right;
+            }
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldContinuityTest,
+                         ::testing::Values(HoldClass::k_side_arm, HoldClass::k_small,
+                                           HoldClass::k_medium, HoldClass::k_large,
+                                           HoldClass::k_arm),
+                         [](auto const& info) {
+                             return std::to_string(static_cast<int>(info.param));
+                         });
+
+}  // namespace
+}  // namespace unbound::tools

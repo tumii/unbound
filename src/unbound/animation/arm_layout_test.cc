@@ -45,6 +45,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -188,17 +189,16 @@ TEST(SuitArmLayoutTest, IsTheTablesOwnLayout) {
         ArmLayout const l = suitArmLayout(suit);
         EXPECT_EQ(l.root, g.arm.root) << suit::name(suit);
         EXPECT_EQ(l.segment_length, g.arm.segment_lengths[0]) << suit::name(suit);
-        EXPECT_EQ(l.fire_hint, g.arm.fire_hint) << suit::name(suit);
         EXPECT_EQ(l.hang, g.arm.hang) << suit::name(suit);
         EXPECT_EQ(l.idle_tilt_back, g.arm.idle_tilt_back) << suit::name(suit);
-        EXPECT_EQ(l.right_shoulder, firingOffset(suit, FiringMount::k_right_shoulder))
-            << suit::name(suit);
+        EXPECT_EQ(l.arm_hold, holdCurve(suit, HoldClass::k_arm)) << suit::name(suit);
+        EXPECT_EQ(l.large_hold, holdCurve(suit, HoldClass::k_large)) << suit::name(suit);
     }
 }
 
-// grappleBoxAt on the cast origin is the launcher's held pose,
-// bit for bit (every suit, pitch of the set, three yaws).
-TEST(GrappleBoxAtTest, IsGrappleLauncherHeldPoseBitForBit) {
+// The launcher's held pose has its muzzle end (the front-face centre) on the cast origin
+// (every suit, pitch of the set, three yaws).
+TEST(GrappleLauncherHeldPoseTest, ItsMuzzleEndIsTheCastOrigin) {
     for (suit::SuitType const suit : k_suits) {
         for (double const yaw : {0.0, 1.9, -2.6}) {
             for (I32 const p : k_arm_layout_pitches) {
@@ -206,27 +206,26 @@ TEST(GrappleBoxAtTest, IsGrappleLauncherHeldPoseBitForBit) {
                 state.live.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
                 Vec3<double> const dir = aimDirFromYawPitch(yaw, p * std::numbers::pi / 180.0);
                 WeaponAim const aim{dir, eyePoint(state) + dir * k_arm_layout_target_mm};
-                WeaponBoxPose const a = detail::grappleBoxAt(grappleMuzzlePoint(state, dir), aim);
                 WeaponBoxPose const b = detail::grappleLauncherHeldPose(state, aim);
-                EXPECT_EQ(lengthMm(a.center.x), lengthMm(b.center.x));
-                EXPECT_EQ(lengthMm(a.center.y), lengthMm(b.center.y));
-                EXPECT_EQ(lengthMm(a.center.z), lengthMm(b.center.z));
-                EXPECT_EQ(a.forward.x, b.forward.x);
-                EXPECT_EQ(a.forward.y, b.forward.y);
-                EXPECT_EQ(a.forward.z, b.forward.z);
-                EXPECT_EQ(a.right.x, b.right.x);
-                EXPECT_EQ(a.right.y, b.right.y);
-                EXPECT_EQ(a.right.z, b.right.z);
-                EXPECT_EQ(a.up.z, b.up.z);
+                EXPECT_LT(distanceMm(b.center + b.forward * b.half_extents.z,
+                                     grappleMuzzlePoint(state, dir)),
+                          1e-6);
             }
         }
     }
 }
 
+// Applies `move` to every key of `curve`.
+template <typename Move>
+void moveKeys(HoldCurve& curve, Move move) {
+    for (HoldKey& key : curve) move(key);
+}
+
 // --- drawn and hanging poses: their own documented properties ---
 
-// The drawn slide is the middle of the comfortable reach interval when the arm reaches.
-TEST(ArmLayoutDrawnTest, TheDrawnSlideIsTheReachMidpointWhenReached) {
+// The drawn slide is the gun's grip slide clamped into the comfortable reach interval when the arm
+// reaches.
+TEST(ArmLayoutDrawnTest, TheDrawnSlideIsTheGripSlideInTheReachIntervalWhenReached) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const layout = suitArmLayout(suit);
         for (double const side : sides(suit)) {
@@ -237,8 +236,9 @@ TEST(ArmLayoutDrawnTest, TheDrawnSlideIsTheReachMidpointWhenReached) {
                         rootOf(layout, suit, side, p), comfortOf(layout), d.held, railOf(w, side));
                     EXPECT_EQ(d.arm.reached, reach.has_value()) << where(suit, w, side, p);
                     if (!reach.has_value()) continue;
-                    EXPECT_NEAR(lengthMm(d.arm.slide), lengthMm((reach->low + reach->high) * 0.5),
-                                1e-9)
+                    Length const grip = MilliMeterF64{railGripSlide(railOf(w, side))};
+                    EXPECT_NEAR(lengthMm(d.arm.slide),
+                                lengthMm(std::clamp(grip, reach->low, reach->high)), 1e-9)
                         << where(suit, w, side, p);
                     EXPECT_LT(distanceMm(d.arm.chain.joint[2],
                                          railClawAnchor(d.held, railOf(w, side), d.arm.slide)),
@@ -537,20 +537,21 @@ TEST(ArmLayoutPromiseTest, EveryRowsRootRestsOnTheYokeClearOfHeadNeckAndFlames) 
 // A9: no hand-held gun clips the core body at any pitch of the set, on every row.
 TEST(ArmLayoutPromiseTest, EveryRowsHandMountsHaveNoViolation) {
     for (suit::SuitType const suit : k_suits) {
-        std::vector<HandMountViolation> const v = handMountViolations(
-            suit, suitGeometry(suit).body_proportions, firingOffset(suit, FiringMount::k_hand),
-            firingOffset(suit, FiringMount::k_sidearm));
+        std::vector<HandMountViolation> const v =
+            handMountViolations(suit, k_hold_curves[static_cast<std::size_t>(suit)]);
         EXPECT_TRUE(v.empty()) << suit::name(suit) << ": " << v.size() << " violations";
     }
 }
 
-TEST(HandMountViolationsTest, AHandMountMovedBackClipsTheBodyAndTheListIsSorted) {
+TEST(HandMountViolationsTest, HandGripsMovedBackClipTheBodyAndTheListIsSorted) {
     for (suit::SuitType const suit : k_suits) {
-        FrameOffsetMm hand = firingOffset(suit, FiringMount::k_hand);
-        hand.forward = hand.forward - 200 * mm;
-        std::vector<HandMountViolation> const v =
-            handMountViolations(suit, suitGeometry(suit).body_proportions, hand,
-                                firingOffset(suit, FiringMount::k_sidearm));
+        SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
+        for (HoldClass const cls :
+             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+            moveKeys(curves[toUnderlying(cls)],
+                     [](HoldKey& key) { key.grip.forward = key.grip.forward - 200 * mm; });
+        }
+        std::vector<HandMountViolation> const v = handMountViolations(suit, curves);
         EXPECT_FALSE(v.empty()) << suit::name(suit);
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);
         EXPECT_TRUE(std::adjacent_find(v.begin(), v.end()) == v.end()) << suit::name(suit);
@@ -562,24 +563,19 @@ TEST(HandMountViolationsTest, AHandMountMovedBackClipsTheBodyAndTheListIsSorted)
 TEST(ArmFiringViolationsTest, AShortArmWithTheGunFarForwardIsUnreached) {
     ArmLayout layout = suitArmLayout(suit::SuitType::k_light);
     layout.segment_length = 150 * mm;
-    layout.right_shoulder.forward = layout.right_shoulder.forward + 1500 * mm;
+    moveKeys(layout.arm_hold,
+             [](HoldKey& key) { key.grip.forward = key.grip.forward + 1500 * mm; });
     EXPECT_TRUE(hasViolation(armFiringViolations(layout, suit::SuitType::k_light), 1,
                              WeaponType::k_railgun, ArmViolationKind::k_unreached));
 }
 
-/// \brief The hint is set to the root-to-anchor chord in the body frame (the model frame's chest
-///   axes are the unit axes), rounded to whole degrees.
+// Every key's elbow pole on its own grip (the claws' point on the rail): the hint runs along the
+// root-to-anchor chord.
 TEST(ArmFiringViolationsTest, AHintAlongTheChordGivesAHintChordViolation) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ArmLayout layout = suitArmLayout(suit);
     WeaponType const w = WeaponType::k_railgun;
-    ArmLayoutDrawn const d = armLayoutDrawn(layout, suit, w, 1.0, 0.0);
-    Vec3<double> const chord = normalized(railClawAnchor(d.held, railOf(w, 1.0), d.arm.slide) -
-                                          rootOf(layout, suit, 1.0, 0.0));
-    double const polar = std::acos(chord.z) * 180.0 / std::numbers::pi;
-    double const azimuth = std::atan2(chord.x, chord.y) * 180.0 / std::numbers::pi;
-    layout.fire_hint = ArmFireHint{.polar = static_cast<I32>(std::lround(polar)) * deg,
-                                   .azimuth = static_cast<I32>(std::lround(azimuth)) * deg};
+    moveKeys(layout.arm_hold, [](HoldKey& key) { key.elbow_hint = key.grip; });
     std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
     EXPECT_TRUE(std::any_of(v.begin(), v.end(), [&](ArmViolation const& x) {
         return x.side == 1 && x.weapon == w && x.pitch_deg == 0 &&
@@ -957,11 +953,17 @@ bool hasAt(std::vector<ArmViolation> const& v, ArmViolationKind kind, auto pitch
     });
 }
 
-// The arm-gun offset at the eye puts the held gun into the helmet at band pitches.
-TEST(ArmFiringViolationsTest, AnOffsetAtTheEyeDrivesTheGunIntoTheHelmetInTheBand) {
+// The arm gun's grip at the head centre at every key puts the held gun into the helmet at band
+// pitches.
+TEST(ArmFiringViolationsTest, AGripAtTheHeadDrivesTheGunIntoTheHelmetInTheBand) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout layout = suitArmLayout(suit);
-        layout.right_shoulder = FrameOffsetMm{};
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        FrameOffsetMm const head = bodyLandmarks(p).head_center;
+        moveKeys(layout.arm_hold, [&](HoldKey& key) {
+            key.grip = {
+                .right = head.right, .forward = head.forward, .up = head.up - p.shoulder_up};
+        });
         std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
         EXPECT_TRUE(hasAt(v, ArmViolationKind::k_gun_head, [](I32 p) {
             return std::abs(p) <= k_arm_fire_band_deg;
@@ -969,10 +971,10 @@ TEST(ArmFiringViolationsTest, AnOffsetAtTheEyeDrivesTheGunIntoTheHelmetInTheBand
     }
 }
 
-// An arm-gun offset that centres the drawn railgun 300 mm down the view ray at -89 (moved there by
-// correcting the offset along the held box's own axes) gives `k_view` there.
+// An arm-gun grip that centres the drawn railgun 300 mm down the view ray at -89 (moved there by
+// correcting the -89 key's grip along the hold frame's axes) gives `k_view` there.
 // ISSUE 26-10-11-04 Arm layout contract tests left loose
-TEST(ArmFiringViolationsTest, AnOffsetCentringTheGunOnTheViewRayGivesAViewViolationAtMinus89) {
+TEST(ArmFiringViolationsTest, AGripCentringTheGunOnTheViewRayGivesAViewViolationAtMinus89) {
     int placed = 0;
     for (suit::SuitType const suit : k_suits) {
         ArmLayout layout = suitArmLayout(suit);
@@ -980,16 +982,15 @@ TEST(ArmFiringViolationsTest, AnOffsetCentringTheGunOnTheViewRayGivesAViewViolat
         Vec3<Length> const eye = aim.target - aim.frame * k_arm_layout_target_mm;
         Vec3<Length> const want = eye + aim.frame * (300.0 * mm);
         auto const whole = [](Length v) { return static_cast<I32>(std::lround(lengthMm(v))) * mm; };
-        WeaponBoxPose const start =
-            armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, -89.0).held;
+        detail::HoldFrame const frame = detail::holdFrame(armLayoutState(suit, -89.0), aim.frame);
+        FrameOffsetMm& grip = layout.arm_hold.front().grip;
         for (int i = 0; i < 30; ++i) {
             WeaponBoxPose const held =
                 armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, -89.0).held;
             Vec3<Length> const e = (want - held.center) * 0.5;
-            layout.right_shoulder.right = layout.right_shoulder.right + whole(dot(e, start.right));
-            layout.right_shoulder.forward =
-                layout.right_shoulder.forward + whole(dot(e, start.forward));
-            layout.right_shoulder.up = layout.right_shoulder.up + whole(dot(e, start.up));
+            grip.right = grip.right + whole(dot(e, frame.right));
+            grip.forward = grip.forward + whole(dot(e, frame.forward));
+            grip.up = grip.up + whole(dot(e, frame.up));
         }
         WeaponBoxPose const held =
             armLayoutDrawn(layout, suit, WeaponType::k_railgun, 1.0, -89.0).held;
@@ -1008,24 +1009,18 @@ TEST(ArmFiringViolationsTest, AnOffsetCentringTheGunOnTheViewRayGivesAViewViolat
     EXPECT_GT(placed, 0);
 }
 
-// A fire hint pointing from the root at the head centre turns the elbow into the helmet at some
+// The arm's elbow pole at the head centre at every key turns the elbow into the helmet at some
 // pitch outside the band, on the suits whose root is on the centre plane, and every such entry is
 // asserted.
 TEST(ArmFiringViolationsTest, AHintTowardTheHeadTurnsTheElbowIntoTheHelmet) {
     for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
         ArmLayout layout = suitArmLayout(suit);
-        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
-        Vec3<double> const d = normalized(Vec3<double>{
-            static_cast<double>(
-                (land.head_center.right - layout.root.right).numerical_value_in(mm)),
-            static_cast<double>(
-                (land.head_center.forward - layout.root.forward).numerical_value_in(mm)),
-            static_cast<double>((land.head_center.up - layout.root.up).numerical_value_in(mm))});
-        layout.fire_hint = ArmFireHint{
-            .polar = static_cast<I32>(std::lround(std::acos(d.z) * 180.0 / std::numbers::pi)) * deg,
-            .azimuth =
-                static_cast<I32>(std::lround(std::atan2(d.x, d.y) * 180.0 / std::numbers::pi)) *
-                deg};
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        FrameOffsetMm const head = bodyLandmarks(p).head_center;
+        moveKeys(layout.arm_hold, [&](HoldKey& key) {
+            key.elbow_hint = {
+                .right = head.right, .forward = head.forward, .up = head.up - p.shoulder_up};
+        });
         std::vector<ArmViolation> const v = armFiringViolations(layout, suit);
         EXPECT_TRUE(hasAt(v, ArmViolationKind::k_arm_head, [](I32 p) {
             return std::abs(p) > k_arm_fire_band_deg;

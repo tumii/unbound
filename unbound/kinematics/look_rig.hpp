@@ -14,13 +14,11 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
-#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The look rig: how far the upper body bends at the waist and the head pitches
 // for one view pitch, and where a point on the bent chest or the pitched head lies relative to the
@@ -244,170 +242,6 @@ struct LookVector {
 [[nodiscard]] inline LookOffset lookEyeOffset(suit::SuitType suit, double view_pitch) {
     return lookPointOffset(suit, lookPose(view_pitch), LookCarrier::k_head,
                            eyeRestPoint(suitGeometry(suit).body_proportions));
-}
-
-/// \brief How many points `lookHeadFrontMm` samples on each head part's sagittal outline.
-inline constexpr int k_look_head_outline_samples = 1440;
-
-/// \brief How far forward of the feet, along the body's heading, the head of `suit` bent by `pose`
-///   reaches at heights up to `top_up` above the feet (mm), or `-infinity` when no part of it lies
-///   that low.
-/// \pre `suit` valid; both fields of `pose` finite; `top_up` finite.
-/// \detail The head's envelope in the sagittal plane (the plane through the capsule axis along the
-///   heading, where both parts reach furthest forward), each part grown by the suit's full
-///   `inflation` `i` (the clearance envelope, as `bodyLandmarks`), with `p` the body proportions
-///   and `L = bodyLandmarks(p)`:
-///   - helmet: the ellipse of semi-axes `(p.helmet_half.forward, p.helmet_half.up)` about
-///     `L.head_center` (body.hpp's helmet ellipsoid), offset outward by `i`;
-///   - jaw guard: the rectangle of half extents `(p.jaw_half.forward, p.jaw_half.up)` about
-///     `(p.jaw_forward, p.chin_up + p.jaw_half.up)`, offset outward by `i` (rounding ignored).
-///   Each outline is sampled at `k_look_head_outline_samples` points (the ellipse evenly in its
-///   parameter; the rectangle's corner arcs evenly in the angle of the outward normal, and each of
-///   its four offset sides at as many points `2 / k_look_head_outline_samples` of the side apart,
-///   from one end up to but not including the other, whose end is the corner arc's sample),
-///   each carried by
-///   `lookPointOffset(suit, pose, k_head, ·)`; the result is the largest `forward` of the samples
-///   whose `up <= top_up`. Monotone non-decreasing in `top_up`. Never more than `L.head_center`'s
-///   carried `forward` plus `L.head_reach` (the bounding sphere) for the helmet part.
-///   Deterministic. Pure.
-/// \todo ISSUE 26-10-05-04 Look rig limits, eye margins, tests
-[[nodiscard]] inline double lookHeadFrontMm(suit::SuitType suit, LookPose const& pose,
-                                            double top_up) {
-    BodyProportions const& p = suitGeometry(suit).body_proportions;
-    BodyLandmarks const land = bodyLandmarks(p);
-    auto const mm_of = [](MilliMeterI32 v) {
-        return static_cast<double>(v.numerical_value_in(mm));
-    };
-    double const inflation = mm_of(p.inflation);
-    double best = -std::numeric_limits<double>::infinity();
-    auto const consider = [&](double forward, double up) {
-        LookOffset const carried =
-            lookPointOffset(suit, pose, LookCarrier::k_head,
-                            FrameOffsetMm{.right = 0 * mm,
-                                          .forward = static_cast<I32>(std::lround(forward)) * mm,
-                                          .up = static_cast<I32>(std::lround(up)) * mm});
-        double const lift_f = forward - std::round(forward);
-        double const lift_u = up - std::round(up);
-        double const down = pose.torso_pitch - pose.head_pitch;
-        double const f = carried.forward.numerical_value_in(mm) + (lift_f * std::cos(down)) +
-                         (lift_u * std::sin(down));
-        double const u = carried.up.numerical_value_in(mm) + (lift_u * std::cos(down)) -
-                         (lift_f * std::sin(down));
-        if (u <= top_up) best = std::max(best, f);
-    };
-    double const helmet_f = mm_of(p.helmet_half.forward);
-    double const helmet_u = mm_of(p.helmet_half.up);
-    double const jaw_f = mm_of(p.jaw_half.forward);
-    double const jaw_u = mm_of(p.jaw_half.up);
-    double const jaw_centre_f = mm_of(p.jaw_forward);
-    double const jaw_centre_u = mm_of(p.chin_up) + jaw_u;
-    for (int k = 0; k < k_look_head_outline_samples; ++k) {
-        double const t = 2.0 * std::numbers::pi * k / k_look_head_outline_samples;
-        double const ct = std::cos(t);
-        double const st = std::sin(t);
-        double const normal = std::hypot(helmet_u * ct, helmet_f * st);
-        consider(
-            mm_of(land.head_center.forward) + (helmet_f * ct) +
-                (inflation * helmet_u * ct / normal),
-            mm_of(land.head_center.up) + (helmet_u * st) + (inflation * helmet_f * st / normal));
-        consider(jaw_centre_f + std::copysign(jaw_f, ct) + (inflation * ct),
-                 jaw_centre_u + std::copysign(jaw_u, st) + (inflation * st));
-        double const along = (2.0 * k / k_look_head_outline_samples) - 1.0;
-        for (double const side : {-1.0, 1.0}) {
-            consider(jaw_centre_f + (side * (jaw_f + inflation)), jaw_centre_u + (along * jaw_u));
-            consider(jaw_centre_f + (along * jaw_f), jaw_centre_u + (side * (jaw_u + inflation)));
-        }
-    }
-    return best;
-}
-
-namespace detail {
-
-/// \brief The steep-aim standoff the simulation would use for the hand-held mount `mount` of `suit`
-///   (`k_hand` or `k_sidearm`) with the firing offset `offset` in place of the row's: with `p` the
-///   suit's body proportions, `e = suitGeometry(suit).eye_height`, `h` the held half height
-///   `derivedSteepStandoffs` uses for that mount (`weaponClassTarget(k_side_arm).up` for
-///   `k_sidearm`; for `k_hand` `weaponClassTarget(c).up` with `c = k_medium` when
-///   `describe(suit).capacity.medium > 0`, else `k_small`) and `T = derivedSteepStandoff(p, e,
-///   offset, h)`: `up = T.up`, `down = max(T.down, ceil(max(F_head, F_chest) + clear - lift))` in
-///   the symbols of `lookSteepStandoff` with `o = offset`. With the row's own offset
-///   (`firingOffset(suit, mount)`) this is `lookSteepStandoff(suit, mount)` exactly, which reads
-///   it. Deterministic. Pure.
-/// \pre `suit` valid; `mount` is `k_hand` or `k_sidearm`.
-[[nodiscard]] inline SteepStandoff lookSteepStandoffAt(suit::SuitType suit, FiringMount mount,
-                                                       FrameOffsetMm offset) {
-    auto const mm_of = [](MilliMeterI32 v) {
-        return static_cast<double>(v.numerical_value_in(mm));
-    };
-    SuitGeometry const& geometry = suitGeometry(suit);
-    BodyProportions const& proportions = geometry.body_proportions;
-    BodyLandmarks const land = bodyLandmarks(proportions);
-    LookPose const bent = lookPose(-k_aim_frame_max_elevation);
-    double const chest_front = lookPointOffset(suit, bent, LookCarrier::k_chest,
-                                               FrameOffsetMm{.right = 0 * mm,
-                                                             .forward = land.chest_front,
-                                                             .up = proportions.shoulder_up})
-                                   .forward.numerical_value_in(mm);
-    weapon::WeaponCategoryType const held_class =
-        mount == FiringMount::k_sidearm            ? weapon::WeaponCategoryType::k_side_arm
-        : suit::describe(suit).capacity.medium > 0 ? weapon::WeaponCategoryType::k_medium
-                                                   : weapon::WeaponCategoryType::k_small;
-    FrameOffsetMm const held = weaponClassTarget(held_class);
-    SteepStandoff const rest =
-        derivedSteepStandoff(proportions, geometry.eye_height, offset, held.up);
-    MilliMeterI32 const clear = steepAimClear(held.up);
-    MilliMeterI32 const lift = offset.up + geometry.eye_height - proportions.shoulder_up;
-    double const top = mm_of(proportions.shoulder_up) - mm_of(offset.forward) +
-                       (2.0 * mm_of(held.forward)) + mm_of(k_steep_aim_margin);
-    double const head_front = lookHeadFrontMm(suit, bent, top);
-    double const needed = std::max(head_front, chest_front) +
-                          static_cast<double>(clear.numerical_value_in(mm)) -
-                          static_cast<double>(lift.numerical_value_in(mm));
-    MilliMeterI32 const bent_down = static_cast<I32>(std::ceil(needed)) * mm;
-    return SteepStandoff{.up = rest.up, .down = std::max(rest.down, bent_down)};
-}
-
-}  // namespace detail
-
-/// \brief The steep-aim standoff the simulation uses for `mount` of `suit`: modelling's rest-body
-///   `firingSteepStandoff(suit, mount)` with `down` raised, where needed, to clear the body bent
-///   for a vertical downward look.
-/// \pre `suit` valid; `mount != FiringMount::k_count`.
-/// \detail `k_left_shoulder`, `k_right_shoulder`, `k_throw`: `{0, 0}`. `k_hand`, `k_sidearm`: with
-///   `T = firingSteepStandoff(suit, mount)`, `L = bodyLandmarks(p)` (`p` the suit's body
-///   proportions), `P = lookPose(-k_aim_frame_max_elevation)`, `clear = steepAimClear(h)` (`h` the
-///   held half height `derivedSteepStandoffs` uses for that mount:
-///   `weaponClassTarget(k_side_arm).up` for `k_sidearm`; for `k_hand` `weaponClassTarget(c).up`
-///   with `c = k_medium` when `describe(suit).capacity.medium > 0`, else `k_small`), `lift = o.up +
-///   eye_height - p.shoulder_up` (`o = firingOffset(suit, mount)`, `eye_height =
-///   suitGeometry(suit).eye_height`), `F_head = lookHeadFrontMm(suit, P, top)` with `top =
-///   p.shoulder_up - o.forward + 2 * g.forward + k_steep_aim_margin` (`g = weaponClassTarget(c)` of
-///   the mount's held class: at a vertical downward aim the firing point is `o.forward` below the
-///   shoulder and no held gun of that class reaches more than its class length `2 g.forward` above
-///   it, as its muzzle anchor lies within the box; plus the margin), so only the part of the bent
-///   helmet and jaw that the gun can meet counts (the head's own shape, not the bounding sphere
-///   `L.head_center + L.head_reach`, to win back reach; `-infinity` when the head lies wholly above
-///   the gun), `F_chest = lookPointOffset(suit, P, k_chest, (0, L.chest_front,
-///   p.shoulder_up)).forward` (mm): `up = T.up`, `down = max(T.down, ceil(max(F_head, F_chest) +
-///   clear - lift))` (rounded up to whole mm). So at a vertical downward aim the barrel line stands
-///   at least `clear` in front of both the bent head's front and the bent chest's front at shoulder
-///   height, and never closer than before. Computed once per (suit, mount) on first use
-///   (thread-safe) by `detail::lookSteepStandoffAt` with the row's offset; deterministic. Pure.
-[[nodiscard]] inline SteepStandoff lookSteepStandoff(suit::SuitType suit, FiringMount mount) {
-    using Table = std::array<std::array<SteepStandoff, toUnderlying(FiringMount::k_count)>,
-                             toUnderlying(suit::SuitType::k_count)>;
-    static Table const k_table = [] {
-        Table built{};
-        for (std::size_t suit_index = 0; suit_index < built.size(); ++suit_index) {
-            auto const type = static_cast<suit::SuitType>(suit_index);
-            for (FiringMount const mount_kind : {FiringMount::k_hand, FiringMount::k_sidearm}) {
-                built[suit_index][toUnderlying(mount_kind)] =
-                    detail::lookSteepStandoffAt(type, mount_kind, firingOffset(type, mount_kind));
-            }
-        }
-        return built;
-    }();
-    return k_table[toUnderlying(suit)][toUnderlying(mount)];
 }
 
 }  // namespace unbound
