@@ -120,6 +120,7 @@ std::vector<WeaponBoxPose> gunParts(WeaponBoxPose const& box, weapon::WeaponType
     return parts;
 }
 
+// ISSUE 26-10-18-12 Hold measure: core layer, coarse sampling, standing body only
 /// \brief The number of samples of `parts` strictly inside the core body of `state` posed on
 ///   `torso`, the human arms excepted.
 std::size_t gunBodyClips(PlayerState const& state, SkeletonPose const& torso,

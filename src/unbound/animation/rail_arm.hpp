@@ -187,7 +187,7 @@ struct RailReach {
 ///   not parallel to the root-to-target chord. `motion`: the root and `Q` follow
 ///   `torsoSkeletonPose(state, aim_frame, motion)`; `box` is the caller's and is not moved by it.
 ///   Pure, deterministic.
-/// \todo ISSUE 26-09-28-16 Heavy impaler holds
+/// \todo ISSUE 26-09-28-16 Impaler holds and first-person view
 [[nodiscard]] inline RailArmPose railArmPose(PlayerState const& state,
                                              Vec3<double> const& aim_frame, double side,
                                              WeaponBoxPose const& box, WeaponPart const& rail,

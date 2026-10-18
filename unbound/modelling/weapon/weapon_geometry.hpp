@@ -941,6 +941,7 @@ struct WeaponMuzzleSet {
 };
 
 /// \brief `type`'s muzzle set as documented at `weaponMuzzles`.
+/// \todo ISSUE 26-10-18-14 Chaingun rounds spawn between barrels
 [[nodiscard]] constexpr WeaponMuzzleSet weaponMuzzleSet(weapon::WeaponType type) {
     MilliMeterI32 const forward = -weaponMuzzleInset(type);
     switch (type) {

@@ -119,6 +119,8 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-27 Midair on a joiner (50-150 ms ping): host's direct disc on jetting joiner: thump + ka-tching together; joiner's direct hit on juggled bot: thump at once, ka-tching one round trip later instead of pling; rejected prediction: lone thump.
   - Joiner skiing within 0.5 m of ground or wall-locked: pling; swinging on grapple cord in air: ka-tching. tdm `friendly_fire = 1`, jetting teammate: plain duo, "killed".
   - `record_replays = 1` midair kill: replay feed + kill-cam read "midaired", no hit cues.
+- P-WPN-28 Heavy guns in first person (`./play --host`, testbed, heavy, chaingun L, mortar, arm railgun): at level aim each is visible and leaves most of the screen free; fire each: shots leave the drawn muzzle (F5 debug spectate, freelook, to check from the side). Wrong: shots from beside the head or from mid-barrel; Over: the gun hidden at level aim. Report whether the L guns blocking the upper-left view are acceptable (issue 26-10-18-10).
+- P-WPN-29 Remote muzzle (host + joined client, both armed): the client watches the host fire at look -80, 0 and +80: each shot starts at the host's drawn muzzle. Wrong: rounds start beside or behind the gun.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), side view (X), each suit via the loadout screen (N); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.
@@ -127,7 +129,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), si
   - `2` disc launcher S first person: hands under the launcher (right under the rear, left under the left edge further forward), nothing through its top face.
   - Medium: melee (E) left hand carries the sword through the arc (Wrong: blade starts at chest centre, no hand); light's sword shows a short stub before the swing, full length early in it.
 - P-ARM-02 Heavy large weapon: mortar on the left shoulder, left arm stretched along the aim at every pitch, right arm ready. Loadout `melee, shotgun, chaingun_s, chaingun_m, disc_launcher_m`: `4` disc launcher M rides the left shoulder like a large weapon and fires from there (Wrong: held in hands); `3` chaingun M: left hand stays in the ready pose, acceptable?
-- P-ARM-03 Steep pitch (each suit; pistol, shotgun, chaingun S/M/L, GL M, impaler S/M, disc M, mortar, arm railgun, grapple): look slowly from straight down to straight up, and level to 45 deg up while orbiting or via a second client: gun stays outside chest, arms, hips, legs, helmet and swings out in front as the look steepens, right hand stays on the grip up to the gun's grip top (P-ARM-22), level looks unchanged (Over: guns hover far in front of the hands).
+- P-ARM-03 Steep pitch (each suit; pistol, shotgun, chaingun S/M/L, GL M, impaler S/M, disc M, mortar, arm railgun, grapple): look slowly from straight down to straight up, and level to 45 deg up while orbiting or via a second client: gun stays outside chest, arms, hips, legs, helmet and swings out in front as the look steepens, right hand stays on the grip at every pitch (P-ARM-22), level looks unchanged (Over: guns hover far in front of the hands).
   - Report which suit/weapon still clips at -20 deg.
   - Light GL S straight up does not block the visor view.
 - P-ARM-04 Steady aim (first person, third port 1, side view): look straight down and walk in circles turning: arms and gun stay put relative to the view, body does not turn around (Wrong: gun swings, flips, rolls).
@@ -144,7 +146,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), si
   - Draw/stow the arm gun and large slot at level, +89, -89 from side and behind: one smooth ~400 ms glide on the rail, no snap or sideways swing, at -89 the gun tips over and points down in front of the shoulder (Wrong: across the shoulders, through the helmet).
   - Heavy mortar <-> railgun switch at level and -89: one stows while the other draws, no contact.
 - P-ARM-07 Arm gun hang (testbed, 1280x720; loadouts light `melee,pistol,chaingun_s,none,none,railgun`, medium `melee,pistol,chaingun_s,disc_launcher_m,none,railgun`, heavy `melee,shotgun,chaingun_s,disc_launcher_m,mortar,railgun`): stowed arm gun stands muzzle up behind the back, clear of stows, head, orbs and the other hanging gun (idle silhouette above the head ok?).
-  - Drawn from straight down to up: claws on the rail at every pitch (report arm-through-helmet at steep up on the light, elbow jump near straight down). Known: the 200 mm arm leaves the railgun unreached at most pitches (issue 26-10-12-00).
+  - Drawn from straight down to up: claws on the rail at every pitch (report arm-through-helmet at steep up on the light, elbow jump near straight down). The claws hold the rail's grip at every pitch.
   - Medium/heavy small <-> medium switch: gun hangs muzzle down beside the right hip, outside the thigh.
   - Heavy firing chaingun M / impaler L steeply: no gun part enters the torso.
   - Light with chaingun stowed drawing the railgun: graze against it visible?
@@ -198,16 +200,15 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), si
 - P-ARM-20 Flag reach lead: light with grenades and medium with mines walk toward a dropped enemy flag on flat ground: the utility arm starts extending at about 4.5 m horizontal distance (1 m earlier than before) and is on the flag at the grab; same with the flag at home (Wrong: no change; Over: the arm reaches while you are clearly passing by).
 - P-ARM-21 Plain suit stows, arm and throw (`./play --host`, testbed, `suit_model` mesh, third person, 1280x720; scene viewer: `--suit medium --suit-model mesh --camera side --distance 1500 --weapons melee,pistol,disc_launcher_s,chaingun_m,none,none`):
   - Stows: guns lie close to the back, at most a couple of centimetres off it at the pack's top, never cut by the back (Wrong: a hand-width gap, guns sunk into the back).
-  - Arm, each suit, idle then the railgun at look 0, +45, -45: a compact arm about a human arm's length, the hanging gun straight down behind the back (Wrong: arm segments through the head; Accepted for now: the gun not reached at most aims, issue 26-10-12-00).
+  - Arm, each suit, idle then the railgun at look 0, +45, -45: a compact arm about a human arm's length, the hanging gun straight down behind the back (Wrong: arm segments through the head; the gun not held at its grip).
   - Throw a grenade at a level look: it leaves from the arm's tip above the right shoulder, not from inside the body.
 ## REN Rendering 3D (suits, effects, visuals)
 Settings: local roam, 3D, bots on, 720p and 1080p, third person (Z); `suit_model` in graphics (`capsule`, `body`, `mesh`; default `mesh`).
 
-- P-ARM-22 Hand-held grip and steady by pitch (`./play --host`, testbed, third person, side view; each suit with `melee,pistol,impaler_s` and medium/heavy also `chaingun_m` and `impaler_m`; light also `ball_launcher`): look slowly from level to straight up and back.
-  - Correct: the right hand holds the grip up to the gun's grip top (pistol, shotgun, disc S 75 deg; impaler S 70; most other guns 55; light ball launcher 30), then lets go over about 5 deg, the arm settling forward at waist height while the gun floats in front of or above the helmet, and stays off up to straight up; the left hand steadies under the fore-end only around level aim and eases to the side at its interval's edge; pistol, shotgun, ball launcher, medium chaingun M and heavy impaler S are one-handed at every pitch.
-  - Wrong: the hand jumps back onto the gun near straight up; a forearm or hand passes through the gun; the hand leaves the grip at level aim or below the top.
-  - Over: the hand lets go so early that a common upward fight angle (30-50 deg) shows a floating gun on most guns.
-  - Report whether the floating light ball launcher from 35 deg up and the brisk release (issue 26-10-12-08) are acceptable.
+- P-ARM-22 Hand-held grip and steady by pitch (`./play --host`, testbed, third person, side view, then first person; each suit with its default loadout and `melee,pistol,impaler_s`, medium/heavy also `chaingun_m` and `impaler_m`): look slowly from straight down through level to straight up and back.
+  - Correct: the right arm swings with the view about the shoulder, the hand never lets go of the grip and the wrist does not break, elbow bent; the left hand steadies under the fore-end only around level aim and eases to the side at its interval's edge.
+  - Wrong: the arm stays forward while looking down; the hand leaves the grip; a forearm or hand passes through the gun.
+  - Over: the gun hides behind the arm at level aim.
 - P-ARM-23 Carrier pairs (each suit, 1280x720, `suit_model` body then mesh, fullest hand-held loadout, third person side and back): stand on melee, then draw the small gun, then the medium gun, then switch back.
   - Correct: each stowed gun held at its two ends by thin flat arms from the pack's sides, the small pair below the medium pair; at the hand-over the gun hangs muzzle down at the right hip with the right arm bent on the grip and the pair arm reaching it; at hand-back the left pair member takes the gun at the left hip; drawn guns' pairs fold into a flat stack within the pack's height.
   - Accepted (issue 26-10-12-09): medium/heavy pair links touching their own gun and the right arm at the hand-over, the heavy's pairs through the large arm's mortar, the heavy's tangle, members sticking out past the hips and shoulders. Judge whether these read as acceptable placeholders in play.

@@ -512,6 +512,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileCollisions(
         &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
+    // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
                            next.rules.friendly_fire);
     std::int64_t const collision_resolve_us = microsSince(collision_start);

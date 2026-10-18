@@ -418,7 +418,6 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   fallback ball a sphere, each fallback box an oriented box); no hold cue.
 /// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 /// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
-/// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 /// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
