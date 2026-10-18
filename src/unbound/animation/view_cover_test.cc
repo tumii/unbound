@@ -101,6 +101,19 @@ TEST(ViewCoverOfTest, AHandInFrontOfTheGunHidesPartOfIt) {
     EXPECT_EQ(behind.cover, bare.cover);
 }
 
+// The eye inside both a hand and the gun: every ray hits both at t = 0, and the tie goes to the
+// gun.
+TEST(ViewCoverOfTest, ATieGoesToTheGun) {
+    HeldViewSolids solids;
+    solids.spheres.push_back(ViewSphere{k_eye, 500.0 * mm});
+    solids.capsules.push_back(
+        ViewCapsule{k_eye, Vec3<Length>{100.0 * mm, 0.0 * mm, 0.0 * mm}, 400.0 * mm});
+    solids.gun.push_back(worldBox(k_eye, 200.0 * mm, 200.0 * mm, 200.0 * mm));
+    ViewCover const c = viewCoverOf(k_eye, 0.4, -0.3, solids);
+    EXPECT_EQ(c.cover, 1.0);
+    EXPECT_EQ(c.gun, 1.0);
+}
+
 TEST(ViewCoverOfTest, SolidsBeyondTheRangeAreNotSeen) {
     Length const beyond = k_view_cover_range_mm + 500.0 * mm;
     HeldViewSolids solids;
