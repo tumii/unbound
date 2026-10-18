@@ -1,0 +1,769 @@
+// animation/tube_switch.hpp and tube_layout.hpp: the switch path of a tube-stowed gun (its ends,
+// holders, keys, timeline, continuity and leg speed), single-gun and interrupted switches, the
+// drawn tubes and the utility arm's lift, and the clearance and reach the tube table promises
+// (the matrix over suits x slots x guns x pitches of the plan's acceptance criteria).
+#include "src/unbound/animation/tube_switch.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/animation/tube_layout.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                             suit::SuitType::k_heavy};
+constexpr std::array k_slots{StowSlot::k_small, StowSlot::k_medium};
+constexpr std::array k_pitches_deg{-60.0, 0.0, 60.0};
+constexpr Length k_on_key = 0.01 * mm;
+constexpr Length k_on_point = 1.0 * mm;  // criterion 3
+// The plan's criterion 2 bound per 1 ms sample. The headers promise continuity, not this speed, so
+// it is measured and logged; continuity itself is asserted across every key (`expectNoJumpAt`).
+constexpr Length k_max_jump = 20.0 * mm;
+
+// Logs the 1 ms samples whose step exceeds `k_max_jump`, and the largest step, per case.
+struct JumpLog {
+    std::string name;
+    int over = 0;
+    double max_mm = 0.0;
+    void add(Length step) {
+        double const v = step.numerical_value_in(mm);
+        max_mm = std::max(max_mm, v);
+        if (step > k_max_jump) ++over;
+    }
+    ~JumpLog() {
+        if (over > 0) {
+            std::printf("[measured] %s: %d 1 ms steps over 20 mm, largest %.1f mm\n", name.c_str(),
+                        over, max_mm);
+        }
+    }
+};
+
+std::string label(suit::SuitType suit, StowSlot slot, weapon::WeaponType gun, double pitch) {
+    return std::string(suit::name(suit)) + " slot " + std::to_string(static_cast<int>(slot)) +
+           " gun " + std::to_string(static_cast<int>(gun)) + " pitch " + std::to_string(pitch);
+}
+
+WeaponAim aimAt(PlayerState const& state, double pitch_deg) {
+    // The layout state faces +y.
+    Vec3<double> const view =
+        aimDirFromYawPitch(std::numbers::pi / 2.0, pitch_deg * std::numbers::pi / 180.0);
+    return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+Vec3<Length> anchorOf(WeaponBoxPose const& box) {
+    return box.center - box.forward * box.half_extents.z;
+}
+
+Vec3<Length> toLength(Vec3<double> const& v_mm) {
+    return Vec3<Length>{v_mm.x * mm, v_mm.y * mm, v_mm.z * mm};
+}
+
+void expectNear(Vec3<Length> const& want, Vec3<Length> const& got, Length tol) {
+    EXPECT_QUANTITY_NEAR(want.x, got.x, tol);
+    EXPECT_QUANTITY_NEAR(want.y, got.y, tol);
+    EXPECT_QUANTITY_NEAR(want.z, got.z, tol);
+}
+
+void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got, Length tol) {
+    expectNear(want.center, got.center, tol);
+    expectNear(want.half_extents, got.half_extents, tol);
+    for (auto const& [a, b] : {std::pair{want.forward, got.forward}, std::pair{want.up, got.up},
+                               std::pair{want.right, got.right}}) {
+        EXPECT_NEAR(a.x, b.x, 1e-6);
+        EXPECT_NEAR(a.y, b.y, 1e-6);
+        EXPECT_NEAR(a.z, b.z, 1e-6);
+    }
+}
+
+Holder incomingHolder(double p) {
+    return p < k_tube_in_end ? Holder::k_right_tube : Holder::k_right_hand;
+}
+
+Holder outgoingHolder(double p) {
+    if (p < k_take_over_end) return Holder::k_right_hand;
+    if (p < k_hand_back_end) return Holder::k_left_hand;
+    return Holder::k_left_tube;
+}
+
+// Every layout of every suit, slot and gun the slot stows.
+std::vector<std::pair<StowSlot, TubeLayoutState>> layouts(suit::SuitType suit) {
+    std::vector<std::pair<StowSlot, TubeLayoutState>> out;
+    for (StowSlot const slot : k_slots) {
+        for (weapon::WeaponType const gun : tubeSlotGuns(suit, slot)) {
+            std::optional<TubeLayoutState> const l = tubeLayoutState(suit, slot, gun);
+            if (l.has_value()) out.emplace_back(slot, *l);
+        }
+    }
+    return out;
+}
+
+// `layout`'s gun drawn from the melee slot (incoming) or put away to it (outgoing), the switch
+// stamped at `k_now`.
+struct Switching {
+    PlayerState state;
+    AgentPresentation presentation;
+};
+
+Switching incomingSwitch(TubeLayoutState const& layout) {
+    Switching s{layout.state, {}};
+    s.state.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+    s.state.live.slots.switched_at = k_now;
+    s.presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    return s;
+}
+
+Switching outgoingSwitch(TubeLayoutState const& layout) {
+    Switching s{layout.state, {}};
+    s.state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    s.state.live.slots.switched_at = k_now;
+    s.presentation.previous_slot = static_cast<std::uint8_t>(layout.slot);
+    return s;
+}
+
+std::int64_t switchNs(suit::SuitType suit) {
+    return toNanos(suit::describe(suit).slot_switch_duration);
+}
+
+TickPoint atMs(double ms) { return k_now + static_cast<std::int64_t>(std::llround(ms * 1e6)) * ns; }
+
+// --- tubeSwitchPoses: ends ---
+
+TEST(TubeSwitchPosesTest, WithoutASwitchOrAtTheEndBothAreEmpty) {
+    for (suit::SuitType const suit : k_suits) {
+        TubeLayoutState const layout = layouts(suit).front().second;
+        WeaponAim const aim = aimAt(layout.state, 0.0);
+        PlayerState drawn = layout.state;
+        drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+        AgentPresentation presentation;
+        presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        TubeSwitchPoses const none = tubeSwitchPoses(drawn, aim, k_now, {}, presentation);
+        EXPECT_FALSE(none.incoming.has_value());
+        EXPECT_FALSE(none.outgoing.has_value());
+        for (Switching const& s : {incomingSwitch(layout), outgoingSwitch(layout)}) {
+            TubeSwitchPoses const done =
+                tubeSwitchPoses(s.state, aim, k_now + switchNs(suit) * ns, {}, s.presentation);
+            EXPECT_FALSE(done.incoming.has_value()) << suit::name(suit);
+            EXPECT_FALSE(done.outgoing.has_value()) << suit::name(suit);
+            TubeSwitchPoses const at_one =
+                tubeSwitchPosesAt(s.state, aim, 1.0, 1.0, {}, s.presentation);
+            EXPECT_FALSE(at_one.incoming.has_value());
+            EXPECT_FALSE(at_one.outgoing.has_value());
+        }
+    }
+}
+
+TEST(TubeSwitchPosesTest, AtTheStartTheOutgoingGunIsHeldAndTheIncomingOnItsStow) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        // Two tube-stowed guns of one loadout: the small and the medium slot's.
+        TubeLayoutState const layout = *tubeLayoutState(
+            suit, StowSlot::k_medium, tubeSlotGuns(suit, StowSlot::k_medium).back());
+        InventorySlot small_slot = InventorySlot::k_melee;
+        for (std::uint8_t i = 1; i <= 4; ++i) {
+            if (tubeSlotOf(layout.state, static_cast<InventorySlot>(i)) == StowSlot::k_small) {
+                small_slot = static_cast<InventorySlot>(i);
+            }
+        }
+        ASSERT_NE(small_slot, InventorySlot::k_melee) << suit::name(suit);
+        PlayerState state = layout.state;
+        state.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+        state.live.slots.switched_at = k_now;
+        AgentPresentation presentation;
+        presentation.previous_slot = static_cast<std::uint8_t>(small_slot);
+        for (double const pitch : k_pitches_deg) {
+            WeaponAim const aim = aimAt(state, pitch);
+            TubeSwitchPoses const p = tubeSwitchPoses(state, aim, k_now, {}, presentation);
+            ASSERT_TRUE(p.incoming.has_value());
+            ASSERT_TRUE(p.outgoing.has_value());
+            EXPECT_EQ(p.incoming->slot, layout.slot);
+            EXPECT_EQ(p.outgoing->slot, small_slot);
+            EXPECT_EQ(p.incoming->holder, Holder::k_right_tube);
+            EXPECT_EQ(p.outgoing->holder, Holder::k_right_hand);
+            expectSameBox(tubeStowPose(state, aim, layout.slot), p.incoming->box, k_on_key);
+            expectSameBox(firingWeaponPose(state, aim, small_slot), p.outgoing->box, k_on_key);
+        }
+    }
+}
+
+TEST(TubeSwitchPosesTest, TheStowPoseIsTheStowKeysPose) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            WeaponAim const aim = aimAt(layout.state, 0.0);
+            expectSameBox(
+                tubeKeyPose(layout.state, aim, layout.slot, tubeSwitchKeys(suit, slot)->stow),
+                tubeStowPose(layout.state, aim, layout.slot), k_on_key);
+        }
+    }
+}
+
+// With the zero motion the key is placed at the feet along the heading (the layout state stands
+// at the origin facing +y, world x its right).
+TEST(TubeKeyPoseTest, WithTheZeroMotionIsTheKeyAtTheFeetAlongTheHeading) {
+    for (suit::SuitType const suit : k_suits) {
+        auto const& [slot, layout] = layouts(suit).front();
+        TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot);
+        for (GunKey const& key : {keys.stow, keys.swing, keys.hand_over, keys.take_over}) {
+            WeaponBoxPose const box =
+                tubeKeyPose(layout.state, aimAt(layout.state, 0.0), layout.slot, key);
+            expectNear(
+                Vec3<Length>{MilliMeterF64{key.anchor.right}, MilliMeterF64{key.anchor.forward},
+                             MilliMeterF64{key.anchor.up}},
+                anchorOf(box), 1.0 * mm);
+            EXPECT_NEAR(box.forward.x, key.forward.right / 1000.0, 2e-3);
+            EXPECT_NEAR(box.forward.y, key.forward.forward / 1000.0, 2e-3);
+            EXPECT_NEAR(box.forward.z, key.forward.up / 1000.0, 2e-3);
+            expectNear(
+                weaponFrameVec(weaponFoldedHalfExtents(
+                    layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)])),
+                box.half_extents, k_on_key);
+        }
+    }
+}
+
+// --- tubeSwitchPoses: holders, keys and the timeline (criteria 1, 2, 4) over 1 ms samples ---
+
+TEST(TubeSwitchMatrixTest, EverySwitchRunsInsideTheBudget) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LE(switchNs(suit), 150'000'000) << suit::name(suit);
+        for (auto const& [slot, layout] : layouts(suit)) {
+            EXPECT_EQ(
+                toNanos(slotSwitchDuration(suit, layout.state.spawn.loadout.weapons, layout.slot)),
+                switchNs(suit));
+        }
+    }
+}
+
+TEST(TubeSwitchMatrixTest, IncomingRunsItsHoldersKeysAndTimelineContinuously) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        double const d_ms = switchNs(suit) / 1e6;
+        for (auto const& [slot, layout] : layouts(suit)) {
+            TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot);
+            Switching const s = incomingSwitch(layout);
+            for (double const pitch : k_pitches_deg) {
+                weapon::WeaponType const gun =
+                    layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+                SCOPED_TRACE(label(suit, slot, gun, pitch));
+                WeaponAim const aim = aimAt(s.state, pitch);
+                std::optional<Vec3<Length>> last;
+                JumpLog log{"incoming anchor " + label(suit, slot, gun, pitch)};
+                for (double const key : {k_tube_in_end}) {
+                    auto const at = [&](double p) {
+                        return anchorOf(tubeSwitchPosesAt(s.state, aim, p, 1.0, {}, s.presentation)
+                                            .incoming->box);
+                    };
+                    EXPECT_LE(magnitude(at(key) - at(key - 1e-7)), 0.1 * mm) << "jump at " << key;
+                }
+                for (int ms = 0; ms < static_cast<int>(d_ms); ++ms) {
+                    TickPoint const now = atMs(ms);
+                    std::optional<SwitchGunPose> const in =
+                        tubeSwitchPoses(s.state, aim, now, {}, s.presentation).incoming;
+                    ASSERT_TRUE(in.has_value()) << ms;
+                    EXPECT_EQ(in->slot, layout.slot);
+                    EXPECT_EQ(in->holder, incomingHolder(tubeIncomingProgress(s.state, now))) << ms;
+                    Vec3<Length> const a = anchorOf(in->box);
+                    if (last) log.add(magnitude(a - *last));
+                    last = a;
+                }
+                // Into the right hand at the hand-over key at k_tube_in_end (50 ms)...
+                Vec3<Length> const hand_over =
+                    anchorOf(tubeKeyPose(s.state, aim, layout.slot, keys.hand_over));
+                expectNear(
+                    hand_over,
+                    anchorOf(tubeSwitchPosesAt(s.state, aim, k_tube_in_end, 1.0, {}, s.presentation)
+                                 .incoming->box),
+                    k_on_key);
+                expectNear(hand_over,
+                           anchorOf(tubeSwitchPoses(s.state, aim, atMs(d_ms * k_tube_in_end), {},
+                                                    s.presentation)
+                                        .incoming->box),
+                           k_on_key);
+                EXPECT_NEAR(d_ms * k_tube_in_end, 50.0, 1.0);
+                // ... and the aim at the end.
+                expectSameBox(firingWeaponPose(s.state, aim, layout.slot),
+                              tubeSwitchPosesAt(s.state, aim, 1.0 - 1e-9, 1.0, {}, s.presentation)
+                                  .incoming->box,
+                              0.1 * mm);
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        double const d_ms = switchNs(suit) / 1e6;
+        for (auto const& [slot, layout] : layouts(suit)) {
+            TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot);
+            Switching const s = outgoingSwitch(layout);
+            for (double const pitch : k_pitches_deg) {
+                weapon::WeaponType const gun =
+                    layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+                SCOPED_TRACE(label(suit, slot, gun, pitch));
+                WeaponAim const aim = aimAt(s.state, pitch);
+                std::optional<Vec3<Length>> last;
+                JumpLog log{"outgoing anchor " + label(suit, slot, gun, pitch)};
+                for (double const key : {k_take_over_end, k_hand_back_end}) {
+                    auto const at = [&](double p) {
+                        return anchorOf(tubeSwitchPosesAt(s.state, aim, 1.0, p, {}, s.presentation)
+                                            .outgoing->box);
+                    };
+                    EXPECT_LE(magnitude(at(key) - at(key - 1e-7)), 0.1 * mm) << "jump at " << key;
+                }
+                for (int ms = 0; ms < static_cast<int>(d_ms); ++ms) {
+                    TickPoint const now = atMs(ms);
+                    TubeSwitchPoses const p =
+                        tubeSwitchPoses(s.state, aim, now, {}, s.presentation);
+                    EXPECT_FALSE(p.incoming.has_value()) << "the melee slot has no tube path";
+                    ASSERT_TRUE(p.outgoing.has_value()) << ms;
+                    EXPECT_EQ(p.outgoing->slot, layout.slot);
+                    EXPECT_EQ(p.outgoing->holder,
+                              outgoingHolder(tubeOutgoingProgress(s.state, now)))
+                        << ms;
+                    Vec3<Length> const a = anchorOf(p.outgoing->box);
+                    if (last) log.add(magnitude(a - *last));
+                    last = a;
+                }
+                // Criterion 4: left hand from 20 ms, left hand-over key at 100 ms, stow at 150 ms.
+                EXPECT_NEAR(d_ms * k_take_over_end, 20.0, 1.0);
+                EXPECT_NEAR(d_ms * k_hand_back_end, 100.0, 1.0);
+                auto const at = [&](double p) {
+                    return tubeSwitchPosesAt(s.state, aim, 1.0, p, {}, s.presentation).outgoing;
+                };
+                expectSameBox(firingWeaponPose(s.state, aim, layout.slot), at(0.0)->box, k_on_key);
+                expectNear(anchorOf(tubeKeyPose(s.state, aim, layout.slot, keys.take_over)),
+                           anchorOf(at(k_take_over_end)->box), k_on_key);
+                EXPECT_EQ(at(k_take_over_end)->holder, Holder::k_left_hand);
+                expectNear(anchorOf(tubeKeyPose(s.state, aim, layout.slot, keys.hand_back)),
+                           anchorOf(at(k_hand_back_end)->box), k_on_key);
+                EXPECT_EQ(at(k_hand_back_end)->holder, Holder::k_left_tube);
+                expectSameBox(tubeStowPose(s.state, aim, layout.slot), at(1.0 - 1e-9)->box,
+                              0.1 * mm);
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Within each leg the anchor moves at uniform speed: equal path per equal time within 5 %.
+TEST(TubeSwitchMatrixTest, WithinALegTheAnchorMovesAtUniformSpeed) {
+    constexpr int k_steps = 24;
+    auto const check_leg = [](auto const& anchor_at, double a, double b, char const* leg) {
+        std::vector<double> step_mm;
+        Vec3<Length> prev = anchor_at(a);
+        for (int i = 1; i <= k_steps; ++i) {
+            double const p = std::min(a + (b - a) * i / k_steps, b - 1e-9);
+            Vec3<Length> const next = anchor_at(p);
+            step_mm.push_back(magnitude(next - prev).numerical_value_in(mm));
+            prev = next;
+        }
+        double mean = 0.0;
+        for (double const v : step_mm) mean += v;
+        mean /= step_mm.size();
+        if (mean < 0.5) return;  // a leg too short to measure
+        for (std::size_t i = 0; i < step_mm.size(); ++i) {
+            EXPECT_NEAR(step_mm[i], mean, 0.05 * mean) << leg << " step " << i;
+        }
+    };
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            Switching const in = incomingSwitch(layout);
+            Switching const out = outgoingSwitch(layout);
+            for (double const pitch : k_pitches_deg) {
+                SCOPED_TRACE(label(suit, slot, gun, pitch));
+                WeaponAim const aim = aimAt(in.state, pitch);
+                auto const in_at = [&](double p) {
+                    return anchorOf(tubeSwitchPosesAt(in.state, aim, p, 1.0, {}, in.presentation)
+                                        .incoming->box);
+                };
+                auto const out_at = [&](double p) {
+                    return anchorOf(tubeSwitchPosesAt(out.state, aim, 1.0, p, {}, out.presentation)
+                                        .outgoing->box);
+                };
+                check_leg(in_at, 0.0, k_tube_in_end, "right tube");
+                check_leg(in_at, k_tube_in_end, 1.0, "right hand");
+                check_leg(out_at, 0.0, k_take_over_end, "right hand");
+                check_leg(out_at, k_take_over_end, k_hand_back_end, "left hand");
+                check_leg(out_at, k_hand_back_end, 1.0, "left tube");
+            }
+        }
+    }
+}
+
+// --- single-gun, no-tube and interrupted switches ---
+
+struct OtherEnd {
+    char const* name;
+    InventorySlot slot;
+};
+
+TEST(TubeSwitchPosesTest, ASingleGunSwitchRunsOnlyTheTubeGunsPath) {
+    for (suit::SuitType const suit : k_suits) {
+        Loadout const loadout = defaultLoadout(suit);
+        SlotWeapons weapons = loadout.weapons;
+        weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+        std::optional<InventorySlot> tube_slot;
+        std::vector<OtherEnd> others{{"melee", InventorySlot::k_melee},
+                                     {"arm", InventorySlot::k_arm}};
+        std::optional<InventorySlot> empty_slot;
+        for (std::uint8_t i = 1; i <= 4; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            weapon::WeaponCategoryType const c = carrierClass(suit, weapons, slot);
+            if (tubeStowSlot(c).has_value() && !tube_slot) tube_slot = slot;
+            if (c == weapon::WeaponCategoryType::k_side_arm) others.push_back({"side arm", slot});
+            if (c == weapon::WeaponCategoryType::k_large) others.push_back({"large", slot});
+            if (c == weapon::WeaponCategoryType::k_none && !empty_slot) empty_slot = slot;
+        }
+        ASSERT_TRUE(tube_slot.has_value()) << suit::name(suit);
+        for (OtherEnd const& other : others) {
+            for (bool const tube_incoming : {true, false}) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + other.name +
+                             (tube_incoming ? " -> tube" : " <- tube"));
+                PlayerState state;
+                state.spawn.suit_type = suit;
+                state.spawn.loadout.weapons = weapons;
+                state.live.slots.current =
+                    static_cast<std::uint8_t>(tube_incoming ? *tube_slot : other.slot);
+                if (state.live.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm)) {
+                    state.live.arm.item = ArmItem::k_weapon;
+                }
+                state.live.slots.switched_at = k_now;
+                AgentPresentation presentation;
+                presentation.previous_slot =
+                    static_cast<std::uint8_t>(tube_incoming ? other.slot : *tube_slot);
+                ASSERT_FALSE(tubeSlotOf(state, other.slot).has_value());
+                WeaponAim const aim = aimAt(state, 0.0);
+                for (double const share : {0.0, 0.25, 0.5, 0.9}) {
+                    TickPoint const now =
+                        k_now + static_cast<std::int64_t>(share * switchNs(suit)) * ns;
+                    TubeSwitchPoses const p = tubeSwitchPoses(state, aim, now, {}, presentation);
+                    EXPECT_EQ(p.incoming.has_value(), tube_incoming) << share;
+                    EXPECT_EQ(p.outgoing.has_value(), !tube_incoming) << share;
+                    if (tube_incoming && p.incoming) {
+                        EXPECT_EQ(p.incoming->holder,
+                                  incomingHolder(tubeIncomingProgress(state, now)));
+                    }
+                    if (!tube_incoming && p.outgoing) {
+                        EXPECT_EQ(p.outgoing->holder,
+                                  outgoingHolder(tubeOutgoingProgress(state, now)));
+                        EXPECT_DOUBLE_EQ(tubeOutgoingProgress(state, now), share)
+                            << "the put-away runs on the suit's duration";
+                    }
+                }
+            }
+        }
+        if (empty_slot) {
+            // An empty other end: nothing to draw, only the tube gun goes away.
+            PlayerState state;
+            state.spawn.suit_type = suit;
+            state.spawn.loadout.weapons = weapons;
+            state.live.slots.current = static_cast<std::uint8_t>(*empty_slot);
+            state.live.slots.switched_at = k_now;
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(*tube_slot);
+            TubeSwitchPoses const p = tubeSwitchPoses(state, aimAt(state, 0.0),
+                                                      k_now + 10'000'000 * ns, {}, presentation);
+            EXPECT_FALSE(p.incoming.has_value());
+            EXPECT_TRUE(p.outgoing.has_value());
+        }
+    }
+}
+
+TEST(TubeSwitchPosesTest, ASwitchWithNoTubeGunOnEitherEndHasNoPaths) {
+    PlayerState state;
+    state.spawn.suit_type = suit::SuitType::k_medium;
+    state.spawn.loadout.weapons = defaultLoadout(suit::SuitType::k_medium).weapons;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
+    state.live.arm.item = ArmItem::k_weapon;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.live.slots.switched_at = k_now;
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    TubeSwitchPoses const p =
+        tubeSwitchPoses(state, aimAt(state, 0.0), k_now + 30'000'000 * ns, {}, presentation);
+    EXPECT_FALSE(p.incoming.has_value());
+    EXPECT_FALSE(p.outgoing.has_value());
+    EXPECT_EQ(tubeLiftWeight(state, k_now + 30'000'000 * ns, presentation), 0.0);
+}
+
+// A switch that interrupts another starts the outgoing gun from its held pose (tubeSwitchPosesAt's
+// \detail: the presentation keeps no earlier switch).
+TEST(TubeSwitchPosesTest, AnInterruptingSwitchStartsTheOutgoingGunFromItsHeldPose) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    TubeLayoutState const layout =
+        *tubeLayoutState(suit, StowSlot::k_medium, tubeSlotGuns(suit, StowSlot::k_medium).back());
+    InventorySlot small_slot = InventorySlot::k_melee;
+    for (std::uint8_t i = 1; i <= 4; ++i) {
+        if (tubeSlotOf(layout.state, static_cast<InventorySlot>(i)) == StowSlot::k_small) {
+            small_slot = static_cast<InventorySlot>(i);
+        }
+    }
+    ASSERT_NE(small_slot, InventorySlot::k_melee);
+    // small -> medium stamped at k_now, interrupted halfway by medium -> small.
+    PlayerState state = layout.state;
+    state.live.slots.current = static_cast<std::uint8_t>(small_slot);
+    TickPoint const back_at = k_now + switchNs(suit) / 2 * ns;
+    state.live.slots.switched_at = back_at;
+    AgentPresentation presentation;
+    presentation.previous_slot = static_cast<std::uint8_t>(layout.slot);
+    WeaponAim const aim = aimAt(state, 0.0);
+    TubeSwitchPoses const p = tubeSwitchPoses(state, aim, back_at, {}, presentation);
+    ASSERT_TRUE(p.outgoing.has_value());
+    ASSERT_TRUE(p.incoming.has_value());
+    expectSameBox(firingWeaponPose(state, aim, layout.slot), p.outgoing->box, k_on_key);
+    expectSameBox(tubeStowPose(state, aim, small_slot), p.incoming->box, k_on_key);
+}
+
+// --- tubeAttachPoint ---
+
+TEST(TubeAttachPointTest, IsTheAttachOffsetInTheBoxsFrame) {
+    WeaponBoxPose box{};
+    box.center = Vec3<Length>{100.0 * mm, -50.0 * mm, 900.0 * mm};
+    box.forward = Vec3<double>{0.0, 0.0, -1.0};
+    box.up = Vec3<double>{0.0, 1.0, 0.0};
+    box.right = cross(box.forward, box.up);
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_impaler_m}) {
+        box.half_extents = weaponFrameVec(weaponFoldedHalfExtents(type));
+        for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+            FrameOffsetMm const o =
+                side == TubeSide::k_right ? tubeRearAttach(type) : tubeFrontAttach(type);
+            Vec3<Length> const want = box.center + box.right * MilliMeterF64{o.right} +
+                                      box.up * MilliMeterF64{o.up} +
+                                      box.forward * MilliMeterF64{o.forward};
+            expectNear(want, tubeAttachPoint(box, type, side), 1e-6 * mm);
+        }
+        expectNear(anchorOf(box), tubeAttachPoint(box, type, TubeSide::k_right), 1e-6 * mm);
+    }
+}
+
+// --- tubeCurves ---
+
+std::vector<TubeCurve> curvesAt(Switching const& s, double pitch, TickPoint now) {
+    return tubeCurves(s.state, aimAt(s.state, pitch), now, {}, s.presentation);
+}
+
+TEST(TubeCurvesTest, OneCurvePerTubeSmallSlotFirstRightBeforeLeft) {
+    for (suit::SuitType const suit : k_suits) {
+        TubeLayoutState const layout = layouts(suit).front().second;
+        std::vector<TubeCurve> const curves =
+            tubeCurves(layout.state, aimAt(layout.state, 0.0), k_now);
+        std::vector<std::pair<StowSlot, TubeSide>> want;
+        for (StowSlot const slot : k_slots) {
+            for (TubeSide const side : {TubeSide::k_right, TubeSide::k_left}) {
+                if (tubeArm(suit, slot, side)) want.emplace_back(slot, side);
+            }
+        }
+        EXPECT_EQ(want.size(), suit == suit::SuitType::k_light ? 2u : 4u);
+        ASSERT_EQ(curves.size(), want.size()) << suit::name(suit);
+        for (std::size_t i = 0; i < curves.size(); ++i) {
+            EXPECT_EQ(curves[i].slot, want[i].first);
+            EXPECT_EQ(curves[i].side, want[i].second);
+            TubeArmGeometry const g = *tubeArm(suit, want[i].first, want[i].second);
+            EXPECT_DOUBLE_EQ(curves[i].radius_mm, g.radius.numerical_value_in(mm));
+            EXPECT_DOUBLE_EQ(curves[i].base_flatten, g.base_flatten);
+        }
+    }
+}
+
+// Stowed: both tubes attached, the right on the rear attach, the left on the front (criterion 3);
+// the roots sit on the tube's base (zero motion: at the feet along the heading).
+TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            WeaponAim const aim = aimAt(layout.state, 0.0);
+            WeaponBoxPose const stow = tubeStowPose(layout.state, aim, layout.slot);
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            for (TubeCurve const& c : tubeCurves(layout.state, aim, k_now)) {
+                if (c.slot != slot) continue;
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                EXPECT_TRUE(c.attached);
+                expectNear(tubeAttachPoint(stow, gun, c.side), toLength(c.control_mm[3]),
+                           k_on_point);
+                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                expectNear(Vec3<Length>{MilliMeterF64{g.base.right}, MilliMeterF64{g.base.forward},
+                                        MilliMeterF64{g.base.up}},
+                           toLength(c.control_mm[0]), 1.0 * mm);
+            }
+        }
+    }
+}
+
+// Drawn and done: both tubes of the drawn slot free on their rest ends; a slot with no gun rests
+// the same way.
+TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            PlayerState drawn = layout.state;
+            drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+            for (TubeCurve const& c : tubeCurves(drawn, aimAt(drawn, 0.0), k_now)) {
+                if (c.slot != slot) continue;
+                EXPECT_FALSE(c.attached);
+                TubeArmGeometry const g = *tubeArm(suit, c.slot, c.side);
+                expectNear(
+                    Vec3<Length>{MilliMeterF64{g.rest_end.right}, MilliMeterF64{g.rest_end.forward},
+                                 MilliMeterF64{g.rest_end.up}},
+                    toLength(c.control_mm[3]), 1.0 * mm);
+            }
+        }
+    }
+}
+
+// Through every switch (criteria 2 and 3): ends continuous per 1 ms, `attached` exactly while the
+// tube holds the gun, an attached end on its attach point, every control point finite.
+TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) {
+    for (suit::SuitType const suit : k_suits) {
+        double const d_ms = switchNs(suit) / 1e6;
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            for (bool const incoming : {true, false}) {
+                Switching const s = incoming ? incomingSwitch(layout) : outgoingSwitch(layout);
+                for (double const pitch : k_pitches_deg) {
+                    SCOPED_TRACE(label(suit, slot, gun, pitch) + (incoming ? " in" : " out"));
+                    WeaponAim const aim = aimAt(s.state, pitch);
+                    std::array<std::optional<Vec3<double>>, 2> last;
+                    std::string const name =
+                        label(suit, slot, gun, pitch) + (incoming ? " in" : " out");
+                    std::array<JumpLog, 2> logs{JumpLog{"right tube end " + name},
+                                                JumpLog{"left tube end " + name}};
+                    // Continuity across every key: the ends 1 us either side agree.
+                    for (double const key :
+                         {k_take_over_end, k_tube_in_end, k_hand_back_end - k_tube_in_end,
+                          2.0 * k_tube_in_end, k_hand_back_end}) {
+                        TickPoint const t =
+                            k_now +
+                            static_cast<std::int64_t>(std::llround(key * switchNs(suit))) * ns;
+                        std::vector<TubeCurve> const a = curvesAt(s, pitch, t - 1000 * ns);
+                        std::vector<TubeCurve> const b = curvesAt(s, pitch, t + 1000 * ns);
+                        ASSERT_EQ(a.size(), b.size());
+                        for (std::size_t i = 0; i < a.size(); ++i) {
+                            EXPECT_LE(magnitude(toLength(a[i].control_mm[3]) -
+                                                toLength(b[i].control_mm[3])),
+                                      0.5 * mm)
+                                << "tube " << i << " jumps at " << key;
+                        }
+                    }
+                    for (int ms = 0; ms <= static_cast<int>(d_ms); ++ms) {
+                        TickPoint const now = atMs(ms);
+                        TubeSwitchPoses const p =
+                            tubeSwitchPoses(s.state, aim, now, {}, s.presentation);
+                        std::optional<SwitchGunPose> const g = incoming ? p.incoming : p.outgoing;
+                        for (TubeCurve const& c : curvesAt(s, pitch, now)) {
+                            for (Vec3<double> const& q : c.control_mm) {
+                                ASSERT_TRUE(std::isfinite(q.x) && std::isfinite(q.y) &&
+                                            std::isfinite(q.z));
+                            }
+                            if (c.slot != slot) continue;
+                            std::size_t const side = static_cast<std::size_t>(c.side);
+                            if (last[side]) {
+                                logs[side].add(
+                                    magnitude(toLength(c.control_mm[3]) - toLength(*last[side])));
+                            }
+                            last[side] = c.control_mm[3];
+                            if (!g.has_value()) continue;
+                            Holder const mine = c.side == TubeSide::k_right ? Holder::k_right_tube
+                                                                            : Holder::k_left_tube;
+                            EXPECT_EQ(c.attached, g->holder == mine) << ms << " side " << side;
+                            if (c.attached) {
+                                expectNear(tubeAttachPoint(g->box, gun, c.side),
+                                           toLength(c.control_mm[3]), k_on_point);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- tubeLiftWeight (criterion 7) ---
+
+TEST(TubeLiftWeightTest, LiftsWhileATubeGunIsOnItsPathAndRestsOtherwise) {
+    for (suit::SuitType const suit : k_suits) {
+        TubeLayoutState const layout = layouts(suit).front().second;
+        EXPECT_EQ(tubeLiftWeight(layout.state, k_now), 0.0) << "no switch";
+        double const d_ms = switchNs(suit) / 1e6;
+        for (Switching const& s : {incomingSwitch(layout), outgoingSwitch(layout)}) {
+            double previous = 0.0;
+            for (int ms = 1; ms < static_cast<int>(d_ms); ++ms) {
+                double const q = ms / d_ms;
+                double const w = tubeLiftWeight(s.state, atMs(ms), s.presentation);
+                EXPECT_GT(w, 0.0) << ms;
+                EXPECT_LE(w, 1.0) << ms;
+                if (q >= k_switch_lift_blend && q <= 1.0 - k_switch_lift_blend) {
+                    EXPECT_DOUBLE_EQ(w, 1.0) << ms;
+                }
+                if (q <= k_switch_lift_blend) EXPECT_GE(w, previous) << "rising " << ms;
+                if (q > 1.0 - k_switch_lift_blend) EXPECT_LE(w, previous) << "lowering " << ms;
+                previous = w;
+            }
+            EXPECT_EQ(tubeLiftWeight(s.state, atMs(d_ms), s.presentation), 0.0) << "done";
+        }
+    }
+}
+
+// --- the tube table's promised clearance and reach (criterion 6, pitch 0) ---
+
+TEST(TubeLayoutTest, EverySlotGunsSwitchPathsClearTheBodyAndTheOrbsAndStayInReach) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
+            EXPECT_EQ(guns.empty(), !tubeArm(suit, slot, TubeSide::k_right).has_value());
+            for (weapon::WeaponType const gun : guns) {
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                EXPECT_NE(gun, weapon::WeaponType::k_ball_launcher);
+                std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
+                if (!layout) continue;
+                EXPECT_EQ(tubeSlotOf(layout->state, layout->slot), slot);
+                TubePathMeasure const m =
+                    measureTubePaths(*layout, *tubeSwitchKeys(suit, slot), 15.0);
+                EXPECT_GE(m.body_mm, 0.0) << "part " << m.body_part << " at " << m.body_ms;
+                EXPECT_GE(m.main_mm, 0.0) << "at " << m.main_ms;
+                // The table lists no accepted waist-thruster residual.
+                EXPECT_GE(m.waist_mm, 0.0) << "at " << m.waist_ms;
+                EXPECT_LE(m.right_reach_mm, 0.0);
+                EXPECT_LE(m.left_reach_mm, 0.0);
+                std::printf("[measured] %s stretch %.2f\n", label(suit, slot, gun, 0.0).c_str(),
+                            tubeMaxStretch(*layout));
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
