@@ -490,5 +490,33 @@ TEST_F(StepShellTest, TheSpawnButtonsHueIsTheLocalTeamsPaletteEffect) {
     EXPECT_NE(button->hue, SpawnButtonView{}.hue);
 }
 
+std::shared_ptr<SessionView> heldView() {
+    auto v = std::make_shared<SessionView>();
+    v->team_count = 2;
+    v->local.has_body = true;
+    v->local.state.live.vitals.armor = 500;
+    v->local.server_team = 1;
+    v->local.state.live.vitals.spawn_hold_remaining_ns =
+        NanosecondI64{5'000'000'000 * mp_units::si::nano<mp_units::si::second>};
+    v->local.state.spawn.hold_until_release = true;
+    return v;
+}
+
+TEST_F(StepShellTest, TheSpawnButtonShowsOnTheSpawnScreenWhileTheBodyIsHeld) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(frame(heldView()).labels.spawn_button.has_value());
+}
+
+TEST_F(StepShellTest, NoSpawnButtonWithoutAHeldBody) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(frame(view(true)).labels.spawn_button.has_value());
+    EXPECT_FALSE(frame(view(false)).labels.spawn_button.has_value());
+}
+
+TEST_F(StepShellTest, NoSpawnButtonOutsideTheSpawnScreen) {
+    m_state.screen.app_mode = AppMode::k_playing;
+    EXPECT_FALSE(frame(heldView()).labels.spawn_button.has_value());
+}
+
 }  // namespace
 }  // namespace unbound::shell
