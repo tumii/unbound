@@ -364,6 +364,8 @@ cc_test(
     srcs = ["renderer_api_test.cc"],
     deps = [
         ":api",
+        "//src/unbound/world:color_palette",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

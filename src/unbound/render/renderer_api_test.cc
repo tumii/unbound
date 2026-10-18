@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
+#include "src/unbound/world/color_palette.hpp"
+
 // Regression pin for the spectator-projectile bug: a bodiless spectator
 // (ego_has_body == false) still watches the same world as a player. The
 // world-state gate must key off app_mode alone, never ego_has_body -- both
@@ -47,6 +51,64 @@ TEST(HudStateTest, OverviewFieldsDefaultToNullAndWorldHudDefaultsToFalse) {
     EXPECT_EQ(hud.overview, nullptr);
     EXPECT_EQ(hud.overview_terrain, nullptr);
     EXPECT_FALSE(hud.world_hud);
+}
+
+// -- sceneAgentColors: ego, listed agent, absent id (team palette fallback) --
+
+bool sameRenderColor(unbound::RenderColor a, unbound::RenderColor b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+bool sameRoles(unbound::RenderAgentColors const& a, unbound::RenderAgentColors const& b) {
+    return sameRenderColor(a.team, b.team) && sameRenderColor(a.player, b.player) &&
+           sameRenderColor(a.effect, b.effect);
+}
+
+unbound::RenderAgentColors marked(float v) {
+    return unbound::RenderAgentColors{unbound::RenderColor{v, 0.f, 0.f, 1.f},
+                                      unbound::RenderColor{0.f, v, 0.f, 1.f},
+                                      unbound::RenderColor{0.f, 0.f, v, 1.f}};
+}
+
+unbound::FrameScene sceneWithEgoAndOneAgent() {
+    unbound::FrameScene scene;
+    scene.ego_has_body = true;
+    scene.ego.spawn.agent_id = 5;
+    scene.ego_colors = marked(0.1f);
+    unbound::RenderAgent other;
+    other.state.spawn.agent_id = 6;
+    other.colors = marked(0.2f);
+    scene.agents.push_back(other);
+    return scene;
+}
+
+TEST(SceneAgentColorsTest, TheEgoTakesTheEgoColours) {
+    unbound::FrameScene const scene = sceneWithEgoAndOneAgent();
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, unbound::ColorPalette{}, 5, 1),
+                          scene.ego_colors));
+}
+
+TEST(SceneAgentColorsTest, AListedAgentTakesItsOwnColours) {
+    unbound::FrameScene const scene = sceneWithEgoAndOneAgent();
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, unbound::ColorPalette{}, 6, 2),
+                          scene.agents.front().colors));
+}
+
+TEST(SceneAgentColorsTest, AnAbsentIdFallsBackToItsTeamsPaletteTriple) {
+    unbound::FrameScene const scene = sceneWithEgoAndOneAgent();
+    unbound::ColorPalette const palette;
+    for (std::uint8_t team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
+        EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 99, team),
+                              unbound::renderAgentColorsOf(unbound::paletteTeam(palette, team))));
+    }
+}
+
+TEST(SceneAgentColorsTest, ABodilessEgoIdIsNotTheEgo) {
+    unbound::FrameScene scene = sceneWithEgoAndOneAgent();
+    scene.ego_has_body = false;
+    unbound::ColorPalette const palette;
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
+                          unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
 }
 
 }  // namespace
