@@ -617,11 +617,15 @@ render:backend_3d -> render:mount_mesh
 render:backend_3d -> render:arm_mesh
 render:entity_effects -> render:arm_mesh
 
-# The weapon-arm layout search tool (tools sit above every module): it reads the suit rows
-# (modelling, common), the layout model and the strict-field check (animation). Never linked into a
-# shipped binary.
+# The weapon-arm layout and hold search tool (tools sit above every module): it reads the suit
+# rows and the hold table (modelling, common), the layout and held-arm models (animation), the held
+# gun poses (kinematics) and builds the holder states it measures (game, state). Tool only, never
+# linked into a shipped binary.
 tools/arm_layout -> animation
+tools/arm_layout -> game
+tools/arm_layout -> kinematics
 tools/arm_layout -> modelling
+tools/arm_layout -> state
 
 # structure (//unbound/structure): the structure primitives and their render styles as pure data,
 # a leaf (scripts/check_structural_deps.sh assertion 12). Every target that names one of its types

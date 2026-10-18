@@ -15,12 +15,14 @@
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
+#include "tools/arm_layout/hold_search.hpp"
 #include "tools/arm_layout/layout_search.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace {
@@ -36,15 +38,17 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | "
-                 "--steady | --grip | --pairs [--key LEAD,RISE]] [--verbose]\n"
-                 "Prints the searched arm fields and firing offsets of the row as C++ to paste\n"
+                 "usage: search --suit light|medium|heavy [--l <mm> | --steady | --pairs [--key "
+                 "LEAD,RISE]] [--verbose]\n"
+                 "       search --hold [--suit light|medium|heavy] [--class side|small|medium|"
+                 "large|arm] [--report] [--rows FILE]\n"
+                 "Prints the searched arm fields of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
-                 "with --hands only the hand-held mounts against the held-arm model, read from\n"
-                 "the suit's baked joint-limit table in the runfiles; with --steady the left\n"
-                 "hand's steady intervals on the row's mounts; with --grip the right hand's grip\n"
-                 "tops on the row's mounts; with --pairs the carrier pairs' layouts and the\n"
-                 "hand-over key against the carrier-pair model).\n");
+                 "with --steady the left hand's steady intervals on the row's holds, read from\n"
+                 "the suit's baked joint-limit table in the runfiles; with --pairs the carrier\n"
+                 "pairs' layouts and the hand-over key against the carrier-pair model; with\n"
+                 "--hold the hold curves refined from the table's rows (or the rows of FILE)\n"
+                 "within their budget, with --report only their report).\n");
     return 2;
 }
 
@@ -113,13 +117,6 @@ void printViolations(suit::SuitType type, char const* what,
     }
 }
 
-/// \brief Prints one firing row entry.
-void printOffset(FrameOffsetMm o) {
-    std::printf(
-        "                        {.right = %lld * mm, .forward = %lld * mm, .up = %lld * mm},\n",
-        mmOf(o.right), mmOf(o.forward), mmOf(o.up));
-}
-
 /// \brief Prints one via component triple.
 void printTriple(char const* name, FrameOffsetMm o, char const* tail) {
     std::printf("%s{.right = %lld * mm, .forward = %lld * mm, .up = %lld * mm}%s\n", name,
@@ -130,15 +127,6 @@ void printTriple(char const* name, FrameOffsetMm o, char const* tail) {
 ///   every violation.
 void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool verbose) {
     ArmLayout const& layout = result.layout;
-    std::printf("                    .firing = {{\n");
-    for (std::size_t m = 0; m < result.firing.size(); ++m) {
-        if (static_cast<FiringMount>(m) == FiringMount::k_throw) {
-            std::printf("                        {},\n");
-            continue;
-        }
-        printOffset(result.firing[m]);
-    }
-    std::printf("                    }},\n");
     std::printf("                    .idle_tilt_back = %lld * deg,\n",
                 degOf(layout.idle_tilt_back));
     printTriple("                    .arm_root = ", layout.root, ",");
@@ -151,9 +139,6 @@ void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool
         "                                 .rear_drop = %lld * mm},\n",
         degOf(layout.hang.segment1_back), degOf(layout.hang.segment2_back),
         mmOf(layout.hang.rear_drop));
-    std::printf(
-        "                    .arm_fire_hint = {.polar = %lld * deg, .azimuth = %lld * deg},\n",
-        degOf(layout.fire_hint.polar), degOf(layout.fire_hint.azimuth));
     printTriple("                    .arm_ready =\n                        {.via_level = ",
                 layout.ready.via_level, ",");
     printTriple("                         .via_pitch = ", layout.ready.via_pitch, ",");
@@ -165,11 +150,10 @@ void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool
         "deg}},\n",
         degOf(layout.ready.large_via_hint.polar), degOf(layout.ready.large_via_hint.azimuth));
     std::printf(
-        "found %d firing %zu/%zu hang %zu idle %zu ready %zu/%zu hand %zu root %zu score_f "
-        "%lld "
+        "found %d firing %zu/%zu hang %zu idle %zu ready %zu/%zu root %zu score_f %lld "
         "score_h %lld score_r %lld\n",
         result.found ? 1 : 0, result.firing_asserted, result.firing_total, result.hang_violations,
-        result.idle_violations, result.ready_asserted, result.ready_total, result.hand_violations,
+        result.idle_violations, result.ready_asserted, result.ready_total,
         armRootViolations(layout, type).size(), static_cast<long long>(result.score_f),
         static_cast<long long>(result.score_h), static_cast<long long>(result.score_r));
     if (!verbose) return;
@@ -178,13 +162,6 @@ void printResult(suit::SuitType type, tools::ArmSearchResult const& result, bool
     printViolations(type, "hang", armHangViolations(layout, type), Rule::k_whole);
     printViolations(type, "idle", idleTiltViolations(layout, type), Rule::k_whole);
     printViolations(type, "ready", armReadyViolations(layout, type), Rule::k_ready);
-    for (HandMountViolation const& v :
-         handMountViolations(type, suitGeometry(type).body_proportions,
-                             result.firing[toUnderlying(FiringMount::k_hand)],
-                             result.firing[toUnderlying(FiringMount::k_sidearm)])) {
-        std::printf("hand %d %s %d\n", static_cast<int>(v.carrier),
-                    std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
-    }
 }
 
 /// \brief The suit's baked joint-limit table from the runfiles
@@ -224,45 +201,6 @@ std::string caseLine(HeldArmCase const& c) {
                   std::string(weapon::name(c.weapon)).c_str(), static_cast<int>(c.driven.family),
                   c.driven.pitch_deg, c.laser ? 1 : 0);
     return std::string(line) + " (" + c.driven.label + ")";
-}
-
-/// \brief The hand stage: `searchHeldMounts` of `type` with its baked table; prints the two
-///   `.firing` entries to paste (`k_hand` first, `k_sidearm` second), the counts, and with
-///   `verbose` every remaining violation as `carrier weapon family pitch laser arm kind depth` and
-///   the greenlit cases. Returns the exit code (3 when the table cannot be read).
-int runHands(suit::SuitType type, bool verbose, tools::MountGrowth growth) {
-    std::optional<JointLimitTable> const table = bakedTable(type);
-    if (!table.has_value()) {
-        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
-                     std::string(suit::name(type)).c_str());
-        return 3;
-    }
-    tools::HeldMountSearchResult const result = tools::searchHeldMounts(type, *table, growth);
-    std::printf("firing[k_hand]:\n");
-    printOffset(result.hand);
-    std::printf("firing[k_sidearm]:\n");
-    printOffset(result.sidearm);
-    std::printf("mount %zu held %zu distance %lld\n", result.mount_violations,
-                result.held_violations, static_cast<long long>(result.distance));
-    if (!verbose) return 0;
-    for (HandMountViolation const& v : handMountViolations(
-             type, suitGeometry(type).body_proportions, result.hand, result.sidearm)) {
-        std::printf("hand %d %s %d\n", static_cast<int>(v.carrier),
-                    std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
-    }
-    HeldArmReport const report =
-        heldArmReportFor(*table, type, HeldCaseSet::k_full, result.hand, result.sidearm,
-                         std::span<SteadyPitchEntry const>{}, std::span<GripPitchEntry const>{});
-    for (HeldArmViolation const& v : report.violations) {
-        if (v.arm != BodySide::k_right) continue;
-        std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
-                    v.arm == BodySide::k_left ? "left" : "right", heldKindName(v.kind), v.depth_mm);
-    }
-    std::printf("greenlit %zu\n", report.greenlit.size());
-    for (HeldArmCase const& c : report.greenlit) {
-        std::printf("greenlit %s\n", caseLine(c).c_str());
-    }
-    return 0;
 }
 
 /// \brief The enumerator name of `kind`.
@@ -368,28 +306,8 @@ int runPairs(suit::SuitType type, bool verbose, std::optional<HandoverKey> key) 
     return 0;
 }
 
-/// \brief The grip stage: `searchGripTops` of `type` with its baked table on the row's mounts;
-///   prints the entries ready to paste into `k_grip_pitch_tops`. Returns the exit code (3 when the
-///   table cannot be read).
-int runGrip(suit::SuitType type) {
-    std::optional<JointLimitTable> const table = bakedTable(type);
-    if (!table.has_value()) {
-        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
-                     std::string(suit::name(type)).c_str());
-        return 3;
-    }
-    char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
-                            : type == suit::SuitType::k_medium ? "k_medium"
-                                                               : "k_heavy";
-    for (GripPitchEntry const& e : tools::searchGripTops(type, *table)) {
-        std::printf("    {suit::SuitType::%s, weapon::WeaponType::k_%s, %d},\n", suit_name,
-                    std::string(weapon::name(e.weapon)).c_str(), e.top_deg);
-    }
-    return 0;
-}
-
 /// \brief The steady stage: `searchSteadyIntervals` of `type` with its baked table on the row's
-///   mounts; prints the entries ready to paste into `k_steady_pitch_intervals` and, with `verbose`,
+///   holds; prints the entries ready to paste into `k_steady_pitch_intervals` and, with `verbose`,
 ///   the report of `k_full` with them (every violation and the greenlit count). Returns the exit
 ///   code (3 when the table cannot be read).
 int runSteady(suit::SuitType type, bool verbose) {
@@ -410,9 +328,8 @@ int runSteady(suit::SuitType type, bool verbose) {
             e.interval.max_deg);
     }
     if (!verbose) return 0;
-    HeldArmReport const report =
-        heldArmReportFor(*table, type, HeldCaseSet::k_full, firingOffset(type, FiringMount::k_hand),
-                         firingOffset(type, FiringMount::k_sidearm), entries);
+    HeldArmReport const report = heldArmReportFor(
+        *table, type, HeldCaseSet::k_full, k_hold_curves[static_cast<std::size_t>(type)], entries);
     for (HeldArmViolation const& v : report.violations) {
         std::printf("held %s %s %s %.2f\n", caseLine(v.where).c_str(),
                     v.arm == BodySide::k_left ? "left" : "right", heldKindName(v.kind), v.depth_mm);
@@ -421,28 +338,277 @@ int runSteady(suit::SuitType type, bool verbose) {
     return 0;
 }
 
+/// \brief The command-line name of `cls`: side, small, medium, large or arm.
+char const* holdClassName(HoldClass cls) {
+    switch (cls) {
+        case HoldClass::k_side_arm:
+            return "side";
+        case HoldClass::k_small:
+            return "small";
+        case HoldClass::k_medium:
+            return "medium";
+        case HoldClass::k_large:
+            return "large";
+        case HoldClass::k_arm:
+            return "arm";
+        case HoldClass::k_count:
+            break;
+    }
+    return "?";
+}
+
+/// \brief The hold class named `name`, if any.
+std::optional<HoldClass> holdClassFromName(std::string_view name) {
+    for (std::size_t i = 0; i < k_hold_class_count; ++i) {
+        auto const cls = static_cast<HoldClass>(i);
+        if (name == holdClassName(cls)) return cls;
+    }
+    return std::nullopt;
+}
+
+/// \brief The suit named `name`, if any.
+std::optional<suit::SuitType> suitFromArgument(std::string_view name) {
+    if (name == "light") return suit::SuitType::k_light;
+    if (name == "medium") return suit::SuitType::k_medium;
+    if (name == "heavy") return suit::SuitType::k_heavy;
+    return std::nullopt;
+}
+
+/// \brief `curves` with the rows of the file `path` in place: one row per line, `suit class key
+///   grip_right grip_forward grip_up barrel_right barrel_forward barrel_up hint_right hint_forward
+///   hint_up` (integers; `key` 0..6), the format `printHoldRows` writes; `nullopt` when the file
+///   cannot be read or a line does not parse.
+std::optional<std::array<SuitHoldCurves, 3>> withRows(std::array<SuitHoldCurves, 3> curves,
+                                                      std::string const& path) {
+    std::ifstream in(path);
+    if (!in.good()) return std::nullopt;
+    std::string word;
+    std::string suit_name;
+    std::string class_name;
+    while (in >> word) {
+        if (word != "row") return std::nullopt;
+        std::array<int, 9> v{};
+        int key = 0;
+        in >> suit_name >> class_name >> key;
+        for (int& x : v) in >> x;
+        if (!in) return std::nullopt;
+        std::optional<suit::SuitType> const s = suitFromArgument(suit_name);
+        std::optional<HoldClass> const c = holdClassFromName(class_name);
+        if (!s.has_value() || !c.has_value() || key < 0 ||
+            key >= static_cast<int>(k_hold_key_count)) {
+            return std::nullopt;
+        }
+        HoldKey& k = curves[static_cast<std::size_t>(*s)][static_cast<std::size_t>(*c)]
+                           [static_cast<std::size_t>(key)];
+        k.grip = {.right = v[0] * mm, .forward = v[1] * mm, .up = v[2] * mm};
+        k.barrel = {.right = static_cast<std::int16_t>(v[3]),
+                    .forward = static_cast<std::int16_t>(v[4]),
+                    .up = static_cast<std::int16_t>(v[5])};
+        k.elbow_hint = {.right = v[6] * mm, .forward = v[7] * mm, .up = v[8] * mm};
+    }
+    return curves;
+}
+
+/// \brief Prints `curve` of `type` and `cls` as `row` lines (the format `withRows` reads).
+void printHoldRows(suit::SuitType type, HoldClass cls, HoldCurve const& curve) {
+    for (std::size_t k = 0; k < k_hold_key_count; ++k) {
+        HoldKey const& key = curve[k];
+        std::printf("row %s %s %zu %lld %lld %lld %d %d %d %lld %lld %lld\n",
+                    std::string(suit::name(type)).c_str(), holdClassName(cls), k,
+                    mmOf(key.grip.right), mmOf(key.grip.forward), mmOf(key.grip.up),
+                    key.barrel.right, key.barrel.forward, key.barrel.up, mmOf(key.elbow_hint.right),
+                    mmOf(key.elbow_hint.forward), mmOf(key.elbow_hint.up));
+    }
+}
+
+/// \brief Prints `curves` as the C++ of `k_hold_curves` to paste.
+void printHoldTable(std::array<SuitHoldCurves, 3> const& curves) {
+    std::printf("inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{\n");
+    for (SuitHoldCurves const& suit_curves : curves) {
+        std::printf("    SuitHoldCurves{{\n");
+        for (HoldCurve const& curve : suit_curves) {
+            std::printf("        HoldCurve{{\n");
+            for (HoldKey const& key : curve) {
+                std::printf(
+                    "            {.grip = {.right = %lld * mm, .forward = %lld * mm, .up = %lld * "
+                    "mm}, .barrel = {%d, %d, %d}, .elbow_hint = {.right = %lld * mm, .forward = "
+                    "%lld * mm, .up = %lld * mm}},\n",
+                    mmOf(key.grip.right), mmOf(key.grip.forward), mmOf(key.grip.up),
+                    key.barrel.right, key.barrel.forward, key.barrel.up, mmOf(key.elbow_hint.right),
+                    mmOf(key.elbow_hint.forward), mmOf(key.elbow_hint.up));
+            }
+            std::printf("        }},\n");
+        }
+        std::printf("    }},\n");
+    }
+    std::printf("}};\n");
+}
+
+/// \brief Prints the report of `type` and `cls`: one `key` line per key pitch (worst over the
+///   guns: aim error, cover, gun share, reach margin), one `fail` line per hard failure and one
+///   `residual` line per residual sample (as `k_hold_cover_residuals` entries); returns the
+///   residual entries' C++ lines.
+std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::SuitType type,
+                                         HoldClass cls, HoldCurve const& curve) {
+    std::vector<tools::HoldSampleReport> const reports = tools::holdReport(table, type, cls, curve);
+    std::vector<std::string> residuals;
+    char const* suit_name = type == suit::SuitType::k_light    ? "k_light"
+                            : type == suit::SuitType::k_medium ? "k_medium"
+                                                               : "k_heavy";
+    char const* class_names[] = {"k_side_arm", "k_small", "k_medium", "k_large", "k_arm"};
+    for (std::int16_t const key_pitch : k_hold_key_pitches_deg) {
+        double aim = 0.0;
+        double cover = 0.0;
+        double gun = 1.0;
+        double reach = 1e9;
+        for (tools::HoldSampleReport const& r : reports) {
+            if (std::abs(r.pitch_deg - key_pitch) > 1e-9) continue;
+            aim = std::max(aim, r.measure.aim_error_deg);
+            cover = std::max(cover, r.measure.cover.cover);
+            gun = std::min(gun, r.measure.cover.gun);
+            reach = std::min(reach, r.measure.reach_margin_mm);
+        }
+        std::printf("key %s %s %d aim %.2f cover %.3f gun %.3f reach %.1f\n",
+                    std::string(suit::name(type)).c_str(), holdClassName(cls), key_pitch, aim,
+                    cover, gun, reach);
+    }
+    std::size_t hard = 0;
+    for (tools::HoldSampleReport const& r : reports) {
+        tools::HoldMeasure const& m = r.measure;
+        if (tools::holdHardFailure(cls, r.pitch_deg, m)) {
+            ++hard;
+            std::printf(
+                "fail %s %s %s %g aim %.2f cover %.3f gun %.3f reach %.1f limits %d clip %zu/%zu "
+                "up %.5f\n",
+                std::string(suit::name(type)).c_str(), holdClassName(cls),
+                std::string(weapon::name(r.weapon)).c_str(), r.pitch_deg, m.aim_error_deg,
+                m.cover.cover, m.cover.gun, m.reach_margin_mm, m.limits_ok ? 1 : 0, m.gun_clip,
+                m.holder_clip, m.barrel_up);
+        }
+        if (!tools::holdResidual(cls, r.pitch_deg, m)) continue;
+        bool const cover_over = m.cover.cover > tools::k_hold_cover_max;
+        double const value = cover_over ? m.cover.cover : m.cover.gun;
+        std::printf("residual %s %s %s %g %s %.3f\n", std::string(suit::name(type)).c_str(),
+                    holdClassName(cls), std::string(weapon::name(r.weapon)).c_str(), r.pitch_deg,
+                    cover_over ? "cover" : "gun", value);
+        char line[256];
+        std::snprintf(line, sizeof(line),
+                      "    {.suit = suit::SuitType::%s, .cls = HoldClass::%s, .weapon = "
+                      "weapon::WeaponType::k_%s, .pitch_deg = %d, .kind = HoldResidualKind::%s, "
+                      ".value = %.3f},",
+                      suit_name, class_names[static_cast<std::size_t>(cls)],
+                      std::string(weapon::name(r.weapon)).c_str(),
+                      static_cast<int>(std::lround(r.pitch_deg)), cover_over ? "k_cover" : "k_gun",
+                      value);
+        residuals.emplace_back(line);
+        if (cover_over && tools::holdGunBand(cls, r.pitch_deg) &&
+            m.cover.gun < tools::k_hold_gun_min) {
+            std::snprintf(line, sizeof(line),
+                          "    {.suit = suit::SuitType::%s, .cls = HoldClass::%s, .weapon = "
+                          "weapon::WeaponType::k_%s, .pitch_deg = %d, .kind = "
+                          "HoldResidualKind::k_gun, .value = %.3f},",
+                          suit_name, class_names[static_cast<std::size_t>(cls)],
+                          std::string(weapon::name(r.weapon)).c_str(),
+                          static_cast<int>(std::lround(r.pitch_deg)), m.cover.gun);
+            residuals.emplace_back(line);
+        }
+    }
+    std::printf("summary %s %s hard %zu residuals %zu\n", std::string(suit::name(type)).c_str(),
+                holdClassName(cls), hard, residuals.size());
+    return residuals;
+}
+
+/// \brief The hold stage: for every suit (or `only_suit`) and every class it has a carrier of (or
+///   `only_class`), `searchHold` from the table's row (or the row of `rows`) within
+///   `k_hold_budget_s` unless `report_only`, then its report; prints every curve as `row` lines,
+///   the whole table as C++ (a class the suit has no carrier of takes the curve of the next smaller
+///   class it has) and the residual list. Returns the exit code (2 for an unreadable rows
+///   file, 3 when a joint-limit table cannot be read).
+int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> only_class,
+            bool report_only, std::optional<std::string> const& rows) {
+    std::array<SuitHoldCurves, 3> curves = k_hold_curves;
+    if (rows.has_value()) {
+        std::optional<std::array<SuitHoldCurves, 3>> const read = withRows(curves, *rows);
+        if (!read.has_value()) {
+            std::fprintf(stderr, "search: cannot read the hold rows %s\n", rows->c_str());
+            return 2;
+        }
+        curves = *read;
+    }
+    std::vector<std::string> residuals;
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        if (only_suit.has_value() && *only_suit != type) continue;
+        std::optional<JointLimitTable> const table = bakedTable(type);
+        if (!table.has_value()) {
+            std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
+                         std::string(suit::name(type)).c_str());
+            return 3;
+        }
+        for (std::size_t c = 0; c < k_hold_class_count; ++c) {
+            auto const cls = static_cast<HoldClass>(c);
+            if (only_class.has_value() && *only_class != cls) continue;
+            if (tools::holdGunSet(type, cls).empty()) continue;
+            SuitHoldCurves& suit_curves = curves[static_cast<std::size_t>(type)];
+            if (!report_only) {
+                tools::HoldSearchResult const result = tools::searchHold(
+                    *table, type, cls, suit_curves[c], suit_curves, tools::k_hold_budget_s);
+                suit_curves[c] = result.curve;
+                std::printf("searched %s %s in %.1f s, %zu hard failures\n",
+                            std::string(suit::name(type)).c_str(), holdClassName(cls),
+                            result.seconds, result.hard_failures);
+            }
+            printHoldRows(type, cls, suit_curves[c]);
+            std::vector<std::string> const of_class =
+                printHoldReport(*table, type, cls, suit_curves[c]);
+            residuals.insert(residuals.end(), of_class.begin(), of_class.end());
+        }
+    }
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SuitHoldCurves& suit_curves = curves[static_cast<std::size_t>(type)];
+        for (std::size_t c = 1; c < k_hold_class_count; ++c) {
+            if (tools::holdGunSet(type, static_cast<HoldClass>(c)).empty()) {
+                suit_curves[c] = suit_curves[c - 1];
+            }
+        }
+    }
+    printHoldTable(curves);
+    std::printf("inline constexpr std::array<HoldCoverResidual, %zu> k_hold_cover_residuals{{\n",
+                residuals.size());
+    for (std::string const& line : residuals) std::printf("%s\n", line.c_str());
+    std::printf("}};\n");
+    return 0;
+}
+
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--l <mm> | --hands [--no-growth] | --steady |
-/// --grip | --pairs [--key LEAD,RISE]] [--verbose]`.
+/// \brief `search --suit light|medium|heavy [--l <mm> | --steady | --pairs [--key LEAD,RISE]]
+///   [--verbose]`, or `search --hold [--suit S] [--class C] [--report] [--rows FILE]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
     std::optional<int> length;
     bool verbose = false;
-    bool hands = false;
     bool steady = false;
-    bool grip = false;
     bool pairs = false;
+    bool hold = false;
+    bool report = false;
+    std::optional<HoldClass> hold_class;
+    std::optional<std::string> rows;
     std::optional<HandoverKey> key;
-    tools::MountGrowth growth = tools::MountGrowth::k_kept;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
-        } else if (args[i] == "--hands") {
-            hands = true;
-        } else if (args[i] == "--grip") {
-            grip = true;
+        } else if (args[i] == "--hold") {
+            hold = true;
+        } else if (args[i] == "--report") {
+            report = true;
+        } else if (args[i] == "--class" && i + 1 < args.size()) {
+            hold_class = holdClassFromName(args[++i]);
+            if (!hold_class.has_value()) return usage();
+        } else if (args[i] == "--rows" && i + 1 < args.size()) {
+            rows = std::string(args[++i]);
         } else if (args[i] == "--pairs") {
             pairs = true;
         } else if (args[i] == "--key" && i + 1 < args.size()) {
@@ -466,8 +632,6 @@ int main(int argc, char** argv) {
             key = HandoverKey{.lead = lead * mm, .rise = rise * mm};
         } else if (args[i] == "--steady") {
             steady = true;
-        } else if (args[i] == "--no-growth") {
-            growth = tools::MountGrowth::k_ignored;
         } else if (args[i] == "--l" && i + 1 < args.size()) {
             std::string_view const value = args[++i];
             int parsed = 0;
@@ -482,26 +646,23 @@ int main(int argc, char** argv) {
             length = parsed;
         } else if (args[i] == "--suit" && i + 1 < args.size()) {
             if (type.has_value()) return usage();
-            std::string_view const name = args[++i];
-            if (name == "light") type = suit::SuitType::k_light;
-            if (name == "medium") type = suit::SuitType::k_medium;
-            if (name == "heavy") type = suit::SuitType::k_heavy;
+            type = suitFromArgument(args[++i]);
             if (!type.has_value()) return usage();
         } else {
             return usage();
         }
     }
+    if (hold) {
+        if (steady || pairs || length.has_value() || key.has_value() || verbose) return usage();
+        return runHold(type, hold_class, report, rows);
+    }
+    if (report || hold_class.has_value() || rows.has_value()) return usage();
     if (!type.has_value()) return usage();
-    if (hands && length.has_value()) return usage();
-    if (!hands && growth != tools::MountGrowth::k_kept) return usage();
-    if (steady && (hands || length.has_value())) return usage();
-    if (grip && (hands || steady || length.has_value())) return usage();
-    if (pairs && (hands || steady || grip || length.has_value())) return usage();
+    if (steady && length.has_value()) return usage();
+    if (pairs && (steady || length.has_value())) return usage();
     if (key.has_value() && !pairs) return usage();
     if (pairs) return runPairs(*type, verbose, key);
-    if (grip) return runGrip(*type);
     if (steady) return runSteady(*type, verbose);
-    if (hands) return runHands(*type, verbose, growth);
     tools::ArmSearchResult const result = length.has_value()
                                               ? tools::searchArmLayoutAt(*type, *length * mm)
                                               : tools::searchArmLayout(*type);

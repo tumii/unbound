@@ -214,7 +214,7 @@ ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double
     Length const hang_slide = railHangSlide(rail, hang_half, geometry.arm.hang.rear_drop);
     WeaponBoxPose const hang_box =
         hangingWeaponBox(hang_joints[2], chest, hang_half, rail, hang_slide);
-    Vec3<double> const fire_hint = railArmFireHint(chest, geometry.arm.fire_hint, side);
+    Vec3<double> const fire_hint = railArmHoldHint(state, aim.frame, side, root, chest);
     Vec3<double> const via_hint = railArmFireHint(
         chest, side > 0.0 ? geometry.arm.ready.via_hint : geometry.arm.ready.large_via_hint, side);
     if (tau <= 0.0) {
@@ -223,14 +223,15 @@ ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double
     }
 
     WeaponBoxPose const held =
-        grapple ? detail::grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim)
+        grapple ? detail::heldGunBox(
+                      heldGunMuzzleAnchor(state, aim.frame, weapon::WeaponType::k_grapple,
+                                          HoldClass::k_arm),
+                      weapon::WeaponType::k_grapple)
                 : firingWeaponPose(state, aim,
                                    side > 0.0 ? InventorySlot::k_arm : largeCarrierSlot(state));
-    Length const comfort = (lengths[0] + lengths[1]) * (1.0 - k_rail_arm_soft_reach_band);
-    Length const drawn_slide = railReachSlide(root, comfort, held, rail);
     return armReadySolve(chest, root, lengths[0], hang_joints, hang_box, hang_slide, held,
-                         drawn_slide, rail, armReadyVia(state, aim, side, motion), via_hint,
-                         fire_hint, tau);
+                         MilliMeterF64{railGripSlide(rail)}, rail,
+                         armReadyVia(state, aim, side, motion), via_hint, fire_hint, tau);
 }
 
 }  // namespace unbound

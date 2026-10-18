@@ -1,7 +1,7 @@
 // Smoke scenario, through stepWorld as the app runs it: for each suit, an
 // agent on a flat floor holding a pistol fires at a target straight below and then straight above
-// its eye (the aim frame's elevation cap applies). The round leaves the tick's `muzzlePoint`, in
-// front of the capsule axis by more than the chest's depth, and flies through the aim target.
+// its eye (the aim frame's elevation cap applies). The round leaves the tick's `muzzlePoint` (the
+// muzzle of the pistol as its hold puts it) and flies through the aim target.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -17,7 +17,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -74,8 +74,7 @@ PlayerState pistolShooter(suit::SuitType suit) {
 void fireStraight(suit::SuitType suit, double vertical_mm) {
     GameMap const map = flatFloor();
     PlayerState const shooter = pistolShooter(suit);
-    ASSERT_EQ(firingMountForSlot(suit, k_slot, shooter.spawn.loadout.weapons),
-              FiringMount::k_sidearm)
+    ASSERT_EQ(holdClassForSlot(suit, k_slot, shooter.spawn.loadout.weapons), HoldClass::k_side_arm)
         << suit::name(suit);
     WorldState world;
     world.agents.push_back(shooter);
@@ -116,13 +115,6 @@ void fireStraight(suit::SuitType suit, double vertical_mm) {
             EXPECT_QUANTITY_NEAR(muzzle.y, origin.y, 1.0 * mm) << suit::name(suit);
             EXPECT_QUANTITY_NEAR(muzzle.z, origin.z, 1.0 * mm) << suit::name(suit);
 
-            Vec3<double> const heading = detail::headingBasis(aim.frame).horizontal;
-            Vec3<Length> const from_feet = origin - asLength(author->live.body.position);
-            MilliMeterF64 const chest{
-                bodyLandmarks(suitGeometry(suit).body_proportions).chest_front};
-            EXPECT_GT(dot(from_feet, heading), chest)
-                << suit::name(suit) << " vertical " << vertical_mm;
-
             Vec3<double> const dir = asDirection(fire->velocity, r.action.basis.shooter_velocity);
             EXPECT_QUANTITY_NEAR(0.0 * mm, distanceFromLine(origin, dir, asLength(target)),
                                  1.0 * mm)
@@ -134,14 +126,14 @@ void fireStraight(suit::SuitType suit, double vertical_mm) {
     EXPECT_TRUE(fired) << suit::name(suit) << " did not fire";
 }
 
-TEST(SteepAimSmokeTest, APistolFiredStraightDownLeavesInFrontOfTheBodyTowardTheTarget) {
+TEST(SteepAimSmokeTest, APistolFiredStraightDownLeavesItsMuzzleTowardTheTarget) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         fireStraight(suit, -20'000.0);
     }
 }
 
-TEST(SteepAimSmokeTest, APistolFiredStraightUpLeavesInFrontOfTheBodyTowardTheTarget) {
+TEST(SteepAimSmokeTest, APistolFiredStraightUpLeavesItsMuzzleTowardTheTarget) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         fireStraight(suit, 20'000.0);

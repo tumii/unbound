@@ -1,13 +1,12 @@
 // The held-arm promises on the baked joint-limit tables
-// ("src/unbound/animation/joint_limits_<suit>.jlt", :joint_limit_tables) and the suits' own mounts
-// and steady intervals:
-//   A3 heldArmReportFor with the row's mounts and steady intervals is heldArmReport.
+// ("src/unbound/animation/joint_limits_<suit>.jlt", :joint_limit_tables) and the suits' own hold
+// curves and steady intervals:
+//   A3 heldArmReportFor with the suit's own hold curves and steady intervals is heldArmReport.
 //   A4 heldArmReport on the full set: the left hand has no violation (it steadies only inside its
-//      gun's steady interval); every right-hand violation is a k_reach entry above the case gun's
-//      grip top (gripPitchTop, where the hand eases off the grip); k_limits, k_limb and k_arm_gun
-//      hold at every pitch.
-//   The right hand's grip weight never rises looking further up: non-increasing from level aim to
-//   +89 degrees on a 1-degree sweep, per suit and gun.
+//      gun's steady interval) and neither has the right hand (on the grip within comfortable reach,
+//      inside its limits, clip-free) at any pitch.
+//   The right hand grips at every pitch: k_grip on a 1-degree sweep from -89 to +89 degrees, per
+//   suit and gun.
 //   A5 each gun's steady interval is one interval (or empty), printed; standing, between view
 //      pitches 0.1 degrees apart within [-85, 85] the left palm moves at most 25 mm.
 //   Report (measured, not asserted): the greenlit count and the first ten greenlit cases; the
@@ -46,6 +45,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -108,8 +108,7 @@ TEST(HeldArmModelTest, TheReportForTheRowsMountsIsTheReport) {
     for (suit::SuitType const suit : k_suits) {
         HeldArmReport const a = heldArmReport(baked(suit), suit, HeldCaseSet::k_search);
         HeldArmReport const b = heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search,
-                                                 firingOffset(suit, FiringMount::k_hand),
-                                                 firingOffset(suit, FiringMount::k_sidearm));
+                                                 k_hold_curves[static_cast<std::size_t>(suit)]);
         ASSERT_EQ(a.violations.size(), b.violations.size()) << suit::name(suit);
         ASSERT_EQ(a.greenlit.size(), b.greenlit.size()) << suit::name(suit);
         for (std::size_t i = 0; i < a.violations.size(); ++i) {
@@ -144,31 +143,22 @@ WeaponAim viewAim(PlayerState const& state, double pitch_deg) {
 TEST(HeldArmModelTest, EverySettledHoldOfTheFullSetIsReachableWithinLimitsAndClipFree) {
     for (suit::SuitType const suit : k_suits) {
         HeldArmReport const report = heldArmReport(baked(suit), suit, HeldCaseSet::k_full);
-        int exempted = 0;
         for (HeldArmViolation const& v : report.violations) {
             std::string const where = std::string(suit::name(suit)) + " " + caseName(v.where) +
                                       " " + (v.arm == BodySide::k_left ? "left" : "right") + " " +
                                       kindName(v.kind);
-            EXPECT_EQ(v.arm, BodySide::k_right) << where;
-            if (v.arm != BodySide::k_right) continue;
-            bool const exempt_reach = v.kind == HeldArmViolationKind::k_reach &&
-                                      v.where.driven.pitch_deg > gripPitchTop(suit, v.where.weapon);
-            EXPECT_TRUE(exempt_reach) << where << " depth " << v.depth_mm;
-            if (exempt_reach) ++exempted;
+            ADD_FAILURE() << where << " depth " << v.depth_mm;
         }
-        std::printf(
-            "[measured] held arms %s: %zu cases, %zu violations, %d right-hand reach entries "
-            "above the grip tops, %zu greenlit\n",
-            std::string(suit::name(suit)).c_str(), heldCases(suit, HeldCaseSet::k_full).size(),
-            report.violations.size(), exempted, report.greenlit.size());
+        std::printf("[measured] held arms %s: %zu cases, %zu violations, %zu greenlit\n",
+                    std::string(suit::name(suit)).c_str(),
+                    heldCases(suit, HeldCaseSet::k_full).size(), report.violations.size(),
+                    report.greenlit.size());
     }
 }
 
-// The grip weight of every hand-held gun of every suit (each carrier) never rises looking
-// further up: humanArmPoses' right arm, standing, 1-degree steps from 0 to 89; the grip weight is
-// read off the right target's distance from the grip (0 on the grip) and checked as a monotone
-// gripPitchWeight, and a right arm off the grip at one pitch is off it at every higher pitch.
-TEST(HeldArmModelTest, TheRightGripNeverReturnsLookingFurtherUp) {
+// Every hand-held gun of every suit (each carrier) is gripped at every pitch: humanArmPoses' right
+// arm, standing, holds k_grip on a 1-degree sweep from -89 to +89.
+TEST(HeldArmModelTest, TheRightHandGripsAtEveryPitch) {
     for (suit::SuitType const suit : k_suits) {
         suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
         for (Category const carrier :
@@ -187,24 +177,13 @@ TEST(HeldArmModelTest, TheRightGripNeverReturnsLookingFurtherUp) {
                 }
                 if (toUnderlying(own) > toUnderlying(carrier)) continue;
                 auto const [weapons, slot] = placedOn(suit, w, carrier);
-                double previous = 1.0;
-                bool released = false;
-                for (int pitch = 0; pitch <= 89; ++pitch) {
+                for (int pitch = -89; pitch <= 89; ++pitch) {
                     PlayerState const state = standingHolder(suit, weapons, slot, pitch);
-                    double const g =
-                        gripPitchWeight(gripPitchTop(suit, w), steadyViewPitchDeg(state));
-                    EXPECT_LE(g, previous)
-                        << suit::name(suit) << " " << weapon::name(w) << " " << pitch;
-                    previous = g;
                     WeaponAim const aim = viewAim(state, pitch);
                     HumanArmPose const right =
                         humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).right;
-                    bool const on_grip = right.hold == HandHold::k_grip;
-                    if (released) {
-                        EXPECT_FALSE(on_grip) << suit::name(suit) << " " << weapon::name(w)
-                                              << " back on the grip at " << pitch;
-                    }
-                    released = released || !on_grip;
+                    EXPECT_EQ(right.hold, HandHold::k_grip)
+                        << suit::name(suit) << " " << weapon::name(w) << " " << pitch;
                 }
             }
         }

@@ -14,15 +14,15 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/state/agent.hpp"
 
 // The promise model of the settled hand-held holds: the driven set of body
 // motions, the settled cases built on it, and what each case's two human arms violate (reach, joint
 // limits, clips with the other limbs and with the held gun), evaluated with the runtime hold rule
-// (`settledHoldArms`) on the suit's own hand mounts or on candidate mounts. Test-time and tool-time
+// (`settledHoldArms`) on the suit's own hold curves or on candidate curves. Test-time and tool-time
 // only: nothing in the game links it, and the joint-limit table it reads is never loaded at run
 // time. Presentation only; no simulation code reads it.
 namespace unbound {
@@ -101,8 +101,9 @@ struct HeldArmCase {
 /// \brief The cases of `set` for `suit`. The guns: for every carrier class `c` of `k_side_arm`,
 ///   `k_small`, `k_medium` (in that order) whose capacity `describe(suit).capacity` is non-zero,
 ///   every weapon (ascending `WeaponType`) whose category is `k_side_arm`, `k_small` or `k_medium`
-///   and ranks at or below `c`, each on carrier `c` (`placedOn(suit, weapon, c)`; the hand-held
-///   set of `handMountViolations`). Per gun, in that order:
+///   and ranks at or below `c` but the ball launcher (a development tool, outside the hold rules
+///   of modelling/suit/hold_table.hpp), each on carrier `c` (`placedOn(suit, weapon, c)`). Per
+///   gun, in that order:
 ///   - `k_search`: standing (the grounded, not skiing state of `drivenMotionSet`'s standing family,
 ///     its motion `bodyMotionTarget`) at every pitch of `k_arm_layout_pitches`, ascending, first
 ///     with the laser not shown, then shown (label `"standing pitch <p>"`);
@@ -111,10 +112,7 @@ struct HeldArmCase {
 ///     is not empty, standing at the two view pitches 2.5 degrees inside its ends (`min_deg + 2.5`,
 ///     `max_deg - 2.5`, each only when within [-89, 89]), inside the band where the left hand's
 ///     steady eases in (`steadyPitchWeight` there is `e(1/2)`, 1/2, for every interval at least 10
-///     degrees long), laser not shown then shown (label `"standing pitch <p>"`); then, for every
-///     gun on every carrier whose grip top in `grip` (`k_grip_everywhere_deg` when none) lies at
-///     or below 86.5, standing at the view pitch 2.5 degrees above the top, where the right hand's
-///     grip eases off (`gripPitchWeight` 1/2 there), laser not shown then shown; then, for the
+///     degrees long), laser not shown then shown (label `"standing pitch <p>"`); then, for the
 ///     largest gun of each carrier class the suit has among `k_side_arm`, `k_small` and `k_medium`
 ///     (`largestWeaponOf(c)` on carrier `c`, in that order) and then the pistol on the side-arm
 ///     carrier (a second time when the pistol is itself the largest side arm), every state of
@@ -127,22 +125,18 @@ struct HeldArmCase {
 [[nodiscard]] std::vector<HeldArmCase> heldCases(
     suit::SuitType suit, HeldCaseSet set,
     std::span<SteadyPitchEntry const> steady = std::span<SteadyPitchEntry const>(
-        k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()),
-    std::span<GripPitchEntry const> grip =
-        std::span<GripPitchEntry const>(k_grip_pitch_tops.data(), k_grip_pitch_tops.size()));
+        k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()));
 
-/// \brief What a settled hold violates: `k_reach` the right hand not fully on a grip within
-///   `k_hold_reach_fraction` of the reach (the grip's wrist target beyond that fraction, or the
-///   grip weight below 1 above the gun's grip top), or a steadying hand's wrist target beyond that
+/// \brief What a settled hold violates: `k_reach` the right hand's grip wrist target beyond
+///   `k_hold_reach_fraction` of the reach, or a steadying hand's wrist target beyond that
 ///   fraction; `k_limits` an arm outside
 ///   the joint-limit table and not greenlit; `k_limb` an arm overlapping the other arm, a leg or
 ///   its own shoulder ball; `k_arm_gun` the upper arm, elbow or forearm inside the held gun.
 enum class HeldArmViolationKind : U8 { k_reach, k_limits, k_limb, k_arm_gun };
 
 /// \brief One violation: the case, the arm (`k_left` or `k_right`), the kind and its worst depth
-///   (mm: for `k_reach` the wrist target's excess over `k_hold_reach_fraction` of the reach, 0 when
-///   it lies within it and only the grip weight is below 1; 0 for `k_limits`; the overlap depth
-///   otherwise).
+///   (mm: for `k_reach` the wrist target's excess over `k_hold_reach_fraction` of the reach; 0
+///   for `k_limits`; the overlap depth otherwise).
 struct HeldArmViolation {
     HeldArmCase where;
     BodySide arm = BodySide::k_left;
@@ -156,50 +150,48 @@ struct HeldArmReport {
     std::vector<HeldArmCase> greenlit;
 };
 
-/// \brief `heldArmReportFor(table, suit, set, firingOffset(suit, k_hand), firingOffset(suit,
-///   k_sidearm), k_steady_pitch_intervals, k_grip_pitch_tops)`: the report on the suit's own
-///   mounts, steady intervals and grip tops, so every held box is `firingWeaponPose` of the case
-///   and every hold is `humanArmPoses`'. Pure, deterministic.
-/// \detail The promise on the suits' own data (asserted by held_arm_model_test A4, and on a
-///   coarser lattice by body_no_clip_test A7): for every suit and set `k_full` the report has no
-///   left-arm entry and no right-arm `k_limits`, `k_limb` or `k_arm_gun` entry, and no right-arm
-///   `k_reach` entry at or below the case gun's grip top (`gripPitchTop`). So with a hand-held gun
-///   no arm part overlaps another core part or the held gun, and up to its grip top the right hand
-///   holds the grip fully within `k_hold_reach_fraction` of the reach; above it the hand eases off
-///   the grip (measured, not asserted).
+/// \brief `heldArmReportFor(table, suit, set, holdCurves of the suit, k_steady_pitch_intervals)`:
+///   the report on the suit's own hold curves (`k_hold_curves[suit]`) and steady intervals, so
+///   every held box is `firingWeaponPose` of the case and every hold is `humanArmPoses`'. Pure,
+///   deterministic.
+/// \detail The promise the shipped rows keep (held_arm_model_test A4): for every suit and its
+///   baked joint-limit table, `heldArmReport(table, suit, k_full)` has no violation at all: every
+///   settled hold of the full set has the right hand on the grip within comfortable reach and,
+///   for both arms, inside their limits (or greenlit), clear of the other limbs and out of the
+///   held gun. And on the same driven states (`drivenMotionSet` of the largest gun of each
+///   hand-held class and of the pistol, every family) with the arms of the settled hold, no arm
+///   part (`k_upper_arm` to `k_hand`) overlaps another part of the core body
+///   (`bodySelfOverlaps(state, posedSkeleton(...), k_core, 4.0)` lists no pair with an arm part;
+///   body_no_clip_test A7).
 /// \pre `table.suit == suit`; `table` well formed.
 [[nodiscard]] HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit,
                                           HeldCaseSet set);
 
-/// \brief The report of `set` (`heldCases(suit, set, steady, grip)`) with every case's held box
-///   built from the candidate mounts, the left hand steadying in the candidate steady intervals
-///   `steady` (the entry of `suit` and the case's weapon; `k_no_steady_pitch` when it has none, so
-///   an empty `steady` never steadies) and the right hand gripping up to the candidate grip tops
-///   `grip` (`k_grip_everywhere_deg` when none, so an empty `grip` grips at every pitch). Pure,
-///   deterministic.
+/// \brief The report of `set` (`heldCases(suit, set, steady)`) with every case's held box and
+///   right elbow pole built from the candidate hold curves `curves` (indexed by `HoldClass`; only
+///   the side-arm, small and medium curves are read) and the left hand steadying in the candidate
+///   steady intervals `steady` (the entry of `suit` and the case's weapon; `k_no_steady_pitch` when
+///   it has none, so an empty `steady` never steadies). Pure, deterministic.
 /// \pre `table.suit == suit`; `table` well formed.
-/// \detail Per case, with `m = firingMount(carrier)` (`k_sidearm` for a side-arm carrier, `k_hand`
-///   otherwise) and `o` = `sidearm` or `hand` accordingly:
-///   - the held box `H = detail::weaponPoseAt(detail::mountPoint(feet, aim.frame, o,
-///     eyeHeightMm(suit), shoulder_up, detail::lookSteepStandoffAt(suit, m, o)), aim, weapon)`
-///     (`feet` the state's position, `shoulder_up` the suit's); with the row's own mounts `H` is
-///     `firingWeaponPose(state, aim, slot)` bit for bit, `slot` the case's `placedOn` slot;
-///   - the arms `A = settledHoldArms(state, aim, H, I, t, motion)` (`I` the case's interval of
-///     `steady`, `t` its grip top in `grip`) and the pose `S =
-///     detail::skeletonWithArms(state, aim, A, motion)`;
+/// \detail Per case, with `c` the case's carrier, `F = detail::holdFrame(state, aim.frame)` and
+///   `X = holdAt(curves[holdClass(c)], detail::aimElevationDeg(aim.frame))`:
+///   - the held box `H = detail::heldGunBox(detail::heldGunAt(F, X, weapon, c), weapon)` and the
+///     right elbow pole `E = detail::holdFramePoint(F, X.elbow_hint_mm)`; with the suit's own
+///     curves `H` is `firingWeaponPose(state, aim, slot)` bit for bit, `slot` the case's
+///     `placedOn` slot, and `E` is `holdElbowPole`;
+///   - the arms `A = settledHoldArms(state, aim, H, I, E, motion)` (`I` the case's interval of
+///     `steady`) and the pose `S = detail::skeletonWithArms(state, aim, A, motion)`;
 ///   - every arm that is not the ready pose (hold other than `k_ready`, or a wrist off the
 ///     `torsoSkeletonPose(state, aim.frame, motion)` hand origin of its side: an easing steady) is
 ///     checked; with `R = upper_arm_length + forearm_length` and the core overlaps `O =
 ///     bodySelfOverlaps(state, S, k_core, 2.0)`, the arm's parts are its `k_upper_arm`,
 ///     `k_elbow_joint`, `k_forearm` and `k_hand`:
 ///     - `k_reach`, right arm of a hand-held carrier (checked whether or not it is the ready
-///       pose): with `G` the un-eased grip target `detail::gripTarget(grip box, weapon, suit,
-///       k_right)` and `m = k_hold_reach_fraction * R - |G.palm - G.forward * wristToPalm -
-///       shoulder|` (its right shoulder), an entry when `m < -1e-6 mm` (the grip beyond
-///       comfortable reach) or `gripPitchWeight(t, steadyViewPitchDeg(state)) < 1` (the hand easing
-///       off or off the grip above the top), depth `max(0, -m)`;
+///       pose): with `G` the grip target `detail::gripTarget(grip box, weapon, suit, k_right)` and
+///       `m = k_hold_reach_fraction * R - |G.palm - G.forward * wristToPalm - shoulder|` (its right
+///       shoulder), an entry when `m < -1e-6 mm` (the grip beyond comfortable reach), depth `-m`;
 ///     - `k_reach`, any other arm holding `k_grip` or `k_steady`: with `P` the arm's palm target
-///       (`detail::settledHoldTargets(state, aim, H, T, I, t)`, `T` that torso) and `f'` its
+///       (`detail::settledHoldTargets(state, aim, H, T, I, E)`, `T` that torso) and `f'` its
 ///       `hand_forward`, `|P - f' * wristToPalm - shoulder| > k_hold_reach_fraction * R + 1e-6
 ///       mm` (the tolerance absorbs the rounding of a steadying wrist that `leftSteadyPoint` puts
 ///       on that sphere); depth the excess over that bound;
@@ -223,12 +215,10 @@ struct HeldArmReport {
 ///   family, pitch, label, laser), the violations then by (arm `k_left` before `k_right`, kind in
 ///   enum order).
 [[nodiscard]] HeldArmReport heldArmReportFor(
-    JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set, FrameOffsetMm hand,
-    FrameOffsetMm sidearm,
+    JointLimitTable const& table, suit::SuitType suit, HeldCaseSet set,
+    SuitHoldCurves const& curves,
     std::span<SteadyPitchEntry const> steady = std::span<SteadyPitchEntry const>(
-        k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()),
-    std::span<GripPitchEntry const> grip =
-        std::span<GripPitchEntry const>(k_grip_pitch_tops.data(), k_grip_pitch_tops.size()));
+        k_steady_pitch_intervals.data(), k_steady_pitch_intervals.size()));
 
 /// \brief One finding of `heldArmPoseViolations`: the arm, the kind and its depth (mm).
 struct HeldArmPoseFinding {

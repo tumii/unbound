@@ -136,8 +136,7 @@ ArmReadyPose documentedLayoutReady(ArmLayout const& layout, suit::SuitType suit,
     Vec3<Length> const hh = weaponFrameVec(
         w == WeaponType::k_grapple ? k_grapple_launcher_half_extents : weaponFoldedHalfExtents(w));
     Length const g0 = railHangSlide(rail, hh, layout.hang.rear_drop);
-    Length const g1 =
-        railReachSlide(root, l * 2.0 * (1.0 - k_rail_arm_soft_reach_band), d.held, rail);
+    Length const g1 = MilliMeterF64{railGripSlide(rail)};
     double const e = std::asin(armLayoutAim(suit, pitch).frame.z) * 180.0 / std::numbers::pi;
     Vec3<Length> const via =
         restPointOn(suit, torso, Bone::k_chest, detail::armReadyViaOffset(layout.ready, e, side));

@@ -638,9 +638,9 @@ void expectNearPoint(Vec3<Length> const& expected, Vec3<Length> const& actual) {
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
 }
 
-// A held arm-slot weapon: its muzzle end plus the rotated muzzle anchor is the right-shoulder
-// firing point, for every suit.
-TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForEverySuit) {
+// A held arm-slot weapon: its muzzle end plus the rotated muzzle anchor is the arm hold's muzzle
+// anchor, for every suit.
+TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheArmHoldsMuzzleAnchorForEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
@@ -651,7 +651,10 @@ TEST(ArmWeaponBoxPoseTest, HeldArmWeaponsMuzzleIsTheRightShoulderFiringPointForE
             Vec3<Length> const muzzle =
                 box.center + box.forward * box.half_extents.z + box.right * MilliMeterF64{m.right} +
                 box.up * MilliMeterF64{m.up} + box.forward * MilliMeterF64{m.forward};
-            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder), muzzle);
+            expectNearPoint(
+                heldGunMuzzleAnchor(state, aim, weapon::WeaponType::k_railgun, HoldClass::k_arm)
+                    .muzzle_anchor,
+                muzzle);
         }
     }
 }
@@ -674,9 +677,10 @@ TEST(ArmWeaponBoxPoseTest, HeldArmWeaponIsTheArmFiringPoseForAnOffRayAimPoint) {
     }
 }
 
-// The ready grapple launcher (a cord attached, grappleReadyWeight 1) points from its muzzle at an
-// off-ray aim point (roundDirection), its muzzle end still on grappleMuzzlePoint at the aim frame.
-TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle) {
+// The ready grapple launcher (a cord attached, grappleReadyWeight 1) is held by the arm's hold
+// curve for an off-ray aim point too: the held pose of the aim frame, its muzzle end on
+// grappleMuzzlePoint.
+TEST(ArmWeaponBoxPoseTest, GrappleLauncherIsItsHeldPoseForAnOffRayAimPoint) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.spawn.suit_type = suit;
@@ -688,14 +692,15 @@ TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle)
         WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
         Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
         expectNearPoint(muzzle, box.center + box.forward * box.half_extents.z);
-        EXPECT_NEAR(dot(box.forward, roundDirection(muzzle, aim)), 1.0, 1e-12);
-        EXPECT_NEAR(dot(box.forward, normalized(aim.target - muzzle)), 1.0, 1e-12);
+        WeaponBoxPose const held = detail::grappleLauncherHeldPose(state, aim);
+        EXPECT_NEAR(dot(box.forward, held.forward), 1.0, 1e-12);
+        EXPECT_NEAR(dot(box.right, held.right), 1.0, 1e-12);
     }
 }
 
-// The ready grapple launcher (a cord attached) has its muzzle end on the right-shoulder firing
-// point for every suit.
-TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPointForEverySuit) {
+// The ready grapple launcher (a cord attached) has its muzzle end on the cast origin
+// (grappleMuzzlePoint) and its barrel along the arm's hold for every suit.
+TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheCastOriginForEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.spawn.suit_type = suit;
@@ -704,10 +709,10 @@ TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPoin
         for (Vec3<double> const& aim : k_launcher_aims) {
             WeaponAim const launcher_aim = along(state, aim);
             WeaponBoxPose const box = armWeaponBoxPose(state, launcher_aim, k_now);
-            Vec3<double> const forward = roundDirection(
-                firingPoint(state, aim, FiringMount::k_right_shoulder), launcher_aim);
-            EXPECT_NEAR(dot(box.forward, forward), 1.0, 1e-12);
-            expectNearPoint(firingPoint(state, aim, FiringMount::k_right_shoulder),
+            HeldGun const held =
+                heldGunMuzzleAnchor(state, aim, weapon::WeaponType::k_grapple, HoldClass::k_arm);
+            EXPECT_NEAR(dot(box.forward, held.basis.forward), 1.0, 1e-12);
+            expectNearPoint(grappleMuzzlePoint(state, aim),
                             box.center + box.forward * box.half_extents.z);
         }
     }
@@ -2285,7 +2290,8 @@ TEST(ArmWeaponBoxPoseGrappleTest, AtTheSpinupTheLauncherIsAtItsFiringPose) {
             expectSameBoxPose(armWeaponBoxPose(attached, aim, k_now), box);
             Vec3<Length> const muzzle = grappleMuzzlePoint(charged, aim.frame);
             expectNearPoint(muzzle, box.center + box.forward * box.half_extents.z);
-            EXPECT_NEAR(dot(box.forward, roundDirection(muzzle, aim)), 1.0, 1e-12);
+            EXPECT_NEAR(dot(box.forward, detail::grappleLauncherHeldPose(charged, aim).forward),
+                        1.0, 1e-12);
         }
     }
 }
@@ -2359,8 +2365,7 @@ WeaponAim railArmAim(PlayerState const& state, double pitch_deg) {
 }
 
 // The documented expectation: at tau 0 the hang's forward kinematics; at tau 1 railArmPose on the
-// held gun at `drawn`, the reach midpoint; in between the
-// ready pose's joints.
+// held gun, the claws at `drawn`, the grip slide; in between the ready pose's joints.
 struct RailExpectation {
     ChainPosture chain;
     RailArmPose pose;
@@ -2393,14 +2398,13 @@ RailExpectation railExpectation(PlayerState const& state, WeaponAim const& aim) 
     }
     std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.spawn.suit_type);
     Vec3<Length> const root = weaponArmRoot(state, aim.frame, 1.0);
-    Length const drawn =
-        railReachSlide(root, (l[0] + l[1]) * (1.0 - k_rail_arm_soft_reach_band), held, rail);
+    Length const drawn = MilliMeterF64{railGripSlide(rail)};
     Vec3<Length> const half =
         weaponFrameVec(grapple ? k_grapple_launcher_half_extents : weaponFoldedHalfExtents(w));
     Length const hang =
         railHangSlide(rail, half, suitGeometry(state.spawn.suit_type).arm.hang.rear_drop);
-    Length const p = tau >= 1.0 ? drawn : hang + (drawn - hang) * tau;
-    RailArmPose const pose = railArmPose(state, aim.frame, 1.0, box, rail, p);
+    (void)hang;
+    RailArmPose const pose = railArmPose(state, aim.frame, 1.0, box, rail);
     ChainPosture chain = pose.chain;
     if (tau > 0.0 && tau < 1.0) {
         ArmReadyPose const ready = armReadyPose(state, aim, 1.0, w, tau);
@@ -2423,7 +2427,7 @@ RailExpectation railExpectation(PlayerState const& state, WeaponAim const& aim) 
 }
 
 // Through the draw (tau 1/4, 1/2, 3/4) the arm is the ready pose's, and at tau 1 railArmPose on the
-// held gun at the reach midpoint, for an arm-slot gun and the grapple, on every suit.
+// held gun at its grip, for an arm-slot gun and the grapple, on every suit.
 TEST(ArmPoseWeaponArmTest, ThroughTheDrawTheArmIsTheReadyPoseAndSettlesOnTheRail) {
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w :
@@ -2449,9 +2453,9 @@ TEST(ArmPoseWeaponArmTest, ThroughTheDrawTheArmIsTheReadyPoseAndSettlesOnTheRail
     }
 }
 
-// Settled (tau 1): the claws sit at the middle of the comfortable reach (railReachSlide) whenever
-// that reach is non-empty; how many sampled cases have it is logged.
-TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheReachMidpointWhenTheRailIsWithinReach) {
+// Settled (tau 1): the claws sit on the grip (railGripSlide) whenever it lies within the
+// comfortable reach; how many sampled cases have it is logged.
+TEST(ArmPoseWeaponArmTest, SettledTheClawsSitOnTheGripWhenItIsWithinReach) {
     int settled = 0;
     int unreached = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -2469,7 +2473,7 @@ TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheReachMidpointWhenTheRailIsWith
                 RailExpectation const e = railExpectation(state, aim);
                 ASSERT_EQ(e.tau, 1.0);
                 Vec3<Length> const root = weaponArmRoot(state, aim.frame, 1.0);
-                if (!railReachInterval(root, comfort, e.held, e.rail).has_value()) {
+                if (magnitude(railClawAnchor(e.held, e.rail, e.drawn) - root) > comfort) {
                     ++unreached;
                     continue;
                 }

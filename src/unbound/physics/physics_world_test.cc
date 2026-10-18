@@ -8840,7 +8840,7 @@ TEST(GrappleCordVisibleTest, UnattachedWithNoMissTimeLeftIsNotVisible) {
     EXPECT_FALSE(grappleCordVisible(state));
 }
 
-TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTheTablesOwnSpeed) {
+TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventAtTheTablesOwnSpeed) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState agent = makeRailgunnerAtOrigin();
@@ -8868,12 +8868,6 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
                                static_cast<double>(fire.velocity.y.numerical_value_in(mm / s)),
                                static_cast<double>(fire.velocity.z.numerical_value_in(mm / s))});
     EXPECT_NEAR(speed_mm_s, launchSpeedMmPerSecond(weapon::WeaponType::k_railgun), 1.0);
-
-    // The right-shoulder mount sits ABOVE eye height (mirrors the shoulder mount's own "+up"
-    // offset) -- unlike the hand mount, which sits below it -- so the muzzle the slug left from
-    // must read higher than the firer's own eye.
-    double const fire_z_mm = static_cast<double>(toMillimeters(fire.position.z));
-    EXPECT_GT(fire_z_mm, eyeHeightMm(agent.spawn.suit_type).numerical_value_in(mm));
 }
 
 // Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- the

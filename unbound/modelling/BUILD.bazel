@@ -60,6 +60,21 @@ cc_library(
     ],
 )
 
+# Where every gun is held at every aim (hold curves per suit and carrier class), read by the
+# simulation's fire points and by every pose that draws a held gun or its holder.
+cc_library(
+    name = "hold_table",
+    hdrs = ["suit/hold_table.hpp"],
+    deps = [
+        ":frame_offset",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+    ],
+)
+
 # The one solid definition of a body part (bodyPartOutsideMm), read by
 # the mannequin meshes, the thruster clearance and the no-clip check.
 cc_library(
@@ -149,18 +164,6 @@ cc_test(
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "steady_pitch_test",
-    srcs = ["suit/steady_pitch_test.cc"],
-    deps = [
-        ":suit",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -259,5 +262,19 @@ cc_library(
         ":suit",
         "//unbound/common:suit",
         "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "hold_table_test",
+    srcs = ["suit/hold_table_test.cc"],
+    deps = [
+        ":hold_table",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

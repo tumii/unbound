@@ -21,6 +21,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound::tools {
@@ -38,8 +39,7 @@ I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
 }
 
 I64 expectedFiringScore(suit::SuitType type, ArmLayout const& layout) {
-    return (2 * l1(layout.right_shoulder, tools::rightShoulderAnchor(type))) +
-           l1(layout.root, armRootStart(type));
+    return l1(layout.root, armRootStart(type));
 }
 
 TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
@@ -48,27 +48,21 @@ TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
         ArmLayout layout = suitArmLayout(type);
         EXPECT_EQ(firingScore(type, layout), expectedFiringScore(type, layout));
         layout.segment_length = 170 * mm;
-        layout.right_shoulder.right = layout.right_shoulder.right + 35 * mm;
-        layout.right_shoulder.up = layout.right_shoulder.up - 15 * mm;
+        layout.root.right = layout.root.right + 35 * mm;
+        layout.root.forward = layout.root.forward - 15 * mm;
         EXPECT_EQ(firingScore(type, layout), expectedFiringScore(type, layout));
         layout.segment_length = 440 * mm;
-        layout.right_shoulder.forward = layout.right_shoulder.forward + 120 * mm;
         layout.root.up = layout.root.up - 25 * mm;
         EXPECT_EQ(firingScore(type, layout), expectedFiringScore(type, layout));
     }
 }
 
-/// \brief From the anchor and the root start, an offset move costs twice its size, a root move
-///   once, and the segment length nothing.
-TEST(FiringScoreTest, AnOffsetMoveCostsTwiceItsSizeARootMoveOnceAndALengthMoveNothing) {
+/// \brief From the root start, a root move costs its size and the segment length nothing.
+TEST(FiringScoreTest, ARootMoveCostsItsSizeAndALengthMoveNothing) {
     ArmLayout base = suitArmLayout(k_light);
-    base.right_shoulder = rightShoulderAnchor(k_light);
     base.root = armRootStart(k_light);
     EXPECT_EQ(firingScore(k_light, base), 0);
     for (I32 const delta : {-40, -5, 10, 40}) {
-        ArmLayout moved = base;
-        moved.right_shoulder.forward = moved.right_shoulder.forward + delta * mm;
-        EXPECT_EQ(firingScore(k_light, moved), 2 * std::llabs(delta)) << delta;
         ArmLayout rooted = base;
         rooted.root.up = rooted.root.up + delta * mm;
         EXPECT_EQ(firingScore(k_light, rooted), std::llabs(delta)) << delta;
@@ -194,12 +188,11 @@ TEST_F(LightSearchTest, IsDeterministic) {
     ArmSearchResult const& a = result();
     EXPECT_EQ(again.layout.root, a.layout.root);
     EXPECT_EQ(again.layout.segment_length, a.layout.segment_length);
-    EXPECT_EQ(again.layout.fire_hint, a.layout.fire_hint);
     EXPECT_EQ(again.layout.hang, a.layout.hang);
     EXPECT_EQ(again.layout.idle_tilt_back, a.layout.idle_tilt_back);
-    EXPECT_EQ(again.layout.right_shoulder, a.layout.right_shoulder);
+    EXPECT_EQ(again.layout.arm_hold, a.layout.arm_hold);
+    EXPECT_EQ(again.layout.large_hold, a.layout.large_hold);
     EXPECT_EQ(again.layout.ready, a.layout.ready);
-    EXPECT_EQ(again.firing, a.firing);
     EXPECT_EQ(again.found, a.found);
     EXPECT_EQ(again.firing_asserted, a.firing_asserted);
     EXPECT_EQ(again.firing_total, a.firing_total);
@@ -207,7 +200,6 @@ TEST_F(LightSearchTest, IsDeterministic) {
     EXPECT_EQ(again.idle_violations, a.idle_violations);
     EXPECT_EQ(again.ready_asserted, a.ready_asserted);
     EXPECT_EQ(again.ready_total, a.ready_total);
-    EXPECT_EQ(again.hand_violations, a.hand_violations);
     EXPECT_EQ(again.score_f, a.score_f);
     EXPECT_EQ(again.score_h, a.score_h);
     EXPECT_EQ(again.score_r, a.score_r);
@@ -215,7 +207,6 @@ TEST_F(LightSearchTest, IsDeterministic) {
 
 TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
     ArmSearchResult const& r = result();
-    auto const at = [&](FiringMount m) { return r.firing[static_cast<std::size_t>(m)]; };
     std::vector<ArmViolation> const firing = armFiringViolations(r.layout, k_light);
     std::vector<ArmViolation> const ready = armReadyViolations(r.layout, k_light);
     EXPECT_EQ(r.firing_total, firing.size());
@@ -229,54 +220,22 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
                   return armReadyViolationAsserted(k_light, v);
               })));
     EXPECT_EQ(r.score_r, readyScore(k_light, r.layout));
-    EXPECT_EQ(r.hand_violations,
-              handMountViolations(k_light, suitGeometry(k_light).body_proportions,
-                                  at(FiringMount::k_hand), at(FiringMount::k_sidearm))
-                  .size());
     EXPECT_EQ(r.score_f, firingScore(k_light, r.layout));
     EXPECT_EQ(r.score_h, hangScore(k_light, r.layout));
-    EXPECT_EQ(at(FiringMount::k_right_shoulder), r.layout.right_shoulder);
-    EXPECT_EQ(at(FiringMount::k_throw), FrameOffsetMm{});
 }
 
 TEST_F(LightSearchTest, ResultIsAdmissible) {
     ArmSearchResult const& r = result();
-    I64 const radius = suit::describe(k_light).radius.numerical_value_in(mm);
     // armRootRelationsHold: without a large carrier the root's `right` is 0.
     EXPECT_EQ(r.layout.root.right, 0 * mm);
     EXPECT_TRUE(armRootStartAdmissible(k_light, r.layout.root));
     EXPECT_EQ(armSocketFlameHits(k_light, r.layout.root), 0u);
-    EXPECT_EQ(r.firing[static_cast<std::size_t>(FiringMount::k_left_shoulder)],
-              firingOffset(k_light, FiringMount::k_left_shoulder));
     EXPECT_EQ(r.layout.segment_length, k_segment_length_min_mm * mm);
-    FrameOffsetMm const o = r.layout.right_shoulder;
-    FrameOffsetMm const o_row = rightShoulderAnchor(k_light);
-    EXPECT_GT(o.up, 0 * mm);
-    EXPECT_GT(o.forward, 0 * mm);
-    EXPECT_LT(std::llabs(mmOf(o.right)), radius);
-    EXPECT_LE(std::llabs(mmOf(o.right - o_row.right)), k_firing_window_mm);
-    EXPECT_LE(std::llabs(mmOf(o.forward - o_row.forward)), k_firing_window_mm);
-    EXPECT_LE(std::llabs(mmOf(o.up - o_row.up)), k_firing_window_mm);
-    I32 const polar = r.layout.fire_hint.polar.numerical_value_in(deg);
-    I32 const azimuth = r.layout.fire_hint.azimuth.numerical_value_in(deg);
-    EXPECT_GE(polar, 0);
-    EXPECT_LE(polar, 180);
-    EXPECT_GE(azimuth, -180);
-    EXPECT_LE(azimuth, 180);
+    EXPECT_EQ(r.layout.arm_hold, holdCurve(k_light, HoldClass::k_arm));
     I32 const tilt = r.layout.idle_tilt_back.numerical_value_in(deg);
     EXPECT_GE(tilt, 0);
     EXPECT_LE(tilt, 90);
     EXPECT_EQ(tilt % 5, 0);
-    FrameOffsetMm const hand = r.firing[static_cast<std::size_t>(FiringMount::k_hand)];
-    FrameOffsetMm const sidearm = r.firing[static_cast<std::size_t>(FiringMount::k_sidearm)];
-    EXPECT_GT(hand.right, 0 * mm);
-    EXPECT_LT(hand.up, 0 * mm);
-    EXPECT_GT(hand.forward, 0 * mm);
-    EXPECT_LT(std::llabs(mmOf(hand.right)), radius);
-    EXPECT_GT(sidearm.right, 0 * mm);
-    EXPECT_LT(sidearm.up, 0 * mm);
-    EXPECT_GT(sidearm.forward, hand.forward);
-    EXPECT_LT(std::llabs(mmOf(sidearm.right)), radius);
 }
 
 // --- the ready stage ---

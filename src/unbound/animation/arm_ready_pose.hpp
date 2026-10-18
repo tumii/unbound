@@ -15,8 +15,8 @@
 #include "unbound/state/agent.hpp"
 
 // The ready and stow of every robot-carried gun: the arm drives the gun.
-// Between the hang (muzzle up from the claws, arm_rig.hpp) and the drawn pose (the claws at the
-// middle of the comfortable reach on the held gun's rail, rail_arm.hpp) the claws follow a
+// Between the hang (muzzle up from the claws, arm_rig.hpp) and the drawn pose (the claws on the
+// held gun's grip, the hold table's, rail_arm.hpp) the claws follow a
 // quadratic Bezier through a body-attached via, the gun pitches over about the chest's right axis
 // and turns the small remainder onto the held axes, the claws slide along the rail, and the gun is
 // placed so its rail passes through the claws. Every quantity follows one ease. The stow is the
@@ -142,13 +142,15 @@ namespace detail {
 ///   railHangSlide(rail, hh, arm.hang.rear_drop)` (`hh` the hang half extents,
 ///   `weaponFrameVec(k_grapple_launcher_half_extents)` for `k_grapple`, else
 ///   `weaponFrameVec(weaponFoldedHalfExtents(type))`); `B1` the held pose:
-///   `detail::grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim)` for `k_grapple`, else
+///   `detail::heldGunBox(heldGunMuzzleAnchor(state, aim.frame, k_grapple, HoldClass::k_arm),
+///   k_grapple)` for `k_grapple`, else
 ///   `firingWeaponPose(state, aim, k_arm)` on side +1 and `firingWeaponPose(state, aim, s)` on side
-///   -1, `s` the first numbered slot whose `carrierClass` is `k_large`; `g1 = railReachSlide(R, (1
-///   - k_rail_arm_soft_reach_band) * 2 l, B1, rail)`; `V = armReadyVia(state, aim, side, motion)`;
+///   -1, `s` the first numbered slot whose `carrierClass` is `k_large`; `g1 = railGripSlide(rail)`
+///   (the claws on the gun's grip, `weaponGripPoint`); `V = armReadyVia(state, aim, side, motion)`;
 ///   `hv = railArmFireHint(Q, r.via_hint, side)` on side +1 and `railArmFireHint(Q,
 ///   r.large_via_hint, side)` on side -1 (`r = suitGeometry(suit).arm.ready`);
-///   `h1 = railArmFireHint(Q, suitGeometry(suit).arm.fire_hint, side)`. At `tau <= 0` the held pose
+///   `h1 = railArmHoldHint(state, aim.frame, side, R, Q)` (the elbow toward the hold's pole). At
+///   `tau <= 0` the held pose
 ///   is not evaluated (the result is the hang whatever the slots hold).
 /// \pre as `hangingWeaponPose` and `firingWeaponPose`; `type` the weapon of that side's slot (the
 ///   arm slot on side +1, the large carrier's slot on side -1), or `k_grapple` on side +1 with

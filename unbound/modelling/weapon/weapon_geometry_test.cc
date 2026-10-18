@@ -1281,5 +1281,104 @@ TEST(MuzzleIndexForShotTest, StartsAtTheFirstMuzzleAndRepeatsEverySecondShot) {
     }
 }
 
+// The grip point moved into the envelope frame (front-face centre at the origin): `grip + a`.
+FrameOffsetMm gripFromFrontFace(weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
+    FrameOffsetMm const g = weaponGripPoint(type, carrier);
+    FrameOffsetMm const a = weaponMuzzleAnchor(type);
+    return {.right = g.right + a.right, .forward = g.forward + a.forward, .up = g.up + a.up};
+}
+
+FrameOffsetMm envelopeOf(weapon::WeaponType type) {
+    return type == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
+                                                 : weaponBoxHalfExtents(type);
+}
+
+constexpr std::array k_all_carriers{
+    weapon::WeaponCategoryType::k_side_arm, weapon::WeaponCategoryType::k_small,
+    weapon::WeaponCategoryType::k_medium,   weapon::WeaponCategoryType::k_large,
+    weapon::WeaponCategoryType::k_arm,      weapon::WeaponCategoryType::k_melee,
+    weapon::WeaponCategoryType::k_none};
+
+TEST(WeaponGripPointTest, HandHeldGripLiesInsideTheTriggerBox) {
+    int engaged = 0;
+    for (auto const carrier : k_all_carriers) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            std::optional<WeaponPart> const t = weaponTriggerBox(type, carrier);
+            if (!t) {
+                continue;
+            }
+            ++engaged;
+            FrameOffsetMm const p = gripFromFrontFace(type, carrier);
+            FrameOffsetMm const centre{.right = t->offset.right,
+                                       .forward = t->offset.forward - envelopeOf(type).forward,
+                                       .up = t->offset.up};
+            EXPECT_LE(std::abs(asMm(p.right - centre.right)), asMm(t->half_extents.right))
+                << static_cast<int>(type);
+            EXPECT_LE(std::abs(asMm(p.forward - centre.forward)), asMm(t->half_extents.forward))
+                << static_cast<int>(type);
+            EXPECT_LE(std::abs(asMm(p.up - centre.up)), asMm(t->half_extents.up))
+                << static_cast<int>(type);
+        }
+    }
+    EXPECT_GT(engaged, 0);
+}
+
+TEST(WeaponGripPointTest, RailGripLiesOnTheRailBottomFaceAlongItsLength) {
+    int engaged = 0;
+    for (auto const carrier : k_all_carriers) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            std::optional<WeaponPart> const q = weaponRail(type, carrier);
+            if (!q) {
+                continue;
+            }
+            ++engaged;
+            EXPECT_FALSE(weaponTriggerBox(type, carrier).has_value()) << static_cast<int>(type);
+            FrameOffsetMm const p = gripFromFrontFace(type, carrier);
+            double const centre_forward = asMm(q->offset.forward - envelopeOf(type).forward);
+            EXPECT_EQ(p.right, q->offset.right) << static_cast<int>(type);
+            EXPECT_EQ(p.up, q->offset.up - q->half_extents.up) << static_cast<int>(type);
+            EXPECT_LE(std::abs(asMm(p.forward) - centre_forward), asMm(q->half_extents.forward))
+                << static_cast<int>(type);
+            EXPECT_LE(asMm(p.forward), centre_forward) << static_cast<int>(type);
+        }
+    }
+    EXPECT_GT(engaged, 0);
+}
+
+TEST(WeaponGripPointTest, NoHoldGivesTheMuzzleAnchor) {
+    for (auto const carrier : k_all_carriers) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            if (weaponTriggerBox(type, carrier) || weaponRail(type, carrier)) {
+                continue;
+            }
+            EXPECT_EQ(weaponGripPoint(type, carrier), (FrameOffsetMm{})) << static_cast<int>(type);
+        }
+    }
+    EXPECT_EQ(weaponGripPoint(weapon::WeaponType::k_none, weapon::WeaponCategoryType::k_small),
+              (FrameOffsetMm{}));
+}
+
+TEST(RailGripSlideTest, SaddleStaysOnEveryRailAtItsRearmostPlace) {
+    for (auto const carrier :
+         {weapon::WeaponCategoryType::k_large, weapon::WeaponCategoryType::k_arm}) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const type = static_cast<weapon::WeaponType>(i);
+            std::optional<WeaponPart> const q = weaponRail(type, carrier);
+            if (!q) {
+                continue;
+            }
+            double const h = asMm(q->half_extents.forward);
+            double const slide = asMm(railGripSlide(*q));
+            EXPECT_GE(slide, -h) << static_cast<int>(type);
+            EXPECT_LE(slide, 0.0) << static_cast<int>(type);
+            EXPECT_DOUBLE_EQ(slide - asMm(k_rail_grip_saddle_half_length), -h)
+                << static_cast<int>(type);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

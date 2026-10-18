@@ -870,14 +870,10 @@ inline constexpr std::size_t k_weapon_muzzle_max = 2;
 namespace detail {
 
 /// \brief How far every muzzle of `type` sits behind the envelope's front face, in whole 10 mm
-///   steps: the smallest such value that keeps the held weapon out of its own body at level and
-///   upward aims on every suit and carrier allowed to hold it (the clearance contract of
-///   `firingWeaponPose`, //src/unbound/physics:weapon_pose, trigger box excepted); 0 for every
-///   weapon that already clears and for `k_none` and the zero-envelope arm items.
+///   steps; 0 for `k_none` and the zero-envelope arm items.
 /// \detail Per weapon: chaingun s 60, m 180; disc launcher s 80, m 180; shuriken
 ///   launcher s 80, m 180; impaler and ex-tip impaler s 40, m 110; grenade launcher s 90, m 170 mm;
-///   every other weapon 0 (the large weapons at the left shoulder, the side arms, the railgun).
-/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+///   every other weapon 0 (the large weapons, the side arms, the railgun).
 /// \todo ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
@@ -1059,8 +1055,9 @@ inline namespace modelling {
     return std::span<FrameOffsetMm const>{set.muzzles.data(), set.count};
 }
 
-/// \brief The point of `type` placed on its suit firing position: the componentwise mean of
-///   `weaponMuzzles(type)` (exact in integer mm), the muzzle itself for a single-muzzle weapon.
+/// \brief The point a held gun's pose is built around (physics' `heldGunMuzzleAnchor`): the
+///   componentwise mean of `weaponMuzzles(type)` (exact in integer mm), the muzzle itself for a
+///   single-muzzle weapon.
 /// \detail For `k_chaingun_l` and `k_shotgun` `right == 0` (the two muzzles are mirrored).
 [[nodiscard]] constexpr FrameOffsetMm weaponMuzzleAnchor(weapon::WeaponType type) {
     std::span<FrameOffsetMm const> const muzzles = weaponMuzzles(type);
@@ -1087,6 +1084,59 @@ inline namespace modelling {
     std::uint64_t const pellets =
         std::max<std::uint64_t>(1, weapon::describe(weapon).firing.pellets);
     return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
+}
+
+/// \brief How far the claws' saddle reaches along a rail on either side of where they close:
+///   `railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward`
+///   (modelling/suit/rail_claw.hpp static_asserts the equality).
+inline constexpr MilliMeterI32 k_rail_grip_saddle_half_length = 70 * mm;
+
+/// \brief Where along `rail` a robot arm's claws close on it, measured from the rail's centre
+///   toward the gun's front (negative: toward its rear): `-(rail.half_extents.forward -
+///   k_rail_grip_saddle_half_length)`, the rearmost point at which the claws' saddle stays on the
+///   rail, so the gun reaches forward from the claws and the arm can come at them from behind. In
+///   `[-h, 0]` (`h = rail.half_extents.forward`) for every rail at least
+///   `k_rail_grip_saddle_half_length` long (every `weaponRail` result). Pure, constexpr.
+[[nodiscard]] constexpr MilliMeterI32 railGripSlide(WeaponPart const& rail) {
+    return k_rail_grip_saddle_half_length - rail.half_extents.forward;
+}
+
+/// \brief Where the holder touches `type` carried by `carrier`, in the weapon frame relative to
+///   its muzzle anchor (`weaponMuzzleAnchor`): the point the hold table's grip (modelling/suit/
+///   hold_table.hpp) puts in the world. With `E` the envelope's half extents
+///   (`k_grapple_launcher_half_extents` for `k_grapple`, else `weaponBoxHalfExtents(type)`), the
+///   envelope's centre lies at `(0, -E.forward, 0)` from the front-face centre, and:
+///   - `weaponTriggerBox(type, carrier)` engaged (a side-arm, small or medium gun on a hand-held
+///     carrier): the trigger box's centre, `(0, -E.forward, 0) + t.offset - a` (`t` the trigger
+///     box, `a = weaponMuzzleAnchor(type)`): the grip the right hand closes on, inside the
+///     trigger box;
+///   - else `weaponRail(type, carrier)` engaged (a gun on the large carrier or the arm): the point
+///     of the rail's bottom face centre line `railGripSlide(q)` along the rail from its centre,
+///     `(0, -E.forward, 0) + (q.offset.right, q.offset.forward + railGripSlide(q), q.offset.up -
+///     q.half_extents.up) - a` (`q` the rail): where the claws close, on the mount face;
+///   - otherwise (`k_none`, melee, the throwables, the protector, the marker, or a type its carrier
+///     never holds) `(0, 0, 0)`.
+///   Integer mm; moves rigidly with the weapon frame. Pure, constexpr.
+[[nodiscard]] constexpr FrameOffsetMm weaponGripPoint(weapon::WeaponType type,
+                                                      weapon::WeaponCategoryType carrier) {
+    FrameOffsetMm const envelope = type == weapon::WeaponType::k_grapple
+                                       ? k_grapple_launcher_half_extents
+                                       : weaponBoxHalfExtents(type);
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(type);
+    auto const from_anchor = [&](FrameOffsetMm centred) {
+        return FrameOffsetMm{.right = centred.right - anchor.right,
+                             .forward = centred.forward - envelope.forward - anchor.forward,
+                             .up = centred.up - anchor.up};
+    };
+    if (std::optional<WeaponPart> const trigger = weaponTriggerBox(type, carrier)) {
+        return from_anchor(trigger->offset);
+    }
+    if (std::optional<WeaponPart> const rail = weaponRail(type, carrier)) {
+        return from_anchor(FrameOffsetMm{.right = rail->offset.right,
+                                         .forward = rail->offset.forward + railGripSlide(*rail),
+                                         .up = rail->offset.up - rail->half_extents.up});
+    }
+    return FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
 }
 
 }  // namespace modelling

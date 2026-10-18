@@ -1,7 +1,7 @@
 // animation/held_arm_model.hpp's sets and report, from the header's contract: the driven set's
 // size, order and labels; heldCases' counts and settled cases; heldArmReport's determinism and
-// sort order; the report on hand-made mounts (a mount far out of reach lets the right hand go, an
-// inward or left-of-centre mount breaks the arm); the greenlight on a table that blocks every arm
+// sort order; the report on hand-made hold curves (a grip far out of reach is reported as reach,
+// an inward or left-of-centre grip breaks the arm); the greenlight on a table that blocks every arm
 // direction; and the held gun's arm clearance on a pitch sweep finer than the report's grid.
 #include <gtest/gtest.h>
 
@@ -33,6 +33,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
@@ -47,6 +48,17 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 constexpr double k_deg = std::numbers::pi / 180.0;
 constexpr std::size_t k_pitch_count = 37;  // k_arm_layout_pitches
+
+// The suit's own hold curves with `move` applied to the grip of every key of the hand-held
+// classes (side arm, small, medium).
+template <typename Move>
+SuitHoldCurves movedHolds(suit::SuitType suit, Move move) {
+    SuitHoldCurves curves = k_hold_curves[static_cast<std::size_t>(suit)];
+    for (HoldClass const cls : {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+        for (HoldKey& key : curves[toUnderlying(cls)]) key.grip = move(key.grip);
+    }
+    return curves;
+}
 
 std::vector<std::byte> readBaked(suit::SuitType suit) {
     std::string const path =
@@ -90,12 +102,14 @@ std::size_t capacityOf(suit::SuitType suit, Category c) {
     }
 }
 
-// The guns heldCases holds on carrier `c`: every hand-held weapon ranked at or below `c`.
+// The guns heldCases holds on carrier `c`: every hand-held weapon ranked at or below `c` but the
+// ball launcher.
 std::vector<weapon::WeaponType> gunsOn(Category c) {
     std::vector<weapon::WeaponType> guns;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
         Category const own = weapon::category(w);
+        if (w == weapon::WeaponType::k_ball_launcher) continue;
         if (handHeld(own) && toUnderlying(own) <= toUnderlying(c)) guns.push_back(w);
     }
     return guns;
@@ -166,9 +180,8 @@ TEST(DrivenMotionSetTest, IsDeterministic) {
 }
 
 // k_search: per gun on each hand-held carrier class the suit has, every layout pitch ascending,
-// laser off then on. k_full adds the eased band per steadied gun, the eased grip band 2.5 degrees
-// above each gun's grip top, and the driven set (but its standing family) for the largest small,
-// the largest medium and the side-arm pistol.
+// laser off then on. k_full adds the eased band per steadied gun and the driven set (but its
+// standing family) for the largest small, the largest medium and the side-arm pistol.
 TEST(HeldCasesTest, CountsAreTheDocumentedOnes) {
     for (suit::SuitType const suit : k_suits) {
         std::size_t search = 0;
@@ -178,7 +191,6 @@ TEST(HeldCasesTest, CountsAreTheDocumentedOnes) {
             if (capacityOf(suit, c) == 0) continue;
             for (weapon::WeaponType const w : gunsOn(c)) {
                 search += k_pitch_count * 2;
-                if (gripPitchTop(suit, w) + 2.5 <= 89.0) band += 2;
                 if (c == Category::k_side_arm) continue;
                 SteadyPitchInterval const iv = steadyPitchInterval(suit, w);
                 if (iv.min_deg > iv.max_deg) continue;
@@ -239,15 +251,14 @@ TEST(HeldCasesTest, SearchCasesAreSettledStandingAtAscendingLayoutPitchesLaserOf
 
 TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
     for (suit::SuitType const suit : k_suits) {
-        // A mount pair that breaks the right arm, so the report has entries to order.
-        FrameOffsetMm hand = firingOffset(suit, FiringMount::k_hand);
-        FrameOffsetMm sidearm = firingOffset(suit, FiringMount::k_sidearm);
-        hand.right = -hand.right;
-        sidearm.right = -sidearm.right;
+        SuitHoldCurves const mirrored = movedHolds(suit, [](FrameOffsetMm g) {
+            g.right = -g.right;
+            return g;
+        });
         HeldArmReport const a =
-            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, hand, sidearm);
+            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, mirrored);
         HeldArmReport const b =
-            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, hand, sidearm);
+            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, mirrored);
         ASSERT_EQ(a.violations.size(), b.violations.size());
         ASSERT_EQ(a.greenlit.size(), b.greenlit.size());
         EXPECT_GT(a.violations.size(), 0U) << suit::name(suit);
@@ -275,21 +286,19 @@ TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
     }
 }
 
-// A mount far ahead of the body puts the grip out of the right arm's comfortable reach: the right
-// hand lets the grip go (settledHoldArms' eased grip), so no arm enters the gun, and every case
-// lists a right-arm k_reach entry (the hand off the grip), so such a mount scores worse.
-TEST(HeldArmReportTest, AMountFarOutOfReachLetsTheRightHandGoAndIsReportedAsReach) {
+// Grips far ahead of the body are out of the right arm's comfortable reach: every case lists a
+// right-arm k_reach entry, so such curves score worse.
+TEST(HeldArmReportTest, AGripFarOutOfReachIsReportedAsReach) {
     for (suit::SuitType const suit : k_suits) {
-        FrameOffsetMm hand = firingOffset(suit, FiringMount::k_hand);
-        FrameOffsetMm sidearm = firingOffset(suit, FiringMount::k_sidearm);
-        hand.forward += 1500 * mm;
-        sidearm.forward += 1500 * mm;
+        SuitHoldCurves const far = movedHolds(suit, [](FrameOffsetMm g) {
+            g.forward += 1500 * mm;
+            return g;
+        });
         HeldArmReport const report =
-            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, hand, sidearm);
+            heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, far);
         EXPECT_EQ(rightArmEntries(report, HeldArmViolationKind::k_reach),
                   heldCases(suit, HeldCaseSet::k_search).size())
             << suit::name(suit);
-        EXPECT_EQ(rightArmEntries(report, HeldArmViolationKind::k_arm_gun), 0U) << suit::name(suit);
         for (HeldArmViolation const& v : report.violations) {
             if (v.kind == HeldArmViolationKind::k_reach) {
                 // Beyond comfortable reach: the depth is the grip's positive excess.
@@ -299,29 +308,24 @@ TEST(HeldArmReportTest, AMountFarOutOfReachLetsTheRightHandGoAndIsReportedAsReac
     }
 }
 
-// A mount moved inward and down, and one left of the centre line, cross the right arm over the
+// Grips moved inward and down, and grips left of the centre line, cross the right arm over the
 // body or into the gun: the report lists right-arm limit, limb or arm-gun entries.
-TEST(HeldArmReportTest, InwardAndLeftOfCentreMountsBreakTheRightArm) {
+TEST(HeldArmReportTest, InwardAndLeftOfCentreGripsBreakTheRightArm) {
     for (suit::SuitType const suit : k_suits) {
-        FrameOffsetMm const row_hand = firingOffset(suit, FiringMount::k_hand);
-        FrameOffsetMm const row_sidearm = firingOffset(suit, FiringMount::k_sidearm);
-        FrameOffsetMm inward_hand = row_hand;
-        FrameOffsetMm inward_sidearm = row_sidearm;
-        inward_hand.right = 5 * mm;
-        inward_sidearm.right = 5 * mm;
-        inward_hand.up -= 150 * mm;
-        inward_sidearm.up -= 150 * mm;
-        inward_hand.forward = row_hand.forward / 3;
-        inward_sidearm.forward = row_sidearm.forward / 3;
-        FrameOffsetMm left_hand = row_hand;
-        FrameOffsetMm left_sidearm = row_sidearm;
-        left_hand.right = -row_hand.right - (150 * mm);
-        left_sidearm.right = -row_sidearm.right - (150 * mm);
-        for (auto const& [name, hand, sidearm] :
-             {std::make_tuple("inward and down", inward_hand, inward_sidearm),
-              std::make_tuple("left of centre", left_hand, left_sidearm)}) {
+        SuitHoldCurves const inward = movedHolds(suit, [](FrameOffsetMm g) {
+            g.right = 5 * mm;
+            g.up -= 150 * mm;
+            g.forward = g.forward / 3;
+            return g;
+        });
+        SuitHoldCurves const left = movedHolds(suit, [](FrameOffsetMm g) {
+            g.right = -g.right - (150 * mm);
+            return g;
+        });
+        for (auto const& [name, curves] :
+             {std::make_pair("inward and down", inward), std::make_pair("left of centre", left)}) {
             HeldArmReport const report =
-                heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, hand, sidearm);
+                heldArmReportFor(baked(suit), suit, HeldCaseSet::k_search, curves);
             std::size_t const broken = rightArmEntries(report, HeldArmViolationKind::k_limits) +
                                        rightArmEntries(report, HeldArmViolationKind::k_limb) +
                                        rightArmEntries(report, HeldArmViolationKind::k_arm_gun);
@@ -363,7 +367,7 @@ TEST(HeldArmReportTest, OnATableThatBlocksEveryArmDirectionEachGrippingCaseIsLim
     }
 }
 
-// The settled hold on the suit's own mounts sends no upper arm, elbow or forearm into the
+// The settled hold on the suit's own hold curves sends no upper arm, elbow or forearm into the
 // held gun at any pitch, on a sweep one degree apart (finer than the report's 5-degree grid).
 TEST(HeldArmPoseViolationsTest, NoArmEntersTheHeldGunOnAOneDegreePitchSweep) {
     for (suit::SuitType const suit : k_suits) {
