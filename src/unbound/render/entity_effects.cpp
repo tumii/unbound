@@ -589,14 +589,14 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                     hoverMineDiscAxes(hoverMinePose(now_ns, deployable.spawn.id));
                 entity_renderer.addOrientedCylinder(center, toRenderDir(axes.horizontal),
                                                     mine_radius_mm, mine_half_thickness_mm * 0.5,
-                                                    mineDisplayColor(deployable, now_ns));
+                                                    mineBodyColor(deployable, now_ns, owner_team));
                 entity_renderer.addOrientedCylinder(center, toRenderDir(axes.vertical),
                                                     mine_radius_mm, mine_half_thickness_mm * 0.5,
                                                     mineCoreColor(deployable.spawn.payload));
                 break;
             }
             entity_renderer.addOrientedCylinder(center, up, mine_radius_mm, mine_half_thickness_mm,
-                                                mineDisplayColor(deployable, now_ns));
+                                                mineBodyColor(deployable, now_ns, owner_team));
             double const core_half_extent_mm = mine_radius_mm * k_mine_core_radius_scale;
             entity_renderer.addOrientedBox(
                 along_up(mine_half_thickness_mm + k_mine_core_cap_half_thickness_mm),
@@ -1078,7 +1078,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor) {
     if (model == SuitModel::k_capsule) {
         entity_renderer.addCapsule(suitMeshIndex(state.spawn.suit_type),
-                                   toRenderVec3(state.live.body.position), body_color);
+                                   toRenderVec3(state.live.body.position), armor_color);
         return;
     }
     unbound::SkeletonPose const skeleton =

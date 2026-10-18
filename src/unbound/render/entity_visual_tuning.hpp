@@ -20,10 +20,6 @@
 // submission code in entity_effects.cpp / main.cpp.
 namespace unbound::render {
 
-// Render color for the uncontrolled bot capsules -- a neutral gray, so they
-// read as "other agents on the field" distinct from the player's color.
-constexpr SDL_FColor k_bot_color{0.6f, 0.6f, 0.68f, 1.0f};
-
 // Shield bar overlay (ImU32 of the 2D path's shared k_shield_bar_color) and the
 // translucent capsule shell (the agent's effect colour at a 3D-only alpha).
 constexpr ImU32 k_shield_bar_color =

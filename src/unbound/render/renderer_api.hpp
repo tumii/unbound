@@ -439,14 +439,15 @@ struct FrameScene {
 }
 
 /// \brief The drawn roles of agent `agent_id`: `scene.ego_colors` when it is the ego
-///   (`ego_has_body` and the ego's `agent_id`), else the `colors` of the first `scene.agents` entry
-///   with that id, else (an agent not in the scene, e.g. a departed owner)
+///   (a non-zero `agent_id` equal to `scene.ego.spawn.agent_id`, with or without `ego_has_body`,
+///   so a dead player's own turret and beams keep its colours), else the `colors` of the first
+///   `scene.agents` entry with that id, else (an agent not in the scene, e.g. a departed owner)
 ///   `paletteTeam(palette, team_id)` converted with `renderAgentColorsOf`. Pure.
 [[nodiscard]] inline RenderAgentColors sceneAgentColors(FrameScene const& scene,
                                                         ColorPalette const& palette,
                                                         std::uint64_t agent_id,
                                                         std::uint8_t team_id) {
-    if (scene.ego_has_body && scene.ego.spawn.agent_id == agent_id) return scene.ego_colors;
+    if (agent_id != 0 && scene.ego.spawn.agent_id == agent_id) return scene.ego_colors;
     for (RenderAgent const& agent : scene.agents) {
         if (agent.state.spawn.agent_id == agent_id) return agent.colors;
     }

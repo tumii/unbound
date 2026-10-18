@@ -464,10 +464,11 @@ struct ShieldShellBox {
 ///     beam shows the aim.
 ///   - `k_mine`: when `mine_hovers`, the two discs of `hoverMineDiscAxes(hoverMinePose(now_ns,
 ///     id))` (radius `k_mine_radius_mm`, half thickness half of `k_mine_half_thickness_mm`) at
-///     `frame.center` in `mineDisplayColor(deployable, now_ns)` and `mineCoreColor(payload)`;
+///     `frame.center` in `mineBodyColor(deployable, now_ns, owner_team)` and
+///     `mineCoreColor(payload)`;
 ///     otherwise a disc about `frame.up` (radius `k_mine_radius_mm`, half thickness
-///     `k_mine_half_thickness_mm`) in `mineDisplayColor` and the flat payload core plate on its top
-///     face (`frame.center + frame.up * (k_mine_half_thickness_mm +
+///     `k_mine_half_thickness_mm`) in `mineBodyColor(deployable, now_ns, owner_team)` and the flat
+///     payload core plate on its top face (`frame.center + frame.up * (k_mine_half_thickness_mm +
 ///     k_mine_core_cap_half_thickness_mm)`) in `mineCoreColor(payload)`.
 ///   - `k_protector_turret`: a tower cylinder about `frame.up` below `frame.center`
 ///     (`k_turret_tower_half_height_mm`), the dome sphere at `frame.center`
@@ -652,8 +653,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now, motion)`
 ///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
-///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
-///   (`addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`:
+///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `armor_color`
+///   (the team role)
+///   (`addCapsule(suitMeshIndex(suit), feet, armor_color)`). `k_mesh`:
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),

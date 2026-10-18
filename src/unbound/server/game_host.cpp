@@ -15,6 +15,7 @@
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -350,7 +351,9 @@ bool GameHost::forceTeam(std::uint64_t agent_id, std::uint8_t team) {
     if (joiner != nullptr) {
         joiner->reliable.send(encodeTeamAssigned(TeamAssignedData{team, true}));
     }
-    std::array<std::string, 1> const line{"you were moved to team " + std::to_string(team)};
+    std::string const team_name =
+        isNumberedTeam(team) ? std::string(k_team_names[team]) : "team " + std::to_string(team);
+    std::array<std::string, 1> const line{"you were moved to " + team_name};
     deliverPrivateChat(agent_id, line);
     return true;
 }

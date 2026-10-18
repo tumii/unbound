@@ -114,10 +114,6 @@ static_assert(
 // (opaque) or a deployable's own hitpoint tint.
 constexpr float k_course_marker_alpha = 0.28f;
 
-// The flag stand's pole/T-bar colour: a neutral grey (a stand has no owner) -- only the patch
-// itself carries the team colour.
-constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
-
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 
@@ -937,7 +933,8 @@ class Renderer3d final : public Renderer {
                          end.z.numerical_value_in(mm)};
         cache.spawn_ns = toNanos(r.spawn_tick);
         cache.kind = weapon::projectile(r.weapon);
-        cache.owner = r.id >> 32U;
+        cache.owner = r.owner;
+        cache.owner_team = r.owner_team;
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at

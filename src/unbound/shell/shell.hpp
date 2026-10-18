@@ -125,8 +125,10 @@ struct FrameLabels {
     std::optional<std::string> replay_label;  ///< REC or SAVED, when one shows
     bool replay_label_saved = false;          ///< replay_label is the SAVED phase
     std::optional<LoadoutNoticeView> loadout_notice;
-    std::optional<std::string> killcam_label;     ///< the KILLCAM label while a kill-cam shows
-    std::optional<SpawnButtonView> spawn_button;  ///< on the spawn screen while the body is held
+    std::optional<std::string> killcam_label;  ///< the KILLCAM label while a kill-cam shows
+    /// Set exactly when `heldForRelease(view.local)` holds at the frame top, the session is not
+    /// connecting and the app mode is `k_birds_eye_select_spawn`.
+    std::optional<SpawnButtonView> spawn_button;
     /// The spawn countdown's remaining hold in seconds while a held-free body counts down.
     std::optional<double> spawn_countdown_s;
     bool spawning_in_flight = false;  ///< a confirmed spawn waits for its first body

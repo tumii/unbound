@@ -140,15 +140,16 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 /// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a
 ///   hitpoint(+shield) bar 300mm above its top, spanning its own slice-cut width.
 /// \detail With `owner = sceneAgentColors(scene, palette, d.spawn.owner, d.spawn.team_id)`: fill
-///   colour is `deployableColor(owner.team, hitpoints / hitpoints_max)` (a mine keeps its own
-///   `mineDisplayColor`). Outline is `owner.effect` (opaque) while a shield remains and isn't
-///   mid-blink-off (`render:: shieldRegenerating`'s overload that takes the raw shield fields,
-///   gating the same solid/blink rule `render::shieldDrawBorder` names -- deployables keep this
-///   always-on-or- blinking shell unlike a suit's own shield, see `drawPlayer`), else
-///   `k_structure_slice_outline`. The bar reuses drawCapsuleStatusBars' own frame/backing/fill
-///   look (border, height, colors) with a shield overlay only when `shield_max > 0`. A deployable
-///   whose footprint the slice line misses is skipped entirely (structure and bar alike), same as
-///   a map structure. Call after drawStructureSlices, before agents.
+///   colour is `deployableColor(owner.team, hitpoints / hitpoints_max)` (a mine:
+///   `mineBodyColor(d, now, owner.team)`). Outline is `owner.effect` (opaque) while a shield
+///   remains and isn't mid-blink-off (`render:: shieldRegenerating`'s overload that takes the raw
+///   shield fields, gating the same solid/blink rule `render::shieldDrawBorder` names --
+///   deployables keep this always-on-or- blinking shell unlike a suit's own shield, see
+///   `drawPlayer`), else `mineCoreColor(payload)` for a mine (its payload accent), else
+///   `k_structure_slice_outline`. The bar reuses drawCapsuleStatusBars' own frame/backing/fill look
+///   (border, height, colors) with a shield overlay only when `shield_max > 0`. A deployable whose
+///   footprint the slice line misses is skipped entirely (structure and bar alike), same as a map
+///   structure. Call after drawStructureSlices, before agents.
 void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
                           TickPoint now, FrameScene const& scene, ColorPalette const& palette);

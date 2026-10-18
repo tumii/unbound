@@ -1118,11 +1118,10 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                 : 0.0;
         RenderAgentColors const owner =
             sceneAgentColors(scene, palette, d.spawn.owner, d.spawn.team_id);
-        SDL_FColor const fill_color =
-            d.spawn.kind == DeployableKind::k_mine
-                ? mineDisplayColor(d, toNanos(now))
-                : deployableColor(SDL_FColor{owner.team.r, owner.team.g, owner.team.b, 1.0f},
-                                  hitpoint_fraction);
+        SDL_FColor const owner_team{owner.team.r, owner.team.g, owner.team.b, 1.0f};
+        bool const is_mine = d.spawn.kind == DeployableKind::k_mine;
+        SDL_FColor const fill_color = is_mine ? mineBodyColor(d, toNanos(now), owner_team)
+                                              : deployableColor(owner_team, hitpoint_fraction);
 
         bool const regenerating =
             render::shieldRegenerating(d.live.shield, d.spawn.shield_max, d.live.last_damage, now);
@@ -1131,6 +1130,7 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
             d.spawn.shield_max > 0 && (regenerating ? blink_on : d.live.shield > 0);
         SDL_FColor const outline_color =
             show_shield_outline ? SDL_FColor{owner.effect.r, owner.effect.g, owner.effect.b, 1.0f}
+            : is_mine           ? mineCoreColor(d.spawn.payload)
                                 : k_structure_slice_outline;
 
         std::array<StructurePrimitive, 1> const one_solid{solid};
@@ -1174,10 +1174,6 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                             shield_frac);
     }
 }
-
-// The flag stand/pole's own colour: a neutral grey (a stand has no owner) -- only the patch itself
-// carries the team colour. Matches renderer3d_impl.cpp's own k_flag_stand_color.
-constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
 
 namespace {
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other

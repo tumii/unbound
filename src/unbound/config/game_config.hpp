@@ -836,8 +836,9 @@ struct GameConfig {
 };
 
 /// \brief Parses `key = value` lines ('#' comments, blank lines ignored) into a `GameConfig`.
-/// \detail Unknown keys and malformed values leave the default in place and append a
-///   human-readable note to `warnings` (if given) -- a config typo must never take the game down.
+/// \detail Unknown keys and malformed values (including an IntField value outside its [min, max])
+///   leave the default in place and append a human-readable note to `warnings` (if given), one
+///   note per offending line -- a config typo must never take the game down.
 /// \todo ISSUE 26-09-19-11 Config loader: legacy aliases, bad-key policy, arm field
 GameConfig parseGameConfig(std::string const& text, std::vector<std::string>* warnings = nullptr);
 
