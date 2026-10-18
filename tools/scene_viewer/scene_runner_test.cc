@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <numbers>
 #include <optional>
@@ -12,6 +13,8 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/camera_pose.hpp"
+#include "src/unbound/render/look_at.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -276,6 +279,164 @@ TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
     EXPECT_QUANTITY_EQ(expected.x, agent_input.controls.aim_target->x);
     EXPECT_QUANTITY_EQ(expected.y, agent_input.controls.aim_target->y);
     EXPECT_QUANTITY_EQ(expected.z, agent_input.controls.aim_target->z);
+}
+
+// -- sceneFreeCameraPose ------------------------------------------------------------------------
+
+unbound::Vec3d feetMm(PlayerState const& agent) {
+    return unbound::Vec3d{static_cast<double>(toMillimeters(agent.live.body.position.x)),
+                          static_cast<double>(toMillimeters(agent.live.body.position.y)),
+                          static_cast<double>(toMillimeters(agent.live.body.position.z))};
+}
+
+PlayerState const* agentById(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& agent : world.agents) {
+        if (agent.spawn.agent_id == id) return &agent;
+    }
+    return nullptr;
+}
+
+SceneScript freeScript(unbound::tools::SceneCameraFrame frame) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].x_mm = 3000.0;
+    script.agents[1].yaw_deg = 40.0;
+    script.camera = unbound::tools::SceneCamera::k_free;
+    script.camera_frame = frame;
+    script.camera_agent = 1;
+    script.camera_at = unbound::Vec3d{500.0, -2500.0, 1600.0};
+    script.look_at = unbound::Vec3d{0.0, 0.0, 1000.0};
+    return script;
+}
+
+void expectPoseNear(unbound::CameraPose const& expected, unbound::CameraPose const& actual) {
+    EXPECT_NEAR(expected.position_mm.x, actual.position_mm.x, 1e-6);
+    EXPECT_NEAR(expected.position_mm.y, actual.position_mm.y, 1e-6);
+    EXPECT_NEAR(expected.position_mm.z, actual.position_mm.z, 1e-6);
+    EXPECT_NEAR(expected.yaw_rad, actual.yaw_rad, 1e-9);
+    EXPECT_NEAR(expected.pitch_rad, actual.pitch_rad, 1e-9);
+}
+
+TEST(SceneFreeCameraPoseTest, EveryOtherCameraHasNoFreePose) {
+    SceneScript script = freeScript(unbound::tools::SceneCameraFrame::k_world);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    using unbound::tools::SceneCamera;
+    for (SceneCamera const camera :
+         {SceneCamera::k_front, SceneCamera::k_side, SceneCamera::k_back, SceneCamera::k_top,
+          SceneCamera::k_first, SceneCamera::k_third}) {
+        script.camera = camera;
+        EXPECT_FALSE(unbound::tools::sceneFreeCameraPose(script, setup.world).has_value())
+            << static_cast<int>(camera);
+    }
+}
+
+TEST(SceneFreeCameraPoseTest, WorldFrameLooksFromTheRawEyeAtTheRawTarget) {
+    SceneScript const script = freeScript(unbound::tools::SceneCameraFrame::k_world);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    std::optional<unbound::CameraPose> const pose =
+        unbound::tools::sceneFreeCameraPose(script, setup.world);
+    std::optional<unbound::CameraPose> const expected =
+        unbound::render::lookAtCameraPose(*script.camera_at, *script.look_at);
+    ASSERT_TRUE(pose.has_value());
+    ASSERT_TRUE(expected.has_value());
+    expectPoseNear(*expected, *pose);
+}
+
+TEST(SceneFreeCameraPoseTest, WorldFrameIgnoresAMissingCameraAgent) {
+    SceneScript script = freeScript(unbound::tools::SceneCameraFrame::k_world);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    script.camera_agent = 7;
+    EXPECT_TRUE(unbound::tools::sceneFreeCameraPose(script, setup.world).has_value());
+}
+
+TEST(SceneFreeCameraPoseTest, BodyFrameSitsAtTheOffsetFromTheCameraAgent) {
+    SceneScript const script = freeScript(unbound::tools::SceneCameraFrame::k_body);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    PlayerState const* agent = agentById(setup.world, 1);
+    ASSERT_NE(agent, nullptr);
+    double const yaw = unbound::yawFromQuantum(agent->live.look.view_yaw);
+    unbound::Vec3d const eye =
+        unbound::render::bodyFramePoint(feetMm(*agent), yaw, *script.camera_at);
+    std::optional<unbound::CameraPose> const pose =
+        unbound::tools::sceneFreeCameraPose(script, setup.world);
+    ASSERT_TRUE(pose.has_value());
+    EXPECT_NEAR(pose->position_mm.x, eye.x, 1e-6);
+    EXPECT_NEAR(pose->position_mm.y, eye.y, 1e-6);
+    EXPECT_NEAR(pose->position_mm.z, eye.z, 1e-6);
+}
+
+TEST(SceneFreeCameraPoseTest, BodyFrameTurnsWithTheAgentsYaw) {
+    SceneScript const script = freeScript(unbound::tools::SceneCameraFrame::k_body);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    WorldState turned = setup.world;
+    PlayerState const* original = agentById(setup.world, 1);
+    ASSERT_NE(original, nullptr);
+    double const yaw0 = unbound::yawFromQuantum(original->live.look.view_yaw);
+    for (PlayerState& agent : turned.agents) {
+        if (agent.spawn.agent_id == 1) agent.live.look.view_yaw = yawToQuantum(yaw0 + 0.5);
+    }
+    double const turn = unbound::yawFromQuantum(agentById(turned, 1)->live.look.view_yaw) - yaw0;
+
+    std::optional<unbound::CameraPose> const a =
+        unbound::tools::sceneFreeCameraPose(script, setup.world);
+    std::optional<unbound::CameraPose> const b =
+        unbound::tools::sceneFreeCameraPose(script, turned);
+    ASSERT_TRUE(a.has_value());
+    ASSERT_TRUE(b.has_value());
+    double const diff = std::remainder(b->yaw_rad - a->yaw_rad - turn, 2.0 * std::numbers::pi);
+    EXPECT_NEAR(diff, 0.0, 1e-9);
+    EXPECT_NEAR(a->pitch_rad, b->pitch_rad, 1e-9);
+}
+
+TEST(SceneFreeCameraPoseTest, AbsentCameraAgentHasNoBodyFramePose) {
+    SceneScript const script = freeScript(unbound::tools::SceneCameraFrame::k_body);
+    SceneSetup setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    std::erase_if(setup.world.agents,
+                  [](PlayerState const& agent) { return agent.spawn.agent_id == 1; });
+    EXPECT_FALSE(unbound::tools::sceneFreeCameraPose(script, setup.world).has_value());
+}
+
+TEST(SceneFreeCameraPoseTest, CoincidentPointsHaveNoPose) {
+    for (unbound::tools::SceneCameraFrame const frame :
+         {unbound::tools::SceneCameraFrame::k_body, unbound::tools::SceneCameraFrame::k_world}) {
+        SceneScript script = freeScript(frame);
+        script.look_at = script.camera_at;
+        SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+        EXPECT_FALSE(unbound::tools::sceneFreeCameraPose(script, setup.world).has_value());
+    }
+}
+
+// Smoke: a parsed `--camera free` script stepped through the real sim keeps the camera at the
+// scripted body-frame offset from the moving, turning ego.
+TEST(SceneFreeCameraPoseTest, SmokeFreeCameraFollowsTheMovingEgoFor50Ticks) {
+    std::variant<unbound::tools::SceneScript, std::string> const parsed =
+        unbound::tools::parseSceneArgs({"--out", "/tmp/s", "--camera", "free", "--camera-at",
+                                        "0,-3000,1500", "--look-at", "0,0,1000", "--do",
+                                        "move:f:500@0", "--do", "look:60,0@200"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(parsed)) << std::get<std::string>(parsed);
+    SceneScript const& script = std::get<SceneScript>(parsed);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    WorldState world = setup.world;
+    unbound::Vec3d const start = feetMm(world.agents[0]);
+    double const start_yaw = unbound::yawFromQuantum(world.agents[0].live.look.view_yaw);
+    for (std::int64_t tick = 0; tick < 50; ++tick) {
+        world = stepScene(script, world, setup.map, tick).world;
+        PlayerState const* ego = agentById(world, 0);
+        ASSERT_NE(ego, nullptr);
+        double const yaw = unbound::yawFromQuantum(ego->live.look.view_yaw);
+        unbound::Vec3d const eye =
+            unbound::render::bodyFramePoint(feetMm(*ego), yaw, *script.camera_at);
+        std::optional<unbound::CameraPose> const pose =
+            unbound::tools::sceneFreeCameraPose(script, world);
+        ASSERT_TRUE(pose.has_value()) << tick;
+        EXPECT_NEAR(pose->position_mm.x, eye.x, 1e-6) << tick;
+        EXPECT_NEAR(pose->position_mm.y, eye.y, 1e-6) << tick;
+        EXPECT_NEAR(pose->position_mm.z, eye.z, 1e-6) << tick;
+    }
+    // The scene really moved and turned the ego, so the follow was exercised.
+    unbound::Vec3d const moved = feetMm(world.agents[0]) - start;
+    EXPECT_GT(dot(moved, moved), 1.0);
+    EXPECT_NE(unbound::yawFromQuantum(world.agents[0].live.look.view_yaw), start_yaw);
 }
 
 // -- appendTrace --------------------------------------------------------------------------------
