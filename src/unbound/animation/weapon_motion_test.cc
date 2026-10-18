@@ -1246,6 +1246,51 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
     EXPECT_GT(checked, 0);
 }
 
+// A switch between two tube-stowed slots: the drawn slot's box is the tube path's incoming box and
+// the left slot's its outgoing box while each is engaged; once done the drawn slot is held and the
+// left one back on its stow (its idle pose).
+TEST(WeaponBoxPosesTest, ATubeToTubeSwitchShowsBothTubePathsThenTheHeldGunAndTheStow) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        std::vector<InventorySlot> tubes;
+        for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            if (tubeSlotOf(base, slot).has_value()) tubes.push_back(slot);
+        }
+        if (tubes.size() < 2) continue;
+        NanosecondI64 const d = suit::describe(suit).slot_switch_duration;
+        for (double const t : {0.0, 0.2, 0.5, 0.8, 1.0}) {
+            PlayerState state = base;
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(tubes[0]);
+            state.live.slots.current = static_cast<std::uint8_t>(tubes[1]);
+            state.live.slots.switched_at =
+                k_now - std::llround(static_cast<double>(toNanos(d)) * t) * ns;
+            WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
+            auto const boxes = weaponBoxPoses(state, aim, k_now, {}, presentation);
+            TubeSwitchPoses const tube = tubeSwitchPoses(state, aim, k_now, {}, presentation);
+            std::optional<WeaponBoxPose> const in = boxes[static_cast<std::size_t>(tubes[1])];
+            std::optional<WeaponBoxPose> const out = boxes[static_cast<std::size_t>(tubes[0])];
+            ASSERT_TRUE(in.has_value());
+            ASSERT_TRUE(out.has_value());
+            SCOPED_TRACE(std::string(suit::name(suit)) + " t " + std::to_string(t));
+            if (t < 1.0) {
+                ASSERT_TRUE(tube.incoming.has_value());
+                ASSERT_TRUE(tube.outgoing.has_value());
+                EXPECT_LE(magnitude(in->center - tube.incoming->box.center), 1e-6 * mm);
+                EXPECT_LE(magnitude(out->center - tube.outgoing->box.center), 1e-6 * mm);
+            } else {
+                EXPECT_LE(magnitude(in->center - heldWeaponPose(state, aim).center), 1e-6 * mm);
+                EXPECT_LE(magnitude(out->center - tubeStowPose(state, aim, tubes[0]).center),
+                          1e-3 * mm);
+            }
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // --- idleWeaponPose ---
 
 // The first catalogue weapon of `category`.
