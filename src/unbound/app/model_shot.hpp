@@ -56,12 +56,13 @@ inline constexpr int k_model_shot_height_px = 720;
 [[nodiscard]] CameraPose modelShotCamera(ModelShotSpec const& spec, PlayerState const& agent);
 
 /// \brief The `--model-shot` mode: parses `args` with parseModelShotArgs, builds the world,
-///   steps it `settle_ms / 10` ticks with stepWorld on the flat floor feeding modelShotHoldInput
-///   every tick, then renders one 1280x720 frame in the third-person view with modelShotCamera as
-///   the camera override and writes it as a PNG to the `--out` path (parent directory created if
-///   absent). The picture is the suit alone: the spec's suit model, mesh armour and colours, no
-///   HUD, no debug panel, no nameplate or health bar, no flag CAPTURE/RETURN markers (the HUD
-///   state is drawn as `modal_open`, which hides every world overlay).
+///   steps it `settle_ms * 1'000'000 / k_physics_tick_ns` physics ticks with stepWorld on the
+///   flat floor feeding modelShotHoldInput every tick, then renders one 1280x720 frame in the
+///   third-person view with modelShotCamera as the camera override and writes it as a PNG to the
+///   `--out` path (parent directory created if absent). The picture is the suit alone: the spec's
+///   suit model, mesh armour and colours, no HUD, no debug panel, no nameplate or health bar, no
+///   flag CAPTURE/RETURN markers (the HUD state is drawn as `modal_open`, which hides every world
+///   overlay).
 /// \detail Returns 0 on success; 2 for a bad spec, after printing "model-shot: <parser message>"
 ///   to stderr (no window is opened), and also when the two camera points, mapped into the
 ///   settled body frame, come out less than 1 mm apart (points the parser accepted at about 1 mm
