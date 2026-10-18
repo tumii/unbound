@@ -2,14 +2,19 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -467,6 +472,148 @@ TEST(BuildFrameSceneTest, AnUnsetAimTargetStaysUnsetThroughTheBlend) {
     EXPECT_FALSE(scene.follow_state.live.look.aim_target.has_value());
     ASSERT_EQ(scene.agents.size(), 1u);
     EXPECT_FALSE(scene.agents[0].state.live.look.aim_target.has_value());
+}
+
+// -- Colour smoke: a viewer on team 1 (own human ego), an enemy human and an enemy bot on team 2,
+// under each scheme, checked against the relations buildFrameScene's and resolveAgentColors' docs
+// promise (never the canonical hex values).
+
+constexpr std::uint64_t k_ego_id = 1;
+constexpr std::uint64_t k_enemy_human_id = 2;
+constexpr std::uint64_t k_enemy_bot_id = 3;
+constexpr Color k_ego_player{200, 10, 10, 255};
+constexpr Color k_ego_effect{10, 200, 10, 255};
+constexpr Color k_enemy_player{10, 10, 200, 255};
+constexpr Color k_enemy_effect{200, 200, 10, 255};
+constexpr Color k_enemy_mix{255, 0, 255, 255};
+
+bool sameRender(RenderColor a, Color b) {
+    RenderColor const e = renderColorOf(b);
+    return a.r == e.r && a.g == e.g && a.b == e.b && a.a == e.a;
+}
+
+bool sameRenderColor(RenderColor a, RenderColor b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+bool sameRoles(RenderAgentColors const& a, RenderAgentColors const& b) {
+    return sameRenderColor(a.team, b.team) && sameRenderColor(a.player, b.player) &&
+           sameRenderColor(a.effect, b.effect);
+}
+
+bool renderBetween(float v, std::uint8_t a, std::uint8_t b) {
+    float const lo = static_cast<float>(std::min(a, b)) / 255.0f;
+    float const hi = static_cast<float>(std::max(a, b)) / 255.0f;
+    return v >= lo && v <= hi;
+}
+
+FrameSceneInput threeAgentInput() {
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = makeState(k_ego_id, {}, {});
+    input.ego.spawn.team_id = 1;
+    input.ego_player = k_ego_player;
+    input.ego_effect = k_ego_effect;
+    PlayerState enemy_human = makeState(k_enemy_human_id, {}, {});
+    enemy_human.spawn.team_id = 2;
+    PlayerState enemy_bot = makeState(k_enemy_bot_id, {}, {});
+    enemy_bot.spawn.team_id = 2;
+    input.bots = {enemy_human, enemy_bot};
+    AgentIdentity tag;
+    tag.agent_id = k_enemy_human_id;
+    tag.name = "Rival";
+    tag.body_color = k_enemy_player;
+    tag.effect_color = k_enemy_effect;
+    input.roster.push_back(tag);
+    return input;
+}
+
+struct ThreeAgents {
+    RenderAgentColors ego;
+    RenderAgentColors enemy_human;
+    RenderAgentColors enemy_bot;
+};
+
+ThreeAgents sceneColours(ColorSettings const& settings) {
+    FrameScene const scene =
+        buildFrameScene(threeAgentInput(), buildColorPalette(settings, ColorViewer{k_ego_id, 1}));
+    ThreeAgents out{scene.ego_colors, {}, {}};
+    bool human = false;
+    bool bot = false;
+    for (RenderAgent const& a : scene.agents) {
+        if (a.state.spawn.agent_id == k_enemy_human_id) {
+            out.enemy_human = a.colors;
+            human = true;
+        }
+        if (a.state.spawn.agent_id == k_enemy_bot_id) {
+            out.enemy_bot = a.colors;
+            bot = true;
+        }
+    }
+    EXPECT_TRUE(human && bot);
+    return out;
+}
+
+ColorSettings schemeOnly(ColorScheme scheme) {
+    ColorSettings s;
+    s.scheme = scheme;
+    return s;
+}
+
+TEST(FrameSceneColorSmokeTest, DefaultDrawsConfiguredColoursAndBotsTheirTeamsCanon) {
+    ThreeAgents const c = sceneColours(schemeOnly(ColorScheme::k_default));
+    TeamColors const one = *canonicalTeamColors(1);
+    TeamColors const two = *canonicalTeamColors(2);
+    EXPECT_TRUE(sameRender(c.ego.player, k_ego_player));
+    EXPECT_TRUE(sameRender(c.ego.effect, k_ego_effect));
+    EXPECT_TRUE(sameRender(c.ego.team, one.team));
+    EXPECT_TRUE(sameRender(c.enemy_human.player, k_enemy_player));
+    EXPECT_TRUE(sameRender(c.enemy_human.effect, k_enemy_effect));
+    EXPECT_TRUE(sameRender(c.enemy_human.team, two.team));
+    EXPECT_TRUE(sameRender(c.enemy_bot.player, two.player));
+    EXPECT_TRUE(sameRender(c.enemy_bot.effect, two.effect));
+    EXPECT_TRUE(sameRender(c.enemy_bot.team, two.team));
+}
+
+TEST(FrameSceneColorSmokeTest, CanonicalDrawsTeamEffectsAndPlayersBetweenCanonAndOwn) {
+    ThreeAgents const c = sceneColours(schemeOnly(ColorScheme::k_canonical));
+    TeamColors const one = *canonicalTeamColors(1);
+    TeamColors const two = *canonicalTeamColors(2);
+    EXPECT_TRUE(sameRender(c.ego.effect, one.effect));
+    EXPECT_TRUE(sameRender(c.ego.team, one.team));
+    EXPECT_TRUE(renderBetween(c.ego.player.r, one.player.r, k_ego_player.r));
+    EXPECT_TRUE(renderBetween(c.ego.player.g, one.player.g, k_ego_player.g));
+    EXPECT_TRUE(renderBetween(c.ego.player.b, one.player.b, k_ego_player.b));
+    EXPECT_TRUE(sameRender(c.enemy_human.effect, two.effect));
+    EXPECT_TRUE(sameRender(c.enemy_human.team, two.team));
+    EXPECT_TRUE(renderBetween(c.enemy_human.player.r, two.player.r, k_enemy_player.r));
+    EXPECT_TRUE(renderBetween(c.enemy_human.player.g, two.player.g, k_enemy_player.g));
+    EXPECT_TRUE(renderBetween(c.enemy_human.player.b, two.player.b, k_enemy_player.b));
+    EXPECT_TRUE(sameRender(c.enemy_bot.player, two.player));
+    EXPECT_TRUE(sameRender(c.enemy_bot.effect, two.effect));
+    EXPECT_TRUE(sameRender(c.enemy_bot.team, two.team));
+}
+
+TEST(FrameSceneColorSmokeTest, OverrideAtZeroPercentDrawsLikeCanonical) {
+    ThreeAgents const o = sceneColours(schemeOnly(ColorScheme::k_override));
+    ThreeAgents const k = sceneColours(schemeOnly(ColorScheme::k_canonical));
+    EXPECT_TRUE(sameRoles(o.ego, k.ego));
+    EXPECT_TRUE(sameRoles(o.enemy_human, k.enemy_human));
+    EXPECT_TRUE(sameRoles(o.enemy_bot, k.enemy_bot));
+}
+
+TEST(FrameSceneColorSmokeTest, FullEnemyEffectOverridePaintsOnlyTheTwoEnemies) {
+    ColorSettings s = schemeOnly(ColorScheme::k_override);
+    s.enemy.effect = ColorOverride{k_enemy_mix, 100};
+    ThreeAgents const o = sceneColours(s);
+    ThreeAgents const k = sceneColours(schemeOnly(ColorScheme::k_canonical));
+    EXPECT_TRUE(sameRender(o.enemy_human.effect, k_enemy_mix));
+    EXPECT_TRUE(sameRender(o.enemy_bot.effect, k_enemy_mix));
+    EXPECT_TRUE(sameRoles(o.ego, k.ego));
+    EXPECT_TRUE(sameRenderColor(o.enemy_human.player, k.enemy_human.player));
+    EXPECT_TRUE(sameRenderColor(o.enemy_human.team, k.enemy_human.team));
+    EXPECT_TRUE(sameRenderColor(o.enemy_bot.player, k.enemy_bot.player));
+    EXPECT_TRUE(sameRenderColor(o.enemy_bot.team, k.enemy_bot.team));
 }
 
 }  // namespace
