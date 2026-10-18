@@ -11,12 +11,11 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
-#include "src/unbound/animation/carrier_layout.hpp"
-#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "tools/arm_layout/hold_search.hpp"
 #include "tools/arm_layout/layout_search.hpp"
+#include "tools/arm_layout/tube_search.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -24,6 +23,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 
 namespace {
 
@@ -38,17 +38,17 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--l <mm> | --steady | --pairs [--key "
-                 "LEAD,RISE]] [--verbose]\n"
+                 "usage: search --suit light|medium|heavy [--l <mm> | --steady] [--verbose]\n"
                  "       search --hold [--suit light|medium|heavy] [--class side|small|medium|"
                  "large|arm] [--report] [--rows FILE]\n"
+                 "       search --tubes [--suit light|medium|heavy] [--report]\n"
                  "Prints the searched arm fields of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --steady the left hand's steady intervals on the row's holds, read from\n"
-                 "the suit's baked joint-limit table in the runfiles; with --pairs the carrier\n"
-                 "pairs' layouts and the hand-over key against the carrier-pair model; with\n"
-                 "--hold the hold curves refined from the table's rows (or the rows of FILE)\n"
-                 "within their budget, with --report only their report).\n");
+                 "the suit's baked joint-limit table in the runfiles; with --hold the hold\n"
+                 "curves refined from the table's rows (or the rows of FILE) within their budget,\n"
+                 "with --report only their report; with --tubes the tube switch keys refined\n"
+                 "within their budget and their report, with --report only the report).\n");
     return 2;
 }
 
@@ -201,109 +201,6 @@ std::string caseLine(HeldArmCase const& c) {
                   std::string(weapon::name(c.weapon)).c_str(), static_cast<int>(c.driven.family),
                   c.driven.pitch_deg, c.laser ? 1 : 0);
     return std::string(line) + " (" + c.driven.label + ")";
-}
-
-/// \brief The enumerator name of `kind`.
-char const* carrierKindName(CarrierViolationKind kind) {
-    switch (kind) {
-        case CarrierViolationKind::k_unreached:
-            return "k_unreached";
-        case CarrierViolationKind::k_link_body:
-            return "k_link_body";
-        case CarrierViolationKind::k_link_pack:
-            return "k_link_pack";
-        case CarrierViolationKind::k_link_orb:
-            return "k_link_orb";
-        case CarrierViolationKind::k_link_stow:
-            return "k_link_stow";
-        case CarrierViolationKind::k_link_arm:
-            return "k_link_arm";
-        case CarrierViolationKind::k_link_pair:
-            return "k_link_pair";
-        case CarrierViolationKind::k_link_human:
-            return "k_link_human";
-        case CarrierViolationKind::k_hand_reach:
-            return "k_hand_reach";
-        case CarrierViolationKind::k_hand_limits:
-            return "k_hand_limits";
-        case CarrierViolationKind::k_hand_limb:
-            return "k_hand_limb";
-        case CarrierViolationKind::k_hand_gun:
-            return "k_hand_gun";
-        case CarrierViolationKind::k_key_gun_body:
-            return "k_key_gun_body";
-    }
-    return "?";
-}
-
-/// \brief The enumerator name of `key`.
-char const* swingKeyName(SwingKey key) {
-    switch (key) {
-        case SwingKey::k_stow:
-            return "k_stow";
-        case SwingKey::k_hand_over:
-            return "k_hand_over";
-        case SwingKey::k_hand_back:
-            return "k_hand_back";
-    }
-    return "?";
-}
-
-/// \brief The enumerator name of `side`.
-char const* sideName(BodySide side) {
-    switch (side) {
-        case BodySide::k_left:
-            return "k_left";
-        case BodySide::k_right:
-            return "k_right";
-        default:
-            return "k_center";
-    }
-}
-
-/// \brief `layout` as the designated initializer of a `CarrierPairLayout` row field.
-void printPairLayout(char const* field, CarrierPairLayout const& layout) {
-    if (layout == CarrierPairLayout{}) {
-        std::printf("                    .%s = {},\n", field);
-        return;
-    }
-    std::printf(
-        "                    .%s = {.root_up = %lld * mm,\n"
-        "                           .root_forward = %lld * mm,\n"
-        "                           .segment_count = %d,\n"
-        "                           .segment_length = %lld * mm,\n"
-        "                           .rest_standoff = %d,\n"
-        "                           .key_standoff = %d},\n",
-        field, mmOf(layout.root_up), mmOf(layout.root_forward), layout.segment_count,
-        mmOf(layout.segment_length), layout.rest_standoff, layout.key_standoff);
-}
-
-/// \brief The pair stage: `searchCarrierPairs` of `type` with its baked table; prints the rows'
-///   `.small_pair`, `.medium_pair` and `.handover`, the counts and the score, and with `verbose`
-///   every remaining violation as `pair weapon key theta member kind obstacle`. Returns the exit
-///   code (3 when the table cannot be read).
-int runPairs(suit::SuitType type, bool verbose, std::optional<HandoverKey> key) {
-    std::optional<JointLimitTable> const table = bakedTable(type);
-    if (!table.has_value()) {
-        std::fprintf(stderr, "search: cannot read the joint-limit table of %s\n",
-                     std::string(suit::name(type)).c_str());
-        return 3;
-    }
-    tools::CarrierSearchResult const result = tools::searchCarrierPairs(type, *table, key);
-    printPairLayout("small_pair", result.layout.small);
-    printPairLayout("medium_pair", result.layout.medium);
-    std::printf("                    .handover = {.lead = %lld * mm, .rise = %lld * mm},\n",
-                mmOf(result.layout.key.lead), mmOf(result.layout.key.rise));
-    std::printf("key violations %zu, pair violations %zu, score %lld\n", result.key_violations,
-                result.pair_violations, static_cast<long long>(result.score));
-    if (!verbose) return 0;
-    for (CarrierViolation const& v : carrierPairViolations(*table, result.layout, type)) {
-        std::printf("%s %s %s %d %s %s %zu\n",
-                    v.pair == CarrierPairId::k_small ? "small" : "medium",
-                    std::string(weapon::name(v.weapon)).c_str(), swingKeyName(v.key),
-                    v.torso_pitch_deg, sideName(v.member), carrierKindName(v.kind), v.obstacle);
-    }
-    return 0;
 }
 
 /// \brief The steady stage: `searchSteadyIntervals` of `type` with its baked table on the row's
@@ -583,25 +480,56 @@ int runHold(std::optional<suit::SuitType> only_suit, std::optional<HoldClass> on
 
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--l <mm> | --steady | --pairs [--key LEAD,RISE]]
-///   [--verbose]`, or `search --hold [--suit S] [--class C] [--report] [--rows FILE]`.
+/// \brief The tube stage: for every suit (or `only_suit`) the row of `k_tube_rows`, refined by
+///   `refineTubeRow` within `k_tube_budget_s` per slot unless `report_only`; prints the refined
+///   row's C++, its score and time, and its report.
+int runTubes(std::optional<suit::SuitType> only_suit, bool report_only) {
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        if (only_suit.has_value() && *only_suit != type) continue;
+        TubeSuitRow row = k_tube_rows[static_cast<std::size_t>(type)];
+        std::string_view const name = suit::describe(type).name;
+        if (!report_only) {
+            std::size_t slots = 0;
+            for (auto const& slot : row.slots) slots += slot.has_value() ? 1 : 0;
+            double const before = tools::tubeRowScore(type, row, tools::k_tube_search_sample_mm);
+            tools::TubeSearchResult const result = tools::refineTubeRow(
+                type, row, tools::k_tube_budget_s * static_cast<double>(slots));
+            row = result.row;
+            std::printf("%.*s: score %.1f -> %.1f, %zu evaluations, %.1f s\n",
+                        static_cast<int>(name.size()), name.data(), before, result.score,
+                        result.evaluations, result.seconds);
+        }
+        std::printf("%.*s row:\n    %s\n", static_cast<int>(name.size()), name.data(),
+                    tools::tubeRowText(row).c_str());
+        for (std::string const& line : tools::tubeReport(type, row)) {
+            std::printf("  %s\n", line.c_str());
+        }
+    }
+    return 0;
+}
+
+/// \brief `search --suit light|medium|heavy [--l <mm> | --steady] [--verbose]`, `search --hold
+/// [--suit S] [--class C] [--report] [--rows FILE]`, or `search
+///   --tubes [--suit S] [--report]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
     std::optional<int> length;
     bool verbose = false;
     bool steady = false;
-    bool pairs = false;
     bool hold = false;
+    bool tubes = false;
     bool report = false;
     std::optional<HoldClass> hold_class;
     std::optional<std::string> rows;
-    std::optional<HandoverKey> key;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
         } else if (args[i] == "--hold") {
             hold = true;
+        } else if (args[i] == "--tubes") {
+            tubes = true;
         } else if (args[i] == "--report") {
             report = true;
         } else if (args[i] == "--class" && i + 1 < args.size()) {
@@ -609,27 +537,6 @@ int main(int argc, char** argv) {
             if (!hold_class.has_value()) return usage();
         } else if (args[i] == "--rows" && i + 1 < args.size()) {
             rows = std::string(args[++i]);
-        } else if (args[i] == "--pairs") {
-            pairs = true;
-        } else if (args[i] == "--key" && i + 1 < args.size()) {
-            std::string_view const value = args[++i];
-            std::size_t const comma = value.find(',');
-            if (comma == std::string_view::npos) return usage();
-            int lead = 0;
-            int rise = 0;
-            auto const [lead_end, lead_error] =
-                std::from_chars(value.data(), value.data() + comma, lead);
-            auto const [rise_end, rise_error] =
-                std::from_chars(value.data() + comma + 1, value.data() + value.size(), rise);
-            if (lead_error != std::errc{} || rise_error != std::errc{} ||
-                lead_end != value.data() + comma || rise_end != value.data() + value.size()) {
-                return usage();
-            }
-            if (lead < 0 || lead > 200 || rise < -100 || rise > 200 || lead % 10 != 0 ||
-                rise % 10 != 0) {
-                return usage();
-            }
-            key = HandoverKey{.lead = lead * mm, .rise = rise * mm};
         } else if (args[i] == "--steady") {
             steady = true;
         } else if (args[i] == "--l" && i + 1 < args.size()) {
@@ -652,16 +559,20 @@ int main(int argc, char** argv) {
             return usage();
         }
     }
+    if (tubes) {
+        if (hold || steady || length.has_value() || verbose || hold_class.has_value() ||
+            rows.has_value()) {
+            return usage();
+        }
+        return runTubes(type, report);
+    }
     if (hold) {
-        if (steady || pairs || length.has_value() || key.has_value() || verbose) return usage();
+        if (steady || length.has_value() || verbose) return usage();
         return runHold(type, hold_class, report, rows);
     }
     if (report || hold_class.has_value() || rows.has_value()) return usage();
     if (!type.has_value()) return usage();
     if (steady && length.has_value()) return usage();
-    if (pairs && (steady || length.has_value())) return usage();
-    if (key.has_value() && !pairs) return usage();
-    if (pairs) return runPairs(*type, verbose, key);
     if (steady) return runSteady(*type, verbose);
     tools::ArmSearchResult const result = length.has_value()
                                               ? tools::searchArmLayoutAt(*type, *length * mm)

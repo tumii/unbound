@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # A medium suit draws chaingun S (switch:2, the small carrier), then switches to the pistol on the
 # side-arm carrier (switch:1) at 300ms, seen from the side.
-# Correct: the pistol is in the right hand from 320ms (the 20ms side-arm draw) on; no human hand
-# touches the chaingun after 300ms; the small pair's right member reaches toward the chaingun at
-# 300ms, holds it beside the right flank from 310-320ms on and carries it down past the right hip
-# (350, 400) onto the back, stowed by 450ms. Wrong: the chaingun snapping onto the back by 320ms;
-# a hand still on the chaingun at 305-350ms; the chaingun hovering with no arm on it after 310ms;
-# the chaingun swung out at shoulder height. Run `bazel build //tools/scene_viewer` first; this only
+# Correct: the pistol is in the right hand from about 320ms on; the right hand passes the chaingun
+# to the left hand in front of the chest by 320ms, the left hand carries it to the left hip by
+# 400ms, where the left tube takes it by the barrel and swings it back onto its stow by 450ms.
+# Wrong: the chaingun snapping onto the back; the chaingun hovering with no hand or tube on it; the
+# chaingun through the body or a thruster. Run `bazel build //tools/scene_viewer` first; this only
 # runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

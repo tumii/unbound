@@ -416,47 +416,6 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingClashesAreMeasured) {
 
 // --- ArmGeometry::idle_tilt_back's rule (level aim, yaw 0) ---
 
-// `box` grown by `grow_mm` on every half extent.
-WeaponBoxPose grown(WeaponBoxPose box, double grow_mm) {
-    box.half_extents = box.half_extents + Vec3<Length>{grow_mm * mm, grow_mm * mm, grow_mm * mm};
-    return box;
-}
-
-// Separating-axis test of two oriented boxes: true when their interiors overlap.
-bool boxesOverlap(WeaponBoxPose const& a, WeaponBoxPose const& b) {
-    std::array<P3, 3> const ax = {dirOf(a.right), dirOf(a.up), dirOf(a.forward)};
-    std::array<P3, 3> const bx = {dirOf(b.right), dirOf(b.up), dirOf(b.forward)};
-    std::array<double, 3> const ah = {a.half_extents.x.numerical_value_in(mm),
-                                      a.half_extents.y.numerical_value_in(mm),
-                                      a.half_extents.z.numerical_value_in(mm)};
-    std::array<double, 3> const bh = {b.half_extents.x.numerical_value_in(mm),
-                                      b.half_extents.y.numerical_value_in(mm),
-                                      b.half_extents.z.numerical_value_in(mm)};
-    P3 const d = mmOf(b.center) - mmOf(a.center);
-    auto const separated = [&](P3 axis) {
-        double const len = length3(axis);
-        if (len < 1e-9) return false;
-        axis = axis * (1.0 / len);
-        double ra = 0.0;
-        double rb = 0.0;
-        for (std::size_t i = 0; i < 3; ++i) {
-            ra += ah[i] * std::abs(dot3(ax[i], axis));
-            rb += bh[i] * std::abs(dot3(bx[i], axis));
-        }
-        return std::abs(dot3(d, axis)) >= ra + rb;
-    };
-    auto const crossed = [](P3 u, P3 v) {
-        return P3{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
-    };
-    for (std::size_t i = 0; i < 3; ++i) {
-        if (separated(ax[i]) || separated(bx[i])) return false;
-        for (std::size_t j = 0; j < 3; ++j) {
-            if (separated(crossed(ax[i], bx[j]))) return false;
-        }
-    }
-    return true;
-}
-
 // Distance (mm) from `p` to the solid box `b` (0 inside).
 double distanceToBox(WeaponBoxPose const& b, P3 p) {
     P3 const rel = p - mmOf(b.center);
@@ -518,8 +477,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
 // its underside part (the railgun's trigger box, a large weapon's rail).
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
-// 10 mm, enters a stow solid grown by 10 mm. The small
-// stows, raised onto the stow floor, are measured (closest sample per stow), not asserted.
+// 10 mm, enters a stow solid grown by 10 mm, on every suit and every stow.
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
@@ -530,23 +488,14 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
         ASSERT_EQ(arm.segment_count, 3);
         double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
         for (auto const& [name, stow] : stowSolids(suit)) {
-            bool const small_stow = name.find("on the small stow") != std::string::npos;
-            double closest = std::numeric_limits<double>::infinity();
             for (std::size_t segment = 0; segment < 3; ++segment) {
                 for (int k = 0; k <= 100; ++k) {
                     P3 const p = mmOf(arm.joint[segment] +
                                       (arm.joint[segment + 1] - arm.joint[segment]) * (k / 100.0));
                     double const d = distanceToBox(stow, p);
-                    closest = std::min(closest, d);
-                    if (small_stow) continue;
                     EXPECT_GE(d, clearance - 1e-9) << suit::name(suit) << " " << name << " segment "
                                                    << segment << " sample " << k;
                 }
-            }
-            if (small_stow && closest < clearance - 1e-9) {
-                std::printf("[measured] %s %s: idle arm %.1f mm from the stow, wanted %.1f\n",
-                            std::string(suit::name(suit)).c_str(), name.c_str(), closest,
-                            clearance);
             }
         }
     }
@@ -605,15 +554,16 @@ TEST(TiltBackClearanceTest, TheIdleArmsFirstTwoSegmentsKeepClearOfTheHead) {
 }
 
 // The idle utility arm's joints at level aim, yaw 0 for a tilt of `tilt_deg` instead of the suit's
-// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0), (0, 0, -1) from
-// the idle arm's root with the suit's segment lengths.
+// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0) and
+// `detail::idleHandDirection(suit)` from the idle arm's root with the suit's segment lengths.
 std::array<P3, 4> idleArmAt(suit::SuitType suit, double tilt_deg) {
     ArmPose const arm = idleArm(suit);
     double const a = tilt_deg * std::numbers::pi / 180.0;
     detail::HeadingBasis const h = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
     P3 const back = dirOf(h.horizontal) * -1.0;
     P3 const up{0.0, 0.0, 1.0};
-    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * -1.0};
+    double const hand_up = detail::idleHandDirection(suit).z;
+    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * hand_up};
     std::array<P3, 4> joints{};
     joints[0] = mmOf(arm.joint[0]);
     for (std::size_t i = 0; i < 3; ++i) {

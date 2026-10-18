@@ -1,7 +1,7 @@
 // Smoke scenario, through stepWorld as the app runs it: one agent per suit
 // draws its arm gun at view pitch -89, then 0, then +89, stowing to the melee slot in between;
 // the heavy also draws its large slot at each pitch and switches directly large -> arm -> large.
-// Every frame's armPose, carrierArmPoses and weaponBoxPoses are finite with exact segment
+// Every frame's armPose, largeArmPose and weaponBoxPoses are finite with exact segment
 // lengths, each weapon arm's effector's distance from its gun's rail whenever the rail point lies
 // within the arm's full reach is measured (logged, not asserted), and during each draw no tick's
 // step of the drawn gun's box centre exceeds 3 S / N + 1 mm (S the draw's summed steps, N its tick
@@ -23,7 +23,7 @@
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
-#include "src/unbound/animation/carrier_arm_pose.hpp"
+#include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/physics/physics_world.hpp"
@@ -164,26 +164,13 @@ Frame checkFrame(PlayerState const& s, TickPoint now, Counts& counts, std::strin
                     arm.joint[2], l_mm, what + " utility arm on rail");
 
     std::optional<Vec3<Length>> large_effector;
-    CarrierArmPoses const carriers = carrierArmPoses(s, aim, now);
-    for (std::size_t a = 0; a < carriers.count; ++a) {
-        CarrierArmPose const& c = carriers.arms[a];
-        for (std::size_t i = 0; i <= c.segment_count; ++i) EXPECT_TRUE(finite(c.joint[i])) << what;
-        CarrierArmGeometry const& cg = c.carrier == Category::k_small    ? g.carriers.small_pair
-                                       : c.carrier == Category::k_medium ? g.carriers.medium_pair
-                                                                         : g.carriers.large_arm;
-        double const carrier_length_mm =
-            static_cast<double>(cg.segment_length.numerical_value_in(mm));
-        if (c.carrier == Category::k_large) {
-            checkLengths(c.joint, c.segment_count, carrier_length_mm,
-                         what + " carrier " + std::to_string(a));
-        } else {
-            for (std::size_t i = 0; i < c.segment_count; ++i) {
-                double const d = lengthMm(magnitude(c.link_end[i] - c.joint[i]));
-                EXPECT_NEAR(d / carrier_length_mm, 1.0, 1e-9)
-                    << what << " carrier " << a << " link " << i;
-            }
-        }
-        if (c.carrier == Category::k_large) large_effector = c.joint[2];
+    if (std::optional<LargeArmPose> const c = largeArmPose(s, aim, now); c.has_value()) {
+        for (Vec3<Length> const& joint : c->joint) EXPECT_TRUE(finite(joint)) << what;
+        checkLengths(
+            c->joint, 2,
+            static_cast<double>(g.carriers.large_arm.segment_length.numerical_value_in(mm)),
+            what + " large arm");
+        large_effector = c->joint[2];
     }
 
     std::optional<Vec3<Length>> large_gun;

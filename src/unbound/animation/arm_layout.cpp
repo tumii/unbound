@@ -18,9 +18,9 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/enum.hpp"
@@ -33,6 +33,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 #include "unbound/state/agent.hpp"
@@ -561,7 +562,7 @@ std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state
             Category const c = weapon::category(w);
             if (std::find(classes.begin(), classes.end(), c) == classes.end()) continue;
             WeaponBoxPose const box =
-                detail::swingKeyframeFor(state, torso, w, carrier, SwingKey::k_stow);
+                tubeKeyPoseOn(suit, torso, w, tubeSwitchKeys(suit, *tubeStowSlot(carrier))->stow);
             ArmLayoutStow stow{
                 .weapon = w, .carrier = carrier, .solids = {box, box}, .solid_count = 1};
             if (std::optional<WeaponPart> const trigger = weaponTriggerBox(w, carrier)) {
@@ -808,7 +809,7 @@ std::array<Vec3<Length>, 4> idleOn(ArmLayout const& layout, suit::SuitType suit,
     j[0] = rootOn(layout, suit, 1.0, torso);
     j[1] = j[0] + boneDirection(chest, Vec3<double>{0.0, -std::sin(tilt), std::cos(tilt)}) * l;
     j[2] = j[1] + boneDirection(chest, Vec3<double>{0.0, -1.0, 0.0}) * l;
-    j[3] = j[2] + boneDirection(chest, Vec3<double>{0.0, 0.0, -1.0}) *
+    j[3] = j[2] + boneDirection(chest, detail::idleHandDirection(suit)) *
                       MilliMeterF64{k_utility_arm_hand_segment_length};
     return j;
 }

@@ -23,10 +23,8 @@ std::vector<MilliMeterI32> radii() {
     std::vector<MilliMeterI32> out{13 * mm, 35 * mm, 101 * mm};
     for (suit::SuitType const t : k_suits) {
         out.push_back(suitGeometry(t).arm.segment_radius);
-        CarrierArms const& c = suitGeometry(t).carriers;
-        for (CarrierArmGeometry const& arm : {c.small_pair, c.medium_pair, c.large_arm}) {
-            if (arm.segment_count > 0) out.push_back(arm.segment_radius);
-        }
+        CarrierArmGeometry const& large = suitGeometry(t).carriers.large_arm;
+        if (large.segment_count > 0) out.push_back(large.segment_radius);
     }
     return out;
 }
@@ -83,29 +81,9 @@ TEST(HandGripperTest, FingersMirrorAcrossRightAndThumbOpposes) {
     }
 }
 
-TEST(ClampGripperTest, KindAndRelationsHoldForEveryRadius) {
-    for (MilliMeterI32 const r : radii()) {
-        GripperGeometry const g = clampGripper(r);
-        EXPECT_EQ(g.kind, GripperKind::k_clamp);
-        expectGripperRelations(g, r);
-    }
-    expectMonotonicInRadius([](MilliMeterI32 r) { return clampGripper(r); });
-}
-
-TEST(ClampGripperTest, JawsMirrorAcrossUp) {
-    for (MilliMeterI32 const r : radii()) {
-        GripperGeometry const g = clampGripper(r);
-        EXPECT_EQ(g.knuckle[0].right, g.knuckle[1].right);
-        EXPECT_EQ(g.knuckle[0].forward, g.knuckle[1].forward);
-        EXPECT_TRUE(g.knuckle[0].up == -g.knuckle[1].up);
-    }
-}
-
-// Both builders are usable in constant expressions.
+// The builder is usable in constant expressions.
 static_assert(handGripper(35 * mm).digit_count == 3);
-static_assert(clampGripper(35 * mm).digit_count == 2);
 static_assert(handGripper(35 * mm).segment_count == 2);
-static_assert(clampGripper(35 * mm).segment_count == 1);
 static_assert(handGripper(20 * mm) == handGripper(20 * mm));
 
 TEST(UtilityGripperTest, IsTheHandOfTheArmRadiusWithGraspInsideTheLastSegment) {
@@ -116,23 +94,13 @@ TEST(UtilityGripperTest, IsTheHandOfTheArmRadiusWithGraspInsideTheLastSegment) {
     }
 }
 
-TEST(CarrierGripperTest, IsTheDocumentedGripperOfEveryPresentCarrier) {
+TEST(LargeCarrierGripperTest, IsTheHandOfTheLargeArmWithGraspInsideItsSegment) {
     for (suit::SuitType const t : k_suits) {
-        CarrierArms const& c = suitGeometry(t).carriers;
-        std::array<std::pair<CarrierArmGeometry, weapon::WeaponCategoryType>, 3> const arms{{
-            {c.small_pair, weapon::WeaponCategoryType::k_small},
-            {c.medium_pair, weapon::WeaponCategoryType::k_medium},
-            {c.large_arm, weapon::WeaponCategoryType::k_large},
-        }};
-        for (auto const& [arm, category] : arms) {
-            if (arm.segment_count == 0) continue;
-            GripperGeometry const g = carrierGripper(t, category);
-            GripperGeometry const expected = category == weapon::WeaponCategoryType::k_large
-                                                 ? handGripper(arm.segment_radius)
-                                                 : clampGripper(arm.segment_radius);
-            EXPECT_EQ(g, expected) << suit::name(t);
-            EXPECT_TRUE(g.grasp_offset < arm.segment_length) << suit::name(t);
-        }
+        CarrierArmGeometry const& arm = suitGeometry(t).carriers.large_arm;
+        if (arm.segment_count == 0) continue;
+        GripperGeometry const g = largeCarrierGripper(t);
+        EXPECT_EQ(g, handGripper(arm.segment_radius)) << suit::name(t);
+        EXPECT_TRUE(g.grasp_offset < arm.segment_length) << suit::name(t);
     }
 }
 

@@ -297,7 +297,7 @@ std::vector<double> documentedLengths(suit::SuitType suit) {
     std::vector<double> offsets{0.0, mmOf(utilityGripper(suit).grasp_offset)};
     if (hasLargeArm(suit)) {
         lengths.push_back(mmOf(g.carriers.large_arm.segment_length));
-        offsets.push_back(mmOf(carrierGripper(suit, Category::k_large).grasp_offset));
+        offsets.push_back(mmOf(largeCarrierGripper(suit).grasp_offset));
     }
     std::vector<double> all;
     for (double const l : lengths) {
@@ -338,7 +338,7 @@ std::vector<double> documentedBallRadii(suit::SuitType suit) {
         railClaw(suitGeometry(suit).arm.segment_radius, k_weapon_rail_half_section);
     std::vector<double> all{jointRadius(r), mmOf(utilityGripper(suit).hub_radius),
                             mmOf(claw.hub_radius)};
-    if (hasLargeArm(suit)) all.push_back(mmOf(carrierGripper(suit, Category::k_large).hub_radius));
+    if (hasLargeArm(suit)) all.push_back(mmOf(largeCarrierGripper(suit).hub_radius));
     std::vector<double> kept;
     for (double const v : all) {
         if (std::all_of(kept.begin(), kept.end(),
@@ -358,7 +358,7 @@ std::vector<P3> documentedBlocks(suit::SuitType suit) {
     RailClawGeometry const claw =
         railClaw(suitGeometry(suit).arm.segment_radius, k_weapon_rail_half_section);
     std::vector<P3> all{fingerHalf(utilityGripper(suit))};
-    if (hasLargeArm(suit)) all.push_back(fingerHalf(carrierGripper(suit, Category::k_large)));
+    if (hasLargeArm(suit)) all.push_back(fingerHalf(largeCarrierGripper(suit)));
     all.push_back(offsetHalf(claw.saddle_half));
     all.push_back(offsetHalf(claw.jaw_half));
     std::vector<P3> kept;

@@ -16,9 +16,9 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -651,10 +651,11 @@ void expectBelowTheTriggerTopFace(WeaponBoxPose const& x, weapon::WeaponType w,
     }
 }
 
-// A small-carried impaler or ball launcher after the catch (`t` in (1/2, 1)): the right hand's
-// target is `grip(C, w, right)` on the carried pose `C = blendWeaponPose(H, B, 2t - 1)`, whose
-// envelope is taller than the grip box. Where the hand is on that target and not turned, no point
-// of it is above the trigger box's top face on `C`, and the trigger centre is in the up band.
+// A small-carried impaler or ball launcher in the right hand's leg of its tube switch (`t` in
+// (1/2, 1)): the right hand's target is `grip(C, w, right)` on the carried pose `C`, the incoming
+// box of `tubeSwitchPoses`, whose envelope is taller than the grip box. Where the hand is on that
+// target and not turned, no point of it is above the trigger box's top face on `C`, and the trigger
+// centre is in the up band.
 TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTriggerTopFace) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -682,9 +683,10 @@ TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTrigge
                 for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
                     WeaponAim const aim =
                         aimAt(state, aimDirFromYawPitch(0.2, pitch_deg * k_deg), 10'000.0);
-                    WeaponBoxPose const c = blendWeaponPose(
-                        swingKeyframe(state, aim, InventorySlot::k_weapon_2, SwingKey::k_hand_over),
-                        gripBox(state, aim, InventorySlot::k_weapon_2), 2.0 * t - 1.0);
+                    std::optional<SwitchGunPose> const incoming =
+                        tubeSwitchPoses(state, aim, k_now, {}, presentation).incoming;
+                    ASSERT_TRUE(incoming.has_value());
+                    WeaponBoxPose const c = incoming->box;
                     HumanArmPose const arm =
                         humanArmPoses(state, aim, k_now, {}, presentation).right;
                     ASSERT_EQ(arm.hold, HandHold::k_grip);

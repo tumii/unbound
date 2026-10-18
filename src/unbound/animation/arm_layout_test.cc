@@ -27,8 +27,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/carrier_arm_pose.hpp"
-#include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
@@ -313,13 +312,10 @@ Drawn drawnState(suit::SuitType suit, WeaponType w, double side, double pitch, b
     return {s, slot};
 }
 
-CarrierArmPose largeArmOf(PlayerState const& s, WeaponAim const& aim, BodyMotion const& motion) {
-    CarrierArmPoses const arms = carrierArmPoses(s, aim, k_now, motion);
-    for (std::size_t i = 0; i < arms.count; ++i) {
-        if (arms.arms[i].carrier == Category::k_large) return arms.arms[i];
-    }
-    ADD_FAILURE() << "no large arm";
-    return {};
+LargeArmPose largeArmOf(PlayerState const& s, WeaponAim const& aim, BodyMotion const& motion) {
+    std::optional<LargeArmPose> const arm = largeArmPose(s, aim, k_now, motion);
+    if (!arm.has_value()) ADD_FAILURE() << "no large arm";
+    return arm.value_or(LargeArmPose{});
 }
 
 // A8, drawn: armLayoutDrawn of the table's layout is the runtime's settled drawn arm and gun under
@@ -348,7 +344,7 @@ TEST(ArmLayoutConsistencyTest, TheDrawnModelIsTheRuntimesSettledDrawAtEveryPitch
                                 : firingWeaponPose(d.state, aim, InventorySlot::k_arm);
                         expectBoxNear(fired, model.held, at + " firing pose");
                     } else {
-                        CarrierArmPose const arm = largeArmOf(d.state, aim, motion);
+                        LargeArmPose const arm = largeArmOf(d.state, aim, motion);
                         joints = {arm.joint[0], arm.joint[1], arm.joint[2]};
                         std::optional<WeaponBoxPose> const box = weaponBoxPoses(
                             d.state, aim, k_now, motion)[static_cast<std::size_t>(d.slot)];
@@ -388,7 +384,7 @@ TEST(ArmLayoutConsistencyTest, TheHangingModelIsTheRuntimesRestingArmAndGun) {
                         joints = {arm.joint[0], arm.joint[1], arm.joint[2]};
                         gun = armWeaponBoxPose(d.state, aim, k_now, motion);
                     } else {
-                        CarrierArmPose const arm = largeArmOf(d.state, aim, motion);
+                        LargeArmPose const arm = largeArmOf(d.state, aim, motion);
                         joints = {arm.joint[0], arm.joint[1], arm.joint[2]};
                         gun = idleWeaponPose(d.state, aim, k_now, d.slot, motion);
                     }
@@ -400,93 +396,6 @@ TEST(ArmLayoutConsistencyTest, TheHangingModelIsTheRuntimesRestingArmAndGun) {
                 }
             }
         }
-    }
-}
-
-/// \brief A loadout whose first slot carried by `carrier` holds `w` (copies of `w` fill the slots
-///   before it so smaller carriers are taken first, as `carrierClass` assigns them).
-std::optional<std::pair<PlayerState, InventorySlot>> carriedBy(suit::SuitType suit, WeaponType w,
-                                                               Category carrier) {
-    std::array<InventorySlot, 4> const slots = {
-        InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
-        InventorySlot::k_weapon_4};
-    for (std::size_t n = 1; n <= slots.size(); ++n) {
-        PlayerState s;
-        s.spawn.suit_type = suit;
-        for (std::size_t i = 0; i < n; ++i)
-            s.spawn.loadout.weapons[static_cast<std::size_t>(slots[i])] = w;
-        for (std::size_t i = 0; i < n; ++i) {
-            if (carrierClass(suit, s.spawn.loadout.weapons, slots[i]) == carrier) {
-                s.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
-                return std::pair{s, slots[i]};
-            }
-        }
-    }
-    return std::nullopt;
-}
-
-/// \brief Points on a 9 x 9 x 9 grid through a posed weapon part, kept inside its solid (a box
-///   whole; a cylinder or frustum within its smaller end radius).
-std::vector<Vec3<Length>> gridOf(WeaponPartPose const& part) {
-    WeaponBoxPose const& b = part.pose;
-    double const hx = lengthMm(b.half_extents.x);
-    double const hy = lengthMm(b.half_extents.y);
-    double const hz = lengthMm(b.half_extents.z);
-    double const radius = std::min(hx, hy);
-    std::vector<Vec3<Length>> points;
-    for (int i = 0; i <= 8; ++i) {
-        for (int j = 0; j <= 8; ++j) {
-            for (int k = 0; k <= 8; ++k) {
-                double const x =
-                    (part.shape == WeaponPartShape::k_box ? hx : radius) * (i / 4.0 - 1.0);
-                double const y =
-                    (part.shape == WeaponPartShape::k_box ? hy : radius) * (j / 4.0 - 1.0);
-                double const z = hz * (k / 4.0 - 1.0);
-                if (part.shape != WeaponPartShape::k_box && (x * x) + (y * y) > radius * radius)
-                    continue;
-                points.push_back(b.center + b.right * (x * mm) + b.up * (y * mm) +
-                                 b.forward * (z * mm));
-            }
-        }
-    }
-    return points;
-}
-
-/// \brief A10 (handover_pose.hpp `swingKeyframe`): at rest and level aim no folded part of a stow
-///   set gun at the hand-over key, trigger box included, lies inside a drawn body part other than
-///   the human arm kinds.
-TEST(HandOverRestClearanceTest, NoStowSetGunAtTheHandOverKeyEntersTheDrawnBody) {
-    for (suit::SuitType const suit : k_suits) {
-        int checked = 0;
-        for (ArmLayoutStow const& stow : armLayoutStows(suit)) {
-            auto const placed = carriedBy(suit, stow.weapon, stow.carrier);
-            ASSERT_TRUE(placed.has_value()) << weapon::name(stow.weapon);
-            PlayerState const& s = placed->first;
-            Vec3<double> const level{1.0, 0.0, 0.0};
-            WeaponAim const aim{level, eyePoint(s) + level * k_arm_layout_target_mm};
-            WeaponBoxPose const key = swingKeyframe(s, aim, placed->second, SwingKey::k_hand_over);
-            WeaponPartPoses const parts =
-                weaponPartPoses(key, stow.weapon, 0.0, 1.0, 0.0, stow.carrier);
-            BodyPartPoses const body = bodyPartPoses(s, aim.frame);
-            for (std::size_t b = 0; b < body.count; ++b) {
-                BodyPartKind const kind = body.parts[b].kind;
-                if (kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
-                    kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand) {
-                    continue;
-                }
-                double nearest = 1e18;
-                for (std::size_t k = 0; k < parts.count; ++k) {
-                    for (Vec3<Length> const& p : gridOf(parts.parts[k])) {
-                        nearest = std::min(nearest, posedBodyPartOutsideMm(s, BodyLayer::k_drawn,
-                                                                           body.parts[b], p));
-                    }
-                }
-                EXPECT_GE(nearest, 0.0)
-                    << suit::name(suit) << " " << weapon::name(stow.weapon) << " body part " << b;
-            }
-            ++checked;
-        }
-        EXPECT_GT(checked, 0) << suit::name(suit);
     }
 }
 

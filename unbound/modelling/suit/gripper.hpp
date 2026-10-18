@@ -9,15 +9,14 @@
 
 // What a robotic arm ends in, as integer data derived from the arm's segment radius:
 // a three-digit hand (two fingers and an opposing thumb) on the utility arm and the heavy's
-// large arm, a two-jaw clamp on the small and medium carrier pairs. The per-suit
-// lookups are `utilityGripper` and `carrierGripper` (suit_geometry.hpp); the posed boxes are
-// animation/gripper_pose.hpp.
+// large arm. The per-suit lookups are `utilityGripper` and `largeCarrierGripper`
+// (suit_geometry.hpp); the posed boxes are animation/gripper_pose.hpp.
 namespace unbound {
 inline namespace modelling {
 
 /// \brief What a robotic arm ends in: `k_hand` a hub with two fingers and an opposing thumb, two
-///   segments each; `k_clamp` a hub with two opposing jaws of one segment.
-enum class GripperKind : U8 { k_hand, k_clamp };
+///   segments each.
+enum class GripperKind : U8 { k_hand };
 
 /// \brief Most digits a gripper has.
 inline constexpr std::size_t k_gripper_digit_max = 3;
@@ -67,29 +66,6 @@ struct GripperGeometry {
         .segment_length = length,
         .half_width = half_width,
         .half_thickness = segment_radius * 3 / 10};
-}
-
-/// \brief The two-jaw clamp of an arm drawn with `segment_radius` (`r`): `kind = k_clamp`,
-///   `hub_radius = r * 6 / 5`; 2 digits of 1 segment; `segment_length = r * 3`; `half_width = r *
-///   4 / 5`; `half_thickness = r / 2`; knuckles `(0, 0, hub_radius * 4 / 5)` and `(0, 0,
-///   -(hub_radius * 4 / 5))`, the third entry zero; `grasp_offset = hub_radius + segment_length *
-///   3 / 4`. Integer arithmetic, each quotient truncated in the order written.
-/// \pre `segment_radius > 0`.
-[[nodiscard]] constexpr GripperGeometry clampGripper(MilliMeterI32 segment_radius) {
-    MilliMeterI32 const hub = segment_radius * 6 / 5;
-    MilliMeterI32 const length = segment_radius * 3;
-    MilliMeterI32 const knuckle_up = hub * 4 / 5;
-    return GripperGeometry{.kind = GripperKind::k_clamp,
-                           .hub_radius = hub,
-                           .grasp_offset = hub + length * 3 / 4,
-                           .digit_count = 2,
-                           .segment_count = 1,
-                           .knuckle = {{{.right = 0 * mm, .forward = 0 * mm, .up = knuckle_up},
-                                        {.right = 0 * mm, .forward = 0 * mm, .up = -knuckle_up},
-                                        {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm}}},
-                           .segment_length = length,
-                           .half_width = segment_radius * 4 / 5,
-                           .half_thickness = segment_radius / 2};
 }
 
 }  // namespace modelling
