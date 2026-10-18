@@ -2286,8 +2286,8 @@ TEST(SpawnThrownProjectileTest, SpawnMatchesThrowOriginForEachSuit) {
     expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType::k_heavy);
 }
 
-// The throw origin sits exactly |throwOffset(suit)| from the thrower's eye (firingPoint
-// is rigid in the aim frame), for a Light and a Heavy.
+// The throw origin sits exactly |throwOffset(suit)| from the thrower's eye (throwOrigin is
+// rigid about the eye), for a Light and a Heavy.
 TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightAndHeavy) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
@@ -2724,9 +2724,9 @@ void expectThrownRayPassesThroughAimTarget(suit::SuitType suit,
     EXPECT_LE(distance, 1.0 * mm) << suit::displayName(suit) << " / thrown";
 }
 
-// Hand (a sidearm -- FiringMount::k_hand), shoulder (the mortar, the only weapon whose own
-// catalogue row is weapon::WeaponCategoryType::k_large -- firingMount maps that to
-// k_left_shoulder, a DIFFERENT firing position than the hand's), and a throw (weapon_pose.hpp's
+// Hand (a sidearm, held by the side-arm hold), shoulder (the mortar, the only weapon whose own
+// catalogue row is weapon::WeaponCategoryType::k_large, held by the large carrier's hold at a
+// DIFFERENT position than the hand's), and a throw (weapon_pose.hpp's
 // throwOrigin, no held box at all) -- the three distinct spawn origins
 // spawnFiredProjectile/spawnThrownProjectile's doc comment names.
 void expectRayPassesThroughAimTargetForHandShoulderAndThrow(

@@ -94,7 +94,6 @@ void fireAndCheck(suit::SuitType suit, InventorySlot slot, double pitch_deg) {
                                std::llround(target.y.numerical_value_in(mm)) * mm,
                                std::llround(target.z.numerical_value_in(mm)) * mm};
 
-    // Settle into the aim, at rest on the floor, before the trigger is pulled.
     for (int t = 0; t < 120; ++t) {
         in.controls.tick = world.tick + k_physics_tick_ns * ns;
         WorldInput wi;

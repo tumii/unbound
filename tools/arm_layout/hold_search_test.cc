@@ -129,8 +129,9 @@ INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldMatrixTest,
 
 class HoldContinuityTest : public ::testing::TestWithParam<HoldClass> {};
 
-// Criteria 6 and 7: the round leaves the drawn muzzle (within 0.5 mm), and between adjacent
-// 1-degree pitches the muzzle moves less than 30 mm and the gun's right axis keeps its side.
+// `k_hold_curves`' \detail: on the report's holder state, between adjacent whole-degree pitches the
+// muzzle moves less than 30 mm and the gun's right axis never flips; and the round leaves the drawn
+// muzzle (firingWeaponPose, muzzlePoint) within 0.5 mm.
 TEST_P(HoldContinuityTest, TheMuzzleIsTheDrawnOneAndMovesSmoothlyWithThePitch) {
     HoldClass const cls = GetParam();
     for (suit::SuitType const suit : k_suits) {

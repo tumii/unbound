@@ -360,7 +360,6 @@ TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryY
                 dot(pose.right, headingRight(yawFromQuantum(state.live.look.view_yaw)));
             SCOPED_TRACE(std::to_string(pitch_deg) + " " + std::to_string(q));
             EXPECT_GT(d, 0.0);
-            // heldGunMuzzleAnchor: the basis' right stays horizontal at every aim.
             EXPECT_NEAR(pose.right.z, 0.0, 1e-9);
             if (q == 0) {
                 first_dot = d;
