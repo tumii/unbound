@@ -1624,3 +1624,23 @@ cc_test(
     ],
 )
 
+
+cc_test(
+    name = "view_cover_test",
+    size = "small",
+    srcs = ["view_cover_test.cc"],
+    deps = [
+        ":view_cover",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:agent_queries",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
