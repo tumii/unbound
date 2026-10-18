@@ -1,0 +1,84 @@
+#pragma once
+
+#include <array>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "unbound/common/suit/suit_type.hpp"
+
+// One model shot of the configure page's model viewer: what to draw and from where. The panel
+// posts it as text, the server hands it to the client's `--model-shot` mode as argv flags; both
+// forms share one key set and one set of value rules:
+//
+//   key           value                                              default
+//   suit          light | medium | heavy (suit::suitFromName)         medium
+//   suit_model    capsule | body | mesh                              mesh
+//   mesh_armor    on | off                                           on
+//   loadout       integer 0 (the suit's default) .. 9 (saved loadout) 0
+//   flag          integer 0 (none), 1 or 2 (carries that team's flag) 0
+//   body_color    RRGGBB or #RRGGBB, hex digits of either case       FFFFFF
+//   effect_color  RRGGBB or #RRGGBB                                  00FFFF
+//   look_yaw      degrees, any finite decimal                        0
+//   look_pitch    degrees, finite, in [-89, 89]                      0
+//   camera_at     a,b,c finite decimals, mm in the body frame        0,3000,1300
+//   look_at       a,b,c finite decimals, mm in the body frame        0,0,1000
+//   settle_ms     integer in [0, 5000], a multiple of 10             1000
+//
+// Integers are plain decimal digits with an optional leading '-' and nothing else; decimals are
+// what std::from_chars accepts in general format (no leading '+', no surrounding text). The body
+// frame is (right, forward, up) with its origin at the model's feet and forward along the
+// model's view yaw.
+namespace unbound {
+
+/// \brief One model shot: what to draw and from where (the key table above).
+struct ModelShotSpec {
+    suit::SuitType suit = suit::SuitType::k_medium;
+    std::string suit_model = "mesh";  ///< "capsule" | "body" | "mesh"
+    bool mesh_armor = true;
+    int loadout = 0;    ///< 0 = suit default, 1..9 = saved loadout
+    int flag_team = 0;  ///< 0 none, 1 or 2
+    std::array<int, 3> body_color{255, 255, 255};
+    std::array<int, 3> effect_color{0, 255, 255};
+    double look_yaw_deg = 0.0;
+    double look_pitch_deg = 0.0;                           ///< [-89, 89]
+    std::array<double, 3> camera_at{0.0, 3000.0, 1300.0};  ///< body frame (right, forward, up) mm
+    std::array<double, 3> look_at{0.0, 0.0, 1000.0};       ///< body frame (right, forward, up) mm
+    int settle_ms = 1000;                                  ///< [0, 5000], multiple of 10
+
+    friend bool operator==(ModelShotSpec const&, ModelShotSpec const&) = default;
+};
+
+/// \brief Parses the panel's request body: `key = value` lines (keys and values per the key
+///   table), lines whose first non-blank character is `#` and blank lines ignored, whitespace
+///   around key and value trimmed, keys in any order, a missing key keeps its default.
+/// \detail Lines split on '\n' (a trailing '\r' counts as whitespace). The first bad line
+///   (1-based) yields "line <n>: expected key = value" (no '=' or an empty key), "line <n>:
+///   unknown key '<k>'" or "line <n>: invalid <key> '<v>'" (v trimmed); a key given a second
+///   time yields "duplicate key '<k>'"; after all lines parse, "camera_at and look_at coincide"
+///   when the two points are less than 1 mm apart (Euclidean). Errors are checked line by line in
+///   order, so the first offending line decides.
+[[nodiscard]] std::variant<ModelShotSpec, std::string> parseModelShotText(std::string_view text);
+
+/// \brief The child's argv for `spec`: `--<key>` followed by its value for every key in table
+///   order (24 tokens), values printed so parseModelShotArgs returns an equal spec.
+/// \detail suit and suit_model as their words, mesh_armor "on"/"off", integers in decimal,
+///   colours as uppercase RRGGBB without '#', doubles with `%.17g`, points as three `%.17g`
+///   values joined by ','. Never contains `--out`.
+[[nodiscard]] std::vector<std::string> modelShotArgs(ModelShotSpec const& spec);
+
+/// \brief Parses `--<key> <value>` pairs (the same keys and value rules as parseModelShotText),
+///   plus the required `--out <path>` (any non-empty token), returned beside the spec; flags in
+///   any order, a missing key keeps its default.
+/// \detail The token after a flag is always its value. Errors, the first offending token
+///   deciding: "unknown flag '<f>'" for a token that is not `--<key>` or `--out`, "missing value
+///   for '<f>'" when a flag is the last token, "invalid <key> '<v>'" (for `--out`: "invalid out
+///   ''" when its value is empty), "duplicate flag '<f>'" for a flag given twice; then "--out is
+///   required" when no `--out` was given, then "camera_at and look_at coincide" (less than 1 mm
+///   apart).
+[[nodiscard]] std::variant<std::pair<ModelShotSpec, std::string>, std::string> parseModelShotArgs(
+    std::vector<std::string> const& args);
+
+}  // namespace unbound
