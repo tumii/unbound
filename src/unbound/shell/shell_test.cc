@@ -13,15 +13,20 @@
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/color_settings.hpp"
+#include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -364,6 +369,125 @@ TEST_F(StepShellTest, MapKeyFromPlayOpensTheSpawnScreenAndResetsTheMapView) {
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_TRUE(hasRendererOp<ResetMapView>(out));
     EXPECT_FALSE(out.requests.respawn.has_value());
+}
+
+// The colour palette
+
+void setFullOverride(GameConfig& config) {
+    config.color_scheme = "override";
+    config.color_own_effect_percent = 100;
+    config.color_own_effect_g = 0;
+    config.color_own_team_percent = 100;
+    config.color_own_player_percent = 100;
+    config.color_enemy_effect_percent = 100;
+    config.color_enemy_effect_r = 0;
+    config.color_enemy_team_percent = 100;
+    config.color_enemy_team_g = 0;
+    config.color_enemy_player_percent = 100;
+    config.color_enemy_player_b = 0;
+}
+
+TEST(MakeShellStateTest, PaletteIsBuiltFromTheConfigsColourSettings) {
+    ShellSession session;
+    session.local_play = true;
+    session.config_dir = ::testing::TempDir();
+    GameConfig config;
+    config.color_scheme = "override";
+    config.color_own_effect_percent = 40;
+    ShellState const state = makeShellState(session, config);
+    EXPECT_EQ(state.palette.settings, colorSettingsFromConfig(config));
+    EXPECT_EQ(state.palette, buildColorPalette(state.palette.settings, state.palette.viewer));
+}
+
+TEST_F(StepShellTest, CanonicalSchemeResolvesTeamOnesEffectAfterTheFirstFrame) {
+    m_config.color_scheme = "canonical";
+    frame(view(true));
+    EXPECT_EQ(paletteTeam(m_state.palette, 1).effect, canonicalTeamColors(1)->effect);
+    EXPECT_EQ(m_state.palette.settings.scheme, ColorScheme::k_canonical);
+    EXPECT_EQ(m_state.palette.viewer.team_id, 1);
+}
+
+TEST_F(StepShellTest, UnchangedConfigAndViewerLeaveThePaletteUnchanged) {
+    setFullOverride(m_config);
+    frame(view(true));
+    ColorPalette const before = m_state.palette;
+    frame(view(true));
+    EXPECT_EQ(m_state.palette, before);
+}
+
+TEST_F(StepShellTest, ChangedColourKeyRebuildsThePaletteOnTheNextFrame) {
+    m_config.color_scheme = "override";
+    frame(view(true));
+    ColorPalette const before = m_state.palette;
+    m_config.color_enemy_effect_percent = 100;
+    m_config.color_enemy_effect_r = 0;
+    frame(view(true));
+    EXPECT_NE(m_state.palette, before);
+    EXPECT_EQ(m_state.palette,
+              buildColorPalette(colorSettingsFromConfig(m_config), m_state.palette.viewer));
+}
+
+TEST_F(StepShellTest, ChangedLocalTeamRebuildsThePaletteOnTheNextFrame) {
+    setFullOverride(m_config);
+    frame(view(true));
+    ColorPalette const before = m_state.palette;
+    auto other = view(true);
+    other->local.server_team = 2;
+    frame(other);
+    EXPECT_NE(m_state.palette, before);
+    EXPECT_EQ(m_state.palette.viewer.team_id, 2);
+    EXPECT_EQ(m_state.palette,
+              buildColorPalette(colorSettingsFromConfig(m_config), m_state.palette.viewer));
+}
+
+TEST_F(StepShellTest, ChangedEffectColourChangesTheNextFramesEgoColours) {
+    ShellOutputs const first = frame(view(true));
+    RenderColor const before = buildAssembledScene(first.frame, m_state.palette).ego_colors.effect;
+    m_config.effect_color_r = m_config.effect_color_r == 0 ? 255 : 0;
+    ShellOutputs const second = frame(view(true));
+    RenderColor const after = buildAssembledScene(second.frame, m_state.palette).ego_colors.effect;
+    EXPECT_NE(before.r, after.r);
+}
+
+TEST(ReplayPaletteTest, AReplayViewerUnderAFullOverrideSeesTheCanonicalPalette) {
+    ShellSession session;
+    session.replay_mode = true;
+    session.config_dir = ::testing::TempDir();
+    GameConfig config;
+    setFullOverride(config);
+    ShellState const state = makeShellState(session, config);
+    GameConfig canonical;
+    canonical.color_scheme = "canonical";
+    EXPECT_EQ(state.palette.teams,
+              buildColorPalette(colorSettingsFromConfig(canonical), state.palette.viewer).teams);
+}
+
+TEST_F(StepShellTest, AReplayFrameUnderAFullOverrideKeepsTheCanonicalPalette) {
+    m_session.local_play = false;
+    m_session.replay_mode = true;
+    setFullOverride(m_config);
+    frame(view(true));
+    EXPECT_EQ(m_state.palette.teams, ColorPalette{}.teams);
+    for (std::uint8_t t = 0; t <= k_max_teams; ++t) {
+        EXPECT_EQ(paletteTeam(m_state.palette, t),
+                  paletteTeam(buildColorPalette(ColorSettings{ColorScheme::k_canonical, {}, {}},
+                                                m_state.palette.viewer),
+                              t));
+    }
+}
+
+TEST_F(StepShellTest, TheSpawnButtonsHueIsTheLocalTeamsPaletteEffect) {
+    setFullOverride(m_config);
+    std::optional<SpawnButtonView> button;
+    auto held = view(true);
+    held->local.state.live.vitals.spawn_hold_remaining_ns =
+        NanosecondI64{5'000'000'000 * mp_units::si::nano<mp_units::si::second>};
+    held->local.state.spawn.hold_until_release = true;
+    for (int i = 0; i < 4 && !button; ++i) button = frame(held).labels.spawn_button;
+    ASSERT_TRUE(button.has_value());
+    ASSERT_EQ(m_state.palette.viewer.team_id, 1);
+    EXPECT_EQ(button->hue, paletteTeam(m_state.palette, 1).effect);
+    EXPECT_NE(button->hue, SpawnButtonView{}.hue);
 }
 
 }  // namespace
