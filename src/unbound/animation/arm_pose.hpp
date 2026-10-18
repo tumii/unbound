@@ -462,9 +462,9 @@ struct FlagReach {
 ///   grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0` the arm is
 ///   exactly the hang's forward kinematics `armForward(R, Q, armKeyframeDirections(k_weapon_idle,
 ///   suit, +1), {l, l}, 2)` (its effector the hanging gun's claw anchor), at `tau == 1` the drawn
-///   pose (`railArmSolve` at the middle of the comfortable reach on the held gun's rail,
-///   `railReachSlide`, the elbow toward the suit's body-fixed fire hint), and in between the
-///   effector follows the eased Bezier through the suit's via with the claws on the gun's rail
+///   pose (`railArmSolve` with the claws at the gun's grip slide `railGripSlide`, clamped into
+///   the comfortable reach, the elbow toward the hold's pole, `railArmHoldHint`), and in between
+///   the effector follows the eased Bezier through the suit's via with the claws on the gun's rail
 ///   (`armReadySolve`). The settled ends are the layout's poses (animation/arm_layout.hpp:
 ///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the path's clearance is measured,
 ///   not met; see `armReadyViolations`.

@@ -154,6 +154,15 @@ struct HeldArmReport {
 ///   the report on the suit's own hold curves (`k_hold_curves[suit]`) and steady intervals, so
 ///   every held box is `firingWeaponPose` of the case and every hold is `humanArmPoses`'. Pure,
 ///   deterministic.
+/// \detail The promise the shipped rows keep (held_arm_model_test A4): for every suit and its
+///   baked joint-limit table, `heldArmReport(table, suit, k_full)` has no violation at all: every
+///   settled hold of the full set has the right hand on the grip within comfortable reach and,
+///   for both arms, inside their limits (or greenlit), clear of the other limbs and out of the
+///   held gun. And on the same driven states (`drivenMotionSet` of the largest gun of each
+///   hand-held class and of the pistol, every family) with the arms of the settled hold, no arm
+///   part (`k_upper_arm` to `k_hand`) overlaps another part of the core body
+///   (`bodySelfOverlaps(state, posedSkeleton(...), k_core, 4.0)` lists no pair with an arm part;
+///   body_no_clip_test A7).
 /// \pre `table.suit == suit`; `table` well formed.
 [[nodiscard]] HeldArmReport heldArmReport(JointLimitTable const& table, suit::SuitType suit,
                                           HeldCaseSet set);

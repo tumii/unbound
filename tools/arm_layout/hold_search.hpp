@@ -186,7 +186,7 @@ struct HoldSampleReport {
                                                        HoldCurve const& curve);
 
 /// \brief The refined curve and what it reached: the curve, the number of hard failures of its
-///   report, and the seconds used.
+///   report, and the seconds used (the refinement and the final report together).
 struct HoldSearchResult {
     HoldCurve curve;
     std::size_t hard_failures = 0;
@@ -211,7 +211,9 @@ struct HoldSearchResult {
 ///   strictly better move applied, with steps 80, 40, 20, 10, 5, 2, 1 mm and 8, 4, 2, 1, 0.5,
 ///   0.25, 0.25 degrees, each step until no move improves; no restarts, no random sampling. A key
 ///   that runs out of its share keeps the best found. Deterministic up to the budget's cut. Prints
-///   its progress to stderr.
+///   its progress to stderr. Only the refinement is bounded by `budget_s`: after it,
+///   `hard_failures` counts the hard failures of `holdReport` of the result (every gun, exact
+///   rule), which runs outside the budget.
 /// \pre `table.suit == suit`; `suit` has a carrier of `cls`; `budget_s > 0`.
 [[nodiscard]] HoldSearchResult searchHold(JointLimitTable const& table, suit::SuitType suit,
                                           HoldClass cls, HoldCurve const& seed,

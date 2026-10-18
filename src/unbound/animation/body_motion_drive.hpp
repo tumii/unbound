@@ -71,30 +71,22 @@
 //      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
 //      lies outside every part of `posedBodyPartPoses` but `k_head` (the helmet the eye sits in):
 //      since the eye rests in the helmet's front it is outside the neck
-//      and the jaw on every suit, and the backpack and feet stay out of the view. Measured, not
-//      promised:
-//      the holding right arm crosses the ray at steep downward looks, the forearm at -90..-52
-//      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
-//      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
-//      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
-//      The shoulder joints count as arm parts here too (measured, not promised, with the rest of
-//      the arm); the ray did not enter them in the measurement.
-//      The left (steadying) arm likewise: the
-//      left forearm and the left-hand item cover the crosshair at looks of -60 degrees and below
-//      on the light and the medium, and on the
-//      heavy too. Measured standing with the first small and medium class gun, view yaws 0, 37 and
-//      200: light chaingun S at -90 only, 14.4 mm deep (elbow); medium chaingun S -89..-65, 29.2 mm
-//      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
-//      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
-//      -89.
-// E and A/D for walkers, measured: every suit and hand-held gun, speeds 2 mm/s above
-// `k_walk_min_speed` and 3 times the
-// leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
-// 1-degree steps from -89 to +89. Worst right-hand margin 2.1 mm (the light suit's side-arm
-// thumper at +71, where the walker's stride and drop are 0, as standing); within -45 to +45 it is
-// 30.0 mm. No gun enters the body except at -88 degrees, where the medium suit's chaingun M enters
-// it by 2.7 mm: the walker there has scale 0 and is the standing body, which has that clash
-// already (promise A is not met at -88 by standing either).
+//      and the jaw on every suit, and the backpack and feet stay out of the view. The arms
+//      (shoulder joints included) are measured, not promised. Measured standing with the pistol
+//      and the first small and medium class gun, view yaws 0, 37 and 200, every whole view pitch
+//      from -90 to +90, on the shipped hold rows: the holding right arm never enters the ray. The
+//      left (steadying) arm does at steep downward looks: medium chaingun S, the forearm at
+//      -86..-80 (42.3 mm deep) and the hand at -86 (15.3 mm); medium chaingun M, the forearm at
+//      -86..-81 (42.0 mm) and the hand at -86 (22.1 mm); heavy chaingun S, the hand at -72
+//      (35.2 mm); heavy chaingun M, the forearm (2.8 mm) and the hand (46.6 mm) at -77; the light's
+//      arms never.
+// E and A/D for walkers, measured (weapon_clearance_test's walking sweeps: speeds 2 mm/s above
+// `k_walk_min_speed` and 3 times the leg-limited speed, stride phases in 1/16 steps; E forward,
+// backward, both sideways and diagonally at view pitches -45 to +45 in 15-degree steps, A/D
+// forward and sideways at the 5-degree grid plus the ends and every whole degree of both tapers,
+// -88 left out): on the
+// shipped hold rows no gun enters the body, and the right hand reaches the grip with at least
+// 239 mm to spare in E and 171 mm in A/D (the light's pistol at -89).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
 // against with `presentation.structure_supported` (a ski lock is exempt from B and D and leans,
 // above): a whole-degree lean of the body toward the face (root pitch and roll along the face's

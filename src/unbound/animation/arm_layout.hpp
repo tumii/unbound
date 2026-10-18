@@ -357,8 +357,9 @@ struct ArmLayoutHang {
 ///   Continuity: on the table's layout, for every covered gun and side, each of the drawn arm's
 ///   two segments (`armLayoutDrawn`'s chain) turns by at most 10 degrees between consecutive
 ///   whole-degree pitches `p` and `p + 1` with `-k_arm_fire_band_deg <= p < k_arm_fire_band_deg`
-///   (the in-band elbow never flips). Outside the band the turn is measured: worst 7.73 degrees
-///   below and 4.21 above on the light, 10.76 and 2.40 on the medium, 15.30 and 4.73 on the heavy.
+///   (the in-band elbow never flips). Outside the band the turn is measured on the shipped rows
+///   (the 200 mm segments and the hold table): worst 1.82 degrees below and 0.86 above on the
+///   light, 1.72 and 1.27 on the medium, 2.87 and 2.18 on the heavy.
 /// \todo ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
