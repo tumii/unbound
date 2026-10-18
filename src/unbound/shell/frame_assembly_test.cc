@@ -30,6 +30,8 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -605,6 +607,54 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     FrameScene const scene = buildAssembledScene(a, ColorPalette{});
     EXPECT_EQ(scene.glow_percent, 37);
     EXPECT_TRUE(scene.show_spawn_zones);
+}
+
+// -- local_agent: the shell's own agent id and server team, with or without a body ----------
+
+TEST_F(FrameAssemblyTest, ADeadLocalPlayersFrameCarriesItsIdAndTeam) {
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_owed;
+    m_view->local.server_team = 2;
+    m_funnel.local_agent_id = 7;
+    begin();
+    FrameAssembly const assembly = assemble();
+    ASSERT_TRUE(assembly.scene.local_agent.has_value());
+    EXPECT_EQ(assembly.scene.local_agent->agent_id, 7u);
+    EXPECT_EQ(assembly.scene.local_agent->team_id, 2);
+}
+
+TEST_F(FrameAssemblyTest, ALivingLocalPlayerWithIdZeroCarriesItToo) {
+    m_view->local.has_body = true;
+    m_view->local.server_team = 1;
+    m_funnel.local_agent_id = 0;
+    begin();
+    FrameAssembly const assembly = assemble();
+    ASSERT_TRUE(assembly.scene.local_agent.has_value());
+    EXPECT_EQ(assembly.scene.local_agent->agent_id, 0u);
+    EXPECT_EQ(assembly.scene.local_agent->team_id, 1);
+}
+
+TEST_F(FrameAssemblyTest, AReplayFrameHasNoLocalAgent) {
+    replayOn();
+    EXPECT_FALSE(assemble().scene.local_agent.has_value());
+}
+
+// Smoke: a dead player's own turret/protector (owner = its id and team) keeps its ego colours.
+TEST_F(FrameAssemblyTest, ADeadLocalPlayersOwnDeployablesResolveToItsEgoColours) {
+    m_view->local.has_body = false;
+    m_view->local.bodiless_kind = ui::BodilessKind::k_owed;
+    m_view->local.server_team = 2;
+    m_funnel.local_agent_id = 7;
+    begin();
+    ColorPalette const palette = buildColorPalette(ColorSettings{}, ColorViewer{7, 2});
+    FrameScene const scene = buildAssembledScene(assemble(), palette);
+    RenderAgentColors const own = sceneAgentColors(scene, palette, 7, 2);
+    auto same = [](RenderColor a, RenderColor b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+    };
+    EXPECT_TRUE(same(own.team, scene.ego_colors.team) &&
+                same(own.player, scene.ego_colors.player) &&
+                same(own.effect, scene.ego_colors.effect));
 }
 
 }  // namespace

@@ -911,6 +911,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:death_zoom",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
         "//unbound/common:interp",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
