@@ -9,7 +9,7 @@
 #include "unbound/common/vec3.hpp"
 
 // Chain kernels for the presentation arms: the unit-vector slerp the keyframe rig blends with,
-// an unconstrained N-segment FABRIK solve (the carrier pairs) and the analytic two-bone limb (the
+// an unconstrained N-segment FABRIK solve and the analytic two-bone limb (the
 // human arms, the two-segment weapon arm). Deps: //unbound/common only, no state, no map, no render
 // types.
 namespace unbound {

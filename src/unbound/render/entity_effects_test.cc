@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -19,6 +20,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -872,6 +874,98 @@ TEST(FullValueColorTest, BlackBecomesWhiteWithItsAlpha) {
     EXPECT_FLOAT_EQ(c.g, 1.0f);
     EXPECT_FLOAT_EQ(c.b, 1.0f);
     EXPECT_FLOAT_EQ(c.a, 0.25f);
+}
+
+// --- tubeDrawSegments (the drawn tubes of every suit model) ---
+
+// Every suit's tubes at rest with its default loadout, aimed by `egoAim`.
+std::vector<TubeCurve> restTubes(suit::SuitType suit) {
+    PlayerState state;
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons = defaultLoadout(suit).weapons;
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    return tubeCurves(state, egoAim(state), tickFromNanos(k_pose_ns));
+}
+
+void expectPointNear(Vec3<double> const& want, Vec3<double> const& got, double tol) {
+    EXPECT_NEAR(want.x, got.x, tol);
+    EXPECT_NEAR(want.y, got.y, tol);
+    EXPECT_NEAR(want.z, got.z, tol);
+}
+
+TEST(TubeDrawSegmentsTest, EverySuitHasTubesCutIntoAContinuousChainAlongTheCurve) {
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<TubeCurve> const tubes = restTubes(suit);
+        EXPECT_FALSE(tubes.empty());
+        for (TubeCurve const& curve : tubes) {
+            for (bool const flatten : {false, true}) {
+                std::vector<TubeDrawSegment> const pieces = tubeDrawSegments(curve, flatten);
+                ASSERT_EQ(pieces.size(), k_tube_draw_segments);
+                double const n = static_cast<double>(k_tube_draw_segments);
+                for (std::size_t i = 0; i < pieces.size(); ++i) {
+                    expectPointNear(tubeCurvePoint(curve, static_cast<double>(i) / n),
+                                    pieces[i].start, 1e-9);
+                    expectPointNear(tubeCurvePoint(curve, static_cast<double>(i + 1) / n),
+                                    pieces[i].end, 1e-9);
+                    if (i > 0) expectPointNear(pieces[i - 1].end, pieces[i].start, 1e-9);
+                }
+            }
+        }
+    }
+}
+
+TEST(TubeDrawSegmentsTest, EachPiecesSectionFrameIsUnitAndOrthogonalAndTransportedSmoothly) {
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        for (TubeCurve const& curve : restTubes(suit)) {
+            std::vector<TubeDrawSegment> const pieces = tubeDrawSegments(curve, true);
+            for (std::size_t i = 0; i < pieces.size(); ++i) {
+                TubeDrawSegment const& s = pieces[i];
+                Vec3<double> const axis = normalized(s.end - s.start);
+                EXPECT_NEAR(magnitude(s.across), 1.0, 1e-9);
+                EXPECT_NEAR(magnitude(s.normal), 1.0, 1e-9);
+                EXPECT_NEAR(dot(s.across, s.normal), 0.0, 1e-9);
+                EXPECT_NEAR(dot(s.across, axis), 0.0, 1e-9);
+                EXPECT_NEAR(dot(s.normal, axis), 0.0, 1e-9);
+                // The normal is the previous one made orthogonal to this piece, so a stripe on
+                // it never flips to the far side between two joints.
+                if (i > 0) EXPECT_GT(dot(s.normal, pieces[i - 1].normal), 0.0) << i;
+            }
+        }
+    }
+}
+
+TEST(TubeDrawSegmentsTest, TheRoundModelIsRoundAndTheMeshModelFlattensOnlyItsBase) {
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        for (TubeCurve const& curve : restTubes(suit)) {
+            double const r = curve.radius_mm;
+            for (TubeDrawSegment const& s : tubeDrawSegments(curve, false)) {
+                EXPECT_DOUBLE_EQ(s.half_width_mm, r);
+                EXPECT_DOUBLE_EQ(s.half_depth_mm, r);
+            }
+            std::vector<TubeDrawSegment> const flat = tubeDrawSegments(curve, true);
+            for (std::size_t i = 0; i < flat.size(); ++i) {
+                TubeDrawSegment const& s = flat[i];
+                // The same area as the round section.
+                EXPECT_NEAR(s.half_width_mm * s.half_depth_mm, r * r, 1e-9 * r * r) << i;
+                double const share =
+                    std::min(1.0, static_cast<double>(i) / k_tube_flatten_segments);
+                double const w = curve.base_flatten + ((1.0 - curve.base_flatten) * share);
+                EXPECT_NEAR(s.half_width_mm / s.half_depth_mm, w, 1e-9) << i;
+                if (i >= k_tube_flatten_segments) {
+                    EXPECT_NEAR(s.half_width_mm, s.half_depth_mm, 1e-9) << i;
+                }
+            }
+        }
+    }
+}
+
+TEST(TubeDrawConstantsTest, ThreeStripesEachOneSideOfTheSectionWide) {
+    EXPECT_EQ(k_tube_stripe_count, 3U);
+    EXPECT_GE(k_tube_draw_sides, 2 * k_tube_stripe_count);
+    EXPECT_LT(k_tube_flatten_segments, k_tube_draw_segments);
 }
 
 }  // namespace

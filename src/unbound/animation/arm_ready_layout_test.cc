@@ -279,19 +279,22 @@ TEST(ArmReadyViolationsTest, AViaInsideTheHeadDrivesTheArmOrGunIntoTheBodyWhereT
 }
 
 TEST(ArmReadyViolationsTest, AViaOnAStowDrivesTheGunThroughItWhereTheRowDoesNot) {
-    suit::SuitType const suit = suit::SuitType::k_medium;
-    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
-    ASSERT_FALSE(stows.empty());
-    std::vector<ArmViolation> const row = armReadyViolations(suitArmLayout(suit), suit);
     bool found = false;
-    for (ArmLayoutStow const& stow : stows) {
-        Vec3<Length> const c = stow.solids[0].center;
-        auto const whole = [](Length v) {
-            return static_cast<I32>(std::lround(v.numerical_value_in(mm))) * mm;
-        };
-        ArmLayout const layout = withVia(
-            suitArmLayout(suit), {.right = whole(c.x), .forward = whole(c.y), .up = whole(c.z)});
-        found = addsKind(row, armReadyViolations(layout, suit), ArmViolationKind::k_gun_stow);
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+        ASSERT_FALSE(stows.empty());
+        std::vector<ArmViolation> const row = armReadyViolations(suitArmLayout(suit), suit);
+        for (ArmLayoutStow const& stow : stows) {
+            Vec3<Length> const c = stow.solids[0].center;
+            auto const whole = [](Length v) {
+                return static_cast<I32>(std::lround(v.numerical_value_in(mm))) * mm;
+            };
+            ArmLayout const layout =
+                withVia(suitArmLayout(suit),
+                        {.right = whole(c.x), .forward = whole(c.y), .up = whole(c.z)});
+            found = addsKind(row, armReadyViolations(layout, suit), ArmViolationKind::k_gun_stow);
+            if (found) break;
+        }
         if (found) break;
     }
     EXPECT_TRUE(found);

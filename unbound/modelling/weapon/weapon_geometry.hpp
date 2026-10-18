@@ -314,8 +314,7 @@ inline namespace modelling {
 ///   the disc launchers s/m/l and 20, 20, 21 mm for the shuriken launchers s/m/l).
 ///   `k_thumper`: the class rule's cross-section with `forward = k_thumper_half_length` (130 mm),
 ///   shorter than the side arms' 156 mm (at 156 mm its rest on the light suit's forearm cuts into
-///   the left hand and the medium and heavy carrier pairs would not be the shortest that hold it),
-///   so (75, 130, 75). `k_ball_launcher`:
+///   the left hand), so (75, 130, 75). `k_ball_launcher`:
 ///   `(k_ball_launcher_muzzle_radius, k_ball_launcher_half_length, k_ball_launcher_muzzle_radius)`
 ///   = (140, 100, 140), shorter than its class length and narrower than its ball (a development
 ///   tool, exempt from the class rule).

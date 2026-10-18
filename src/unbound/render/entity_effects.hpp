@@ -16,6 +16,7 @@
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -165,13 +166,13 @@ struct ArmMeshDraws {
 };
 
 /// \brief The mesh-mode draws of `arm` of `state`, in draw order. Pure.
-/// \pre as `armPose` (`k_utility`) or `carrierArmPoses` (`k_large`); `meshes.arm` filled for
+/// \pre as `armPose` (`k_utility`) or `largeArmPose` (`k_large`); `meshes.arm` filled for
 ///   `state.spawn.suit_type`.
 /// \detail `k_utility`: `A = armPose(state, aim, now, flags, motion)`, `G =
 ///   utilityGripperPose(state, aim, now, flags, motion)`. `k_large`: `A` the
-///   `carrierArmPoses(state, aim, now, motion)` entry with `carrier == k_large` and `G` the
-///   `carrierGripperPoses` entry of the same index; all lists empty when there is none (light,
-///   medium). With `n = A.segment_count`, `r = A.segment_radius`, in order: the ball at
+///   `largeArmPose(state, aim, now, motion)` (its `segment_count` 2) and `G` its
+///   `largeGripperPose`; all lists empty when there is none (light, medium). With `n =
+///   A.segment_count`, `r = A.segment_radius`, in order: the ball at
 ///   `A.joint[i]` of radius `r * k_arm_elbow_joint_radius_scale` for every `i < n`; then segment
 ///   `i < n` from `A.joint[i]` to `A.joint[i + 1]` (the last to `G.hub_center`), skipped (no draw,
 ///   no fallback) when shorter than 1e-6 mm; then the ball at `G.hub_center` of `G.hub_radius`;
@@ -514,30 +515,83 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
                       unbound::BodyMotion const& motion);
 
-/// \brief Every arm of `animation/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`, then
-///   the arm's gripper of `animation/gripper_pose.hpp`'s `carrierGripperPoses(state, aim, now)`
-///   (same index): a sphere of `hub_radius` at `hub_center` and each of its `count` digit boxes via
-///   `addOrientedBox`. A pair member (`carrier` `k_small` or `k_medium`), flat links: a sphere of
-///   `segment_radius / 2` at the root `joint[0]`; per link `i` an oriented box from `joint[i]` to
-///   `link_end[i]` (the last link to its gripper's `hub_center` instead), centred between them,
-///   `forward` along the link, `up = link_normal[i]`, `right = cross(forward, up)`, half extents
-///   `(segment_radius, link_thickness / 2, length / 2)` (so `2 * segment_radius` wide and
-///   `link_thickness` thick); per pin `i >= 1` a cylinder of `segment_radius / 2` from `link_end[i
-///   - 1]` to `joint[i]`. The large arm: a sphere of `segment_radius *
-///   k_arm_elbow_joint_radius_scale` at every joint but the effector (`joint[0] ..
-///   joint[segment_count - 1]`) and a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]`
-///   per segment, except the last segment, which ends at its gripper's `hub_center`. Everything in
-///   `body_color` darkened by `k_arm_darken_scale`. From state alone, so a joined client draws the
-///   same. `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
-///   agent, zero with the graphics setting `body_motion` off), passed to every pose call. The above
-///   is the draw of every `model` but `k_mesh`; `meshes`, `armor_color` and `effect_color` are not
-///   read then. `k_mesh`: the large arm (`carrier == k_large`) draws as `addArm`'s `k_mesh` branch
-///   with `armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large)` (meshes in
-///   `suitMeshPalette(armor_color, body_color, effect_color)`, fallbacks as primitives in the
-///   darkened body colour); the small and medium pairs exactly as above (flat boxes in every
-///   model).
-/// \pre `aim.frame` is a unit vector; as `carrierArmPoses`; for `k_mesh`, `meshes.arm` filled
-///   for the suit.
+/// \brief How many straight pieces a drawn tube is cut into along its curve.
+inline constexpr std::size_t k_tube_draw_segments = 16;
+
+/// \brief How many sides the mesh model's tube section has (a stripe is one side wide).
+inline constexpr std::size_t k_tube_draw_sides = 12;
+
+/// \brief How many glowing stripes run along a tube in the mesh model, evenly spaced (120
+///   degrees apart).
+inline constexpr std::size_t k_tube_stripe_count = 3;
+
+/// \brief Over how many pieces from the root the mesh model's flattened base section rounds out.
+inline constexpr std::size_t k_tube_flatten_segments = 4;
+
+/// \brief One drawn piece of a tube: from `start` to `end` (world mm), its section's half width
+///   along `across` and half depth along `normal` (both unit, orthogonal to each other and to the
+///   piece).
+struct TubeDrawSegment {
+    unbound::Vec3<double> start;
+    unbound::Vec3<double> end;
+    unbound::Vec3<double> across;
+    unbound::Vec3<double> normal;
+    double half_width_mm;
+    double half_depth_mm;
+};
+
+/// \brief The `k_tube_draw_segments` pieces of `curve` (animation/tube_switch.hpp `TubeCurve`):
+///   piece `i` from `tubeCurvePoint(curve, i / n)` to `tubeCurvePoint(curve, (i + 1) / n)`.
+/// \detail `flatten` true (the mesh model): with `f = curve.base_flatten` and `s = min(1, i /
+///   k_tube_flatten_segments)`, the section's width : depth is `w = f + (1 - f) s` (the base
+///   flattened `f : 1`, round from piece `k_tube_flatten_segments` on) at the same area as the
+///   round section: `half_width = r sqrt(w)`, `half_depth = r / sqrt(w)` (`r = curve.radius_mm`).
+///   `flatten` false: every piece round, both `r`. `normal` is transported along the curve: for
+///   piece 0 the world up made orthogonal to the piece (world +x when that is shorter than 1e-6),
+///   for every later piece the previous `normal` made orthogonal to this piece (the previous
+///   `across` when that is shorter than 1e-6), normalised; `across = cross(axis, normal)` with
+///   `axis` the piece's unit direction (`normal` and `across` keep the previous piece's when the
+///   piece is shorter than 1e-9 mm). Pure.
+[[nodiscard]] std::vector<TubeDrawSegment> tubeDrawSegments(unbound::TubeCurve const& curve,
+                                                            bool flatten);
+
+/// \brief The CORE-style tubes of `state` (`tubeCurves(state, aim, now, motion, presentation)`,
+///   animation/tube_switch.hpp), each as its `tubeDrawSegments`. `k_capsule` and `k_body`: a chain
+///   of capsules (an oriented cylinder per piece of `radius_mm`, a sphere of the same radius at
+///   every piece's start and at the end) in `armor_color`. `k_mesh`: the flattened section
+///   (`tubeDrawSegments(curve, true)`): each piece an oriented cylinder where round (`half_width ==
+///   half_depth`) and an oriented box of its half width and depth where flattened, a sphere of
+///   the half depth at each piece's start, all in `armor_color`; and `k_tube_stripe_count`
+///   stripes along it, 120 degrees apart: stripe `k` at angle `θ = 2πk / 3` about the tube is one
+///   continuous chain through the points `joint_j + across_j (half_width_j + ρ/2) cos θ + normal_j
+///   (half_depth_j + ρ/2) sin θ` at every piece joint `j` (the frame and section of piece `j`, the
+///   last piece's at the end), a sphere of `ρ = π r / k_tube_draw_sides` (one side wide) at each
+///   point and an oriented cylinder of `ρ` between consecutive points, in `body_color` glowing at
+///   the suit seam's glow (`k_glow_suit_seam`), so the bloom pass picks them up. From state alone,
+///   so a joined client draws the same. The 2D renderer draws no tubes.
+/// \pre `aim.frame` is a unit vector; as `tubeCurves`.
+void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
+                 unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+                 unbound::WeaponAim const& aim, unbound::TickPoint now,
+                 unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
+                 SDL_FColor body_color);
+
+/// \brief The carrier arms of `state`: first its tubes (`addTubeArms(entity_renderer, state,
+///   presentation, aim, now, motion, model, armor_color, body_color)`), then the heavy's large arm
+///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper
+///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of
+///   `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[0]` and `joint[1]` and a cylinder
+///   of `segment_radius` from `joint[0]` to `joint[1]` and from `joint[1]` to the gripper's
+///   `hub_center`, then the gripper (a sphere of `hub_radius` at `hub_center` and each of its
+///   `count` digit boxes via `addOrientedBox`), everything in `body_color` darkened by
+///   `k_arm_darken_scale` (`meshes` and `effect_color` not read); in `k_mesh` as `addArm`'s
+///   `k_mesh` branch with `armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large)`
+///   (meshes in `suitMeshPalette(armor_color, body_color, effect_color)`, fallbacks as primitives
+///   in the darkened body colour). From state alone, so a joined client draws the same. `motion`:
+///   the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with
+///   the graphics setting `body_motion` off), passed to every pose call.
+/// \pre `aim.frame` is a unit vector; as `largeArmPose` and `tubeCurves`; for `k_mesh`,
+///   `meshes.arm` filled for the suit.
 /// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.

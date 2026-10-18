@@ -62,7 +62,7 @@ inline constexpr double k_arm_mesh_match_mm = 0.5;
 ///   de-duplicated within `k_arm_mesh_match_mm`: every positive `L - o` with `L` an entry of
 ///   `suitGeometry(suit).arm.segment_lengths` or the large arm's `segment_length` (when the suit
 ///   has a large arm, `carriers.large_arm.segment_count > 0`), and `o` one of `0`,
-///   `utilityGripper(suit).grasp_offset`, `carrierGripper(suit, k_large).grasp_offset` (large arm
+///   `utilityGripper(suit).grasp_offset`, `largeCarrierGripper(suit).grasp_offset` (large arm
 ///   only). Pure.
 /// \pre `suit` valid.
 /// \detail De-duplication keeps the first of each run of ascending values closer than
@@ -102,10 +102,10 @@ struct ArmMeshSet {
 ///   `armSegmentDrawnLengthsMm(suit)` entry, in that order. `balls`: one `buildArmBallMesh` per
 ///   distinct radius among, in this order, the joint radius `r * k_arm_elbow_joint_radius_scale`,
 ///   `utilityGripper(suit).hub_radius`, the rail claw's `hub_radius` and (large arm present)
-///   `carrierGripper(suit, k_large).hub_radius`. `blocks`: one `buildChamferedBoxMesh(half,
+///   `largeCarrierGripper(suit).hub_radius`. `blocks`: one `buildChamferedBoxMesh(half,
 ///   min(half) / 3, k_primary)` per distinct block among, in this order, the finger segment of
 ///   `utilityGripper(suit)` `(half_width, half_thickness, segment_length / 2)`, the same of
-///   `carrierGripper(suit, k_large)` (large arm present), the rail claw's saddle `(saddle_half
+///   `largeCarrierGripper(suit)` (large arm present), the rail claw's saddle `(saddle_half
 ///   .right, saddle_half.up, saddle_half.forward)` and its jaw `(jaw_half.right, jaw_half.up,
 ///   jaw_half.forward)`. Distinct means more than `k_arm_mesh_match_mm` from every earlier kept
 ///   key (for blocks, on some axis); the first of equal keys is kept.

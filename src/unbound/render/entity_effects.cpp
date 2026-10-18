@@ -12,13 +12,14 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
@@ -166,34 +167,6 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
     if (length_mm <= 1e-6) return;
     entity_renderer.addOrientedCylinder(start_joint + delta * 0.5, delta * (1.0 / length_mm),
                                         segment_radius_mm, length_mm * 0.5, color);
-}
-
-/// \brief The flat links of the pair member `arm` (`addCarrierArms`): the root sphere, each link a
-///   box (the last one ending at `hub`) and each eccentric pin a cylinder, in `color`.
-void addPairLinks(unbound::render3d::EntityRenderer& entity_renderer,
-                  unbound::CarrierArmPose const& arm, unbound::Vec3<unbound::Length> const& hub,
-                  SDL_FColor color) {
-    double const radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
-    double const thickness_mm = arm.link_thickness.numerical_value_in(unbound::mm);
-    entity_renderer.addSphere(toRenderVec3(arm.joint[0]), radius_mm * 0.5, color);
-    for (std::size_t j = 0; j < arm.segment_count; ++j) {
-        unbound::Vec3<unbound::Length> const start = arm.joint[j];
-        unbound::Vec3<unbound::Length> const end =
-            j + 1 == arm.segment_count ? hub : arm.link_end[j];
-        double const length_mm = unbound::magnitude(end - start).numerical_value_in(unbound::mm);
-        if (j > 0) {
-            addArmSegment(entity_renderer, toRenderVec3(arm.link_end[j - 1]),
-                          toRenderVec3(arm.joint[j]), radius_mm * 0.5, color);
-        }
-        if (length_mm <= 1e-6) continue;
-        unbound::Vec3<double> const axis = unbound::normalized(end - start);
-        unbound::Vec3<double> const normal = arm.link_normal[j];
-        unbound::Vec3<double> const across = unbound::cross(axis, normal);
-        entity_renderer.addOrientedBox(
-            toRenderVec3(start + (end - start) * 0.5),
-            unbound::render3d::Vec3{radius_mm, thickness_mm * 0.5, length_mm * 0.5},
-            toRenderDir(axis), toRenderDir(across), toRenderDir(normal), color);
-    }
 }
 
 /// \brief Any unit vector orthogonal to the unit `axis`.
@@ -666,48 +639,156 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                               color_for_weapon(round));
 }
 
+std::vector<TubeDrawSegment> tubeDrawSegments(unbound::TubeCurve const& curve, bool flatten) {
+    std::vector<TubeDrawSegment> segments;
+    segments.reserve(k_tube_draw_segments);
+    double const radius = curve.radius_mm;
+    unbound::Vec3<double> normal{0.0, 0.0, 1.0};
+    unbound::Vec3<double> across{1.0, 0.0, 0.0};
+    unbound::Vec3<double> previous = unbound::tubeCurvePoint(curve, 0.0);
+    for (std::size_t i = 0; i < k_tube_draw_segments; ++i) {
+        unbound::Vec3<double> const next = unbound::tubeCurvePoint(
+            curve, static_cast<double>(i + 1) / static_cast<double>(k_tube_draw_segments));
+        unbound::Vec3<double> const delta = next - previous;
+        double const length = unbound::magnitude(delta);
+        if (length > 1e-9) {
+            unbound::Vec3<double> const axis = delta * (1.0 / length);
+            unbound::Vec3<double> const seed =
+                i == 0 ? unbound::Vec3<double>{0.0, 0.0, 1.0} : normal;
+            unbound::Vec3<double> candidate = seed - axis * unbound::dot(seed, axis);
+            if (unbound::magnitude(candidate) < 1e-6) {
+                unbound::Vec3<double> const fallback =
+                    i == 0 ? unbound::Vec3<double>{1.0, 0.0, 0.0} : across;
+                candidate = fallback - axis * unbound::dot(fallback, axis);
+            }
+            normal = unbound::normalized(candidate);
+            across = unbound::cross(axis, normal);
+        }
+        double half_width = radius;
+        double half_depth = radius;
+        if (flatten) {
+            double const share = std::min(
+                1.0, static_cast<double>(i) / static_cast<double>(k_tube_flatten_segments));
+            double const ratio = curve.base_flatten + ((1.0 - curve.base_flatten) * share);
+            half_width = radius * std::sqrt(ratio);
+            half_depth = radius / std::sqrt(ratio);
+        }
+        segments.push_back(TubeDrawSegment{.start = previous,
+                                           .end = next,
+                                           .across = across,
+                                           .normal = normal,
+                                           .half_width_mm = half_width,
+                                           .half_depth_mm = half_depth});
+        previous = next;
+    }
+    return segments;
+}
+
+void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
+                 unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+                 unbound::WeaponAim const& aim, unbound::TickPoint now,
+                 unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
+                 SDL_FColor body_color) {
+    bool const mesh = model == SuitModel::k_mesh;
+    float const stripe_glow = suitMeshGlow();
+    for (unbound::TubeCurve const& curve :
+         unbound::tubeCurves(state, aim, now, motion, presentation)) {
+        std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);
+        double const stripe_radius =
+            std::numbers::pi * curve.radius_mm / static_cast<double>(k_tube_draw_sides);
+        for (TubeDrawSegment const& segment : segments) {
+            unbound::Vec3<double> const delta = segment.end - segment.start;
+            double const length = unbound::magnitude(delta);
+            entity_renderer.addSphere(toRenderVec3(segment.start), segment.half_depth_mm,
+                                      armor_color);
+            if (length <= 1e-6) continue;
+            unbound::Vec3<double> const axis = delta * (1.0 / length);
+            unbound::Vec3<double> const middle = segment.start + delta * 0.5;
+            bool const round = std::fabs(segment.half_width_mm - segment.half_depth_mm) < 1e-9;
+            if (round) {
+                entity_renderer.addOrientedCylinder(toRenderVec3(middle), toRenderDir(axis),
+                                                    segment.half_width_mm, length * 0.5,
+                                                    armor_color);
+            } else {
+                entity_renderer.addOrientedBox(
+                    toRenderVec3(middle),
+                    unbound::render3d::Vec3{segment.half_width_mm, segment.half_depth_mm,
+                                            length * 0.5},
+                    toRenderDir(axis), toRenderDir(segment.across), toRenderDir(segment.normal),
+                    armor_color);
+            }
+        }
+        if (mesh && !segments.empty()) {
+            for (std::size_t k = 0; k < k_tube_stripe_count; ++k) {
+                double const angle = 2.0 * std::numbers::pi * static_cast<double>(k) /
+                                     static_cast<double>(k_tube_stripe_count);
+                std::optional<unbound::Vec3<double>> previous;
+                for (std::size_t j = 0; j <= segments.size(); ++j) {
+                    TubeDrawSegment const& frame = segments[std::min(j, segments.size() - 1)];
+                    unbound::Vec3<double> const joint =
+                        j < segments.size() ? frame.start : frame.end;
+                    unbound::Vec3<double> const point =
+                        joint +
+                        frame.across *
+                            ((frame.half_width_mm + (0.5 * stripe_radius)) * std::cos(angle)) +
+                        frame.normal *
+                            ((frame.half_depth_mm + (0.5 * stripe_radius)) * std::sin(angle));
+                    entity_renderer.addSphere(toRenderVec3(point), stripe_radius, body_color,
+                                              stripe_glow);
+                    if (previous.has_value()) {
+                        unbound::Vec3<double> const delta = point - *previous;
+                        double const length = unbound::magnitude(delta);
+                        if (length > 1e-6) {
+                            entity_renderer.addOrientedCylinder(
+                                toRenderVec3(*previous + delta * 0.5),
+                                toRenderDir(delta * (1.0 / length)), stripe_radius, length * 0.5,
+                                body_color, stripe_glow);
+                        }
+                    }
+                    previous = point;
+                }
+            }
+        }
+        if (!segments.empty()) {
+            entity_renderer.addSphere(toRenderVec3(segments.back().end),
+                                      segments.back().half_depth_mm, armor_color);
+        }
+    }
+}
+
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color) {
-    bool const mesh = model == SuitModel::k_mesh;
-    if (mesh) {
+    addTubeArms(entity_renderer, state, presentation, aim, now, motion, model, armor_color,
+                body_color);
+    std::optional<unbound::LargeArmPose> const arm =
+        unbound::largeArmPose(state, aim, now, motion, presentation);
+    if (!arm.has_value()) return;
+    if (model == SuitModel::k_mesh) {
         addArmMeshDraws(
             entity_renderer,
             armMeshDraws(state, presentation, aim, now, {}, {}, motion, meshes, RobotArm::k_large),
             body_color, armor_color, effect_color);
+        return;
     }
-    unbound::CarrierArmPoses const poses =
-        unbound::carrierArmPoses(state, aim, now, motion, presentation);
-    unbound::CarrierGripperPoses const grippers =
-        unbound::carrierGripperPoses(state, aim, now, motion, presentation);
+    unbound::GripperPose const gripper =
+        *unbound::largeGripperPose(state, aim, now, motion, presentation);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        unbound::CarrierArmPose const& arm = poses.arms[i];
-        bool const large = arm.carrier == unbound::weapon::WeaponCategoryType::k_large;
-        if (mesh && large) continue;
-        unbound::GripperPose const& gripper = grippers.grippers[i];
-        double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
-        if (!large) {
-            addPairLinks(entity_renderer, arm, gripper.hub_center, darkened);
-            addGripper(entity_renderer, gripper, darkened);
-            continue;
-        }
-        double const joint_radius_mm =
-            (arm.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
-                .numerical_value_in(unbound::mm);
-        for (std::size_t j = 0; j < arm.segment_count; ++j) {
-            unbound::render3d::Vec3 const start = toRenderVec3(arm.joint[j]);
-            unbound::render3d::Vec3 const end = j + 1 == arm.segment_count
-                                                    ? toRenderVec3(gripper.hub_center)
-                                                    : toRenderVec3(arm.joint[j + 1]);
-            entity_renderer.addSphere(start, joint_radius_mm, darkened);
-            addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
-        }
-        addGripper(entity_renderer, gripper, darkened);
+    double const segment_radius_mm = arm->segment_radius.numerical_value_in(unbound::mm);
+    double const joint_radius_mm = (arm->segment_radius * unbound::k_arm_elbow_joint_radius_scale)
+                                       .numerical_value_in(unbound::mm);
+    for (std::size_t j = 0; j + 1 < arm->joint.size(); ++j) {
+        unbound::render3d::Vec3 const start = toRenderVec3(arm->joint[j]);
+        unbound::render3d::Vec3 const end = j + 2 == arm->joint.size()
+                                                ? toRenderVec3(gripper.hub_center)
+                                                : toRenderVec3(arm->joint[j + 1]);
+        entity_renderer.addSphere(start, joint_radius_mm, darkened);
+        addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
     }
+    addGripper(entity_renderer, gripper, darkened);
 }
 
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
@@ -996,19 +1077,13 @@ ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
         gripper = unbound::utilityGripperPose(state, aim, now, flags, motion, presentation,
                                               flag_presentation);
     } else {
-        unbound::CarrierArmPoses const poses =
-            unbound::carrierArmPoses(state, aim, now, motion, presentation);
-        std::optional<std::size_t> large;
-        for (std::size_t i = 0; i < poses.count; ++i) {
-            if (poses.arms[i].carrier == unbound::weapon::WeaponCategoryType::k_large) large = i;
-        }
-        if (!large.has_value()) return out;
-        unbound::CarrierArmPose const& pose = poses.arms[*large];
-        joints = pose.joint;
-        segment_count = pose.segment_count;
-        segment_radius = pose.segment_radius;
-        gripper =
-            unbound::carrierGripperPoses(state, aim, now, motion, presentation).grippers[*large];
+        std::optional<unbound::LargeArmPose> const pose =
+            unbound::largeArmPose(state, aim, now, motion, presentation);
+        if (!pose.has_value()) return out;
+        for (std::size_t i = 0; i < pose->joint.size(); ++i) joints[i] = pose->joint[i];
+        segment_count = pose->joint.size() - 1;
+        segment_radius = pose->segment_radius;
+        gripper = *unbound::largeGripperPose(state, aim, now, motion, presentation);
     }
     ArmMeshIndices const& table = meshes.arm[static_cast<std::size_t>(state.spawn.suit_type)];
     auto const near = [](double a, double b) {

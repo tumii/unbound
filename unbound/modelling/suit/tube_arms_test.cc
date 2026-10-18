@@ -1,0 +1,222 @@
+// modelling/suit/tube_arms.hpp: which suits have which tubes, the shared and mirrored switch keys,
+// the documented key directions and the relations between the keys, and the attach points.
+#include "unbound/modelling/suit/tube_arms.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <optional>
+#include <string>
+
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                             suit::SuitType::k_heavy};
+constexpr std::array k_slots{StowSlot::k_small, StowSlot::k_medium};
+constexpr std::array k_sides{TubeSide::k_right, TubeSide::k_left};
+
+std::string label(suit::SuitType suit, StowSlot slot) {
+    return "suit " + std::to_string(static_cast<int>(suit)) + " slot " +
+           std::to_string(static_cast<int>(slot));
+}
+
+bool isLightMedium(suit::SuitType suit, StowSlot slot) {
+    return suit == suit::SuitType::k_light && slot == StowSlot::k_medium;
+}
+
+double lengthOf(DirectionMilli d) {
+    return std::sqrt(double(d.right) * d.right + double(d.forward) * d.forward +
+                     double(d.up) * d.up);
+}
+
+double dotOf(DirectionMilli a, DirectionMilli b) {
+    return double(a.right) * b.right + double(a.forward) * b.forward + double(a.up) * b.up;
+}
+
+void expectUnitAndOrthogonal(GunKey const& key, char const* name) {
+    EXPECT_NEAR(lengthOf(key.forward), 1000.0, 1.0) << name;
+    EXPECT_NEAR(lengthOf(key.up), 1000.0, 1.0) << name;
+    EXPECT_NEAR(dotOf(key.forward, key.up), 0.0, 1000.0) << name;  // within 1/1000 of 1000^2
+}
+
+TEST(TubeArmTest, IsNulloptExactlyForTheLightsMediumSlot) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            SCOPED_TRACE(label(suit, slot));
+            for (TubeSide const side : k_sides) {
+                EXPECT_EQ(tubeArm(suit, slot, side).has_value(), !isLightMedium(suit, slot));
+            }
+            EXPECT_EQ(tubeSwitchKeys(suit, slot).has_value(), !isLightMedium(suit, slot));
+        }
+    }
+}
+
+TEST(TubeArmTest, TheLeftTubeIsTheRightTubesMirrorImage) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeArmGeometry const r = *tubeArm(suit, slot, TubeSide::k_right);
+            TubeArmGeometry const l = *tubeArm(suit, slot, TubeSide::k_left);
+            EXPECT_EQ(l.base, mirroredAcrossRight(r.base));
+            EXPECT_EQ(l.rest_end, mirroredAcrossRight(r.rest_end));
+            EXPECT_EQ(l.base_tangent, mirroredDirection(r.base_tangent));
+            EXPECT_EQ(l.radius, r.radius);
+            EXPECT_EQ(l.base_flatten, r.base_flatten);
+            EXPECT_GT(r.radius, 0 * mm);
+            EXPECT_GT(r.base.right, 0 * mm) << "the right tube roots on the pack's right side";
+            EXPECT_NEAR(lengthOf(r.base_tangent), 1000.0, 1.0);
+        }
+    }
+}
+
+// Criterion 8: both slots of a suit share the hand-over and take-over keys.
+TEST(TubeSwitchKeysTest, BothSlotsOfASuitShareTheHandOverAndTakeOverKeys) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        TubeSwitchKeys const small = *tubeSwitchKeys(suit, StowSlot::k_small);
+        TubeSwitchKeys const medium = *tubeSwitchKeys(suit, StowSlot::k_medium);
+        EXPECT_EQ(small.hand_over, medium.hand_over);
+        EXPECT_EQ(small.take_over, medium.take_over);
+        EXPECT_EQ(small.hand_back, medium.hand_back);
+    }
+}
+
+TEST(TubeSwitchKeysTest, EqualTubeSwitchKeysOfTheSuitsRow) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            EXPECT_EQ(*tubeSwitchKeys(suit, slot),
+                      tubeSwitchKeysOf(k_tube_rows[static_cast<std::size_t>(suit)], slot))
+                << label(suit, slot);
+        }
+    }
+}
+
+// Criterion 8: hand_back is hand_over mirrored with the barrel up and the grip still back.
+TEST(TubeSwitchKeysTest, HandBackMirrorsHandOverWithTheBarrelUp) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            EXPECT_EQ(k.hand_back.anchor, mirroredAcrossRight(k.hand_over.anchor));
+            EXPECT_EQ(k.hand_back.forward,
+                      reversedDirection(mirroredDirection(k.hand_over.forward)));
+            EXPECT_EQ(k.hand_back.up, mirroredDirection(k.hand_over.up));
+            EXPECT_GT(k.hand_back.forward.up, 0) << "barrel up";
+            EXPECT_LT(k.hand_over.forward.up, 0) << "barrel down";
+            EXPECT_LT(k.hand_back.anchor.right, 0 * mm) << "beside the left hip";
+        }
+    }
+}
+
+TEST(TubeSwitchKeysTest, SwingBackMirrorsSwingWithTheGripDown) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            EXPECT_EQ(k.swing_back.anchor, mirroredAcrossRight(k.swing.anchor));
+            EXPECT_EQ(k.swing_back.forward, mirroredDirection(k.swing.forward));
+            EXPECT_EQ(k.swing_back.up, reversedDirection(mirroredDirection(k.swing.up)));
+        }
+    }
+}
+
+TEST(TubeSwitchKeysTest, EveryKeyDirectionIsUnitWithinAThousandthAndOrthogonal) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            expectUnitAndOrthogonal(k.stow, "stow");
+            expectUnitAndOrthogonal(k.swing, "swing");
+            expectUnitAndOrthogonal(k.hand_over, "hand_over");
+            expectUnitAndOrthogonal(k.take_over, "take_over");
+            expectUnitAndOrthogonal(k.hand_back, "hand_back");
+            expectUnitAndOrthogonal(k.swing_back, "swing_back");
+        }
+    }
+}
+
+// The key directions tubeSwitchKeys' \detail states for every row.
+TEST(TubeSwitchKeysTest, KeysPointAsDocumented) {
+    constexpr DirectionMilli k_back{0, -1000, 0};
+    constexpr DirectionMilli k_down{0, 0, -1000};
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            EXPECT_EQ(k.stow.forward, k_back) << "stow points straight back";
+            EXPECT_EQ(k.stow.up, (DirectionMilli{-1000, 0, 0})) << "grip to the right";
+            EXPECT_EQ(k.swing.forward, k_back);
+            EXPECT_EQ(k.swing.up, k_down) << "grip up";
+            EXPECT_EQ(k.hand_over.forward, k_down);
+            EXPECT_EQ(k.hand_over.up, (DirectionMilli{0, 1000, 0})) << "grip back";
+            EXPECT_EQ(k.take_over.forward, (DirectionMilli{-1000, 0, 0})) << "points left";
+            EXPECT_EQ(k.take_over.up, (DirectionMilli{0, 0, 1000})) << "grip down";
+        }
+    }
+}
+
+// Where the keys sit relative to each other and the body (k_tube_rows' \detail).
+TEST(TubeSwitchKeysTest, KeysSitWhereTheRowsSay) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            EXPECT_LT(k.stow.anchor.forward, 0 * mm) << "stow behind the body";
+            EXPECT_GT(k.swing.anchor.right, k.stow.anchor.right) << "swung out to the right";
+            EXPECT_GT(k.hand_over.anchor.right, 0 * mm) << "beside the right hip";
+            EXPECT_GT(k.take_over.anchor.forward, k.stow.anchor.forward) << "in front of the chest";
+            EXPECT_GT(k.take_over.anchor.forward, 0 * mm);
+        }
+    }
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_GT(tubeSwitchKeys(suit, StowSlot::k_medium)->stow.anchor.up,
+                  tubeSwitchKeys(suit, StowSlot::k_small)->stow.anchor.up)
+            << "medium stows on the upper pack, small on the lower";
+    }
+}
+
+TEST(TubeStowSlotTest, OnlyTheSmallAndMediumCarriersAreTubeStowed) {
+    using C = weapon::WeaponCategoryType;
+    EXPECT_EQ(tubeStowSlot(C::k_small), StowSlot::k_small);
+    EXPECT_EQ(tubeStowSlot(C::k_medium), StowSlot::k_medium);
+    for (C const c : {C::k_none, C::k_side_arm, C::k_large, C::k_arm, C::k_melee}) {
+        EXPECT_FALSE(tubeStowSlot(c).has_value()) << static_cast<int>(c);
+    }
+}
+
+TEST(TubeAttachTest, RearAttachIsTheRearFaceCentreAndFrontAttachIsOnTheTopFace) {
+    for (int i = static_cast<int>(weapon::WeaponType::k_pistol);
+         i <= static_cast<int>(weapon::WeaponType::k_mortar); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        SCOPED_TRACE(i);
+        FrameOffsetMm const h = weaponFoldedHalfExtents(type);
+        FrameOffsetMm const rear = tubeRearAttach(type);
+        EXPECT_EQ(rear, (FrameOffsetMm{.right = 0 * mm, .forward = -h.forward, .up = 0 * mm}));
+        FrameOffsetMm const front = tubeFrontAttach(type);
+        EXPECT_EQ(front.right, 0 * mm);
+        EXPECT_EQ(front.up, h.up);
+        MilliMeterI32 const setback =
+            h.forward < k_tube_front_attach_setback ? h.forward : k_tube_front_attach_setback;
+        EXPECT_EQ(front.forward, h.forward - setback);
+        EXPECT_GE(front.forward, 0 * mm) << "never behind the envelope's centre";
+        EXPECT_LE(front.forward, h.forward) << "never past the front face";
+    }
+}
+
+}  // namespace
+}  // namespace unbound

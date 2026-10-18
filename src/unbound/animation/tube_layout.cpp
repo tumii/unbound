@@ -1,0 +1,439 @@
+#include "src/unbound/animation/tube_layout.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
+
+namespace unbound {
+namespace {
+
+using V = Vec3<double>;
+using Category = weapon::WeaponCategoryType;
+
+/// \brief `v` in mm.
+V mmOf(Vec3<Length> const& v) {
+    return V{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+/// \brief Whether `kind` is a human arm part.
+bool isHumanArmKind(BodyPartKind kind) {
+    return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+}
+
+/// \brief Whether `role` is a main thruster's.
+bool isMainRole(ThrusterRole role) {
+    return role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
+           role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
+}
+
+/// \brief The surface points of `box`, at most `step` mm apart along each face's edges.
+std::vector<V> surfacePoints(WeaponBoxPose const& box, double step) {
+    V const c = mmOf(box.center);
+    std::array<V, 3> const axes{box.right, box.up, box.forward};
+    std::array<double, 3> const half{box.half_extents.x.numerical_value_in(mm),
+                                     box.half_extents.y.numerical_value_in(mm),
+                                     box.half_extents.z.numerical_value_in(mm)};
+    std::array<std::size_t, 3> counts{};
+    for (std::size_t a = 0; a < 3; ++a) {
+        counts[a] = static_cast<std::size_t>(std::ceil((2.0 * half[a]) / step)) + 1;
+    }
+    auto const at = [&](std::size_t a, std::size_t i) {
+        return counts[a] == 1 ? 0.0
+                              : -half[a] + ((2.0 * half[a] * static_cast<double>(i)) /
+                                            static_cast<double>(counts[a] - 1));
+    };
+    std::vector<V> points;
+    for (std::size_t normal = 0; normal < 3; ++normal) {
+        std::size_t const a = (normal + 1) % 3;
+        std::size_t const b = (normal + 2) % 3;
+        for (double const sign : {-1.0, 1.0}) {
+            for (std::size_t i = 0; i < counts[a]; ++i) {
+                for (std::size_t j = 0; j < counts[b]; ++j) {
+                    points.push_back(c + (axes[normal] * (sign * half[normal])) +
+                                     (axes[a] * at(a, i)) + (axes[b] * at(b, j)));
+                }
+            }
+        }
+    }
+    return points;
+}
+
+/// \brief The signed distance (mm) from the sphere at `center` of `radius` to `box`.
+double boxSphereMm(WeaponBoxPose const& box, V const& center, double radius) {
+    V const d = center - mmOf(box.center);
+    std::array<double, 3> const local{dot(d, box.right), dot(d, box.up), dot(d, box.forward)};
+    std::array<double, 3> const half{box.half_extents.x.numerical_value_in(mm),
+                                     box.half_extents.y.numerical_value_in(mm),
+                                     box.half_extents.z.numerical_value_in(mm)};
+    double outside_sq = 0.0;
+    double inside = -std::numeric_limits<double>::infinity();
+    for (std::size_t a = 0; a < 3; ++a) {
+        double const q = std::abs(local[a]) - half[a];
+        if (q > 0.0) outside_sq += q * q;
+        inside = std::max(inside, q);
+    }
+    double const distance = outside_sq > 0.0 ? std::sqrt(outside_sq) : inside;
+    return distance - radius;
+}
+
+/// \brief `box` with the folded envelope of `gun` (`weaponFoldedHalfExtents`) about the same rear
+///   face centre.
+WeaponBoxPose foldedOn(WeaponBoxPose const& box, weapon::WeaponType gun) {
+    Vec3<Length> const rear = box.center - box.forward * box.half_extents.z;
+    Vec3<Length> const half = weaponFrameVec(weaponFoldedHalfExtents(gun));
+    WeaponBoxPose folded = box;
+    folded.half_extents = half;
+    folded.center = rear + box.forward * half.z;
+    return folded;
+}
+
+/// \brief One sampled gun box with its path flag and time.
+struct Sample {
+    WeaponBoxPose box;
+    bool incoming;
+    double ms;
+};
+
+}  // namespace
+
+std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot) {
+    std::vector<weapon::WeaponType> guns;
+    if (!tubeArm(suit, slot, TubeSide::k_right).has_value()) return guns;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (type == weapon::WeaponType::k_ball_launcher) continue;
+        Category const category = weapon::describe(type).category;
+        bool const fits = category == Category::k_side_arm || category == Category::k_small ||
+                          (slot == StowSlot::k_medium && category == Category::k_medium);
+        if (fits) guns.push_back(type);
+    }
+    return guns;
+}
+
+std::optional<TubeLayoutState> tubeLayoutState(suit::SuitType suit, StowSlot slot,
+                                               weapon::WeaponType gun) {
+    suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
+    std::vector<weapon::WeaponType> fill(capacity.sidearm, weapon::WeaponType::k_pistol);
+    if (slot == StowSlot::k_medium)
+        fill.insert(fill.end(), capacity.small, weapon::WeaponType::k_chaingun_s);
+    std::size_t const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    std::size_t const last = static_cast<std::size_t>(InventorySlot::k_weapon_4);
+    if (first + fill.size() > last) return std::nullopt;
+    PlayerState state{};
+    state.spawn.suit_type = suit;
+    state.spawn.loadout.weapons.fill(weapon::WeaponType::k_none);
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_melee;
+    for (std::size_t i = 0; i < fill.size(); ++i) state.spawn.loadout.weapons[first + i] = fill[i];
+    auto const gun_slot = static_cast<InventorySlot>(first + fill.size());
+    state.spawn.loadout.weapons[first + fill.size()] = gun;
+    if (tubeSlotOf(state, gun_slot) != slot) return std::nullopt;
+    return TubeLayoutState{.state = state, .slot = gun_slot};
+}
+
+TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys const& keys,
+                                 double sample_mm) {
+    PlayerState const& state = layout.state;
+    suit::SuitType const suit = state.spawn.suit_type;
+    weapon::WeaponType const gun =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    std::size_t const steps = static_cast<std::size_t>(std::lround(1.0 / k_tube_sample_share));
+    double const duration_ms =
+        static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
+
+    std::vector<Sample> samples;
+    TubePathMeasure m{.body_mm = std::numeric_limits<double>::infinity(),
+                      .body_part = 0,
+                      .body_ms = 0.0,
+                      .body_incoming = false,
+                      .main_mm = std::numeric_limits<double>::infinity(),
+                      .main_ms = 0.0,
+                      .main_incoming = false,
+                      .waist_mm = std::numeric_limits<double>::infinity(),
+                      .waist_ms = 0.0,
+                      .waist_incoming = false,
+                      .incoming_length_mm = {0.0, 0.0},
+                      .outgoing_length_mm = {0.0, 0.0, 0.0},
+                      .right_reach_mm = 0.0,
+                      .left_reach_mm = 0.0,
+                      .anchor_step_mm = 0.0};
+    auto const rear = [](WeaponBoxPose const& box) {
+        return mmOf(box.center - box.forward * box.half_extents.z);
+    };
+    std::optional<V> previous_in;
+    std::optional<V> previous_out;
+    for (std::size_t k = 0; k <= steps; ++k) {
+        double const p = static_cast<double>(k) / static_cast<double>(steps);
+        SwitchGunPose const in = tubeIncomingPoseOn(state, aim, layout.slot, keys, p);
+        SwitchGunPose const out = tubeOutgoingPoseOn(state, aim, layout.slot, keys, p);
+        samples.push_back({foldedOn(in.box, gun), true, p * duration_ms});
+        samples.push_back({foldedOn(out.box, gun), false, p * duration_ms});
+        V const a_in = rear(in.box);
+        V const a_out = rear(out.box);
+        if (previous_in.has_value()) {
+            m.incoming_length_mm[in.holder == Holder::k_right_tube ? 0 : 1] +=
+                magnitude(a_in - *previous_in);
+            std::size_t const leg = out.holder == Holder::k_right_hand  ? 0
+                                    : out.holder == Holder::k_left_hand ? 1
+                                                                        : 2;
+            m.outgoing_length_mm[leg] += magnitude(a_out - *previous_out);
+        }
+        previous_in = a_in;
+        previous_out = a_out;
+    }
+
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    SuitGeometry const& geometry = suitGeometry(suit);
+    for (Sample const& sample : samples) {
+        for (V const& point : surfacePoints(sample.box, sample_mm)) {
+            for (std::size_t i = 0; i < body.size(); ++i) {
+                if (isHumanArmKind(body[i].kind)) continue;
+                double const d =
+                    bodyPartOutsideMm(body[i], point.x, point.y, point.z) - k_tube_gun_inflation_mm;
+                if (d < m.body_mm) {
+                    m.body_mm = d;
+                    m.body_part = i;
+                    m.body_ms = sample.ms;
+                    m.body_incoming = sample.incoming;
+                }
+            }
+        }
+        for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
+            ThrusterGeometry const& orb = geometry.thrusters[i];
+            bool const main = isMainRole(orb.role);
+            bool const waist = orb.role == ThrusterRole::k_waist;
+            if (!main && !waist) continue;
+            V const center{static_cast<double>(orb.center.right.numerical_value_in(mm)),
+                           static_cast<double>(orb.center.forward.numerical_value_in(mm)),
+                           static_cast<double>(orb.center.up.numerical_value_in(mm))};
+            double const d = boxSphereMm(sample.box, center,
+                                         static_cast<double>(orb.radius.numerical_value_in(mm))) -
+                             k_tube_gun_inflation_mm;
+            if (main && d < m.main_mm) {
+                m.main_mm = d;
+                m.main_ms = sample.ms;
+                m.main_incoming = sample.incoming;
+            }
+            if (waist && d < m.waist_mm) {
+                m.waist_mm = d;
+                m.waist_ms = sample.ms;
+                m.waist_incoming = sample.incoming;
+            }
+        }
+    }
+
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
+    BodyProportions const& proportions = geometry.body_proportions;
+    Length const reach = MilliMeterF64{proportions.upper_arm_length + proportions.forearm_length} *
+                         k_hold_reach_fraction;
+    auto const excess = [&](detail::HandTarget const& target, BodySide side) {
+        Vec3<Length> const wrist = target.palm - target.forward * detail::wristToPalm(suit);
+        Vec3<Length> const shoulder = detail::readyArmPose(torso, side).shoulder;
+        return (magnitude(wrist - shoulder) - reach).numerical_value_in(mm);
+    };
+    WeaponBoxPose const hand_over =
+        tubeIncomingPoseOn(state, aim, layout.slot, keys, k_tube_in_end).box;
+    m.right_reach_mm =
+        excess(detail::gripTarget(hand_over, gun, suit, BodySide::k_right), BodySide::k_right);
+    WeaponBoxPose const take_over =
+        tubeOutgoingPoseOn(state, aim, layout.slot, keys, k_take_over_end).box;
+    WeaponBoxPose const hand_back =
+        tubeOutgoingPoseOn(state, aim, layout.slot, keys, k_hand_back_end).box;
+    m.left_reach_mm =
+        std::max(excess(detail::frontAttachTarget(take_over, gun, suit), BodySide::k_left),
+                 excess(detail::frontAttachTarget(hand_back, gun, suit), BodySide::k_left));
+    std::size_t const ms_steps = static_cast<std::size_t>(std::lround(duration_ms));
+    for (double const pitch_deg : {-60.0, 0.0, 60.0}) {
+        double const pitch = pitch_deg * std::numbers::pi / 180.0;
+        WeaponAim const pitched{.frame = {0.0, std::cos(pitch), std::sin(pitch)}, .target = {}};
+        std::optional<V> last_in;
+        std::optional<V> last_out;
+        for (std::size_t k = 0; k <= ms_steps; ++k) {
+            double const p = static_cast<double>(k) / static_cast<double>(ms_steps);
+            V const a_in = rear(tubeIncomingPoseOn(state, pitched, layout.slot, keys, p).box);
+            V const a_out = rear(tubeOutgoingPoseOn(state, pitched, layout.slot, keys, p).box);
+            if (last_in.has_value()) {
+                m.anchor_step_mm = std::max(
+                    {m.anchor_step_mm, magnitude(a_in - *last_in), magnitude(a_out - *last_out)});
+            }
+            last_in = a_in;
+            last_out = a_out;
+        }
+    }
+    return m;
+}
+
+TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
+    double const inf = std::numeric_limits<double>::infinity();
+    TubeClearance result{.body_mm = {inf, inf},
+                         .main_mm = {inf, inf},
+                         .gun_mm = {inf, inf},
+                         .end_step_mm = {0.0, 0.0}};
+    PlayerState base = layout.state;
+    suit::SuitType const suit = base.spawn.suit_type;
+    suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
+    std::optional<StowSlot> const own = tubeSlotOf(base, layout.slot);
+    std::vector<weapon::WeaponType> extras;
+    if (own == StowSlot::k_small && capacity.medium > 0)
+        extras.push_back(weapon::WeaponType::k_chaingun_m);
+    if (own == StowSlot::k_medium && capacity.small > 0)
+        extras.push_back(weapon::WeaponType::k_chaingun_s);
+    if (capacity.large > 0) extras.push_back(weapon::WeaponType::k_mortar);
+    for (weapon::WeaponType const extra : extras) {
+        for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+             i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
+            if (base.spawn.loadout.weapons[i] != weapon::WeaponType::k_none) continue;
+            PlayerState candidate = base;
+            candidate.spawn.loadout.weapons[i] = extra;
+            if (tubeSlotOf(candidate, layout.slot) == own) base = candidate;
+            break;
+        }
+    }
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    SuitGeometry const& geometry = suitGeometry(suit);
+    NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
+    std::size_t const steps = static_cast<std::size_t>(toNanos(duration) / 1'000'000);
+    TickPoint const start = tickFromNanos(1'000'000'000);
+    for (std::size_t path = 0; path < 2; ++path) {
+        std::vector<V> last_ends;
+        PlayerState state = base;
+        AgentPresentation presentation{};
+        state.live.slots.switched_at = start;
+        auto const melee = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        state.live.slots.current = path == 0 ? static_cast<std::uint8_t>(layout.slot) : melee;
+        presentation.previous_slot = path == 0 ? melee : static_cast<std::uint8_t>(layout.slot);
+        for (std::size_t k = 0; k <= steps; ++k) {
+            TickPoint const now = start + (toNanos(duration) * static_cast<std::int64_t>(k) /
+                                           static_cast<std::int64_t>(steps)) *
+                                              ns;
+            std::vector<WeaponBoxPose> guns;
+            for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+                 i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
+                auto const slot = static_cast<InventorySlot>(i);
+                if (slot == layout.slot || i == state.live.slots.current ||
+                    state.spawn.loadout.weapons[i] == weapon::WeaponType::k_none) {
+                    continue;
+                }
+                weapon::WeaponCategoryType const c =
+                    carrierClass(suit, state.spawn.loadout.weapons, slot);
+                if (c != weapon::WeaponCategoryType::k_small &&
+                    c != weapon::WeaponCategoryType::k_medium &&
+                    c != weapon::WeaponCategoryType::k_large) {
+                    continue;
+                }
+                guns.push_back(idleWeaponPose(state, aim, now, slot, {}, presentation));
+            }
+            std::vector<TubeCurve> const curves = tubeCurves(state, aim, now, {}, presentation);
+            for (std::size_t c = 0; c < curves.size() && c < last_ends.size(); ++c) {
+                result.end_step_mm[path] = std::max(
+                    result.end_step_mm[path], magnitude(curves[c].control_mm[3] - last_ends[c]));
+            }
+            last_ends.clear();
+            for (TubeCurve const& curve : curves) last_ends.push_back(curve.control_mm[3]);
+            for (TubeCurve const& curve : curves) {
+                for (std::size_t q = 0; q <= 32; ++q) {
+                    V const p = tubeCurvePoint(curve, static_cast<double>(q) / 32.0);
+                    double const r = curve.radius_mm;
+                    if (magnitude(p - curve.control_mm[0]) < k_tube_root_skip * r) continue;
+                    for (BodyPart const& part : body) {
+                        if (isHumanArmKind(part.kind)) continue;
+                        result.body_mm[path] = std::min(result.body_mm[path],
+                                                        bodyPartOutsideMm(part, p.x, p.y, p.z) - r);
+                    }
+                    for (std::size_t i = 0; i < geometry.thruster_entries; ++i) {
+                        ThrusterGeometry const& orb = geometry.thrusters[i];
+                        if (!isMainRole(orb.role)) continue;
+                        V const c{static_cast<double>(orb.center.right.numerical_value_in(mm)),
+                                  static_cast<double>(orb.center.forward.numerical_value_in(mm)),
+                                  static_cast<double>(orb.center.up.numerical_value_in(mm))};
+                        result.main_mm[path] = std::min(
+                            result.main_mm[path],
+                            magnitude(p - c) -
+                                static_cast<double>(orb.radius.numerical_value_in(mm)) - r);
+                    }
+                    for (WeaponBoxPose const& gun : guns) {
+                        result.gun_mm[path] = std::min(result.gun_mm[path], boxSphereMm(gun, p, r));
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}
+
+double tubeMaxStretch(TubeLayoutState const& layout) {
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    auto const length = [](TubeCurve const& curve) {
+        double total = 0.0;
+        V previous = tubeCurvePoint(curve, 0.0);
+        for (std::size_t k = 1; k <= 64; ++k) {
+            V const point = tubeCurvePoint(curve, static_cast<double>(k) / 64.0);
+            total += magnitude(point - previous);
+            previous = point;
+        }
+        return total;
+    };
+    PlayerState drawn = layout.state;
+    drawn.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+    TickPoint const start = tickFromNanos(1'000'000'000);
+    std::vector<TubeCurve> const rest = tubeCurves(drawn, aim, start);
+    std::size_t const steps = static_cast<std::size_t>(std::lround(1.0 / k_tube_sample_share));
+    NanosecondI64 const duration =
+        suit::describe(layout.state.spawn.suit_type).slot_switch_duration;
+    double stretch = 0.0;
+    for (bool const incoming : {true, false}) {
+        PlayerState state = layout.state;
+        AgentPresentation presentation{};
+        state.live.slots.switched_at = start;
+        if (incoming) {
+            state.live.slots.current = static_cast<std::uint8_t>(layout.slot);
+            presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        } else {
+            state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            presentation.previous_slot = static_cast<std::uint8_t>(layout.slot);
+        }
+        for (std::size_t k = 0; k <= steps; ++k) {
+            TickPoint const now = start + (toNanos(duration) * static_cast<std::int64_t>(k) /
+                                           static_cast<std::int64_t>(steps)) *
+                                              ns;
+            std::vector<TubeCurve> const curves = tubeCurves(state, aim, now, {}, presentation);
+            for (std::size_t i = 0; i < curves.size() && i < rest.size(); ++i) {
+                double const base = length(rest[i]);
+                if (base > 1e-9) stretch = std::max(stretch, length(curves[i]) / base);
+            }
+        }
+    }
+    return stretch;
+}
+
+}  // namespace unbound

@@ -22,8 +22,8 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -44,6 +44,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
@@ -695,18 +696,22 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
             }
-            // A small- or medium-carried gun is caught by the right hand at the hand-over key at
-            // half the switch: the grip target is its grip there, the
-            // steadying hand still waits at the ready wrist.
+            // A small- or medium-carried gun is in the right hand's leg of its tube switch at half
+            // the switch: the grip target is its grip on the incoming box, the steadying hand a
+            // quarter of the way from the ready wrist (its blend runs from k_tube_in_end to 1).
             if (carrier == weapon::WeaponCategoryType::k_small ||
                 carrier == weapon::WeaponCategoryType::k_medium) {
                 if (done.hold == HandHold::k_grip) {
+                    std::optional<SwitchGunPose> const incoming =
+                        tubeSwitchPoses(state, aim, k_now).incoming;
+                    ASSERT_TRUE(incoming.has_value());
                     expectReachingFor(
                         hc.suit, arm,
-                        gripHand(hc.suit, swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
+                        gripHand(hc.suit, incoming->box,
                                  hc.weapons[static_cast<std::size_t>(hc.slot)], side));
                 } else {
-                    expectReachingFor(hc.suit, arm, ready);
+                    double const share = (0.5 - k_tube_in_end) / (1.0 - k_tube_in_end);
+                    expectReachingFor(hc.suit, arm, blendHand(ready, full_target, share));
                 }
                 continue;
             }
@@ -715,11 +720,11 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
     }
 }
 
-// humanArmPoses' \detail for a pair-carried current slot: a small or a medium gun is caught by the
-// right hand at the hand-over key beside the right hip (no left-hand
-// catch); the steadying left hand waits at the ready wrist until half the switch. Sampled in every
-// phase of the schedule.
-TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule) {
+// humanArmPoses' \detail for a tube-stowed current slot: a small or a medium gun is taken by the
+// right hand at the right hand-over key (no left-hand catch), which it reaches exactly when the
+// right tube brings the gun there; the steadying left hand waits at the ready wrist until then.
+// Sampled in every phase of the schedule.
+TEST(HumanArmPosesTest, ATubeStowedGunIsTakenByTheRightHandPerTheTubeSchedule) {
     int small_seen = 0;
     int medium_seen = 0;
     for (HoldCase const& hc : holdCases()) {
@@ -728,7 +733,7 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule
         if (!medium && carrier != weapon::WeaponCategoryType::k_small) continue;
         weapon::WeaponType const w = hc.weapons[static_cast<std::size_t>(hc.slot)];
         std::int64_t const duration = toNanos(slotSwitchDuration(hc.suit, hc.weapons, hc.slot));
-        for (double const t : {0.25, 0.5, 0.625, 0.75, 0.875}) {
+        for (double const t : {1.0 / 6.0, 0.25, 0.5, 0.625, 0.75, 0.875}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
             state.live.slots.switched_at =
                 k_now -
@@ -742,15 +747,19 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule
             BodyPartPoses const body = bodyPartPoses(state, aim.frame);
             Hand const ready_right = readyHand(hc.suit, body, BodySide::k_right);
             Hand const ready_left = readyHand(hc.suit, body, BodySide::k_left);
-            WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
-            WeaponBoxPose const carried_box =
-                blendWeaponPose(h, gripBox(state, aim, hc.slot), 2.0 * t - 1.0);
+            WeaponBoxPose const h = tubeSwitchPosesAt(state, aim, k_tube_in_end, 1.0).incoming->box;
+            std::optional<SwitchGunPose> const incoming =
+                tubeSwitchPoses(state, aim, k_now).incoming;
+            ASSERT_TRUE(incoming.has_value());
+            WeaponBoxPose const carried_box = incoming->box;
+            double const share = (t - k_tube_in_end) / (1.0 - k_tube_in_end);
             ++(medium ? medium_seen : small_seen);
             EXPECT_EQ(arms.right.hold, HandHold::k_grip);
             expectReachingFor(
                 hc.suit, arms.right,
-                t <= 0.5
-                    ? blendHand(ready_right, gripHand(hc.suit, h, w, BodySide::k_right), 2.0 * t)
+                t < k_tube_in_end
+                    ? blendHand(ready_right, gripHand(hc.suit, h, w, BodySide::k_right),
+                                t / k_tube_in_end)
                     : gripHand(hc.suit, carried_box, w, BodySide::k_right));
             if (settled.left.hold == HandHold::k_steady) {
                 std::optional<Hand> const left_final =
@@ -758,7 +767,7 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule
                 ASSERT_TRUE(left_final.has_value());
                 expectReachingFor(
                     hc.suit, arms.left,
-                    t <= 0.5 ? ready_left : blendHand(ready_left, *left_final, 2.0 * t - 1.0));
+                    t < k_tube_in_end ? ready_left : blendHand(ready_left, *left_final, share));
             }
             if (settled.left.hold == HandHold::k_ready)
                 expectReadyArm(arms.left, body, BodySide::k_left);
@@ -1339,7 +1348,7 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
     EXPECT_TRUE(reload_done);
 }
 
-// --- the hand-over key's reach (derivedHandover's \detail) ---
+// --- the right hand-over key's reach (tube_switch.hpp) ---
 
 // `w` placed so that `carrierClass` gives it `carrier`: the carriers of `w`'s own class up to
 // below `carrier` are taken by fillers in lower positions. nullopt when that does not work out.
@@ -1398,7 +1407,9 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
                 Vec3<Length> const shoulder =
                     partOf(body, BodyPartKind::k_shoulder_joint, BodySide::k_right).a;
                 Hand const grip =
-                    gripHand(suit, swingKeyframe(state, aim, placed->second, SwingKey::k_hand_over),
+                    gripHand(suit,
+                             tubeKeyPose(state, aim, placed->second,
+                                         tubeSwitchKeys(suit, StowSlot::k_small)->hand_over),
                              w, BodySide::k_right);
                 Vec3<Length> const wrist = grip.palm - grip.forward * toPalm(suit);
                 EXPECT_LE(magnitude(wrist - shoulder).numerical_value_in(mm),
@@ -1474,10 +1485,10 @@ TEST(HumanArmPosesTest, LaserOnPointsTheLeftArmForEveryCarrierAndLeavesTheRightA
     }
 }
 
-// Halfway through a switch to a carrier that is not pair-carried, the laser arm's target is the
-// blend halfway from the ready target; a small gun's laser arm rests at the ready target for the
-// first half and is halfway to the laser target at t = 3/4; a medium gun's left hand is back on
-// the laser after t = 3/4.
+// Halfway through a switch to a carrier that is not tube-stowed, the laser arm's target is the
+// blend halfway from the ready target; a small gun's laser arm rests at the ready target until
+// k_tube_in_end and at t = 3/4 is the share (3/4 - k_tube_in_end) / (1 - k_tube_in_end) of the way
+// to the laser target; a medium gun's left hand is back on the laser after t = 3/4.
 TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
     int blended = 0;
     int medium = 0;
@@ -1502,7 +1513,7 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
         Hand const ready = readyHand(hc.suit, body, BodySide::k_left);
         if (c == Category::k_small) {
             state.live.slots.switched_at = k_now - (duration / 4);
-            ASSERT_LT(slotSwitchProgress(state, k_now), 0.5);
+            ASSERT_LT(slotSwitchProgress(state, k_now), k_tube_in_end);
             HumanArmPoses const early = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(early.left.hold, HandHold::k_laser);
             Hand resting = ready;
@@ -1513,7 +1524,8 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
             HumanArmPoses const late = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(late.left.hold, HandHold::k_laser);
             expectReachingFor(hc.suit, late.left,
-                              blendHand(ready, laserHand(hc.suit, late.left.shoulder, aim), 0.5));
+                              blendHand(ready, laserHand(hc.suit, late.left.shoulder, aim),
+                                        (0.75 - k_tube_in_end) / (1.0 - k_tube_in_end)));
             ++small;
             continue;
         }
@@ -1842,7 +1854,8 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
     EXPECT_GT(swings, 0);
 }
 
-// A hand holding an outgoing pair-carried gun during a switch has its palm on the gun's grip; where
+// A hand holding an outgoing tube-stowed gun by its grip during a switch has its palm on the gun's
+// grip (the right hand until the take-over); where
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
 // stays within the promised 15.5 degrees at every pitch in -45..45, on the suits of
 // `k_outgoing_turn_holds`; on the others the turn is measured, not promised
@@ -1874,16 +1887,18 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                     AgentPresentation presentation;
                     presentation.previous_slot = static_cast<std::uint8_t>(from);
                     std::int64_t const duration =
-                        toNanos(slotSwitchDuration(suit, weapons, current));
+                        toNanos(suit::describe(suit).slot_switch_duration);
                     for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
-                        for (int k = 1; k < 48; ++k) {
+                        for (int k = 1; k < 96; ++k) {
                             state.live.slots.switched_at = k_now - (duration * k / 96) * ns;
-                            double const t = slotSwitchProgress(state, k_now);
-                            if (t <= 0.0 || t >= 0.5) continue;
+                            double const t = tubeOutgoingProgress(state, k_now);
+                            if (t <= 0.0 || t >= k_hand_back_end) continue;
                             WeaponAim const aim =
                                 aimAlong(state, aimDirFromYawPitch(0.0, pitch_deg * k_deg));
-                            WeaponBoxPose const out =
-                                unequipSwingPose(state, presentation, aim, previous, t);
+                            std::optional<SwitchGunPose> const outgoing =
+                                tubeSwitchPoses(state, aim, k_now, {}, presentation).outgoing;
+                            ASSERT_TRUE(outgoing.has_value());
+                            WeaponBoxPose const out = outgoing->box;
                             HumanArmPoses const arms =
                                 humanArmPoses(state, aim, k_now, {}, presentation);
                             for (auto const& [arm, side] :
@@ -2548,10 +2563,10 @@ std::vector<HoldCase> handHeldCases() {
     return out;
 }
 
-// humanArmPoses' pair-switch rule at steep aim: the right hand grips through the whole switch
+// humanArmPoses' tube-switch rule at steep aim: the right hand grips through the whole switch
 // (k_grip, not eased off, even where the settled hold lets the grip go), and a left arm off the
-// ready pose in the settled hold (steadying or easing) is the ready pose while t <= 1/2.
-TEST(HumanArmPosesTest, ThroughAPairSwitchTheRightHandGripsAtEveryPitch) {
+// ready pose in the settled hold (steadying or easing) is the ready pose while t < k_tube_in_end.
+TEST(HumanArmPosesTest, ThroughATubeSwitchTheRightHandGripsAtEveryPitch) {
     int eased_settled = 0;
     int checked = 0;
     for (HoldCase const& hc : holdCases()) {
@@ -2573,7 +2588,7 @@ TEST(HumanArmPosesTest, ThroughAPairSwitchTheRightHandGripsAtEveryPitch) {
                              << " pitch " << pitch << " t " << t);
                 HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
                 EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-                if (t <= 0.5) {
+                if (t < k_tube_in_end) {
                     BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                     if (settled.left.hold == HandHold::k_ready) {
                         // Ready, or an easing steady: the ready pose itself.
@@ -2590,11 +2605,11 @@ TEST(HumanArmPosesTest, ThroughAPairSwitchTheRightHandGripsAtEveryPitch) {
         }
     }
     EXPECT_GT(checked, 0);
-    std::printf("[measured] pair-switch cases whose settled right hand is off the grip: %d\n",
+    std::printf("[measured] tube-switch cases whose settled right hand is off the grip: %d\n",
                 eased_settled);
 }
 
-// --- the elbow hint at the swing keys ---
+// --- the elbow hint at the right hand-over key ---
 
 // A chest bone off the world axes: a turned heading with a bent torso.
 BoneFrame bentChest() {
@@ -2656,11 +2671,10 @@ void expectSameArm(HumanArmPose const& got, HumanArmPose const& want) {
     EXPECT_LE(magnitude(got.wrist - want.wrist).numerical_value_in(mm), 1e-6);
 }
 
-// At t = 1/2 of a pair-carried equip from the melee slot the right arm grips the gun at
-// k_hand_over, and at stow progress 1/2 of an unequip to the melee slot the left arm grips it at
-// k_hand_back: each is the arm solved with the key hint (straight back), at a bent and an upright
-// torso.
-TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
+// At the right hand-over (`t = k_tube_in_end`) of a tube-stowed equip from the melee slot the right
+// arm grips the gun on the incoming box: it is the arm solved with the key hint (straight back),
+// at a bent and an upright torso.
+TEST(HumanArmKeyHintTest, AtTheRightHandOverTheRightArmIsSolvedWithTheKeyHint) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
@@ -2673,43 +2687,32 @@ TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
                 continue;
             }
             weapon::WeaponType const w = weapons[static_cast<std::size_t>(slot)];
-            for (bool const equip : {true, false}) {
-                PlayerState state = holding(suit, weapons, equip ? slot : InventorySlot::k_melee);
-                AgentPresentation presentation;
-                presentation.previous_slot =
-                    static_cast<std::uint8_t>(equip ? InventorySlot::k_melee : slot);
-                state.live.slots.switched_at = k_now - (duration / 2) * ns;
-                ASSERT_EQ(equip ? slotSwitchProgress(state, k_now)
-                                : slotStowProgress(state, presentation, k_now),
-                          0.5);
-                if (!equip) ASSERT_FALSE(returnsBesideOwnFlank(state, presentation, slot));
-                for (double const pitch : {-30.0, 0.0, 30.0}) {
-                    for (double const torso_pitch : {0.0, 0.2}) {
-                        SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
-                                     std::to_string(static_cast<int>(slot)) +
-                                     (equip ? " equip" : " unequip") + " pitch " +
-                                     std::to_string(pitch) + " torso " +
-                                     std::to_string(torso_pitch));
-                        WeaponAim const aim =
-                            aimAlong(state, aimDirFromYawPitch(0.4, pitch * k_deg));
-                        BodyMotion const motion{.torso_pitch = torso_pitch};
-                        SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-                        BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-                        BodySide const side = equip ? BodySide::k_right : BodySide::k_left;
-                        WeaponBoxPose const key =
-                            equip ? swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion)
-                                  : swingKeyframe(state, aim, slot, SwingKey::k_hand_back, motion);
-                        HumanArmPose const want = detail::solvedArmPose(
-                            state, detail::readyArmPose(torso, side),
-                            detail::gripTarget(key, w, suit, side), detail::keyElbowHint(chest),
-                            HandHold::k_grip, chest.right);
-                        HumanArmPoses const arms =
-                            humanArmPoses(state, aim, k_now, motion, presentation);
-                        HumanArmPose const& got = equip ? arms.right : arms.left;
-                        EXPECT_EQ(got.hold, HandHold::k_grip);
-                        expectSameArm(got, want);
-                        ++checked;
-                    }
+            PlayerState state = holding(suit, weapons, slot);
+            AgentPresentation presentation;
+            presentation.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.live.slots.switched_at = k_now - (duration / 3) * ns;
+            ASSERT_EQ(slotSwitchProgress(state, k_now), k_tube_in_end);
+            for (double const pitch : {-30.0, 0.0, 30.0}) {
+                for (double const torso_pitch : {0.0, 0.2}) {
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
+                                 std::to_string(static_cast<int>(slot)) + " pitch " +
+                                 std::to_string(pitch) + " torso " + std::to_string(torso_pitch));
+                    WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.4, pitch * k_deg));
+                    BodyMotion const motion{.torso_pitch = torso_pitch};
+                    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+                    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+                    std::optional<SwitchGunPose> const incoming =
+                        tubeSwitchPoses(state, aim, k_now, motion, presentation).incoming;
+                    ASSERT_TRUE(incoming.has_value());
+                    HumanArmPose const want = detail::solvedArmPose(
+                        state, detail::readyArmPose(torso, BodySide::k_right),
+                        detail::gripTarget(incoming->box, w, suit, BodySide::k_right),
+                        detail::keyElbowHint(chest), HandHold::k_grip, chest.right);
+                    HumanArmPoses const arms =
+                        humanArmPoses(state, aim, k_now, motion, presentation);
+                    EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+                    expectSameArm(arms.right, want);
+                    ++checked;
                 }
             }
         }

@@ -43,6 +43,7 @@ enum class ArmKeyframe : std::uint8_t {
     k_flag_carry,
     k_hold_in_view,
     k_weapon_idle,
+    k_switch_lift,
 };
 
 /// \brief Three unit segment directions in the chest frame (`boneDirection` of the chest bone),
@@ -125,14 +126,27 @@ namespace detail {
         static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)));
 }
 
+/// \brief The idle utility arm's hand (third) segment direction in the chest frame for `suit`:
+///   straight up `(0, 0, 1)` on a suit whose utility root lies on the centre plane
+///   (`suitGeometry(suit).arm.root.right == 0`: the light and the medium), whose hanging segment
+///   would pass through the tube stows pointing straight back from the pack below it; straight down
+///   `(0, 0, -1)` on a suit whose root is right of centre (the heavy), where the hanging segment
+///   passes beside them.
+/// \pre `suit` valid.
+[[nodiscard]] inline Vec3<double> idleHandDirection(suit::SuitType suit) {
+    return suitGeometry(suit).arm.root.right == 0 * mm ? Vec3<double>{0.0, 0.0, 1.0}
+                                                       : Vec3<double>{0.0, 0.0, -1.0};
+}
+
 }  // namespace detail
 
 /// \brief `keyframe`'s directions for `suit`, for the arm on side `side` (+1 the utility arm, -1
 ///   the heavy's large arm: every direction's right component negated). Chest-frame (right,
 ///   forward, up; the heading frame while the body is upright), `φ =
 ///   suitGeometry(suit).arm.idle_tilt_back`:
-///   - `k_idle`: (0, -sin φ, cos φ), (0, -1, 0), (0, 0, -1): segment 1 up, tilted back by φ;
-///     segment 2 straight back; segment 3 straight down.
+///   - `k_idle`: (0, -sin φ, cos φ), (0, -1, 0), `detail::idleHandDirection(suit)`: segment 1 up,
+///     tilted back by φ; segment 2 straight back; segment 3 straight up on the light and the
+///     medium, straight down on the heavy.
 ///   - `k_fling_ready`: unit(1, -1, 1), (0, -1, 0), unit(1, -1, 1) (45 degrees back and 45 degrees
 ///     right, projected in the side and front views).
 ///   - `k_release_level`: d1 = d2 = (sin τ, cos τ sin λ, cos τ cos λ) with τ =
@@ -149,6 +163,11 @@ namespace detail {
 ///     .segment2_back` (0 straight up, 90 straight back, 180 straight down), and in `segment[2]`
 ///     the hanging gun's axis `(0, 0, 1)` (muzzle up) on both sides. Every `x` is 0, so the side
 ///     flip changes nothing.
+///   - `k_switch_lift` (the utility arm out of the way of a tube switch): (0, -sin φ, cos φ),
+///     unit(1, -1, 2), unit(0, -1, 2): segment 1 as at idle, segment 2 up and out to the right
+///     over the right shoulder, segment 3 up and back, so the arm stands clear above the pack
+///     while a stowed gun swings out to the right and down to the right hand-over key
+///     (engineering; its clearance is measured, not promised).
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
@@ -160,14 +179,13 @@ namespace detail {
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
     Vec3<double> const ahead{0.0, 1.0, 0.0};
-    Vec3<double> const down{0.0, 0.0, -1.0};
     Vec3<double> const leaning{0.0, -std::sin(tilt_back), std::cos(tilt_back)};
     Vec3<double> const release{std::sin(tilt), std::cos(tilt) * std::sin(lean),
                                std::cos(tilt) * std::cos(lean)};
     ArmDirections directions{};
     switch (keyframe) {
         case ArmKeyframe::k_idle:
-            directions.segment = {leaning, back, down};
+            directions.segment = {leaning, back, detail::idleHandDirection(suit)};
             break;
         case ArmKeyframe::k_weapon_idle: {
             ArmHang const& hang = suitGeometry(suit).arm.hang;
@@ -193,6 +211,10 @@ namespace detail {
             break;
         case ArmKeyframe::k_flag_carry:
             directions.segment = {up, up, back};
+            break;
+        case ArmKeyframe::k_switch_lift:
+            directions.segment = {leaning, normalized(Vec3<double>{1.0, -1.0, 2.0}),
+                                  normalized(Vec3<double>{0.0, -1.0, 2.0})};
             break;
         case ArmKeyframe::k_hold_in_view: {
             std::array<double, 3> const& azimuths = suitGeometry(suit).arm.root.right > 0 * mm

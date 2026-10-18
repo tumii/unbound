@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # A medium (default loadout, back and side views at 100ms).
 # Correct: the utility arm rises from the pack top, runs back and hangs its long segment down and
-# back behind the guns; the guns stand upright and central behind the pack (two guns, tops almost
-# touching); short 5-segment pairs hug the pack's sides. Wrong: any arm or gun through another gun
-# or the body; pair joints wider than the pack by more than a joint. Over-corrected: the arm's tail
+# back behind the guns; the two guns point straight back from the pack, the small one low, the
+# medium one high, each held by its two tubes from the pack's sides. Wrong: any arm or gun through
+# another gun or the body; a tube through the pack or a gun. Over-corrected: the arm's tail
 # sticking out a metre behind the suit.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
