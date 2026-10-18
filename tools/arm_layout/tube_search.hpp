@@ -44,6 +44,7 @@ inline constexpr double k_tube_report_mm = 15.0;
 ///   length of every leg divided by the gun count (`measureTubePaths` at `sample_mm`). 0 would be
 ///   no path at all; lower is better.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-19-05 Tube search refines only the anchors
 [[nodiscard]] double tubeRowScore(suit::SuitType suit, TubeSuitRow const& row, double sample_mm);
 
 /// \brief The result of one refinement: the row, its score, the seconds it took and the number

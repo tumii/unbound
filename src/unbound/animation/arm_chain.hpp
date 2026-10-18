@@ -70,6 +70,7 @@ struct ChainPosture {
 ///     targets usually converge too but are not guaranteed. A single segment reaches only `d ==
 ///     S`.
 ///   Deterministic, pure: two calls with the same arguments give identical bits.
+/// \todo ISSUE 26-10-19-06 solveChain has no runtime user
 [[nodiscard]] ChainPosture solveChain(Vec3<Length> const& base, Vec3<Length> const& target,
                                       std::span<Length const> lengths,
                                       std::span<Vec3<Length> const> hint);

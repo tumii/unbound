@@ -570,6 +570,7 @@ struct TubeDrawSegment {
 ///   the suit seam's glow (`k_glow_suit_seam`), so the bloom pass picks them up. From state alone,
 ///   so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
+/// \todo ISSUE 26-10-19-03 Tubes read as rails, not CORE tubes
 void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
                  unbound::WeaponAim const& aim, unbound::TickPoint now,
