@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,6 +13,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/color_settings.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
@@ -474,6 +476,94 @@ TEST_F(StepShellTest, AReplayFrameUnderAFullOverrideKeepsTheCanonicalPalette) {
                                                 m_state.palette.viewer),
                               t));
     }
+}
+
+// The palette viewer names the local agent by id; id 0 is a real id, nullopt is none.
+
+bool sameRenderColor(RenderColor a, RenderColor b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+bool sameRoles(RenderAgentColors const& a, RenderAgentColors const& b) {
+    return sameRenderColor(a.team, b.team) && sameRenderColor(a.player, b.player) &&
+           sameRenderColor(a.effect, b.effect);
+}
+
+// A bodiless view on `team` naming `agent_id`, with one other agent `other_id` on `other_team`.
+std::shared_ptr<SessionView> bodilessViewNextTo(std::optional<std::uint64_t> agent_id,
+                                                std::uint8_t team, std::uint64_t other_id,
+                                                std::uint8_t other_team) {
+    auto v = std::make_shared<SessionView>();
+    v->team_count = 2;
+    v->local.has_body = false;
+    v->local.agent_id = agent_id;
+    v->local.server_team = team;
+    PlayerState other;
+    other.spawn.agent_id = other_id;
+    other.spawn.team_id = other_team;
+    v->others = std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{other});
+    return v;
+}
+
+TEST_F(StepShellTest, AnUnspawnedRemoteClientNeverTakesTheHostsAgentZeroAsItsOwn) {
+    m_session.local_play = false;
+    setFullOverride(m_config);
+    ShellOutputs const out = frame(bodilessViewNextTo(std::nullopt, 1, 0, 2));
+    EXPECT_EQ(m_state.palette.viewer.agent_id, std::nullopt);
+    FrameScene const scene = buildAssembledScene(out.frame, m_state.palette);
+    RenderAgentColors const host = sceneAgentColors(scene, m_state.palette, 0, 2);
+    EXPECT_FALSE(sameRoles(host, scene.ego_colors));
+    auto const listed =
+        std::find_if(scene.agents.begin(), scene.agents.end(),
+                     [](RenderAgent const& a) { return a.state.spawn.agent_id == 0; });
+    ASSERT_NE(listed, scene.agents.end()) << "the other agent is drawn";
+    EXPECT_TRUE(sameRoles(host, listed->colors));
+}
+
+TEST_F(StepShellTest, AnUnspawnedRemoteClientDrawsAnAbsentAgentZeroInItsTeamColours) {
+    m_session.local_play = false;
+    setFullOverride(m_config);
+    auto v = bodilessViewNextTo(std::nullopt, 1, 0, 2);
+    v->others = std::make_shared<std::vector<PlayerState> const>();
+    ShellOutputs const out = frame(v);
+    FrameScene const scene = buildAssembledScene(out.frame, m_state.palette);
+    EXPECT_TRUE(sameRoles(sceneAgentColors(scene, m_state.palette, 0, 2),
+                          renderAgentColorsOf(paletteTeam(m_state.palette, std::uint8_t{2}))));
+}
+
+TEST_F(StepShellTest, ABodilessRemoteClientWithAnIdOwnsThatIdsThings) {
+    m_session.local_play = false;
+    setFullOverride(m_config);
+    ShellOutputs const out = frame(bodilessViewNextTo(7, 2, 0, 1));
+    EXPECT_EQ(m_state.palette.viewer.agent_id, std::optional<std::uint64_t>{7});
+    FrameScene const scene = buildAssembledScene(out.frame, m_state.palette);
+    EXPECT_TRUE(sameRoles(sceneAgentColors(scene, m_state.palette, 7, 2), scene.ego_colors));
+}
+
+TEST_F(StepShellTest, LocalPlayWithBodyZeroHasViewerIdZero) {
+    auto v = view(true);
+    v->local.agent_id = 0;
+    v->local.state.spawn.agent_id = 0;
+    frame(v);
+    EXPECT_EQ(m_state.palette.viewer.agent_id, std::optional<std::uint64_t>{0});
+}
+
+TEST_F(StepShellTest, AReplayViewerIsNoAgentOnTheSpectatorTeam) {
+    m_session.local_play = false;
+    m_session.replay_mode = true;
+    m_state = makeShellState(m_session, m_config);
+    EXPECT_EQ(m_state.palette.viewer, (ColorViewer{std::nullopt, k_spectator_team}));
+    auto v = view(true);
+    v->local.agent_id = 0;
+    frame(v);
+    EXPECT_EQ(m_state.palette.viewer, (ColorViewer{std::nullopt, k_spectator_team}));
+}
+
+TEST(MakeShellStateTest, ALivePaletteViewerStartsAsNoAgentOnTeamZero) {
+    ShellSession session;
+    session.local_play = true;
+    session.config_dir = ::testing::TempDir();
+    EXPECT_EQ(makeShellState(session, GameConfig{}).palette.viewer, (ColorViewer{std::nullopt, 0}));
 }
 
 TEST_F(StepShellTest, TheSpawnButtonsHueIsTheLocalTeamsPaletteEffect) {
