@@ -1592,7 +1592,6 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
-        "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "//unbound/modelling:tube_arms",
