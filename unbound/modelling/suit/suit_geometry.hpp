@@ -120,9 +120,9 @@ struct ArmReadyPath {
 ///   (`L.head_center.up + L.head_reach`); (e) the view ray stays clear of the idle arm (animation's
 ///   `idleTiltViolations`). The hanging guns' own clearance (against the stows, the
 ///   body, the pack, the orbs and each other) is the hang promise of animation's
-///   `armHangViolations`. On the light and the medium clause (a) does not hold for any tilt: the
-///   idle arm's third segment hangs straight down through the tube stows, which point straight back
-///   from the pack (measured, not promised); the heavy keeps every clause.
+///   `armHangViolations`. The idle arm's third segment points straight up on the light and the
+///   medium (animation's `detail::idleHandDirection`), above the tube stows that point straight
+///   back from the pack, and straight down on the heavy, beside them.
 ///
 ///   Sources: the root on the yoke is a developer decision; `root`, `hang`, `idle_tilt_back` and
 ///   `ready` are hand-set row values; `segment_lengths[0..1]` is

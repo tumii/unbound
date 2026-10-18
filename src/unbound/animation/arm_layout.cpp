@@ -810,7 +810,7 @@ std::array<Vec3<Length>, 4> idleOn(ArmLayout const& layout, suit::SuitType suit,
     j[0] = rootOn(layout, suit, 1.0, torso);
     j[1] = j[0] + boneDirection(chest, Vec3<double>{0.0, -std::sin(tilt), std::cos(tilt)}) * l;
     j[2] = j[1] + boneDirection(chest, Vec3<double>{0.0, -1.0, 0.0}) * l;
-    j[3] = j[2] + boneDirection(chest, Vec3<double>{0.0, 0.0, -1.0}) *
+    j[3] = j[2] + boneDirection(chest, detail::idleHandDirection(suit)) *
                       MilliMeterF64{k_utility_arm_hand_segment_length};
     return j;
 }
