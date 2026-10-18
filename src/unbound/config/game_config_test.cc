@@ -871,7 +871,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 25 keys FieldDescriptor::advanced's own doc lists ("exactly these 25 keys, no others").
+// The 41 keys FieldDescriptor::advanced's own doc lists ("exactly these 41 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -899,6 +899,22 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "bot_team",
         "upnp",
         "net_port",
+        "color_own_team",
+        "color_own_team_percent",
+        "color_own_player",
+        "color_own_player_percent",
+        "color_own_effect",
+        "color_own_effect_percent",
+        "color_own_projectile",
+        "color_own_projectile_percent",
+        "color_enemy_team",
+        "color_enemy_team_percent",
+        "color_enemy_player",
+        "color_enemy_player_percent",
+        "color_enemy_effect",
+        "color_enemy_effect_percent",
+        "color_enemy_projectile",
+        "color_enemy_projectile_percent",
     };
     std::set<std::string_view> advanced;
     for (FieldDescriptor const& field : fieldDescriptors()) {

@@ -159,6 +159,45 @@ struct GameConfig {
     // touch a currently-connected player's live one. A central identity
     // service is the mid-term fix; this is the interim.
     std::string player_uid;
+    // The local colour scheme: "default" (each player's own colours), "canonical" (the team's
+    // colours for numbered teams) or "override" (canonical plus the per-side mixins below). Any
+    // other value is rejected at parse time (the EnumField path). Applies live.
+    std::string color_scheme = "default";
+    // The override mixins ("color_<side>_<role> = #RRGGBB" and "color_<side>_<role>_percent",
+    // 0-100) for the own and the enemy side, per role (team, player, effect, projectile). Read
+    // only under color_scheme = override; 0 % changes nothing. Apply live.
+    int color_own_team_r = 255;
+    int color_own_team_g = 255;
+    int color_own_team_b = 255;
+    int color_own_team_percent = 0;
+    int color_own_player_r = 255;
+    int color_own_player_g = 255;
+    int color_own_player_b = 255;
+    int color_own_player_percent = 0;
+    int color_own_effect_r = 255;
+    int color_own_effect_g = 255;
+    int color_own_effect_b = 255;
+    int color_own_effect_percent = 0;
+    int color_own_projectile_r = 255;
+    int color_own_projectile_g = 255;
+    int color_own_projectile_b = 255;
+    int color_own_projectile_percent = 0;
+    int color_enemy_team_r = 255;
+    int color_enemy_team_g = 255;
+    int color_enemy_team_b = 255;
+    int color_enemy_team_percent = 0;
+    int color_enemy_player_r = 255;
+    int color_enemy_player_g = 255;
+    int color_enemy_player_b = 255;
+    int color_enemy_player_percent = 0;
+    int color_enemy_effect_r = 255;
+    int color_enemy_effect_g = 255;
+    int color_enemy_effect_b = 255;
+    int color_enemy_effect_percent = 0;
+    int color_enemy_projectile_r = 255;
+    int color_enemy_projectile_g = 255;
+    int color_enemy_projectile_b = 255;
+    int color_enemy_projectile_percent = 0;
     // Whether this player has finished the 2D tutorial course at least
     // once: 0 = not yet (main.cpp routes a fresh local session there instead of free play,
     // and the browser panel's Play buttons grey out), 1 = done. Written by main.cpp the first
