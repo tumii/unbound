@@ -126,14 +126,27 @@ namespace detail {
         static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)));
 }
 
+/// \brief The idle utility arm's hand (third) segment direction in the chest frame for `suit`:
+///   straight up `(0, 0, 1)` on a suit whose utility root lies on the centre plane
+///   (`suitGeometry(suit).arm.root.right == 0`: the light and the medium), whose hanging segment
+///   would pass through the tube stows pointing straight back from the pack below it; straight down
+///   `(0, 0, -1)` on a suit whose root is right of centre (the heavy), where the hanging segment
+///   passes beside them.
+/// \pre `suit` valid.
+[[nodiscard]] inline Vec3<double> idleHandDirection(suit::SuitType suit) {
+    return suitGeometry(suit).arm.root.right == 0 * mm ? Vec3<double>{0.0, 0.0, 1.0}
+                                                       : Vec3<double>{0.0, 0.0, -1.0};
+}
+
 }  // namespace detail
 
 /// \brief `keyframe`'s directions for `suit`, for the arm on side `side` (+1 the utility arm, -1
 ///   the heavy's large arm: every direction's right component negated). Chest-frame (right,
 ///   forward, up; the heading frame while the body is upright), `φ =
 ///   suitGeometry(suit).arm.idle_tilt_back`:
-///   - `k_idle`: (0, -sin φ, cos φ), (0, -1, 0), (0, 0, -1): segment 1 up, tilted back by φ;
-///     segment 2 straight back; segment 3 straight down.
+///   - `k_idle`: (0, -sin φ, cos φ), (0, -1, 0), `detail::idleHandDirection(suit)`: segment 1 up,
+///     tilted back by φ; segment 2 straight back; segment 3 straight up on the light and the
+///     medium, straight down on the heavy.
 ///   - `k_fling_ready`: unit(1, -1, 1), (0, -1, 0), unit(1, -1, 1) (45 degrees back and 45 degrees
 ///     right, projected in the side and front views).
 ///   - `k_release_level`: d1 = d2 = (sin τ, cos τ sin λ, cos τ cos λ) with τ =
@@ -166,14 +179,13 @@ namespace detail {
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
     Vec3<double> const ahead{0.0, 1.0, 0.0};
-    Vec3<double> const down{0.0, 0.0, -1.0};
     Vec3<double> const leaning{0.0, -std::sin(tilt_back), std::cos(tilt_back)};
     Vec3<double> const release{std::sin(tilt), std::cos(tilt) * std::sin(lean),
                                std::cos(tilt) * std::cos(lean)};
     ArmDirections directions{};
     switch (keyframe) {
         case ArmKeyframe::k_idle:
-            directions.segment = {leaning, back, down};
+            directions.segment = {leaning, back, detail::idleHandDirection(suit)};
             break;
         case ArmKeyframe::k_weapon_idle: {
             ArmHang const& hang = suitGeometry(suit).arm.hang;

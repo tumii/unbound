@@ -423,25 +423,11 @@ TEST(ArmLayoutPromiseTest, EveryRowsHangViolationIsLogged) {
     }
 }
 
-// A5: the row's idle tilt is a multiple of 5 in [0, 90] and clear at every look of everything but
-// the tube stows; on the light and the medium the hanging third segment meets the stows (which
-// point straight back from the pack), measured and logged, not asserted.
+// A5: the row's idle tilt is clear at every look and is a multiple of 5 in [0, 90].
 TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndAMultipleOfFiveInRange) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout layout = suitArmLayout(suit);
-        std::vector<ArmViolation> const violations = idleTiltViolations(layout, suit);
-        bool const stow_residual =
-            suit == suit::SuitType::k_light || suit == suit::SuitType::k_medium;
-        if (!stow_residual) EXPECT_TRUE(violations.empty()) << suit::name(suit);
-        for (ArmViolation const& v : violations) {
-            EXPECT_EQ(v.kind, ArmViolationKind::k_idle) << suit::name(suit);
-            EXPECT_EQ(v.side, 1) << suit::name(suit);
-            EXPECT_NE(v.weapon, WeaponType::k_none) << suit::name(suit) << ": a stow, clause (a)";
-        }
-        if (stow_residual) {
-            std::printf("[measured] idle-tilt %s: the idle arm meets %zu stows\n",
-                        std::string(suit::name(suit)).c_str(), violations.size());
-        }
+        EXPECT_TRUE(idleTiltViolations(layout, suit).empty()) << suit::name(suit);
         I32 const row = layout.idle_tilt_back.numerical_value_in(deg);
         EXPECT_GE(row, 0);
         EXPECT_LE(row, 90);
