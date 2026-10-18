@@ -210,7 +210,9 @@ struct HoldSearchResult {
 ///   decides before the residual. Coordinate descent: each parameter in turn by -s, +s, the best
 ///   strictly better move applied, with steps 80, 40, 20, 10, 5, 2, 1 mm and 8, 4, 2, 1, 0.5,
 ///   0.25, 0.25 degrees, each step until no move improves; no restarts, no random sampling. A key
-///   that runs out of its share keeps the best found. Deterministic up to the budget's cut. Prints
+///   that runs out of its share keeps the best found; the share is checked before each candidate
+///   evaluation, so a key overruns it by at most one candidate evaluation (its seed's evaluation
+///   always runs). Deterministic up to the budget's cut. Prints
 ///   its progress to stderr. Only the refinement is bounded by `budget_s`: after it,
 ///   `hard_failures` counts the hard failures of `holdReport` of the result (every gun, exact
 ///   rule), which runs outside the budget.

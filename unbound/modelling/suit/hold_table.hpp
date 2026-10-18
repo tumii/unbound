@@ -132,7 +132,10 @@ using SuitHoldCurves = std::array<HoldCurve, k_hold_class_count>;
 ///   -10 to +10); and every +-89 key whose barrel had a sideways part of at most 10 thousandths
 ///   (search noise; it swung the gun's right axis about the barrel near vertical) has it set to
 ///   0, its forward part at least 18 thousandths (`|up| <= sin 89` degrees). On the shipped rows
-///   the report (every 5 degrees and +-89, every gun of every class) has no hard failure.
+///   the report (every 5 degrees and +-89, every gun of every class) has no hard failure, and
+///   for every suit, class and gun of the report, between adjacent whole-degree view pitches from
+///   -89 to +89 (the report's holder state) the muzzle (`muzzlePoint`) moves less than 30 mm and
+///   the held gun's right axis never flips (its dot product with the previous one stays positive).
 inline constexpr std::array<SuitHoldCurves, 3> k_hold_curves{{
     SuitHoldCurves{{
         HoldCurve{{
@@ -550,8 +553,10 @@ struct HoldSample {
 enum class HoldResidualKind : U8 { k_cover, k_gun };
 
 /// \brief One accepted view-cover residual: `suit`, hold class `cls`, gun `weapon` at view pitch
-///   `pitch_deg` (whole degrees) breaks `kind`'s rule; `value` the measured cover or gun share
-///   (`viewCover` of animation/view_cover.hpp) of that sample.
+///   `pitch_deg` (whole degrees) breaks `kind`'s rule; `value` the measured cover or gun share of
+///   that sample, rounded to thousandths: the report's `viewCoverOf` (animation/view_cover.hpp) on
+///   `armLayoutState(suit, pitch_deg)` with `armLayoutAim(suit, pitch_deg)`, as
+///   `k_hold_cover_residuals` states.
 struct HoldCoverResidual {
     suit::SuitType suit;
     HoldClass cls;
