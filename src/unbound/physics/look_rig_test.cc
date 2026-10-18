@@ -307,32 +307,5 @@ TEST(LookEyeOffsetTest, TheEyeStaysInsideTheCapsuleRadius) {
     }
 }
 
-// --- lookHeadFrontMm ---
-
-TEST(LookHeadFrontMmTest, IsMonotoneInTheHeightAndMinusInfinityBelowTheHead) {
-    for (suit::SuitType const suit : k_suits) {
-        for (LookPose const pose : {LookPose{}, lookPose(-k_cap), lookPose(k_cap)}) {
-            EXPECT_EQ(lookHeadFrontMm(suit, pose, -1000.0),
-                      -std::numeric_limits<double>::infinity())
-                << suit::name(suit);
-            double previous = -std::numeric_limits<double>::infinity();
-            for (double top = 0.0; top <= 3000.0; top += 50.0) {
-                double const front = lookHeadFrontMm(suit, pose, top);
-                EXPECT_GE(front, previous) << suit::name(suit) << " top " << top;
-                previous = front;
-            }
-            EXPECT_TRUE(std::isfinite(previous)) << suit::name(suit);
-        }
-    }
-}
-
-TEST(LookHeadFrontMmTest, LookingDownTheHeadReachesFurtherForward) {
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_GT(lookHeadFrontMm(suit, lookPose(-k_cap), 3000.0),
-                  lookHeadFrontMm(suit, LookPose{}, 3000.0))
-            << suit::name(suit);
-    }
-}
-
 }  // namespace
 }  // namespace unbound

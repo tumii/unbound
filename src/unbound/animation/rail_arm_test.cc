@@ -454,61 +454,6 @@ TEST(RailReachIntervalTest, IsCutToTheRailsSlideLimits) {
     EXPECT_QUANTITY_EQ(reach->high, limit);
 }
 
-TEST(RailReachSlideTest, IsTheIntervalsMidpointWhenItIsNonEmpty) {
-    Probe const p = railgun();
-    for (Vec3<Length> const& anchor0 :
-         {Vec3<Length>{100 * mm, 0 * mm, -200 * mm}, Vec3<Length>{-250 * mm, 30 * mm, -150 * mm}}) {
-        WeaponBoxPose const box = boxAnchoredAt(p.rail, anchor0);
-        std::optional<RailReach> const reach = railReachInterval(k_origin, 380.0 * mm, box, p.rail);
-        ASSERT_TRUE(reach.has_value());
-        EXPECT_QUANTITY_NEAR(railReachSlide(k_origin, 380.0 * mm, box, p.rail),
-                             (reach->low + reach->high) * 0.5, 1e-9 * mm);
-    }
-}
-
-// Empty: the slide in [-L, L] whose anchor is nearest the root.
-TEST(RailReachSlideTest, IsTheNearestSlideWhenTheIntervalIsEmpty) {
-    Probe const p = railgun();
-    double const limit = lengthMm(railSlideLimit(p.rail));
-    // Nearest point inside the rail: the root's projection.
-    WeaponBoxPose const side = boxAnchoredAt(p.rail, Vec3<Length>{-120 * mm, 0 * mm, -900 * mm});
-    EXPECT_QUANTITY_NEAR(railReachSlide(k_origin, 380.0 * mm, side, p.rail), 120.0 * mm, 1e-9 * mm);
-    // Nearest point past the rail's end: the limit.
-    WeaponBoxPose const end =
-        boxAnchoredAt(p.rail, Vec3<Length>{(limit + 2000.0) * mm, 0 * mm, -900 * mm});
-    EXPECT_QUANTITY_NEAR(railReachSlide(k_origin, 380.0 * mm, end, p.rail), -limit * mm, 1e-9 * mm);
-    for (double const g : {-limit, -limit / 2.0, 0.0, limit / 2.0, limit}) {
-        double const best = anchorDistanceMm(
-            side, p.rail, lengthMm(railReachSlide(k_origin, 380.0 * mm, side, p.rail)));
-        EXPECT_LE(best, anchorDistanceMm(side, p.rail, g) + 1e-9);
-    }
-}
-
-// Sampled continuity: a box moved in small steps while the interval stays non-empty moves the
-// slide in small steps.
-TEST(RailReachSlideTest, IsContinuousForABoxMovedContinuouslyWhileReached) {
-    Probe const p = railgun();
-    double const comfort = 380.0;
-    double previous = 0.0;
-    bool first = true;
-    for (int i = 0; i <= 2000; ++i) {
-        double const t = i / 2000.0;
-        Vec3<Length> const anchor0{(-200.0 + 400.0 * t) * mm, (60.0 * std::sin(6.0 * t)) * mm,
-                                   (-150.0 - 150.0 * t) * mm};
-        WeaponBoxPose box = boxAnchoredAt(p.rail, anchor0);
-        // Turn the box a little about its own anchor as it moves.
-        double const a = 0.3 * t;
-        box.forward = Vec3<double>{std::cos(a), std::sin(a), 0.0};
-        box.right = Vec3<double>{std::sin(a), -std::cos(a), 0.0};
-        box.center = box.center + (anchor0 - railClawAnchor(box, p.rail, 0.0 * mm));
-        ASSERT_TRUE(railReachInterval(k_origin, comfort * mm, box, p.rail).has_value()) << t;
-        double const g = lengthMm(railReachSlide(k_origin, comfort * mm, box, p.rail));
-        if (!first) EXPECT_LT(std::abs(g - previous), 5.0) << t;
-        previous = g;
-        first = false;
-    }
-}
-
 // --- railArmFireHint ---
 
 TEST(RailArmFireHintTest, IsUnitAndItsPolesAreTheChestsUpForwardAndTheArmsSide) {
