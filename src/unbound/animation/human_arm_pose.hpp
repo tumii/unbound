@@ -407,7 +407,11 @@ struct HandTarget {
 /// \brief The centre of `type`'s trigger box on `box` (a pose of `type`'s envelope, e.g.
 ///   `firingWeaponPose`, a `swingKeyframe` or a blend of them), the gun carried in hand on its own
 ///   category's carrier: `box.center + box.right * o.x + box.up * o.y + box.forward * o.z` with `o
-///   = weaponFrameVec(weaponTriggerBox(type, weapon::describe(type).category)->offset)`. Reads only
+///   = weaponFrameVec(g + a + (0, E.forward, 0))`, `g = weaponGripPoint(type,
+///   weapon::describe(type).category)` (the grip the simulation holds the gun by), `a =
+///   weaponMuzzleAnchor(type)` and `E = weaponBoxHalfExtents(type)`: the trigger box's offset from
+///   the envelope's centre, `weaponTriggerBox(type, weapon::describe(type).category)->offset`,
+///   exactly (integer mm). Reads only
 ///   `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger part
 ///   `weaponPartPoses(box, type, spin, fold, b, c)` appends on every hand-held carrier `c`
 ///   (`k_side_arm`, `k_small`, `k_medium`), for every `spin`, `fold` and `b`; moves with `box`
@@ -418,8 +422,12 @@ struct HandTarget {
 ///   rail and which `humanArmPoses` never grips); `box`'s axes unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> triggerGripPoint(WeaponBoxPose const& box,
                                                    weapon::WeaponType type) {
-    Vec3<Length> const o =
-        weaponFrameVec(weaponTriggerBox(type, weapon::describe(type).category)->offset);
+    FrameOffsetMm const grip = weaponGripPoint(type, weapon::describe(type).category);
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(type);
+    Vec3<Length> const o = weaponFrameVec(
+        FrameOffsetMm{.right = grip.right + anchor.right,
+                      .forward = grip.forward + anchor.forward + weaponBoxHalfExtents(type).forward,
+                      .up = grip.up + anchor.up});
     return box.center + box.right * o.x + box.up * o.y + box.forward * o.z;
 }
 

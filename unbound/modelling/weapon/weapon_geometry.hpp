@@ -1089,5 +1089,43 @@ inline namespace modelling {
     return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
 }
 
+/// \brief Where the holder touches `type` carried by `carrier`, in the weapon frame relative to
+///   its muzzle anchor (`weaponMuzzleAnchor`): the point the hold table's grip (modelling/suit/
+///   hold_table.hpp) puts in the world. With `E` the envelope's half extents
+///   (`k_grapple_launcher_half_extents` for `k_grapple`, else `weaponBoxHalfExtents(type)`), the
+///   envelope's centre lies at `(0, -E.forward, 0)` from the front-face centre, and:
+///   - `weaponTriggerBox(type, carrier)` engaged (a side-arm, small or medium gun on a hand-held
+///     carrier): the trigger box's centre, `(0, -E.forward, 0) + t.offset - a` (`t` the trigger
+///     box, `a = weaponMuzzleAnchor(type)`): the grip the right hand closes on, inside the
+///     trigger box;
+///   - else `weaponRail(type, carrier)` engaged (a gun on the large carrier or the arm): the centre
+///     of the rail's bottom face, `(0, -E.forward, 0) + (q.offset.right, q.offset.forward,
+///     q.offset.up - q.half_extents.up) - a` (`q` the rail): the face the claws close on, on the
+///     mount face;
+///   - otherwise (`k_none`, melee, the throwables, the protector, the marker, or a type its carrier
+///     never holds) `(0, 0, 0)`.
+///   Integer mm; moves rigidly with the weapon frame. Pure, constexpr.
+[[nodiscard]] constexpr FrameOffsetMm weaponGripPoint(weapon::WeaponType type,
+                                                      weapon::WeaponCategoryType carrier) {
+    FrameOffsetMm const envelope = type == weapon::WeaponType::k_grapple
+                                       ? k_grapple_launcher_half_extents
+                                       : weaponBoxHalfExtents(type);
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(type);
+    auto const from_anchor = [&](FrameOffsetMm centred) {
+        return FrameOffsetMm{.right = centred.right - anchor.right,
+                             .forward = centred.forward - envelope.forward - anchor.forward,
+                             .up = centred.up - anchor.up};
+    };
+    if (std::optional<WeaponPart> const trigger = weaponTriggerBox(type, carrier)) {
+        return from_anchor(trigger->offset);
+    }
+    if (std::optional<WeaponPart> const rail = weaponRail(type, carrier)) {
+        return from_anchor(FrameOffsetMm{.right = rail->offset.right,
+                                         .forward = rail->offset.forward,
+                                         .up = rail->offset.up - rail->half_extents.up});
+    }
+    return FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm};
+}
+
 }  // namespace modelling
 }  // namespace unbound
