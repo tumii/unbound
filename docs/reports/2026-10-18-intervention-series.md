@@ -18,7 +18,7 @@ Scope: the four plans of the modelling intervention, in the order the plans fix:
 
 - O1: no `docs/reports/` file records a debt-critic run; one is offered (say the word and it runs alongside the series).
 - O2: PLAN-review-cameras section E edits `.claude/agents/{orchestrator,art-critic,planner}.md` (exact replacements in the plan, section E); `.claude/` is read-only in this session, so they are yours to apply.
-- O3: the model viewer's "body colour" (the player colour) only tints accents (visor dots, chevrons, pack struts, nameplate); the suit's main colour stays near-black. The art critic reads that as a field promising more than it does: rename the field, or make the player colour dominate the suit (colour-role question).
+- O3: the model viewer's "body colour" (the player colour) only tints accents (visor dots, chevrons, pack struts, nameplate); the suit's main colour stays near-black. The art critic reads that as a field promising more than it does: rename the field, or make the player colour dominate the suit (colour-role question). Answered: the suit's base should rather show the team colour (CORE, DEEP; teams 3 and 4 have no palette yet and could get a brighter base); scheme changes are out of scope for this run. Folded into issue 26-10-18-08 (c).
 
 ## Plans
 
