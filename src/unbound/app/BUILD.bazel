@@ -1038,6 +1038,26 @@ cc_test(
     ],
 )
 
+# The headless 3D renderer boot (SDL video, hidden window, ImGui context, 3D backend) shared by
+# the scene viewer and the model shot.
+cc_library(
+    name = "offscreen_renderer",
+    srcs = ["offscreen_renderer.cpp"],
+    hdrs = ["offscreen_renderer.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":screenshot_writer",
+        "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//third_party/sdl3",
+        "@imgui",
+    ] + select({
+        "//src/unbound/render:backend_2d_flag": [],
+        "//conditions:default": ["//src/unbound/render:backend_3d"],
+    }),
+)
+
 cc_library(
     name = "screenshot_writer",
     srcs = ["screenshot_writer.cpp"],
