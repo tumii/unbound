@@ -9,6 +9,7 @@
 
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -53,10 +54,10 @@ struct EventLogLine {
 
 /// \brief Names/teams eventLogLineFor needs, resolved by the caller from the roster.
 /// \detail `subject_name`/`other_name` are `event.subject_agent`/`event.other_agent`'s display
-///   names; `subject_team`/`other_team` their teams. `flag_team_name` is the colour word for
-///   `k_team_joined`'s destination team -- unused, and safe to leave empty, for every other kind
-///   (the flag kinds name their team through a tinted "flag" segment instead, never a colour word)
-///   and for a k_team_joined that names the spectator sentinel.
+///   names; `subject_team`/`other_team` their teams. `flag_team_name` is the team name
+///   (`k_team_names`) of `k_team_joined`'s destination team -- unused, and safe to leave empty, for
+///   every other kind (the flag kinds name their team through a tinted "flag" segment instead,
+///   never a name) and for a k_team_joined that names the spectator sentinel.
 struct EventActors {
     std::string_view subject_name;
     std::string_view other_name;
@@ -74,13 +75,6 @@ inline constexpr std::size_t k_event_log_max_visible = 8;
 /// \todo ISSUE 26-09-15-01 Event log layout, timing constants and plate polish
 inline constexpr double k_event_log_hold_s = 12.0;
 inline constexpr double k_event_log_fade_s = 3.0;
-
-/// \brief Whether `team` is one of the numbered teams `[1, k_max_teams]` (excludes 0/"no team"
-///   and the spectator sentinel) -- the event-log counterpart of ui/flag_announcement.hpp's own
-///   inline check.
-[[nodiscard]] constexpr bool eventLogNumberedTeam(std::uint8_t team) {
-    return team >= 1 && team <= k_max_teams;
-}
 
 /// rief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
 ///   other byte past the last `weapon::WeaponType`, else the weapon's display name of the raw
@@ -102,7 +96,7 @@ namespace detail {
 // k_flag_dropped joins k_flag_returned's own_is_bad = false column.
 [[nodiscard]] constexpr AnnouncementTone flagTone(MatchEventKind kind, std::uint8_t viewer_team,
                                                   std::uint8_t flag_team) {
-    bool const numbered = eventLogNumberedTeam(viewer_team);
+    bool const numbered = isNumberedTeam(viewer_team);
     bool const own = numbered && viewer_team == flag_team;
     bool const enemy = numbered && !own;
     bool const own_is_bad =
@@ -163,7 +157,7 @@ namespace detail {
         case MatchEventKind::k_overtime:
             return std::nullopt;
         case MatchEventKind::k_kill: {
-            bool const numbered = eventLogNumberedTeam(viewer_team);
+            bool const numbered = isNumberedTeam(viewer_team);
             if (event.subject_agent == event.other_agent ||
                 event.detail == k_kill_detail_environment) {
                 AnnouncementTone const tone = numbered && actors.subject_team == viewer_team
