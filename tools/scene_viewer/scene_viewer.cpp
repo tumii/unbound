@@ -58,6 +58,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
@@ -320,6 +321,7 @@ struct CameraPlan {
             return CameraPlan{
                 unbound::ViewMode::k_first, true, 0.0, 0.0, std::nullopt, std::nullopt};
         case SceneCamera::k_third:
+        case SceneCamera::k_free:
             return CameraPlan{
                 unbound::ViewMode::k_third, true, 0.0, 0.0, std::nullopt, std::nullopt};
     }
@@ -342,6 +344,34 @@ struct CameraPlan {
             return unbound::AppMode::k_playing;
     }
     return unbound::AppMode::k_playing;
+}
+
+[[nodiscard]] unbound::Color colorOf(unbound::tools::SceneColor c) {
+    return unbound::Color{static_cast<std::uint8_t>(c.r), static_cast<std::uint8_t>(c.g),
+                          static_cast<std::uint8_t>(c.b), 255};
+}
+
+// A roster tag for every non-ego scripted agent with a `body=` or `effect=` key; the role it does
+// not set takes the bot default the palette resolves for that agent without configured colours.
+[[nodiscard]] std::vector<unbound::AgentIdentity> sceneRoster(
+    SceneScript const& script, unbound::WorldState const& world,
+    unbound::ColorPalette const& palette) {
+    std::vector<unbound::AgentIdentity> roster;
+    for (unbound::PlayerState const& agent : world.agents) {
+        std::uint64_t const id = agent.spawn.agent_id;
+        if (id == 0 || id >= script.agents.size()) continue;
+        unbound::tools::SceneAgentSpec const& spec = script.agents[id];
+        if (!spec.body_color && !spec.effect_color) continue;
+        unbound::ResolvedColors const bot = unbound::paletteAgent(
+            palette, unbound::ColorIdentity{id, agent.spawn.team_id, std::nullopt, std::nullopt});
+        unbound::AgentIdentity tag;
+        tag.agent_id = id;
+        tag.name = std::string(unbound::botDisplayName(agent.spawn.suit_type));
+        tag.body_color = spec.body_color ? colorOf(*spec.body_color) : bot.player;
+        tag.effect_color = spec.effect_color ? colorOf(*spec.effect_color) : bot.effect;
+        roster.push_back(tag);
+    }
+    return roster;
 }
 
 }  // namespace
@@ -668,8 +698,21 @@ int main(int argc, char** argv) {
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
     // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
     unbound::WorldPresentation presentation;
+    bool free_camera_failed = false;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
+        std::optional<unbound::CameraPose> const free_pose =
+            unbound::tools::sceneFreeCameraPose(script, world);
+        if (script.camera == unbound::tools::SceneCamera::k_free && !free_pose.has_value()) {
+            if (want_screenshot) {
+                std::fprintf(stderr,
+                             "scene_viewer: --camera free has no direction at %lld ms (camera "
+                             "agent absent or --camera-at equals --look-at); shot skipped\n",
+                             static_cast<long long>(tick * k_tick_ms));
+                free_camera_failed = true;
+            }
+            return;
+        }
         double const look_yaw = camera_plan.scripted_look
                                     ? unbound::yawFromQuantum(in.controls.view_yaw)
                                     : camera_plan.fixed_yaw;
@@ -684,6 +727,8 @@ int main(int argc, char** argv) {
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
+        scene_input.camera_override = free_pose;
+        scene_input.fly_active = false;
         scene_input.debug_overlay = script.debug_overlay;
         scene_input.look_heading_yaw = look_yaw;
         scene_input.look_view_pitch = look_pitch;
@@ -708,17 +753,18 @@ int main(int argc, char** argv) {
                                    static_cast<double>(unbound::toMillimeters(aim->z))};
             }
         }
-        // Every scripted agent past the ego (`--agent`) draws as a bot body -- no roster entry, so
-        // each falls back to the bot default tint + bot name for its suit (FrameSceneInput::bots'
-        // own doc). Empty for a single-agent scene.
+        // Every scripted agent past the ego (`--agent`) draws as a bot body; one with a `body=` or
+        // `effect=` key gets a roster tag with those colours, every other one falls back to the
+        // bot default tint + bot name for its suit (FrameSceneInput::bots' own doc). Empty for a
+        // single-agent scene.
         if (world.agents.size() > 1) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
-        // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
-        // #00FFFF) -- a flat white effect colour would make every effect accent (thruster outlets,
-        // ski dish, melee trail) read as washed-out near-white instead of a distinct accent.
-        scene_input.ego_player = unbound::Color{255, 255, 255, 255};
-        scene_input.ego_effect = unbound::Color{0, 255, 255, 255};
+        scene_input.roster = sceneRoster(script, world, palette);
+        // `--body-color`/`--effect-color`, defaulting to configs/default.player.cfg's own
+        // player_color #FFFFFF and effect_color #00FFFF.
+        scene_input.ego_player = colorOf(script.body_color);
+        scene_input.ego_effect = colorOf(script.effect_color);
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
@@ -989,5 +1035,5 @@ int main(int argc, char** argv) {
     ImGui::DestroyContext();
     SDL_DestroyWindow(window);
     SDL_Quit();
-    return 0;
+    return free_camera_failed ? 2 : 0;
 }
