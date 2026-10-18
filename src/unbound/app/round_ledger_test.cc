@@ -99,6 +99,26 @@ TEST(RoundLedgerTest, ARoundAbsentFromTheNextWorldEndsAtItsLastObservedState) {
     EXPECT_EQ(findEnded(ledger, 2), nullptr);
 }
 
+TEST(RoundLedgerTest, AnEndedRoundCarriesItsFirstObservationsOwnerAndTeam) {
+    RoundLedger ledger;
+    TickPoint const spawn = tickFromNanos(10 * k_physics_tick_ns);
+    ProjectileState first = round(1, at(0, 0, 1000), at(500, 0, 1000), spawn);
+    first.spawn.owner = 7;
+    first.spawn.owner_team = 2;
+    ledger.observe(worldAt(10, {first}));
+    ProjectileState later = first;
+    later.live.prev_position = first.live.position;
+    later.live.position = at(1000, 0, 1000);
+    later.spawn.owner = 8;
+    later.spawn.owner_team = 1;
+    ledger.observe(worldAt(11, {later}));
+    ledger.observe(worldAt(12, {}));
+    EndedRound const* e = findEnded(ledger, 1);
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e->owner, 7u);
+    EXPECT_EQ(e->owner_team, 2);
+}
+
 TEST(RoundLedgerTest, MuzzleIsTheFirstObservationsPrevPositionNotALaterOne) {
     RoundLedger ledger;
     TickPoint const spawn = tickFromNanos(0);
