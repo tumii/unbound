@@ -796,6 +796,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
 PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::int64_t tick) {
     PlayerInputState input;
     input.controls.tick = tickFromNanos(tick * k_physics_tick_ns);
+    if (agent_index >= 0 && static_cast<std::size_t>(agent_index) < script.agents.size()) {
+        SceneAgentSpec const& spec = script.agents[static_cast<std::size_t>(agent_index)];
+        input.controls.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);
+        input.controls.view_pitch = pitchToQuantum(spec.pitch_deg * std::numbers::pi / 180.0);
+    }
 
     std::int64_t const tick_ms = tick * k_tick_ms;
     std::int64_t best_switch_ms = -1;

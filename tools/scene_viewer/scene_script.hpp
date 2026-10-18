@@ -471,7 +471,10 @@ struct SceneScript {
 ///   for a held kind, or the single tick `at_ms/10` for an instantaneous one) includes `tick`
 ///   contributes its edge/level; `k_switch`/`k_look` are levels that persist from their tick
 ///   onward (the action with the greatest `at_ms <= tick*10` among actions of that kind AND agent
-///   wins -- "latest wins"), independent of `actions`' order in the script. `timestamp` is set
+///   wins -- "latest wins"), independent of `actions`' order in the script. Before the agent's
+///   first `k_look` (or with none), `view_yaw`/`view_pitch` are the agent's own starting
+///   `SceneAgentSpec::yaw_deg`/`pitch_deg`, so `yaw=`/`pitch=` hold until a look replaces them.
+///   `timestamp` is set
 ///   from `tick`. Tick 0 is not a special case: an action with `at_ms == 0` (e.g. `fire@0`)
 ///   contributes its edge on tick 0 exactly as any other tick would -- the caller steps tick 0
 ///   through `stepWorld` the same way it steps every later tick, so that edge reaches the sim.
