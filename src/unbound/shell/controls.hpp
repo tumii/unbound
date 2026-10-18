@@ -7,6 +7,7 @@
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/debug_spectate.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/hold_or_toggle.hpp"
 #include "unbound/common/vec3.hpp"
@@ -27,7 +28,8 @@ struct ControlsState {
     app::HoldOrToggle marker_laser_key;        ///< V: the marker laser
     render::FovControlState fov_state;         ///< the stepped FOV base the player dialled in
     int fov_rest_seen = 0;                     ///< the config.fov_deg the base was last seeded from
-    double look_fov_deg = 0.0;  ///< the FOV the last frame targeted (mouse look scaling)
+    double look_fov_deg = 0.0;            ///< the FOV the last frame targeted (mouse look scaling)
+    PlayerControls last_body_controls{};  ///< the controls the body received last frame
 };
 
 /// \brief The frame's shell state the controls read that the shell's other state owners keep
@@ -45,6 +47,8 @@ struct ControlsContext {
     KeymapSettings keymap_settings;         ///< the key mapper's settings from the config
     bool wheel_fov_step_in = false;         ///< an unbound first-person wheel notch away
     bool wheel_fov_step_out = false;        ///< an unbound first-person wheel notch toward
+    /// F5's debug spectate body route (shell::debugSpectateRoute); nullopt outside it.
+    std::optional<app::BodyInputRoute> body_route;
 };
 
 /// \brief One frame's controls.
@@ -85,6 +89,11 @@ struct ControlsOutput {
 ///     unset) and the view angles: `look` in a mouselook view (view_mode not k_side),
 ///     {side_view_yaw, 0} in the side view. The controls' laser_held is input_live and the laser
 ///     key's result.
+///   - With `body_route` set, the mapped input passes app::routedBodyControls (held = the
+///     last_body_controls) and app::routedBodyIntents. last_body_controls then takes the
+///     controls the body receives this frame, so a held view and aim survive k_keys and k_none
+///     and a return to k_full resumes from the live input of that frame (held keys are not
+///     replayed as edges).
 ///   Pure apart from `state`.
 [[nodiscard]] ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
                                             ControlsContext const& context);

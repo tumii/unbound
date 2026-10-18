@@ -93,6 +93,12 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
     out.input = state.key_mapper.map(levels, ego, context.keymap_settings, tickFromNanos(in.now_ns),
                                      in.aim_world.value_or(Vec3d{}), view_angles);
     out.input.controls.laser_held = out.input_live && laser_key_held;
+    if (context.body_route.has_value()) {
+        out.input.controls = app::routedBodyControls(*context.body_route, out.input.controls,
+                                                     state.last_body_controls);
+        out.input.intents = app::routedBodyIntents(*context.body_route, out.input.intents);
+    }
+    state.last_body_controls = out.input.controls;
     out.levels = levels;
     return out;
 }

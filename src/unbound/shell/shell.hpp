@@ -191,13 +191,17 @@ struct ShellOutputs {
 ///      reads the rows openLoadoutScreen seeds, loadoutFromConfig); the key walkthrough's and the
 ///      binding capture's own effects arrive next frame (the app feeds them the routed events).
 ///   3. After the events: the relative mouse mode (app::wantsRelativeMouse over the panels, chat,
-///      fly, spectating and the held right button), the look and fly (updateCameraLook, the
-///      motion zeroed on a frame that switches the mode), the levels with the wheel notches the
-///      cameras left, updateControls (ControlsContext from the cameras and the active slice).
-///   4. beginAssemblyFrame, the HUD pointer (updateHudPointer; a row's follow goes to
-///      followFromHud and drops the spectator click), syncFunnelFromView, updateWatching (the
-///      last spectator click's cursor ray; the kill-cam request killcamCameraRequest),
-///      startWatching, updateDeath, updateListener (with updateDeath's request), endFunnelFrame.
+///      debug spectate, spectating and the held right button; in debug spectate a view the
+///      spectator camera turns counts as looking without the button).
+///   4. beginAssemblyFrame (with CameraState::debug_spectate), the HUD pointer (updateHudPointer;
+///      a row's follow goes to followFromHud and drops the spectator click), syncFunnelFromView,
+///      updateWatching (the last spectator click's cursor ray; the kill-cam request
+///      killcamCameraRequest), startWatching; then the look (updateCameraLook, the motion zeroed
+///      on a frame that switches the mode), the levels with the wheel notches the cameras left
+///      and updateControls (ControlsContext from the cameras, the active slice and
+///      debugSpectateRoute), both after updateWatching so the debug-spectate body route is the
+///      one of the spectator mode this frame's keys left; then updateDeath, updateListener (with
+///      updateDeath's request), endFunnelFrame.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:

@@ -47,6 +47,7 @@ cc_library(
     name = "api",
     hdrs = [
         "camera_pose.hpp",
+        "look_at.hpp",
         "renderer_api.hpp",
         "screenshot.hpp",
         "session_types.hpp",
@@ -2104,6 +2105,17 @@ cc_library(
     srcs = ["camera3d.cpp"],
     hdrs = ["camera3d.hpp"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "look_at_test",
+    srcs = ["look_at_test.cc"],
+    deps = [
+        ":api",
+        "//unbound/common:types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_test(

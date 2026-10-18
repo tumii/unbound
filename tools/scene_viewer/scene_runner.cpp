@@ -8,6 +8,7 @@
 
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/render/look_at.hpp"
 #include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/angle.hpp"
@@ -176,6 +177,7 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         state.spawn.agent_id = static_cast<std::uint64_t>(i);
         state.spawn.team_id = static_cast<std::uint8_t>(spec.team);
         state.live.look.view_yaw = yawToQuantum(spec.yaw_deg * std::numbers::pi / 180.0);
+        state.live.look.view_pitch = pitchToQuantum(spec.pitch_deg * std::numbers::pi / 180.0);
         bool const skip_ground_clamp = i == 0 && script.spawn == SceneSpawn::k_air;
         if (spec.z_mm.has_value()) {
             state.live.body.position.z = exactLengthFromMm(std::llround(*spec.z_mm));
@@ -326,6 +328,31 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
         world_input.agent_inputs.push_back(input);
     }
     return world_input;
+}
+
+std::optional<CameraPose> sceneFreeCameraPose(SceneScript const& script, WorldState const& world) {
+    if (script.camera != SceneCamera::k_free || !script.camera_at || !script.look_at) {
+        return std::nullopt;
+    }
+    Vec3d eye = *script.camera_at;
+    Vec3d target = *script.look_at;
+    if (script.camera_frame == SceneCameraFrame::k_body) {
+        PlayerState const* agent = nullptr;
+        for (PlayerState const& candidate : world.agents) {
+            if (static_cast<std::int64_t>(candidate.spawn.agent_id) == script.camera_agent) {
+                agent = &candidate;
+                break;
+            }
+        }
+        if (agent == nullptr) return std::nullopt;
+        Vec3d const origin{static_cast<double>(toMillimeters(agent->live.body.position.x)),
+                           static_cast<double>(toMillimeters(agent->live.body.position.y)),
+                           static_cast<double>(toMillimeters(agent->live.body.position.z))};
+        double const yaw = yawFromQuantum(agent->live.look.view_yaw);
+        eye = render::bodyFramePoint(origin, yaw, eye);
+        target = render::bodyFramePoint(origin, yaw, target);
+    }
+    return render::lookAtCameraPose(eye, target);
 }
 
 SceneTick stepScene(SceneScript const& script, WorldState const& world, GameMap const& map,
