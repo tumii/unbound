@@ -92,14 +92,21 @@ struct TubeSuitRow {
 inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 
 /// \brief Light, medium and heavy rows (indexed by `suit::SuitType`), hand-authored from the pack,
-/// hip
-///   and thruster geometry and refined by `tools/arm_layout --tubes`.
+///   hip and thruster geometry and refined by `tools/arm_layout --tubes`.
 /// \detail Small stows sit on the lower pack above the stow floor, medium stows on the upper pack,
 ///   both pointing straight back with the grip to the right, their rear face behind the pack's
 ///   rear by the tube's flattened base. The swing points back with the grip up, swung out to the
 ///   right; on the heavy it passes outside the main cluster and below the waist thrusters.
 ///   `hand_over` points down beside the right hip with the grip back; `take_over` lies in front of
-///   the chest pointing left with the grip down.
+///   the chest pointing left with the grip down. Measured on these rows by `tools/arm_layout
+///   --tubes
+///   --report` (animation/tube_layout.hpp, 15 mm surface sampling, every gun of every slot but the
+///   ball launcher, both paths every 2 ms of the switch at pitch 0): the folded gun box grown by
+///   5 mm keeps clear of the core body (least 2.6 mm, the light's disc launcher S) and of every
+///   main orb (least 7.8 mm); the heavy's paths pass between its waist and main orbs (least 7.6 mm
+///   from a waist orb), so no waist-thruster crossing is accepted; every hand target at the keys is
+///   within `k_hold_reach_fraction` of its arm's reach; the tubes stretch at most 4.5 times their
+///   rest length.
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
                     .stow = {.anchor = {.right = 0 * mm, .forward = -160 * mm, .up = 1125 * mm},
