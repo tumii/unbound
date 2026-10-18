@@ -218,14 +218,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
-# The one team palette, SDL-free -- render/visuals.hpp derives teamColor /
-# k_spawn_zone_unbound_color from this, and the dedicated server / browser
-# panel (neither links SDL) can name the same hues the renderers draw.
+# The canonical team colours and names, SDL-free, so the dedicated server and the browser
+# panel (neither links SDL) can name the same colours the renderers draw.
 cc_library(
     name = "team_palette",
     hdrs = ["team_palette.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/game:game_mode"],
+    deps = [
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
+    ],
 )
 
 cc_test(
@@ -529,6 +531,8 @@ cc_test(
     deps = [
         ":structure_contains",
         ":world",
+        ":team_palette",
+        "//unbound/common:color",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/rules:spawn_select",
@@ -575,6 +579,58 @@ cc_test(
         "//unbound/common:vec3",
         "//unbound/structure:structure_primitive",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The colour scheme's plain data (scheme, overrides, settings, viewer, identity, resolved roles).
+cc_library(
+    name = "color_scheme",
+    hdrs = ["color_scheme.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:color"],
+)
+
+# The colour-role resolver; only :color_palette (and tests) name it.
+cc_library(
+    name = "color_resolve",
+    srcs = ["color_resolve.cpp"],
+    hdrs = ["color_resolve.hpp"],
+    visibility = ["//src/unbound/world:__pkg__"],
+    deps = [
+        ":color_scheme",
+        ":team_palette",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
+    ],
+)
+
+# The resolved colours for one viewer; the one colour header every consumer includes.
+cc_library(
+    name = "color_palette",
+    srcs = ["color_palette.cpp"],
+    hdrs = ["color_palette.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":color_resolve",
+        ":color_scheme",
+        ":team_palette",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
+    ],
+)
+
+cc_test(
+    name = "color_palette_test",
+    srcs = ["color_palette_test.cc"],
+    deps = [
+        ":color_palette",
+        ":color_resolve",
+        ":color_scheme",
+        ":team_palette",
+        "//unbound/common:color",
+        "//unbound/game:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

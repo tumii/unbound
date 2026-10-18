@@ -36,7 +36,8 @@ namespace {
 // does (the render/entity_effects.hpp addWeaponBoxes/color_for_weapon precedent this header's own
 // doc cites) -- lets the test see that chatOverlayLinesFrom actually calls through the pointer
 // with the arguments it documents, rather than deriving a colour some other way.
-SegmentColor stubScopeColor(ChatScope scope, std::uint8_t sender_team, std::uint8_t own_team) {
+SegmentColor stubScopeColor(ChatScope scope, std::uint8_t sender_team, std::uint8_t own_team,
+                            ColorPalette const& /*palette*/) {
     return SegmentColor{static_cast<std::uint8_t>(scope == ChatScope::k_all ? 1 : 2), sender_team,
                         own_team};
 }
@@ -159,15 +160,15 @@ TEST(ChatOverlayLinesFromTest, SenderColourComesFromTheRosterAndScopeColourFromT
     std::vector<ChatLineTag> const chat = {
         ChatLineTag{.from_agent = 7, .scope = ChatScope::k_all, .text = "hi", .received_at_ns = 0}};
 
-    std::vector<ChatOverlayLine> const lines =
-        chatOverlayLinesFrom(chat, roster, {}, /*viewer_team=*/0, /*now_ns=*/0, stubScopeColor);
+    std::vector<ChatOverlayLine> const lines = chatOverlayLinesFrom(
+        chat, roster, {}, /*viewer_team=*/0, /*now_ns=*/0, stubScopeColor, ColorPalette{});
 
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].speaker, "Bob");
     EXPECT_EQ(lines[0].name_color.r, 10);
     EXPECT_EQ(lines[0].name_color.g, 20);
     EXPECT_EQ(lines[0].name_color.b, 30);
-    SegmentColor const expected_line_color = stubScopeColor(ChatScope::k_all, 0, 0);
+    SegmentColor const expected_line_color = stubScopeColor(ChatScope::k_all, 0, 0, ColorPalette{});
     EXPECT_EQ(lines[0].line_color.r, expected_line_color.r);
     EXPECT_EQ(lines[0].line_color.g, expected_line_color.g);
     EXPECT_EQ(lines[0].line_color.b, expected_line_color.b);
@@ -178,7 +179,7 @@ TEST(ChatOverlayLinesFromTest, UnknownSenderIsNamedAgentIdInLightGrey) {
         ChatLineTag{.from_agent = 42, .scope = ChatScope::k_all, .text = "x", .received_at_ns = 0}};
 
     std::vector<ChatOverlayLine> const lines =
-        chatOverlayLinesFrom(chat, {}, {}, 0, 0, stubScopeColor);
+        chatOverlayLinesFrom(chat, {}, {}, 0, 0, stubScopeColor, ColorPalette{});
 
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].speaker, "agent 42");
@@ -194,7 +195,7 @@ TEST(ChatOverlayLinesFromTest, TheServerSentinelAgentIdIsNamedServer) {
                                                        .received_at_ns = 0}};
 
     std::vector<ChatOverlayLine> const lines =
-        chatOverlayLinesFrom(chat, {}, {}, 0, 0, stubScopeColor);
+        chatOverlayLinesFrom(chat, {}, {}, 0, 0, stubScopeColor, ColorPalette{});
 
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].speaker, "server");
@@ -214,7 +215,7 @@ TEST(ChatOverlayLinesFromTest, AlphaIsOneWithinHoldAndAFullyFadedLineIsDropped) 
     };
 
     std::vector<ChatOverlayLine> const lines =
-        chatOverlayLinesFrom(chat, {}, {}, 0, now_ns, stubScopeColor);
+        chatOverlayLinesFrom(chat, {}, {}, 0, now_ns, stubScopeColor, ColorPalette{});
 
     ASSERT_EQ(lines.size(), 1u) << "the fully-faded line must not be drawn at all";
     EXPECT_EQ(lines[0].text, "fresh");
@@ -230,7 +231,7 @@ TEST(ChatOverlayLinesFromTest, LinesDrawOldestFirst) {
     };
 
     std::vector<ChatOverlayLine> const lines =
-        chatOverlayLinesFrom(chat, {}, {}, 0, /*now_ns=*/2000, stubScopeColor);
+        chatOverlayLinesFrom(chat, {}, {}, 0, /*now_ns=*/2000, stubScopeColor, ColorPalette{});
 
     ASSERT_EQ(lines.size(), 2u);
     EXPECT_EQ(lines[0].text, "older");
@@ -249,17 +250,17 @@ TEST(ChatOverlayLinesFromTest, SpectatorTagOnlyForANonServerAllChatSpectator) {
         ChatLineTag{.from_agent = 1, .scope = ChatScope::k_team, .text = "x", .received_at_ns = 0}};
 
     std::vector<ChatOverlayLine> const spectating_all =
-        chatOverlayLinesFrom(all_scope, {}, spectating, 0, 0, stubScopeColor);
+        chatOverlayLinesFrom(all_scope, {}, spectating, 0, 0, stubScopeColor, ColorPalette{});
     ASSERT_EQ(spectating_all.size(), 1u);
     EXPECT_TRUE(spectating_all[0].spectator_tag);
 
     std::vector<ChatOverlayLine> const spectating_team =
-        chatOverlayLinesFrom(team_scope, {}, spectating, 0, 0, stubScopeColor);
+        chatOverlayLinesFrom(team_scope, {}, spectating, 0, 0, stubScopeColor, ColorPalette{});
     ASSERT_EQ(spectating_team.size(), 1u);
     EXPECT_FALSE(spectating_team[0].spectator_tag) << "spectator_tag is documented all-chat only";
 
     std::vector<ChatOverlayLine> const not_spectating_all =
-        chatOverlayLinesFrom(all_scope, {}, not_spectating, 0, 0, stubScopeColor);
+        chatOverlayLinesFrom(all_scope, {}, not_spectating, 0, 0, stubScopeColor, ColorPalette{});
     ASSERT_EQ(not_spectating_all.size(), 1u);
     EXPECT_FALSE(not_spectating_all[0].spectator_tag);
 }
@@ -291,7 +292,7 @@ TEST(EventLogFromTest, NewestFirstAndAFullyFadedLineIsDropped) {
 
     std::vector<HudAnnouncement> const log =
         eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
-                     render::SpeedUnit::k_kmh, now_ns);
+                     render::SpeedUnit::k_kmh, now_ns, ColorPalette{});
 
     ASSERT_EQ(log.size(), 2u) << "the fully-faded event must be dropped";
     // No roster entry for either agent -- the "agent <id>" fallback names each line uniquely, so
@@ -308,8 +309,8 @@ TEST(EventLogFromTest, CapsAtMaxVisibleLines) {
     }
     std::int64_t const now_ns = static_cast<std::int64_t>(total - 1) * 1'000'000'000;
 
-    std::vector<HudAnnouncement> const log =
-        eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, now_ns);
+    std::vector<HudAnnouncement> const log = eventLogFrom(
+        events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, now_ns, ColorPalette{});
 
     EXPECT_EQ(log.size(), k_event_log_max_visible);
 }
@@ -326,7 +327,7 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
 
     std::vector<HudAnnouncement> const log =
         eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
-                     render::SpeedUnit::k_kmh, /*now_ns=*/0);
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0, ColorPalette{});
 
     ASSERT_EQ(log.size(), 1u);
     HudTextSegment const* weapon_segment = nullptr;
@@ -343,7 +344,8 @@ TEST(EventLogFromTest, AKillLinesWeaponSegmentResolvesToTheWeaponsColour) {
     EXPECT_EQ(weapon_segment->color->b, expected.b);
 }
 
-// A flag line's "flag" segment (tint == k_team) resolves to world::teamHue(winner_team); a viewer
+// A flag line's "flag" segment (tint == k_team) resolves to the palette's effect colour of
+// winner_team; a viewer
 // on the roster naming the SAME agent that grabbed carries its own roster colour on the name
 // segment regardless (agent wins over tint -- moot for "flag" itself, which never carries an
 // agent, but exercised here on the subject's own name segment sitting right beside it).
@@ -358,7 +360,7 @@ TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAge
 
     std::vector<HudAnnouncement> const log =
         eventLogFrom(events, roster, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
-                     render::SpeedUnit::k_kmh, /*now_ns=*/0);
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0, ColorPalette{});
 
     ASSERT_EQ(log.size(), 1u);
     HudTextSegment const* flag_segment = nullptr;
@@ -369,10 +371,10 @@ TEST(EventLogFromTest, AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAge
     }
     ASSERT_NE(flag_segment, nullptr);
     ASSERT_TRUE(flag_segment->color.has_value());
-    TeamHue const expected = teamHue(2).value();
-    EXPECT_EQ(flag_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f));
-    EXPECT_EQ(flag_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f));
-    EXPECT_EQ(flag_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f));
+    Color const expected = paletteTeam(ColorPalette{}, 2).effect;
+    EXPECT_EQ(flag_segment->color->r, expected.r);
+    EXPECT_EQ(flag_segment->color->g, expected.g);
+    EXPECT_EQ(flag_segment->color->b, expected.b);
 
     ASSERT_NE(name_segment, nullptr);
     ASSERT_TRUE(name_segment->color.has_value());
@@ -392,7 +394,7 @@ TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
         std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
 
         std::vector<HudAnnouncement> const log =
-            eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+            eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
         ASSERT_EQ(log.size(), 1u) << "kind " << static_cast<int>(kind);
         HudTextSegment const& weapon = log[0].segments.back();
         ASSERT_TRUE(weapon.color.has_value()) << "kind " << static_cast<int>(kind);
@@ -415,14 +417,14 @@ TEST(EventLogFromTest, AnOutOfRangeWeaponByteCarriesNoWeaponTint) {
     std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
 
     std::vector<HudAnnouncement> const log =
-        eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+        eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
     ASSERT_EQ(log.size(), 1u);
     EXPECT_FALSE(log[0].segments.back().color.has_value());
 }
 
 // Every numbered team [1, k_max_teams] resolves the "flag" segment to that team's own palette
 // colour (not just team 2, the case AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAgent
-// WinsOverTint above already covers); a team world::teamHue does not know (0, "no team") resolves
+// WinsOverTint above already covers); a team that is not numbered (0, "no team") resolves
 // to white instead, per this header's own doc.
 TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndAnUnknownTeamIsWhite) {
     for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
@@ -432,7 +434,7 @@ TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndAnUnknownTeamIsW
         std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
 
         std::vector<HudAnnouncement> const log =
-            eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+            eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
         ASSERT_EQ(log.size(), 1u) << "team " << static_cast<int>(team);
         HudTextSegment const* flag_segment = nullptr;
         for (HudTextSegment const& segment : log[0].segments) {
@@ -440,22 +442,18 @@ TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndAnUnknownTeamIsW
         }
         ASSERT_NE(flag_segment, nullptr) << "team " << static_cast<int>(team);
         ASSERT_TRUE(flag_segment->color.has_value()) << "team " << static_cast<int>(team);
-        TeamHue const expected = teamHue(team).value();
-        EXPECT_EQ(flag_segment->color->r, static_cast<std::uint8_t>(expected.r * 255.0f))
-            << "team " << static_cast<int>(team);
-        EXPECT_EQ(flag_segment->color->g, static_cast<std::uint8_t>(expected.g * 255.0f))
-            << "team " << static_cast<int>(team);
-        EXPECT_EQ(flag_segment->color->b, static_cast<std::uint8_t>(expected.b * 255.0f))
-            << "team " << static_cast<int>(team);
+        Color const expected = paletteTeam(ColorPalette{}, team).effect;
+        EXPECT_EQ(flag_segment->color->r, expected.r) << "team " << static_cast<int>(team);
+        EXPECT_EQ(flag_segment->color->g, expected.g) << "team " << static_cast<int>(team);
+        EXPECT_EQ(flag_segment->color->b, expected.b) << "team " << static_cast<int>(team);
     }
 
     MatchEventData unknown_team_event;
     unknown_team_event.kind = MatchEventKind::k_flag_taken;
-    unknown_team_event.winner_team = 0;  // teamHue(0) is nullopt: "a tint_value teamHue does not
-                                         // know" -- see this header's own eventLogFrom doc
+    unknown_team_event.winner_team = 0;
     std::vector<MatchEventTag> const unknown_events = {MatchEventTag{unknown_team_event, 0}};
-    std::vector<HudAnnouncement> const unknown_log =
-        eventLogFrom(unknown_events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+    std::vector<HudAnnouncement> const unknown_log = eventLogFrom(
+        unknown_events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0, ColorPalette{});
     ASSERT_EQ(unknown_log.size(), 1u);
     HudTextSegment const* flag_segment = nullptr;
     for (HudTextSegment const& segment : unknown_log[0].segments) {
@@ -479,7 +477,7 @@ TEST(EventLogFromTest, AnUntintedSegmentResolvesToNulloptNotAColour) {
 
     std::vector<HudAnnouncement> const log =
         eventLogFrom(events, {}, {}, {}, {}, /*viewer_agent=*/0, /*viewer_team=*/0,
-                     render::SpeedUnit::k_kmh, /*now_ns=*/0);
+                     render::SpeedUnit::k_kmh, /*now_ns=*/0, ColorPalette{});
 
     ASSERT_EQ(log.size(), 1u);
     HudTextSegment const* weapon_segment = nullptr;
@@ -511,7 +509,8 @@ TEST(AnnouncementsFromTest, OnlyTheThreeFlagEventKindsProduceLines) {
         makeFlagTag(MatchEventKind::k_flag_captured, 1, 0),
     };
 
-    std::vector<HudAnnouncement> const lines = announcementsFrom(events, {}, {}, {}, 2, 0);
+    std::vector<HudAnnouncement> const lines =
+        announcementsFrom(events, {}, {}, {}, 2, 0, ColorPalette{});
 
     EXPECT_EQ(lines.size(), 3u);
 }
@@ -525,7 +524,8 @@ TEST(AnnouncementsFromTest, CapsAtMaxVisibleLines) {
     }
     std::int64_t const now_ns = static_cast<std::int64_t>(total - 1) * 1'000'000'000;
 
-    std::vector<HudAnnouncement> const lines = announcementsFrom(events, {}, {}, {}, 2, now_ns);
+    std::vector<HudAnnouncement> const lines =
+        announcementsFrom(events, {}, {}, {}, 2, now_ns, ColorPalette{});
 
     EXPECT_EQ(lines.size(), k_announce_max_visible);
 }
@@ -534,7 +534,8 @@ TEST(AnnouncementsFromTest, AFullyFadedFlagEventIsDropped) {
     std::vector<MatchEventTag> const events = {
         makeFlagTag(MatchEventKind::k_flag_taken, 1, -1'000'000'000'000LL)};
 
-    EXPECT_TRUE(announcementsFrom(events, {}, {}, {}, 2, /*now_ns=*/1'000'000'000).empty());
+    EXPECT_TRUE(
+        announcementsFrom(events, {}, {}, {}, 2, /*now_ns=*/1'000'000'000, ColorPalette{}).empty());
 }
 
 }  // namespace

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -871,7 +872,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields ---------------------------------
 
-// The 25 keys FieldDescriptor::advanced's own doc lists ("exactly these 25 keys, no others").
+// The 41 keys FieldDescriptor::advanced's own doc lists ("exactly these 41 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
@@ -899,6 +900,22 @@ TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
         "bot_team",
         "upnp",
         "net_port",
+        "color_own_team",
+        "color_own_team_percent",
+        "color_own_player",
+        "color_own_player_percent",
+        "color_own_effect",
+        "color_own_effect_percent",
+        "color_own_projectile",
+        "color_own_projectile_percent",
+        "color_enemy_team",
+        "color_enemy_team_percent",
+        "color_enemy_player",
+        "color_enemy_player_percent",
+        "color_enemy_effect",
+        "color_enemy_effect_percent",
+        "color_enemy_projectile",
+        "color_enemy_projectile_percent",
     };
     std::set<std::string_view> advanced;
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -2450,6 +2467,75 @@ TEST(EnsureNamedConfigFilesTest, PlayerFileGetsItsOwnFreshUid) {
     GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
     EXPECT_FALSE(foo.player_uid.empty());
     EXPECT_NE(foo.player_uid, custom.player_uid);
+}
+
+// -- Colour scheme ---------------------------------
+
+TEST(GameConfigTest, ColorSchemeAcceptsItsThreeWordsAndRejectsAnUnknownWord) {
+    std::vector<std::string> warnings;
+    for (std::string const word : {"default", "canonical", "override"}) {
+        EXPECT_EQ(parseGameConfig("color_scheme = " + word + "\n", &warnings).color_scheme, word);
+    }
+    EXPECT_TRUE(warnings.empty());
+    GameConfig const bad = parseGameConfig("color_scheme = canon\n", &warnings);
+    EXPECT_EQ(bad.color_scheme, GameConfig{}.color_scheme);
+    EXPECT_EQ(warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, ColorOverridePercentOutsideZeroToHundredWarnsAndKeepsTheDefault) {
+    for (std::string const bad : {"101", "-1"}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("color_enemy_effect_percent = " + bad + "\n", &warnings)
+                      .color_enemy_effect_percent,
+                  GameConfig{}.color_enemy_effect_percent)
+            << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
+// Every IntField: its own bounds parse cleanly; one past either bound keeps the default and adds
+// exactly one note.
+TEST(GameConfigTest, AnIntFieldValueOutsideItsRangeKeepsTheDefaultWithOneNote) {
+    GameConfig const defaults;
+    std::size_t checked = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        IntField const* spec = std::get_if<IntField>(&field.spec);
+        if (spec == nullptr) continue;
+        std::string const key(field.key);
+        for (int const edge : {spec->min, spec->max}) {
+            std::vector<std::string> warnings;
+            GameConfig const ok =
+                parseGameConfig(key + " = " + std::to_string(edge) + "\n", &warnings);
+            EXPECT_EQ(ok.*(spec->member), edge) << key;
+            EXPECT_TRUE(warnings.empty()) << key << " = " << edge;
+        }
+        std::vector<long long> outside;
+        if (spec->min > INT_MIN) outside.push_back(static_cast<long long>(spec->min) - 1);
+        if (spec->max < INT_MAX) outside.push_back(static_cast<long long>(spec->max) + 1);
+        for (long long const bad : outside) {
+            std::vector<std::string> warnings;
+            GameConfig const kept =
+                parseGameConfig(key + " = " + std::to_string(bad) + "\n", &warnings);
+            EXPECT_EQ(kept.*(spec->member), defaults.*(spec->member)) << key << " = " << bad;
+            EXPECT_EQ(warnings.size(), 1u) << key << " = " << bad;
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0u);
+}
+
+TEST(GameConfigTest, EachOutOfRangeLineAddsItsOwnNote) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        IntField const* spec = std::get_if<IntField>(&field.spec);
+        if (spec == nullptr || spec->max == INT_MAX) continue;
+        std::string const line = std::string(field.key) + " = " +
+                                 std::to_string(static_cast<long long>(spec->max) + 1) + "\n";
+        std::vector<std::string> warnings;
+        (void)parseGameConfig(line + line, &warnings);
+        EXPECT_EQ(warnings.size(), 2u) << field.key;
+        return;
+    }
+    GTEST_SKIP() << "no bounded IntField";
 }
 
 }  // namespace

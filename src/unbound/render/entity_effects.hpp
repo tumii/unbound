@@ -453,20 +453,22 @@ struct ShieldShellBox {
 /// \brief One deployable's model placed in `frame` (its centre and axes; `frame.up` is the
 ///   model's up, `frame.half_extents` the body box's half extents in the `WeaponBoxPose`
 ///   convention) at sim time `now_ns` (mine blink and hover-disc spin), coloured by hit points
-///   (`deployableColor(hitpoints / hitpoints_max)`, 0 for `hitpoints_max <= 0`), team and payload
-///   exactly as the placed-deployable pass always drew them:
+///   (`deployableColor(owner_team, hitpoints / hitpoints_max)`, fraction 0 for
+///   `hitpoints_max <= 0`; `owner_team` is the owner's resolved team colour), the owner's resolved
+///   player colour `owner_player` and payload:
 ///   - `k_box`: one box `addOrientedBox(frame.center, frame.half_extents, frame.forward,
 ///     frame.right, frame.up)`.
 ///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_radius_mm` in
-///     `markerTeamColor(team_id)` at `frame.center + frame.up * (deployable.spawn.half_extents.z +
+///     `owner_player` at `frame.center + frame.up * (deployable.spawn.half_extents.z +
 ///     k_marker_emitter_radius_mm)` (`markerEmitterPoint` for a placed turret). No barrel: the
 ///     beam shows the aim.
 ///   - `k_mine`: when `mine_hovers`, the two discs of `hoverMineDiscAxes(hoverMinePose(now_ns,
 ///     id))` (radius `k_mine_radius_mm`, half thickness half of `k_mine_half_thickness_mm`) at
-///     `frame.center` in `mineDisplayColor(deployable, now_ns)` and `mineCoreColor(payload)`;
+///     `frame.center` in `mineBodyColor(deployable, now_ns, owner_team)` and
+///     `mineCoreColor(payload)`;
 ///     otherwise a disc about `frame.up` (radius `k_mine_radius_mm`, half thickness
-///     `k_mine_half_thickness_mm`) in `mineDisplayColor` and the flat payload core plate on its top
-///     face (`frame.center + frame.up * (k_mine_half_thickness_mm +
+///     `k_mine_half_thickness_mm`) in `mineBodyColor(deployable, now_ns, owner_team)` and the flat
+///     payload core plate on its top face (`frame.center + frame.up * (k_mine_half_thickness_mm +
 ///     k_mine_core_cap_half_thickness_mm)`) in `mineCoreColor(payload)`.
 ///   - `k_protector_turret`: a tower cylinder about `frame.up` below `frame.center`
 ///     (`k_turret_tower_half_height_mm`), the dome sphere at `frame.center`
@@ -479,18 +481,21 @@ struct ShieldShellBox {
 /// \pre `frame`'s axes unit and mutually orthogonal.
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
-                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns);
+                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns,
+                        SDL_FColor owner_team, SDL_FColor owner_player);
 
 /// \brief The deployable held into view while it is charged for placing: `addDeployableModel` of
 ///   `animation/arm_pose.hpp`'s `heldDeployableState(state, aim, now)` in `heldPlaceablePose(state,
 ///   aim, now)` at `toNanos(now)` (the protector, marker or ground mine as it will stand, hung from
-///   the hand by its top-rear edge); draws nothing when either is `nullopt`.
+///   the hand by its top-rear edge) in the holder's resolved `team_color` and `player_color`;
+///   draws nothing when either is `nullopt`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector.
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, unbound::BodyMotion const& motion);
+                      unbound::TickPoint now, unbound::BodyMotion const& motion,
+                      SDL_FColor team_color, SDL_FColor player_color);
 
 /// \brief The round in the throwing hand: at `animation/arm_pose.hpp`'s `heldThrowableCenter(state,
 ///   aim, now)`, the figure the 3D projectile pass draws for a live round of
@@ -604,9 +609,14 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
 [[nodiscard]] double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
                                              unbound::render3d::Vec3 const& camera_pos_mm);
 
-/// \brief Draws `beam` as an unbroken chain of opaque, emissive cylinders in `beam.color` from
+/// \brief `color`'s RGB divided by its largest channel (full value, same hue, never lifted toward
+///   white), alpha kept; opaque white with `color`'s alpha when every channel is 0. Pure.
+[[nodiscard]] SDL_FColor fullValueColor(unbound::RenderColor color);
+
+/// \brief Draws `beam` as an unbroken chain of opaque, emissive cylinders in
+///   `fullValueColor(beam.color)` from
 ///   `markerBeamStartOffsetMm(beam, camera_pos_mm)` along the beam to `end_mm`, each with glow
-///   `glowForAlpha(k_glow_marker_beam, 1.0f)`, every point at least `k_marker_beam_target_px` wide
+///   `k_glow_peak_marker_beam`, every point at least `k_marker_beam_target_px` wide
 ///   on screen; nothing when start and end coincide.
 /// \detail From the start offset, consecutive segments each span
 ///   `max(k_grapple_line_min_camera_distance_mm,
@@ -648,8 +658,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now, motion)`
 ///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
-///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
-///   (`addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`:
+///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `armor_color`
+///   (the team role)
+///   (`addCapsule(suitMeshIndex(suit), feet, armor_color)`). `k_mesh`:
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),

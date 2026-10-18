@@ -20,8 +20,8 @@ void RoundLedger::observe(WorldState const& world) {
             continue;
         }
         Tracked const& t = it->second;
-        m_ended.push_back(
-            EndedRound{it->first, t.weapon, t.muzzle, t.spawn_tick, t.last_position, t.last_tick});
+        m_ended.push_back(EndedRound{it->first, t.weapon, t.muzzle, t.spawn_tick, t.last_position,
+                                     t.last_tick, t.owner, t.owner_team});
         it = m_tracked.erase(it);
     }
     for (ProjectileState const& p : world.projectiles) {
@@ -31,6 +31,8 @@ void RoundLedger::observe(WorldState const& world) {
             it->second.weapon = p.spawn.weapon;
             it->second.muzzle = p.live.prev_position;
             it->second.spawn_tick = p.spawn.spawn_timestamp;
+            it->second.owner = p.spawn.owner;
+            it->second.owner_team = p.spawn.owner_team;
         }
         it->second.last_position = p.live.position;
         it->second.last_tick = world.tick;

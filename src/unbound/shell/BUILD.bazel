@@ -212,6 +212,19 @@ cc_test(
     ],
 )
 
+# The local colour settings read from the live config (scheme and the per-side override mixins).
+cc_library(
+    name = "color_settings",
+    srcs = ["color_settings.cpp"],
+    hdrs = ["color_settings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:color",
+    ],
+)
+
 # The live HUD layouts and crosshair set: re-parsed when the config lines change and re-read when
 # the hud or crosshair file changes on disk (the one shell module that reads the filesystem).
 cc_library(
@@ -745,6 +758,8 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/render:ended_round",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:color",
         "//unbound/common:interp",
         "//unbound/common:types",
         "//unbound/game:bot_name",
@@ -768,6 +783,10 @@ cc_test(
         "//src/unbound/animation:sub_tick",
         "//src/unbound/render:api",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:color",
         "//unbound/common:interp",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -819,6 +838,7 @@ cc_library(
     hdrs = ["frame_assembly.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         ":cameras",
         ":death",
         ":frame_inputs",
@@ -891,6 +911,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:death_zoom",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
         "//unbound/common:interp",
         "//unbound/common:suit",
         "//unbound/game:bot_name",
@@ -1033,6 +1054,9 @@ cc_library(
     hdrs = ["shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":color_settings",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
         ":cameras",
         ":controls",
         ":death",
@@ -1108,7 +1132,12 @@ cc_test(
     name = "shell_test",
     srcs = ["shell_test.cc"],
     deps = [
+        ":color_settings",
+        ":frame_assembly",
         ":frame_inputs",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//src/unbound/world:team_palette",
         ":keys",
         ":routing",
         ":session_datums",
@@ -1137,6 +1166,19 @@ cc_test(
         ":spawn_hold",
         "//unbound/common:units",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "color_settings_test",
+    srcs = ["color_settings_test.cc"],
+    deps = [
+        ":color_settings",
+        "//src/unbound/config",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:color",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

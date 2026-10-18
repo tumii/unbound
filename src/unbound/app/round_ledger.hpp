@@ -28,7 +28,8 @@ class RoundLedger {
     /// \pre `world.tick` is not earlier than the previous call's (a reset world restarts with
     ///   `reset()`).
     /// \detail A tracked id's muzzle is the `prev_position` of the first state observed for it,
-    ///   its `spawn_tick` that state's `spawn_timestamp`, its `weapon` that state's `weapon`. A
+    ///   its `spawn_tick` that state's `spawn_timestamp`, its `weapon` that state's `weapon`,
+    ///   its `owner`/`owner_team` that state's `spawn.owner`/`spawn.owner_team`. A
     ///   round first observed later than its spawn tick (a remote round reconstructed late) keeps
     ///   the `prev_position` of that first observation as its muzzle. A round present and
     ///   `should_despawn` in one world ends on the next observation that lacks it, at that despawn
@@ -48,6 +49,8 @@ class RoundLedger {
         TickPoint spawn_tick = tickFromNanos(0);
         Vec3Point<ExactLength> last_position;
         TickPoint last_tick = tickFromNanos(0);
+        std::uint64_t owner = 0;
+        std::uint8_t owner_team = 0;
     };
 
     std::map<std::uint64_t, Tracked> m_tracked;

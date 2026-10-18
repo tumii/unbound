@@ -36,7 +36,9 @@ class SessionViewBuilder {
     ///   sets `SessionView::constraint` to `effectiveConstraint(world)`.
     /// \detail `offset_mm` is added to the published local position only (the correction
     ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
-    ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
+    ///   unchanged, exactly like `publishWorld`'s own same-named parameters. `local.agent_id` is
+    ///   nullopt when `local_agent_id == k_unspawned_agent_id`, else `local_agent_id` (0
+    ///   included), whether or not `world` holds that agent. A bodiless result
     ///   zeros `local.state.vitals.armor` for display parity.
     ///   `local.spawn_hold_left` is the local body's `spawn_hold_remaining_ns` (0 without a body)
     ///   and `local.spawn_release_ready` is true exactly when the body exists, its
@@ -82,7 +84,8 @@ class SessionViewBuilder {
     void setModeChanges(std::uint32_t count);
     /// \brief Replaces every field of `SessionView::local` with `local`'s except `world_tick`,
     ///   which stays the published world's (a kill-cam's spooled view carries the
-    ///   live local player -- body, hold, bodiless kind, team -- over the replayed world).
+    ///   live local player -- agent id, body, hold, bodiless kind, team -- over the replayed
+    ///   world).
     /// \detail Also what the next `setWorld` uses for forced team moves and mode changes.
     void setLocalPlayer(LocalPlayerView const& local);
     /// \brief Replaces `SessionView::killcam`.

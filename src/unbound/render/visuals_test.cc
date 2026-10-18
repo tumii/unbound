@@ -26,17 +26,6 @@
 namespace unbound {
 namespace {
 
-// A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
-// -- what a spawn factory gives a fresh body (PlayerState itself defaults all three to 0).
-// ISSUE 26-09-13-06 Share duplicated test fixtures and helpers
-PlayerState freshAgent() {
-    PlayerState state;
-    state.live.vitals.energy = suit::describe(state.spawn.suit_type).energy;
-    state.live.vitals.armor = suit::describe(state.spawn.suit_type).armor;
-    state.live.arm.items_ready = suit::describe(state.spawn.suit_type).grenades;
-    return state;
-}
-
 bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
@@ -137,57 +126,56 @@ TEST(MineCoreColorTest, ShockPayloadEqualsTheSharedShockHue) {
         sameColor(mineCoreColor(weapon::PayloadType::k_shock), opaqueSdlColor(k_shock_hue)));
 }
 
-// teamColor(t) is documented as teamHue(t) converted to SDL_FColor -- engaged for exactly the
-// same team ids, with the same channels, opaque.
-TEST(TeamColorTest, MatchesTeamHueForEveryTeamIdAcrossTheRangeIncludingSpectator) {
-    for (std::uint8_t const team : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2},
-                                    std::uint8_t{3}, std::uint8_t{4}, k_spectator_team}) {
-        std::optional<TeamHue> const hue = teamHue(team);
-        std::optional<SDL_FColor> const color = teamColor(team);
-        ASSERT_EQ(hue.has_value(), color.has_value()) << "team " << static_cast<int>(team);
-        if (!hue) continue;
-        EXPECT_EQ(color->r, hue->r) << "team " << static_cast<int>(team);
-        EXPECT_EQ(color->g, hue->g) << "team " << static_cast<int>(team);
-        EXPECT_EQ(color->b, hue->b) << "team " << static_cast<int>(team);
-        EXPECT_EQ(color->a, 1.0f) << "team " << static_cast<int>(team);
-    }
-}
+// deployableColor: linear from `base` (fraction 1) to k_deployable_empty_color (fraction 0),
+// clamped to [0, 1]. Exact colours are engineering choices (do not pin), but the
+// endpoints/clamping/monotonicity ARE the documented contract.
+constexpr SDL_FColor k_deployable_base{0.2f, 0.4f, 0.9f, 1.0f};
 
-// deployableColor: linear from k_deployable_full_color (fraction 1) to
-// k_deployable_empty_color (fraction 0), clamped to [0, 1]. Exact colours are
-// engineering choices (do not pin), but the endpoints/clamping/monotonicity
-// ARE the documented contract.
-TEST(DeployableColorTest, FractionOneIsTheFullColorFractionZeroIsTheEmptyColor) {
-    EXPECT_TRUE(sameColor(deployableColor(1.0), k_deployable_full_color));
-    EXPECT_TRUE(sameColor(deployableColor(0.0), k_deployable_empty_color));
+TEST(DeployableColorTest, FractionOneIsTheBaseFractionZeroIsTheEmptyColor) {
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, 1.0), k_deployable_base));
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, 0.0), k_deployable_empty_color));
 }
 
 TEST(DeployableColorTest, OutOfRangeFractionsClampToTheSameEndpoints) {
-    EXPECT_TRUE(sameColor(deployableColor(1.5), k_deployable_full_color));
-    EXPECT_TRUE(sameColor(deployableColor(-0.5), k_deployable_empty_color));
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, 1.5), k_deployable_base));
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, -0.5), k_deployable_empty_color));
 }
 
 TEST(DeployableColorTest, IsAlwaysFullyOpaque) {
-    EXPECT_EQ(deployableColor(0.0).a, 1.0f);
-    EXPECT_EQ(deployableColor(0.5).a, 1.0f);
-    EXPECT_EQ(deployableColor(1.0).a, 1.0f);
+    EXPECT_EQ(deployableColor(k_deployable_base, 0.0).a, 1.0f);
+    EXPECT_EQ(deployableColor(k_deployable_base, 0.5).a, 1.0f);
+    EXPECT_EQ(deployableColor(k_deployable_base, 1.0).a, 1.0f);
 }
 
 // A midpoint fraction lies strictly between the two endpoints on every
 // channel that actually differs between them -- the interpolation is real,
 // not a step function.
 TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
-    SDL_FColor const half = deployableColor(0.5);
+    SDL_FColor const half = deployableColor(k_deployable_base, 0.5);
     auto const between = [](float v, float a, float b) {
         return (v > std::min(a, b)) && (v < std::max(a, b));
     };
-    EXPECT_TRUE(between(half.r, k_deployable_empty_color.r, k_deployable_full_color.r));
-    EXPECT_TRUE(between(half.g, k_deployable_empty_color.g, k_deployable_full_color.g));
-    EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
+    EXPECT_TRUE(between(half.r, k_deployable_empty_color.r, k_deployable_base.r));
+    EXPECT_TRUE(between(half.g, k_deployable_empty_color.g, k_deployable_base.g));
+    EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_base.b));
 }
 
-// --- mineDisplayColor --------------------------------- dark brown at rest/while arming, a red
-// flash for k_mine_arm_flash_ns right after arming, then a red/brown blink at
+TEST(DeployableColorTest, MovesMonotonicallyFromEmptyToBaseAsHitPointsRise) {
+    SDL_FColor prev = deployableColor(k_deployable_base, 0.0);
+    for (int i = 1; i <= 20; ++i) {
+        SDL_FColor const c = deployableColor(k_deployable_base, i / 20.0);
+        auto const toward = [](float now, float before, float target) {
+            return target >= before ? now >= before : now <= before;
+        };
+        EXPECT_TRUE(toward(c.r, prev.r, k_deployable_base.r)) << i;
+        EXPECT_TRUE(toward(c.g, prev.g, k_deployable_base.g)) << i;
+        EXPECT_TRUE(toward(c.b, prev.b, k_deployable_base.b)) << i;
+        prev = c;
+    }
+}
+
+// --- mineDisplayColor --------------------------------- the payload colour at rest/while arming, a
+// red flash for k_mine_arm_flash_ns right after arming, then a red/brown blink at
 // k_mine_alert_blink_period_ns while an agent is inside the capture radius. Exact colours are
 // engineering choices (never pinned); the timed transitions ARE the contract.
 
@@ -244,6 +232,63 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
     EXPECT_TRUE(sameColor(mineDisplayColor(d, base + period), k_mine_alert_color));
     EXPECT_TRUE(
         sameColor(mineDisplayColor(d, base + period + period / 2), mineCoreColor(d.spawn.payload)));
+}
+
+// --- mineBodyColor: the alert flash/blink of mineDisplayColor, else the owner's team colour
+// reddening with damage.
+
+constexpr SDL_FColor k_test_team{0.1f, 0.4f, 0.9f, 1.0f};
+
+DeployableState mineWithHitpoints(int hitpoints, int hitpoints_max) {
+    DeployableState d = makeMineForColor();
+    d.live.hitpoints = hitpoints;
+    d.spawn.hitpoints_max = hitpoints_max;
+    return d;
+}
+
+TEST(MineBodyColorTest, AnUnalertedMineAtFullHitpointsIsItsOwnersTeamColour) {
+    DeployableState const d = mineWithHitpoints(100, 100);
+    EXPECT_TRUE(sameColor(mineBodyColor(d, 0, k_test_team), deployableColor(k_test_team, 1.0)));
+}
+
+TEST(MineBodyColorTest, ADamagedMineReddensLikeADeployableAtItsHitpointFraction) {
+    DeployableState const d = mineWithHitpoints(25, 100);
+    SDL_FColor const body = mineBodyColor(d, 0, k_test_team);
+    EXPECT_TRUE(sameColor(body, deployableColor(k_test_team, 0.25)));
+    EXPECT_FALSE(sameColor(body, deployableColor(k_test_team, 1.0)));
+}
+
+TEST(MineBodyColorTest, ANonPositiveHitpointMaxReadsAsFractionZero) {
+    for (int const max : {0, -5}) {
+        DeployableState const d = mineWithHitpoints(10, max);
+        EXPECT_TRUE(sameColor(mineBodyColor(d, 0, k_test_team), deployableColor(k_test_team, 0.0)))
+            << max;
+    }
+}
+
+TEST(MineBodyColorTest, TheArmFlashIsTheAlertColourWhateverTheTeam) {
+    DeployableState d = mineWithHitpoints(100, 100);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    std::int64_t const flash_ns = toNanos(d.live.mine_armed_at) + (k_mine_arm_flash_ns / 2);
+    EXPECT_TRUE(sameColor(mineBodyColor(d, flash_ns, k_test_team), k_mine_alert_color));
+    std::int64_t const after_ns = toNanos(d.live.mine_armed_at) + k_mine_arm_flash_ns + 100'000'000;
+    EXPECT_TRUE(
+        sameColor(mineBodyColor(d, after_ns, k_test_team), deployableColor(k_test_team, 1.0)));
+}
+
+TEST(MineBodyColorTest, TheAlertBlinkFollowsMineDisplayColor) {
+    DeployableState d = mineWithHitpoints(100, 100);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
+    std::int64_t const period = k_mine_alert_blink_period_ns;
+    std::int64_t const start = k_mine_arm_flash_ns + (2 * period);
+    for (std::int64_t t = start; t < start + (2 * period); t += period / 4) {
+        bool const alert = sameColor(mineDisplayColor(d, t), k_mine_alert_color);
+        SDL_FColor const expected = alert ? k_mine_alert_color : deployableColor(k_test_team, 1.0);
+        EXPECT_TRUE(sameColor(mineBodyColor(d, t, k_test_team), expected)) << t;
+    }
 }
 
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
@@ -492,13 +537,6 @@ TEST(BeamMuzzleFromFlightTest, RecoversTheSyntheticMuzzleFromItsOwnDownrangePosi
     }
 }
 
-TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
-    EXPECT_EQ(k_spawn_zone_unbound_color.r, k_no_team_hue.r);
-    EXPECT_EQ(k_spawn_zone_unbound_color.g, k_no_team_hue.g);
-    EXPECT_EQ(k_spawn_zone_unbound_color.b, k_no_team_hue.b);
-    EXPECT_EQ(k_spawn_zone_unbound_color.a, 1.0f);
-}
-
 // -- mergeEndedRound and projectileTrailRadiusMm --------------------------
 
 EndedRound endedRound() {
@@ -548,6 +586,32 @@ TEST(MergeEndedRoundTest, AnOlderTrailGainsTheEndCarryingItsNewestFade) {
     EXPECT_EQ(end.weapon, r.weapon);
     EXPECT_EQ(end.out_of_map_fade, 0.5f);
     EXPECT_EQ(trail[1].position.x, 500) << "existing entries untouched";
+}
+
+TEST(MergeEndedRoundTest, AnEmptyTrailCarriesTheRoundsOwnerAndTeam) {
+    EndedRound r = endedRound();
+    r.owner = 7;
+    r.owner_team = 2;
+    std::deque<TrailEntry> trail;
+    mergeEndedRound(trail, r);
+    ASSERT_EQ(trail.size(), 2u);
+    for (TrailEntry const& e : trail) {
+        EXPECT_EQ(e.owner, 7u);
+        EXPECT_EQ(e.owner_team, 2);
+    }
+}
+
+TEST(MergeEndedRoundTest, AnAppendedEndKeepsTheTrailsOwnerAndTeam) {
+    EndedRound r = endedRound();
+    r.owner = 7;
+    r.owner_team = 2;
+    std::deque<TrailEntry> trail;
+    trail.push_back(
+        TrailEntry{50 * k_physics_tick_ns, Vec3i{500, -180, 1450}, r.weapon, 1.0f, 9, 1});
+    mergeEndedRound(trail, r);
+    ASSERT_EQ(trail.size(), 2u);
+    EXPECT_EQ(trail.back().owner, 9u);
+    EXPECT_EQ(trail.back().owner_team, 1);
 }
 
 TEST(MergeEndedRoundTest, ATrailAtOrPastTheEndTickIsUnchanged) {
@@ -624,6 +688,54 @@ TEST(ProjectileTrailRadiusTest, IsTheMaxOfHeadRadiusAndFloorForEveryDistance) {
                                head > floor ? head : floor)
                 << d;
         }
+    }
+}
+
+// --- mineAlertOn: the arm flash and the alert blink, never while arming.
+
+TEST(MineAlertOnTest, IsOffTheWholeTimeAMineIsArming) {
+    DeployableState d = makeMineForColor();
+    d.live.mine_alert = true;
+    EXPECT_FALSE(mineAlertOn(d, 0));
+    EXPECT_FALSE(mineAlertOn(d, 50 * k_mine_alert_blink_period_ns));
+}
+
+TEST(MineAlertOnTest, IsOnInTheArmFlashAndOffJustPastItWithNoAlert) {
+    DeployableState d = makeMineForColor();
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(1'000'000'000);
+    std::int64_t const armed_ns = toNanos(d.live.mine_armed_at);
+    EXPECT_TRUE(mineAlertOn(d, armed_ns));
+    EXPECT_TRUE(mineAlertOn(d, armed_ns + k_mine_arm_flash_ns - 1));
+    EXPECT_FALSE(mineAlertOn(d, armed_ns + k_mine_arm_flash_ns));
+}
+
+TEST(MineAlertOnTest, AlertBlinksOnForTheFirstHalfOfEachPeriodPastTheFlash) {
+    DeployableState d = makeMineForColor();
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
+    std::int64_t const period = k_mine_alert_blink_period_ns;
+    std::int64_t base = k_mine_arm_flash_ns;
+    if (base % period != 0) base += period - (base % period);
+    base += period;
+    EXPECT_TRUE(mineAlertOn(d, base));
+    EXPECT_TRUE(mineAlertOn(d, base + period / 2 - 1));
+    EXPECT_FALSE(mineAlertOn(d, base + period / 2));
+    EXPECT_FALSE(mineAlertOn(d, base + period - 1));
+    EXPECT_TRUE(mineAlertOn(d, base + period));
+}
+
+TEST(MineAlertOnTest, MineDisplayAndBodyColoursAgreeWithIt) {
+    DeployableState d = mineWithHitpoints(100, 100);
+    d.live.mine_armed = true;
+    d.live.mine_armed_at = tickFromNanos(0);
+    d.live.mine_alert = true;
+    for (std::int64_t t = 0; t < 4 * k_mine_alert_blink_period_ns + k_mine_arm_flash_ns;
+         t += k_mine_alert_blink_period_ns / 8) {
+        bool const on = mineAlertOn(d, t);
+        EXPECT_EQ(sameColor(mineDisplayColor(d, t), k_mine_alert_color), on) << t;
+        EXPECT_EQ(sameColor(mineBodyColor(d, t, k_test_team), k_mine_alert_color), on) << t;
     }
 }
 

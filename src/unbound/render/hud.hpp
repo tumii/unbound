@@ -9,6 +9,8 @@
 
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/structure/layer_style.hpp"
@@ -81,32 +83,40 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   hud_state.match->show` (a free-flying spectator sees it in the spectator layout) and draws the
 ///   team scores (each in its team colour, `:`-separated), the phase clock (`scorePhaseText`), and,
 ///   per `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
-///   carrier name + "has the &lt;colour&gt; flag" while carried, "dropped" + "back in N s" while
-///   free, nothing while home. `compass` requires `hud_state.world_hud &&
+///   carrier name + "has the flag" (the word "flag" tinted) while carried, "dropped" + "back in N
+///   s" while free, nothing while home. `compass` requires `hud_state.world_hud &&
 ///   hud_state.has_player_state && hud_state.compass_yaw_rad && hud_state.flags != nullptr &&
 ///   !hud_state.slice_view` (hidden in every clamped-slice frame) and draws render/
-///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, team-hued).
-///   `announce` requires `hud_state.gameplay_hud` and draws `hud_state.announcements` (newest
-///   first) stacked downward from the element's own anchor, each line's colour by
-///   `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black halo.
-///   `player_list` requires `hud_state.world_hud && hud_state.spectator_rows != nullptr` and draws
-///   its `bg`, its `border` (in the list's own team hue when `team_border`, `k_no_team_hue` for
-///   team 0), a title band "TEAM <n>" (team 0: "PLAYERS"), then the rows of
+///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, in its team's
+///   effect colour). `announce` requires `hud_state.gameplay_hud` and draws
+///   `hud_state.announcements` (newest first) stacked downward from the element's own anchor, each
+///   line's colour by `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black
+///   halo. `player_list` requires `hud_state.world_hud && hud_state.spectator_rows != nullptr` and
+///   draws its `bg` (in the list's own team colour when `team_bg`), its `border` (in the list's own
+///   team's effect colour when `team_border`), a title band with the upper-cased `k_team_names`
+///   entry of its team in that team's effect colour (team 0: "PLAYERS" in white), then the rows of
 ///   `render::shownListRows(*spectator_rows, team, render::playerListCapacity(rect, font))` laid
 ///   out by `render::playerListRows`; when rows are cut off, "+<hidden count>" draws right-aligned
-///   in the title band (suit glyph in the team hue, clipped name, health/shield/energy bars in the
-///   `bar` element's natural colours, the row's `weapon_badge` and `render::spectatorSpeedText` in
-///   `hud_state.speed_unit` through `drawMonospaced`, a skull when dead or the carried flag's
-///   pennant centred in the status cell; a dead row leaves the speed blank); a dead row draws at
-///   half alpha, the followed row gets a 1 px white outline. `timeline`, `transport` and
-///   `speed_dial` require `hud_state.world_hud && hud_state.playback != nullptr &&
-///   hud_state.playback->active`: the timeline's track, played part and handle
+///   in the title band (suit glyph in the row team's effect colour, clipped name,
+///   health/shield/energy bars in the `bar` element's natural colours, the row's `weapon_badge` and
+///   `render::spectatorSpeedText` in `hud_state.speed_unit` through `drawMonospaced`, a skull when
+///   dead or the carried flag's pennant centred in the status cell; a dead row leaves the speed
+///   blank); a dead row draws at half alpha, the followed row gets a 1 px white outline.
+///   `timeline`, `transport` and `speed_dial` require `hud_state.world_hud && hud_state.playback !=
+///   nullptr && hud_state.playback->active`: the timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
 ///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+". A
-///   `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
-///   local_team)` (`k_no_team_hue` when teamless) instead of `color`. A null `hud_state.layout`
-///   draws no element. Then, whatever the layout and with no element gate, when
+///   `team_border=1` panel/minimap/score/compass draws its border in
+///   `paletteTeam(palette, hud_state.local_team).effect` (RGB, at `color`'s alpha) instead of
+///   `color`, and a `team_bg=1` panel/minimap/score/compass fills its background with
+///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`.
+///   Every other team mark looks its colour up in `palette` too: the score's team scores in
+///   `paletteTeam(palette, t).effect` for t = 1, 2, ... in `team_scores` order, a carrier's name
+///   and the carried flag word in their (numbered) teams' effect colours (white otherwise), the
+///   compass flag targets, the minimap's agent rings and flag symbols in their teams' effect
+///   colours; an event-log segment with an `outline` draws its halo in that colour. A null
+///   `hud_state.layout` draws no element. Then, whatever the layout and with no element gate, when
 ///   `hud_state.death_prompt` is set and `visible`: in its rect, centred, two lit key caps naming
 ///   `respawn_key` and `map_key`, each followed by its label ("Respawn", "Spawn select"), and
 ///   `timer_text` (when non-empty) centred under them. Last, whatever the layout, when
@@ -117,7 +127,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   on top of every element; no element gate (gameplay or spectator) applies to it.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
-void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
+void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, int window_width,
+                   int window_height);
 
 /// \brief Whether `element` passes this frame's scene gates (beyond its own `enabled`), as
 ///   `drawHudLayout` applies them (HudState's gameplay_hud / aim_hud / crosshair_hud / world_hud /
@@ -140,7 +151,8 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 
 /// \brief Draws one agent's overview symbol: a dark disc (`render::k_overview_agent_fill_luma`),
 ///   the white suit glyph (`render::overviewSuitGlyph` -- a filled dot for light, one vertical
-///   bar for medium, two horizontal bars for heavy), a team-hued ring, and -- only for the
+///   bar for medium, two horizontal bars for heavy), a ring in `team_effect` (the agent's team's
+///   resolved effect colour, opaque), and -- only for the
 ///   viewer -- an outer white ring plus a heading tick.
 /// \detail Shared by the HUD minimap (`drawMinimapElement`, flat-projected via render/
 ///   minimap_layout.hpp) and the 3D map-select screen (perspective-projected through the map
@@ -161,7 +173,7 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
 ///   uses the velocity-derived heading.
 /// \todo ISSUE 26-09-13-04 Fix minimap glyph, symbol and shot rendering
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
-                             suit::SuitType suit, std::uint8_t team_id, bool is_viewer,
+                             suit::SuitType suit, Color team_effect, bool is_viewer,
                              float heading_dx, float heading_dy);
 
 /// \brief Draws a skull glyph centred at `center`, `size_px` across, in `color`: a round cranium
@@ -192,11 +204,11 @@ void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
 
 /// \brief Draws a flag (`filled`) or a flagstand (`!filled`) pennant standing at `base`.
 /// \detail Geometry from render::overviewFlagSymbol(base, height_px). Filled: pennant filled with
-///   the team hue (world/team_palette.hpp, k_no_team_hue for an unknown team), white rim
+///   `team_effect` (the flag team's resolved effect colour, opaque), white rim
 ///   `k_overview_flag_rim_px * scale`, white pole `1.5 * scale` thick. Contour: pennant outline and
-///   pole in the team hue, same thicknesses, no fill.
+///   pole in `team_effect`, same thicknesses, no fill.
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,
-                            std::uint8_t team_id, bool filled);
+                            Color team_effect, bool filled);
 
 /// \brief Draws one structure footprint: `corners` (already screen points, convex) filled with
 ///   `fill` and outlined with `rim` at `k_overview_structure_outline_px * scale`.

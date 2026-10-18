@@ -405,6 +405,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_set = false;
     bool seen_file = false;
     bool seen_team_border = false;
+    bool seen_team_bg = false;
     bool seen_team = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
@@ -581,6 +582,15 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 return HudParseError{line_index, "team_border must be 0 or 1"};
             }
             seen_team_border = true;
+        } else if (key == "team_bg") {
+            if (value == "0") {
+                e.team_bg = false;
+            } else if (value == "1") {
+                e.team_bg = true;
+            } else {
+                return HudParseError{line_index, "team_bg must be 0 or 1"};
+            }
+            seen_team_bg = true;
         } else if (key == "team") {
             std::optional<std::uint8_t> const team = parseHudTeam(value);
             if (!team.has_value()) {
@@ -639,6 +649,9 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     if (!team_border_allowed && seen_team_border) {
         return HudParseError{line_index, "unknown key: team_border"};
     }
+    if (!team_border_allowed && seen_team_bg) {
+        return HudParseError{line_index, "unknown key: team_bg"};
+    }
     if (e.type == HudElementType::k_player_list) {
         if (!seen_team) return HudParseError{line_index, "missing required key: team"};
     } else if (seen_team) {
@@ -668,6 +681,7 @@ std::string serializeHudElement(HudElement const& e) {
         out << " border=" << formatFloat(e.border_px);
     }
     if (e.team_border) out << " team_border=1";
+    if (e.team_bg) out << " team_bg=1";
     if (e.font_px != 16.0f) out << " font=" << formatFloat(e.font_px);
     if (e.type == HudElementType::k_line || e.from_x != 0.0f || e.from_y != 0.0f) {
         out << " from=" << formatFloat(e.from_x) << "," << formatFloat(e.from_y);
@@ -1096,6 +1110,7 @@ std::array<std::string, 64> defaultHudLines() {
     status_panel.bg = HudColor{0, 0, 0, 0x70};
     status_panel.border_px = 1.0f;
     status_panel.team_border = true;
+    status_panel.team_bg = true;
     lines[next++] = serializeHudElement(status_panel);
 
     HudElement shield_bar;
@@ -1156,6 +1171,7 @@ std::array<std::string, 64> defaultHudLines() {
     weapons_box.bg = HudColor{0, 0, 0, 0x70};
     weapons_box.border_px = 1.0f;
     weapons_box.team_border = true;
+    weapons_box.team_bg = true;
     lines[next++] = serializeHudElement(weapons_box);
 
     HudElement weapons;
@@ -1220,6 +1236,7 @@ std::array<std::string, 64> defaultHudLines() {
     minimap.bg = HudColor{0, 0, 0, 0x80};
     minimap.border_px = 1.0f;
     minimap.team_border = true;
+    minimap.team_bg = true;
     lines[next++] = serializeHudElement(minimap);
 
     // Bottom-right, 16px left of the weapons box's own 216px width plus its own -16 margin: the
@@ -1252,6 +1269,7 @@ std::array<std::string, 64> defaultHudLines() {
     score.bg = HudColor{0, 0, 0, 0x70};
     score.border_px = 1.0f;
     score.team_border = true;
+    score.team_bg = true;
     lines[next++] = serializeHudElement(score);
 
     // The bottom navigation bar -- heading ticks plus own/enemy flag bearings, spanning the FOV and
@@ -1268,6 +1286,7 @@ std::array<std::string, 64> defaultHudLines() {
     compass.bg = HudColor{0, 0, 0, 0x70};
     compass.border_px = 1.0f;
     compass.team_border = true;
+    compass.team_bg = true;
     lines[next++] = serializeHudElement(compass);
 
     // The flag taken/returned/captured feed, content-sized (never takes size=). 200 px down from

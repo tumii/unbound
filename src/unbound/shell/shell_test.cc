@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,16 +13,22 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/shell/color_settings.hpp"
+#include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -364,6 +371,241 @@ TEST_F(StepShellTest, MapKeyFromPlayOpensTheSpawnScreenAndResetsTheMapView) {
     EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
     EXPECT_TRUE(hasRendererOp<ResetMapView>(out));
     EXPECT_FALSE(out.requests.respawn.has_value());
+}
+
+// The colour palette
+
+void setFullOverride(GameConfig& config) {
+    config.color_scheme = "override";
+    config.color_own_effect_percent = 100;
+    config.color_own_effect_g = 0;
+    config.color_own_team_percent = 100;
+    config.color_own_player_percent = 100;
+    config.color_enemy_effect_percent = 100;
+    config.color_enemy_effect_r = 0;
+    config.color_enemy_team_percent = 100;
+    config.color_enemy_team_g = 0;
+    config.color_enemy_player_percent = 100;
+    config.color_enemy_player_b = 0;
+}
+
+TEST(MakeShellStateTest, PaletteIsBuiltFromTheConfigsColourSettings) {
+    ShellSession session;
+    session.local_play = true;
+    session.config_dir = ::testing::TempDir();
+    GameConfig config;
+    config.color_scheme = "override";
+    config.color_own_effect_percent = 40;
+    ShellState const state = makeShellState(session, config);
+    EXPECT_EQ(state.palette.settings, colorSettingsFromConfig(config));
+    EXPECT_EQ(state.palette, buildColorPalette(state.palette.settings, state.palette.viewer));
+}
+
+TEST_F(StepShellTest, CanonicalSchemeResolvesTeamOnesEffectAfterTheFirstFrame) {
+    m_config.color_scheme = "canonical";
+    frame(view(true));
+    EXPECT_EQ(paletteTeam(m_state.palette, 1).effect, canonicalTeamColors(1)->effect);
+    EXPECT_EQ(m_state.palette.settings.scheme, ColorScheme::k_canonical);
+    EXPECT_EQ(m_state.palette.viewer.team_id, 1);
+}
+
+TEST_F(StepShellTest, UnchangedConfigAndViewerLeaveThePaletteUnchanged) {
+    setFullOverride(m_config);
+    frame(view(true));
+    ColorPalette const before = m_state.palette;
+    frame(view(true));
+    EXPECT_EQ(m_state.palette, before);
+}
+
+TEST_F(StepShellTest, ChangedColourKeyRebuildsThePaletteOnTheNextFrame) {
+    m_config.color_scheme = "override";
+    frame(view(true));
+    ColorPalette const before = m_state.palette;
+    m_config.color_enemy_effect_percent = 100;
+    m_config.color_enemy_effect_r = 0;
+    frame(view(true));
+    EXPECT_NE(m_state.palette, before);
+    EXPECT_EQ(m_state.palette,
+              buildColorPalette(colorSettingsFromConfig(m_config), m_state.palette.viewer));
+}
+
+TEST_F(StepShellTest, ChangedLocalTeamRebuildsThePaletteOnTheNextFrame) {
+    setFullOverride(m_config);
+    frame(view(true));
+    ColorPalette const before = m_state.palette;
+    auto other = view(true);
+    other->local.server_team = 2;
+    frame(other);
+    EXPECT_NE(m_state.palette, before);
+    EXPECT_EQ(m_state.palette.viewer.team_id, 2);
+    EXPECT_EQ(m_state.palette,
+              buildColorPalette(colorSettingsFromConfig(m_config), m_state.palette.viewer));
+}
+
+TEST_F(StepShellTest, ChangedEffectColourChangesTheNextFramesEgoColours) {
+    ShellOutputs const first = frame(view(true));
+    RenderColor const before = buildAssembledScene(first.frame, m_state.palette).ego_colors.effect;
+    m_config.effect_color_r = m_config.effect_color_r == 0 ? 255 : 0;
+    ShellOutputs const second = frame(view(true));
+    RenderColor const after = buildAssembledScene(second.frame, m_state.palette).ego_colors.effect;
+    EXPECT_NE(before.r, after.r);
+}
+
+TEST(ReplayPaletteTest, AReplayViewerUnderAFullOverrideSeesTheCanonicalPalette) {
+    ShellSession session;
+    session.replay_mode = true;
+    session.config_dir = ::testing::TempDir();
+    GameConfig config;
+    setFullOverride(config);
+    ShellState const state = makeShellState(session, config);
+    GameConfig canonical;
+    canonical.color_scheme = "canonical";
+    EXPECT_EQ(state.palette.teams,
+              buildColorPalette(colorSettingsFromConfig(canonical), state.palette.viewer).teams);
+}
+
+TEST_F(StepShellTest, AReplayFrameUnderAFullOverrideKeepsTheCanonicalPalette) {
+    m_session.local_play = false;
+    m_session.replay_mode = true;
+    setFullOverride(m_config);
+    frame(view(true));
+    EXPECT_EQ(m_state.palette.teams, ColorPalette{}.teams);
+    for (std::uint8_t t = 0; t <= k_max_teams; ++t) {
+        EXPECT_EQ(paletteTeam(m_state.palette, t),
+                  paletteTeam(buildColorPalette(ColorSettings{ColorScheme::k_canonical, {}, {}},
+                                                m_state.palette.viewer),
+                              t));
+    }
+}
+
+// The palette viewer names the local agent by id; id 0 is a real id, nullopt is none.
+
+bool sameRenderColor(RenderColor a, RenderColor b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+bool sameRoles(RenderAgentColors const& a, RenderAgentColors const& b) {
+    return sameRenderColor(a.team, b.team) && sameRenderColor(a.player, b.player) &&
+           sameRenderColor(a.effect, b.effect);
+}
+
+// A bodiless view on `team` naming `agent_id`, with one other agent `other_id` on `other_team`.
+std::shared_ptr<SessionView> bodilessViewNextTo(std::optional<std::uint64_t> agent_id,
+                                                std::uint8_t team, std::uint64_t other_id,
+                                                std::uint8_t other_team) {
+    auto v = std::make_shared<SessionView>();
+    v->team_count = 2;
+    v->local.has_body = false;
+    v->local.agent_id = agent_id;
+    v->local.server_team = team;
+    PlayerState other;
+    other.spawn.agent_id = other_id;
+    other.spawn.team_id = other_team;
+    v->others = std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{other});
+    return v;
+}
+
+TEST_F(StepShellTest, AnUnspawnedRemoteClientNeverTakesTheHostsAgentZeroAsItsOwn) {
+    m_session.local_play = false;
+    setFullOverride(m_config);
+    ShellOutputs const out = frame(bodilessViewNextTo(std::nullopt, 1, 0, 2));
+    EXPECT_EQ(m_state.palette.viewer.agent_id, std::nullopt);
+    FrameScene const scene = buildAssembledScene(out.frame, m_state.palette);
+    RenderAgentColors const host = sceneAgentColors(scene, m_state.palette, 0, 2);
+    EXPECT_FALSE(sameRoles(host, scene.ego_colors));
+    auto const listed =
+        std::find_if(scene.agents.begin(), scene.agents.end(),
+                     [](RenderAgent const& a) { return a.state.spawn.agent_id == 0; });
+    ASSERT_NE(listed, scene.agents.end()) << "the other agent is drawn";
+    EXPECT_TRUE(sameRoles(host, listed->colors));
+}
+
+TEST_F(StepShellTest, AnUnspawnedRemoteClientDrawsAnAbsentAgentZeroInItsTeamColours) {
+    m_session.local_play = false;
+    setFullOverride(m_config);
+    auto v = bodilessViewNextTo(std::nullopt, 1, 0, 2);
+    v->others = std::make_shared<std::vector<PlayerState> const>();
+    ShellOutputs const out = frame(v);
+    FrameScene const scene = buildAssembledScene(out.frame, m_state.palette);
+    EXPECT_TRUE(sameRoles(sceneAgentColors(scene, m_state.palette, 0, 2),
+                          renderAgentColorsOf(paletteTeam(m_state.palette, std::uint8_t{2}))));
+}
+
+TEST_F(StepShellTest, ABodilessRemoteClientWithAnIdOwnsThatIdsThings) {
+    m_session.local_play = false;
+    setFullOverride(m_config);
+    ShellOutputs const out = frame(bodilessViewNextTo(7, 2, 0, 1));
+    EXPECT_EQ(m_state.palette.viewer.agent_id, std::optional<std::uint64_t>{7});
+    FrameScene const scene = buildAssembledScene(out.frame, m_state.palette);
+    EXPECT_TRUE(sameRoles(sceneAgentColors(scene, m_state.palette, 7, 2), scene.ego_colors));
+}
+
+TEST_F(StepShellTest, LocalPlayWithBodyZeroHasViewerIdZero) {
+    auto v = view(true);
+    v->local.agent_id = 0;
+    v->local.state.spawn.agent_id = 0;
+    frame(v);
+    EXPECT_EQ(m_state.palette.viewer.agent_id, std::optional<std::uint64_t>{0});
+}
+
+TEST_F(StepShellTest, AReplayViewerIsNoAgentOnTheSpectatorTeam) {
+    m_session.local_play = false;
+    m_session.replay_mode = true;
+    m_state = makeShellState(m_session, m_config);
+    EXPECT_EQ(m_state.palette.viewer, (ColorViewer{std::nullopt, k_spectator_team}));
+    auto v = view(true);
+    v->local.agent_id = 0;
+    frame(v);
+    EXPECT_EQ(m_state.palette.viewer, (ColorViewer{std::nullopt, k_spectator_team}));
+}
+
+TEST(MakeShellStateTest, ALivePaletteViewerStartsAsNoAgentOnTeamZero) {
+    ShellSession session;
+    session.local_play = true;
+    session.config_dir = ::testing::TempDir();
+    EXPECT_EQ(makeShellState(session, GameConfig{}).palette.viewer, (ColorViewer{std::nullopt, 0}));
+}
+
+TEST_F(StepShellTest, TheSpawnButtonsHueIsTheLocalTeamsPaletteEffect) {
+    setFullOverride(m_config);
+    std::optional<SpawnButtonView> button;
+    auto held = view(true);
+    held->local.state.live.vitals.spawn_hold_remaining_ns =
+        NanosecondI64{5'000'000'000 * mp_units::si::nano<mp_units::si::second>};
+    held->local.state.spawn.hold_until_release = true;
+    for (int i = 0; i < 4 && !button; ++i) button = frame(held).labels.spawn_button;
+    ASSERT_TRUE(button.has_value());
+    ASSERT_EQ(m_state.palette.viewer.team_id, 1);
+    EXPECT_EQ(button->hue, paletteTeam(m_state.palette, 1).effect);
+    EXPECT_NE(button->hue, SpawnButtonView{}.hue);
+}
+
+std::shared_ptr<SessionView> heldView() {
+    auto v = std::make_shared<SessionView>();
+    v->team_count = 2;
+    v->local.has_body = true;
+    v->local.state.live.vitals.armor = 500;
+    v->local.server_team = 1;
+    v->local.state.live.vitals.spawn_hold_remaining_ns =
+        NanosecondI64{5'000'000'000 * mp_units::si::nano<mp_units::si::second>};
+    v->local.state.spawn.hold_until_release = true;
+    return v;
+}
+
+TEST_F(StepShellTest, TheSpawnButtonShowsOnTheSpawnScreenWhileTheBodyIsHeld) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_TRUE(frame(heldView()).labels.spawn_button.has_value());
+}
+
+TEST_F(StepShellTest, NoSpawnButtonWithoutAHeldBody) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FALSE(frame(view(true)).labels.spawn_button.has_value());
+    EXPECT_FALSE(frame(view(false)).labels.spawn_button.has_value());
+}
+
+TEST_F(StepShellTest, NoSpawnButtonOutsideTheSpawnScreen) {
+    m_state.screen.app_mode = AppMode::k_playing;
+    EXPECT_FALSE(frame(heldView()).labels.spawn_button.has_value());
 }
 
 }  // namespace

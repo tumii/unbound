@@ -285,8 +285,8 @@ struct SceneScript {
     /// 1.0/0.75/0.5/0.25, one per ui/event_log.hpp text shape: "guy killed bot_medium with disc"
     /// (k_neutral, "guy" team 1 / "bot_medium" team 2, each its own coloured segment), "bot_medium
     /// k-ed out" (k_bad), "guy grabbed the flag with 143 km/h" ("flag" tinted) (k_good), "bot_light
-    /// joined blue" (k_neutral, "bot_light" team 2) -- so `--hud default --match` shows
-    /// player-coloured names in both feeds at once.
+    /// joined <k_team_names[2]>" (k_neutral, "bot_light" team 2) -- so `--hud default --match`
+    /// shows player-coloured names in both feeds at once.
     bool match = false;
     /// `--flag-dropped`: with `--flags`, seeds a THIRD flag -- team 1, `k_dropped`, 6m ahead and
     /// 2.5m to the left of the spawn (mirroring the team-2 home flag's own ahead-right offset),

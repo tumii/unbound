@@ -217,8 +217,8 @@ class GameHost {
 
     /// \brief Moves a human to `team` through GameServer::assignTeam (the body is removed on a
     ///   change) and tells them: a joiner gets k_team_assigned{team, forced = true} on its
-    ///   reliable stream and the private line "you were moved to team <team>"; k_ego_agent_id
-    ///   gets the line.
+    ///   reliable stream and the private line "you were moved to <name>" (`k_team_names[team]` for
+    ///   a numbered team, else "team <team>"); k_ego_agent_id gets the line.
     /// \detail false, and nothing is sent, for a bot, an unknown id, or a team assignTeam refuses.
     ///   k_ego_agent_id counts as a human only on a listen host (`configureServerInfo`'s
     ///   `local_player_is_playing`).

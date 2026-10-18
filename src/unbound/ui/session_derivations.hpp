@@ -9,6 +9,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -28,11 +29,12 @@ inline constexpr double k_chat_line_hold_s = 12.0;
 inline constexpr double k_chat_line_fade_s = 3.0;
 
 /// \brief The colour a chat line's TEXT draws in for `scope` sent by `sender_team` as seen by a
-///   viewer on `own_team` -- render/visuals.hpp's `chatLineColor` (SDL_FColor) converted to a
-///   plain `SegmentColor`, injected as a function pointer (the `render/entity_effects.hpp`
-///   `addWeaponBoxes`/`color_for_weapon` precedent) so this header stays SDL-free.
+///   viewer on `own_team`, team colours looked up in `palette` -- render/visuals.hpp's
+///   `chatLineColor` (SDL_FColor) converted to a plain `SegmentColor`, injected as a function
+///   pointer (the `render/entity_effects.hpp` `addWeaponBoxes`/`color_for_weapon` precedent) so
+///   this header stays SDL-free.
 using ScopeColorFn = SegmentColor (*)(ChatScope scope, std::uint8_t sender_team,
-                                      std::uint8_t own_team);
+                                      std::uint8_t own_team, ColorPalette const& palette);
 
 /// \brief One resolved chat overlay line, ready to draw left to right: "(team)"/"(spec)" tag (if
 ///   any), the speaker's name in `name_color`, then `text` in `line_color`, all at `alpha`.
@@ -82,11 +84,12 @@ struct ChatOverlayLine {
 ///   `scope_color` sees. The sender's own team (the OTHER argument `scope_color` needs, and what
 ///   decides the "(spec)" tag) is looked up from `stats` (`PlayerScore::team_id`, the one place
 ///   that still knows a spectating or dead sender's team), defaulting to `viewer_team` when the
-///   sender has no row yet (e.g. just joined).
+///   sender has no row yet (e.g. just joined). `palette` is passed through to every
+///   `scope_color` call unchanged.
 [[nodiscard]] std::vector<ChatOverlayLine> chatOverlayLinesFrom(
     std::vector<ChatLineTag> const& chat, std::vector<AgentIdentity> const& roster,
     std::vector<PlayerScore> const& stats, std::uint8_t viewer_team, std::int64_t now_ns,
-    ScopeColorFn scope_color, bool chat_input_open = false);
+    ScopeColorFn scope_color, ColorPalette const& palette, bool chat_input_open = false);
 
 /// \brief The `eventlog` feed lines for `events` as seen by `viewer_agent`/`viewer_team`, newest
 ///   first, aged to `alpha > 0`, at most `ui::k_event_log_max_visible` lines (see
@@ -94,31 +97,36 @@ struct ChatOverlayLine {
 /// \detail Agent names use the same rule as `scoreRowsFrom` (roster, then `others`, then
 ///   `bot_suit_memory`, else "agent <id>"); a sender's team (for `ui::EventActors`) comes from
 ///   `stats` (`PlayerScore::team_id`, the one place that still knows a spectating or dead agent's
-///   team), defaulting to 0 when absent. Each returned segment's `HudTextSegment::color`: when the
-///   source `ui::TextSegment::agent != 0`, the roster's own colour (a live bot's own team colour if
-///   it has no roster entry, else white) -- wins over any tint; otherwise resolved from
+///   team), defaulting to 0 when absent. Each returned segment's colours: when the source
+///   `ui::TextSegment::agent != 0` (a name, winning over any tint), with the agent's team from
+///   `stats`, else from its live `others` entry, else 0: an agent with a roster tag has
+///   `HudTextSegment::color` = `paletteAgent(palette, {agent, team, tag body_color, tag
+///   effect_color})`'s player colour and `HudTextSegment::outline` = its team colour; a live bot
+///   with no roster tag the same with no configured colours (`nullopt`, `nullopt`); an agent in
+///   neither has white and no outline. Otherwise `outline` is nullopt and `color` is resolved from
 ///   `ui::TextSegment::tint`: for `k_weapon`, `weaponHue(tint_value)`'s r, g, b bytes exactly
 ///   (`unbound/common/weapon/projectile_palette.hpp`; `tint_value` is the raw `weapon::WeaponType`
 ///   byte; `ui::eventLogLineFor` never emits a `k_weapon` tint for a byte
 ///   `>= weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
-///   `teamHue(tint_value)` (white for a `tint_value` `teamHue` does not know); for `k_none`,
-///   `nullopt`, the line's own tone colour.
+///   `paletteTeam(palette, tint_value).effect` for a numbered team, white for any other value;
+///   for `k_none`, `nullopt`, the line's own tone colour. A `k_team_joined` line names its team
+///   with `k_team_names`.
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
     std::vector<PlayerScore> const& stats, std::uint64_t viewer_agent, std::uint8_t viewer_team,
-    render::SpeedUnit speed_unit, std::int64_t now_ns);
+    render::SpeedUnit speed_unit, std::int64_t now_ns, ColorPalette const& palette);
 
 /// \brief The `announce` feed lines (the three flag events only) for `events` as seen by
 ///   `viewer_team`, newest first, aged to `alpha > 0`, at most `ui::k_announce_max_visible` lines
-///   (see `ui::flagAnnouncementFor`/`ui::announcementAlpha`). Same naming rule as `eventLogFrom`
-///   (no sender-team lookup is needed here: `flagAnnouncementFor` only ever compares the flag's
-///   own team against `viewer_team`).
+///   (see `ui::flagAnnouncementFor`/`ui::announcementAlpha`). Same naming and colour rules as
+///   `eventLogFrom`, except that a name's team comes from its live `others` entry only (else 0;
+///   there are no stats here) and a name segment carries no `outline`.
 [[nodiscard]] std::vector<HudAnnouncement> announcementsFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,
     std::unordered_map<std::uint64_t, suit::SuitType> const& bot_suit_memory,
-    std::uint8_t viewer_team, std::int64_t now_ns);
+    std::uint8_t viewer_team, std::int64_t now_ns, ColorPalette const& palette);
 
 }  // namespace unbound::ui

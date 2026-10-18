@@ -21,6 +21,7 @@
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/types.hpp"
 
 // The app shell's frame logic as one aggregate: every module's state in ShellState, and stepShell,
@@ -42,6 +43,10 @@ struct ShellState {
     AssemblyState assembly;
     RequestState request_ids;
     Slice active_slice{};
+    /// The resolved colours for the local viewer: built by makeShellState, refreshed by stepShell
+    /// (refreshColorPalette, rebuilt only when the config's colour settings or the viewer change).
+    /// Only stepShell writes it; consumers get it as `ColorPalette const&`.
+    ColorPalette palette;
 };
 
 /// \brief The renderer learns the new active slice (Renderer::onSliceChanged).
@@ -107,10 +112,12 @@ struct LoadoutNoticeView {
 /// \brief The SPAWN NOW button (or its countdown) on the spawn screen.
 struct SpawnButtonView {
     std::string text;
-    bool ready = false;     ///< the held body can be released (the button, not a countdown)
-    std::uint8_t team = 0;  ///< the local team, whose hue the button takes
-    std::string key_hint;   ///< app::spawnButtonKeyHint
-    app::ScreenRect rect;   ///< where it sits on the display
+    bool ready = false;  ///< the held body can be released (the button, not a countdown)
+    /// The local team's resolved effect colour (`paletteTeam(palette, team).effect`), the hue the
+    /// button takes.
+    Color hue{255, 255, 255, 255};
+    std::string key_hint;  ///< app::spawnButtonKeyHint
+    app::ScreenRect rect;  ///< where it sits on the display
 };
 
 /// \brief The labels the app draws over the frame with ImGui, from this frame's shell state.
@@ -118,8 +125,10 @@ struct FrameLabels {
     std::optional<std::string> replay_label;  ///< REC or SAVED, when one shows
     bool replay_label_saved = false;          ///< replay_label is the SAVED phase
     std::optional<LoadoutNoticeView> loadout_notice;
-    std::optional<std::string> killcam_label;     ///< the KILLCAM label while a kill-cam shows
-    std::optional<SpawnButtonView> spawn_button;  ///< on the spawn screen while the body is held
+    std::optional<std::string> killcam_label;  ///< the KILLCAM label while a kill-cam shows
+    /// Set exactly when `heldForRelease(view.local)` holds at the frame top, the session is not
+    /// connecting and the app mode is `k_birds_eye_select_spawn`.
+    std::optional<SpawnButtonView> spawn_button;
     /// The spawn countdown's remaining hold in seconds while a held-free body counts down.
     std::optional<double> spawn_countdown_s;
     bool spawning_in_flight = false;  ///< a confirmed spawn waits for its first body
@@ -149,7 +158,9 @@ struct ShellOutputs {
 ///   `config` and `session.config_dir`, the controls, the funnel, the cameras (the placeholder
 ///   body at `session.ego_start_mm`) and the assembly at time 0; the screen in play for the
 ///   tutorial or a replay, connecting for a joined client, else on the spawn screen; the default
-///   active slice.
+///   active slice; the palette `buildColorPalette(colorSettingsFromConfig(config), viewer)` with
+///   the viewer `{nullopt, 0}` (neither the agent nor the team is known before the first view),
+///   or `{nullopt, k_spectator_team}` when `session.replay_mode`.
 [[nodiscard]] ShellState makeShellState(ShellSession const& session, GameConfig const& config);
 
 /// \brief Runs one frame of the shell.
@@ -157,7 +168,12 @@ struct ShellOutputs {
 ///   in.map pointer are non-null.
 /// \detail The order, each step reading the state the steps before it left this frame and the
 ///   steps after it as they left the last frame:
-///   1. The frame top: beginDeathFrame (the kill-cam on screen, the skip delay, the held
+///   1. The frame top: the colour palette (refreshColorPalette with colorSettingsFromConfig of
+///      in.config and the viewer `{view.local.agent_id, view.local.server_team}` (the local
+///      agent's id with or without a body, nullopt while it has none), or
+///      `{nullopt, k_spectator_team}` when in.session->replay_mode; rebuilt only when either
+///      changed),
+///      beginDeathFrame (the kill-cam on screen, the skip delay, the held
 ///      re-spawn's release), beginFunnelFrame; in.backend_swap clears
 ///      cameras.pending_backend_swap and runs applyBackendSwap; in.map_changed makes the next
 ///      spawn a first spawn again (had_real_spawn and the kill-cam grace cleared);

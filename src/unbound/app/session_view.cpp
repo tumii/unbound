@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "src/unbound/net/messages.hpp"
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/constraint.hpp"
@@ -42,6 +43,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     local.bodiless_kind = bodiless_kind;
     local.world_tick = world.tick;
     local.server_team = server_team;
+    if (local_agent_id != k_unspawned_agent_id) local.agent_id = local_agent_id;
     local.forced_team_moves = m_forced_team_moves;
     local.mode_changes = m_mode_changes;
     std::vector<PlayerState> others;

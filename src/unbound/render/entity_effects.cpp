@@ -547,7 +547,8 @@ ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployab
 
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
-                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns) {
+                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns,
+                        SDL_FColor owner_team, SDL_FColor owner_player) {
     using unbound::render3d::Vec3;
     Vec3 const center = toRenderVec3(frame.center);
     Vec3 const half_extents = toRenderVec3(frame.half_extents);
@@ -565,18 +566,18 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
     switch (deployable.spawn.kind) {
         case unbound::DeployableKind::k_box:
             entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
-                                           deployableColor(hitpoint_fraction));
+                                           deployableColor(owner_team, hitpoint_fraction));
             break;
         case unbound::DeployableKind::k_marker_turret: {
             entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
-                                           deployableColor(hitpoint_fraction));
+                                           deployableColor(owner_team, hitpoint_fraction));
             Vec3 const emitter =
                 along_up(static_cast<double>(
                              deployable.spawn.half_extents.z.numerical_value_in(unbound::mm)) +
                          unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm));
             entity_renderer.addSphere(
                 emitter, unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm),
-                markerTeamColor(deployable.spawn.team_id));
+                owner_player);
             break;
         }
         case unbound::DeployableKind::k_mine: {
@@ -588,14 +589,14 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                     hoverMineDiscAxes(hoverMinePose(now_ns, deployable.spawn.id));
                 entity_renderer.addOrientedCylinder(center, toRenderDir(axes.horizontal),
                                                     mine_radius_mm, mine_half_thickness_mm * 0.5,
-                                                    mineDisplayColor(deployable, now_ns));
+                                                    mineBodyColor(deployable, now_ns, owner_team));
                 entity_renderer.addOrientedCylinder(center, toRenderDir(axes.vertical),
                                                     mine_radius_mm, mine_half_thickness_mm * 0.5,
                                                     mineCoreColor(deployable.spawn.payload));
                 break;
             }
             entity_renderer.addOrientedCylinder(center, up, mine_radius_mm, mine_half_thickness_mm,
-                                                mineDisplayColor(deployable, now_ns));
+                                                mineBodyColor(deployable, now_ns, owner_team));
             double const core_half_extent_mm = mine_radius_mm * k_mine_core_radius_scale;
             entity_renderer.addOrientedBox(
                 along_up(mine_half_thickness_mm + k_mine_core_cap_half_thickness_mm),
@@ -606,9 +607,9 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
         case unbound::DeployableKind::k_protector_turret: {
             entity_renderer.addOrientedCylinder(
                 along_up(-k_turret_tower_half_height_mm), up, k_protector_dome_radius_mm,
-                k_turret_tower_half_height_mm, deployableColor(hitpoint_fraction));
+                k_turret_tower_half_height_mm, deployableColor(owner_team, hitpoint_fraction));
             entity_renderer.addSphere(center, k_protector_dome_radius_mm,
-                                      deployableColor(hitpoint_fraction));
+                                      deployableColor(owner_team, hitpoint_fraction));
             unbound::Vec3<double> const aim_dir =
                 unbound::aimDirFromYawPitch(unbound::yawFromQuantum(deployable.live.aim_yaw),
                                             unbound::pitchFromQuantum(deployable.live.aim_pitch));
@@ -626,13 +627,15 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, unbound::BodyMotion const& motion) {
+                      unbound::TickPoint now, unbound::BodyMotion const& motion,
+                      SDL_FColor team_color, SDL_FColor player_color) {
     std::optional<unbound::WeaponBoxPose> const pose =
         unbound::heldPlaceablePose(state, aim, now, motion);
     std::optional<unbound::DeployableState> const held =
         unbound::heldDeployableState(state, aim, now, motion);
     if (!pose.has_value() || !held.has_value()) return;
-    addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now));
+    addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now), team_color,
+                       player_color);
 }
 
 void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
@@ -874,6 +877,12 @@ double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
     return 0.0;
 }
 
+SDL_FColor fullValueColor(unbound::RenderColor color) {
+    float const peak = std::max({color.r, color.g, color.b});
+    if (peak <= 0.0f) return SDL_FColor{1.0f, 1.0f, 1.0f, color.a};
+    return SDL_FColor{color.r / peak, color.g / peak, color.b / peak, color.a};
+}
+
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {
@@ -891,9 +900,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
             Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
     };
     double const pushed_mm = markerBeamStartOffsetMm(beam, camera_pos_mm);
-    float const glow = glowForAlpha(k_glow_marker_beam, 1.0f);
+    float const glow = k_glow_peak_marker_beam;
     double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
-    SDL_FColor const color{beam.color.r, beam.color.g, beam.color.b, beam.color.a};
+    SDL_FColor const color = fullValueColor(beam.color);
     auto const point_at = [&](double t) {
         return Vec3{beam.start_mm.x + dir.x * t, beam.start_mm.y + dir.y * t,
                     beam.start_mm.z + dir.z * t};
@@ -1075,7 +1084,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor) {
     if (model == SuitModel::k_capsule) {
         entity_renderer.addCapsule(suitMeshIndex(state.spawn.suit_type),
-                                   toRenderVec3(state.live.body.position), body_color);
+                                   toRenderVec3(state.live.body.position), armor_color);
         return;
     }
     unbound::SkeletonPose const skeleton =
