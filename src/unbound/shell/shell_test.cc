@@ -357,6 +357,30 @@ TEST_F(StepShellTest, PublishedLocalSpawnRepointsTheSliceAndClearsTrails) {
     EXPECT_NEAR(m_state.active_slice.origin.y, announced.origin.y, 1e-6);
 }
 
+// Debug spectate: the body route of a frame is the one of the spectator mode that frame's keys
+// left, so a key that sends the camera to free fly stops the body in that same frame.
+TEST_F(StepShellTest, DebugSpectateRouteFollowsTheSpectatorKeysOfTheSameFrame) {
+    m_bindings.spec_toggle_free.keys[0] = k_key_f9;
+    pickAndSpawn();
+    auto const playing = [this](std::vector<ShellEvent> events = {}) {
+        FrameInputs in = inputs(view(true), std::move(events));
+        in.backend_3d = true;
+        in.supports_mouselook = true;
+        in.levels[static_cast<std::size_t>(InputAction::k_move_left)] = true;
+        return step(in);
+    };
+    (void)playing();
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    ShellOutputs const on = playing({keyDown(k_key_f5)});
+    ASSERT_TRUE(m_state.cameras.debug_spectate);
+    EXPECT_TRUE(on.controls.input.controls.move_left);
+    EXPECT_TRUE(playing().controls.input.controls.move_left);
+
+    ShellOutputs const freed = playing({keyDown(k_key_f9)});
+    ASSERT_EQ(m_state.cameras.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(freed.controls.input.controls.move_left);
+}
+
 TEST_F(StepShellTest, FrameWithoutASpawnAsksNoSliceChange) {
     EXPECT_FALSE(hasRendererOp<SliceChanged>(frame(view(false))));
     EXPECT_FALSE(hasRendererOp<ClearTrails>(frame(view(false))));
