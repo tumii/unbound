@@ -2377,7 +2377,6 @@ TEST(ConfigServerModelViewTest, AFailedRenderAnswers500AndKeepsThePreviousPng) {
             ASSERT_TRUE(still.has_value());
             EXPECT_EQ(responseBody(*still), k_png_a);
 
-            // The counter counts successful renders only.
             auto const next = httpRequest(port, "POST", "/model_view", "");
             ASSERT_TRUE(next.has_value());
             EXPECT_NE(statusLine(*next).find("500"), std::string::npos) << *next;
@@ -2407,7 +2406,6 @@ TEST(ConfigServerModelViewTest, ARenderedFileThatCannotBeReadIs404) {
 TEST(ConfigServerModelViewTest, SmokePostThenFetchTheRenderedPng) {
     std::string const config_dir = tempConfigDir("config_server_test_model_smoke");
     std::string const png = config_dir + "/generated/model_view.png";
-    // A valid 1x1 RGBA PNG.
     std::string const one_pixel(
         "\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00"
         "\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0d\x49\x44\x41\x54\x78"
