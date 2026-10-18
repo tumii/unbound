@@ -43,8 +43,8 @@ constexpr std::array k_slots{StowSlot::k_small, StowSlot::k_medium};
 constexpr std::array k_pitches_deg{-60.0, 0.0, 60.0};
 constexpr Length k_on_key = 0.01 * mm;
 constexpr Length k_on_point = 1.0 * mm;  // criterion 3
-// The plan's criterion 2 bound per 1 ms sample. The headers promise continuity, not this speed, so
-// it is measured and logged; continuity itself is asserted across every key (`expectNoJumpAt`).
+// Criterion 2's bound per 1 ms sample: asserted for the gun's anchor (the tube table's measured
+// anchor step) and for the tube ends but the left one on the outgoing tube leg (`tubeCurves`).
 constexpr Length k_max_jump = 20.0 * mm;
 
 // Logs the 1 ms samples whose step exceeds `k_max_jump`, and the largest step, per case.
@@ -272,7 +272,6 @@ TEST(TubeSwitchMatrixTest, IncomingRunsItsHoldersKeysAndTimelineContinuously) {
                 SCOPED_TRACE(label(suit, slot, gun, pitch));
                 WeaponAim const aim = aimAt(s.state, pitch);
                 std::optional<Vec3<Length>> last;
-                JumpLog log{"incoming anchor " + label(suit, slot, gun, pitch)};
                 for (double const key : {k_tube_in_end}) {
                     auto const at = [&](double p) {
                         return anchorOf(tubeSwitchPosesAt(s.state, aim, p, 1.0, {}, s.presentation)
@@ -288,7 +287,7 @@ TEST(TubeSwitchMatrixTest, IncomingRunsItsHoldersKeysAndTimelineContinuously) {
                     EXPECT_EQ(in->slot, layout.slot);
                     EXPECT_EQ(in->holder, incomingHolder(tubeIncomingProgress(s.state, now))) << ms;
                     Vec3<Length> const a = anchorOf(in->box);
-                    if (last) log.add(magnitude(a - *last));
+                    if (last) EXPECT_LE(magnitude(a - *last), k_max_jump) << ms;
                     last = a;
                 }
                 // Into the right hand at the hand-over key at k_tube_in_end (50 ms)...
@@ -330,7 +329,6 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
                 SCOPED_TRACE(label(suit, slot, gun, pitch));
                 WeaponAim const aim = aimAt(s.state, pitch);
                 std::optional<Vec3<Length>> last;
-                JumpLog log{"outgoing anchor " + label(suit, slot, gun, pitch)};
                 for (double const key : {k_take_over_end, k_hand_back_end}) {
                     auto const at = [&](double p) {
                         return anchorOf(tubeSwitchPosesAt(s.state, aim, 1.0, p, {}, s.presentation)
@@ -349,7 +347,7 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
                               outgoingHolder(tubeOutgoingProgress(s.state, now)))
                         << ms;
                     Vec3<Length> const a = anchorOf(p.outgoing->box);
-                    if (last) log.add(magnitude(a - *last));
+                    if (last) EXPECT_LE(magnitude(a - *last), k_max_jump) << ms;
                     last = a;
                 }
                 // Criterion 4: left hand from 20 ms, left hand-over key at 100 ms, stow at 150 ms.
@@ -691,8 +689,15 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                             if (c.slot != slot) continue;
                             std::size_t const side = static_cast<std::size_t>(c.side);
                             if (last[side]) {
-                                logs[side].add(
-                                    magnitude(toLength(c.control_mm[3]) - toLength(*last[side])));
+                                Length const step =
+                                    magnitude(toLength(c.control_mm[3]) - toLength(*last[side]));
+                                logs[side].add(step);
+                                bool const riding_leg =
+                                    !incoming && c.side == TubeSide::k_left &&
+                                    tubeOutgoingProgress(s.state, now) >= k_hand_back_end - 1e-3;
+                                if (pitch == 0.0 && !riding_leg) {
+                                    EXPECT_LE(step, k_max_jump) << ms << " side " << side;
+                                }
                             }
                             last[side] = c.control_mm[3];
                             if (!g.has_value()) continue;
@@ -707,6 +712,49 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                     }
                 }
             }
+        }
+    }
+}
+
+// The right tube released at the right hand-over pulls back behind its release point, stays
+// inside the hull of the release point, the retreat point and its rest end, and is at rest by
+// `k_tube_in_end + k_tube_release_share`, before the switch ends.
+TEST(TubeCurvesTest, TheReleasedRightTubePullsBackThenRestsBeforeTheSwitchEnds) {
+    EXPECT_LT(k_tube_in_end + k_tube_release_share, 1.0);
+    EXPECT_GT(k_tube_release_retreat_mm, 0.0);
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            SCOPED_TRACE(label(suit, slot, gun, 0.0));
+            Switching const s = incomingSwitch(layout);
+            auto const at = [&](double p) {
+                return k_now + static_cast<std::int64_t>(std::llround(p * switchNs(suit))) * ns;
+            };
+            auto const right_end = [&](TickPoint now) {
+                for (TubeCurve const& c : curvesAt(s, 0.0, now)) {
+                    if (c.slot == slot && c.side == TubeSide::k_right) {
+                        return toLength(c.control_mm[3]);
+                    }
+                }
+                ADD_FAILURE() << "no right tube";
+                return Vec3<Length>{};
+            };
+            // The chest's forward at pitch 0 with the zero motion: the layout state faces +y.
+            Vec3<double> const forward{0.0, 1.0, 0.0};
+            Vec3<Length> const release = right_end(at(k_tube_in_end));
+            Vec3<Length> const rest = right_end(at(1.0) + 1000 * ns);
+            Vec3<Length> const early = right_end(at(k_tube_in_end + 0.02 * k_tube_release_share));
+            Vec3<Length> const moved = early - release;
+            ASSERT_GT(magnitude(moved), 0.0 * mm);
+            EXPECT_GT(dot(normalized(moved), forward * -1.0), 0.9) << "pulls straight back";
+            Length const front = std::max(dot(release, forward), dot(rest, forward));
+            for (int i = 1; i <= 20; ++i) {
+                double const p = k_tube_in_end + k_tube_release_share * (i / 20.0);
+                EXPECT_LE(dot(right_end(at(p)), forward), front + 0.5 * mm) << p;
+            }
+            expectNear(rest, right_end(at(k_tube_in_end + k_tube_release_share) + 1000 * ns),
+                       k_on_point);
         }
     }
 }
@@ -758,6 +806,15 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsClearTheBodyAndTheOrbsAndStayInReac
                 EXPECT_GE(m.waist_mm, 0.0) << "at " << m.waist_ms;
                 EXPECT_LE(m.right_reach_mm, 0.0);
                 EXPECT_LE(m.left_reach_mm, 0.0);
+                EXPECT_LE(m.anchor_step_mm, k_max_jump.numerical_value_in(mm));
+                TubeClearance const c = measureTubeClearance(*layout);
+                for (std::size_t i = 0; i < 2; ++i) {
+                    std::printf(
+                        "[measured] %s %s tube clearance body %.1f main %.1f gun %.1f "
+                        "end step %.1f\n",
+                        label(suit, slot, gun, 0.0).c_str(), i == 0 ? "in" : "out", c.body_mm[i],
+                        c.main_mm[i], c.gun_mm[i], c.end_step_mm[i]);
+                }
                 std::printf("[measured] %s stretch %.2f\n", label(suit, slot, gun, 0.0).c_str(),
                             tubeMaxStretch(*layout));
             }
