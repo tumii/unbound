@@ -66,6 +66,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
     // the white frame above), filled left-to-right by shield fraction, drawn
     // AFTER the health fill so it overlays it -- mirrors renderer.cpp's
     // drawCapsuleStatusBars layering.
+    // ISSUE 26-10-18-01 Fixed presentation colours collide with the CORE/DEEP palette
     float const shield_frac = shieldFraction(state);
     draw_list->AddRectFilled(
         ImVec2(inner_left - b, bar_top_y - b),

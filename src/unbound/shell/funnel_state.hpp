@@ -71,6 +71,8 @@ struct FunnelState {
     SpawnPickRefusal spawn_pick_refused = SpawnPickRefusal::k_none;
     /// This client's own agent id as last seen with a body: its own spawn reservation never
     /// refuses its pick.
+    /// \todo ISSUE 26-10-18-00 The funnel's local agent id is 0 on a remote client that has not
+    /// spawned
     std::uint64_t local_agent_id = k_ego_agent_id;
     /// The spawn screen re-picks the next spawn for a live body (opened by M): a confirm there
     /// only reserves, the body is untouched.
