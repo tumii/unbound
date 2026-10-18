@@ -236,11 +236,14 @@ struct TubeCurve {
 ///     tube free, its end moving linearly from its rest end to `R(B)` over `[k_hand_back_end, 1]`
 ///     (so it is on `R` of the stow box when the gun arrives).
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
-///   every tube end is continuous in time. Measured on the shipped rows (every gun of every slot,
-///   pitch 0, 1 ms samples): every tube end moves at most 18 mm per ms, except the left tube's on
-///   the outgoing tube leg, where it rides the gun's front attach while the gun tilts and rolls
-///   from the left hand-over key to the stow in 50 ms: up to 34.7 mm per ms on the light, 51.9 on
-///   the medium and 53.5 on the heavy (inherent in the keys and the timeline; not promised). The
+///   every tube end is continuous in time. Tube-end speed. Promised on the shipped rows at pitch 0
+///   (asserted, every gun of every slot, 1 ms samples of both paths): every tube end moves at most
+///   20 mm between consecutive samples (measured worst 18 mm), except the left tube's end while it
+///   holds the outgoing gun on the tube leg (`p_out >= k_hand_back_end`). Measured only, not
+///   promised: that left tube end, which rides the gun's front attach while the gun tilts and rolls
+///   from the left hand-over key to the stow in 50 ms, moves up to 34.7 mm per ms on the light,
+///   51.9 on the medium and 53.5 on the heavy (inherent in the keys and the timeline); and every
+///   tube end at pitches other than 0. The
 ///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
 ///   end tangent: an attached tube arrives along `B.forward` (the right one into the rear face, the
 ///   left one along the barrel's top toward the muzzle), a free end along the rest tangent; a

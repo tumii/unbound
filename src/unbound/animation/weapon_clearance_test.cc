@@ -416,47 +416,6 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingClashesAreMeasured) {
 
 // --- ArmGeometry::idle_tilt_back's rule (level aim, yaw 0) ---
 
-// `box` grown by `grow_mm` on every half extent.
-WeaponBoxPose grown(WeaponBoxPose box, double grow_mm) {
-    box.half_extents = box.half_extents + Vec3<Length>{grow_mm * mm, grow_mm * mm, grow_mm * mm};
-    return box;
-}
-
-// Separating-axis test of two oriented boxes: true when their interiors overlap.
-bool boxesOverlap(WeaponBoxPose const& a, WeaponBoxPose const& b) {
-    std::array<P3, 3> const ax = {dirOf(a.right), dirOf(a.up), dirOf(a.forward)};
-    std::array<P3, 3> const bx = {dirOf(b.right), dirOf(b.up), dirOf(b.forward)};
-    std::array<double, 3> const ah = {a.half_extents.x.numerical_value_in(mm),
-                                      a.half_extents.y.numerical_value_in(mm),
-                                      a.half_extents.z.numerical_value_in(mm)};
-    std::array<double, 3> const bh = {b.half_extents.x.numerical_value_in(mm),
-                                      b.half_extents.y.numerical_value_in(mm),
-                                      b.half_extents.z.numerical_value_in(mm)};
-    P3 const d = mmOf(b.center) - mmOf(a.center);
-    auto const separated = [&](P3 axis) {
-        double const len = length3(axis);
-        if (len < 1e-9) return false;
-        axis = axis * (1.0 / len);
-        double ra = 0.0;
-        double rb = 0.0;
-        for (std::size_t i = 0; i < 3; ++i) {
-            ra += ah[i] * std::abs(dot3(ax[i], axis));
-            rb += bh[i] * std::abs(dot3(bx[i], axis));
-        }
-        return std::abs(dot3(d, axis)) >= ra + rb;
-    };
-    auto const crossed = [](P3 u, P3 v) {
-        return P3{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
-    };
-    for (std::size_t i = 0; i < 3; ++i) {
-        if (separated(ax[i]) || separated(bx[i])) return false;
-        for (std::size_t j = 0; j < 3; ++j) {
-            if (separated(crossed(ax[i], bx[j]))) return false;
-        }
-    }
-    return true;
-}
-
 // Distance (mm) from `p` to the solid box `b` (0 inside).
 double distanceToBox(WeaponBoxPose const& b, P3 p) {
     P3 const rel = p - mmOf(b.center);

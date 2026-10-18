@@ -59,8 +59,8 @@ struct GunKey {
 
 /// \brief The keys of a stowed gun's paths: `stow` on the pack, `swing` swung out to the right,
 ///   `hand_over` beside the right hip where the right hand takes it, `take_over` in front of the
-///   chest where the left hand takes it over, `hand_back` beside the left hip where the left tube
-///   takes it, `swing_back` swung out to the left.
+///   upper chest at about shoulder height where the left hand takes it over, `hand_back` beside the
+///   left hip where the left tube takes it, `swing_back` swung out to the left.
 struct TubeSwitchKeys {
     GunKey stow;
     GunKey swing;
@@ -100,9 +100,10 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 ///   rear by the tube's flattened base. The swing points back with the grip up, swung out to the
 ///   right; on the heavy it passes outside the main cluster and below the waist thrusters.
 ///   `hand_over` points down beside the right hip with the grip back; `take_over` lies in front of
-///   the chest pointing left with the grip down, between the aim poses of pitch -60 and +60 so
-///   the right hand's 20 ms leg stays within 20 mm per ms. The heavy's tube bases sit on the pack's
-///   back face near the centre, clear of the large carrier's hanging gun.
+///   the upper chest at or just above shoulder height (anchor up 1490 / 1640 / 1800 mm against the
+///   shoulders' 1460 / 1610 / 1760 mm), pointing left with the grip down, between the aim poses of
+///   pitch -60 and +60 so the right hand's 20 ms leg stays within 20 mm per ms. The heavy's tube
+///   bases sit on the pack's back face near the centre, clear of the large carrier's hanging gun.
 ///   Measured on these rows by `tools/arm_layout --tubes --report` (animation/tube_layout.hpp,
 ///   15 mm surface sampling, both paths every 2 ms of the switch at pitch 0), every gun of every
 ///   slot but the ball launcher: the folded gun box grown by 5 mm keeps clear of the core body
