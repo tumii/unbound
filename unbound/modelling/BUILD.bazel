@@ -264,3 +264,17 @@ cc_library(
         "//unbound/common:units",
     ],
 )
+
+cc_test(
+    name = "hold_table_test",
+    srcs = ["suit/hold_table_test.cc"],
+    deps = [
+        ":hold_table",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
