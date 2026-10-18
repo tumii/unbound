@@ -901,6 +901,35 @@ TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChan
     EXPECT_EQ(cache.markerBuilds(), 2u);
 }
 
+// An absent owner's team-2 turret marking a launched agent: a palette that recolours team 2
+// rebuilds the marker part (beam and tube) in the new owner colours.
+TEST(PreviewOverlayCacheTest, ADifferentPaletteRebuildsTheMarkerPartInTheNewOwnerColours) {
+    CacheScene scene;
+    launch(scene.others[0]);
+    DeployableState turret = markerTurret(1, 2, 7, -3000, 0);
+    turret.live.marked_agent = 1;
+    scene.deployables = {turret};
+    PreviewFrame f = scene.frame();
+    f.viewer_team = 2;
+    PreviewOverlayCache cache;
+    (void)cache.update(f, egoColorScene(), k_palette);
+    EXPECT_EQ(cache.markerBuilds(), 1u);
+    ColorSettings changed;
+    changed.scheme = ColorScheme::k_override;
+    changed.enemy.player = ColorOverride{Color{255, 0, 255, 255}, 100};
+    changed.enemy.effect = ColorOverride{Color{0, 255, 0, 255}, 100};
+    ColorPalette const other = buildColorPalette(changed, ColorViewer{0, 1});
+    ASSERT_NE(paletteTeam(other, 2).player, paletteTeam(k_palette, 2).player);
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), other);
+    EXPECT_EQ(cache.markerBuilds(), 2u);
+    ASSERT_EQ(out.turret_beams.size(), 1u);
+    RenderColor const expected = markerBeamColor(turret, egoColorScene(), other);
+    expectRgb(expected.r, expected.g, expected.b, out.turret_beams[0].color);
+    ASSERT_EQ(out.tubes.size(), 1u);
+    WorldState const world = previewWorld(f);
+    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world), egoColorScene(), other), out);
+}
+
 TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();

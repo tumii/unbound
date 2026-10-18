@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -2490,6 +2491,51 @@ TEST(GameConfigTest, ColorOverridePercentOutsideZeroToHundredWarnsAndKeepsTheDef
             << bad;
         EXPECT_EQ(warnings.size(), 1u) << bad;
     }
+}
+
+// Every IntField: its own bounds parse cleanly; one past either bound keeps the default and adds
+// exactly one note.
+TEST(GameConfigTest, AnIntFieldValueOutsideItsRangeKeepsTheDefaultWithOneNote) {
+    GameConfig const defaults;
+    std::size_t checked = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        IntField const* spec = std::get_if<IntField>(&field.spec);
+        if (spec == nullptr) continue;
+        std::string const key(field.key);
+        for (int const edge : {spec->min, spec->max}) {
+            std::vector<std::string> warnings;
+            GameConfig const ok =
+                parseGameConfig(key + " = " + std::to_string(edge) + "\n", &warnings);
+            EXPECT_EQ(ok.*(spec->member), edge) << key;
+            EXPECT_TRUE(warnings.empty()) << key << " = " << edge;
+        }
+        std::vector<long long> outside;
+        if (spec->min > INT_MIN) outside.push_back(static_cast<long long>(spec->min) - 1);
+        if (spec->max < INT_MAX) outside.push_back(static_cast<long long>(spec->max) + 1);
+        for (long long const bad : outside) {
+            std::vector<std::string> warnings;
+            GameConfig const kept =
+                parseGameConfig(key + " = " + std::to_string(bad) + "\n", &warnings);
+            EXPECT_EQ(kept.*(spec->member), defaults.*(spec->member)) << key << " = " << bad;
+            EXPECT_EQ(warnings.size(), 1u) << key << " = " << bad;
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0u);
+}
+
+TEST(GameConfigTest, EachOutOfRangeLineAddsItsOwnNote) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        IntField const* spec = std::get_if<IntField>(&field.spec);
+        if (spec == nullptr || spec->max == INT_MAX) continue;
+        std::string const line = std::string(field.key) + " = " +
+                                 std::to_string(static_cast<long long>(spec->max) + 1) + "\n";
+        std::vector<std::string> warnings;
+        (void)parseGameConfig(line + line, &warnings);
+        EXPECT_EQ(warnings.size(), 2u) << field.key;
+        return;
+    }
+    GTEST_SKIP() << "no bounded IntField";
 }
 
 }  // namespace
