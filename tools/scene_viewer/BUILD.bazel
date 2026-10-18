@@ -12,6 +12,7 @@ cc_library(
         "//src/unbound/render:suit_model",
         "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/common:types",
         "//unbound/game:loadout",
         "//unbound/kinematics:tuning",
         "//unbound/state:controls",
