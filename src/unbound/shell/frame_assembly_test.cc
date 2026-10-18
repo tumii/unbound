@@ -582,6 +582,90 @@ TEST_F(FrameAssemblyTest, TimingIsCopiedIntoTheSceneAndTheHud) {
     EXPECT_DOUBLE_EQ(a.scene.pose_frac, 0.25);
 }
 
+// -- debug spectate -------------------------------------------------------------------------
+
+class DebugSpectateAssemblyTest : public FrameAssemblyTest {
+   protected:
+    DebugSpectateAssemblyTest() {
+        PlayerState ego = bot(42, suit::SuitType::k_medium);
+        ego.live.vitals.armor = 500;
+        ego.spawn.team_id = 1;
+        PlayerState other = bot(5, suit::SuitType::k_light);
+        other.live.vitals.armor = 500;
+        other.spawn.team_id = 1;
+        m_view->local.has_body = true;
+        m_view->local.state = ego;
+        m_view->others =
+            std::make_shared<std::vector<PlayerState> const>(std::vector<PlayerState>{other});
+        m_cameras.debug_spectate = true;
+        m_config.player_name = "me";
+    }
+
+    void follow(std::uint64_t id) {
+        m_cameras.spectate.following = true;
+        m_cameras.spectate.target_id = id;
+    }
+};
+
+TEST_F(DebugSpectateAssemblyTest, TheEgoIsDrawnAsAnAgentInThirdPerson) {
+    beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+    follow(42);
+    FrameAssembly const a = assemble();
+    EXPECT_FALSE(a.scene.ego_has_body);
+    EXPECT_EQ(a.scene.view_mode, ViewMode::k_third);
+    std::size_t ego_count = 0;
+    for (PlayerState const& agent : a.scene.bots) {
+        if (agent.spawn.agent_id == 42) ++ego_count;
+    }
+    EXPECT_EQ(ego_count, 1U);
+    ASSERT_FALSE(a.scene.roster.empty());
+    EXPECT_EQ(a.scene.roster.front().agent_id, 42U);
+    EXPECT_EQ(a.scene.roster.front().name, "me");
+    EXPECT_EQ(a.scene.roster.front().body_color.r, m_config.player_color_r);
+    EXPECT_EQ(a.scene.roster.front().body_color.g, m_config.player_color_g);
+    EXPECT_EQ(a.scene.roster.front().effect_color.b, m_config.effect_color_b);
+}
+
+TEST_F(DebugSpectateAssemblyTest, OutsideDebugSpectateTheEgoIsTheEgo) {
+    m_cameras.debug_spectate = false;
+    begin();
+    FrameAssembly const a = assemble();
+    EXPECT_TRUE(a.scene.ego_has_body);
+    for (PlayerState const& agent : a.scene.bots) EXPECT_NE(agent.spawn.agent_id, 42U);
+}
+
+TEST_F(DebugSpectateAssemblyTest, FollowingTheEgoPointsTheHudAtTheStoredTargets) {
+    beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+    follow(42);
+    FrameAssembly const a = assemble();
+    ASSERT_NE(a.hud.followed, nullptr);
+    EXPECT_EQ(a.hud.followed->spawn.agent_id, 42U);
+    bool points_into_state = false;
+    for (PlayerState const& agent : m_state.spectator_targets) {
+        if (&agent == a.hud.followed) points_into_state = true;
+    }
+    EXPECT_TRUE(points_into_state);
+}
+
+TEST_F(DebugSpectateAssemblyTest, TheFollowedPointerOutlivesTheViewUntilTheNextAssembly) {
+    beginAssemblyFrame(m_state, *m_view, m_session, m_death, true, m_in.now_ns);
+    follow(5);
+    FrameAssembly const a = assemble();
+    ASSERT_NE(a.hud.followed, nullptr);
+    // Drop the view the targets came from: the pointer stays readable.
+    m_view.reset();
+    m_in.view.reset();
+    EXPECT_EQ(a.hud.followed->spawn.agent_id, 5U);
+    EXPECT_EQ(a.hud.followed->live.vitals.armor, 500);
+}
+
+TEST_F(DebugSpectateAssemblyTest, NoFollowWithoutSpectatorCameras) {
+    m_cameras.debug_spectate = false;
+    begin();
+    follow(5);
+    EXPECT_EQ(assemble().hud.followed, nullptr);
+}
+
 TEST_F(FrameAssemblyTest, SpectatorRowsAreBuiltOnlyWhileTheSpectatorHudIsOn) {
     m_view->others = std::make_shared<std::vector<PlayerState> const>(
         std::vector<PlayerState>{bot(5, suit::SuitType::k_light), bot(6, suit::SuitType::k_heavy)});
