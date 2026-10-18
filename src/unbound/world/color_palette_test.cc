@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 #include "src/unbound/world/color_resolve.hpp"
 #include "src/unbound/world/color_scheme.hpp"
@@ -307,6 +308,39 @@ TEST(RefreshColorPaletteTest, ChangedOverrideSchemeOrViewerTeamRebuilds) {
         ColorPalette p = buildColorPalette(s, k_viewer);
         EXPECT_TRUE(refreshColorPalette(p, c.settings, c.viewer));
         EXPECT_EQ(p, buildColorPalette(c.settings, c.viewer));
+    }
+}
+
+TEST(ColorRelationTest, ASetViewerIdMatchesOnlyThatIdAndZeroIsARealId) {
+    EXPECT_EQ(colorRelation(ColorViewer{0, 1}, 0, 2), ColorRelation::k_own);
+    EXPECT_EQ(colorRelation(ColorViewer{0, 0}, 0, 0), ColorRelation::k_own);
+    EXPECT_EQ(colorRelation(ColorViewer{0, 1}, 1, 2), ColorRelation::k_enemy);
+}
+
+TEST(ColorRelationTest, ANulloptViewerIdNeverSelfMatchesAndFallsToTheTeamRule) {
+    EXPECT_EQ(colorRelation(ColorViewer{std::nullopt, 1}, 0, 2), ColorRelation::k_enemy);
+    EXPECT_EQ(colorRelation(ColorViewer{std::nullopt, 1}, 0, 1), ColorRelation::k_own);
+    EXPECT_EQ(colorRelation(ColorViewer{std::nullopt, 0}, 0, 0), ColorRelation::k_enemy);
+}
+
+TEST(ResolveAgentColorsTest, SinglePlayerFfaViewerGetsTheOwnOverrideForItsSuitAndRounds) {
+    ColorSettings const s = settings(ColorScheme::k_override, sideAll(k_mix_a), sideAll(k_mix_b));
+    ColorViewer const ffa{0, 0};
+    EXPECT_EQ(resolveAgentColors(s, ffa, human(0, 0)), (ResolvedColors{k_mix_a, k_mix_a, k_mix_a}));
+    // the own projectile path, reached by a self match on a numbered viewer
+    Color const own_round = resolveProjectileColor(s, ColorViewer{5, 1}, 5, 2, k_weapon);
+    EXPECT_EQ(resolveProjectileColor(s, ffa, 0, 0, k_weapon), own_round);
+    EXPECT_NE(resolveProjectileColor(s, ColorViewer{std::nullopt, 0}, 0, 0, k_weapon), own_round);
+}
+
+TEST(RefreshColorPaletteTest, AChangeOfOnlyTheViewerAgentIdRebuilds) {
+    ColorSettings const s = settings(ColorScheme::k_override, sideAll(k_mix_a), sideAll(k_mix_b));
+    for (auto [from, to] : {std::pair{ColorViewer{std::nullopt, 1}, ColorViewer{0, 1}},
+                            std::pair{ColorViewer{0, 1}, ColorViewer{std::nullopt, 1}},
+                            std::pair{ColorViewer{0, 1}, ColorViewer{3, 1}}}) {
+        ColorPalette p = buildColorPalette(s, from);
+        EXPECT_TRUE(refreshColorPalette(p, s, to));
+        EXPECT_EQ(p, buildColorPalette(s, to));
     }
 }
 
