@@ -2698,6 +2698,7 @@ bool readRequest(platform::SocketHandle fd, Request* out) {
     return true;
 }
 
+// ISSUE 26-10-18-07 Config server sends each response with one unchecked send()
 void respond(platform::SocketHandle fd, char const* status, char const* content_type,
              std::string const& body) {
     std::ostringstream out;

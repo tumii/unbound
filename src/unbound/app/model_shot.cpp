@@ -187,6 +187,7 @@ int runModelShot(std::vector<std::string> const& args, GameConfig const& config)
 
     HudState hud;
     hud.show_debug_panel = false;
+    // ISSUE 26-10-18-08 Model shot: framing and overlay switch leftovers
     hud.modal_open = true;
     if (!offscreen->shoot(scene, hud, palette, out_png)) {
         std::fprintf(stderr, "model-shot: failed to write '%s'\n", out_png.c_str());
