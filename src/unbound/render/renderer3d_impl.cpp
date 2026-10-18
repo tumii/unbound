@@ -1493,7 +1493,6 @@ class Renderer3d final : public Renderer {
             if (s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
-                // ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
                 render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
                                        weaponColor, ego_motion);
                 if (s.view_mode == ViewMode::k_first &&
@@ -1504,7 +1503,6 @@ class Renderer3d final : public Renderer {
                                                player_color, player_armor_color,
                                                player_effect_color, ego_motion, s.mesh_armor);
                 }
-                // ISSUE 26-10-03-04 Arm-slot pose and HUD art defects
                 render::addArmWeaponBox(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
                                         weaponColor, ego_motion);
                 // ISSUE 26-09-19-01 Fix held weapon and pose art defects

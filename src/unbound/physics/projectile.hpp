@@ -707,7 +707,6 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 /// \pre `state.spawn.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 ///   The returned state's `spawn_timestamp` is `spawn_tick`.
-/// \todo ISSUE 26-09-16-11 Round spawn point and aim offset
 /// \todo ISSUE 26-07-18-01 Weapon trajectory prediction overlay (hold a button)
 /// \todo ISSUE 26-09-03-22 Fired projectile does not start at the muzzle while moving
 ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState const& input,

@@ -1414,7 +1414,6 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
 // `k_ball`.
 // ISSUE 26-09-29-03 Fix weapon model shapes and code nits
-// ISSUE 26-09-30-02 Heavy suit art: 50 m silhouette and first-person coverage
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, AgentPresentation const& presentation,
                      WeaponAim const& aim, TickPoint now) {
