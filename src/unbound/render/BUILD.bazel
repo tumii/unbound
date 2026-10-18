@@ -663,6 +663,7 @@ cc_test(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:tube_switch",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
