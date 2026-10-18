@@ -899,6 +899,31 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "model_shot_test",
+    srcs = ["model_shot_test.cc"],
+    deps = [
+        ":model_shot",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/serve:model_shot_spec",
+        "//src/unbound/shell:loadout_config",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameConfig binding names -> live SDL scancodes / mouse masks.
 cc_library(
     name = "binding_resolve",
