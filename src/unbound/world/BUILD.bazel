@@ -305,6 +305,17 @@ cc_test(
     ],
 )
 
+cc_test(
+    name = "flat_map_test",
+    srcs = ["flat_map_test.cc"],
+    deps = [
+        ":flat_map",
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The pure resolver over GameMap::zones/spawn_zones, apart from map_data_test
 # (round trip) and map_compile_test (parse/bake/validate).
 cc_test(
