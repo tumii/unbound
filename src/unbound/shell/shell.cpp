@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -135,12 +136,12 @@ struct ReleaseBindings {
     return out;
 }
 
-/// \brief The colour viewer of the local player: `{local_agent_id, team}`, or the neutral
-///   `{0, k_spectator_team}` while a replay plays back.
-ColorViewer colorViewerOf(ShellSession const& session, std::uint64_t local_agent_id,
+/// \brief The colour viewer of the local player: `{agent_id, team}`, or the neutral
+///   `{nullopt, k_spectator_team}` while a replay plays back.
+ColorViewer colorViewerOf(ShellSession const& session, std::optional<std::uint64_t> agent_id,
                           std::uint8_t team) {
-    if (session.replay_mode) return ColorViewer{0, k_spectator_team};
-    return ColorViewer{local_agent_id, team};
+    if (session.replay_mode) return ColorViewer{std::nullopt, k_spectator_team};
+    return ColorViewer{agent_id, team};
 }
 
 /// \brief One frame of stepShell: the state, the inputs and the outputs, and the frame-local
@@ -230,7 +231,7 @@ class Frame {
     void frameTop() {
         refreshColorPalette(
             m_s.palette, colorSettingsFromConfig(m_config),
-            colorViewerOf(m_session, m_s.funnel.local_agent_id, m_view.local.server_team));
+            colorViewerOf(m_session, m_view.local.agent_id, m_view.local.server_team));
         beginDeathFrame(m_s.death, m_s.screen, m_view, m_in.now_ns,
                         spawnHoldFromDelay(sessionRespawnDelayS(m_s.funnel, m_session, m_config)),
                         m_s.request_ids, m_out.requests);
@@ -763,8 +764,8 @@ ShellState makeShellState(ShellSession const& session, GameConfig const& config)
     state.cameras = makeCameraState(session, config, session.ego_start_mm);
     state.controls = makeControlsState(config);
     state.assembly = makeAssemblyState(0);
-    state.palette = buildColorPalette(colorSettingsFromConfig(config),
-                                      colorViewerOf(session, state.funnel.local_agent_id, 0));
+    state.palette =
+        buildColorPalette(colorSettingsFromConfig(config), colorViewerOf(session, std::nullopt, 0));
     return state;
 }
 

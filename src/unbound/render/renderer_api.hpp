@@ -51,14 +51,6 @@ struct RenderColor {
                        static_cast<float>(color.b) / 255.0f, static_cast<float>(color.a) / 255.0f};
 }
 
-/// \brief The local player's own agent as the shell knows it, independent of whether it has a body:
-///   its agent id (which may be 0, `k_ego_agent_id` in local play) and its team (the server's
-///   assignment; 0, numbered, or the spectator sentinel).
-struct LocalAgent {
-    std::uint64_t agent_id = 0;  ///< the local agent's id
-    std::uint8_t team_id = 0;    ///< the local agent's team
-};
-
 /// \brief An agent's three resolved colour roles, ready to draw: `team` (armour plates, deployable
 ///   body, 2D capsule), `player` (emissives, eye orbs, hands, lasers, nameplate), `effect`
 ///   (thrusters, shield, melee slabs, suit secondary).
@@ -347,9 +339,6 @@ struct FrameScene {
     std::vector<AgentDebugSample> agent_debug;
     /// The ego's resolved roles (`paletteAgent` of the local identity, set by the shell).
     RenderAgentColors ego_colors;
-    /// The local player's own agent, with or without a body; nullopt when there is none (a
-    /// replay, a caller with no local player). `sceneAgentColors` matches it by id.
-    std::optional<LocalAgent> local_agent;
     std::string ego_name;
 
     std::vector<RenderAgent> agents;
@@ -449,24 +438,26 @@ struct FrameScene {
     return AgentPresentation{};
 }
 
-/// \brief The drawn roles of agent `agent_id`: `scene.ego_colors` when it is the local agent
-///   (`agent_id == scene.local_agent->agent_id` when `local_agent` is set, any id including 0,
-///   with or without `ego_has_body`, so a dead player's own turret and beams keep its colours;
-///   when `local_agent` is nullopt, `ego_has_body` and `agent_id == scene.ego.spawn.agent_id`),
-///   else the `colors` of the first
-///   `scene.agents` entry with that id, else (an agent not in the scene, e.g. a departed owner)
-///   `paletteTeam(palette, team_id)` converted with `renderAgentColorsOf`. Pure.
+/// \brief The drawn roles of agent `agent_id`, the first that applies:
+///   1. `scene.ego_colors` when `scene.ego_has_body` and `agent_id == scene.ego.spawn.agent_id`;
+///   2. else the `colors` of the first `scene.agents` entry with that id;
+///   3. else `scene.ego_colors` when `palette.viewer.agent_id == agent_id` (the bodiless local
+///      agent's own turret, protector, mines and beams; a nullopt viewer id never matches, and id
+///      0 matches only a viewer whose id is 0);
+///   4. else (an agent not in the scene, e.g. a departed owner) `paletteTeam(palette, team_id)`
+///      converted with `renderAgentColorsOf`.
+/// \detail The local agent is the one `palette.viewer` names, the same one `colorRelation`
+///   treats as own; an agent drawn in `scene.agents` keeps its own colours even when its id
+///   equals the viewer's. Pure.
 [[nodiscard]] inline RenderAgentColors sceneAgentColors(FrameScene const& scene,
                                                         ColorPalette const& palette,
                                                         std::uint64_t agent_id,
                                                         std::uint8_t team_id) {
-    bool const is_local = scene.local_agent.has_value()
-                              ? scene.local_agent->agent_id == agent_id
-                              : scene.ego_has_body && scene.ego.spawn.agent_id == agent_id;
-    if (is_local) return scene.ego_colors;
+    if (scene.ego_has_body && scene.ego.spawn.agent_id == agent_id) return scene.ego_colors;
     for (RenderAgent const& agent : scene.agents) {
         if (agent.state.spawn.agent_id == agent_id) return agent.colors;
     }
+    if (palette.viewer.agent_id == agent_id) return scene.ego_colors;
     return renderAgentColorsOf(paletteTeam(palette, team_id));
 }
 

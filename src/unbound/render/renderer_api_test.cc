@@ -107,15 +107,15 @@ TEST(SceneAgentColorsTest, ABodilessEgoIdIsStillTheEgo) {
     unbound::FrameScene scene = sceneWithEgoAndOneAgent();
     scene.ego_has_body = false;
     scene.ego.spawn.agent_id = 0;
-    scene.local_agent = unbound::LocalAgent{5, 1};
-    unbound::ColorPalette const palette;
+    unbound::ColorPalette const palette =
+        unbound::buildColorPalette(unbound::ColorSettings{}, unbound::ColorViewer{5, 1});
     EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1), scene.ego_colors));
 }
 
-TEST(SceneAgentColorsTest, IdZeroIsTheEgoWhenItIsTheLocalAgentsId) {
+TEST(SceneAgentColorsTest, IdZeroIsTheEgoWhenItIsTheViewersId) {
     unbound::FrameScene scene = sceneWithEgoAndOneAgent();
-    scene.local_agent = unbound::LocalAgent{0, 2};
-    unbound::ColorPalette const palette;
+    unbound::ColorPalette const palette =
+        unbound::buildColorPalette(unbound::ColorSettings{}, unbound::ColorViewer{0, 2});
     for (bool const has_body : {true, false}) {
         scene.ego_has_body = has_body;
         scene.ego.spawn.agent_id = 0;
@@ -124,19 +124,10 @@ TEST(SceneAgentColorsTest, IdZeroIsTheEgoWhenItIsTheLocalAgentsId) {
     }
 }
 
-TEST(SceneAgentColorsTest, WithoutALocalAgentABodilessEgoIdIsNotTheEgo) {
+TEST(SceneAgentColorsTest, WithoutAViewerIdABodilessEgoIdIsNotTheEgo) {
     unbound::FrameScene scene = sceneWithEgoAndOneAgent();
     scene.ego_has_body = false;
     unbound::ColorPalette const palette;
-    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
-                          unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
-}
-
-TEST(SceneAgentColorsTest, ALocalAgentOverridesTheEgoBodysIdForTheMatch) {
-    unbound::FrameScene scene = sceneWithEgoAndOneAgent();
-    scene.local_agent = unbound::LocalAgent{7, 1};
-    unbound::ColorPalette const palette;
-    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 7, 1), scene.ego_colors));
     EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
                           unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
 }

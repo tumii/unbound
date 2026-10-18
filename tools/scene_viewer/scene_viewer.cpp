@@ -464,7 +464,7 @@ int main(int argc, char** argv) {
     // with 4:20 remaining, and (with --flags) the carried team-2 flag shown held by "guy". Built
     // once, outside render_tick, since nothing about it changes per tick.
     unbound::ColorPalette const palette = unbound::buildColorPalette(
-        unbound::ColorSettings{}, unbound::ColorViewer{0, unbound::k_spectator_team});
+        unbound::ColorSettings{}, unbound::ColorViewer{std::nullopt, unbound::k_spectator_team});
 
     unbound::MatchHudView scripted_match;
     if (script.match) {
@@ -720,8 +720,6 @@ int main(int argc, char** argv) {
         scene_input.ego_player = unbound::Color{255, 255, 255, 255};
         scene_input.ego_effect = unbound::Color{0, 255, 255, 255};
         scene_input.ego_name = "scene_viewer";
-        scene_input.local_agent =
-            unbound::LocalAgent{scene_input.ego.spawn.agent_id, scene_input.ego.spawn.team_id};
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
         // The sim's own deployables (a thrown/placed mine, a placed protector turret, ...) drawn

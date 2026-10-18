@@ -159,8 +159,8 @@ struct ShellOutputs {
 ///   body at `session.ego_start_mm`) and the assembly at time 0; the screen in play for the
 ///   tutorial or a replay, connecting for a joined client, else on the spawn screen; the default
 ///   active slice; the palette `buildColorPalette(colorSettingsFromConfig(config), viewer)` with
-///   the viewer `{funnel.local_agent_id, 0}` (no team is known before the first view), or
-///   `{0, k_spectator_team}` when `session.replay_mode`.
+///   the viewer `{nullopt, 0}` (neither the agent nor the team is known before the first view),
+///   or `{nullopt, k_spectator_team}` when `session.replay_mode`.
 [[nodiscard]] ShellState makeShellState(ShellSession const& session, GameConfig const& config);
 
 /// \brief Runs one frame of the shell.
@@ -169,8 +169,10 @@ struct ShellOutputs {
 /// \detail The order, each step reading the state the steps before it left this frame and the
 ///   steps after it as they left the last frame:
 ///   1. The frame top: the colour palette (refreshColorPalette with colorSettingsFromConfig of
-///      in.config and the viewer `{funnel.local_agent_id, view.local.server_team}`, or
-///      `{0, k_spectator_team}` when in.session->replay_mode; rebuilt only when either changed),
+///      in.config and the viewer `{view.local.agent_id, view.local.server_team}` (the local
+///      agent's id with or without a body, nullopt while it has none), or
+///      `{nullopt, k_spectator_team}` when in.session->replay_mode; rebuilt only when either
+///      changed),
 ///      beginDeathFrame (the kill-cam on screen, the skip delay, the held
 ///      re-spawn's release), beginFunnelFrame; in.backend_swap clears
 ///      cameras.pending_backend_swap and runs applyBackendSwap; in.map_changed makes the next

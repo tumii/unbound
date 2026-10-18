@@ -76,12 +76,13 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
     scene.ego_has_body = input.ego_has_body;
     scene.ego = interpolate_agent(input.ego);
     scene.ego_presentation = presentationOf(input.presentation, input.ego.spawn.agent_id);
-    LocalAgent const ego_ref =
-        input.local_agent.value_or(LocalAgent{input.ego.spawn.agent_id, input.ego.spawn.team_id});
-    scene.ego_colors = renderAgentColorsOf(paletteAgent(
-        palette,
-        ColorIdentity{ego_ref.agent_id, ego_ref.team_id, input.ego_player, input.ego_effect}));
-    scene.local_agent = input.local_agent;
+    ColorIdentity const ego_identity =
+        input.ego_has_body
+            ? ColorIdentity{input.ego.spawn.agent_id, input.ego.spawn.team_id, input.ego_player,
+                            input.ego_effect}
+            : ColorIdentity{palette.viewer.agent_id.value_or(input.ego.spawn.agent_id),
+                            palette.viewer.team_id, input.ego_player, input.ego_effect};
+    scene.ego_colors = renderAgentColorsOf(paletteAgent(palette, ego_identity));
     scene.ego_name = input.ego_name;
 
     scene.agents.reserve(input.bots.size());

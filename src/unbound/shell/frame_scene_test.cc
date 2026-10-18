@@ -616,22 +616,10 @@ TEST(FrameSceneColorSmokeTest, FullEnemyEffectOverridePaintsOnlyTheTwoEnemies) {
     EXPECT_TRUE(sameRenderColor(o.enemy_bot.team, k.enemy_bot.team));
 }
 
-TEST(BuildFrameSceneTest, LocalAgentIsCopiedThroughAndUnsetStaysUnset) {
-    FrameSceneInput input = threeAgentInput();
-    ColorPalette const palette;
-    EXPECT_FALSE(buildFrameScene(input, palette).local_agent.has_value());
-    input.local_agent = LocalAgent{9, 2};
-    FrameScene const scene = buildFrameScene(input, palette);
-    ASSERT_TRUE(scene.local_agent.has_value());
-    EXPECT_EQ(scene.local_agent->agent_id, 9u);
-    EXPECT_EQ(scene.local_agent->team_id, 2);
-}
-
-TEST(BuildFrameSceneTest, EgoColoursResolveWithTheLocalAgentsIdAndTeamWhenSet) {
+TEST(BuildFrameSceneTest, EgoColoursResolveWithThePaletteViewerWithoutABody) {
     FrameSceneInput input = threeAgentInput();
     input.ego_has_body = false;
     input.ego = PlayerState{};
-    input.local_agent = LocalAgent{k_ego_id, 2};
     ColorPalette const palette =
         buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{k_ego_id, 2});
     FrameScene const scene = buildFrameScene(input, palette);
@@ -640,7 +628,7 @@ TEST(BuildFrameSceneTest, EgoColoursResolveWithTheLocalAgentsIdAndTeamWhenSet) {
                               palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
 }
 
-TEST(BuildFrameSceneTest, EgoColoursResolveWithTheEgoSpawnWithoutALocalAgent) {
+TEST(BuildFrameSceneTest, EgoColoursResolveWithTheEgoSpawnWithABody) {
     FrameSceneInput const input = threeAgentInput();
     ColorPalette const palette =
         buildColorPalette(schemeOnly(ColorScheme::k_canonical), ColorViewer{k_ego_id, 1});
@@ -655,7 +643,6 @@ TEST(FrameSceneColorSmokeTest, ADeadLocalPlayersOwnDeployableDrawsInItsEgoColour
     FrameSceneInput input = threeAgentInput();
     input.ego_has_body = false;
     input.ego = PlayerState{};
-    input.local_agent = LocalAgent{k_ego_id, 1};
     ColorPalette const palette =
         buildColorPalette(schemeOnly(ColorScheme::k_default), ColorViewer{k_ego_id, 1});
     FrameScene const scene = buildFrameScene(input, palette);
