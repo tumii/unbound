@@ -444,15 +444,15 @@ TEST_F(RoutingTest, RepeatsOfLoadoutViewDebugAndFlyKeysGiveNothing) {
     EXPECT_EQ(countOf<SelectView>(route(down(k_key_1, true)).commands), 0u);
     EXPECT_EQ(countOf<SideView>(route(down(k_x, true)).commands), 0u);
     EXPECT_EQ(countOf<ToggleDebugOverlay>(route(down(k_key_f3, true)).commands), 0u);
-    EXPECT_EQ(countOf<ToggleFly>(route(down(k_key_f5, true)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5, true)).commands), 0u);
 }
 
-TEST_F(RoutingTest, RepeatedF5WithFunnelLiveDoesNotToggleFly) {
+TEST_F(RoutingTest, RepeatedF5WithFunnelLiveDoesNotToggleDebugSpectate) {
     m_in.supports_mouselook = true;
     m_context.funnel_input_live = true;
     m_context.team_count = 2;
     EventRoute r = route(down(k_key_f5, true));
-    EXPECT_EQ(countOf<ToggleFly>(r.commands), 0u);
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(r.commands), 0u);
     EXPECT_EQ(countOf<AutoTeam>(r.commands), 0u);
     EXPECT_EQ(countOf<PickTeam>(r.commands), 0u);
     EXPECT_EQ(countOf<Spectate>(r.commands), 0u);
@@ -502,11 +502,11 @@ TEST_F(RoutingTest, MapKeyOnSpawnScreenTriesToLeaveAndNothingWhileConnecting) {
 }
 
 TEST_F(RoutingTest, FlyNeedsMouselookAndNotSpectating) {
-    EXPECT_EQ(countOf<ToggleFly>(route(down(k_key_f5)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 0u);
     m_in.supports_mouselook = true;
-    EXPECT_EQ(countOf<ToggleFly>(route(down(k_key_f5)).commands), 1u);
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 1u);
     m_context.spectating = true;
-    EXPECT_EQ(countOf<ToggleFly>(route(down(k_key_f5)).commands), 0u);
+    EXPECT_EQ(countOf<ToggleDebugSpectate>(route(down(k_key_f5)).commands), 0u);
 }
 
 TEST_F(RoutingTest, ViewAndSideViewKeysFollowTheirPolicyGates) {
@@ -529,7 +529,8 @@ TEST_F(RoutingTest, PanelOpenBlocksPlayKeys) {
         EventRoute r = route(down(code));
         EXPECT_EQ(countOf<RespawnKey>(r.commands) + countOf<MapKey>(r.commands) +
                       countOf<ToggleView>(r.commands) + countOf<SideView>(r.commands) +
-                      countOf<ToggleDebugOverlay>(r.commands) + countOf<ToggleFly>(r.commands),
+                      countOf<ToggleDebugOverlay>(r.commands) +
+                      countOf<ToggleDebugSpectate>(r.commands),
                   0u)
             << code;
     }
