@@ -1131,7 +1131,12 @@ cc_test(
     name = "shell_test",
     srcs = ["shell_test.cc"],
     deps = [
+        ":color_settings",
+        ":frame_assembly",
         ":frame_inputs",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//src/unbound/world:team_palette",
         ":keys",
         ":routing",
         ":session_datums",
