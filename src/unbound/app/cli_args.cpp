@@ -34,6 +34,11 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             config.mode = NetMode::k_replay;
             if (i + 1 < argc) config.replay_path = argv[++i];
             config.explicit_mode = true;
+        } else if (arg == "--model-shot") {
+            config.mode = NetMode::k_model_shot;
+            config.explicit_mode = true;
+            config.model_shot_args.assign(argv + i + 1, argv + argc);
+            break;
         } else if (arg == "--play") {
             config.explicit_mode = true;
         } else if (arg == "--config-dir") {
