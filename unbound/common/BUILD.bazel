@@ -304,3 +304,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "color_test",
+    srcs = ["color_test.cc"],
+    deps = [
+        ":color",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
