@@ -11,7 +11,8 @@ namespace unbound {
 inline constexpr int k_canonical_own_player_percent = 25;
 
 /// \brief `viewer`'s relation to agent `agent_id` on `agent_team`.
-/// \detail In order: non-zero `viewer.agent_id == agent_id` -> own; viewer on a numbered team ->
+/// \detail In order: `viewer.agent_id == agent_id` -> own (a set id matches only that id, 0
+///   included; a nullopt `viewer.agent_id` never matches); viewer on a numbered team ->
 ///   own for `agent_team == viewer.team_id`, else enemy; viewer on team 0 -> enemy for
 ///   `agent_team == 0`, neutral for any other `agent_team`; any other viewer team (spectator
 ///   sentinel, out of range) -> neutral.
@@ -23,8 +24,6 @@ inline constexpr int k_canonical_own_player_percent = 25;
 [[nodiscard]] ColorRelation teamRelation(ColorViewer viewer, std::uint8_t team_id);
 
 /// \brief `who`'s three roles as `viewer` sees them under `settings`.
-/// \pre `who.agent_id != 0` (0 is "no agent"; the result is then computed as for any id, but
-///   `viewer.agent_id == 0` never matches it).
 /// \detail C = `canonicalTeamColors(who.team_id)`, or `k_no_team_colors` when nullopt.
 ///   k_default: team C.team; player `who.player` else C.player; effect `who.effect` else C.effect.
 ///   k_canonical, numbered team: team C.team; player `mixPercent(C.player, *who.player,

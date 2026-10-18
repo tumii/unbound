@@ -71,12 +71,6 @@ TEST(ColorRelationTest, SelfMatchBeatsTeam) {
     EXPECT_EQ(colorRelation(ColorViewer{5, 1}, 5, 2), ColorRelation::k_own);
 }
 
-TEST(ColorRelationTest, ViewerIdZeroNeverSelfMatchesButFollowsTeamRules) {
-    EXPECT_EQ(colorRelation(ColorViewer{0, 1}, 0, 2), ColorRelation::k_enemy);
-    EXPECT_EQ(colorRelation(ColorViewer{0, 1}, 0, 1), ColorRelation::k_own);
-    EXPECT_EQ(colorRelation(ColorViewer{0, 0}, 0, 3), ColorRelation::k_neutral);
-}
-
 TEST(ColorRelationTest, NumberedViewerSameTeamOwnOtherTeamEnemy) {
     EXPECT_EQ(colorRelation(ColorViewer{5, 1}, 6, 1), ColorRelation::k_own);
     EXPECT_EQ(colorRelation(ColorViewer{5, 1}, 6, 2), ColorRelation::k_enemy);
@@ -199,7 +193,7 @@ TEST(ResolveAgentColorsTest, EnemyOverrideAtHundredRecoloursEnemySideOnly) {
 
 TEST(ResolveAgentColorsTest, NeutralRelationIsUntouchedByOverrides) {
     ColorSettings const s = settings(ColorScheme::k_override, sideAll(k_mix_a), sideAll(k_mix_b));
-    ColorViewer const spectator{0, k_spectator_team};
+    ColorViewer const spectator{std::nullopt, k_spectator_team};
     for (ColorIdentity const& who : {human(9, 2), bot(10, 1), human(11, 0)}) {
         EXPECT_EQ(resolveAgentColors(s, spectator, who),
                   resolveAgentColors(settings(ColorScheme::k_canonical), spectator, who));
@@ -224,7 +218,7 @@ TEST(ResolveTeamColorsTest, OverrideFollowsTeamRelation) {
     ColorSettings const s = settings(ColorScheme::k_override, sideAll(k_mix_a), sideAll(k_mix_b));
     EXPECT_EQ(resolveTeamColors(s, k_viewer, 1), (ResolvedColors{k_mix_a, k_mix_a, k_mix_a}));
     EXPECT_EQ(resolveTeamColors(s, k_viewer, 2), (ResolvedColors{k_mix_b, k_mix_b, k_mix_b}));
-    ColorViewer const spectator{0, k_spectator_team};
+    ColorViewer const spectator{std::nullopt, k_spectator_team};
     for (std::uint8_t t : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}}) {
         EXPECT_EQ(resolveTeamColors(s, spectator, t), canon(t));
     }
@@ -246,8 +240,9 @@ TEST(ResolveProjectileColorTest, OverrideMixesTheSidesProjectileKeepingAlpha) {
               (Color{k_mix_a.r, k_mix_a.g, k_mix_a.b, k_weapon.a}));
     EXPECT_EQ(resolveProjectileColor(s, k_viewer, 9, 2, k_weapon),
               (Color{k_mix_b.r, k_mix_b.g, k_mix_b.b, k_weapon.a}));
-    EXPECT_EQ(resolveProjectileColor(s, ColorViewer{0, k_spectator_team}, 9, 2, k_weapon),
-              k_weapon);
+    EXPECT_EQ(
+        resolveProjectileColor(s, ColorViewer{std::nullopt, k_spectator_team}, 9, 2, k_weapon),
+        k_weapon);
 }
 
 TEST(ResolveProjectileColorTest, OnlyTheProjectileOverrideApplies) {
@@ -267,7 +262,7 @@ TEST(ColorPaletteTest, DefaultConstructedEqualsBuildFromDefaults) {
 TEST(ColorPaletteTest, PaletteTeamEqualsResolveTeamColorsForEveryIdSchemeAndViewer) {
     for (ColorScheme scheme : k_all_schemes) {
         ColorSettings const s = settings(scheme, sideAll(k_mix_a), sideAll(k_mix_b));
-        for (ColorViewer v : {k_viewer, ColorViewer{0, k_spectator_team}}) {
+        for (ColorViewer v : {k_viewer, ColorViewer{std::nullopt, k_spectator_team}}) {
             ColorPalette const p = buildColorPalette(s, v);
             for (int t = 0; t <= 255; ++t) {
                 auto const id = static_cast<std::uint8_t>(t);

@@ -57,18 +57,21 @@ struct ColorSettings {
     friend bool operator==(ColorSettings const&, ColorSettings const&) = default;
 };
 
-/// \brief Who is looking: the local agent id (0 = none) and its team (0, numbered, or the
-///   spectator sentinel).
+/// \brief Who is looking: the local agent id and its team (0, numbered, or the spectator
+///   sentinel).
 struct ColorViewer {
-    std::uint64_t agent_id = 0;  ///< the local agent, 0 for none
-    std::uint8_t team_id = 0;    ///< the local team
+    /// the local agent's id, nullopt when the local player has no agent (a joining client before
+    /// its first spawn, a replay, the scene viewer); 0 is a real id (the local-play and
+    /// listen-host ego)
+    std::optional<std::uint64_t> agent_id;
+    std::uint8_t team_id = 0;  ///< the local team
     friend bool operator==(ColorViewer const&, ColorViewer const&) = default;
 };
 
-/// \brief Whose colours are resolved: agent id (non-zero), team, and the agent's configured
-///   player/effect colours (nullopt for an agent without configured colours: a bot).
+/// \brief Whose colours are resolved: agent id, team, and the agent's configured player/effect
+///   colours (nullopt for an agent without configured colours: a bot).
 struct ColorIdentity {
-    std::uint64_t agent_id = 0;   ///< the agent
+    std::uint64_t agent_id = 0;   ///< the agent; any value, 0 is the local-play ego
     std::uint8_t team_id = 0;     ///< its team
     std::optional<Color> player;  ///< configured player colour, nullopt for a bot
     std::optional<Color> effect;  ///< configured effect colour, nullopt for a bot
