@@ -54,6 +54,24 @@ TEST(CliArgsTest, ATrailingReplaySetsTheModeWithNoPath) {
     EXPECT_TRUE(config.explicit_mode);
 }
 
+// --model-shot ends the scan: every later entry, flag-like or not, is copied verbatim.
+TEST(CliArgsTest, ModelShotCopiesEveryLaterEntryVerbatim) {
+    unbound::app::NetConfig const config = parse(
+        {"--config-dir", "/c", "--model-shot", "--suit", "heavy", "--host", "--out", "x.png"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_model_shot);
+    EXPECT_TRUE(config.explicit_mode);
+    EXPECT_EQ(config.config_dir, "/c");
+    EXPECT_EQ(config.model_shot_args,
+              (std::vector<std::string>{"--suit", "heavy", "--host", "--out", "x.png"}));
+    EXPECT_TRUE(parse({}).model_shot_args.empty());
+}
+
+TEST(CliArgsTest, ATrailingModelShotSetsTheModeWithNoArgs) {
+    unbound::app::NetConfig const config = parse({"--model-shot"});
+    EXPECT_EQ(config.mode, unbound::app::NetMode::k_model_shot);
+    EXPECT_TRUE(config.model_shot_args.empty());
+}
+
 // Both binaries read these off the same parse, so they must survive it intact.
 TEST(CliArgsTest, ConfigSelectionFlagsAreCarriedThrough) {
     unbound::app::NetConfig const config =
