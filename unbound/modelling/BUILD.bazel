@@ -75,6 +75,22 @@ cc_library(
     ],
 )
 
+# The CORE-style aux arms: one tube per stow slot and side and the keys of a stowed gun's switch
+# path, read by animation's tube switch and the tube search.
+cc_library(
+    name = "tube_arms",
+    hdrs = ["suit/tube_arms.hpp"],
+    deps = [
+        ":frame_offset",
+        ":hold_table",
+        ":weapon",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
 # The one solid definition of a body part (bodyPartOutsideMm), read by
 # the mannequin meshes, the thruster clearance and the no-clip check.
 cc_library(
