@@ -360,6 +360,8 @@ TEST(WeaponPoseTest, AtTheElevationCapTheHeldPosesRightFollowsTheViewYawAtEveryY
                 dot(pose.right, headingRight(yawFromQuantum(state.live.look.view_yaw)));
             SCOPED_TRACE(std::to_string(pitch_deg) + " " + std::to_string(q));
             EXPECT_GT(d, 0.0);
+            // heldGunMuzzleAnchor: the basis' right stays horizontal at every aim.
+            EXPECT_NEAR(pose.right.z, 0.0, 1e-9);
             if (q == 0) {
                 first_dot = d;
                 first_z = pose.right.z;
@@ -977,6 +979,146 @@ TEST(HeldGunTest, HeldGunBoxOfTheSlotsHeldGunIsFiringWeaponPoseBitForBit) {
                         holdClassForSlot(suit, slot, state.spawn.loadout.weapons));
                     expectSameBox(detail::heldGunBox(held, w), firingWeaponPose(state, aim, slot));
                 }
+            }
+        }
+    }
+}
+
+// --- heldGunMuzzleAnchor / holdElbowPole ---
+
+constexpr std::array<HoldClass, 5> k_hold_classes = {HoldClass::k_side_arm, HoldClass::k_small,
+                                                     HoldClass::k_medium, HoldClass::k_large,
+                                                     HoldClass::k_arm};
+
+// A gun each hold class carries (pistol, small and medium hand guns, mortar, railgun).
+weapon::WeaponType gunFor(HoldClass cls) {
+    switch (cls) {
+        case HoldClass::k_side_arm:
+            return weapon::WeaponType::k_pistol;
+        case HoldClass::k_small:
+            return weapon::WeaponType::k_chaingun_s;
+        case HoldClass::k_medium:
+            return weapon::WeaponType::k_disc_launcher_m;
+        case HoldClass::k_large:
+            return weapon::WeaponType::k_mortar;
+        default:
+            return weapon::WeaponType::k_railgun;
+    }
+}
+
+// The grip contact of a held gun, `muzzle_anchor + B * weaponGripPoint`.
+Vec3<Length> heldContact(HeldGun const& held, weapon::WeaponType w, HoldClass cls) {
+    FrameOffsetMm const c = weaponGripPoint(w, holdClassCarrier(cls));
+    return held.muzzle_anchor + held.basis.right * MilliMeterF64{c.right} +
+           held.basis.forward * MilliMeterF64{c.forward} + held.basis.up * MilliMeterF64{c.up};
+}
+
+TEST(HeldGunMuzzleAnchorTest, PutsTheGunsContactOnTheHoldsGripAndItsBarrelAlongTheHold) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.live.body.position = Vec3Point<ExactLength>{-350 * mm, 1200 * mm, 640 * mm};
+        for (HoldClass const cls : k_hold_classes) {
+            weapon::WeaponType const w = gunFor(cls);
+            for (Vec3<double> const& aim : rigidAims()) {
+                detail::HoldFrame const frame = detail::holdFrame(state, aim);
+                HoldSample const hold = holdAt(suit, cls, detail::aimElevationDeg(aim));
+                HeldGun const held = heldGunMuzzleAnchor(state, aim, w, cls);
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
+                expectPointNear(detail::holdFramePoint(frame, hold.grip_mm),
+                                heldContact(held, w, cls));
+                Vec3<double> const barrel = frame.right * hold.barrel.x +
+                                            frame.forward * hold.barrel.y +
+                                            frame.up * hold.barrel.z;
+                EXPECT_NEAR(dot(held.basis.forward, barrel), 1.0, 1e-12);
+                expectBasisOrthonormal(held.basis);
+                EXPECT_NEAR(held.basis.right.z, 0.0, 1e-9);
+            }
+        }
+    }
+}
+
+TEST(HeldGunMuzzleAnchorTest, TranslatingTheBodyTranslatesTheGunAndThePole) {
+    Vec3<Length> const shift{-4.5 * m, 3.25 * m, 11.0 * m};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const at_origin = makeState(suit);
+        PlayerState moved = at_origin;
+        moved.live.body.position = Vec3Point<ExactLength>{-4500 * mm, 3250 * mm, 11000 * mm};
+        for (HoldClass const cls : k_hold_classes) {
+            for (Vec3<double> const& aim : rigidAims()) {
+                HeldGun const a = heldGunMuzzleAnchor(at_origin, aim, gunFor(cls), cls);
+                HeldGun const b = heldGunMuzzleAnchor(moved, aim, gunFor(cls), cls);
+                expectPointNear(a.muzzle_anchor + shift, b.muzzle_anchor);
+                EXPECT_NEAR(dot(a.basis.forward, b.basis.forward), 1.0, 1e-12);
+                EXPECT_NEAR(dot(a.basis.right, b.basis.right), 1.0, 1e-12);
+                expectPointNear(holdElbowPole(at_origin, aim, cls) + shift,
+                                holdElbowPole(moved, aim, cls));
+            }
+        }
+    }
+}
+
+// The view and the target play no part: only the aim frame does.
+TEST(HeldGunMuzzleAnchorTest, IgnoresTheCommittedLook) {
+    Vec3<double> const aim = aimDirFromYawPitch(0.4, 0.3);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        PlayerState looked = state;
+        looked.live.look.view_yaw = yawToQuantum(-2.0);
+        looked.live.look.view_pitch = pitchToQuantum(-1.1);
+        for (HoldClass const cls : k_hold_classes) {
+            expectPointNear(heldGunMuzzleAnchor(state, aim, gunFor(cls), cls).muzzle_anchor,
+                            heldGunMuzzleAnchor(looked, aim, gunFor(cls), cls).muzzle_anchor);
+            expectPointNear(holdElbowPole(state, aim, cls), holdElbowPole(looked, aim, cls));
+        }
+    }
+}
+
+TEST(HeldGunMuzzleAnchorTest, TurningTheAimsYawTurnsTheGunAndThePoleAboutTheFeet) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.live.body.position = Vec3Point<ExactLength>{600 * mm, -900 * mm, 75 * mm};
+        auto const rotated = [](Vec3<Length> v, double turn) {
+            double const c = std::cos(turn);
+            double const s = std::sin(turn);
+            return Vec3<Length>{c * v.x - s * v.y, s * v.x + c * v.y, v.z};
+        };
+        for (HoldClass const cls : k_hold_classes) {
+            for (int const pitch_deg : {-89, -45, 0, 15, 89}) {
+                Vec3<double> const base_aim = aimDirFromYawPitch(-0.2, pitch_deg * deg);
+                Vec3<Length> const gun = fromFeet(
+                    state, heldGunMuzzleAnchor(state, base_aim, gunFor(cls), cls).muzzle_anchor);
+                Vec3<Length> const pole = fromFeet(state, holdElbowPole(state, base_aim, cls));
+                for (double const turn : {1.1, -2.8}) {
+                    Vec3<double> const aim = aimDirFromYawPitch(-0.2 + turn, pitch_deg * deg);
+                    SCOPED_TRACE(std::to_string(pitch_deg) + " " + std::to_string(turn));
+                    Vec3<Length> const g = fromFeet(
+                        state, heldGunMuzzleAnchor(state, aim, gunFor(cls), cls).muzzle_anchor);
+                    Vec3<Length> const want = rotated(gun, turn);
+                    EXPECT_QUANTITY_NEAR(want.x, g.x, 1e-3 * mm);
+                    EXPECT_QUANTITY_NEAR(want.y, g.y, 1e-3 * mm);
+                    EXPECT_QUANTITY_NEAR(want.z, g.z, 1e-3 * mm);
+                    Vec3<Length> const p = fromFeet(state, holdElbowPole(state, aim, cls));
+                    Vec3<Length> const want_pole = rotated(pole, turn);
+                    EXPECT_QUANTITY_NEAR(want_pole.x, p.x, 1e-3 * mm);
+                    EXPECT_QUANTITY_NEAR(want_pole.y, p.y, 1e-3 * mm);
+                    EXPECT_QUANTITY_NEAR(want_pole.z, p.z, 1e-3 * mm);
+                }
+            }
+        }
+    }
+}
+
+TEST(HoldElbowPoleTest, IsTheHoldsElbowHintInTheHoldFrame) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.live.body.position = Vec3Point<ExactLength>{250 * mm, 250 * mm, -500 * mm};
+        for (HoldClass const cls : k_hold_classes) {
+            for (Vec3<double> const& aim : rigidAims()) {
+                expectPointNear(detail::holdFramePoint(
+                                    detail::holdFrame(state, aim),
+                                    holdAt(suit, cls, detail::aimElevationDeg(aim)).elbow_hint_mm),
+                                holdElbowPole(state, aim, cls));
             }
         }
     }
