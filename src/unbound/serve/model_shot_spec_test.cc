@@ -62,8 +62,8 @@ TEST(ParseModelShotTextTest, DefaultsMatchTheKeyTable) {
     EXPECT_EQ(spec.effect_color, (std::array<int, 3>{0, 255, 255}));
     EXPECT_EQ(spec.look_yaw_deg, 0.0);
     EXPECT_EQ(spec.look_pitch_deg, 0.0);
-    EXPECT_EQ(spec.camera_at, (std::array<double, 3>{0.0, 5000.0, 2200.0}));
-    EXPECT_EQ(spec.look_at, (std::array<double, 3>{0.0, 0.0, 2100.0}));
+    EXPECT_EQ(spec.camera_at, (std::array<double, 3>{0.0, 3500.0, 1600.0}));
+    EXPECT_EQ(spec.look_at, (std::array<double, 3>{0.0, 0.0, 1500.0}));
     EXPECT_EQ(spec.settle_ms, 1000);
 }
 

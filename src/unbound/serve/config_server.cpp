@@ -298,8 +298,8 @@ forward (the suit's view direction), up, from its feet.</p>
 <div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
 <div class="row"><label>look yaw</label><input type="number" id="model-look-yaw" value="0" step="1"></div>
 <div class="row"><label>look pitch</label><input type="number" id="model-look-pitch" value="0" min="-89" max="89" step="1"></div>
-<div class="row"><label>camera at</label><input type="number" class="model-point" id="model-camera-at-0" value="0"><input type="number" class="model-point" id="model-camera-at-1" value="5000"><input type="number" class="model-point" id="model-camera-at-2" value="2200"></div>
-<div class="row"><label>look at</label><input type="number" class="model-point" id="model-look-at-0" value="0"><input type="number" class="model-point" id="model-look-at-1" value="0"><input type="number" class="model-point" id="model-look-at-2" value="2100"></div>
+<div class="row"><label>camera at</label><input type="number" class="model-point" id="model-camera-at-0" value="0"><input type="number" class="model-point" id="model-camera-at-1" value="3500"><input type="number" class="model-point" id="model-camera-at-2" value="1600"></div>
+<div class="row"><label>look at</label><input type="number" class="model-point" id="model-look-at-0" value="0"><input type="number" class="model-point" id="model-look-at-1" value="0"><input type="number" class="model-point" id="model-look-at-2" value="1500"></div>
 <div class="row"><label>settle ms</label><input type="number" id="model-settle-ms" value="1000" min="0" max="5000" step="10"></div>
 <div class="row"><label>camera</label>
 <button class="small" onclick="modelPreset('front')">front</button>
@@ -2383,12 +2383,12 @@ for (const button of document.querySelectorAll('nav button')) {
   };
 }
 const modelPresets = {
-  front: [[0, 5000, 2200], [0, 0, 2100]],
-  back: [[0, -5000, 2200], [0, 0, 2100]],
-  right: [[5000, 0, 2200], [0, 0, 2100]],
-  left: [[-5000, 0, 2200], [0, 0, 2100]],
+  front: [[0, 3500, 1600], [0, 0, 1500]],
+  back: [[0, -3500, 1600], [0, 0, 1500]],
+  right: [[3500, 0, 1600], [0, 0, 1500]],
+  left: [[-3500, 0, 1600], [0, 0, 1500]],
   top: [[0, 10, 6000], [0, 0, 1000]],
-  three_quarter: [[3500, 3500, 2800], [0, 0, 2100]],
+  three_quarter: [[2500, 2500, 1900], [0, 0, 1500]],
 };
 let modelRendering = false;
 function fillModelLoadouts() {
