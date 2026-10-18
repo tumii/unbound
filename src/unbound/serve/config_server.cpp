@@ -229,6 +229,7 @@ an attach, no down-jet. Advanced: the default bindings.</p>
 <button data-tab="hud">hud</button>
 <button data-tab="bindings">input</button>
 <button data-tab="loadouts">loadouts</button>
+<button data-tab="model">model</button>
 <button data-tab="play">play</button>
 <button data-tab="serve">serve</button>
 <button data-tab="replays">replays</button>
@@ -275,6 +276,42 @@ default).</p>
 <div class="tab" id="tab-loadouts">
 <div class="cfgbar" id="cfg-loadouts"></div>
 <div id="form-loadouts"></div>
+</div>
+<div class="tab" id="tab-model">
+<p class="dim">Renders one suit as the game draws it, on a flat floor, through the game's own
+renderer (needs a display). The camera points are millimetres in the suit's body frame: right,
+forward (the suit's view direction), up, from its feet.</p>
+<div class="row"><label>suit</label><select id="model-suit">
+<option value="light">light</option><option value="medium" selected>medium</option><option value="heavy">heavy</option>
+</select></div>
+<div class="row"><label>suit model</label><select id="model-suit-model">
+<option value="capsule">capsule</option><option value="body">body</option><option value="mesh" selected>mesh</option>
+</select></div>
+<div class="row"><label>mesh armour</label><select id="model-mesh-armor">
+<option value="on" selected>on</option><option value="off">off</option>
+</select></div>
+<div class="row"><label>loadout</label><select id="model-loadout" onchange="modelLoadoutChanged()"></select></div>
+<div class="row"><label>flag</label><select id="model-flag">
+<option value="0" selected>none</option><option value="1">team 1</option><option value="2">team 2</option>
+</select></div>
+<div class="row"><label>body colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
+<div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
+<div class="row"><label>look yaw</label><input type="number" id="model-look-yaw" value="0" step="1"></div>
+<div class="row"><label>look pitch</label><input type="number" id="model-look-pitch" value="0" min="-89" max="89" step="1"></div>
+<div class="row"><label>camera at</label><input type="number" class="model-point" id="model-camera-at-0" value="0"><input type="number" class="model-point" id="model-camera-at-1" value="3000"><input type="number" class="model-point" id="model-camera-at-2" value="1300"></div>
+<div class="row"><label>look at</label><input type="number" class="model-point" id="model-look-at-0" value="0"><input type="number" class="model-point" id="model-look-at-1" value="0"><input type="number" class="model-point" id="model-look-at-2" value="1000"></div>
+<div class="row"><label>settle ms</label><input type="number" id="model-settle-ms" value="1000" min="0" max="5000" step="10"></div>
+<div class="row"><label>camera</label>
+<button class="small" onclick="modelPreset('front')">front</button>
+<button class="small" onclick="modelPreset('back')">back</button>
+<button class="small" onclick="modelPreset('right')">right</button>
+<button class="small" onclick="modelPreset('left')">left</button>
+<button class="small" onclick="modelPreset('top')">top</button>
+<button class="small" onclick="modelPreset('three_quarter')">three-quarter</button>
+</div>
+<button class="action" id="model-render" onclick="renderModel()">Render</button>
+<pre id="model-status" class="dim">pick the fields and press Render.</pre>
+<img id="model-view" alt="" style="width:100%;aspect-ratio:16/9;background:#0a0a12;border:1px solid #334;display:block">
 </div>
 <div class="tab" id="tab-play">
 <div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port"></div>
@@ -2342,7 +2379,97 @@ for (const button of document.querySelectorAll('nav button')) {
     button.classList.add('active');
     document.getElementById('tab-' + button.dataset.tab).classList.add('active');
     if (button.dataset.tab === 'replays') loadReplays();
+    if (button.dataset.tab === 'model') fillModelLoadouts();
   };
+}
+const modelPresets = {
+  front: [[0, 3000, 1300], [0, 0, 1000]],
+  back: [[0, -3000, 1300], [0, 0, 1000]],
+  right: [[3000, 0, 1300], [0, 0, 1000]],
+  left: [[-3000, 0, 1300], [0, 0, 1000]],
+  top: [[0, 10, 6000], [0, 0, 1000]],
+  three_quarter: [[2100, 2100, 1800], [0, 0, 1000]],
+};
+let modelRendering = false;
+function fillModelLoadouts() {
+  const select = document.getElementById('model-loadout');
+  const chosen = select.value || '0';
+  select.innerHTML = '';
+  const options = [['0', 'suit default']];
+  for (let i = 1; i <= 9; ++i) {
+    const name = values['loadout_' + i + '_name'];
+    options.push([String(i), i + (name ? ': ' + name : '')]);
+  }
+  for (const [value, label] of options) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    select.append(option);
+  }
+  select.value = chosen;
+  modelLoadoutChanged();
+}
+function modelLoadoutChanged() {
+  document.getElementById('model-suit').disabled =
+      document.getElementById('model-loadout').value !== '0';
+}
+function modelPreset(name) {
+  const [cameraAt, lookAt] = modelPresets[name];
+  for (let i = 0; i < 3; ++i) {
+    document.getElementById('model-camera-at-' + i).value = cameraAt[i];
+    document.getElementById('model-look-at-' + i).value = lookAt[i];
+  }
+}
+function modelPoint(prefix) {
+  return [0, 1, 2].map(i => document.getElementById(prefix + i).value.trim()).join(',');
+}
+function modelSpecText() {
+  const field = id => document.getElementById(id).value.trim();
+  const lines = [
+    ['suit', field('model-suit')],
+    ['suit_model', field('model-suit-model')],
+    ['mesh_armor', field('model-mesh-armor')],
+    ['loadout', field('model-loadout') || '0'],
+    ['flag', field('model-flag')],
+    ['body_color', field('model-body-color').replace('#', '').toUpperCase()],
+    ['effect_color', field('model-effect-color').replace('#', '').toUpperCase()],
+    ['look_yaw', field('model-look-yaw')],
+    ['look_pitch', field('model-look-pitch')],
+    ['camera_at', modelPoint('model-camera-at-')],
+    ['look_at', modelPoint('model-look-at-')],
+    ['settle_ms', field('model-settle-ms')],
+  ];
+  return lines.map(([key, value]) => key + ' = ' + value).join('\n') + '\n';
+}
+async function renderModel() {
+  if (modelRendering) return;
+  const status = document.getElementById('model-status');
+  const button = document.getElementById('model-render');
+  modelRendering = true;
+  button.disabled = true;
+  status.textContent = 'rendering...';
+  const started = performance.now();
+  try {
+    const response = await fetch('/model_view', { method: 'POST', body: modelSpecText() });
+    const text = await response.text();
+    if (response.status === 400) {
+      status.textContent = text.trim();
+    } else {
+      let reply = {};
+      try { reply = JSON.parse(text); } catch (e) { reply = { error: text.trim() }; }
+      if (response.ok && reply.image) {
+        document.getElementById('model-view').src = reply.image;
+        status.textContent = 'rendered in ' + ((performance.now() - started) / 1000).toFixed(1) + ' s';
+      } else {
+        status.textContent = reply.error || ('render failed (' + response.status + ')');
+      }
+    }
+  } catch (e) {
+    status.textContent = 'request failed: ' + e;
+  } finally {
+    modelRendering = false;
+    button.disabled = false;
+  }
 }
 function applyAdvancedToggle(on) {
   document.body.classList.toggle('show-advanced', on);
