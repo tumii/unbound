@@ -80,9 +80,6 @@ struct FrameSceneInput {
 
     bool ego_has_body = false;
     PlayerState ego;
-    /// The local player's own agent (id and team) whatever `ego` holds, copied into
-    /// `FrameScene::local_agent`; nullopt for a caller without a local player.
-    std::optional<LocalAgent> local_agent;
     /// The ego's configured player colour (`player_color`), resolved into `FrameScene::ego_colors`.
     Color ego_player{255, 255, 255, 255};
     /// The ego's configured effect colour (`effect_color`), resolved into `FrameScene::ego_colors`.
@@ -150,8 +147,10 @@ struct FrameSceneInput {
 ///   the follow target and every agent get their presentation from `input.presentation` by agent
 ///   id, and `flag_presentation` is `input.presentation.flags`. Colours: `ego_colors` is
 ///   `paletteAgent(palette, {id, team, input.ego_player, input.ego_effect})` converted with
-///   `renderAgentColorsOf`, with id and team from `input.local_agent` when set, else from
-///   `input.ego.spawn`; `local_agent` is copied through; each `RenderAgent::colors` is
+///   `renderAgentColorsOf`, with id and team `input.ego.spawn`'s when `input.ego_has_body` (the
+///   body's own team wins over `palette.viewer.team_id`), else `palette.viewer.agent_id` (or
+///   `input.ego.spawn.agent_id` when that is nullopt) and `palette.viewer.team_id`, so a bodiless
+///   local player resolves on the team the server has it on; each `RenderAgent::colors` is
 ///   `paletteAgent(palette, {id, team, tag body_color, tag effect_color})` for an agent with a
 ///   roster tag (alpha forced to 255) and `paletteAgent(palette, {id, team, nullopt, nullopt})` for
 ///   one without (a bot). Pure.

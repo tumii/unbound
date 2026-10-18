@@ -372,9 +372,6 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.follow_state = followed != nullptr ? *followed : PlayerState{};
     scene.ego_has_body = ego_in_world;
     scene.ego = snapshot;
-    if (!in.session->replay_mode) {
-        scene.local_agent = LocalAgent{funnel.local_agent_id, view.local.server_team};
-    }
     scene.ego_player =
         Color{static_cast<U8>(config.player_color_r), static_cast<U8>(config.player_color_g),
               static_cast<U8>(config.player_color_b), 255};

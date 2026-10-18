@@ -252,8 +252,7 @@ void endHudDrags(AssemblyState& state);
 ///   spectator frame's override and look when set; then, while death.death_zoom is set,
 ///   scene.camera_override = ui::deathZoomPose(death_zoom->start, context.top_view_pose,
 ///   in.now_ns - death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the
-///   followed port (third-person follow) or of the mouselook view (k_third), the ego (with
-///   `local_agent = {funnel.local_agent_id, view.local.server_team}`, nullopt in a replay), the
+///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the
 ///   others and the world lists. The overlays: the config's suit model, body motion, death debris,
 ///   glow and tilt; the live spawn pick; the spawn zones off play and connecting (the picking
 ///   team's, dimmed while the exit refusal blinks off); the view's spawn markers (roster colours
