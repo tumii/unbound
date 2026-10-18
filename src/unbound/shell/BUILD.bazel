@@ -348,6 +348,18 @@ cc_test(
     ],
 )
 
+# F5's debug spectate rules: which cameras are active and what the body receives. Pure.
+cc_library(
+    name = "debug_spectate",
+    srcs = ["debug_spectate.cpp"],
+    hdrs = ["debug_spectate.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/ui:spectator_camera",
+        "//unbound/state:controls",
+    ],
+)
+
 # Whether the sim should receive this frame's live device input at all: one rule for the modal
 # gate. Unit-tested.
 cc_library(
