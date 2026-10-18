@@ -23,6 +23,7 @@
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/rules.hpp"
 
 namespace unbound::app {
 

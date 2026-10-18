@@ -1069,13 +1069,12 @@ cc_library(
         ":offscreen_renderer",
         ":session",
         "//src/unbound/config",
-        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:suit_model",
         "//src/unbound/serve:model_shot_spec",
         "//src/unbound/shell:frame_scene",
         "//src/unbound/shell:loadout_config",
-        "//src/unbound/world",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
         "//src/unbound/world:flat_map",
@@ -1089,7 +1088,6 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:flag",
         "//unbound/state:rules",
-        "//unbound/state:world",
     ],
 )
 
