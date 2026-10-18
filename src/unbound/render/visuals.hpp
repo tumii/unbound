@@ -676,12 +676,6 @@ struct MatchBannerViewer {
     std::uint8_t team_id = 0;
 };
 
-/// \brief Whether `team_id` is one of the numbered teams `[1, k_max_teams]` (excludes 0/"no team"
-///   and the spectator sentinel).
-inline constexpr bool isNumberedTeam(std::uint8_t team_id) {
-    return team_id >= 1 && team_id <= k_max_teams;
-}
-
 /// \brief The banner `event` shows `viewer`, or a `k_none` banner when that event is not this
 ///   viewer's business (someone else's promotion or elimination).
 /// \detail k_overtime shows "OVERTIME" in `k_banner_alert_color` to every viewer (own team,
