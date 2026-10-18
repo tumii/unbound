@@ -494,6 +494,7 @@ cc_test(
         "//src/unbound/input:keymap",
         "//src/unbound/render:api",
         "//src/unbound/ui:tutorial_view",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
