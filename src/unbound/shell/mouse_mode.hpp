@@ -14,7 +14,8 @@ struct MouseOwners {
     bool chat_open = false;
     bool key_picker_open = false;
     bool tutorial_dialog_open = false;
-    /// The free-fly camera is on (FrameScene::fly_active).
+    /// F5's debug spectate is on (CameraState::debug_spectate): the player's own spectator
+    /// cameras keep the capture.
     bool fly_active = false;
     /// The local client is a bodiless spectator (or watches a replay) using the spectator cameras.
     bool spectating = false;
@@ -31,7 +32,7 @@ struct MouseOwners {
 /// \brief Whether SDL relative mouse mode should be on: every modal (settings, loadout, chat,
 ///   key picker, tutorial dialog) releases the mouse; outside `k_playing` (map/spawn screen,
 ///   connecting) it is released; while playing with no modal open it is captured by the player's
-///   own fly camera (`fly_active && !spectating`), a mouselook view of a player with a body
+///   own debug spectate (`fly_active && !spectating`), a mouselook view of a player with a body
 ///   (`view_mode != k_side && has_body`), or a spectator holding the look button
 ///   (`spectator_look_held`), and released otherwise -- so spectators and replays keep a visible
 ///   cursor. Pure.

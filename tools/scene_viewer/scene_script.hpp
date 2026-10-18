@@ -10,6 +10,7 @@
 
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/controls.hpp"
 
@@ -24,11 +25,35 @@ namespace unbound::tools {
 /// \brief The fixed camera choices scene_viewer supports.
 /// \detail `k_front`/`k_side`/`k_back`/`k_top` orbit the agent at a script-fixed yaw/pitch and the
 ///   CLI's `--distance` (ignoring any scripted `look` actions); `k_first`/`k_third` are the game's
-///   own mouselook cameras, driven by the scripted `look` actions instead.
+///   own mouselook cameras, driven by the scripted `look` actions instead. `k_free` (`--camera
+///   free`) places the camera at `SceneScript::camera_at` looking at `SceneScript::look_at`, both
+///   read in `SceneScript::camera_frame` (see SceneCameraFrame); it follows the scripted
+///   `look`/`aim_at` actions of every agent like `k_first`/`k_third`, and draws the ego's body. The
+///   model's own view vector is set with the existing grammar: the ego's by `--do
+///   look:<yaw>,<pitch>@<ms>` (or `aim_at`), another agent's by its `--agent` `yaw=`/`pitch=` keys
+///   plus its own `<i>:look:` actions.
 /// \todo ISSUE 26-09-03-14 Scene viewer: real side, back and profile cameras
 /// \todo ISSUE 26-09-03-15 Scene viewer: top camera, distance clamp, camera offset
 /// \todo ISSUE 26-09-03-16 scene_viewer heavy first-person switch shows no held box
-enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third };
+enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third, k_free };
+
+/// \brief How `--camera free`'s two points are read.
+/// \detail `k_body`: (right, forward, up) mm in the frame of agent `SceneScript::camera_agent` at
+///   the rendered tick (render::bodyFramePoint with its feet position and its current view yaw), so
+///   the camera moves and turns with that agent; `k_world`: world mm, `camera_agent` ignored.
+enum class SceneCameraFrame { k_body, k_world };
+
+/// \brief An sRGB colour, each channel 0..255.
+struct SceneColor {
+    int r = 0;
+    int g = 0;
+    int b = 0;
+};
+
+/// \brief Parses "RRGGBB" or "#RRGGBB" (hex digits, either case) into a SceneColor.
+/// \detail Returns nullopt for any other length, a non-hex character (including a space), an empty
+///   string or a '#' without exactly six hex digits after it. Pure.
+[[nodiscard]] std::optional<SceneColor> parseHexColor(std::string_view text);
 
 /// \brief Which of the game's screens `--menu` puts on top of the scene.
 /// \detail `k_config`: the settings menu (app/config_menu) over a dim backdrop; `k_loadout`: the
@@ -127,10 +152,11 @@ struct BoxStyleOverride {
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
 ///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule as `SceneSpawn::k_ground`) or an exact
 ///   world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the agent's initial
-///   `view_yaw`. `flag_team` is `0` for "carries nothing", else the team of a freshly seeded flag
-///   this agent starts carrying (`arm_item` becomes `ArmItem::k_flag`; a release restores
-///   `armItemForWeapon` of the agent's own `arm_weapon`) -- `scene_runner.hpp`'s `buildSceneSetup`
-///   is what actually applies all of this to a `PlayerState`/`WorldState`.
+///   `view_yaw`, `pitch_deg` its initial `view_pitch`. `flag_team` is `0` for "carries nothing",
+///   else the team of a freshly seeded flag this agent starts carrying (`arm_item` becomes
+///   `ArmItem::k_flag`; a release restores `armItemForWeapon` of the agent's own `arm_weapon`) --
+///   `scene_runner.hpp`'s `buildSceneSetup` is what actually applies all of this to a
+///   `PlayerState`/`WorldState`.
 struct SceneAgentSpec {
     suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
@@ -145,8 +171,19 @@ struct SceneAgentSpec {
     std::optional<double> z_mm;
     int team = 0;
     double yaw_deg = 0.0;
+    /// `pitch=<deg>`: the starting view pitch in degrees (positive up), in [-89, 89] (else
+    ///   `"invalid --agent pitch '<v>'"`). Default 0 (level).
+    double pitch_deg = 0.0;
     /// 0 = carries no flag; otherwise the team of a flag this agent starts carrying.
     int flag_team = 0;
+    /// `body=<hex>` (parseHexColor; else `"invalid --agent body '<v>'"`): the agent's body colour.
+    ///   Unset = the bot default tint for that role. For `agents[0]` (the ego) it is always set,
+    ///   from `SceneScript::body_color`.
+    std::optional<SceneColor> body_color;
+    /// `effect=<hex>` (parseHexColor; else `"invalid --agent effect '<v>'"`): the agent's effect
+    ///   colour. Unset = the bot default tint for that role. For `agents[0]` (the ego) it is always
+    ///   set, from `SceneScript::effect_color`.
+    std::optional<SceneColor> effect_color;
 };
 
 /// \brief A fully parsed scene_viewer invocation: the scene to build (map/suit/loadout/camera/
@@ -169,6 +206,29 @@ struct SceneScript {
     /// (`app::loadoutFromConfig`).
     int loadout_index = 0;
     SceneCamera camera = SceneCamera::k_front;
+    /// `--camera-at a,b,c`: the free camera's eye, three comma-separated finite doubles in mm, read
+    ///   in `camera_frame`. Only valid with `--camera free` (`"--camera-at needs --camera free"`);
+    ///   a malformed triple fails with `"invalid --camera-at '<v>'"`; `--camera free` without both
+    ///   points fails with `"--camera free needs --camera-at and --look-at"`. Repeated: the last
+    ///   wins.
+    std::optional<Vec3d> camera_at;
+    /// `--look-at a,b,c`: the free camera's target, same form and rules as `camera_at` (`"--look-at
+    ///   needs --camera free"`, `"invalid --look-at '<v>'"`).
+    std::optional<Vec3d> look_at;
+    /// `--camera-frame body|world` (default body; any other value fails with `"unknown
+    ///   --camera-frame '<v>'"`). Accepted with any camera; only `k_free` reads it.
+    SceneCameraFrame camera_frame = SceneCameraFrame::k_body;
+    /// `--camera-agent <i>`: the agent whose frame `k_body` reads, an index in [0, agents.size())
+    ///   checked after every `--agent` is parsed; a non-integer or out-of-range value fails with
+    ///   `"invalid --camera-agent '<v>'"`. Default 0 (the ego). Ignored with `k_world` and by every
+    ///   camera but `k_free`.
+    int camera_agent = 0;
+    /// `--body-color <hex>`: the ego's body colour (parseHexColor; else `"invalid --body-color
+    ///   '<v>'"`), copied into `agents[0].body_color`. Default FFFFFF.
+    SceneColor body_color{255, 255, 255};
+    /// `--effect-color <hex>`: the ego's effect colour (parseHexColor; else `"invalid
+    ///   --effect-color '<v>'"`), copied into `agents[0].effect_color`. Default 00FFFF.
+    SceneColor effect_color{0, 255, 255};
     /// `--third-port <1|2|3>`: which third-person view port frames `--camera third`, placed from
     ///   `GameConfig{}`'s defaults for that port. Defaults to 1 (the game's default camera) when
     ///   `--camera third` is given without it. Only valid together with `--camera third`
@@ -368,11 +428,15 @@ struct SceneScript {
 /// \detail `args` is the argv tail with the program name already stripped, per the CLI grammar,
 ///   including `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i
 ///   >= 1 -- keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v`
-///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all
-///   optional, see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace
-///   <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`
-///   (repeatable: a later occurrence replaces an earlier one, so the last one wins and a script can
-///   override a wrapper's default), `--mesh-armor on|off` (see `SceneScript::mesh_armor`),
+///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>`
+///   tokens)/`x`/`y`/`z`/`team`/`yaw`/`pitch`/`flag`/ `body`/`effect`, all optional, see
+///   `SceneAgentSpec`), `--camera free` with `--camera-at`,
+///   `--look-at`, `--camera-frame` and `--camera-agent`, `--body-color`, `--effect-color` (see
+///   the `SceneScript` fields of those names for their errors), `--spawn-xy <x_mm>,<y_mm>`
+///   (`agents[0]`'s x/y), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
+///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
+///   the last one wins and a script can override a wrapper's default), `--mesh-armor on|off` (see
+///   `SceneScript::mesh_armor`),
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see
@@ -407,7 +471,10 @@ struct SceneScript {
 ///   for a held kind, or the single tick `at_ms/10` for an instantaneous one) includes `tick`
 ///   contributes its edge/level; `k_switch`/`k_look` are levels that persist from their tick
 ///   onward (the action with the greatest `at_ms <= tick*10` among actions of that kind AND agent
-///   wins -- "latest wins"), independent of `actions`' order in the script. `timestamp` is set
+///   wins -- "latest wins"), independent of `actions`' order in the script. Before the agent's
+///   first `k_look` (or with none), `view_yaw`/`view_pitch` are the agent's own starting
+///   `SceneAgentSpec::yaw_deg`/`pitch_deg`, so `yaw=`/`pitch=` hold until a look replaces them.
+///   `timestamp` is set
 ///   from `tick`. Tick 0 is not a special case: an action with `at_ms == 0` (e.g. `fire@0`)
 ///   contributes its edge on tick 0 exactly as any other tick would -- the caller steps tick 0
 ///   through `stepWorld` the same way it steps every later tick, so that edge reaches the sim.

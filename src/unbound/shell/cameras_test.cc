@@ -99,7 +99,7 @@ class CamerasTest : public ::testing::Test {
 TEST_F(CamerasTest, InitialStateIsSideViewWithNothingToggled) {
     EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
     EXPECT_FALSE(m_state.spectating);
-    EXPECT_FALSE(m_state.fly_active);
+    EXPECT_FALSE(m_state.debug_spectate);
     EXPECT_FALSE(m_state.debug_overlay_visible);
     EXPECT_FALSE(m_state.pending_backend_swap);
     EXPECT_EQ(activeViewMode(m_state), ViewMode::k_side);
@@ -190,21 +190,22 @@ TEST_F(CamerasTest, SideViewLeavesMouselookThenRequestsTheSwap) {
     EXPECT_TRUE(m_state.pending_backend_swap);
 }
 
-TEST_F(CamerasTest, ToggleFlyAndDebugOverlayFlipTheirFlags) {
-    (void)run({ToggleFly{}, ToggleDebugOverlay{}});
-    EXPECT_TRUE(m_state.fly_active);
+TEST_F(CamerasTest, ToggleDebugSpectateAndDebugOverlayFlipTheirFlags) {
+    (void)run({ToggleDebugSpectate{}, ToggleDebugOverlay{}});
+    EXPECT_TRUE(m_state.debug_spectate);
     EXPECT_TRUE(m_state.debug_overlay_visible);
-    (void)run({ToggleFly{}, ToggleDebugOverlay{}});
-    EXPECT_FALSE(m_state.fly_active);
+    (void)run({ToggleDebugSpectate{}, ToggleDebugOverlay{}});
+    EXPECT_FALSE(m_state.debug_spectate);
     EXPECT_FALSE(m_state.debug_overlay_visible);
 }
 
-TEST_F(CamerasTest, FlyingCameraTakesAWheelNotch) {
-    (void)run({ToggleFly{}});
+TEST_F(CamerasTest, DebugSpectateFreeFlyTakesAWheelNotch) {
+    (void)run({ToggleDebugSpectate{}});
+    m_state.spectator_camera.freeFly();
     CameraCommandOutput const out = run({Wheel{1.0F}});
     EXPECT_TRUE(out.wheel_notches_taken.up);
     EXPECT_FALSE(out.wheel_notches.up);
-    EXPECT_GT(m_state.fly_wheel_notches, 0.0);
+    EXPECT_GT(m_state.spectator_wheel_notches, 0.0);
 }
 
 // --- mouselook enter/leave and the free heading ---
@@ -287,29 +288,32 @@ TEST_F(CamerasTest, LeaveMouselookAwaitingRespawnKeepsTheSlice) {
 
 // --- backend swap and the view policy ---
 
-TEST_F(CamerasTest, SuccessfulSwapToTwoDEndsFlyAndMouselook) {
-    (void)run({SelectView{0}, ToggleFly{}});
+TEST_F(CamerasTest, SuccessfulSwapToTwoDEndsDebugSpectateAndMouselook) {
+    (void)run({SelectView{0}});
+    (void)run({ToggleDebugSpectate{}});
     (void)applyBackendSwap(m_state, BackendSwap{true, false}, true, m_context, m_session, m_ids,
                            m_requests);
     EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
-    EXPECT_FALSE(m_state.fly_active);
+    EXPECT_FALSE(m_state.debug_spectate);
 }
 
 TEST_F(CamerasTest, SuccessfulSwapToThreeDChangesNothing) {
-    (void)run({SelectView{0}, ToggleFly{}});
+    (void)run({SelectView{0}});
+    (void)run({ToggleDebugSpectate{}});
     (void)applyBackendSwap(m_state, BackendSwap{true, true}, true, m_context, m_session, m_ids,
                            m_requests);
     EXPECT_EQ(m_state.view_mode, ViewMode::k_first);
-    EXPECT_TRUE(m_state.fly_active);
+    EXPECT_TRUE(m_state.debug_spectate);
     EXPECT_FALSE(m_state.mouselook_swap_failed);
 }
 
 TEST_F(CamerasTest, FailedSwapToThreeDMarksTheFailureAndLeavesMouselook) {
-    (void)run({SelectView{0}, ToggleFly{}});
+    (void)run({SelectView{0}});
+    (void)run({ToggleDebugSpectate{}});
     (void)applyBackendSwap(m_state, BackendSwap{false, true}, true, m_context, m_session, m_ids,
                            m_requests);
     EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
-    EXPECT_FALSE(m_state.fly_active);
+    EXPECT_FALSE(m_state.debug_spectate);
     EXPECT_TRUE(m_state.mouselook_swap_failed);
 }
 
@@ -417,7 +421,7 @@ TEST_F(CamerasTest, MouselookConsumesMotionAndTurnsTheView) {
     look.radians_per_pixel = 0.002;
     double const yaw = m_state.look_heading_yaw;
     double const pitch = m_state.look_view_pitch;
-    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    MouseDelta const left = updateCameraLook(m_state, look);
     EXPECT_EQ(left.dx, 0.0F);
     EXPECT_EQ(left.dy, 0.0F);
     EXPECT_NE(m_state.look_heading_yaw, yaw);
@@ -432,11 +436,11 @@ TEST_F(CamerasTest, OpposedMotionTurnsTheHeadingOppositeWays) {
     look.radians_per_pixel = 0.002;
     double const start = m_state.look_heading_yaw;
     look.mouse_dx = 10.0F;
-    (void)updateCameraLook(m_state, m_in, look);
+    (void)updateCameraLook(m_state, look);
     double const right = m_state.look_heading_yaw - start;
     m_state.look_heading_yaw = start;
     look.mouse_dx = -10.0F;
-    (void)updateCameraLook(m_state, m_in, look);
+    (void)updateCameraLook(m_state, look);
     double const left = m_state.look_heading_yaw - start;
     EXPECT_LT(right * left, 0.0);
 }
@@ -450,7 +454,7 @@ TEST_F(CamerasTest, OpenSettingsLeaveTheMotionAndTheHeading) {
     look.mouse_dx = 10.0F;
     look.radians_per_pixel = 0.002;
     double const yaw = m_state.look_heading_yaw;
-    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    MouseDelta const left = updateCameraLook(m_state, look);
     EXPECT_EQ(left.dx, 10.0F);
     EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
 }
@@ -461,22 +465,106 @@ TEST_F(CamerasTest, SideViewLeavesTheMotionForTheSpectator) {
     look.relative_mouse = true;
     look.mouse_dx = 4.0F;
     look.mouse_dy = 3.0F;
-    MouseDelta const left = updateCameraLook(m_state, m_in, look);
+    MouseDelta const left = updateCameraLook(m_state, look);
     EXPECT_EQ(left.dx, 4.0F);
     EXPECT_EQ(left.dy, 3.0F);
 }
 
-TEST_F(CamerasTest, FreeFlyConsumesMotionAndClearsItsNotches) {
-    (void)run({ToggleFly{}});
-    (void)run({Wheel{1.0F}});
+TEST_F(CamerasTest, DebugSpectateFreeFlyLeavesTheMotionAndHoldsTheHeading) {
+    (void)run({SelectView{0}});
+    (void)run({ToggleDebugSpectate{}});
+    m_state.spectator_camera.freeFly();
     LookContext look;
     look.supports_mouselook = true;
     look.relative_mouse = true;
     look.mouse_dx = 6.0F;
     look.radians_per_pixel = 0.002;
-    MouseDelta const left = updateCameraLook(m_state, m_in, look);
-    EXPECT_EQ(left.dx, 0.0F);
-    EXPECT_EQ(m_state.fly_wheel_notches, 0.0);
+    double const yaw = m_state.look_heading_yaw;
+    MouseDelta const left = updateCameraLook(m_state, look);
+    EXPECT_EQ(left.dx, 6.0F);
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
+}
+
+// --- debug spectate ---
+
+TEST_F(CamerasTest, SpectatorCamerasAreOnWhileSpectatingOrInDebugSpectate) {
+    EXPECT_FALSE(spectatorCamerasOn(m_state));
+    m_state.debug_spectate = true;
+    EXPECT_TRUE(spectatorCamerasOn(m_state));
+    m_state.debug_spectate = false;
+    m_state.spectating = true;
+    EXPECT_TRUE(spectatorCamerasOn(m_state));
+}
+
+TEST_F(CamerasTest, DebugSpectateRouteIsUnsetOutsideDebugSpectate) {
+    m_state.spectator_camera.followInstant(42, ui::FollowView::k_first);
+    EXPECT_FALSE(debugSpectateRoute(m_state).has_value());
+}
+
+TEST_F(CamerasTest, DebugSpectateRouteFollowsTheSpectatorModeAndView) {
+    m_state.debug_spectate = true;
+    m_state.spectator_camera.followInstant(42, ui::FollowView::k_third);
+    EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_full});
+    m_state.spectator_camera.setFollowView(ui::FollowView::k_freelook);
+    EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_keys});
+    m_state.spectator_camera.freeFly();
+    EXPECT_EQ(debugSpectateRoute(m_state), std::optional{app::BodyInputRoute::k_none});
+}
+
+TEST_F(CamerasTest, SpectatorTargetsAreTheOthersOutsideDebugSpectate) {
+    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+    std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), 2u);
+    EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+    EXPECT_EQ(targets[1].spawn.agent_id, 9u);
+}
+
+TEST_F(CamerasTest, SpectatorTargetsAppendTheEgoLastInDebugSpectateWithABody) {
+    setView(true, ui::BodilessKind::k_owed, {makeAgent(5), makeAgent(9)});
+    m_state.debug_spectate = true;
+    std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), 3u);
+    EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+    EXPECT_EQ(targets[1].spawn.agent_id, 9u);
+    EXPECT_EQ(targets[2].spawn.agent_id, 42u);
+}
+
+TEST_F(CamerasTest, SpectatorTargetsLeaveOutABodilessEgo) {
+    setView(false, ui::BodilessKind::k_owed, {makeAgent(5)});
+    m_state.debug_spectate = true;
+    std::vector<PlayerState> const targets = spectatorTargets(m_state, *m_in.view);
+    ASSERT_EQ(targets.size(), 1u);
+    EXPECT_EQ(targets[0].spawn.agent_id, 5u);
+}
+
+TEST_F(CamerasTest, ToggleDebugSpectateOnFollowsTheEgoInThirdPerson) {
+    (void)run({ToggleDebugSpectate{}});
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_follow);
+    EXPECT_EQ(m_state.spectator_camera.target(), std::optional<std::uint64_t>{42});
+    EXPECT_EQ(m_state.spectator_camera.followView(), ui::FollowView::k_third);
+}
+
+TEST_F(CamerasTest, ToggleDebugSpectateOnWithoutABodyFliesFree) {
+    setView(false);
+    (void)run({ToggleDebugSpectate{}});
+    EXPECT_TRUE(m_state.debug_spectate);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+}
+
+TEST_F(CamerasTest, ToggleDebugSpectateOffFliesFreeAndRestoresThePlayersView) {
+    (void)run({SelectView{0}});
+    ViewMode const view = m_state.view_mode;
+    double const yaw = m_state.look_heading_yaw;
+    double const pitch = m_state.look_view_pitch;
+    (void)run({ToggleDebugSpectate{}});
+    (void)run({ToggleDebugSpectate{}});
+    EXPECT_FALSE(m_state.debug_spectate);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(m_state.spectator_camera.target().has_value());
+    EXPECT_EQ(m_state.view_mode, view);
+    EXPECT_EQ(activeViewMode(m_state), view);
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, yaw);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, pitch);
 }
 
 // --- spectator stepping ---

@@ -13,6 +13,7 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -362,6 +363,73 @@ TEST_F(ControlsTest, AimPointIsAlwaysPresentAndFollowsTheBackend) {
     ControlsOutput const set = frame();
     ASSERT_TRUE(set.input.controls.aim_target.has_value());
     EXPECT_NE(set.input.controls.aim_target->x, unset.input.controls.aim_target->x);
+}
+
+// --- debug spectate body route ---
+
+TEST_F(ControlsTest, WithoutABodyRouteTheMappedInputPassesThrough) {
+    m_context.view_mode = ViewMode::k_first;
+    m_context.look = {.yaw_radians = 1.0, .pitch_radians = 0.2};
+    std::uint16_t const yaw1 = frame().input.controls.view_yaw;
+    m_context.look = {.yaw_radians = 2.0, .pitch_radians = 0.2};
+    EXPECT_NE(frame().input.controls.view_yaw, yaw1);
+}
+
+TEST_F(ControlsTest, KeysRouteHoldsTheLastViewAndAimAndPassesTheKeys) {
+    m_context.view_mode = ViewMode::k_first;
+    m_context.look = {.yaw_radians = 1.0, .pitch_radians = 0.2};
+    m_in.aim_world = Vec3d{1000.0, 0.0, 500.0};
+    ControlsOutput const before = frame();
+
+    m_context.body_route = app::BodyInputRoute::k_keys;
+    m_context.look = {.yaw_radians = 2.0, .pitch_radians = -0.3};
+    m_in.aim_world = Vec3d{-3000.0, 2000.0, 100.0};
+    hold(InputAction::k_move_left);
+    for (int i = 0; i < 3; ++i) {
+        ControlsOutput const out = frame();
+        EXPECT_TRUE(out.input.controls.move_left) << i;
+        EXPECT_EQ(out.input.controls.view_yaw, before.input.controls.view_yaw) << i;
+        EXPECT_EQ(out.input.controls.view_pitch, before.input.controls.view_pitch) << i;
+        ASSERT_TRUE(out.input.controls.aim_target.has_value());
+        EXPECT_QUANTITY_EQ(before.input.controls.aim_target->x, out.input.controls.aim_target->x)
+            << i;
+        EXPECT_QUANTITY_EQ(before.input.controls.aim_target->y, out.input.controls.aim_target->y)
+            << i;
+    }
+}
+
+TEST_F(ControlsTest, NoneRouteGivesTheBodyNoKeysNoIntentsAndTheHeldView) {
+    m_context.view_mode = ViewMode::k_first;
+    m_context.look = {.yaw_radians = 1.0, .pitch_radians = 0.2};
+    ControlsOutput const before = frame();
+
+    m_context.body_route = app::BodyInputRoute::k_none;
+    m_context.look = {.yaw_radians = 2.0, .pitch_radians = -0.3};
+    hold(InputAction::k_move_left);
+    hold(InputAction::k_fire);
+    ControlsOutput const out = frame();
+    EXPECT_FALSE(out.input.controls.move_left);
+    EXPECT_FALSE(out.input.controls.fire_held);
+    EXPECT_FALSE(out.input.intents.fire_pressed);
+    EXPECT_EQ(out.input.controls.view_yaw, before.input.controls.view_yaw);
+    EXPECT_EQ(out.input.controls.view_pitch, before.input.controls.view_pitch);
+}
+
+TEST_F(ControlsTest, ReturnToFullResumesFromTheLiveInputWithoutReplayingHeldKeys) {
+    m_context.view_mode = ViewMode::k_first;
+    m_context.look = {.yaw_radians = 1.0, .pitch_radians = 0.2};
+    std::uint16_t const held_yaw = frame().input.controls.view_yaw;
+
+    m_context.body_route = app::BodyInputRoute::k_none;
+    m_context.look = {.yaw_radians = 2.0, .pitch_radians = 0.2};
+    hold(InputAction::k_fire);
+    (void)frame();
+
+    m_context.body_route = app::BodyInputRoute::k_full;
+    ControlsOutput const out = frame();
+    EXPECT_NE(out.input.controls.view_yaw, held_yaw);
+    EXPECT_TRUE(out.input.controls.fire_held);
+    EXPECT_FALSE(out.input.intents.fire_pressed);
 }
 
 // --- ego context ---

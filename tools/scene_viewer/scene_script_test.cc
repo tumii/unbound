@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -24,10 +25,13 @@ using unbound::k_inventory_slot_count;
 using unbound::PlayerInputState;
 using unbound::tools::aimAtTargetForTick;
 using unbound::tools::inputForTick;
+using unbound::tools::parseHexColor;
 using unbound::tools::parseSceneArgs;
 using unbound::tools::SceneAction;
 using unbound::tools::SceneAgentSpec;
 using unbound::tools::SceneCamera;
+using unbound::tools::SceneCameraFrame;
+using unbound::tools::SceneColor;
 using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSpawn;
@@ -1379,6 +1383,234 @@ TEST(ParseSceneArgsTest, ZeroOrNonIntegerPlaybackSpeedIsAnError) {
             parseSceneArgs({"--out", "/tmp/s", "--playback-speed", value});
         EXPECT_TRUE(std::holds_alternative<std::string>(result)) << value;
     }
+}
+
+// -- parseHexColor ---------------------------------------------------------------------------
+
+TEST(ParseHexColorTest, AcceptsSixHexDigitsWithOrWithoutHashInEitherCase) {
+    for (std::string_view const text : {"FF8000", "#ff8000", "#Ff8000"}) {
+        std::optional<SceneColor> const color = parseHexColor(text);
+        ASSERT_TRUE(color.has_value()) << text;
+        EXPECT_EQ(color->r, 255) << text;
+        EXPECT_EQ(color->g, 128) << text;
+        EXPECT_EQ(color->b, 0) << text;
+    }
+}
+
+TEST(ParseHexColorTest, RejectsWrongLengthsNonHexAndSpaces) {
+    for (std::string_view const text : {"", "#", "FF80", "FF80000", "GG0000", "#FF80 0"}) {
+        EXPECT_FALSE(parseHexColor(text).has_value()) << "'" << text << "'";
+    }
+}
+
+// -- parseSceneArgs: the free camera, colours and pitch --------------------------------------
+
+std::string parseError(std::vector<std::string_view> const& args) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(args);
+    if (!std::holds_alternative<std::string>(result)) return "<parsed>";
+    return std::get<std::string>(result);
+}
+
+TEST(ParseSceneArgsTest, CameraFreeParsesBothPointsFrameAndAgent) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--camera", "free", "--camera-at", "1,-2.5,3", "--look-at", "4,5,6",
+         "--camera-frame", "world", "--agent", "x=1000", "--camera-agent", "1"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_EQ(script.camera, SceneCamera::k_free);
+    ASSERT_TRUE(script.camera_at.has_value());
+    EXPECT_DOUBLE_EQ(script.camera_at->x, 1.0);
+    EXPECT_DOUBLE_EQ(script.camera_at->y, -2.5);
+    EXPECT_DOUBLE_EQ(script.camera_at->z, 3.0);
+    ASSERT_TRUE(script.look_at.has_value());
+    EXPECT_DOUBLE_EQ(script.look_at->x, 4.0);
+    EXPECT_DOUBLE_EQ(script.look_at->y, 5.0);
+    EXPECT_DOUBLE_EQ(script.look_at->z, 6.0);
+    EXPECT_EQ(script.camera_frame, SceneCameraFrame::k_world);
+    EXPECT_EQ(script.camera_agent, 1);
+}
+
+TEST(ParseSceneArgsTest, CameraFreeDefaultsToTheEgosBodyFrame) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "free", "--camera-at", "0,-3000,1500",
+                        "--look-at", "0,0,1000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).camera_frame, SceneCameraFrame::k_body);
+    EXPECT_EQ(std::get<SceneScript>(result).camera_agent, 0);
+}
+
+TEST(ParseSceneArgsTest, ARepeatedCameraAtTakesTheLast) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "free", "--camera-at", "1,1,1",
+                        "--camera-at", "7,8,9", "--look-at", "0,0,0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_DOUBLE_EQ(std::get<SceneScript>(result).camera_at->x, 7.0);
+    EXPECT_DOUBLE_EQ(std::get<SceneScript>(result).camera_at->z, 9.0);
+}
+
+TEST(ParseSceneArgsTest, CameraFreeNeedsBothPoints) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "free", "--camera-at", "1,2,3"}),
+              "--camera free needs --camera-at and --look-at");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "free", "--look-at", "1,2,3"}),
+              "--camera free needs --camera-at and --look-at");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "free"}),
+              "--camera free needs --camera-at and --look-at");
+}
+
+TEST(ParseSceneArgsTest, CameraPointsNeedCameraFree) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera-at", "1,2,3"}),
+              "--camera-at needs --camera free");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "front", "--look-at", "1,2,3"}),
+              "--look-at needs --camera free");
+}
+
+TEST(ParseSceneArgsTest, MalformedCameraPointsAreErrors) {
+    for (std::string_view const bad : {"1,2", "1,2,3,4", "a,b,c", "", "1,,3", "1,2,inf"}) {
+        EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "free", "--camera-at", bad,
+                              "--look-at", "0,0,0"}),
+                  "invalid --camera-at '" + std::string(bad) + "'");
+        EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "free", "--camera-at", "0,0,0",
+                              "--look-at", bad}),
+                  "invalid --look-at '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, UnknownCameraFrameIsAnError) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera-frame", "local"}),
+              "unknown --camera-frame 'local'");
+}
+
+TEST(ParseSceneArgsTest, CameraFrameIsAcceptedWithAnyCamera) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "side", "--camera-frame", "world"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).camera, SceneCamera::k_side);
+}
+
+TEST(ParseSceneArgsTest, CameraAgentIsCheckedAfterEveryAgentIsParsed) {
+    // Given before the --agent it names: valid once that agent exists by the end.
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "free", "--camera-at", "0,0,0", "--look-at",
+                        "1,0,0", "--camera-agent", "1", "--agent", "x=500"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).camera_agent, 1);
+}
+
+TEST(ParseSceneArgsTest, CameraAgentOutOfRangeOrNotAnIntegerIsAnError) {
+    for (std::string_view const bad : {"2", "-1", "x", "1.5"}) {
+        EXPECT_EQ(parseError({"--out", "/tmp/s", "--camera", "free", "--camera-at", "0,0,0",
+                              "--look-at", "1,0,0", "--agent", "x=500", "--camera-agent", bad}),
+                  "invalid --camera-agent '" + std::string(bad) + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, EgoColoursDefaultToWhiteAndCyanAndLandInAgentZero) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_TRUE(script.agents[0].body_color.has_value());
+    ASSERT_TRUE(script.agents[0].effect_color.has_value());
+    EXPECT_EQ(script.agents[0].body_color->r, 255);
+    EXPECT_EQ(script.agents[0].body_color->g, 255);
+    EXPECT_EQ(script.agents[0].body_color->b, 255);
+    EXPECT_EQ(script.agents[0].effect_color->r, 0);
+    EXPECT_EQ(script.agents[0].effect_color->g, 255);
+    EXPECT_EQ(script.agents[0].effect_color->b, 255);
+}
+
+TEST(ParseSceneArgsTest, BodyAndEffectColorFlagsSetTheEgosColours) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--body-color", "#102030", "--effect-color", "a0b0c0"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    EXPECT_EQ(script.body_color.r, 0x10);
+    EXPECT_EQ(script.body_color.b, 0x30);
+    EXPECT_EQ(script.effect_color.g, 0xb0);
+    ASSERT_TRUE(script.agents[0].body_color.has_value());
+    EXPECT_EQ(script.agents[0].body_color->g, 0x20);
+    ASSERT_TRUE(script.agents[0].effect_color.has_value());
+    EXPECT_EQ(script.agents[0].effect_color->r, 0xa0);
+}
+
+TEST(ParseSceneArgsTest, MalformedEgoColoursAreErrors) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--body-color", "red"}), "invalid --body-color 'red'");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--effect-color", "#12345"}),
+              "invalid --effect-color '#12345'");
+}
+
+TEST(ParseSceneArgsTest, AgentBodyAndEffectColoursParseAndDefaultToUnset) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--agent", "body=00FF00,effect=#0000ff", "--agent", "x=1"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.agents.size(), 3u);
+    ASSERT_TRUE(script.agents[1].body_color.has_value());
+    EXPECT_EQ(script.agents[1].body_color->g, 255);
+    EXPECT_EQ(script.agents[1].body_color->r, 0);
+    ASSERT_TRUE(script.agents[1].effect_color.has_value());
+    EXPECT_EQ(script.agents[1].effect_color->b, 255);
+    EXPECT_FALSE(script.agents[2].body_color.has_value());
+    EXPECT_FALSE(script.agents[2].effect_color.has_value());
+}
+
+TEST(ParseSceneArgsTest, MalformedAgentColoursAreErrors) {
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--agent", "body=GG0000"}),
+              "invalid --agent body 'GG0000'");
+    EXPECT_EQ(parseError({"--out", "/tmp/s", "--agent", "effect=FF80"}),
+              "invalid --agent effect 'FF80'");
+}
+
+TEST(ParseSceneArgsTest, AgentPitchAcceptsPlusMinusEightyNine) {
+    for (std::string const value : {"89", "-89", "0", "12.5"}) {
+        std::string const kv = "pitch=" + value;
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--agent", kv});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << value;
+        EXPECT_DOUBLE_EQ(std::get<SceneScript>(result).agents[1].pitch_deg, std::stod(value));
+    }
+}
+
+TEST(ParseSceneArgsTest, AgentPitchBeyondEightyNineIsAnError) {
+    for (std::string const value : {"90", "-90", "x"}) {
+        std::string const kv = "pitch=" + value;
+        EXPECT_EQ(parseError({"--out", "/tmp/s", "--agent", kv}),
+                  "invalid --agent pitch '" + value + "'");
+    }
+}
+
+TEST(ParseSceneArgsTest, AgentPitchDefaultsToLevel) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--agent", "x=1"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_DOUBLE_EQ(std::get<SceneScript>(result).agents[1].pitch_deg, 0.0);
+}
+
+TEST(ParseSceneArgsTest, ExistingCamerasStillParseWithoutFreeCameraPoints) {
+    for (auto const& [token, camera] :
+         {std::pair{"front", SceneCamera::k_front}, std::pair{"side", SceneCamera::k_side},
+          std::pair{"back", SceneCamera::k_back}, std::pair{"top", SceneCamera::k_top},
+          std::pair{"first", SceneCamera::k_first}, std::pair{"third", SceneCamera::k_third}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--camera", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).camera, camera) << token;
+        EXPECT_FALSE(std::get<SceneScript>(result).camera_at.has_value()) << token;
+        EXPECT_FALSE(std::get<SceneScript>(result).look_at.has_value()) << token;
+    }
+}
+
+// An agent's starting pitch holds until its first look replaces it.
+TEST(InputForTickTest, AgentPitchHoldsUntilTheFirstLook) {
+    SceneScript script;
+    script.agents.resize(2);
+    script.agents[1].pitch_deg = 30.0;
+    script.actions.push_back(SceneAction{
+        .kind = SceneAction::Kind::k_look, .at_ms = 100, .pitch_deg = -10.0, .agent = 1});
+    PlayerInputState const level = inputForTick(script, 0, 0);
+    PlayerInputState const before = inputForTick(script, 1, 0);
+    PlayerInputState const after = inputForTick(script, 1, 20);
+    EXPECT_GT(before.controls.view_pitch, level.controls.view_pitch);
+    EXPECT_LT(after.controls.view_pitch, level.controls.view_pitch);
 }
 
 }  // namespace

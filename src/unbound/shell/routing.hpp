@@ -128,8 +128,9 @@ struct SuicideKey {};
 struct RespawnKey {};
 /// \brief M: open the map screen from play, or try to leave it.
 struct MapKey {};
-/// \brief F5 in play: toggle the debug fly camera.
-struct ToggleFly {};
+/// \brief F5 in play: toggle the debug spectate (the spectator cameras and HUD on the player's own
+///   match while the body keeps playing).
+struct ToggleDebugSpectate {};
 /// \brief F3 in play: toggle the debug overlay.
 struct ToggleDebugOverlay {};
 /// \brief A spectator camera key.
@@ -205,10 +206,10 @@ using ShellCommand = std::variant<
     CloseChat, OpenChat, KillCamSkip, KillCamMapKey, KillCamSkipAndRelease, KillCamSpawnNow,
     KillCamInteract, SpawnNow, LatchSpawnRelease, CloseLoadoutScreen, SpawnScreenExit, OpenSettings,
     CloseSettings, ToggleLoadoutScreen, SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey,
-    PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey, ToggleFly,
-    ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView, ChooseLoadout, PickTeam,
-    AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel, SpectatorClick, HudPress,
-    MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease>;
+    PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
+    ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView,
+    ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
+    SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease>;
 
 /// \brief The router's own state: the chat field.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
@@ -252,7 +253,8 @@ struct RouteContext {
     bool over_hud_action = false;
     bool over_spawn_button = false;
     bool relative_mouse = false;
-    bool spectating = false;  ///< the local player watches (no body of its own)
+    bool spectating = false;      ///< the local player watches (no body of its own)
+    bool debug_spectate = false;  ///< F5's debug spectate is on (CameraState::debug_spectate)
     bool replay_playback_active = false;
     bool live_playback = false;
     bool view_keys_allowed = true;
@@ -403,8 +405,9 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_map: the map key down, not a repeat, outside a replay and the tutorial, no panel open:
 ///     MapKey in play, SpawnScreenExit{k_map} on the spawn screen, nothing while connecting.
 ///   - k_fly: F5 down, not a repeat, in play, no panel open, a mouselook backend, not spectating:
-///     ToggleFly.
-///   - k_spectator_keys: a non-repeat down while spectating in play on a mouselook backend, no
+///     ToggleDebugSpectate.
+///   - k_spectator_keys: a non-repeat down while spectating or in debug spectate, in play on a
+///     mouselook backend, no
 ///     panel or chat field open: SpectatorKey per matching spec binding (Shift recorded), in
 ///     binding order.
 ///   - k_view_keys: a non-repeat key down with no panel open and view_keys_allowed: ToggleView for
@@ -416,8 +419,9 @@ void beginRouteFrame(RoutingState& state);
 ///     connecting, with funnel_input_live: ChooseLoadout for keys 1-9; PickTeam{0} for F1 when
 ///     team_count is 0, else PickTeam{1..4} for F1..F4 and AutoTeam for F5; Spectate for F8.
 ///   - k_keypad_loadout: a non-repeat down outside a replay, the tutorial and any playback, not
-///     spectating, no kill-cam shown, no panel or chat field open, not connecting: ChooseLoadout
-///     {i} for each ShellBindings::loadout[i - 1] (i = 1..9) the key matches.
+///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not
+///     connecting: ChooseLoadout {i} for each ShellBindings::loadout[i - 1] (i = 1..9) the key
+///     matches.
 ///   - k_confirm_spawn: Enter down without Alt on the spawn screen with a remembered spot and no
 ///     panel open: ConfirmRememberedSpawn.
 ///   - k_wheel: the wheel with no panel open: MapWheel on the spawn screen, Wheel elsewhere.
