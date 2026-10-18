@@ -37,7 +37,7 @@ struct ModelRenderResult {
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
-// binary. The page is tabbed (player / settings / hud / bindings / loadouts /
+// binary. The page is tabbed (player / settings / hud / bindings / loadouts / model /
 // play / serve / replays); bindings capture real key/mouse presses in the browser and
 // store SDL scancode names; the Play tab can query a running server's
 // name/map/player-count (the out-of-band k_server_info protocol).
