@@ -199,6 +199,21 @@ cc_test(
 )
 
 cc_test(
+    name = "tube_arms_test",
+    srcs = ["suit/tube_arms_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":tube_arms",
+        ":weapon",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "gripper_test",
     srcs = ["suit/gripper_test.cc"],
     deps = [
