@@ -293,3 +293,26 @@ cc_test(
     ],
 )
 
+
+# The tube switch end to end through the scene runner: holder sequences and end poses of a
+# medium switching back and forth.
+cc_test(
+    name = "tube_switch_scene_test",
+    srcs = ["tube_switch_scene_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/animation:tube_switch",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
