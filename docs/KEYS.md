@@ -66,7 +66,8 @@ Two mechanisms exist:
 | Spectator: follow in first person / third person / freelook | `bind_spec_first_person`, `bind_spec_third_person`, `bind_spec_freelook` | Keypad . / Keypad 3 / Keypad 6 |
 
 The spectator and loadout keypad defaults overlap on purpose: spectating or
-replaying activates the spectator set, playing activates the loadout set.
+replaying activates the spectator set, playing activates the loadout set; in
+debug spectate (F5 in game) the spectator set wins and the keypad loadout picks are off.
 
 Dash is a double-tap of jet with a direction held, not a binding. Input setting
 `dash_while_carrying` (default `false`): while you carry the flag the double-tap
@@ -104,7 +105,7 @@ spectator third/freelook it dollies.
 | Close the map screen (back to the capsule without restarting the countdown); without team, loadout or spot it nags and blinks own zones; never opens the settings menu here, repeats ignored. `bind_map` does the same | Escape | map/spawn screen |
 | Close the loadout screen (with a combo list open: only the list; in the name field: only leaves the field) | Escape | loadout screen |
 | Cycle window mode (borderless, fullscreen, windowed); saved as graphics `window_mode`; ignored while chat is open | F11 / Alt+Enter | anywhere |
-| Fly camera (debug): WASD, Space/E up, C/Q down, LShift x4, mouse look | F5 | in game only; ignored while spectating |
+| Debug spectate: the spectator camera set and HUD on your own match, starting on a third-person follow of yourself; the spectator keys, F6/F7, top view, Shift fly-to and Z act on every agent including you, and the mouse turns free fly and freelook without RMB. Your body keeps playing: in a first/third-person follow your keys and mouse drive it, in freelook the keys drive it and the mouse orbits, in free fly, top view and flights it gets no input and holds its aim. F5 again, the kill-cam, the death zoom or watching ends it | F5 | in game only, 3D; ignored while spectating |
 | Force widget / debug overlay and the Player Debug window (start hidden; also the 2D force arrows) | F3 | in game only |
 | Spectator HUD: click a player row to glide to them; click or drag the timeline to seek; transport buttons and speed dial (drag the bar under it for -400..+400 % in 5 % steps; live watching ignores 100 % and above) | LMB | spectating or replay, cursor free |
 | Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly |
@@ -112,7 +113,7 @@ spectator third/freelook it dollies.
 **F5 has two meanings, on disjoint gates**: on the map/spawn screen and while
 watching it is auto-join (team modes only; the server answers with
 `k_team_assigned`: fewer present players, then lower score, then alternating);
-in game (`app_mode == k_playing`) it is the fly camera. F3 is team 3 on the
+in game (`app_mode == k_playing`) it is debug spectate. F3 is team 3 on the
 picker and the debug overlay in game; both it and F5 stay gated to
 `k_playing`. Team keys are gated by `join_flow.hpp`'s `funnelInputLive` (the map
 screen or a deliberate watch), because the app's render mode reads `k_playing`

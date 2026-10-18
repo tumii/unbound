@@ -61,7 +61,7 @@ inline constexpr double k_aim_distance_mm = 10'000.0;
 ///   `spawnSurfaceHeight` (layer-0 terrain, climbed to the top of its solid run when buried, or a
 ///   higher structure top) for that
 ///   vanishingly-unlikely case, and never fails to place `state` somewhere.
-/// \todo ISSUE 26-09-03-17 Scene viewer: spawn slot, spawn placement, ego and bot colours
+/// \todo ISSUE 26-09-03-17 Scene viewer: spawn slot, spawn placement, team-0 ego
 [[nodiscard]] PlayerState spawnOnSurface(GameMap const& map, PlayerState state);
 
 /// \brief The `PlayerControls::aim_target` a scripted agent aims at when no `k_aim_at` action

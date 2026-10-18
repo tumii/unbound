@@ -18,6 +18,7 @@
 
 namespace unbound::render {
 
+// ISSUE 26-10-18-04 Nameplates: dark colours illegible, drawn through bodies
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      unbound::PlayerState const& state, char const* name, SDL_FColor name_color) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims =
