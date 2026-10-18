@@ -71,6 +71,15 @@ genrule(
     tools = ["info_page/make_info_page.py"],
 )
 
+# The model viewer's shot description: the panel's text form and the client's --model-shot argv.
+cc_library(
+    name = "model_shot_spec",
+    srcs = ["model_shot_spec.cpp"],
+    hdrs = ["model_shot_spec.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:suit"],
+)
+
 # The first-start setup wizard's model: player-set creation, listing and selection in a config
 # dir, and the pure display/key presets the wizard applies. No sockets.
 cc_library(
