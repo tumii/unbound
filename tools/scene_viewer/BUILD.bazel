@@ -210,6 +210,7 @@ cc_binary(
         "//unbound/common:projectile_palette",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "//unbound/game:bot_name",
         "//unbound/game:flag",
         "//unbound/kinematics:constraint",
         "//unbound/kinematics:presentation_fold",
