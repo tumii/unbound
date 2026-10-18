@@ -62,8 +62,8 @@ TEST(ParseModelShotTextTest, DefaultsMatchTheKeyTable) {
     EXPECT_EQ(spec.effect_color, (std::array<int, 3>{0, 255, 255}));
     EXPECT_EQ(spec.look_yaw_deg, 0.0);
     EXPECT_EQ(spec.look_pitch_deg, 0.0);
-    EXPECT_EQ(spec.camera_at, (std::array<double, 3>{0.0, 3000.0, 1300.0}));
-    EXPECT_EQ(spec.look_at, (std::array<double, 3>{0.0, 0.0, 1000.0}));
+    EXPECT_EQ(spec.camera_at, (std::array<double, 3>{0.0, 5000.0, 2200.0}));
+    EXPECT_EQ(spec.look_at, (std::array<double, 3>{0.0, 0.0, 2100.0}));
     EXPECT_EQ(spec.settle_ms, 1000);
 }
 
@@ -297,7 +297,7 @@ TEST(ParseModelShotArgsTest, TheTokenAfterAFlagIsAlwaysItsValue) {
 TEST(ParseModelShotArgsTest, OrderOfChecksTheFirstOffenderThenOutThenCoincide) {
     EXPECT_EQ(argsError({"--suit", "huge", "--bogus", "x"}), "invalid suit 'huge'");
     EXPECT_EQ(argsError({"--camera_at", "0,0,1000"}), "--out is required");
-    EXPECT_EQ(argsError({"--camera_at", "0,0,1000", "--out", "a.png"}),
+    EXPECT_EQ(argsError({"--camera_at", "0,0,1000", "--look_at", "0,0,1000", "--out", "a.png"}),
               "camera_at and look_at coincide");
 }
 

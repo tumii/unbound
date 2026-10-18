@@ -23,14 +23,15 @@
 //   effect_color  RRGGBB or #RRGGBB                                  00FFFF
 //   look_yaw      degrees, any finite decimal                        0
 //   look_pitch    degrees, finite, in [-89, 89]                      0
-//   camera_at     a,b,c finite decimals, mm in the body frame        0,3000,1300
-//   look_at       a,b,c finite decimals, mm in the body frame        0,0,1000
+//   camera_at     a,b,c finite decimals, mm in the body frame        0,5000,2200
+//   look_at       a,b,c finite decimals, mm in the body frame        0,0,2100
 //   settle_ms     integer in [0, 5000], a multiple of 10             1000
 //
 // Integers are plain decimal digits with an optional leading '-' and nothing else; decimals are
 // what std::from_chars accepts in general format (no leading '+', no surrounding text). The body
 // frame is (right, forward, up) with its origin at the model's feet and forward along the
-// model's view yaw.
+// model's view yaw. The default camera frames the tallest suit with an overhead arm item or a
+// carried flag (pole top a few metres up) with a margin above it.
 namespace unbound {
 
 /// \brief One model shot: what to draw and from where (the key table above).
@@ -44,8 +45,8 @@ struct ModelShotSpec {
     std::array<int, 3> effect_color{0, 255, 255};
     double look_yaw_deg = 0.0;
     double look_pitch_deg = 0.0;                           ///< [-89, 89]
-    std::array<double, 3> camera_at{0.0, 3000.0, 1300.0};  ///< body frame (right, forward, up) mm
-    std::array<double, 3> look_at{0.0, 0.0, 1000.0};       ///< body frame (right, forward, up) mm
+    std::array<double, 3> camera_at{0.0, 5000.0, 2200.0};  ///< body frame (right, forward, up) mm
+    std::array<double, 3> look_at{0.0, 0.0, 2100.0};       ///< body frame (right, forward, up) mm
     int settle_ms = 1000;                                  ///< [0, 5000], multiple of 10
 
     friend bool operator==(ModelShotSpec const&, ModelShotSpec const&) = default;
