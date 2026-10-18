@@ -402,6 +402,45 @@ TEST(ParseHudElementTest, TeamBorderNotZeroOrOneErrors) {
     parseErr("type=panel anchor=top-left offset=0,0 size=100,50 team_border=2");
 }
 
+// -- team_bg ---------------------------------------------------
+
+TEST(ParseHudElementTest, TeamBgParsesOnTheFiveTeamTypesAndRoundTrips) {
+    for (char const* line : {
+             "type=panel anchor=top-left offset=0,0 size=100,50 team_bg=1",
+             "type=minimap anchor=top-right offset=-16,16 size=180,180 team_bg=1",
+             "type=score anchor=top offset=0,8 size=440,56 team_bg=1",
+             "type=compass anchor=bottom offset=0,-16 size=320,36 team_bg=1",
+             "type=player_list anchor=left offset=0,0 size=300,200 team=0 team_bg=1",
+         }) {
+        HudElement const e = parseOk(line);
+        EXPECT_TRUE(e.team_bg) << line;
+        HudElement const round = parseOk(serializeHudElement(e));
+        EXPECT_TRUE(round.team_bg) << line;
+        EXPECT_TRUE(sameElement(e, round)) << line;
+    }
+}
+
+TEST(ParseHudElementTest, TeamBgDefaultsOffAndIsOmittedWhenOff) {
+    HudElement const e = parseOk("type=panel anchor=top-left offset=0,0 size=100,50");
+    EXPECT_FALSE(e.team_bg);
+    EXPECT_EQ(serializeHudElement(e).find("team_bg"), std::string::npos);
+}
+
+TEST(ParseHudElementTest, TeamBgOnTextBarOrLineErrorsAsUnknownKey) {
+    for (char const* line : {
+             "type=text anchor=top-left offset=0,0 text=hi team_bg=1",
+             "type=bar anchor=top-left offset=0,0 size=20,100 stat=health team_bg=1",
+             "type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1 team_bg=1",
+         }) {
+        EXPECT_EQ(parseErr(line).message, "unknown key: team_bg") << line;
+    }
+}
+
+TEST(ParseHudElementTest, TeamBgNotZeroOrOneErrors) {
+    EXPECT_EQ(parseErr("type=panel anchor=top-left offset=0,0 size=100,50 team_bg=2").message,
+              "team_bg must be 0 or 1");
+}
+
 TEST(ParseHudElementTest, GroupWithColonSelectorSyntaxParsesOnAnyType) {
     HudElement const kind_group =
         parseOk("type=line anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1 group=kind:disc");

@@ -171,6 +171,20 @@ TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
     EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_base.b));
 }
 
+TEST(DeployableColorTest, MovesMonotonicallyFromEmptyToBaseAsHitPointsRise) {
+    SDL_FColor prev = deployableColor(k_deployable_base, 0.0);
+    for (int i = 1; i <= 20; ++i) {
+        SDL_FColor const c = deployableColor(k_deployable_base, i / 20.0);
+        auto const toward = [](float now, float before, float target) {
+            return target >= before ? now >= before : now <= before;
+        };
+        EXPECT_TRUE(toward(c.r, prev.r, k_deployable_base.r)) << i;
+        EXPECT_TRUE(toward(c.g, prev.g, k_deployable_base.g)) << i;
+        EXPECT_TRUE(toward(c.b, prev.b, k_deployable_base.b)) << i;
+        prev = c;
+    }
+}
+
 // --- mineDisplayColor --------------------------------- dark brown at rest/while arming, a red
 // flash for k_mine_arm_flash_ns right after arming, then a red/brown blink at
 // k_mine_alert_blink_period_ns while an agent is inside the capture radius. Exact colours are
