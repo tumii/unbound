@@ -186,6 +186,7 @@ cc_test(
         ":hold_search",
         "//src/unbound/animation:joint_limits",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/modelling:hold_table",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

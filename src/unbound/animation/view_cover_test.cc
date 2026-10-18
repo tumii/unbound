@@ -131,7 +131,6 @@ TEST(ViewCoverOfTest, TurningTheViewWithTheSolidsChangesNothing) {
                                          250.0 * mm, 80.0 * mm, 60.0 * mm);
     HeldViewSolids a;
     a.gun.push_back(ahead);
-    // The same box a quarter turn left (+90 degrees about z): (x, y) -> (-y, x).
     HeldViewSolids b;
     b.gun.push_back(WeaponBoxPose{Vec3<Length>{-200.0 * mm, 900.0 * mm, -150.0 * mm},
                                   Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{1.0, 0.0, 0.0},
@@ -180,7 +179,6 @@ TEST(ViewCoverTest, AnEmptySlotHasNoGunAndCountsOnlyTheArms) {
     EXPECT_EQ(solids.capsules.size(), 4u);
     EXPECT_EQ(solids.spheres.size(), 2u);
     EXPECT_EQ(viewCover(state).gun, 0.0);
-    // Without the arms nothing is left to see.
     HeldViewSolids none = solids;
     none.capsules.clear();
     none.spheres.clear();

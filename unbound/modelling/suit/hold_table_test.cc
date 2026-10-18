@@ -155,7 +155,6 @@ TEST(HoldAtTest, GripAndElbowHintAreLinearBetweenKeys) {
                            {0.5 * (g0.x + g1.x), 0.5 * (g0.y + g1.y), 0.5 * (g0.z + g1.z)}, 1e-9);
                 expectNear(mid.elbow_hint_mm,
                            {0.5 * (h0.x + h1.x), 0.5 * (h0.y + h1.y), 0.5 * (h0.z + h1.z)}, 1e-9);
-                // A quarter of the way: (3 g0 + g1) / 4.
                 HoldSample const q = holdAt(curve, p0 + (0.25 * (p1 - p0)));
                 expectNear(q.grip_mm,
                            {(0.75 * g0.x) + (0.25 * g1.x), (0.75 * g0.y) + (0.25 * g1.y),
@@ -228,8 +227,6 @@ TEST(HoldCoverResidualTest, EveryResidualBreaksItsRuleAtAGridPitch) {
         EXPECT_GE(r.pitch_deg, -89);
         EXPECT_LE(r.pitch_deg, 89);
         EXPECT_TRUE(r.pitch_deg % 5 == 0 || std::abs(r.pitch_deg) == 89) << r.pitch_deg;
-        // The value is the measure rounded to thousandths: a sample just past its limit may read
-        // as the limit itself, never as the other side of it.
         EXPECT_NEAR(r.value * 1000.0, std::round(r.value * 1000.0), 1e-6) << r.value;
         if (r.kind == HoldResidualKind::k_cover) {
             EXPECT_GE(r.value, 0.300 - 1e-12);

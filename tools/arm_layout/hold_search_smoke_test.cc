@@ -16,6 +16,7 @@
 #include "src/unbound/animation/joint_limits.hpp"
 #include "tools/arm_layout/hold_search.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
 
 namespace unbound::tools {
@@ -39,9 +40,11 @@ JointLimitTable const& bakedTable(suit::SuitType suit) {
     return *slot;
 }
 
-// Smoke: a bounded refinement from the shipped row. `searchHold` spends at most its budget refining
-// and then reports outside it, so the seconds it returns are at most the budget plus one report;
-// its `hard_failures` is the count of that report.
+// Smoke: a bounded refinement from the shipped row. Each of the seven keys overruns its share by
+// at most one candidate evaluation besides its seed's, and the final report runs outside the
+// budget: the seconds are at most the budget, two evaluations per key and one report. One
+// evaluation is bounded by measuring every representative gun at every check pitch on one thread
+// (a superset of any key's samples).
 TEST(HoldSearchSmokeTest, ARefinementStaysWithinItsBudgetAndReportsItsOwnResult) {
     suit::SuitType const suit = suit::SuitType::k_light;
     HoldClass const cls = HoldClass::k_side_arm;
@@ -58,9 +61,16 @@ TEST(HoldSearchSmokeTest, ARefinementStaysWithinItsBudgetAndReportsItsOwnResult)
         failures += holdHardFailure(cls, s.pitch_deg, s.measure) ? 1 : 0;
     }
     EXPECT_EQ(r.hard_failures, failures);
+    auto const eval_start = std::chrono::steady_clock::now();
+    for (weapon::WeaponType const w : holdRepresentatives(holdGunSet(suit, cls))) {
+        for (double const p : holdCheckPitches()) {
+            static_cast<void>(measureHold(table, holdCase(suit, cls, w, p), r.curve));
+        }
+    }
+    double const eval_s =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - eval_start).count();
     EXPECT_GT(r.seconds, 0.0);
-    // One report's time twice over for scheduling noise, and the budget's last coordinate move.
-    EXPECT_LE(r.seconds, budget_s + (2.0 * report_s) + 0.5);
+    EXPECT_LE(r.seconds, (budget_s + (2.0 * k_hold_key_count * eval_s) + report_s) * 1.1);
 }
 
 }  // namespace

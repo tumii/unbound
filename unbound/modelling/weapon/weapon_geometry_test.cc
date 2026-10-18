@@ -1341,7 +1341,6 @@ TEST(WeaponGripPointTest, RailGripLiesOnTheRailBottomFaceAlongItsLength) {
             EXPECT_EQ(p.up, q->offset.up - q->half_extents.up) << static_cast<int>(type);
             EXPECT_LE(std::abs(asMm(p.forward) - centre_forward), asMm(q->half_extents.forward))
                 << static_cast<int>(type);
-            // The claws close behind the rail's centre, so the gun reaches forward from them.
             EXPECT_LE(asMm(p.forward), centre_forward) << static_cast<int>(type);
         }
     }
@@ -1375,7 +1374,6 @@ TEST(RailGripSlideTest, SaddleStaysOnEveryRailAtItsRearmostPlace) {
             double const slide = asMm(railGripSlide(*q));
             EXPECT_GE(slide, -h) << static_cast<int>(type);
             EXPECT_LE(slide, 0.0) << static_cast<int>(type);
-            // The saddle's rear end sits on the rail's rear end.
             EXPECT_DOUBLE_EQ(slide - asMm(k_rail_grip_saddle_half_length), -h)
                 << static_cast<int>(type);
         }

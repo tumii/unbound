@@ -373,7 +373,7 @@ TEST(RailArmPoseTest, AWhollyReachableRailClampsThePreferredSlideToItsEnds) {
     EXPECT_GT(checked, 0);
 }
 
-// --- railReachInterval, railReachSlide ---
+// --- railReachInterval ---
 
 // The arm root of the pure reach tests: the origin.
 Vec3<Length> const k_origin{};

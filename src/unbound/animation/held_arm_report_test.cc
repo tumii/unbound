@@ -251,8 +251,6 @@ TEST(HeldCasesTest, SearchCasesAreSettledStandingAtAscendingLayoutPitchesLaserOf
 
 TEST(HeldArmReportTest, IsDeterministicAndSortedByCaseThenArmThenKind) {
     for (suit::SuitType const suit : k_suits) {
-        // Grips mirrored across the centre line break the right arm, so the report has entries
-        // to order.
         SuitHoldCurves const mirrored = movedHolds(suit, [](FrameOffsetMm g) {
             g.right = -g.right;
             return g;
