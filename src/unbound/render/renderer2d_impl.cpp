@@ -131,17 +131,14 @@ class Renderer2d final : public Renderer {
     }
 
     // ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
-    void drawFrame(FrameScene const& s, HudState const& hud) override {
+    void drawFrame(FrameScene const& s, HudState const& hud, ColorPalette const& palette) override {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // drawSpawnMarkers and drawBirdsEyeView below (and the NEXT call to pickSpawnWorld) agree
         // on the exact same camera (render/renderer_api.hpp's one-frame-lag contract).
         m_birds_eye = applyMapView(m_birds_eye_fit, m_map_view);
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
-        // Identity color from the roster, pulled toward the team hue when the
-        // agent is on one (render/visuals.hpp owns the palette and the blend).
-        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.spawn.team_id);
-        SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
+        SDL_FColor const player_effect_color = toFColor(s.ego_colors.effect);
 
         // Camera + trail bookkeeping (presentation-only, tick-gated).
         double const slice_coord = sliceCoordinate(s.slice, mmD(snapshot.live.body.position.x),
@@ -204,10 +201,10 @@ class Renderer2d final : public Renderer {
             drawStructureSlices(m_renderer, m_camera, m_map->structures, s.slice,
                                 k_structure_slice_fill, k_structure_slice_outline);
             drawDeployableSlices(m_renderer, m_camera, s.deployables, s.slice,
-                                 tickFromNanos(s.pose_ns));
+                                 tickFromNanos(s.pose_ns), s, palette);
             drawFlagSlices(m_renderer, m_camera, s.flag_stands, s.flags, s.flag_presentation,
                            s.slice, s.ego_has_body, s.ego, ego_aim, s.agents,
-                           tickFromNanos(s.pose_ns));
+                           tickFromNanos(s.pose_ns), palette);
             drawCourseMarkerSlices(m_renderer, m_camera, s.course_markers, s.slice);
             if (s.ego_has_body) {
                 drawTrail(m_renderer, m_camera, s.slice, m_trail, s.snapshot_ns,
@@ -220,9 +217,7 @@ class Renderer2d final : public Renderer {
             for (RenderAgent const& agent : s.agents) {
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, agent.state, agent.presentation,
                            weaponAimOf(agent.state), tickFromNanos(s.pose_ns), s.flags,
-                           s.flag_presentation, m_ski_dish_hold,
-                           teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id),
-                           agent.name.c_str(), toFColor(agent.effect_color));
+                           s.flag_presentation, m_ski_dish_hold, agent.colors, agent.name.c_str());
             }
             // A spectator (or a dead/unspawned ego) has no capsule to draw. The ego's held weapon
             // aims at this frame's mouse-derived world point -- the same source
@@ -232,20 +227,20 @@ class Renderer2d final : public Renderer {
                 // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, s.ego_presentation,
                            ego_aim, tickFromNanos(s.pose_ns), s.flags, s.flag_presentation,
-                           m_ski_dish_hold, player_color, s.ego_name.c_str(), player_effect_color);
+                           m_ski_dish_hold, s.ego_colors, s.ego_name.c_str());
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             for (auto const& [id, entries] : m_projectile_trails) {
-                drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
+                drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns, palette);
             }
-            drawProjectiles(m_renderer, m_camera, s.slice, s.projectiles, s.snapshot_ns);
+            drawProjectiles(m_renderer, m_camera, s.slice, s.projectiles, s.snapshot_ns, palette);
             drawExplosions(m_renderer, m_camera, s.slice, s.explosions, s.snapshot_ns);
         } else {
             Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
             drawBirdsEyeView(m_renderer, m_birds_eye, m_overview_terrain, *m_map, live_pick,
-                             s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team,
-                             hud.overview, &m_overview_structures, s.spawn_zone_effective_teams,
-                             s.spawn_zone_own_dimmed);
+                             palette, s.show_spawn_zones ? &m_spawn_zone_fills : nullptr,
+                             s.spawn_zone_team, hud.overview, &m_overview_structures,
+                             s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed);
         }
 
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
@@ -299,7 +294,8 @@ class Renderer2d final : public Renderer {
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(
                     TrailEntry{s.snapshot_ns, toTrailVec3i(p.live.position), p.spawn.weapon,
-                               static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
+                               static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns))),
+                               p.spawn.owner, p.spawn.owner_team});
             }
             for (EndedRound const& r : s.ended_rounds) {
                 mergeEndedRound(m_projectile_trails[r.id], r);

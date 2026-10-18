@@ -46,6 +46,8 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/world/color_palette.hpp"
+#include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -655,6 +657,9 @@ int main(int argc, char** argv) {
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
     // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
     unbound::WorldPresentation presentation;
+    unbound::ColorPalette const palette = unbound::buildColorPalette(
+        unbound::ColorSettings{}, unbound::ColorViewer{0, unbound::k_spectator_team});
+
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot) {
         double const look_yaw = camera_plan.scripted_look
@@ -702,11 +707,10 @@ int main(int argc, char** argv) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
         // configs/default.player.cfg's own defaults (player_color #FFFFFF, effect_color
-        // #00FFFF) -- a flat white effect colour would make the arm's hand (and every other
-        // effect_color accent -- thruster outlets, ski dish, melee trail) read as washed-out
-        // near-white instead of a distinct accent.
-        scene_input.ego_body_color = unbound::RenderColor{1.0f, 1.0f, 1.0f, 1.0f};
-        scene_input.ego_effect_color = unbound::RenderColor{0.0f, 1.0f, 1.0f, 1.0f};
+        // #00FFFF) -- a flat white effect colour would make every effect accent (thruster outlets,
+        // ski dish, melee trail) read as washed-out near-white instead of a distinct accent.
+        scene_input.ego_player = unbound::Color{255, 255, 255, 255};
+        scene_input.ego_effect = unbound::Color{0, 255, 255, 255};
         scene_input.ego_name = "scene_viewer";
         scene_input.projectiles = world.projectiles;
         scene_input.explosions = world.explosions;
@@ -722,7 +726,7 @@ int main(int argc, char** argv) {
         scene_input.flag_stands = scene_flag_stands;
         scene_input.agent_frac = 1.0;
 
-        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input, palette);
         scene.ego_attach_face =
             scene_input.ego_has_body
                 ? unbound::skiLockFaceNear(scene_input.ego, map,
@@ -756,7 +760,6 @@ int main(int argc, char** argv) {
             preview_inputs.ego = scene_input.ego;
             preview_inputs.viewer_id = scene_input.ego.spawn.agent_id;
             preview_inputs.viewer_team = scene_input.ego.spawn.team_id;
-            preview_inputs.effect_color = scene_input.ego_effect_color;
             preview_inputs.presentation = &presentation;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =
@@ -781,7 +784,7 @@ int main(int argc, char** argv) {
                 }
             }
             unbound::app::PreviewOverlays const overlays =
-                unbound::app::buildPreviewOverlays(preview_inputs);
+                unbound::app::buildPreviewOverlays(preview_inputs, scene, palette);
             scene.trajectory_tubes = overlays.tubes;
             if (overlays.beam.has_value()) scene.marker_beams.push_back(*overlays.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), overlays.turret_beams.begin(),
@@ -928,7 +931,7 @@ int main(int argc, char** argv) {
             case SceneMenu::k_none:
                 break;
         }
-        renderer->drawFrame(scene, hud_state);
+        renderer->drawFrame(scene, hud_state, palette);
         if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer->takeScreenshot()) {
             std::string const path =

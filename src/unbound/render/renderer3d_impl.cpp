@@ -114,17 +114,17 @@ static_assert(
 // (opaque) or a deployable's own hitpoint tint.
 constexpr float k_course_marker_alpha = 0.28f;
 
-// The flag stand's pole/T-bar colour: the deployable grey at full hitpoints -- only the patch
-// itself carries the team hue.
-constexpr SDL_FColor k_flag_stand_color = deployableColor(1.0);
+// The flag stand's pole/T-bar colour: a neutral grey (a stand has no owner) -- only the patch
+// itself carries the team colour.
+constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
 
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 
 /// \brief An agent's own translucent shield shell colour at `state`'s own timestamp, or
 ///   `std::nullopt` while it has nothing to show.
-/// \detail `render::k_shield_shell_color`'s rgb and alpha, the shell's existing 3D-only
-///   translucency, scaled by `render::shieldFlashAlpha(state, presentation) /
+/// \detail `effect`'s rgb (the agent's resolved effect colour) at `render::k_shield_shell_alpha`,
+///   the shell's 3D-only translucency, scaled by `render::shieldFlashAlpha(state, presentation) /
 ///   render::k_shield_flash_peak_alpha`
 ///   -- 0 (nullopt) when the shield hasn't blocked anything in the last
 ///   `render::k_shield_flash_duration_ns`, at the shell's ordinary alpha the instant it does,
@@ -132,20 +132,20 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
 ///   the draw call outright rather than submitting an invisible one.
 [[nodiscard]] std::optional<SDL_FColor> agentShieldShellColor(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
-    unbound::TickPoint now) {
+    unbound::TickPoint now, SDL_FColor effect) {
     float const flash_alpha = render::shieldFlashAlpha(state, presentation, now);
     if (flash_alpha <= 0.0f) return std::nullopt;
-    SDL_FColor color = render::k_shield_shell_color;
+    SDL_FColor color{effect.r, effect.g, effect.b, render::k_shield_shell_alpha};
     color.a *= flash_alpha / render::k_shield_flash_peak_alpha;
     return color;
 }
 
 /// \brief The shield flash shell's per-draw glow: `k_glow_shield_flash` at the shell's peak alpha,
-///   `render::k_shield_shell_color.a` (the alpha agentShieldShellColor draws the shell at while the
+///   `render::k_shield_shell_alpha` (the alpha agentShieldShellColor draws the shell at while the
 ///   flash is at its own peak), so the halo has the level's size at the flash peak and fades with
 ///   the flash.
 [[nodiscard]] float shieldFlashGlow() {
-    return render::glowForAlpha(render::k_glow_shield_flash, render::k_shield_shell_color.a);
+    return render::glowForAlpha(render::k_glow_shield_flash, render::k_shield_shell_alpha);
 }
 
 /// \brief The overcharge rim's per-draw glow: `k_glow_overcharge_rim` at the rim's nominal alpha
@@ -377,7 +377,7 @@ class Renderer3d final : public Renderer {
         m_last_projectile_trail_tick_ns = -1;
     }
 
-    void drawFrame(FrameScene const& s, HudState const& hud) override {
+    void drawFrame(FrameScene const& s, HudState const& hud, ColorPalette const& palette) override {
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // this frame's drawing and the NEXT call to pickSpawnWorld agree on the exact same camera
         // (render/renderer_api.hpp's one-frame-lag contract).
@@ -385,12 +385,9 @@ class Renderer3d final : public Renderer {
         PlayerState const& snapshot = s.ego;
         bool const playing = sceneShowsWorldState(s);
         Vec3 const ego_pos = toRenderVec3(snapshot.live.body.position);
-        // Identity color from the roster, pulled toward the team hue when the
-        // agent is on one (render/visuals.hpp owns the palette and the blend).
-        SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.spawn.team_id);
-        SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
-        SDL_FColor const player_armor_color =
-            render::suitArmorColor(s.ego.spawn.team_id, toFColor(s.ego_body_color));
+        SDL_FColor const player_color = toFColor(s.ego_colors.player);
+        SDL_FColor const player_effect_color = toFColor(s.ego_colors.effect);
+        SDL_FColor const player_armor_color = toFColor(s.ego_colors.team);
 
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
@@ -565,7 +562,7 @@ class Renderer3d final : public Renderer {
                         static_cast<double>(toMillimeters(flag.live.position.z))});
                 }
                 SDL_FColor const marker_color =
-                    teamColor(flag.spawn.team_id).value_or(k_spawn_zone_unbound_color);
+                    opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
                 char const* label =
                     highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
                 render::drawFlagMarker3d(cam, m_width, m_height, toVec3(pose.pole_bottom),
@@ -579,7 +576,7 @@ class Renderer3d final : public Renderer {
         ImGui::Render();
 
         // --- World submission + GPU pass ---
-        drawWorld(s, cam, playing, map_select, ego_pos, player_color, player_armor_color,
+        drawWorld(s, palette, cam, playing, map_select, ego_pos, player_color, player_armor_color,
                   player_effect_color);
         pruneBodyMotionHold(m_body_motion_hold);
     }
@@ -630,7 +627,8 @@ class Renderer3d final : public Renderer {
     /// \brief Advances `m_debris` to this frame and draws its pieces.
     /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`: the suits of
     ///   this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every
-    ///   `s.agents` entry with the aim, team-tinted colour and effect colour it is drawn with;
+    ///   `s.agents` entry with the aim and the resolved player, team and effect colours it is drawn
+    ///   with;
     ///   each with `motionOf`) go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and
     ///   `s.round_epoch`, then `addDebris` draws the pieces with `s.suit_model` and the suit mesh
     ///   table, suit-lit (`beginSuitLighting`) and flat again afterwards. Otherwise the field is
@@ -659,11 +657,9 @@ class Renderer3d final : public Renderer {
                 .presentation = agent.presentation,
                 .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state)),
                 .motion = motionOf(agent.state.spawn.agent_id),
-                .body_color =
-                    to_render(teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id)),
-                .armor_color = to_render(
-                    render::suitArmorColor(agent.state.spawn.team_id, toFColor(agent.body_color))),
-                .effect_color = agent.effect_color});
+                .body_color = agent.colors.player,
+                .armor_color = agent.colors.team,
+                .effect_color = agent.colors.effect});
         }
         render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
         beginSuitLighting(s.suit_model);
@@ -814,6 +810,8 @@ class Renderer3d final : public Renderer {
         Vec3 end{};
         std::int64_t spawn_ns = 0;
         weapon::ProjectileType kind = weapon::ProjectileType::k_rail_slug;
+        std::uint64_t owner = 0;
+        std::uint8_t owner_team = 0;
     };
 
     /// \brief Advances the projectile and beam trail histories to `s`: clears both on a new round
@@ -837,7 +835,8 @@ class Renderer3d final : public Renderer {
                 if (trail.empty()) seedTrail(p, s.snapshot_ns);
                 trail.push_back(
                     TrailEntry{s.snapshot_ns, toTrailVec3i(p.live.position), p.spawn.weapon,
-                               static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)))});
+                               static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns))),
+                               p.spawn.owner, p.spawn.owner_team});
             }
             for (EndedRound const& r : s.ended_rounds) {
                 if (isBeamTrailProjectile(weapon::projectile(r.weapon))) {
@@ -908,6 +907,8 @@ class Renderer3d final : public Renderer {
                 beamMuzzleFromFlight(toPhysicsVec3(p.live.prev_position), p.live.velocity, age_ns);
             cache.spawn_ns = toNanos(p.spawn.spawn_timestamp);
             cache.kind = projectileBody(p);
+            cache.owner = p.spawn.owner;
+            cache.owner_team = p.spawn.owner_team;
         }
         BeamSegment const segment =
             beamSegment(cache.muzzle, toPhysicsVec3(p.live.position), p.live.velocity);
@@ -934,6 +935,7 @@ class Renderer3d final : public Renderer {
                          end.z.numerical_value_in(mm)};
         cache.spawn_ns = toNanos(r.spawn_tick);
         cache.kind = weapon::projectile(r.weapon);
+        cache.owner = r.id >> 32U;
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
@@ -1209,9 +1211,9 @@ class Renderer3d final : public Renderer {
         m_entity->addGhostShell(center, radius, shell_color);
     }
 
-    void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
-                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_armor_color,
-                   SDL_FColor player_effect_color) {
+    void drawWorld(FrameScene const& s, ColorPalette const& palette, Camera3D const& cam,
+                   bool playing, bool map_select, Vec3 const& ego_pos, SDL_FColor player_color,
+                   SDL_FColor player_armor_color, SDL_FColor player_effect_color) {
         // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
         unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
@@ -1259,14 +1261,17 @@ class Renderer3d final : public Renderer {
                     unbound::Vec3<Length>{deployable.spawn.half_extents.x,
                                           deployable.spawn.half_extents.y,
                                           deployable.spawn.half_extents.z}};
-                render::addDeployableModel(*m_entity, deployable, frame, s.pose_ns);
+                RenderAgentColors const owner =
+                    sceneAgentColors(s, palette, deployable.spawn.owner, deployable.spawn.team_id);
+                render::addDeployableModel(*m_entity, deployable, frame, s.pose_ns,
+                                           toFColor(owner.team), toFColor(owner.player));
                 render3d::Vec3 const forward{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
                 render3d::Vec3 const right{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
                 render3d::Vec3 const up{0.0, 0.0, 1.0};
                 if (deployable.live.shield > 0 &&
                     render::shieldDrawBorder(deployable.live.shield, deployable.spawn.shield_max,
                                              deployable.live.last_damage, deployable_now)) {
-                    SDL_FColor shell_color = k_shield_border_color;
+                    SDL_FColor shell_color = toFColor(owner.effect);
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.spawn.kind == DeployableKind::k_protector_turret) {
                         // Reuses the suit's drawer: a cylinder + full-sphere pair would double-draw
@@ -1340,7 +1345,7 @@ class Renderer3d final : public Renderer {
                     pole_top, tbar_axis, toMillimetersF64(k_flag_pole_radius_mm),
                     toMillimetersF64(k_flag_tbar_width_mm) * 0.5, k_flag_stand_color);
                 SDL_FColor const patch_color =
-                    teamColor(flag.spawn.team_id).value_or(k_spawn_zone_unbound_color);
+                    opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
                 // addOrientedBox pairs half_extents_mm with (right, up, forward) -- the patch is a
                 // vertical square hanging from the T-bar, so `forward` (tbar_axis) and `up` each
                 // get the full half-width and only `right` (patch_normal, the thin axis) gets the
@@ -1373,11 +1378,9 @@ class Renderer3d final : public Renderer {
             }
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
-                SDL_FColor const color =
-                    teamTinted(toFColor(agent.body_color), agent.state.spawn.team_id);
-                SDL_FColor const effect = toFColor(agent.effect_color);
-                SDL_FColor const armor =
-                    render::suitArmorColor(agent.state.spawn.team_id, toFColor(agent.body_color));
+                SDL_FColor const color = toFColor(agent.colors.player);
+                SDL_FColor const effect = toFColor(agent.colors.effect);
+                SDL_FColor const armor = toFColor(agent.colors.team);
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
                 BodyMotion const motion = motionOf(agent.state.spawn.agent_id);
@@ -1387,8 +1390,8 @@ class Renderer3d final : public Renderer {
                                     motion, s.mesh_armor);
                 endSuitLighting();
                 addContactShadow(agent.state, s.suit_model);
-                if (std::optional<SDL_FColor> const shell_color =
-                        agentShieldShellColor(agent.state, agent.presentation, frame_tick)) {
+                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
+                        agent.state, agent.presentation, frame_tick, effect)) {
                     m_entity->addTranslucentCapsule(
                         render::suitMeshIndex(agent.state.spawn.suit_type),
                         toRenderVec3(agent.state.live.body.position),
@@ -1418,7 +1421,8 @@ class Renderer3d final : public Renderer {
                                s.flags, s.flag_presentation, color, effect, motion, s.suit_model,
                                m_suit_meshes, armor);
                 endSuitLighting();
-                render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion);
+                render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion,
+                                         armor, color);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
                                          colorForProjectile, motion);
                 beginSuitLighting(s.suit_model);
@@ -1449,8 +1453,8 @@ class Renderer3d final : public Renderer {
                                     player_effect_color, ego_motion, s.mesh_armor);
                 endSuitLighting();
                 addContactShadow(s.ego, s.suit_model);
-                if (std::optional<SDL_FColor> const shell_color =
-                        agentShieldShellColor(s.ego, s.ego_presentation, frame_tick)) {
+                if (std::optional<SDL_FColor> const shell_color = agentShieldShellColor(
+                        s.ego, s.ego_presentation, frame_tick, player_effect_color)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.spawn.suit_type),
                                                     ego_pos, render::k_shield_shell_inflate_scale,
                                                     *shell_color, shieldFlashGlow(),
@@ -1504,7 +1508,8 @@ class Renderer3d final : public Renderer {
                                s.flag_presentation, player_color, player_effect_color, ego_motion,
                                s.suit_model, m_suit_meshes, player_armor_color);
                 endSuitLighting();
-                render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
+                render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion,
+                                         player_armor_color, player_color);
                 // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
                 render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
                                          ego_motion);
@@ -1537,7 +1542,7 @@ class Renderer3d final : public Renderer {
             }
             if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 
-            drawProjectiles(s, cam.position, grapple_line_viewport_px_per_radian);
+            drawProjectiles(s, palette, cam.position, grapple_line_viewport_px_per_radian);
             drawExplosions(s);
         }
         // Map-select's own live-pick preview is screen-space (drawn earlier by
@@ -1556,7 +1561,7 @@ class Renderer3d final : public Renderer {
                 m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 if (map_select && s.show_spawn_zones) {
-                    m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team,
+                    m_spawn_zones->render(cmd, pass, mvp_f, palette, s.spawn_zone_team,
                                           s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed);
                 }
                 m_entity->render(cmd, pass);
@@ -1578,7 +1583,8 @@ class Renderer3d final : public Renderer {
     ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path. A
     ///   no-op once its own alpha has reached 0 or its two endpoints coincide.
     /// \todo ISSUE 26-09-07-04 Fix bounds grid and beam overlay draw/readability issues
-    void drawBeamTrail(BeamCache const& cache, std::int64_t sim_now_ns) {
+    void drawBeamTrail(BeamCache const& cache, ColorPalette const& palette,
+                       std::int64_t sim_now_ns) {
         std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
         float const alpha = beamTrailAlpha(cache.kind, age_ns);
         if (alpha <= 0.0f) return;
@@ -1587,7 +1593,7 @@ class Renderer3d final : public Renderer {
         double const length_mm = render3d::length(diff);
         if (length_mm <= 0.0) return;
 
-        SDL_FColor color = colorForProjectileKind(cache.kind);
+        SDL_FColor color = roundKindColor(palette, cache.owner, cache.owner_team, cache.kind);
         color.a = alpha;
         m_entity->addTranslucentOrientedCylinder(
             cache.start + diff * 0.5, diff * (1.0 / length_mm),
@@ -1663,8 +1669,8 @@ class Renderer3d final : public Renderer {
     ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
     ///   `k_glow_projectile_head`.
     /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
-    void drawProjectiles(FrameScene const& s, Vec3 const& camera_pos_mm,
-                         double viewport_px_per_radian) {
+    void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
+                         Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
         // current snapshot spans; the streak fades by age within each kind's window.
         double const frac = s.snapshot_arrival_ns < 0
@@ -1682,7 +1688,7 @@ class Renderer3d final : public Renderer {
             live_ids.insert(p.spawn.id);
             if (isBeamTrailProjectile(projectileBody(p))) {
                 if (auto const it = m_beam_trails.find(p.spawn.id); it != m_beam_trails.end()) {
-                    drawBeamTrail(it->second, sim_now_ns);
+                    drawBeamTrail(it->second, palette, sim_now_ns);
                 }
                 continue;
             }
@@ -1694,7 +1700,8 @@ class Renderer3d final : public Renderer {
                         : projectileHeadRenderRadiusMm(projectileBody(p)).numerical_value_in(mm);
             float const fade = static_cast<float>(outOfMapFade(p, tickFromNanos(s.snapshot_ns)));
             bool const faded = fade < 1.0f;
-            SDL_FColor color = colorForProjectile(p.spawn.weapon);
+            SDL_FColor color =
+                roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
             Vec3 const head = ui::lerpVec3(toRenderVec3(p.live.prev_position),
                                            toRenderVec3(p.live.position), frac);
 
@@ -1791,7 +1798,8 @@ class Renderer3d final : public Renderer {
             weapon::ProjectileType const kind = weapon::projectile(entries.back().weapon);
             weapon::WeaponType const fired_by = entries.back().weapon;
             double const radius_mm = projectileHeadRenderRadiusMm(kind).numerical_value_in(mm);
-            SDL_FColor const color = colorForProjectile(fired_by);
+            SDL_FColor const color =
+                roundColor(palette, entries.back().owner, entries.back().owner_team, fired_by);
 
             std::vector<ui::TracerPathPoint> path;
             path.reserve(entries.size());
@@ -1809,7 +1817,7 @@ class Renderer3d final : public Renderer {
         // here over its own trailWindowNsForProjectile, from its own frozen BeamCache.
         for (auto const& [id, cache] : m_beam_trails) {
             if (live_ids.contains(id)) continue;
-            drawBeamTrail(cache, sim_now_ns);
+            drawBeamTrail(cache, palette, sim_now_ns);
         }
     }
 

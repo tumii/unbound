@@ -44,6 +44,17 @@ using namespace mp_units::si::unit_symbols;  // NOLINT(build/namespaces)
 
 constexpr double k_tol_mm = 1e-6;
 constexpr RenderColor k_effect{0.2f, 0.6f, 0.9f, 1.0f};
+constexpr RenderColor k_player{0.8f, 0.3f, 0.5f, 1.0f};
+
+// A frame scene whose ego draws in `player` and `effect` (the colours the ego's beam and tubes
+// take), with no other agents.
+FrameScene egoColorScene(RenderColor player = k_player, RenderColor effect = k_effect) {
+    FrameScene scene;
+    scene.ego_colors = RenderAgentColors{RenderColor{}, player, effect};
+    return scene;
+}
+
+ColorPalette const k_palette{};
 
 PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
     PlayerState agent;
@@ -79,7 +90,6 @@ struct Scene {
         in.ego_has_body = true;
         in.ego = world.agents[0];
         in.path_subject = world.agents[0];
-        in.effect_color = k_effect;
         return in;
     }
 };
@@ -103,7 +113,7 @@ TrajectoryPreview predictFor(Scene const& scene, PlayerState const& subject,
 
 TEST(BuildPreviewOverlaysTest, NothingIsShownWithPathAndLaserOff) {
     Scene const scene;
-    PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs(), egoColorScene(), k_palette);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_FALSE(out.beam.has_value());
     EXPECT_FALSE(out.lasered_agent.has_value());
@@ -115,7 +125,7 @@ TEST(BuildPreviewOverlaysTest, ShowPathGivesOneTubeOfThePredictedCentres) {
     in.show_path = true;
     in.held.jet_held = true;
     in.held.thrust_z = 1;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 1u);
     expectTubeMatches(predictFor(scene, *in.path_subject, in.held), out.tubes[0]);
     EXPECT_FALSE(out.beam.has_value());
@@ -126,7 +136,7 @@ TEST(BuildPreviewOverlaysTest, ShowPathWithoutASubjectGivesNoTube) {
     PreviewOverlayInputs in = scene.inputs();
     in.show_path = true;
     in.path_subject.reset();
-    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
+    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
 // ISSUE 26-09-30-33 Laser and ballistic test gaps
@@ -135,7 +145,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
     in.ego_has_body = false;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     EXPECT_FALSE(out.beam.has_value());
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_FALSE(out.lasered_agent.has_value());
@@ -145,7 +155,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheWristLaserPoint
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
 
     ASSERT_TRUE(out.beam.has_value());
     Vec3<Length> const origin = wristLaserPoint(in.ego, weaponAimOf(in.ego), scene.world.tick);
@@ -172,7 +182,7 @@ TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
     in.show_path = true;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 2u);
     expectTubeMatches(predictFor(scene, *in.path_subject, in.held), out.tubes[0]);
     PlayerState const& target = scene.world.agents[1];
@@ -186,7 +196,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
     in.ego.live.look.view_pitch = pitchToQuantum(-0.6);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.beam.has_value());
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_FALSE(out.lasered_agent.has_value());
@@ -195,12 +205,12 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
     EXPECT_NEAR(out.beam->end_mm.z, 0.0, k_marker_laser_solid_step_mm);
 }
 
-TEST(BuildPreviewOverlaysTest, TubesAreTranslucentAndTheBeamOpaqueInTheEffectRgb) {
+TEST(BuildPreviewOverlaysTest, TubesAreTranslucentInTheEffectRgbAndTheBeamOpaqueInThePlayerRgb) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
     in.show_path = true;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_FALSE(out.tubes.empty());
     for (TrajectoryTube const& tube : out.tubes) {
         EXPECT_EQ(tube.color.r, k_effect.r);
@@ -210,9 +220,9 @@ TEST(BuildPreviewOverlaysTest, TubesAreTranslucentAndTheBeamOpaqueInTheEffectRgb
         EXPECT_GT(tube.color.a, 0.0f);
     }
     ASSERT_TRUE(out.beam.has_value());
-    EXPECT_EQ(out.beam->color.r, k_effect.r);
-    EXPECT_EQ(out.beam->color.g, k_effect.g);
-    EXPECT_EQ(out.beam->color.b, k_effect.b);
+    EXPECT_EQ(out.beam->color.r, k_player.r);
+    EXPECT_EQ(out.beam->color.g, k_player.g);
+    EXPECT_EQ(out.beam->color.b, k_player.b);
     EXPECT_EQ(out.beam->color.a, 1.0f);
 }
 
@@ -222,7 +232,7 @@ TEST(BuildPreviewOverlaysTest, ALaseredAgentThatIsAlsoThePathSubjectGetsItsOwnTu
     in.path_subject = scene.world.agents[1];
     in.show_path = true;
     setLaser(&in.ego, true);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.lasered_agent.has_value());
     EXPECT_EQ(*out.lasered_agent, 1u);
     ASSERT_EQ(out.tubes.size(), 2u);
@@ -288,7 +298,6 @@ struct CacheScene {
         f.others = &others;
         f.deployables = &deployables;
         f.flags = &flags;
-        f.effect_color = k_effect;
         return f;
     }
 };
@@ -343,7 +352,6 @@ PreviewOverlayInputs inputsFor(PreviewFrame const& f, WorldState const& world) {
     in.held = f.held;
     in.path_subject = f.ego;
     in.show_path = f.show_path;
-    in.effect_color = f.effect_color;
     in.viewer_id = f.viewer_id;
     in.viewer_team = f.viewer_team;
     return in;
@@ -366,11 +374,10 @@ TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFram
     in.held = f.held;
     in.path_subject = f.ego;
     in.show_path = f.show_path;
-    in.effect_color = f.effect_color;
     PreviewOverlayCache cache;
-    PreviewOverlays const& cached = cache.update(f);
+    PreviewOverlays const& cached = cache.update(f, egoColorScene(), k_palette);
     ASSERT_EQ(cached.tubes.size(), 2u);
-    expectOverlaysEqual(buildPreviewOverlays(in), cached);
+    expectOverlaysEqual(buildPreviewOverlays(in, egoColorScene(), k_palette), cached);
 }
 
 TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildEachPartOnce) {
@@ -379,7 +386,7 @@ TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildEachPartOnce) {
     f.show_path = true;
     setLaser(&f.ego, true);
     PreviewOverlayCache cache;
-    for (int i = 0; i < 5; ++i) (void)cache.update(f);
+    for (int i = 0; i < 5; ++i) (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 1u);
     EXPECT_EQ(cache.laserBuilds(), 1u);
 }
@@ -390,9 +397,9 @@ TEST(PreviewOverlayCacheTest, ANewTickRebuildsBothParts) {
     f.show_path = true;
     setLaser(&f.ego, true);
     PreviewOverlayCache cache;
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     f.tick = nextTick(f.tick);
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 2u);
     EXPECT_EQ(cache.laserBuilds(), 2u);
 }
@@ -403,13 +410,14 @@ TEST(PreviewOverlayCacheTest, AnEffectRgbChangeRebuildsBothPartsButAnAlphaChange
     f.show_path = true;
     setLaser(&f.ego, true);
     PreviewOverlayCache cache;
-    (void)cache.update(f);
-    f.effect_color.a = 0.5f;
-    (void)cache.update(f);
+    RenderColor effect = k_effect;
+    (void)cache.update(f, egoColorScene(k_player, effect), k_palette);
+    effect.a = 0.5f;
+    (void)cache.update(f, egoColorScene(k_player, effect), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 1u);
     EXPECT_EQ(cache.laserBuilds(), 1u);
-    f.effect_color.r = 0.7f;
-    PreviewOverlays const& out = cache.update(f);
+    effect.r = 0.7f;
+    PreviewOverlays const& out = cache.update(f, egoColorScene(k_player, effect), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 2u);
     EXPECT_EQ(cache.laserBuilds(), 2u);
     ASSERT_FALSE(out.tubes.empty());
@@ -436,10 +444,10 @@ TEST(PreviewOverlayCacheTest, EachHeldMovementKeyRebuildsThePathButNeverTheLaser
     };
     for (std::size_t i = 0; i < changes.size(); ++i) {
         PreviewOverlayCache cache;
-        (void)cache.update(base);
+        (void)cache.update(base, egoColorScene(), k_palette);
         PreviewFrame changed = base;
         changes[i](&changed.held);
-        (void)cache.update(changed);
+        (void)cache.update(changed, egoColorScene(), k_palette);
         EXPECT_EQ(cache.pathBuilds(), 2u) << "change " << i;
         EXPECT_EQ(cache.laserBuilds(), 1u) << "change " << i;
     }
@@ -450,12 +458,12 @@ TEST(PreviewOverlayCacheTest, ViewAnglesAimPointAndControlsTickDoNotRebuildThePa
     PreviewFrame f = scene.frame();
     f.show_path = true;
     PreviewOverlayCache cache;
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     f.held.view_yaw = 12000;
     f.held.view_pitch = -3000;
     f.held.aim_target = Vec3Point<ExactLength>{1 * mm, 2 * mm, 3 * mm};
     f.held.tick = nextTick(f.tick);
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 1u);
 }
 
@@ -463,7 +471,7 @@ TEST(PreviewOverlayCacheTest, AHiddenPartIsNeitherBuiltNorDrawn) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     PreviewOverlayCache cache;
-    PreviewOverlays const& out = cache.update(f);
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_FALSE(out.beam.has_value());
     EXPECT_FALSE(out.lasered_agent.has_value());
@@ -477,15 +485,15 @@ TEST(PreviewOverlayCacheTest, HidingOnePartDropsItFromTheOutputAndKeepsTheOther)
     f.show_path = true;
     setLaser(&f.ego, true);
     PreviewOverlayCache cache;
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     setLaser(&f.ego, false);
-    PreviewOverlays const& path_only = cache.update(f);
+    PreviewOverlays const& path_only = cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(path_only.tubes.size(), 1u);
     EXPECT_FALSE(path_only.beam.has_value());
     EXPECT_FALSE(path_only.lasered_agent.has_value());
     setLaser(&f.ego, true);
     f.show_path = false;
-    PreviewOverlays const& laser_only = cache.update(f);
+    PreviewOverlays const& laser_only = cache.update(f, egoColorScene(), k_palette);
     EXPECT_TRUE(laser_only.beam.has_value());
     EXPECT_EQ(laser_only.tubes.size(), 1u);
     EXPECT_EQ(laser_only.lasered_agent, std::optional<std::uint64_t>{1u});
@@ -498,7 +506,7 @@ TEST(PreviewOverlayCacheTest, WithoutABodyNothingIsBuiltOrDrawn) {
     setLaser(&f.ego, true);
     f.ego_has_body = false;
     PreviewOverlayCache cache;
-    PreviewOverlays const& out = cache.update(f);
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_FALSE(out.beam.has_value());
     EXPECT_EQ(cache.pathBuilds(), 0u);
@@ -511,11 +519,11 @@ TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
     f.show_path = true;
     setLaser(&f.ego, true);
     PreviewOverlayCache cache;
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     cache.reset();
     EXPECT_EQ(cache.pathBuilds(), 1u);
     EXPECT_EQ(cache.laserBuilds(), 1u);
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 2u);
     EXPECT_EQ(cache.laserBuilds(), 2u);
 }
@@ -542,7 +550,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AnAttachingCastGivesAnOpaqueGrappleColoure
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
     PreviewOverlayInputs in = scene.inputs();
     in.held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     std::optional<GrappleAimPreview> const expected =
         previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target);
     ASSERT_TRUE(expected.has_value());
@@ -581,7 +589,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AGroundCastGivesATranslucentGroundColoured
     in.held.aim_target = Vec3Point<ExactLength>{2000 * mm, 2000 * mm, 0 * mm};
     ASSERT_EQ(previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target)->hit.outcome,
               GrappleCastOutcome::k_ground);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.grapple_aim.has_value());
     ASSERT_TRUE(out.grapple_aim->orb.has_value());
     expectRgb(render::k_grapple_aim_ground_color.r, render::k_grapple_aim_ground_color.g,
@@ -596,7 +604,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AMissGivesTheShellWithoutAnOrb) {
     in.held.aim_target = Vec3Point<ExactLength>{0 * mm, 1000 * mm, 100'000 * mm};
     ASSERT_EQ(previewGrappleAim(scene.world, scene.map, in.ego, in.held.aim_target)->hit.outcome,
               GrappleCastOutcome::k_miss);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.grapple_aim.has_value());
     EXPECT_FALSE(out.grapple_aim->orb.has_value());
 }
@@ -606,15 +614,16 @@ TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
     PreviewOverlayInputs idle = scene.inputs();
     idle.ego.live.arm.item = ArmItem::k_grapple;
     idle.ego.live.arm.charge_ns = 0 * ns;
-    EXPECT_FALSE(buildPreviewOverlays(idle).grapple_aim.has_value());
+    EXPECT_FALSE(buildPreviewOverlays(idle, egoColorScene(), k_palette).grapple_aim.has_value());
 
     scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
     PreviewOverlayInputs bodiless = scene.inputs();
     bodiless.ego_has_body = false;
-    EXPECT_FALSE(buildPreviewOverlays(bodiless).grapple_aim.has_value());
+    EXPECT_FALSE(
+        buildPreviewOverlays(bodiless, egoColorScene(), k_palette).grapple_aim.has_value());
 
     PreviewOverlayInputs charging = scene.inputs();
-    EXPECT_TRUE(buildPreviewOverlays(charging).grapple_aim.has_value())
+    EXPECT_TRUE(buildPreviewOverlays(charging, egoColorScene(), k_palette).grapple_aim.has_value())
         << "independent of show_path and laser_on, both off here";
 }
 
@@ -649,13 +658,15 @@ TEST(MarkerMarkVisibleToTest, ATeamlessTurretsMarkIsSeenByItsOwnerOnly) {
     EXPECT_FALSE(markerMarkVisibleTo(turret, 0, 8));
 }
 
-TEST(MarkerBeamColorTest, ATeamTurretIsInItsTeamColourATeamlessOneInTheBotEffectColour) {
-    RenderColor const team = markerBeamColor(markerTurret(1, 1, 7, 0, 0));
-    ASSERT_TRUE(teamColor(1).has_value());
-    expectRgb(teamColor(1)->r, teamColor(1)->g, teamColor(1)->b, team);
+TEST(MarkerBeamColorTest, AnAbsentOwnersTurretTakesItsTeamsPalettePlayerColour) {
+    FrameScene const scene = egoColorScene();
+    RenderColor const team = markerBeamColor(markerTurret(1, 1, 7, 0, 0), scene, k_palette);
+    RenderColor const expected_team = renderColorOf(paletteTeam(k_palette, 1).player);
+    expectRgb(expected_team.r, expected_team.g, expected_team.b, team);
     EXPECT_EQ(team.a, 1.0f);
-    RenderColor const teamless = markerBeamColor(markerTurret(1, 0, 7, 0, 0));
-    expectRgb(k_bot_effect_color.r, k_bot_effect_color.g, k_bot_effect_color.b, teamless);
+    RenderColor const teamless = markerBeamColor(markerTurret(1, 0, 7, 0, 0), scene, k_palette);
+    RenderColor const expected_teamless = renderColorOf(paletteTeam(k_palette, 0).player);
+    expectRgb(expected_teamless.r, expected_teamless.g, expected_teamless.b, teamless);
     EXPECT_EQ(teamless.a, 1.0f);
 }
 
@@ -674,7 +685,7 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
     PreviewOverlayInputs in = scene.inputs();
     // Beams show for every viewer, with or without a body.
     in.ego_has_body = false;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.turret_beams.size(), 2u);
     double const range_mm =
         extension<weapon::Marker>(weapon::WeaponType::k_marker)->range.numerical_value_in(mm);
@@ -691,7 +702,7 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
         EXPECT_NEAR(beam.end_mm.x, hit.end.x.numerical_value_in(mm), k_tol_mm) << i;
         EXPECT_NEAR(beam.end_mm.y, hit.end.y.numerical_value_in(mm), k_tol_mm) << i;
         EXPECT_NEAR(beam.end_mm.z, hit.end.z.numerical_value_in(mm), k_tol_mm) << i;
-        RenderColor const color = markerBeamColor(d);
+        RenderColor const color = markerBeamColor(d, egoColorScene(), k_palette);
         expectRgb(color.r, color.g, color.b, beam.color);
     }
 }
@@ -702,12 +713,13 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkerWithoutATrackedAgentDrawsNoBeamOneWi
     DeployableState idle = markerTurret(1, 1, 7, -3000, 0);
     idle.live.tracked_agent = std::nullopt;
     scene.world.deployables = {idle};
-    EXPECT_TRUE(buildPreviewOverlays(scene.inputs()).turret_beams.empty());
+    EXPECT_TRUE(
+        buildPreviewOverlays(scene.inputs(), egoColorScene(), k_palette).turret_beams.empty());
 
     DeployableState tracking = idle;
     tracking.live.tracked_agent = 1;
     scene.world.deployables = {idle, tracking};
-    PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs(), egoColorScene(), k_palette);
     ASSERT_EQ(out.turret_beams.size(), 1u);
     Vec3<Length> const start = markerEmitterPoint(tracking);
     EXPECT_NEAR(out.turret_beams[0].start_mm.x, start.x.numerical_value_in(mm), k_tol_mm);
@@ -744,7 +756,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
 
     in.viewer_team = 1;
     in.viewer_id = 0;
-    PreviewOverlays const own = buildPreviewOverlays(in);
+    PreviewOverlays const own = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(own.tubes.size(), 1u);
     PlayerState const& target = scene.world.agents[1];
     expectTubeMatches(
@@ -752,15 +764,15 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
             predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
             target),
         own.tubes[0]);
-    RenderColor const color = markerBeamColor(turret);
+    RenderColor const color = markerBeamColor(turret, egoColorScene(), k_palette);
     expectRgb(color.r, color.g, color.b, own.tubes[0].color);
     EXPECT_GT(own.tubes[0].color.a, 0.0f);
     EXPECT_LT(own.tubes[0].color.a, 1.0f);
 
     in.viewer_team = 2;
-    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty()) << "enemy team";
+    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty()) << "enemy team";
     in.viewer_team = k_spectator_team;
-    PreviewOverlays const spectator = buildPreviewOverlays(in);
+    PreviewOverlays const spectator = buildPreviewOverlays(in, egoColorScene(), k_palette);
     EXPECT_TRUE(spectator.tubes.empty()) << "spectator";
     EXPECT_EQ(spectator.turret_beams.size(), 1u) << "a spectator still sees the beam";
 }
@@ -774,7 +786,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTh
     scene.world.deployables = {unmarked, ghost};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
+    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
 TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretStillBeams) {
@@ -784,7 +796,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretS
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_EQ(out.turret_beams.size(), 1u);
 }
@@ -800,7 +812,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnUntrackedMarkerStillTubesItsMarkedAgent) 
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     EXPECT_TRUE(out.turret_beams.empty());
     EXPECT_EQ(out.tubes.size(), 1u);
 }
@@ -815,7 +827,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
     scene.world.deployables = {a, b};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    EXPECT_EQ(buildPreviewOverlays(in).tubes.size(), 1u);
+    EXPECT_EQ(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.size(), 1u);
 }
 
 TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTube) {
@@ -827,7 +839,7 @@ TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTu
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
     setLaser(&in.ego, true);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
     ASSERT_EQ(out.tubes.size(), 1u);
     expectRgb(k_effect.r, k_effect.g, k_effect.b, out.tubes[0].color);
@@ -844,22 +856,23 @@ TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChan
     PreviewFrame f = scene.frame();
     f.viewer_team = 1;
     PreviewOverlayCache cache;
-    PreviewOverlays const& first = cache.update(f);
+    PreviewOverlays const& first = cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.markerBuilds(), 1u);
     EXPECT_EQ(first.turret_beams.size(), 1u);
     EXPECT_EQ(first.tubes.size(), 1u);
 
-    f.effect_color.r = 0.1f;
+    RenderColor effect = k_effect;
+    effect.r = 0.1f;
     f.held.move_left = true;
     f.viewer_team = 2;
     f.viewer_id = 5;
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(k_player, effect), k_palette);
     EXPECT_EQ(cache.markerBuilds(), 1u) << "colour, keys and viewer within a tick";
 
     f.tick = nextTick(f.tick);
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.markerBuilds(), 2u);
-    (void)cache.update(f);
+    (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.markerBuilds(), 2u);
 }
 
@@ -868,9 +881,10 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
     PreviewFrame f = scene.frame();
     f.ego = chargingGrappler(f.ego);
     PreviewOverlayCache cache;
-    EXPECT_TRUE(cache.update(f).grapple_aim.has_value());
+    EXPECT_TRUE(cache.update(f, egoColorScene(), k_palette).grapple_aim.has_value());
     f.ego.live.arm.charge_ns = 0 * ns;
-    EXPECT_FALSE(cache.update(f).grapple_aim.has_value()) << "released within the same tick";
+    EXPECT_FALSE(cache.update(f, egoColorScene(), k_palette).grapple_aim.has_value())
+        << "released within the same tick";
 }
 
 // --- agent_beams ---
@@ -902,7 +916,9 @@ void expectAgentBeam(Scene const& scene, PlayerState const& agent, MarkerBeam co
     EXPECT_NEAR(hit.end.x.numerical_value_in(mm), beam.end_mm.x, k_tol_mm);
     EXPECT_NEAR(hit.end.y.numerical_value_in(mm), beam.end_mm.y, k_tol_mm);
     EXPECT_NEAR(hit.end.z.numerical_value_in(mm), beam.end_mm.z, k_tol_mm);
-    SDL_FColor const team = markerTeamColor(agent.spawn.team_id);
+    RenderColor const team =
+        sceneAgentColors(egoColorScene(), k_palette, agent.spawn.agent_id, agent.spawn.team_id)
+            .player;
     EXPECT_EQ(beam.color.r, team.r);
     EXPECT_EQ(beam.color.g, team.g);
     EXPECT_EQ(beam.color.b, team.b);
@@ -930,7 +946,7 @@ TEST(BuildPreviewOverlaysTest, EveryOtherAgentWithItsLaserShownGivesOneBeamInWor
     // The ego's own laser is `beam`, not an agent beam.
     setLaser(&scene.world.agents[0], true);
     PreviewOverlayInputs const in = scene.inputs();
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.agent_beams.size(), 2u);
     expectAgentBeam(scene, scene.world.agents[2], out.agent_beams[0]);
     expectAgentBeam(scene, scene.world.agents[3], out.agent_beams[1]);
@@ -941,7 +957,7 @@ TEST(BuildPreviewOverlaysTest, WristBeamsNameTheirAgentAndTurretBeamsNone) {
     LaserScene scene;
     setLaser(&scene.world.agents[0], true);
     scene.world.deployables = {markerTurret(1, 1, 7, -3000, 0)};
-    PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs(), egoColorScene(), k_palette);
     ASSERT_TRUE(out.beam.has_value());
     EXPECT_EQ(out.beam->wrist_agent,
               std::optional<std::uint64_t>{scene.world.agents[0].spawn.agent_id});
@@ -959,7 +975,7 @@ TEST(BuildPreviewOverlaysTest, ABodilessViewerSeesTheEgosLaserAsAnAgentBeamToo) 
     setLaser(&scene.world.agents[0], true);
     PreviewOverlayInputs in = scene.inputs();
     in.ego_has_body = false;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.agent_beams.size(), 3u);
     expectAgentBeam(scene, scene.world.agents[0], out.agent_beams[0]);
     expectAgentBeam(scene, scene.world.agents[2], out.agent_beams[1]);
@@ -969,7 +985,8 @@ TEST(BuildPreviewOverlaysTest, ABodilessViewerSeesTheEgosLaserAsAnAgentBeamToo) 
 
 TEST(BuildPreviewOverlaysTest, NoAgentBeamsWhenNoLaserIsShown) {
     Scene const scene;
-    EXPECT_TRUE(buildPreviewOverlays(scene.inputs()).agent_beams.empty());
+    EXPECT_TRUE(
+        buildPreviewOverlays(scene.inputs(), egoColorScene(), k_palette).agent_beams.empty());
 }
 
 // The ego on its large weapon without V still shows its laser: the beam from the wrist laser
@@ -982,7 +999,7 @@ TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTub
     PreviewOverlayInputs const in = scene.inputs();
     ASSERT_GE(in.ego.live.look.laser_warmup_ns, k_laser_warmup_ns);
     ASSERT_FALSE(in.ego.live.look.laser_on);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_TRUE(out.beam.has_value());
     Vec3<Length> const origin = wristLaserPoint(in.ego, weaponAimOf(in.ego), scene.world.tick);
     EXPECT_NEAR(origin.x.numerical_value_in(mm), out.beam->start_mm.x, k_tol_mm);
@@ -1015,11 +1032,12 @@ TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays)
     setLaser(&f.ego, true);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
-    PreviewOverlays const& cached = cache.update(f);
+    PreviewOverlays const& cached = cache.update(f, egoColorScene(), k_palette);
     ASSERT_EQ(cached.agent_beams.size(), 2u);
     ASSERT_TRUE(cached.beam.has_value());
     EXPECT_EQ(cached.beam->wrist_agent, std::optional<std::uint64_t>{f.ego.spawn.agent_id});
-    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world)), cached);
+    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world), egoColorScene(), k_palette),
+                        cached);
 }
 
 TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewOverlays) {
@@ -1032,10 +1050,11 @@ TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewO
     ASSERT_FALSE(f.ego.live.look.laser_on);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
-    PreviewOverlays const& cached = cache.update(f);
+    PreviewOverlays const& cached = cache.update(f, egoColorScene(), k_palette);
     ASSERT_TRUE(cached.beam.has_value());
     EXPECT_EQ(cache.laserBuilds(), 1u);
-    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world)), cached);
+    expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world), egoColorScene(), k_palette),
+                        cached);
 }
 
 // --- anyLaserShown ---
@@ -1082,7 +1101,7 @@ void expectLaseredRunnerTube(suit::SuitType suit) {
     run(scene.world.agents[1]);
     PreviewOverlayInputs in = scene.inputs();
     setLaser(&in.ego, true);
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
     ASSERT_EQ(out.tubes.size(), 1u);
     PlayerState const& target = scene.world.agents[1];
@@ -1111,7 +1130,7 @@ void expectMarkedRunnerTube(suit::SuitType suit) {
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    PreviewOverlays const out = buildPreviewOverlays(in);
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 1u);
     EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
     PlayerState const& target = scene.world.agents[1];
@@ -1137,7 +1156,7 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedSlowWalkerGetsNoTube) {
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
+    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
 // Smoke: the app's entry point over a frame where a friendly marker turret marks a runner.
@@ -1150,10 +1169,10 @@ TEST(PreviewOverlayCacheTest, AFriendlyMarkerOnARunnerGivesOneMarkerTube) {
     PreviewFrame f = scene.frame();
     f.viewer_team = 1;
     PreviewOverlayCache cache;
-    PreviewOverlays const& out = cache.update(f);
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 1u);
     EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
-    RenderColor const color = markerBeamColor(turret);
+    RenderColor const color = markerBeamColor(turret, egoColorScene(), k_palette);
     expectRgb(color.r, color.g, color.b, out.tubes[0].color);
 }
 

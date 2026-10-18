@@ -166,6 +166,8 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/app:ballistic_tilt",

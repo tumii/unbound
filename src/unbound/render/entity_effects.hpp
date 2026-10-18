@@ -453,12 +453,13 @@ struct ShieldShellBox {
 /// \brief One deployable's model placed in `frame` (its centre and axes; `frame.up` is the
 ///   model's up, `frame.half_extents` the body box's half extents in the `WeaponBoxPose`
 ///   convention) at sim time `now_ns` (mine blink and hover-disc spin), coloured by hit points
-///   (`deployableColor(hitpoints / hitpoints_max)`, 0 for `hitpoints_max <= 0`), team and payload
-///   exactly as the placed-deployable pass always drew them:
+///   (`deployableColor(owner_team, hitpoints / hitpoints_max)`, fraction 0 for
+///   `hitpoints_max <= 0`; `owner_team` is the owner's resolved team colour), the owner's resolved
+///   player colour `owner_player` and payload:
 ///   - `k_box`: one box `addOrientedBox(frame.center, frame.half_extents, frame.forward,
 ///     frame.right, frame.up)`.
 ///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_radius_mm` in
-///     `markerTeamColor(team_id)` at `frame.center + frame.up * (deployable.spawn.half_extents.z +
+///     `owner_player` at `frame.center + frame.up * (deployable.spawn.half_extents.z +
 ///     k_marker_emitter_radius_mm)` (`markerEmitterPoint` for a placed turret). No barrel: the
 ///     beam shows the aim.
 ///   - `k_mine`: when `mine_hovers`, the two discs of `hoverMineDiscAxes(hoverMinePose(now_ns,
@@ -479,18 +480,21 @@ struct ShieldShellBox {
 /// \pre `frame`'s axes unit and mutually orthogonal.
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
-                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns);
+                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns,
+                        SDL_FColor owner_team, SDL_FColor owner_player);
 
 /// \brief The deployable held into view while it is charged for placing: `addDeployableModel` of
 ///   `animation/arm_pose.hpp`'s `heldDeployableState(state, aim, now)` in `heldPlaceablePose(state,
 ///   aim, now)` at `toNanos(now)` (the protector, marker or ground mine as it will stand, hung from
-///   the hand by its top-rear edge); draws nothing when either is `nullopt`.
+///   the hand by its top-rear edge) in the holder's resolved `team_color` and `player_color`;
+///   draws nothing when either is `nullopt`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector.
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, unbound::BodyMotion const& motion);
+                      unbound::TickPoint now, unbound::BodyMotion const& motion,
+                      SDL_FColor team_color, SDL_FColor player_color);
 
 /// \brief The round in the throwing hand: at `animation/arm_pose.hpp`'s `heldThrowableCenter(state,
 ///   aim, now)`, the figure the 3D projectile pass draws for a live round of

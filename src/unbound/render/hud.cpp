@@ -274,7 +274,8 @@ ImU32 colorU32(render::HudColor const& c) { return IM_COL32(c.r, c.g, c.b, c.a);
 ///   teamless) at `e.color`'s own alpha when `e.team_border` is set, else `e.color` unchanged.
 ImU32 borderColorU32(HudState const& hud_state, render::HudElement const& e) {
     if (!e.team_border) return colorU32(e.color);
-    SDL_FColor const hue = teamColor(hud_state.local_team).value_or(k_spawn_zone_unbound_color);
+    SDL_FColor const hue =
+        teamColor(hud_state.local_team).value_or(opaqueSdlColor(k_no_team_colors.effect));
     return IM_COL32(static_cast<int>(hue.r * 255.0f), static_cast<int>(hue.g * 255.0f),
                     static_cast<int>(hue.b * 255.0f), e.color.a);
 }
@@ -1630,7 +1631,8 @@ void drawCompassElement(HudState const& hud_state, render::HudRect const& rect,
             }
             case render::CompassMarkKind::k_target: {
                 ImU32 const color = colorU32FromSDL(
-                    teamColor(mark.team_id).value_or(k_spawn_zone_unbound_color), 1.0f);
+                    teamColor(mark.team_id).value_or(opaqueSdlColor(k_no_team_colors.effect)),
+                    1.0f);
                 if (mark.side == 0) {
                     // Inset 3 px off the top/bottom borders with a small triangular head, own and
                     // enemy ticks alike -- a full-height tick in the local team's own hue is the

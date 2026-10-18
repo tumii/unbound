@@ -264,39 +264,22 @@ TEST(MatchBannerTest, FlagDroppedNeverShowsACentreBanner) {
 
 // --- Spawn-zone colours (the map-overview overlay) --------------------------
 
-TEST(SpawnZoneColorTest, ABoundZoneTakesItsOwnTeamsPaletteColour) {
-    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
-        SDL_FColor const c = spawnZoneColor(team, /*serves_viewer=*/true);
-        SDL_FColor const expected = *teamColor(team);
-        EXPECT_EQ(c.r, expected.r) << "team " << int{team};
-        EXPECT_EQ(c.g, expected.g) << "team " << int{team};
-        EXPECT_EQ(c.b, expected.b) << "team " << int{team};
-        EXPECT_EQ(c.a, 1.0f) << "the fill is opaque by intent";
-    }
-}
+constexpr SDL_FColor k_zone_effect{0.2f, 0.7f, 0.6f, 1.0f};
 
-TEST(SpawnZoneColorTest, AnUnboundZoneIsNeutralAndNoTeamsColour) {
-    // Team 0 serves everyone, so it has no team hue to take: it must not
-    // borrow a numbered team's colour and claim that team's ground.
-    SDL_FColor const c = spawnZoneColor(/*zone_team=*/0, /*serves_viewer=*/true);
-    EXPECT_EQ(c.r, k_spawn_zone_unbound_color.r);
-    EXPECT_EQ(c.g, k_spawn_zone_unbound_color.g);
-    EXPECT_EQ(c.b, k_spawn_zone_unbound_color.b);
-    EXPECT_EQ(c.a, 1.0f);
-    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
-        SDL_FColor const other = *teamColor(team);
-        EXPECT_FALSE(c.r == other.r && c.g == other.g && c.b == other.b);
-    }
+TEST(SpawnZoneColorTest, AServingZoneIsItsEffectColourOpaque) {
+    SDL_FColor const c = spawnZoneColor(k_zone_effect, /*serves_viewer=*/true);
+    EXPECT_EQ(c.r, k_zone_effect.r);
+    EXPECT_EQ(c.g, k_zone_effect.g);
+    EXPECT_EQ(c.b, k_zone_effect.b);
+    EXPECT_EQ(c.a, 1.0f) << "the fill is opaque by intent";
 }
 
 TEST(SpawnZoneColorTest, AZoneTheViewerCannotUseKeepsItsHueButDims) {
-    SDL_FColor const own = spawnZoneColor(/*zone_team=*/1, /*serves_viewer=*/true);
-    SDL_FColor const foreign = spawnZoneColor(/*zone_team=*/1, /*serves_viewer=*/false);
+    SDL_FColor const own = spawnZoneColor(k_zone_effect, /*serves_viewer=*/true);
+    SDL_FColor const foreign = spawnZoneColor(k_zone_effect, /*serves_viewer=*/false);
     EXPECT_LT(foreign.r, own.r);
     EXPECT_LT(foreign.g, own.g);
     EXPECT_LT(foreign.b, own.b);
-    // Same hue, uniformly scaled -- a dimmed red zone is still recognizably
-    // team 1's, never a different team's colour.
     EXPECT_NEAR(foreign.r / own.r, k_spawn_zone_foreign_dim, 1e-6);
     EXPECT_NEAR(foreign.g / own.g, k_spawn_zone_foreign_dim, 1e-6);
     EXPECT_NEAR(foreign.b / own.b, k_spawn_zone_foreign_dim, 1e-6);
@@ -304,9 +287,9 @@ TEST(SpawnZoneColorTest, AZoneTheViewerCannotUseKeepsItsHueButDims) {
 }
 
 TEST(SpawnZoneColorTest, TheOutlineIsTheFillsOwnColourLiftedTowardWhite) {
-    for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
-        SDL_FColor const fill = spawnZoneColor(team, /*serves_viewer=*/true);
-        SDL_FColor const outline = spawnZoneOutlineColor(team, /*serves_viewer=*/true);
+    for (bool const serves : {true, false}) {
+        SDL_FColor const fill = spawnZoneColor(k_zone_effect, serves);
+        SDL_FColor const outline = spawnZoneOutlineColor(k_zone_effect, serves);
         EXPECT_GE(outline.r, fill.r);
         EXPECT_GE(outline.g, fill.g);
         EXPECT_GE(outline.b, fill.b);

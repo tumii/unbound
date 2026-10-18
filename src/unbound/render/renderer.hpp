@@ -139,18 +139,19 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 
 /// \brief Draws every deployable's box cross-section (via drawStructureSlices) plus a
 ///   hitpoint(+shield) bar 300mm above its top, spanning its own slice-cut width.
-/// \detail Fill colour is `deployableColor(hitpoints / hitpoints_max)`. Outline is
-///   `k_shield_border_color` while a shield remains and isn't mid-blink-off (`render::
-///   shieldRegenerating`'s overload that takes the raw shield fields, gating the same
-///   solid/blink rule `render::shieldDrawBorder` names -- deployables keep this always-on-or-
-///   blinking shell unlike a suit's own shield, see `drawPlayer`), else
+/// \detail With `owner = sceneAgentColors(scene, palette, d.spawn.owner, d.spawn.team_id)`: fill
+///   colour is `deployableColor(owner.team, hitpoints / hitpoints_max)` (a mine keeps its own
+///   `mineDisplayColor`). Outline is `owner.effect` (opaque) while a shield remains and isn't
+///   mid-blink-off (`render:: shieldRegenerating`'s overload that takes the raw shield fields,
+///   gating the same solid/blink rule `render::shieldDrawBorder` names -- deployables keep this
+///   always-on-or- blinking shell unlike a suit's own shield, see `drawPlayer`), else
 ///   `k_structure_slice_outline`. The bar reuses drawCapsuleStatusBars' own frame/backing/fill
 ///   look (border, height, colors) with a shield overlay only when `shield_max > 0`. A deployable
 ///   whose footprint the slice line misses is skipped entirely (structure and bar alike), same as
 ///   a map structure. Call after drawStructureSlices, before agents.
 void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
-                          TickPoint now);
+                          TickPoint now, FrameScene const& scene, ColorPalette const& palette);
 
 /// \brief Draws every flag stand (a disc + socket box pair, `k_flag_stand_radius_mm *2 x
 ///   k_flag_stand_radius_mm*2 x k_flag_stand_thickness_mm` and `k_flag_socket_radius_mm*2` cubed,
@@ -163,18 +164,19 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   matching entry of `agents`, aimed with `weaponAimOf(holder).frame`; a carried flag whose
 ///   holder is in neither is skipped. The held pose takes the zero body motion (`BodyMotion{}`):
 ///   the 2D view resolves no body motion.
-/// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
-///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.spawn.team_id).value_or(
-///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
-///   skipped entirely, same as a map structure. Call after drawDeployableSlices, before agents.
-///   `now` is the published world tick a carried flag's hand pose reads.
+/// \detail The stand/socket/pole draw in a neutral grey (a stand has no owner); the patch draws
+///   in `paletteTeam(palette, flag.spawn.team_id).effect` (opaque). A stand or flag whose footprint
+///   the slice line misses is skipped entirely, same as a map structure. Call after
+///   drawDeployableSlices, before agents. `now` is the published world tick a carried flag's hand
+///   pose reads.
 /// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
 void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags,
                     std::vector<FlagPresentation> const& flag_presentation, Slice const& slice,
                     bool ego_has_body, PlayerState const& ego, WeaponAim const& ego_aim,
-                    std::vector<RenderAgent> const& agents, TickPoint now);
+                    std::vector<RenderAgent> const& agents, TickPoint now,
+                    ColorPalette const& palette);
 
 /// \brief Draws each `CourseMarker`'s box cross-section via drawStructureSlices, filled at alpha
 ///   40/255 in the marker's own colour with a 2 px outline at the colour's own alpha.
@@ -210,11 +212,13 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   grapple line and the status bars, every pose taken with the zero body motion (`BodyMotion{}`).
 /// \pre `aim.frame` is a unit vector (it forwards to `weaponBoxPoses`, animation/weapon_motion.hpp,
 ///   which requires one).
-/// \detail `color` defaults to the ego's green and fills the capsule; uncontrolled bot agents pass
-///   a distinct color so they read as "other players" on the same slice. `name` (optional) is drawn
+/// \detail `colors` are the agent's resolved roles: `colors.team` fills the capsule and the held
+///   placeable (`deployableColor(colors.team, 1.0)`), `colors.player` draws the nameplate text and
+///   the utility arm, `colors.effect` the shield border, the melee swing, the spawn shell and the
+///   ski dish. `name` (optional) is drawn
 ///   as a nameplate ABOVE the health bar -- players show their configured name, bots
-///   "bot_<suit>". `effect_color` tints the spawn shell and the ski dish drawn under the feet while
-///   the agent is skiing (`AgentLive::body.skiing`): with `d =
+///   "bot_<suit>". The effect colour tints the spawn shell and the ski dish drawn under the feet
+///   while the agent is skiing (`AgentLive::body.skiing`): with `d =
 ///   render::resolveSkiDish(ski_dish_hold, state, map, now)` (held and faded briefly after skiing
 ///   stops; the caller prunes `ski_dish_hold` once per frame), the profile
 ///   `render::skiDishSliceProfile(render::skiDiscOverGround(d.pose, map), slice.direction)`, a
@@ -223,16 +227,15 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   `aim` feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor
 ///   point, every other agent `kinematics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`,
 ///   which also reads the world's `flags` for its reach and pull-in, and `heldPlaceablePose` drawn
-///   like the arm-held box in `deployableColor(1.0)`); the melee-swing trail (`drawMeleeSwing`)
-///   does not use it, since `meleeBladeReachPose`, which it draws from, is a function of `state`
-///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state,
-///   presentation)`
-///   (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms after the shield last blocked
-///   damage, at that alpha; an undamaged or merely-regenerating shield draws nothing. Also draws a
-///   second, independent border in `render::k_overcharge_color` while
-///   `render::overchargeBlinkOn(isOvercharged(state), now)` (overcharge_visual.hpp) --
-///   unconditionally, regardless of whether the shield border above is currently drawing. `now` is
-///   the published world tick those sim-timed cues read.
+///   like the arm-held box in `deployableColor(colors.team, 1.0)`); the melee-swing trail
+///   (`drawMeleeSwing`) does not use it, since `meleeBladeReachPose`, which it draws from, is a
+///   function of `state` alone. The shield border itself only appears while
+///   `render::shieldFlashAlpha(state, presentation)` (render/shield_flash.hpp) is > 0 -- i.e. for
+///   up to 600 ms after the shield last blocked damage, at that alpha; an undamaged or
+///   merely-regenerating shield draws nothing. Also draws a second, independent border in
+///   `render::k_overcharge_color` while `render::overchargeBlinkOn(isOvercharged(state), now)`
+///   (overcharge_visual.hpp) -- unconditionally, regardless of whether the shield border above is
+///   currently drawing. `now` is the published world tick those sim-timed cues read.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 /// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
@@ -240,9 +243,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                 GameMap const& map, PlayerState const& state, AgentPresentation const& presentation,
                 WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
                 std::span<FlagPresentation const> flag_presentation,
-                render::SkiDishHold& ski_dish_hold,
-                SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
-                char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
+                render::SkiDishHold& ski_dish_hold, RenderAgentColors const& colors,
+                char const* name = nullptr);
 
 // TrailEntry (one historical ego or projectile position) lives in
 // render/visuals.hpp: both backends need it (the 3D path's own projectile
@@ -265,12 +267,15 @@ void drawTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   A non-beam tube's radius is `sliceProjectileDrawRadiusMm(projectileHeadRenderRadiusMm(kind),
 ///   camera.pixels_per_mm)`, so it is never narrower on screen than the head's floor; a beam
 ///   trail (`isBeamTrailProjectile`) keeps `projectileHeadRenderRadiusMm(kind)`.
-/// \detail Call once per active (or recently-gone) projectile trail. Every non-beam segment's
+/// \detail The tube's colour is `roundColor(palette, trail.back().owner, trail.back().owner_team,
+///   entry.weapon)`. Call once per active (or recently-gone) projectile trail. Every non-beam
+///   segment's
 ///   alpha is also multiplied by the newest entry's `out_of_map_fade` (visuals.hpp's
 ///   `TrailEntry`), so a round that left the map fades out with its trail; beam trails keep their
 ///   own hold-and-fade.
 void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                         std::deque<TrailEntry> const& trail, std::int64_t now_ns);
+                         std::deque<TrailEntry> const& trail, std::int64_t now_ns,
+                         ColorPalette const& palette);
 
 /// \brief Draws the gravity/ground-friction/air-drag/thrust/net force vectors and the
 ///   ground-normal vector as labeled arrows over the player, via ImGui's foreground draw list.
@@ -279,8 +284,8 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
                       PlayerDebugInfo const& debug);
 
-/// \brief Draws each projectile as a filled circle, colored and sized per its own kind (see
-///   colorForProjectileKind/weapon::describe).
+/// \brief Draws each projectile as a filled circle, sized per its own kind (weapon::describe) and
+///   coloured `roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon)`.
 /// \detail A `k_grenade` whose weapon hovers (`ContactRule::hovers`, physics/projectile.hpp
 ///   -- today only `weapon::ImpactBehavior::k_hover`) is the one exception: it draws at the settled
 ///   hover mine deployable's own size, matching the deployable it becomes, plus a payload-hued spin
@@ -290,7 +295,8 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
 ///   The body's (and the spin cue's) alpha is multiplied by `outOfMapFade(p,
 ///   tickFromNanos(now_ns))` (kinematics/projectile.hpp), so a round that left the map fades out.
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     std::vector<ProjectileState> const& projectiles, std::int64_t now_ns);
+                     std::vector<ProjectileState> const& projectiles, std::int64_t now_ns,
+                     ColorPalette const& palette);
 
 /// \brief Draws each explosion as an expanding, fading filled circle (colored by its
 ///   `source_weapon`) over a short visual lifetime -- purely cosmetic; the one-shot force
@@ -337,7 +343,8 @@ inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
 
 /// \brief Draws the map's once-per-map overview shading (`terrain`, world/overview_terrain.hpp)
 ///   from above, `structures`' footprints (null = none), the live agents/shots/blasts/flags from
-///   `overview` (the same symbols the HUD minimap draws, render/hud.cpp's drawMinimapElement),
+///   `overview` (the same symbols the HUD minimap draws, render/hud.cpp's drawMinimapElement; agent
+///   rings and flag symbols in `paletteTeam(palette, team).effect`),
 ///   plus the live in-progress spawn pick (if any) as a yellow crosshair of
 ///   `k_birds_eye_live_pick_arm_px` arms (its heading arrow to the cursor is an ImGui overlay the
 ///   2D backend submits itself, before ImGui::Render). North-up: world +y draws UP the screen,
@@ -360,14 +367,15 @@ inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
 /// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
+                      ColorPalette const& palette,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
                       std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr,
                       OverviewStructures const* structures = nullptr,
                       std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false);
 
 /// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
-///   OPAQUE fill in its team's colour (render/visuals.hpp's palette, dimmed for a zone
-///   `viewer_team` may not use) plus its outline.
+///   OPAQUE fill in `spawnZoneColor(paletteTeam(palette, team).effect, serves)` (dimmed for a zone
+///   `viewer_team` may not use) plus its `spawnZoneOutlineColor` outline.
 /// \detail `fills` is the SAME geometry the 3D path drapes over the ground
 ///   (render/spawn_zone_mesh.hpp -- one tessellation for both paths), built once per map by the
 ///   caller; only its plan-view x/y is read here, mapped through `view` (north-up). Each fill's
@@ -382,7 +390,7 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   depth off for the same reason). Picker screen only, like that pass.
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
-                            std::uint8_t viewer_team,
+                            ColorPalette const& palette, std::uint8_t viewer_team,
                             std::span<std::uint8_t const> effective_teams = {},
                             bool own_dimmed = false);
 

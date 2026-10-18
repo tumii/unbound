@@ -31,6 +31,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -120,8 +121,6 @@ struct AssemblyContext {
     HudKeyLabels key_labels;                     ///< the keymap element's labels, copied to the HUD
     bool modal_open = false;                     ///< settings, loadout screen or the connecting box
     ui::TutorialView const* tutorial = nullptr;  ///< null outside a tutorial
-    RenderColor ego_body_color;                  ///< the ego's body colour in the scene
-    RenderColor ego_effect_color;                ///< the ego's effect colour in the scene
     float mouse_x = 0.0F;                        ///< the cursor's x in pixels, copied to the scene
     float mouse_y = 0.0F;                        ///< the cursor's y in pixels, copied to the scene
     double reservation_distance_mm = 0.0;        ///< the session's spawn reservation distance
@@ -273,8 +272,9 @@ void endHudDrags(AssemblyState& state);
                                           CameraState const& cameras, DeathState const& death,
                                           FunnelState const& funnel, HotReloadState const& reload);
 
-/// \brief The FrameScene of `assembly`: app::buildFrameScene(assembly.scene) with every overlay
-///   field copied in.
-[[nodiscard]] FrameScene buildAssembledScene(FrameAssembly const& assembly);
+/// \brief The FrameScene of `assembly`: app::buildFrameScene(assembly.scene, palette) with every
+///   overlay field copied in.
+[[nodiscard]] FrameScene buildAssembledScene(FrameAssembly const& assembly,
+                                             ColorPalette const& palette);
 
 }  // namespace unbound::shell

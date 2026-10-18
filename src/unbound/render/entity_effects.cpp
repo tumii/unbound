@@ -547,7 +547,8 @@ ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployab
 
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
-                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns) {
+                        unbound::WeaponBoxPose const& frame, std::int64_t now_ns,
+                        SDL_FColor owner_team, SDL_FColor owner_player) {
     using unbound::render3d::Vec3;
     Vec3 const center = toRenderVec3(frame.center);
     Vec3 const half_extents = toRenderVec3(frame.half_extents);
@@ -565,18 +566,18 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
     switch (deployable.spawn.kind) {
         case unbound::DeployableKind::k_box:
             entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
-                                           deployableColor(hitpoint_fraction));
+                                           deployableColor(owner_team, hitpoint_fraction));
             break;
         case unbound::DeployableKind::k_marker_turret: {
             entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
-                                           deployableColor(hitpoint_fraction));
+                                           deployableColor(owner_team, hitpoint_fraction));
             Vec3 const emitter =
                 along_up(static_cast<double>(
                              deployable.spawn.half_extents.z.numerical_value_in(unbound::mm)) +
                          unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm));
             entity_renderer.addSphere(
                 emitter, unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm),
-                markerTeamColor(deployable.spawn.team_id));
+                owner_player);
             break;
         }
         case unbound::DeployableKind::k_mine: {
@@ -606,9 +607,9 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
         case unbound::DeployableKind::k_protector_turret: {
             entity_renderer.addOrientedCylinder(
                 along_up(-k_turret_tower_half_height_mm), up, k_protector_dome_radius_mm,
-                k_turret_tower_half_height_mm, deployableColor(hitpoint_fraction));
+                k_turret_tower_half_height_mm, deployableColor(owner_team, hitpoint_fraction));
             entity_renderer.addSphere(center, k_protector_dome_radius_mm,
-                                      deployableColor(hitpoint_fraction));
+                                      deployableColor(owner_team, hitpoint_fraction));
             unbound::Vec3<double> const aim_dir =
                 unbound::aimDirFromYawPitch(unbound::yawFromQuantum(deployable.live.aim_yaw),
                                             unbound::pitchFromQuantum(deployable.live.aim_pitch));
@@ -626,13 +627,15 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, unbound::BodyMotion const& motion) {
+                      unbound::TickPoint now, unbound::BodyMotion const& motion,
+                      SDL_FColor team_color, SDL_FColor player_color) {
     std::optional<unbound::WeaponBoxPose> const pose =
         unbound::heldPlaceablePose(state, aim, now, motion);
     std::optional<unbound::DeployableState> const held =
         unbound::heldDeployableState(state, aim, now, motion);
     if (!pose.has_value() || !held.has_value()) return;
-    addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now));
+    addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now), team_color,
+                       player_color);
 }
 
 void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
