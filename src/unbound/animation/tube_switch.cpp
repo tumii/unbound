@@ -131,19 +131,29 @@ Key keyOf(WeaponBoxPose const& box) {
                .up = box.up};
 }
 
-/// \brief The uniform Catmull-Rom point of segment `i` of `points` at `u`, the phantom ends the
-///   end points reflected through their neighbours.
+/// \brief The centripetal Catmull-Rom point of segment `i` of `points` at `u` (Barry-Goldman,
+///   knot spacing the square root of the chord), the phantom ends the end points reflected through
+///   their neighbours.
 V catmullRom(std::span<V const> points, std::size_t i, double u) {
     std::size_t const n = points.size();
     V const p1 = points[i];
     V const p2 = points[i + 1];
     V const p0 = i == 0 ? (p1 * 2.0) - p2 : points[i - 1];
     V const p3 = i + 2 < n ? points[i + 2] : (p2 * 2.0) - p1;
-    double const u2 = u * u;
-    double const u3 = u2 * u;
-    return ((p1 * 2.0) + ((p2 - p0) * u) + (((p0 * 2.0) - (p1 * 5.0) + (p2 * 4.0) - p3) * u2) +
-            (((p1 * 3.0) - p0 - (p2 * 3.0) + p3) * u3)) *
-           0.5;
+    auto const knot = [](V const& a, V const& b) {
+        return std::max(std::sqrt(magnitude(b - a)), 1e-6);
+    };
+    double const t0 = 0.0;
+    double const t1 = t0 + knot(p0, p1);
+    double const t2 = t1 + knot(p1, p2);
+    double const t3 = t2 + knot(p2, p3);
+    double const t = t1 + ((t2 - t1) * u);
+    V const a1 = (p0 * ((t1 - t) / (t1 - t0))) + (p1 * ((t - t0) / (t1 - t0)));
+    V const a2 = (p1 * ((t2 - t) / (t2 - t1))) + (p2 * ((t - t1) / (t2 - t1)));
+    V const a3 = (p2 * ((t3 - t) / (t3 - t2))) + (p3 * ((t - t2) / (t3 - t2)));
+    V const b1 = (a1 * ((t2 - t) / (t2 - t0))) + (a2 * ((t - t0) / (t2 - t0)));
+    V const b2 = (a2 * ((t3 - t) / (t3 - t1))) + (a3 * ((t - t1) / (t3 - t1)));
+    return (b1 * ((t2 - t) / (t2 - t1))) + (b2 * ((t - t1) / (t2 - t1)));
 }
 
 /// \brief The pose at leg share `s` in [0, 1] of the leg over segments `[first, last)` of the path
@@ -408,6 +418,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
     };
     auto const direction = [&](DirectionMilli d) { return boneDirection(chest, unitOf(d)); };
     V const rest_tangent = boneDirection(chest, V{0.0, 1.0, 0.0});
+    V const back = boneDirection(chest, V{0.0, -1.0, 0.0});
     double const p_in = tubeIncomingProgress(state, now);
     double const p_out = tubeOutgoingProgress(state, now);
     TubeSwitchPoses const poses = tubeSwitchPosesAt(state, aim, p_in, p_out, motion, presentation);
@@ -439,7 +450,7 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                     state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)];
                 auto const on = [&](WeaponBoxPose const& box) {
                     return TubeEnd{.point = mmOf(tubeAttachPoint(box, weapon, side)),
-                                   .tangent = side == TubeSide::k_right ? box.forward : -box.up,
+                                   .tangent = box.forward,
                                    .attached = true};
                 };
                 auto const moving = [&](TubeEnd const& from, TubeEnd const& to, double a) {
@@ -457,9 +468,14 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                         if (p_in < k_tube_in_end) {
                             end = on(poses.incoming->box);
                         } else {
-                            end = moving(
-                                on(tubeKeyPose(state, aim, *gun_slot, keys.hand_over, motion)),
-                                rest, shareOf(p_in, k_tube_in_end, 2.0 * k_tube_in_end));
+                            TubeEnd const released =
+                                on(tubeKeyPose(state, aim, *gun_slot, keys.hand_over, motion));
+                            double const a =
+                                shareOf(p_in, k_tube_in_end, k_tube_in_end + k_tube_release_share);
+                            V const away = released.point + back * k_tube_release_retreat_mm;
+                            end = moving(released, rest, a);
+                            end.point =
+                                lerp(lerp(released.point, away, a), lerp(away, rest.point, a), a);
                         }
                     } else {
                         end = moving(on(tubeKeyPose(state, aim, *gun_slot, keys.stow, motion)),

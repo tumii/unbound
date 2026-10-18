@@ -562,12 +562,13 @@ struct TubeDrawSegment {
 ///   (`tubeDrawSegments(curve, true)`): each piece an oriented cylinder where round (`half_width ==
 ///   half_depth`) and an oriented box of its half width and depth where flattened, a sphere of
 ///   the half depth at each piece's start, all in `armor_color`; and `k_tube_stripe_count`
-///   stripes along it, 120 degrees apart: per piece and stripe `k` an oriented box at angle `θ =
-///   2πk / 3` about the piece's axis, centred `across * (half_width + 0.5 mm) cos θ + normal *
-///   (half_depth + 0.5 mm) sin θ` off the piece's middle, one side wide (`2π r /
-///   k_tube_draw_sides`), 1 mm thick and the piece long, in `body_color` glowing at the suit
-///   seam's glow (`k_glow_suit_seam`), so the bloom pass picks them up. From state alone, so a
-///   joined client draws the same. The 2D renderer draws no tubes.
+///   stripes along it, 120 degrees apart: stripe `k` at angle `θ = 2πk / 3` about the tube is one
+///   continuous chain through the points `joint_j + across_j (half_width_j + ρ/2) cos θ + normal_j
+///   (half_depth_j + ρ/2) sin θ` at every piece joint `j` (the frame and section of piece `j`, the
+///   last piece's at the end), a sphere of `ρ = π r / k_tube_draw_sides` (one side wide) at each
+///   point and an oriented cylinder of `ρ` between consecutive points, in `body_color` glowing at
+///   the suit seam's glow (`k_glow_suit_seam`), so the bloom pass picks them up. From state alone,
+///   so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
 void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
