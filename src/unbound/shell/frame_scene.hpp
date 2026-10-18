@@ -7,7 +7,9 @@
 
 #include "src/unbound/render/ended_round.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
@@ -78,12 +80,14 @@ struct FrameSceneInput {
 
     bool ego_has_body = false;
     PlayerState ego;
-    RenderColor ego_body_color;
-    RenderColor ego_effect_color;
+    /// The ego's configured player colour (`player_color`), resolved into `FrameScene::ego_colors`.
+    Color ego_player{255, 255, 255, 255};
+    /// The ego's configured effect colour (`effect_color`), resolved into `FrameScene::ego_colors`.
+    Color ego_effect{0, 255, 255, 255};
     std::string ego_name;
 
     /// Every other agent to draw; each is resolved against `roster` by `agent_id` into a
-    /// `RenderAgent` (a matching tag's name/colors, or the bot default tint +
+    /// `RenderAgent` (a matching tag's name and configured colours, or no configured colours +
     /// `botDisplayName(suit_type)` (unbound/game/bot_name.hpp) when `roster` has no entry for it).
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
@@ -141,9 +145,13 @@ struct FrameSceneInput {
 ///   position` is unchanged for every `agent_frac`, so the drawn eye-to-target geometry, and with
 ///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. The ego,
 ///   the follow target and every agent get their presentation from `input.presentation` by agent
-///   id, and `flag_presentation` is `input.presentation.flags`. Pure.
+///   id, and `flag_presentation` is `input.presentation.flags`. Colours: `ego_colors` is
+///   `paletteAgent(palette, {ego id, ego team, input.ego_player, input.ego_effect})` converted with
+///   `renderAgentColorsOf`; each `RenderAgent::colors` is `paletteAgent(palette, {id, team, tag
+///   body_color, tag effect_color})` for an agent with a roster tag (alpha forced to 255) and
+///   `paletteAgent(palette, {id, team, nullopt, nullopt})` for one without (a bot). Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
 /// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
-[[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
+[[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& palette);
 
 }  // namespace unbound::app

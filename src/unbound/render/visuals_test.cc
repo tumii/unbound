@@ -153,37 +153,38 @@ TEST(TeamColorTest, MatchesTeamHueForEveryTeamIdAcrossTheRangeIncludingSpectator
     }
 }
 
-// deployableColor: linear from k_deployable_full_color (fraction 1) to
-// k_deployable_empty_color (fraction 0), clamped to [0, 1]. Exact colours are
-// engineering choices (do not pin), but the endpoints/clamping/monotonicity
-// ARE the documented contract.
-TEST(DeployableColorTest, FractionOneIsTheFullColorFractionZeroIsTheEmptyColor) {
-    EXPECT_TRUE(sameColor(deployableColor(1.0), k_deployable_full_color));
-    EXPECT_TRUE(sameColor(deployableColor(0.0), k_deployable_empty_color));
+// deployableColor: linear from `base` (fraction 1) to k_deployable_empty_color (fraction 0),
+// clamped to [0, 1]. Exact colours are engineering choices (do not pin), but the
+// endpoints/clamping/monotonicity ARE the documented contract.
+constexpr SDL_FColor k_deployable_base{0.2f, 0.4f, 0.9f, 1.0f};
+
+TEST(DeployableColorTest, FractionOneIsTheBaseFractionZeroIsTheEmptyColor) {
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, 1.0), k_deployable_base));
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, 0.0), k_deployable_empty_color));
 }
 
 TEST(DeployableColorTest, OutOfRangeFractionsClampToTheSameEndpoints) {
-    EXPECT_TRUE(sameColor(deployableColor(1.5), k_deployable_full_color));
-    EXPECT_TRUE(sameColor(deployableColor(-0.5), k_deployable_empty_color));
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, 1.5), k_deployable_base));
+    EXPECT_TRUE(sameColor(deployableColor(k_deployable_base, -0.5), k_deployable_empty_color));
 }
 
 TEST(DeployableColorTest, IsAlwaysFullyOpaque) {
-    EXPECT_EQ(deployableColor(0.0).a, 1.0f);
-    EXPECT_EQ(deployableColor(0.5).a, 1.0f);
-    EXPECT_EQ(deployableColor(1.0).a, 1.0f);
+    EXPECT_EQ(deployableColor(k_deployable_base, 0.0).a, 1.0f);
+    EXPECT_EQ(deployableColor(k_deployable_base, 0.5).a, 1.0f);
+    EXPECT_EQ(deployableColor(k_deployable_base, 1.0).a, 1.0f);
 }
 
 // A midpoint fraction lies strictly between the two endpoints on every
 // channel that actually differs between them -- the interpolation is real,
 // not a step function.
 TEST(DeployableColorTest, MidFractionInterpolatesStrictlyBetweenTheEndpoints) {
-    SDL_FColor const half = deployableColor(0.5);
+    SDL_FColor const half = deployableColor(k_deployable_base, 0.5);
     auto const between = [](float v, float a, float b) {
         return (v > std::min(a, b)) && (v < std::max(a, b));
     };
-    EXPECT_TRUE(between(half.r, k_deployable_empty_color.r, k_deployable_full_color.r));
-    EXPECT_TRUE(between(half.g, k_deployable_empty_color.g, k_deployable_full_color.g));
-    EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_full_color.b));
+    EXPECT_TRUE(between(half.r, k_deployable_empty_color.r, k_deployable_base.r));
+    EXPECT_TRUE(between(half.g, k_deployable_empty_color.g, k_deployable_base.g));
+    EXPECT_TRUE(between(half.b, k_deployable_empty_color.b, k_deployable_base.b));
 }
 
 // --- mineDisplayColor --------------------------------- dark brown at rest/while arming, a red
@@ -490,13 +491,6 @@ TEST(BeamMuzzleFromFlightTest, RecoversTheSyntheticMuzzleFromItsOwnDownrangePosi
         EXPECT_QUANTITY_NEAR(muzzle.y, recovered.y, tolerance) << "n " << n;
         EXPECT_QUANTITY_NEAR(muzzle.z, recovered.z, tolerance) << "n " << n;
     }
-}
-
-TEST(TeamColorTest, SpawnZoneUnboundColorEqualsNoTeamHue) {
-    EXPECT_EQ(k_spawn_zone_unbound_color.r, k_no_team_hue.r);
-    EXPECT_EQ(k_spawn_zone_unbound_color.g, k_no_team_hue.g);
-    EXPECT_EQ(k_spawn_zone_unbound_color.b, k_no_team_hue.b);
-    EXPECT_EQ(k_spawn_zone_unbound_color.a, 1.0f);
 }
 
 // -- mergeEndedRound and projectileTrailRadiusMm --------------------------

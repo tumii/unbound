@@ -216,8 +216,6 @@ struct FrameInputs {
     KeymapSettings keymap_settings;        ///< the key mapper's settings as the app resolved them
     HudWeaponKeyLabels weapon_key_labels;  ///< the weapon keys' labels as the app resolved them
     HudKeyLabels key_labels;               ///< the keymap element's labels
-    RenderColor ego_body_color;            ///< the ego's body colour
-    RenderColor ego_effect_color;          ///< the ego's effect colour
     app::TimeScale time_scale;             ///< the development time scale at the pump
     /// The open loadout screen's nine rows (its working copy) at the pump; read by keys 1-9.
     std::array<Loadout, 9> loadout_screen_rows{};

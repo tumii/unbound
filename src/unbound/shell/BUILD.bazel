@@ -758,6 +758,8 @@ cc_library(
         "//src/unbound/render:api",
         "//src/unbound/render:ended_round",
         "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:color",
         "//unbound/common:interp",
         "//unbound/common:types",
         "//unbound/game:bot_name",
@@ -832,6 +834,7 @@ cc_library(
     hdrs = ["frame_assembly.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         ":cameras",
         ":death",
         ":frame_inputs",
@@ -1046,6 +1049,9 @@ cc_library(
     hdrs = ["shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":color_settings",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
         ":cameras",
         ":controls",
         ":death",

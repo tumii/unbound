@@ -384,6 +384,7 @@ cc_library(
     hdrs = ["preview_overlays.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/world:color_palette",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
         "//src/unbound/preview",

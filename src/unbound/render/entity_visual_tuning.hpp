@@ -25,23 +25,19 @@ namespace unbound::render {
 constexpr SDL_FColor k_bot_color{0.6f, 0.6f, 0.68f, 1.0f};
 
 // Shield bar overlay (ImU32 of the 2D path's shared k_shield_bar_color) and the
-// translucent capsule shell (the 2D border's exact blue at a 3D-only alpha).
+// translucent capsule shell (the agent's effect colour at a 3D-only alpha).
 constexpr ImU32 k_shield_bar_color =
     IM_COL32(unbound::k_shield_bar_color.r, unbound::k_shield_bar_color.g,
              unbound::k_shield_bar_color.b, unbound::k_shield_bar_color.a);
-// rgb: unbound::k_shield_border_color, the 2D border's exact blue. An agent's shell/border is
-// invisible except while flashing (render::shieldFlashAlpha) -- 2D overrides this colour's own
-// alpha with the flash's own per-draw value; 3D instead scales THIS alpha (the shell's own 3D-only
-// translucency, at full 0.3 while the flash is at its own peak) by the same flash fraction
-// (render3d_impl.cpp's agentShieldShellColor), rather than drawing at a flat 0.3 regardless of
-// flash age the way it once did.
-constexpr SDL_FColor k_shield_shell_color{unbound::k_shield_border_color.r,
-                                          unbound::k_shield_border_color.g,
-                                          unbound::k_shield_border_color.b, 0.3f};
+// The 3D shield shell's own translucency; its rgb is the agent's resolved effect colour. An agent's
+// shell/border is invisible except while flashing (render::shieldFlashAlpha) -- 2D draws the border
+// at the flash's own per-draw alpha; 3D instead scales THIS alpha (at full 0.3 while the flash is
+// at its own peak) by the same flash fraction (render3d_impl.cpp's agentShieldShellColor).
+constexpr float k_shield_shell_alpha = 0.3f;
 constexpr double k_shield_shell_inflate_scale = 1.08;  // ~8% larger, scaled about capsule center
 
 // Overcharge indicator: render::k_overcharge_color's own rgb (the single colour source, shared with
-// the HUD overlay), at a NEAR-OPAQUE alpha of its own -- deliberately NOT k_shield_shell_color's
+// the HUD overlay), at a NEAR-OPAQUE alpha of its own -- deliberately NOT k_shield_shell_alpha's
 // 0.3 (at that alpha, blended over a coloured body with the shield's own always-on blue shell often
 // underneath, the result read as a muddy olive/brown that erased the team hue and lost the yellow
 // entirely). Submitted through EntityRenderer::addOutlineCapsule (front-face-culled), which
@@ -100,29 +96,6 @@ constexpr double k_arm_darken_scale = 0.8;
 ///   (dark, carrying the plates' hue; engineering).
 constexpr double k_undersuit_tone_scale = 0.5;
 
-/// \brief Saturation kept by `dulledArmorColor` (engineering).
-constexpr double k_armor_saturation = 0.5;
-/// \brief Brightness kept by `dulledArmorColor` (engineering).
-constexpr double k_armor_value = 0.75;
-
-/// \brief `c` as dull metal: with `y = 0.2126 r + 0.7152 g + 0.0722 b`, each channel `(y + (c -
-///   y) * k_armor_saturation) * k_armor_value`; alpha kept. Pure. A gray stays gray (scaled by
-///   `k_armor_value`); black stays black; no channel exceeds `max(r, g, b)` of `c`.
-[[nodiscard]] constexpr SDL_FColor dulledArmorColor(SDL_FColor c) {
-    double const y = (0.2126 * c.r) + (0.7152 * c.g) + (0.0722 * c.b);
-    auto const dull = [y](float channel) {
-        return static_cast<float>((y + ((channel - y) * k_armor_saturation)) * k_armor_value);
-    };
-    return SDL_FColor{dull(c.r), dull(c.g), dull(c.b), c.a};
-}
-
-/// \brief The plate colour of a suit on `team_id`: `dulledArmorColor(teamColor(team_id))` for a
-///   team with a hue, else `dulledArmorColor(player_color)` (team 0 and teams without a hue).
-///   Pure. Two players of one team get the same colour whatever their own colours.
-[[nodiscard]] constexpr SDL_FColor suitArmorColor(std::uint8_t team_id, SDL_FColor player_color) {
-    return dulledArmorColor(teamColor(team_id).value_or(player_color));
-}
-
 /// \brief The four-tone palette of every generated suit mesh draw (`MeshTone` order, the one
 ///   place that maps a suit's colours onto the mesh tones): primary `armor_color`; secondary
 ///   `effect_color`; undersuit `armor_color` with RGB scaled by `k_undersuit_tone_scale` (alpha
@@ -137,8 +110,8 @@ constexpr double k_armor_value = 0.75;
             identity_color};
 }
 
-/// \brief The mid-detail mannequin palette (`MeshTone` order): primary `armor_color` (the team
-///   plate colour, `suitArmorColor`), secondary `body_color` (the player colour), undersuit
+/// \brief The mid-detail mannequin palette (`MeshTone` order): primary `armor_color` (the agent's
+///   resolved team colour), secondary `body_color` (the player colour), undersuit
 ///   `armor_color` with RGB scaled by `k_undersuit_tone_scale` (alpha kept), emissive `body_color`.
 ///   Pure.
 [[nodiscard]] constexpr std::array<SDL_FColor, 4> mannequinPalette(SDL_FColor armor_color,

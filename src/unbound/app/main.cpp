@@ -141,11 +141,6 @@ constexpr bool k_can_hot_swap = true;
 constexpr bool k_can_hot_swap = false;
 #endif
 
-[[nodiscard]] unbound::RenderColor rgbColor(int r, int g, int b) {
-    return unbound::RenderColor{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
-                                static_cast<float>(b) / 255.0f, 1.0f};
-}
-
 // The ui::ScopeColorFn adapter ui::chatOverlayLinesFrom is injected with: render/visuals.hpp's
 // chatLineColor (SDL_FColor) converted to a plain SegmentColor, so ui/session_derivations.hpp
 // stays SDL-free (the render:entity_effects/addWeaponBoxes precedent).
@@ -495,15 +490,6 @@ int main(int argc, char** argv) {
         keymap_settings.dash_while_carrying = config.dash_while_carrying;
     };
     apply_bindings();
-    // Mutable: refreshed on a config-menu identity edit (see the local_identity
-    // diff, right after drawConfigMenu below) so the ego's own capsule/trail
-    // tint updates live, with no restart. SDL-free RenderColor -- the backend
-    // converts to its own color type.
-    unbound::RenderColor player_color =
-        rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
-    unbound::RenderColor player_effect_color =
-        rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
-
     // Runtime state, not a launch constant: the X/Z view keys hot-swap the
     // render backend (SDL_Renderer <-> SDL_GPU) on the live window. render_mode
     // in unbound.cfg is only the launch default; a swap never writes it back.
@@ -1303,8 +1289,6 @@ int main(int argc, char** argv) {
         frame.keymap_settings = keymap_settings;
         frame.weapon_key_labels = weapon_key_labels;
         frame.key_labels = key_labels;
-        frame.ego_body_color = player_color;
-        frame.ego_effect_color = player_effect_color;
         frame.time_scale = time_scale;
         for (std::size_t i = 0; i < loadout_screen.rows.size(); ++i) {
             frame.loadout_screen_rows[i] = loadout_screen.rows[i].loadout;
@@ -1682,10 +1666,6 @@ int main(int argc, char** argv) {
                 config.player_color_g, config.player_color_b,
                 config.effect_color_r, config.effect_color_g,
                 config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
-            player_color =
-                rgbColor(config.player_color_r, config.player_color_g, config.player_color_b);
-            player_effect_color =
-                rgbColor(config.effect_color_r, config.effect_color_g, config.effect_color_b);
             unbound::shell::ShellRequests identity_request;
             unbound::shell::issue(app_request_ids, identity_request,
                                   unbound::IdentityRequest{0, local_identity});
@@ -1809,7 +1789,7 @@ int main(int argc, char** argv) {
         unbound::HudState hud_state =
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.death_prompt = out.frame.death_prompt;
-        unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame);
+        unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;
 
         // The own path tube (C) and the marker laser (V) with the lasered agent's path, from the
@@ -1827,10 +1807,10 @@ int main(int argc, char** argv) {
             preview_frame.presentation = view->presentation.get();
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
-            preview_frame.effect_color = player_effect_color;
             preview_frame.viewer_id = shell.funnel.local_agent_id;
             preview_frame.viewer_team = local_view.server_team;
-            unbound::app::PreviewOverlays const& previews = preview_cache.update(preview_frame);
+            unbound::app::PreviewOverlays const& previews =
+                preview_cache.update(preview_frame, scene, shell.palette);
             scene.trajectory_tubes = previews.tubes;
             if (previews.beam.has_value()) scene.marker_beams.push_back(*previews.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), previews.turret_beams.begin(),
@@ -1892,7 +1872,7 @@ int main(int argc, char** argv) {
                 drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
             }
         }
-        renderer->drawFrame(scene, hud_state);
+        renderer->drawFrame(scene, hud_state, shell.palette);
 
         if (auto shot = renderer->takeScreenshot()) {
             unbound::app::saveScreenshot(*shot, config.screenshot_dir);

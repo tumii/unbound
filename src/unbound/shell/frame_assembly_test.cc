@@ -525,7 +525,7 @@ TEST_F(FrameAssemblyTest, ScoreboardShowsWhileTabIsHeldAtThePump) {
     m_in.held_keys[k_key_tab] = true;
     FrameAssembly const held = assemble();
     EXPECT_TRUE(held.overlays.show_scoreboard);
-    EXPECT_TRUE(buildAssembledScene(held).show_scoreboard);
+    EXPECT_TRUE(buildAssembledScene(held, ColorPalette{}).show_scoreboard);
 }
 
 TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
@@ -536,7 +536,7 @@ TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
     FrameAssembly const a = assemble();
     EXPECT_TRUE(a.overlays.match.show);
     EXPECT_EQ(a.overlays.match.phase_name, "live");
-    EXPECT_EQ(buildAssembledScene(a).match.phase_name, "live");
+    EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).match.phase_name, "live");
 }
 
 TEST_F(FrameAssemblyTest, DeathZoomOverridesTheCameraWithTheZoomPoseOfItsAge) {
@@ -602,7 +602,7 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     FrameAssembly a = assemble();
     a.overlays.glow_percent = 37;
     a.overlays.show_spawn_zones = true;
-    FrameScene const scene = buildAssembledScene(a);
+    FrameScene const scene = buildAssembledScene(a, ColorPalette{});
     EXPECT_EQ(scene.glow_percent, 37);
     EXPECT_TRUE(scene.show_spawn_zones);
 }
