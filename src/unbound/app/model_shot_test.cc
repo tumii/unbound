@@ -16,6 +16,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 // app/model_shot.hpp's pure parts: the one-agent world the shot draws, the held look and the
@@ -153,8 +154,8 @@ TEST(BuildModelShotWorldTest, IsPure) {
 // up. Relations only: the eye's own offset from the feet is far smaller than the aim distance.
 TEST(ModelShotAimTargetTest, LiesAlongTheView) {
     PlayerState const agent = buildModelShotWorld(ModelShotSpec{}, GameConfig{}).agents.at(0);
-    ExactLength const far =
-        exactLengthFromMm(static_cast<std::int64_t>(k_model_shot_aim_distance_mm / 2.0));
+    ExactLength const far = exactLengthFromMm(
+        static_cast<std::int64_t>(toMillimetersF64(k_view_aim_distance_mm) / 2.0));
     ExactLength const near = exactLengthFromMm(10'000);
 
     Vec3Point<ExactLength> const ahead = modelShotAimTarget(agent, 0, 0);

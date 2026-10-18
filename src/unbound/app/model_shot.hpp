@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,9 +20,6 @@ namespace unbound::app {
 inline constexpr int k_model_shot_width_px = 1280;
 inline constexpr int k_model_shot_height_px = 720;
 
-/// \brief How far along the view the held aim target lies, mm.
-inline constexpr double k_model_shot_aim_distance_mm = 1'000'000.0;
-
 /// \brief The world a model shot draws, on `world::flatGroundMap()`'s floor: one agent (id 1,
 ///   team 0) standing at the origin (feet exactly on z = 0), with its loadout, its view and a
 ///   flag when asked.
@@ -33,12 +31,14 @@ inline constexpr double k_model_shot_aim_distance_mm = 1'000'000.0;
 ///   `spec.flag_team` 1 or 2 the agent's arm item is `ArmItem::k_flag` (one ready) and
 ///   `world.flags` holds exactly one flag of that team in phase `k_carried` with the agent as
 ///   holder, its position and stand at the agent's feet; with 0 there is no flag and the arm item
-///   is the loadout's. Free heading, tick 0, not yet stepped. Pure.
+///   is the loadout's. `world.rules.constraint` is `freeHeading()`, so the look's yaw turns the
+///   suit (no slice clamp). Tick 0, not yet stepped. Pure.
 [[nodiscard]] WorldState buildModelShotWorld(ModelShotSpec const& spec, GameConfig const& config);
 
-/// \brief The point `k_model_shot_aim_distance_mm` from `eyePoint(agent)` along the look given by
-///   the quantised `view_yaw` / `view_pitch` (yaw 0 along +x, positive pitch up), rounded to whole
-///   mm. Pure.
+/// \brief `effectiveAimTarget(agent', std::nullopt)` (kinematics/weapon_pose.hpp: the point
+///   `k_view_aim_distance_mm` from the eye along the view, whole mm) for `agent'` = `agent` with
+///   its look set to the quantised `view_yaw` / `view_pitch` (yaw 0 along +x, positive pitch up).
+///   Pure.
 [[nodiscard]] Vec3Point<ExactLength> modelShotAimTarget(PlayerState const& agent,
                                                         std::uint16_t view_yaw,
                                                         std::int16_t view_pitch);
@@ -58,10 +58,15 @@ inline constexpr double k_model_shot_aim_distance_mm = 1'000'000.0;
 /// \brief The `--model-shot` mode: parses `args` with parseModelShotArgs, builds the world,
 ///   steps it `settle_ms / 10` ticks with stepWorld on the flat floor feeding modelShotHoldInput
 ///   every tick, then renders one 1280x720 frame in the third-person view with modelShotCamera as
-///   the camera override (no HUD, no debug panel, the spec's suit model, mesh armour and colours)
-///   and writes it as a PNG to the `--out` path (parent directory created if absent).
+///   the camera override and writes it as a PNG to the `--out` path (parent directory created if
+///   absent). The picture is the suit alone: the spec's suit model, mesh armour and colours, no
+///   HUD, no debug panel, no nameplate or health bar, no flag CAPTURE/RETURN markers (the HUD
+///   state is drawn as `modal_open`, which hides every world overlay).
 /// \detail Returns 0 on success; 2 for a bad spec, after printing "model-shot: <parser message>"
-///   to stderr (no window is opened); 3 when the renderer cannot start (no display, no GPU) or the
+///   to stderr (no window is opened), and also when the two camera points, mapped into the
+///   settled body frame, come out less than 1 mm apart (points the parser accepted at about 1 mm
+///   can shrink under the yaw rotation's rounding; "model-shot: camera_at and look_at coincide",
+///   no window); 3 when the renderer cannot start (no display, no GPU) or the
 ///   PNG cannot be written.
 [[nodiscard]] int runModelShot(std::vector<std::string> const& args, GameConfig const& config);
 
