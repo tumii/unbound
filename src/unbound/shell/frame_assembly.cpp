@@ -100,7 +100,7 @@ AssemblyState makeAssemblyState(std::int64_t now_ns) {
 }
 
 void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
-                        DeathState const& death, std::int64_t now_ns) {
+                        DeathState const& death, bool debug_spectate, std::int64_t now_ns) {
     for (PlayerState const& b : *view.others) {
         state.bot_suit_memory[b.spawn.agent_id] = b.spawn.suit_type;
     }
@@ -118,7 +118,7 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
     }
     state.spectator_hud_active =
         ui::usesSpectatorCameras(view.local.has_body, view.local.bodiless_kind) ||
-        session.replay_mode || death.killcam_on || death.death_zoom.has_value();
+        session.replay_mode || death.killcam_on || death.death_zoom.has_value() || debug_spectate;
 }
 
 render::HudLayout const& activeHudLayout(AssemblyState const& state, HotReloadState const& reload) {
@@ -264,8 +264,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     bool const connecting = screen.app_mode == AppMode::k_connecting;
 
     FrameAssembly out;
+    std::vector<PlayerState> const targets = spectatorTargets(cameras, view);
     PlayerState const* const followed =
-        cameras.spectating ? ui::followedAgent(bots, cameras.spectate) : nullptr;
+        spectatorCamerasOn(cameras) ? ui::followedAgent(targets, cameras.spectate) : nullptr;
     bool const ego_in_world = view.local.has_body && !death.killcam_on;
     out.ego_in_world = ego_in_world;
 
@@ -339,8 +340,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.slice = context.slice;
     scene.app_mode = screen.app_mode;
     scene.view_mode = cameras.view_mode;
-    scene.fly_active = cameras.fly_active;
-    if (cameras.fly_active) scene.camera_override = cameras.fly_pose;
+    scene.fly_active = false;
     scene.debug_overlay = cameras.debug_overlay_visible;
     scene.look_heading_yaw = cameras.look_heading_yaw;
     scene.look_view_pitch = cameras.look_view_pitch;

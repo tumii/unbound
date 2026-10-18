@@ -423,14 +423,15 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 stage = RouteStage::k_spectator_keys;
                 if (no_panel && in.supports_mouselook && !context.spectating && playing &&
                     fresh_down && key_event->key == k_key_f5) {
-                    return fired(RouteConsumer::k_shell, {ToggleFly{}}, stage);
+                    return fired(RouteConsumer::k_shell, {ToggleDebugSpectate{}}, stage);
                 }
                 break;
             }
             case RouteStage::k_spectator_keys: {
                 stage = RouteStage::k_view_keys;
-                if (no_panel && !state.chat_input_open && context.spectating &&
-                    in.supports_mouselook && playing && fresh_down) {
+                if (no_panel && !state.chat_input_open &&
+                    (context.spectating || context.debug_spectate) && in.supports_mouselook &&
+                    playing && fresh_down) {
                     std::vector<ShellCommand> commands;
                     auto const add = [&](ResolvedKey const& binding, SpectatorCommandKind kind) {
                         if (matches(binding, key_event->key)) {
@@ -523,9 +524,10 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_keypad_loadout: {
                 stage = RouteStage::k_confirm_spawn;
                 // ISSUE 26-09-30-29 Keypad loadout picks: inert rule test and refusal notice
-                if (!session.replay_mode && !context.spectating && !context.killcam_on &&
-                    !context.replay_playback_active && no_panel && !session.tutorial_active &&
-                    !state.chat_input_open && !connecting && fresh_down) {
+                if (!session.replay_mode && !context.spectating && !context.debug_spectate &&
+                    !context.killcam_on && !context.replay_playback_active && no_panel &&
+                    !session.tutorial_active && !state.chat_input_open && !connecting &&
+                    fresh_down) {
                     std::vector<ShellCommand> commands;
                     for (int index = 1; index <= 9; ++index) {
                         if (matches(bindings.loadout[static_cast<std::size_t>(index - 1)],

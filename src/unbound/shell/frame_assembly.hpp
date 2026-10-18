@@ -179,11 +179,12 @@ struct ReplayLabelView {
 ///   the fps window; once now_ns - fps_window_start_ns reaches 1 s, fps becomes the count over
 ///   the elapsed seconds and a new window starts at now_ns. spectator_hud_active becomes true
 ///   while the view's local player uses the spectator cameras (ui::usesSpectatorCameras), in a
-///   replay (session.replay_mode), or while `death` shows a kill-cam or the death zoom-out.
+///   replay (session.replay_mode), while `death` shows a kill-cam or the death zoom-out, or while
+///   `debug_spectate` (F5's debug spectate, CameraState::debug_spectate) is on.
 ///   `death` is read as the death module left it last frame: this runs before updateDeath, and
 ///   the same value serves the HUD pointer and assembleFrame later in the frame.
 void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSession const& session,
-                        DeathState const& death, std::int64_t now_ns);
+                        DeathState const& death, bool debug_spectate, std::int64_t now_ns);
 
 /// \brief The HUD layout this frame draws: the spectator layout while spectator_hud_active, else
 ///   the player layout.
@@ -238,9 +239,10 @@ void endHudDrags(AssemblyState& state);
                                              std::int64_t now_ns);
 
 /// \brief This frame's HUD inputs and scene input from the view, the module states and `context`.
-/// \detail The followed agent is the one ui::followedAgent finds for cameras.spectate while
-///   spectating, else none. The ego is in the world when it has a body and no kill-cam is on.
-///   While spectator_hud_active, spectator_rows are rebuilt from the agents (ego in the world
+/// \detail The followed agent is the one ui::followedAgent finds for cameras.spectate among
+///   spectatorTargets (the ego included in debug spectate) while the spectator cameras are on
+///   (spectatorCamerasOn), else none. The ego is in the world when it has a body and no kill-cam is
+///   on. While spectator_hud_active, spectator_rows are rebuilt from the agents (ego in the world
 ///   first, then every other) with the followed agent marked; otherwise they are cleared.
 ///   overview_agents and overview_frame are rebuilt the same way, the viewer being the followed
 ///   agent, else the ego in the world, else none. The follow announcement shows the followed
@@ -248,23 +250,24 @@ void endHudDrags(AssemblyState& state);
 ///   Timing: hud.fps = state.fps; scene.now_ns = in.now_ns, scene.snapshot_ns =
 ///   toNanos(view.local.world_tick), scene.snapshot_arrival_ns = state.snapshot_arrival_ns,
 ///   scene.tick_wall_ns = context.tick_wall_ns, scene.agent_frac = scene.pose_frac =
-///   context.sub_tick_frac. The scene input copies the camera (the fly pose while flying, the
-///   spectator frame's override and look when set; then, while death.death_zoom is set,
-///   scene.camera_override = ui::deathZoomPose(death_zoom->start, context.top_view_pose,
-///   in.now_ns - death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the
-///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the
-///   others and the world lists. The overlays: the config's suit model, body motion, death debris,
-///   glow and tilt; the live spawn pick; the spawn zones off play and connecting (the picking
-///   team's, dimmed while the exit refusal blinks off); the view's spawn markers (roster colours
-///   and name, else grey "player"; an exclusion ring of reservation_distance_mm on the picking
-///   team's side) plus, in local play off play, the remembered spawn in the player's colours; the
-///   tutorial's checkpoint marker in its own fixed hue, chosen so the marker never reads as a team,
-///   a spawn zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while
-///   Tab is held at the pump; and `*context.match` copied (a default MatchHudView, and hud.match
-///   null, when context.match is null). The hit marker and the death prompt are not assembled here.
-///   Runs after every other module's update of the frame and after the hot reload: it reads
-///   `funnel`, `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the
-///   value beginAssemblyFrame took from last frame's death state.
+///   context.sub_tick_frac. The scene input copies the camera (no override and fly_active false,
+///   then the spectator frame's override, fly_active = whether it has one, and its look when set;
+///   then, while death.death_zoom is set, scene.camera_override =
+///   ui::deathZoomPose(death_zoom->start, context.top_view_pose, in.now_ns -
+///   death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the followed
+///   port (third-person follow) or of the mouselook view (k_third), the ego, the others and the
+///   world lists. The overlays: the config's suit model, body motion, death debris, glow and tilt;
+///   the live spawn pick; the spawn zones off play and connecting (the picking team's, dimmed while
+///   the exit refusal blinks off); the view's spawn markers (roster colours and name, else grey
+///   "player"; an exclusion ring of reservation_distance_mm on the picking team's side) plus, in
+///   local play off play, the remembered spawn in the player's colours; the tutorial's checkpoint
+///   marker in its own fixed hue, chosen so the marker never reads as a team, a spawn zone or a
+///   deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the
+///   pump; and `*context.match` copied (a default MatchHudView, and hud.match null, when
+///   context.match is null). The hit marker and the death prompt are not assembled here. Runs after
+///   every other module's update of the frame and after the hot reload: it reads `funnel`, `death`,
+///   `cameras` and `reload` as this frame left them; spectator_hud_active is the value
+///   beginAssemblyFrame took from last frame's death state.
 /// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
 ///   context.overview_structures and context.flag_stands are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,

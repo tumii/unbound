@@ -269,6 +269,7 @@ class Frame {
         context.spawn_release_ready = m_view.local.spawn_release_ready;
         context.relative_mouse = m_in.window_relative_mouse;
         context.spectating = m_s.cameras.spectating;
+        context.debug_spectate = m_s.cameras.debug_spectate;
         context.replay_playback_active = m_view.replay_playback.active;
         context.live_playback =
             !m_session.replay_mode && m_view.replay_playback.active && m_view.replay_playback.live;
@@ -489,16 +490,16 @@ class Frame {
             cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly ||
             (cameras.spectator_camera.mode() == ui::SpectatorMode::k_follow &&
              cameras.spectator_camera.followView() == ui::FollowView::k_freelook);
-        m_spectator_look_held = cameras.spectating && m_in.supports_mouselook &&
-                                spectator_turns_view &&
-                                (m_in.mouse_buttons & buttonMask(k_button_right)) != 0;
+        m_spectator_look_held =
+            spectatorCamerasOn(cameras) && m_in.supports_mouselook && spectator_turns_view &&
+            (cameras.debug_spectate || (m_in.mouse_buttons & buttonMask(k_button_right)) != 0);
         app::MouseOwners owners;
         owners.config_menu_open = m_panels.settings_open;
         owners.loadout_screen_open = m_panels.loadout_screen_open;
         owners.chat_open = m_s.routing.chat_input_open;
         owners.key_picker_open = m_panels.key_walkthrough_open;
         owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
-        owners.fly_active = cameras.fly_active;
+        owners.fly_active = cameras.debug_spectate;
         owners.spectating = cameras.spectating;
         owners.has_body = !cameras.spectating;
         owners.spectator_look_held = m_spectator_look_held;
@@ -519,8 +520,7 @@ class Frame {
         look_context.mouse_dx = mode_switched ? 0.0F : m_in.mouse_dx;
         look_context.mouse_dy = mode_switched ? 0.0F : m_in.mouse_dy;
         look_context.radians_per_pixel = lookRadiansPerPixel();
-        look_context.fly_keys = flyKeysHeld(m_in.held_keys);
-        m_mouse_left = updateCameraLook(m_s.cameras, m_frame_in, look_context);
+        m_mouse_left = updateCameraLook(m_s.cameras, look_context);
 
         applyWheelNotches(*m_in.input_bindings, m_wheel, &m_frame_in.levels);
         ControlsContext controls_context;
@@ -544,9 +544,11 @@ class Frame {
         controls_context.keymap_settings = m_in.keymap_settings;
         controls_context.wheel_fov_step_in = m_wheel_fov_step_in;
         controls_context.wheel_fov_step_out = m_wheel_fov_step_out;
+        controls_context.body_route = debugSpectateRoute(m_s.cameras);
         m_out.controls = updateControls(m_s.controls, m_frame_in, controls_context);
 
-        beginAssemblyFrame(m_s.assembly, m_view, m_session, m_s.death, m_in.now_ns);
+        beginAssemblyFrame(m_s.assembly, m_view, m_session, m_s.death, m_s.cameras.debug_spectate,
+                           m_in.now_ns);
         HudPointerInputs pointer;
         pointer.press = m_hud_press;
         pointer.mouse_x = m_in.mouse_x;
@@ -614,9 +616,10 @@ class Frame {
         step_context.fly_keys = flyKeysHeld(m_in.held_keys);
         step_context.top_view_pose = top_view_pose;
         CameraState const& cameras = m_s.cameras;
-        if (cameras.spectating && m_in.supports_mouselook) {
+        std::vector<PlayerState> const targets = spectatorTargets(cameras, m_view);
+        if (spectatorCamerasOn(cameras) && m_in.supports_mouselook) {
             ui::SpectateState const destination_target{true, cameras.spectator_camera.target()};
-            if (PlayerState const* const agent = ui::followedAgent(bots, destination_target);
+            if (PlayerState const* const agent = ui::followedAgent(targets, destination_target);
                 agent != nullptr) {
                 step_context.destination =
                     app::followCameraPose(*agent, cameras.spectator_camera.followView(),

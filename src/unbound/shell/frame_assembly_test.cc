@@ -109,7 +109,7 @@ class FrameAssemblyTest : public ::testing::Test {
         m_view->local.world_tick = m_view->world_tick;
     }
 
-    void begin() { beginAssemblyFrame(m_state, *m_view, m_session, m_death, m_in.now_ns); }
+    void begin() { beginAssemblyFrame(m_state, *m_view, m_session, m_death, false, m_in.now_ns); }
 
     render::HudRect rect(std::size_t i) const {
         return render::resolveHudRect(m_reload.spectator_hud_layout.elements[i],

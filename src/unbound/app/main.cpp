@@ -186,7 +186,7 @@ void drawTimeScaleLabel(std::string const& label) {
     ImGui::GetForegroundDrawList()->AddText(position, k_time_scale_label_color, label.c_str());
 }
 
-/// \brief Where the free fly (F5 and the spectator cameras) starts: 200 m south of and 300 m
+/// \brief Where the spectator cameras' free fly starts: 200 m south of and 300 m
 ///   above the map centre, facing +y (the centre), tilted 0.6 rad down.
 constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'000.0, 300'000.0},
                                                        std::numbers::pi / 2, -0.6};
@@ -1276,9 +1276,11 @@ int main(int argc, char** argv) {
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
                 .count();
         frame.levels = unbound::sampleActions(bindings, unbound::WheelNotches{});
-        frame.aim_world =
-            renderer->aimWorldPosition(shell.cameras.view_mode, shell.cameras.fly_active,
-                                       shell.active_slice, frame.mouse_x, frame.mouse_y);
+        frame.aim_world = renderer->aimWorldPosition(
+            shell.cameras.view_mode,
+            shell.cameras.debug_spectate &&
+                shell.cameras.spectator_camera.mode() != unbound::ui::SpectatorMode::k_follow,
+            shell.active_slice, frame.mouse_x, frame.mouse_y);
         frame.applied_relative_mouse = applied_relative_mouse;
         frame.window_width = window_width;
         frame.window_height = window_height;
