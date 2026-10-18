@@ -3,8 +3,12 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdio>
 #include <numbers>
 #include <optional>
+#include <string>
+#include <variant>
+#include <vector>
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/look_at.hpp"
@@ -216,7 +220,7 @@ TEST(ModelShotCameraTest, EqualsLookAtOfTheBodyFramePoints) {
 // Two agents that differ only in view yaw: the poses are the same pose turned by that yaw about
 // the feet (here the origin).
 TEST(ModelShotCameraTest, TurningTheViewYawRotatesThePose) {
-    ModelShotSpec spec;  // default camera: in front of the suit, looking back at it
+    ModelShotSpec spec;
     PlayerState const a = buildModelShotWorld(spec, GameConfig{}).agents.at(0);
     spec.look_yaw_deg = 90.0;
     PlayerState const b = buildModelShotWorld(spec, GameConfig{}).agents.at(0);
@@ -232,6 +236,69 @@ TEST(ModelShotCameraTest, TurningTheViewYawRotatesThePose) {
     EXPECT_NEAR(pb.position_mm.z, pa.position_mm.z, 1e-9);
     EXPECT_NEAR(std::remainder(pb.yaw_rad - pa.yaw_rad - turn, 2.0 * std::numbers::pi), 0.0, 1e-9);
     EXPECT_NEAR(pb.pitch_rad, pa.pitch_rad, 1e-12);
+}
+
+TEST(BuildModelShotWorldTest, TheHeadingIsFree) {
+    WorldState const world = buildModelShotWorld(ModelShotSpec{}, GameConfig{});
+    EXPECT_FALSE(world.rules.constraint.clamped());
+}
+
+TEST(ModelShotAimTargetTest, IsTheEffectiveAimTargetOfThatLook) {
+    PlayerState agent = buildModelShotWorld(ModelShotSpec{}, GameConfig{}).agents.at(0);
+    std::uint16_t const yaw = yawToQuantum(degToRad(200.0));
+    std::int16_t const pitch = pitchToQuantum(degToRad(-30.0));
+    Vec3Point<ExactLength> const got = modelShotAimTarget(agent, yaw, pitch);
+    agent.live.look.view_yaw = yaw;
+    agent.live.look.view_pitch = pitch;
+    Vec3Point<ExactLength> const expected = effectiveAimTarget(agent, std::nullopt);
+    EXPECT_QUANTITY_EQ(expected.x, got.x);
+    EXPECT_QUANTITY_EQ(expected.y, got.y);
+    EXPECT_QUANTITY_EQ(expected.z, got.z);
+}
+
+TEST(RunModelShotTest, ABadSpecExitsTwoWithTheParserMessage) {
+    std::vector<std::string> const args = {"--suit", "huge", "--out", "unused.png"};
+    auto const parsed = parseModelShotArgs(args);
+    ASSERT_TRUE(std::holds_alternative<std::string>(parsed));
+    ::testing::internal::CaptureStderr();
+    int const code = runModelShot(args, GameConfig{});
+    std::string const err = ::testing::internal::GetCapturedStderr();
+    EXPECT_EQ(code, 2);
+    EXPECT_NE(err.find("model-shot: " + std::get<std::string>(parsed)), std::string::npos) << err;
+}
+
+TEST(RunModelShotTest, AMissingOutExitsTwo) {
+    ::testing::internal::CaptureStderr();
+    int const code = runModelShot({"--suit", "heavy"}, GameConfig{});
+    std::string const err = ::testing::internal::GetCapturedStderr();
+    EXPECT_EQ(code, 2);
+    EXPECT_NE(err.find("model-shot: --out is required"), std::string::npos) << err;
+}
+
+// Points exactly 1 mm apart pass the parser; at some quantised yaw the mapped pair rounds to less
+// than 1 mm, which the mode rejects before opening a window.
+TEST(RunModelShotTest, CameraPointsThatCoincideOnceMappedExitTwo) {
+    Vec3d const camera{1.0, 0.0, 1000.0};
+    Vec3d const target{0.0, 0.0, 1000.0};
+    std::optional<double> degenerate_deg;
+    for (int q = 0; q < 65536 && !degenerate_deg; ++q) {
+        double const deg = q * 360.0 / 65536.0;
+        std::uint16_t const yaw_q = yawToQuantum(degToRad(deg));
+        double const yaw = yawFromQuantum(yaw_q);
+        Vec3d const d =
+            render::bodyFramePoint({}, yaw, camera) - render::bodyFramePoint({}, yaw, target);
+        if (std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) < 1.0) degenerate_deg = deg;
+    }
+    if (!degenerate_deg) GTEST_SKIP() << "no quantised yaw rounds a 1 mm pair below 1 mm";
+    char yaw_text[64];
+    std::snprintf(yaw_text, sizeof(yaw_text), "%.17g", *degenerate_deg);
+    ::testing::internal::CaptureStderr();
+    int const code = runModelShot({"--look_yaw", yaw_text, "--camera_at", "1,0,1000", "--look_at",
+                                   "0,0,1000", "--settle_ms", "0", "--out", "unused.png"},
+                                  GameConfig{});
+    std::string const err = ::testing::internal::GetCapturedStderr();
+    EXPECT_EQ(code, 2);
+    EXPECT_NE(err.find("model-shot: camera_at and look_at coincide"), std::string::npos) << err;
 }
 
 }  // namespace

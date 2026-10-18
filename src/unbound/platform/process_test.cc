@@ -25,7 +25,6 @@ TEST(RunAndWaitTest, ATimedOutChildIsKilledAndReaped) {
     auto const elapsed = std::chrono::steady_clock::now() - start;
     EXPECT_FALSE(code.has_value());
     EXPECT_LT(elapsed, std::chrono::seconds{2});
-    // Reaped before return: this process has no child left to wait for.
     errno = 0;
     EXPECT_EQ(::waitpid(-1, nullptr, WNOHANG), -1);
     EXPECT_EQ(errno, ECHILD);

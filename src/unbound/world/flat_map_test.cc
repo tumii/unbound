@@ -25,14 +25,13 @@ TEST(FlatGroundMapTest, OneLayerOfNineByNinePointsNoStructuresNoRegions) {
     EXPECT_EQ(map.layers[0].grid_height, 9U);
     EXPECT_TRUE(map.structures.empty());
     EXPECT_TRUE(map.regions.empty());
-    EXPECT_FALSE(map.region_index_offsets.empty());  // the region index is built
+    EXPECT_FALSE(map.region_index_offsets.empty());
 }
 
 TEST(FlatGroundMapTest, HeightIsZeroAtTheOriginAndTheCornersWithUpNormals) {
     MapLayer const layer = flatGroundMap().layers.at(0);
     ASSERT_EQ(layer.heights_m.size(), 81U);
     ASSERT_EQ(layer.normals_xyz_m.size(), 3U * 81U);
-    // Centre (the origin) and the four corners of the 9x9 grid.
     for (std::size_t const i :
          {std::size_t{40}, std::size_t{0}, std::size_t{8}, std::size_t{72}, std::size_t{80}}) {
         EXPECT_EQ(layer.heights_m[i], 0.0F) << "grid point " << i;

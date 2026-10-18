@@ -194,7 +194,6 @@ TEST(ParseModelShotTextTest, CoincidingPointsAreRejectedBelowOneMillimetre) {
               "camera_at and look_at coincide");
     EXPECT_EQ(parsedOk("camera_at = 1,0,1000\nlook_at = 0,0,1000").camera_at,
               (std::array<double, 3>{1.0, 0.0, 1000.0}));
-    // Euclidean: 0.8 mm on two axes is more than 1 mm apart.
     (void)parsedOk("camera_at = 0.8,0.8,1000\nlook_at = 0,0,1000");
 }
 
@@ -288,7 +287,6 @@ TEST(ParseModelShotArgsTest, OutIsRequired) {
 }
 
 TEST(ParseModelShotArgsTest, TheTokenAfterAFlagIsAlwaysItsValue) {
-    // "--suit" as the value of --out is a path, not a flag.
     auto const parsed = parseModelShotArgs({"--out", "--suit"});
     ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
     EXPECT_EQ(std::get<SpecAndOut>(parsed).second, "--suit");
