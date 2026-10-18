@@ -882,6 +882,7 @@ cc_library(
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/serve",
+        "//src/unbound/serve:model_shot_spec",
     ],
 )
 

@@ -17,6 +17,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":first_start",
+        ":model_shot_spec",
         "//unbound/game:loadout_stats",
         "//unbound/game:damage",
         "//unbound/game:flag",

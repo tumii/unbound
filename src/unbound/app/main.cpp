@@ -414,9 +414,16 @@ int main(int argc, char** argv) {
         std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/";
         std::printf("[config] launcher at %s\n", url.c_str());
         unbound::platform::openUrl(url);
-        config_server.servePanel(config_dir, [&self_path](unbound::StartAction const& action) {
-            return launchGameProcess(self_path, action);
-        });
+        config_server.servePanel(
+            config_dir,
+            [&self_path](unbound::StartAction const& action) {
+                return launchGameProcess(self_path, action);
+            },
+            {}, {},
+            [&self_path, &config_dir](unbound::ModelShotSpec const& spec) {
+                return unbound::app::renderModelShot(self_path, config_dir, spec,
+                                                     unbound::app::modelViewPngPath());
+            });
         return 0;
     }
     std::vector<std::string> config_warnings;
