@@ -15,6 +15,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
@@ -247,7 +248,7 @@ TEST(GameHostCommandsTest, ForceTeamMovesAJoinerAndTellsIt) {
     ASSERT_FALSE(a.assigned.empty());
     EXPECT_EQ(a.assigned.back().team_id, 1);
     EXPECT_TRUE(a.assigned.back().forced);
-    EXPECT_TRUE(heard(a, "you were moved to team 1"));
+    EXPECT_TRUE(heard(a, "you were moved to " + std::string(k_team_names[1])));
 }
 
 TEST(GameHostCommandsTest, ForceTeamRefusesABotAMissingTeamAndAnUnknownId) {
@@ -264,7 +265,7 @@ TEST(GameHostCommandsTest, ForceTeamRefusesABotAMissingTeamAndAnUnknownId) {
     rig.pump({&a}, 4);
     EXPECT_EQ(rig.player(a.agent_id)->team, 2);
     EXPECT_TRUE(a.assigned.empty()) << "a refused move still sent a notice";
-    EXPECT_FALSE(heard(a, "you were moved to team 3"));
+    EXPECT_FALSE(heard(a, "you were moved to " + std::string(k_team_names[3])));
 }
 
 TEST(GameHostCommandsTest, ForceSpectateMovesAJoinerToSpectatorsAndTellsIt) {

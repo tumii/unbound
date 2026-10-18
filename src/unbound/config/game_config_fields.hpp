@@ -15,6 +15,8 @@ namespace unbound {
 // place. Member pointers wire each descriptor straight to the GameConfig slot
 // it reads/writes -- no name-string lookup at the call site.
 
+/// \brief A decimal integer key bounded to [min, max]: a value outside the range (or not an
+///   integer) is a bad value, so the parse keeps the default and adds one note.
 struct IntField {
     int GameConfig::* member;
     int min;

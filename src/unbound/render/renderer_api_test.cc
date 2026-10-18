@@ -103,12 +103,11 @@ TEST(SceneAgentColorsTest, AnAbsentIdFallsBackToItsTeamsPaletteTriple) {
     }
 }
 
-TEST(SceneAgentColorsTest, ABodilessEgoIdIsNotTheEgo) {
+TEST(SceneAgentColorsTest, ABodilessEgoIdIsStillTheEgo) {
     unbound::FrameScene scene = sceneWithEgoAndOneAgent();
     scene.ego_has_body = false;
     unbound::ColorPalette const palette;
-    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1),
-                          unbound::renderAgentColorsOf(unbound::paletteTeam(palette, 1))));
+    EXPECT_TRUE(sameRoles(unbound::sceneAgentColors(scene, palette, 5, 1), scene.ego_colors));
 }
 
 }  // namespace

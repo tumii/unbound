@@ -83,8 +83,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   hud_state.match->show` (a free-flying spectator sees it in the spectator layout) and draws the
 ///   team scores (each in its team colour, `:`-separated), the phase clock (`scorePhaseText`), and,
 ///   per `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
-///   carrier name + "has the &lt;colour&gt; flag" while carried, "dropped" + "back in N s" while
-///   free, nothing while home. `compass` requires `hud_state.world_hud &&
+///   carrier name + "has the flag" (the word "flag" tinted) while carried, "dropped" + "back in N
+///   s" while free, nothing while home. `compass` requires `hud_state.world_hud &&
 ///   hud_state.has_player_state && hud_state.compass_yaw_rad && hud_state.flags != nullptr &&
 ///   !hud_state.slice_view` (hidden in every clamped-slice frame) and draws render/
 ///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, in its team's
@@ -107,7 +107,7 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
 ///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+". A
-///   `team_border=1` panel/minimap/score/compass/eventlog draws its border in
+///   `team_border=1` panel/minimap/score/compass draws its border in
 ///   `paletteTeam(palette, hud_state.local_team).effect` (RGB, at `color`'s alpha) instead of
 ///   `color`, and a `team_bg=1` panel/minimap/score/compass fills its background with
 ///   `paletteTeam(palette, hud_state.local_team).team`'s RGB at `bg`'s alpha instead of `bg`.

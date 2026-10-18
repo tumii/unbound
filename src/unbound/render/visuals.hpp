@@ -417,6 +417,9 @@ inline constexpr SDL_FColor k_structure_slice_outline{0.78f, 0.84f, 0.92f, 0.9f}
 // --- Deployable visuals ------------------------------------------------
 // Engineering choices: a block in its owner's team colour turning red as it dies; the shield
 // shell's inflate/alpha match the agent capsule's own shell look.
+/// \brief The flag stand's (pole, T-bar, disc, socket) colour in both backends: a neutral grey,
+///   because a stand has no owner; only the flag patch carries the team colour.
+inline constexpr SDL_FColor k_flag_stand_color{0.55f, 0.58f, 0.62f, 1.0f};
 inline constexpr SDL_FColor k_deployable_empty_color{0.85f, 0.20f, 0.15f, 1.0f};
 inline constexpr float k_deployable_shield_shell_alpha = 0.35f;
 inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
@@ -487,6 +490,26 @@ inline constexpr std::int64_t k_mine_alert_blink_period_ns = 250'000'000;
         return k_mine_alert_color;
     }
     return rest;
+}
+
+/// \brief The body colour of a `k_mine` deployable at `sim_now_ns`: `k_mine_alert_color` exactly
+///   when `mineDisplayColor(d, sim_now_ns)` is (the post-arm flash and the alert blink), else
+///   `deployableColor(owner_team, d.live.hitpoints / d.spawn.hitpoints_max)` (fraction 0 for
+///   `hitpoints_max <= 0`), so the body is the owner's team colour at full hit points and reddens
+///   with damage. The payload colour stays on the mine's core (`mineCoreColor`). Pure.
+/// \pre `d.spawn.kind == k_mine`.
+[[nodiscard]] constexpr SDL_FColor mineBodyColor(DeployableState const& d, std::int64_t sim_now_ns,
+                                                 SDL_FColor owner_team) {
+    SDL_FColor const display = mineDisplayColor(d, sim_now_ns);
+    SDL_FColor const rest = mineCoreColor(d.spawn.payload);
+    bool const alert =
+        display.r != rest.r || display.g != rest.g || display.b != rest.b || display.a != rest.a;
+    if (alert) return k_mine_alert_color;
+    double const fraction =
+        d.spawn.hitpoints_max > 0
+            ? static_cast<double>(d.live.hitpoints) / static_cast<double>(d.spawn.hitpoints_max)
+            : 0.0;
+    return deployableColor(owner_team, fraction);
 }
 
 // --- HUD overlay panel background ------------------------------------------
@@ -738,8 +761,8 @@ struct TrailEntry {
 ///   `{round.end_tick: round.end_position}`; otherwise (its newest entry at or after
 ///   `round.end_tick`) it is unchanged. Entries carry `round.spawn.weapon`. Pure.
 /// \detail Positions are the rounds' fixed-point millimetres as `Vec3i`. The two entries of an
-///   empty trail carry `out_of_map_fade` 1, `owner` `round.id >> 32` (the owner half of a
-///   projectile id) and `owner_team` 0; an appended entry carries the trail's newest entry's
+///   empty trail carry `out_of_map_fade` 1, `owner` `round.owner` and `owner_team`
+///   `round.owner_team`; an appended entry carries the trail's newest entry's
 ///   `out_of_map_fade`, `owner` and `owner_team`, so a round already fading outside the map does
 ///   not flash back to full and keeps its colour.
 ///   Every renderer calls this for each `FrameScene::ended_rounds` entry of a non-beam kind (and
@@ -751,11 +774,11 @@ inline void mergeEndedRound(std::deque<TrailEntry>& trail, EndedRound const& rou
     };
     std::int64_t const end_ns = toNanos(round.end_tick);
     if (trail.empty()) {
-        std::uint64_t const owner = round.id >> 32U;
         trail.push_back(TrailEntry{toNanos(round.spawn_tick) - k_physics_tick_ns,
-                                   to_vec3i(round.muzzle), round.weapon, 1.0f, owner, 0});
-        trail.push_back(
-            TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon, 1.0f, owner, 0});
+                                   to_vec3i(round.muzzle), round.weapon, 1.0f, round.owner,
+                                   round.owner_team});
+        trail.push_back(TrailEntry{end_ns, to_vec3i(round.end_position), round.weapon, 1.0f,
+                                   round.owner, round.owner_team});
         return;
     }
     if (trail.back().timestamp_ns >= end_ns) return;
