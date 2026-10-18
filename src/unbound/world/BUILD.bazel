@@ -531,6 +531,8 @@ cc_test(
     deps = [
         ":structure_contains",
         ":world",
+        ":team_palette",
+        "//unbound/common:color",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/rules:spawn_select",

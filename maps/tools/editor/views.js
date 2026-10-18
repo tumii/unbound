@@ -7,12 +7,12 @@
 (function () {
   "use strict";
 
-  // world/team_palette.hpp's teamHue: 1 red, 2 blue, 3 gold, 4 green. Team 0
-  // is white in the editor (not the game's neutral slate).
+  // world/team_palette.hpp's canonicalTeamColors, effect column: 1 CORE teal, 2 DEEP gold,
+  // 3 and 4 the placeholders. Team 0 is white in the editor (not the game's neutral grey).
   var TEAM_COLORS = {
     0: "rgb(255,255,255)",
-    1: "rgb(242,77,64)",
-    2: "rgb(64,140,255)",
+    1: "rgb(53,182,164)",
+    2: "rgb(242,193,78)",
     3: "rgb(242,204,51)",
     4: "rgb(89,217,115)",
   };
@@ -29,8 +29,8 @@
   var COURSE_ZONE_COLOR = "rgb(89,217,255)";
 
   /** \brief The editor's team colour (a CSS colour string); team 0 is white, others follow
-   *   world/team_palette.hpp's teamHue. */
-  function teamColor(teamId) {
+   *   world/team_palette.hpp's canonicalTeamColors effect colours. */
+  function teamEffectColor(teamId) {
     return TEAM_COLORS[teamId] || TEAM_COLORS[0];
   }
 
@@ -151,11 +151,11 @@
   }
 
   /** \brief The named areas (world/spawn_zone.hpp's MapZone): a dashed outline in
-   *   teamColor(owner) for a capture zone or COURSE_ZONE_COLOR (the game's course-marker colour)
+   *   teamEffectColor(owner) for a capture zone or COURSE_ZONE_COLOR (the game's course-marker colour)
    *   for a course zone, a 20% fill of the same colour, and the zone's name at its anchor. */
   function drawZones(ctx, view, model) {
     model.zones.forEach(function (z) {
-      var color = z.kind === "course" ? COURSE_ZONE_COLOR : teamColor(z.owner);
+      var color = z.kind === "course" ? COURSE_ZONE_COLOR : teamEffectColor(z.owner);
       ctx.save();
       tracePlanShape(ctx, view, z);
       ctx.setLineDash([6, 4]);
@@ -179,7 +179,7 @@
   function drawSpawnZones(ctx, view, model) {
     model.spawnZones.forEach(function (z) {
       var effectiveTeam = Editor.model.effectiveSpawnZoneTeam(model, z);
-      var color = teamColor(effectiveTeam);
+      var color = teamEffectColor(effectiveTeam);
       ctx.save();
       tracePlanShape(ctx, view, z);
       ctx.strokeStyle = color;
@@ -290,8 +290,8 @@
     model.objectives.forEach(function (o) {
       var s = worldToScreen(view, o.position_mm[0], o.position_mm[1]);
       ctx.save();
-      ctx.strokeStyle = teamColor(o.team);
-      ctx.fillStyle = teamColor(o.team);
+      ctx.strokeStyle = teamEffectColor(o.team);
+      ctx.fillStyle = teamEffectColor(o.team);
       ctx.beginPath();
       ctx.moveTo(s[0], s[1] + 10);
       ctx.lineTo(s[0], s[1] - 10);
@@ -718,7 +718,7 @@
 
   window.Editor = window.Editor || {};
   window.Editor.views = {
-    teamColor: teamColor,
+    teamEffectColor: teamEffectColor,
     worldToScreen: worldToScreen,
     screenToWorld: screenToWorld,
     sectionWorldToScreen: sectionWorldToScreen,

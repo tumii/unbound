@@ -18,7 +18,9 @@
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/team_palette.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
@@ -789,11 +791,16 @@ TEST(SkateparkMapTest, EachTowerGridIsTintedTowardItsTeam) {
             ++pieces;
             LayerRgba const g = s.style.grid_color;
             EXPECT_NE(g, map.structure_style.grid_color) << "team " << int{team};
-            if (team == 1) {
-                EXPECT_GT(g.r, g.b) << "team 1 is red";
-            } else {
-                EXPECT_GT(g.b, g.r) << "team 2 is blue";
-            }
+            auto const distance_sq = [&g](Color const& c) {
+                float const dr = g.r - static_cast<float>(c.r) / 255.0f;
+                float const dg = g.g - static_cast<float>(c.g) / 255.0f;
+                float const db = g.b - static_cast<float>(c.b) / 255.0f;
+                return dr * dr + dg * dg + db * db;
+            };
+            std::uint8_t const other = team == 1 ? 2 : 1;
+            EXPECT_LT(distance_sq(canonicalTeamColors(team)->effect),
+                      distance_sq(canonicalTeamColors(other)->effect))
+                << "team " << int{team} << "'s grid leans toward its own effect colour";
         }
         EXPECT_GT(pieces, 0);
     }
