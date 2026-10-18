@@ -1,8 +1,11 @@
 #include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <thread>
 
 #include "src/unbound/platform/process.hpp"
 
@@ -44,6 +47,49 @@ std::optional<std::uint64_t> spawnSelf(std::string const& exe_path,
         return std::nullopt;
     }
     return static_cast<std::uint64_t>(pid);
+}
+
+/// \brief Runs the child and waits for it; see the header.
+/// \detail Polls waitpid(WNOHANG) every 5 ms until the deadline; on timeout sends SIGKILL and
+///   reaps the child with a blocking waitpid.
+std::optional<int> runAndWait(std::string const& exe_path, std::vector<std::string> const& args,
+                              std::chrono::milliseconds timeout) {
+    constexpr auto k_poll_interval = std::chrono::milliseconds(5);
+    constexpr int k_signal_exit_base = 128;
+    struct sigaction default_action{};
+    default_action.sa_handler = SIG_DFL;
+    sigemptyset(&default_action.sa_mask);
+    struct sigaction previous_action{};
+    ::sigaction(SIGCHLD, &default_action, &previous_action);
+
+    std::vector<std::string> owned{exe_path};
+    owned.insert(owned.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    argv.reserve(owned.size() + 1);
+    for (std::string& arg : owned) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+
+    std::optional<int> result;
+    pid_t pid = 0;
+    if (::posix_spawn(&pid, exe_path.c_str(), nullptr, nullptr, argv.data(), environ) == 0) {
+        auto const deadline = std::chrono::steady_clock::now() + timeout;
+        int status = 0;
+        pid_t waited = 0;
+        while ((waited = ::waitpid(pid, &status, WNOHANG)) == 0 &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(k_poll_interval);
+        }
+        if (waited == 0) {
+            ::kill(pid, SIGKILL);
+            ::waitpid(pid, &status, 0);
+        } else if (waited == pid && WIFEXITED(status)) {
+            result = WEXITSTATUS(status);
+        } else if (waited == pid && WIFSIGNALED(status)) {
+            result = k_signal_exit_base + WTERMSIG(status);
+        }
+    }
+    ::sigaction(SIGCHLD, &previous_action, nullptr);
+    return result;
 }
 
 void openUrl(std::string const& url) {
