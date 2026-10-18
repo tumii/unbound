@@ -2717,5 +2717,44 @@ TEST(HumanArmKeyHintTest, AtBothKeysTheHoldingArmIsSolvedWithTheKeyHint) {
     EXPECT_GT(checked, 0);
 }
 
+// At the identity pose (centre the origin, axes the world's) the trigger grip point is the
+// simulation's grip `weaponGripPoint` carried from the muzzle anchor to the envelope's centre, and
+// that is the trigger box's own offset, for every gun a hand carrier holds.
+TEST(TriggerGripPointTest, AtTheIdentityPoseIsTheSimulationsGripAndTheTriggerBoxsCentre) {
+    WeaponBoxPose box{};
+    box.center = Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm};
+    box.right = Vec3<double>{1.0, 0.0, 0.0};
+    box.up = Vec3<double>{0.0, 1.0, 0.0};
+    box.forward = Vec3<double>{0.0, 0.0, 1.0};
+    int checked = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        Category const c = weapon::describe(type).category;
+        if (c != Category::k_side_arm && c != Category::k_small && c != Category::k_medium) {
+            continue;
+        }
+        FrameOffsetMm const g = weaponGripPoint(type, c);
+        FrameOffsetMm const a = weaponMuzzleAnchor(type);
+        FrameOffsetMm const e = weaponBoxHalfExtents(type);
+        Vec3<Length> const from_grip =
+            weaponFrameVec(FrameOffsetMm{.right = g.right + a.right,
+                                         .forward = g.forward + a.forward + e.forward,
+                                         .up = g.up + a.up});
+        std::optional<WeaponPart> const trigger = weaponTriggerBox(type, c);
+        ASSERT_TRUE(trigger.has_value()) << weapon::name(type);
+        Vec3<Length> const from_box = weaponFrameVec(trigger->offset);
+        Vec3<Length> const p = triggerGripPoint(box, type);
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        EXPECT_QUANTITY_EQ(from_grip.x, p.x);
+        EXPECT_QUANTITY_EQ(from_grip.y, p.y);
+        EXPECT_QUANTITY_EQ(from_grip.z, p.z);
+        EXPECT_QUANTITY_EQ(from_box.x, p.x);
+        EXPECT_QUANTITY_EQ(from_box.y, p.y);
+        EXPECT_QUANTITY_EQ(from_box.z, p.z);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound
