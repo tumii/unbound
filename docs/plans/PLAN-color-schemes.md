@@ -20,7 +20,7 @@ This is the HUD concept's "world-colors are configurable", and it replaces the a
 - In:
   - The three-role colour model, the canonical palette and team names for CORE (team 1) and DEEP (team 2), placeholder colours and names for teams 3 and 4, and a no-team triple for team 0.
   - A pure, SDL-free resolver: `(settings, viewer, identity) -> {team, player, effect}`, team-owned things (flag, zone, HUD) and rounds.
-  - One resolved `ColorPalette` per frame, built by the shell from the config it already reads. Renderers, HUD, ui and the few `main.cpp` readers only look colours up in it; none of them reads a colour key or interprets the scheme.
+  - One resolved `ColorPalette`, owned by the shell and rebuilt only when the colour settings or the viewer change. Renderers, HUD, ui and the few `main.cpp` readers get it as `ColorPalette const&` and only look colours up in it; none of them reads a colour key or interprets the scheme.
   - The `player`-domain config keys `color_scheme` and 16 override keys, all applied live.
   - Both renderers and the HUD draw from the roles as listed under "Role map". `teamTinted`, `markerTeamColor`, `k_team_tint_strength`, the dulled team plates and the fixed shield blue go away.
   - A new HUD token `team_bg=1`: the element's background RGB is the viewer's team colour, keeping the `bg=` alpha. `default.hud.cfg` uses it wherever it uses `team_border=1`.
@@ -118,17 +118,21 @@ Team-owned things use `resolveTeamColors`: `C` in `default` and `canonical`, and
 Rationale for team 0 in `canonical`: FFA has no team canon, so own colours keep players apart.
 `k_canonical_own_player_percent = 25` (developer decision) lives in `world/color_resolve.hpp`.
 
-### Data flow: one palette per frame, built where the config is read
+### Data flow: one persisted palette, rebuilt on change, passed by const reference
 
-The shell already reads the live config every frame (`FrameInputs::config`) and knows the viewer. It is the one place that resolves:
+The palette changes rarely: on a config edit, a team switch or spectate, or entering a replay. The shell already reads the live config every frame (`FrameInputs::config`) and knows the viewer, so it owns the palette and is its only writer:
 
-1. `stepShell` builds `world::ColorPalette palette = buildColorPalette(colorSettingsFromConfig(*in.config), viewer)` once per frame, before routing, and keeps the ego's configured colours (`player_color_*`, `effect_color_*`) from the same config.
-2. The palette is copied into every consumer's input: `FrameSceneInput::palette` (to `FrameScene::palette`), the `buildHudState` input (to `HudState::palette`), the ui feed calls, and `ShellOutputs::palette` for `main.cpp`.
-3. `buildFrameScene` resolves `RenderAgent::colors` and `FrameScene::ego_colors` with `paletteAgent`.
+1. `ShellState::palette` (`world::ColorPalette`) persists from frame to frame; `makeShellState` builds it from the launch config and viewer.
+2. Each frame, before routing, `stepShell` computes `colorSettingsFromConfig(*in.config)` and the viewer and calls `refreshColorPalette(state.palette, settings, viewer)`, which rebuilds the palette only when either differs from what it holds. This compares a few dozen bytes a frame and needs no "config changed" signal; it is the same diff-each-frame pattern `main.cpp` uses for the live identity. The ego's configured colours (`player_color_*`, `effect_color_*`) are read from the same config.
+3. Every consumer receives `world::ColorPalette const&` as a function parameter, never as a copy and never as a struct member (a reference member would make `FrameScene`, `HudState` and `ShellOutputs` non-default-constructible and non-assignable):
+   - `buildFrameScene(input, palette)` resolves `RenderAgent::colors` and `FrameScene::ego_colors` with `paletteAgent`. Agent colours are resolved every frame, because agents join, leave and switch teams between palette changes (one resolve per visible agent).
+   - `Renderer::drawFrame(scene, hud, palette)`; inside both backends and the HUD (`drawHudLayout(hud_state, palette, w, h)`), every helper that draws a team, round or owner colour takes `ColorPalette const&`.
+   - The ui feeds, `assembleFrame` and the preview overlays take it the same way.
+   - `main.cpp` passes `shell.palette` (it already owns and reads the `ShellState`) to `drawFrame`, `chatOverlayLinesFrom` and the preview cache.
 4. Renderers, HUD, ui and `preview_overlays` only call the palette lookups (`paletteTeam`, `paletteAgent`, `paletteProjectile`) or read `RenderAgent::colors`. None of them includes `color_resolve.hpp`, reads a `color_*` config key or a `ColorSettings` field.
 
-`main.cpp` therefore loses its colour work: the `player_color`/`player_effect_color` locals and their re-set on config apply, `FrameInputs::ego_body_color/ego_effect_color`, the score-bar colour loop and the spawn-button hue lookup. What stays is one read of `ShellOutputs::palette` in `chatScopeColor` and the `PreviewFrame::scene` pointer.
-A config edit applies on the next frame without any apply code, because the palette is rebuilt from the config each frame (17 fields, a few hundred bytes).
+`main.cpp` therefore loses its colour work: the `player_color`/`player_effect_color` locals and their re-set on config apply, `FrameInputs::ego_body_color/ego_effect_color`, the score-bar colour loop and the spawn-button hue lookup. What stays is passing `shell.palette` along in three calls.
+A config edit applies on the next frame without any apply code.
 
 ### Role map (what each renderer draws in which role)
 
@@ -154,16 +158,16 @@ A config edit applies on the next frame without any apply code, because the pale
     - spawn-zone fill and outline (`spawnZoneColor(zone_team, ...)`)
     - overview and minimap agent rings and flag symbols
     - compass target marks
-    - scoreboard team header, score bar team colours (`hud.cpp` from `HudState::palette`; `MatchHudView::team_colors` is deleted)
+    - scoreboard team header, score bar team colours (`hud.cpp` from the palette parameter; `MatchHudView::team_colors` is deleted)
     - chat team-line colour, spawn-button hue (`SpawnButtonView::hue`, resolved by the shell)
     - the `k_team` segment tint in `session_derivations`
 - **player**:
   - Suit mesh emissive tone, mannequin secondary and emissive, eye orbs, hands and arms (`body_color` today).
-  - Wrist-laser box and its beam: `preview_overlays.cpp` ~149 uses the lasering agent's player colour (`sceneAgentColors`).
-  - Marker turret emitter, beam and path tube: the owner's player colour (`preview_overlays.cpp` ~232, `entity_effects.cpp` ~579), through `sceneAgentColors(scene, deployable.spawn.owner, deployable.spawn.team_id)`.
+  - Wrist-laser box and its beam: `preview_overlays.cpp` ~149 uses the lasering agent's player colour (`sceneAgentColors(scene, palette, ...)`).
+  - Marker turret emitter, beam and path tube: the owner's player colour (`preview_overlays.cpp` ~232, `entity_effects.cpp` ~579), through `sceneAgentColors(scene, palette, deployable.spawn.owner, deployable.spawn.team_id)`.
   - 2D nameplate text.
   - Event-log name fill.
-- **round**: projectile head and trail colour (both backends) through `paletteProjectile(scene.palette, p.spawn.owner, p.spawn.owner_team, weapon colour)` (`ProjectileSpawn::owner`/`owner_team`). Explosion flashes are unchanged.
+- **round**: projectile head and trail colour (both backends) through `paletteProjectile(palette, p.spawn.owner, p.spawn.owner_team, weapon colour)` (`ProjectileSpawn::owner`/`owner_team`). Explosion flashes are unchanged.
 
 ### Modules and files
 
@@ -174,25 +178,25 @@ A config edit applies on the next frame without any apply code, because the pale
   - `isNumberedTeam` (moved here from `render/visuals.hpp`). `visuals.hpp`, `ui/event_log.hpp` (`eventLogNumberedTeam` deleted) and `ui/flag_highlight.hpp` call it instead of their private copies.
 - New `src/unbound/world/color_scheme.hpp` (target `:color_scheme`, deps `//unbound/common:color`): data only (`ColorScheme`, `ColorOverride`, `SideOverrides`, `ColorSettings`, `ColorViewer`, `ColorIdentity`, `ColorRelation`, `ResolvedColors`, `colorSchemeFromName`/`colorSchemeName`).
 - New `src/unbound/world/color_resolve.hpp/.cpp` (target `:color_resolve`, deps `:color_scheme`, `:team_palette`, `//unbound/game:game_mode`, `//unbound/common:color`): the algorithms. Test `color_resolve_test.cc`. Only `:color_palette` and tests include it.
-- New `src/unbound/world/color_palette.hpp/.cpp` (target `:color_palette`, deps `:color_resolve`, `:color_scheme`, `:team_palette`, `//unbound/game:game_mode`): `ColorPalette`, `buildColorPalette`, the lookups `paletteTeam`, `paletteAgent`, `paletteProjectile`. Test `color_palette_test.cc`. This is the one colour header every consumer includes.
+- New `src/unbound/world/color_palette.hpp/.cpp` (target `:color_palette`, deps `:color_resolve`, `:color_scheme`, `:team_palette`, `//unbound/game:game_mode`): `ColorPalette`, `buildColorPalette`, `refreshColorPalette`, the lookups `paletteTeam`, `paletteAgent`, `paletteProjectile`. Test `color_palette_test.cc`. This is the one colour header every consumer includes.
 - `config`: 17 new `GameConfig` members and descriptors. No new edge: config keeps strings and ints and depends on nothing new.
 - New `src/unbound/shell/color_settings.hpp/.cpp` (target `//src/unbound/shell:color_settings`, deps `//src/unbound/config`, `//src/unbound/world:color_scheme`): `colorSettingsFromConfig`. Test `color_settings_test.cc` beside it. The shell already depends on `//src/unbound/config`; no new package edge.
 - `shell`:
-  - `shell.cpp` (`stepShell`) builds the frame's palette as described under "Data flow", with `ColorViewer{state.funnel.local_agent_id, view.local.server_team}`, or `{0, k_spectator_team}` when `in.session->replay_mode`. It also takes the ego's colours from `in.config` (`EgoContext::ego_body_color/ego_effect_color` filled from the config instead of `FrameInputs`).
-  - `ShellOutputs` gains `world::ColorPalette palette` (the frame's); its `\detail` names the two `main.cpp` readers.
+  - `ShellState` gains `world::ColorPalette palette`; `makeShellState` builds it, `stepShell` refreshes it as described under "Data flow", with `ColorViewer{state.funnel.local_agent_id, view.local.server_team}`, or `{0, k_spectator_team}` when `in.session->replay_mode`. `stepShell`'s `\detail` names the refresh in its step 1. It also takes the ego's colours from `in.config` (`EgoContext::ego_body_color/ego_effect_color` filled from the config instead of `FrameInputs`).
+  - `ShellOutputs` gets no palette field; `main.cpp` reads `shell.palette`.
   - `FrameInputs::ego_body_color/ego_effect_color` are deleted.
   - `SpawnButtonView::team` becomes `Color hue` (`paletteTeam(palette, local team).effect`); the button's doc says so.
   - `FrameLabels::chat_own_team` stays (the chat scope rule still needs it).
-  - `frame_assembly.cpp` passes the palette into `FrameSceneInput::palette` and the HUD-state input; `hud_state.cpp`'s `buildHudState` copies it into `HudState::palette` (`tools/scene_viewer` passes `buildColorPalette(ColorSettings{}, ColorViewer{0, k_spectator_team})`).
-  - `frame_scene.cpp`: `FrameSceneInput::ego_body_color/ego_effect_color` become `ego_player`/`ego_effect` (`Color`, the configured colours); `buildFrameScene` resolves `FrameScene::ego_colors` and every `RenderAgent::colors` with `paletteAgent`. Identity: the roster tag's `AgentIdentity::body_color`/`effect_color` (nullopt for an agent with no tag, which is a bot). `k_bot_body_color`/`k_bot_effect_color` are deleted (now `k_no_team_colors` and the canon).
-  - `shell.cpp`/`frame_assembly.cpp` pass `palette` to the `ui/session_derivations` feeds they call.
-  - Edges: `shell:frame_scene`, `shell:hud_state`, `shell:shell` gain `//src/unbound/world:color_palette`; `shell:shell` gains `:color_settings`.
+  - `assembleFrame` takes `world::ColorPalette const&` and passes it to `buildFrameScene`. `buildHudState` is unchanged (the HUD gets the palette at draw time). `tools/scene_viewer` owns one `ColorPalette const palette = buildColorPalette(ColorSettings{}, ColorViewer{0, k_spectator_team})` and passes it to `buildFrameScene` and `drawFrame`.
+  - `frame_scene.cpp`: `buildFrameScene(FrameSceneInput const&, world::ColorPalette const&)`. `FrameSceneInput::ego_body_color/ego_effect_color` become `ego_player`/`ego_effect` (`Color`, the configured colours); `buildFrameScene` resolves `FrameScene::ego_colors` and every `RenderAgent::colors` with `paletteAgent`. Identity: the roster tag's `AgentIdentity::body_color`/`effect_color` (nullopt for an agent with no tag, which is a bot). `k_bot_body_color`/`k_bot_effect_color` are deleted (now `k_no_team_colors` and the canon).
+  - `shell.cpp`/`frame_assembly.cpp` pass `state.palette` to the `ui/session_derivations` feeds they call.
+  - Edges: `shell:frame_scene`, `shell:frame_assembly`, `shell:shell` gain `//src/unbound/world:color_palette`; `shell:shell` gains `:color_settings`.
 - `render:api`:
   - `RenderAgent::body_color/effect_color` become `RenderAgent::colors` (`RenderAgentColors{RenderColor team, player, effect}`).
   - `FrameScene::ego_body_color/ego_effect_color` become `FrameScene::ego_colors`.
-  - `FrameScene` gains `world::ColorPalette palette`, and `HudState` (`view_state.hpp`) gains the same.
-  - `MatchHudView::team_colors` is deleted (the HUD reads `HudState::palette`).
-  - New lookup beside `scenePresentationOf`: `sceneAgentColors(scene, agent_id, team_id)`.
+  - `Renderer::drawFrame(FrameScene const&, HudState const&, world::ColorPalette const&)`. `FrameScene` and `HudState` get no palette member.
+  - `MatchHudView::team_colors` is deleted (the HUD reads the palette parameter).
+  - New lookup beside `scenePresentationOf`: `sceneAgentColors(scene, palette, agent_id, team_id)`.
   - Edge `render:api -> world:color_palette` (render already depends on world; no new package edge).
 - `render/visuals.hpp`:
   - Delete `teamColor`, `teamTinted`, `markerTeamColor`, `k_team_tint_strength`, `k_spawn_zone_unbound_color`, `k_shield_border_color`, `k_bot_effect_color`, `k_deployable_full_color`, `isNumberedTeam` (moved to world).
@@ -201,7 +205,7 @@ A config edit applies on the next frame without any apply code, because the pale
   - `deployableColor(SDL_FColor base, double hitpoint_fraction)`. `renderer3d_impl.cpp`'s `k_flag_stand_color` keeps today's grey as its own literal (`{0.55f, 0.58f, 0.62f, 1.0f}`), because a flag stand has no owner.
   - `chatLineColor` takes the resolved sender team effect (nullopt for no numbered team).
 - `render/hud_layout`: new boolean token `team_bg` (types `panel`, `minimap`, `score`, `compass`, `player_list`; same type rule as `team_border`). It round-trips, and `team_bg=` on any other type is the same "unknown key" error class as `team_border`.
-- HUD, 2D and 3D backends: every call site in "Current state" moves to the role map, reading `FrameScene::palette`/`HudState::palette`, `RenderAgent::colors` and `sceneAgentColors`.
+- HUD, 2D and 3D backends: every call site in "Current state" moves to the role map, reading the `drawFrame` palette parameter (threaded as `ColorPalette const&` into the helpers that need it, including `drawHudLayout`), `RenderAgent::colors` and `sceneAgentColors`.
 - `ui`:
   - `session_derivations`: `scoreRowsFrom`, `eventLogFrom`, `announcementsFrom` and `chatOverlayLinesFrom` take `world::ColorPalette const&`; the `k_team` tint and team colours read `paletteTeam(palette, t).effect`, the winner text `k_team_names`.
   - `ui::ScopeColorFn` gains a trailing `world::ColorPalette const&` argument, which `chatOverlayLinesFrom` forwards.
@@ -211,8 +215,8 @@ A config edit applies on the next frame without any apply code, because the pale
   - Delete the `player_color`/`player_effect_color` locals, their config-apply re-set and the `FrameInputs` copy (the shell reads the config). `local_identity` is unchanged.
   - Delete the score-bar colour lines in the match-view loop (~1745).
   - The spawn button converts `button.hue` (no lookup).
-  - `chatScopeColor` gains the palette argument and calls `chatLineColor` with `paletteTeam(palette, sender_team).effect` for a numbered sender; `main.cpp` passes `outputs.palette`.
-  - `preview_overlays`: `PreviewFrame::effect_color` becomes `FrameScene const* scene` (the frame's built scene; the ego's laser uses `scene->ego_colors`, other agents and turrets `sceneAgentColors`). `markerBeamColor(turret)` takes the scene too. `main.cpp` sets the pointer instead of the colour.
+  - `chatScopeColor` gains the palette argument and calls `chatLineColor` with `paletteTeam(palette, sender_team).effect` for a numbered sender; `main.cpp` passes `shell.palette` to `chatOverlayLinesFrom` and `drawFrame`.
+  - `preview_overlays`: `PreviewFrame::effect_color` is deleted. `PreviewOverlayCache::update(PreviewFrame const&, FrameScene const&, world::ColorPalette const&)` and `buildPreviewOverlays(inputs, scene, palette)` take the frame's built scene and the palette; the ego's laser uses `scene.ego_colors`, other agents and turrets `sceneAgentColors`, and `markerBeamColor(turret, scene, palette)` likewise. The cache keeps a copy of the palette it last built with and rebuilds when the passed palette differs (`operator==`), so a palette change recolours cached beams on the next frame.
   - `shell_panels.cpp` team pick labels read `k_team_names`.
 - Browser watch view (`serve/config_server.cpp` ~2984) uses `canonicalTeamColors(team).effect` (`k_no_team_colors.effect` for other teams).
 - `maps/tools/editor/views.js` `teamColor` mirrors the canonical effect column (comment points at `world/team_palette.hpp` `canonicalTeamColors`).
@@ -353,10 +357,18 @@ struct ColorPalette {
     ColorSettings settings;
     ColorViewer viewer;
     std::array<ResolvedColors, k_max_teams + 1> teams = /* canonical triples, k_no_team_colors at 0 */;
+    friend bool operator==(ColorPalette const&, ColorPalette const&) = default;
 };
+// ColorSettings, SideOverrides, ColorOverride, ColorViewer and ResolvedColors get defaulted
+// operator== too (color_scheme.hpp).
 
 /// \brief The palette `viewer` sees under `settings`.
 [[nodiscard]] ColorPalette buildColorPalette(ColorSettings const& settings, ColorViewer viewer);
+
+/// \brief Rebuilds `palette` as `buildColorPalette(settings, viewer)` when `settings` or `viewer`
+///   differ from `palette.settings`/`palette.viewer`; otherwise leaves it untouched.
+/// \return Whether it was rebuilt.
+bool refreshColorPalette(ColorPalette& palette, ColorSettings const& settings, ColorViewer viewer);
 
 /// \brief Team `team_id`'s resolved roles: `palette.teams[team_id]` for a numbered team, else
 ///   `palette.teams[0]`. Equals `resolveTeamColors(palette.settings, palette.viewer, team_id)`.
@@ -371,11 +383,24 @@ struct ColorPalette {
                                       std::uint8_t owner_team, Color weapon_color);
 
 // src/unbound/render/renderer_api.hpp
-/// \brief The drawn roles of agent `agent_id`: its `RenderAgent::colors` (or `ego_colors` for the
-///   ego, the follow target's for the follow target); for an agent not in the scene (a departed
-///   owner), `paletteTeam(scene.palette, team_id)` converted.
-[[nodiscard]] RenderAgentColors sceneAgentColors(FrameScene const& scene, std::uint64_t agent_id,
-                                                 std::uint8_t team_id);
+/// \brief The drawn roles of agent `agent_id`: its `RenderAgent::colors` (`ego_colors` for the
+///   ego); for an agent not in the scene (a departed owner), `paletteTeam(palette, team_id)`
+///   converted.
+[[nodiscard]] RenderAgentColors sceneAgentColors(FrameScene const& scene,
+                                                 world::ColorPalette const& palette,
+                                                 std::uint64_t agent_id, std::uint8_t team_id);
+
+/// (Renderer::drawFrame)
+/// \brief Draws one frame: `scene` and the HUD from `hud`, every team, round and owner colour
+///   looked up in `palette`.
+virtual void drawFrame(FrameScene const& scene, HudState const& hud,
+                       world::ColorPalette const& palette) = 0;
+
+// src/unbound/shell/frame_scene.hpp
+/// (buildFrameScene gains the palette; its \detail adds: every RenderAgent::colors and ego_colors
+///  is paletteAgent(palette, identity), identity from the roster tag, nullopt colours for a bot.)
+[[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input,
+                                         world::ColorPalette const& palette);
 
 // src/unbound/shell/color_settings.hpp
 /// \brief The colour settings a config holds: `color_scheme` via colorSchemeFromName (an unknown
@@ -386,14 +411,15 @@ struct ColorPalette {
 // src/unbound/shell/shell.hpp, SpawnButtonView
 Color hue;  ///< the local team's resolved effect colour (paletteTeam(palette, team).effect)
 
-// src/unbound/shell/shell.hpp, ShellOutputs
-/// The frame's palette (built from in.config and the local viewer); main.cpp reads it only for the
-/// chat line colour adapter. Renderers and the HUD get their copies through FrameScene and HudState.
+// src/unbound/shell/shell.hpp, ShellState
+/// The resolved colours for the local viewer: built by makeShellState, refreshed by stepShell
+/// (refreshColorPalette, rebuilt only when the config's colour settings or the viewer change).
+/// Only stepShell writes it; consumers get it as `world::ColorPalette const&`.
 world::ColorPalette palette;
 
 // src/unbound/render/hud_layout.hpp, HudElement
 /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the background with the
-///   RGB of the viewer's team colour (`paletteTeam(HudState::palette, HudState::local_team).team`;
+///   RGB of the viewer's team colour (`paletteTeam(palette, HudState::local_team).team`, the palette `drawHudLayout` is given;
 ///   for `player_list` the list's own `team`)
 ///   and the alpha of `bg`. Serialized as `team_bg=1` only when true; `team_bg=` on any other
 ///   type is "unknown key: team_bg".
@@ -429,7 +455,7 @@ bool team_bg = false;
 13. The 2D view draws the capsule in the team role, the nameplate in the player role, and the shield border in the effect role.
 14. The browser watch view, the map editor and the skatepark tower grids use the canonical effect colours. The re-baked `skatepark` passes its map test.
 15. All 17 config keys parse, serialize, appear in `GET /schema` and in `default.player.cfg`, and apply without restart. Exactly the 16 override keys are advanced.
-16. The palette is built only in the shell: `buildColorPalette` and `colorSettingsFromConfig` have exactly one non-test caller each in the game (`shell.cpp`; the scene viewer builds its own default palette). No file under `src/unbound/render`, `src/unbound/ui` or `src/unbound/app` includes `color_resolve.hpp` or reads a `color_*` config key or `player_color_*`/`effect_color_*` for drawing. `main.cpp` has no `player_color`/`player_effect_color` local and no team colour lookup; it reads `ShellOutputs::palette` once.
+16. The palette is built only in the shell: `refreshColorPalette` and `colorSettingsFromConfig` are called only from `shell.cpp`, `buildColorPalette` only from `color_palette.cpp`, `makeShellState` and the scene viewer's default palette. No file under `src/unbound/render`, `src/unbound/ui` or `src/unbound/app` includes `color_resolve.hpp` or reads a `color_*` config key or `player_color_*`/`effect_color_*` for drawing. `main.cpp` has no `player_color`/`player_effect_color` local and no team colour lookup; it only passes `shell.palette` on. Consumers take `world::ColorPalette const&` parameters; no struct holds a palette pointer, reference or copy except `ShellState` (owner) and the preview cache (change detection).
 17. `bazel build //...`, `tools/run_tests.sh`, `scripts/dependency-graph.sh --check`, `unused_deps.py --check` and `check_docs_refs.py --check` pass. Snapshot version and kernel hash are unchanged.
 18. Issue 26-08-04-00 and its code links are deleted. Issue 26-09-28-06 no longer has item (b). STATUS "Rendering 3D", "HUD, menus, UI" and "Config, front end" describe the roles and keys; MAP names the new targets.
 
@@ -467,6 +493,7 @@ bool team_bg = false;
   - A default-constructed `ColorPalette` equals `buildColorPalette(ColorSettings{}, ColorViewer{})`.
   - `paletteTeam` equals `resolveTeamColors` for every team id 0..255 under each scheme, for a numbered viewer and a spectator viewer (this also pins that every non-numbered id resolves alike).
   - `paletteAgent` and `paletteProjectile` equal their resolver for a sample of identities and owners.
+  - `refreshColorPalette`: same settings and viewer return false and leave the palette equal; a changed override, scheme or viewer team returns true and equals `buildColorPalette` of the new inputs.
 - `colorSettingsFromConfig`: a default `GameConfig` gives a value-initialised `ColorSettings`. Each of the 17 keys set in the text form reaches its field (round trip through `parse` then `colorSettingsFromConfig`). Percent out of range is rejected or clamped at parse as every `IntField` is.
 - Config:
   - `default_config_files_test` covers the new keys through the existing pin.
@@ -476,11 +503,13 @@ bool team_bg = false;
 - `deployableColor(base, hp)`: hp 1 returns base, hp 0 returns the empty colour, hp outside [0, 1] clamps, monotone between.
 - `spawnZoneColor(effect, serves)`: serving returns the effect RGB, foreign is dimmer in every channel.
 - Shell (`shell_test.cc` / `shell_smoke_test.cc`, through `stepShell`):
-  - With `color_scheme = canonical` in the config, `ShellOutputs::palette`, the frame's `FrameScene::palette` and `HudState::palette` are equal and resolve team 1's effect to the canonical one.
-  - Changing `effect_color` or a `color_*` key between two frames changes the next frame's `FrameScene::ego_colors`/palette with no other call.
+  - With `color_scheme = canonical` in the config, `ShellState::palette` resolves team 1's effect to the canonical one after the first `stepShell`.
+  - Two frames with an unchanged config and viewer leave `ShellState::palette` unchanged; changing a `color_*` key, or the local team, changes it on the next frame with no other call.
+  - Changing `effect_color` between two frames changes the next frame's `FrameScene::ego_colors`.
   - `replay_mode` gives a neutral viewer: under `override` at 100 % the palette equals the `canonical` one.
   - The spawn button's `hue` is the local team's palette effect.
 - `sceneAgentColors`: the ego, a listed agent, and an absent id (falls back to the team's palette triple).
+- Preview cache: an unchanged frame reuses the cached beams; the same frame with a different palette rebuilds them with the new owner colours.
 - Smoke: a `shell/frame_scene_test.cc` test builds a `FrameScene` for a viewer on team 1 with three agents (own human, enemy human, enemy bot) under each scheme and checks the `RenderAgent::colors` relations above. One case checks that `override` at 100 % enemy effect paints only the two enemies.
 - Must not be tested: canonical hex values, names' literal text, `k_canonical_own_player_percent`'s value (test "between", not "25 %"), shader output, alpha constants, draw order.
 
@@ -521,17 +550,17 @@ Every step builds and passes `tools/run_tests.sh` on its own.
 2. **Scheme data, resolver and palette:** `color_scheme.hpp`, `color_resolve.hpp/.cpp`, `color_palette.hpp/.cpp`, BUILD targets, `color_resolve_test.cc`, `color_palette_test.cc`. Nothing uses them yet.
 3. **Config:** 17 fields, descriptors, advanced list and its comment, `default.player.cfg`, `shell:color_settings` with test. Parallel with step 2 once step 1 has landed.
 4. **Shell builds the palette, frame scene and both backends (one step, because the `RenderAgent` field change breaks both):**
-   - `stepShell` builds the palette and reads the ego colours from the config; `ShellOutputs::palette`; `FrameInputs::ego_*` deleted; `main.cpp` loses the `player_color`/`player_effect_color` locals.
-   - `RenderAgentColors`, `FrameScene::ego_colors/palette`, `HudState::palette`, `sceneAgentColors`; `frame_assembly`, `hud_state` and `tools/scene_viewer` pass the palette.
+   - `ShellState::palette`, built in `makeShellState`, refreshed in `stepShell`; the ego colours from the config; `FrameInputs::ego_*` deleted; `main.cpp` loses the `player_color`/`player_effect_color` locals.
+   - `RenderAgentColors`, `FrameScene::ego_colors`, `sceneAgentColors`, the `drawFrame` and `buildFrameScene` palette parameters; `frame_assembly`, `main.cpp` and `tools/scene_viewer` pass the palette.
    - `buildFrameScene` resolves agent colours.
    - 3D: suit palettes, thrusters, shields, deployables, flags, marker and laser, projectiles, zones. Delete `dulledArmorColor`/`suitArmorColor`.
    - 2D: capsule, nameplate, shield, flag, overview.
-   - `deployableColor`/`spawnZoneColor` signatures; `preview_overlays` takes the scene.
+   - `deployableColor`/`spawnZoneColor` signatures; `preview_overlays` takes the scene and the palette.
    - Shell and `frame_scene` tests.
 5. **HUD, ui and team names:**
    - `team_bg` token, parser and serializer, `defaultHudLines()` and `default.hud.cfg`.
    - The `team_border` source, player list, compass, minimap, flag marks, score bar (`MatchHudView::team_colors` deleted with its `main.cpp` loop lines), scoreboard, event-log name outline.
-   - `SpawnButtonView::hue`, `chatLineColor`/`ScopeColorFn` with the palette, `chatScopeColor` reads `outputs.palette`.
+   - `drawHudLayout` takes the palette. `SpawnButtonView::hue`, `chatLineColor`/`ScopeColorFn` with the palette, `main.cpp` passes `shell.palette` to `chatOverlayLinesFrom`.
    - `session_derivations` and `flagWordSegment` take the palette.
    - All team texts move to `k_team_names`.
    - Delete the step-1 shims and `teamColor`, `teamTinted`, `markerTeamColor`, `k_team_tint_strength`, `k_spawn_zone_unbound_color`, `k_shield_border_color`, `k_bot_effect_color`, `k_deployable_full_color`, `eventLogNumberedTeam`. The tree must grep clean (acceptance 6).
@@ -542,7 +571,7 @@ Every step builds and passes `tools/run_tests.sh` on its own.
    - Rewrite the STATUS bullets and the MAP world and shell entries.
    - Hand the orchestrator the P-COLOR steps for `PLAYTEST.md`.
 
-Steps 4 and 5 touch `shell/shell.{hpp,cpp}`, `shell/frame_assembly.cpp`, `render/visuals.hpp`, `render/renderer_api.hpp`, `hud.cpp` and `main.cpp`, so they cannot run in parallel with any plan editing those files.
+Steps 4 and 5 touch `shell/shell.{hpp,cpp}`, `shell/frame_assembly.{hpp,cpp}`, `render/visuals.hpp`, `render/renderer_api.hpp` (the `Renderer` interface), `hud.{hpp,cpp}` and `main.cpp`, so they cannot run in parallel with any plan editing those files.
 
 ## Open questions
 
