@@ -72,17 +72,14 @@ inline constexpr double k_arm_release_lean_deg = 10.0;
 inline constexpr double k_arm_follow_through_deg = 30.0;
 
 /// \brief `k_hold_in_view`'s three segment directions as (polar angle from straight up, azimuth
-///   from forward toward right) in degrees, root to hand. Engineering (derived for
-///   the 200/200/400 arm by a grid search; segment 2's polar
-///   derived for the arms with `l` 310 and 450 mm on the light
-///   and medium, by a grid probe over the 5-degree polars of segments 1 and 2, segment 3
-///   level and the azimuths kept: of the pairs that keep the hand in the frame on both suits the
-///   smallest change, 30 -> 50 degrees): the arm climbs right of the head and segment 3 comes
-///   forward level past its right side, so at level aim the hand is inside the 90 x 16:9
-///   first-person frame (horizontal/depth about 0.32, 0.43 and vertical/depth about 0.31, 0.50
-///   for light and medium, against 1 and 0.5625; the heavy, whose root is right of centre, uses
-///   `k_arm_hold_in_view_off_centre_azimuth_deg`), and the held deployable (`heldPlaceablePose`)
-///   stays out of the posed body at every windup progress. The segments' body clearance during
+///   from forward toward right) in degrees, root to hand. Engineering (a grid probe over the
+///   5-degree polars of segments 1 and 2, segment 3 level and the azimuths kept): the arm climbs
+///   right of the head and segment 3 comes forward level past its right side, so on the 200/200/400
+///   arm at full windup and level aim the hand is inside the 90 x 16:9 first-person frame on the
+///   light and the heavy (asserted by arm_pose_test's `HeldPlaceablePoseTest`; the heavy, whose
+///   root is right of centre, uses `k_arm_hold_in_view_off_centre_azimuth_deg`) and measured, not
+///   promised, on the medium, and the held deployable (`heldPlaceablePose`) stays out of the
+///   posed body at every windup progress. The segments' body clearance during
 ///   the placing windup, hold and return is measured, not promised (`armPose`).
 inline constexpr std::array<double, 3> k_arm_hold_in_view_polar_deg{45.0, 50.0, 90.0};
 

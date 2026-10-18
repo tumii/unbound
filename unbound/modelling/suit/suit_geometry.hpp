@@ -40,21 +40,6 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief Which fire point physics' `firingPoint` computes: `k_throw` the utility arm's release
-///   point (thrown arm items, flag throw); every other value the muzzle of the gun the current
-///   slot holds, wherever its hold puts it (unbound/kinematics/weapon_pose.hpp). The names say
-///   which carrier holds it: `k_hand` the small and medium carriers (the right hand),
-///   `k_left_shoulder` the large carrier, `k_right_shoulder` the arm slot, `k_sidearm` the
-///   side-arm carrier.
-enum class FiringMount : U8 {
-    k_hand,
-    k_left_shoulder,
-    k_right_shoulder,
-    k_throw,
-    k_sidearm,
-    k_count
-};
-
 /// \brief The hanging weapon arm's rest pose and gun height: segments 1
 ///   and 2 point along `(0, -sin a, cos a)` in the body frame for `a = segment1_back`,
 ///   `segment2_back` (degrees; 0 straight up, 90 straight back, 180 straight down); the hanging
@@ -1253,27 +1238,6 @@ static_assert(stowSeatInFrontOfPackRear(suitGeometry(suit::SuitType::k_heavy).bo
 /// \pre as `suitGeometry`.
 [[nodiscard]] constexpr FrameOffsetMm throwOffset(suit::SuitType t) {
     return suitGeometry(t).throw_offset;
-}
-
-/// \brief The firing mount of a carrier of class `category`: side arm -> `k_sidearm`; small,
-///   medium -> `k_hand`; large -> `k_left_shoulder`; arm -> `k_right_shoulder`; melee, none, count
-///   -> `k_hand` (placeholder; a melee weapon is never fired). Never `k_throw`.
-[[nodiscard]] constexpr FiringMount firingMount(weapon::WeaponCategoryType category) {
-    switch (category) {
-        case weapon::WeaponCategoryType::k_side_arm:
-            return FiringMount::k_sidearm;
-        case weapon::WeaponCategoryType::k_large:
-            return FiringMount::k_left_shoulder;
-        case weapon::WeaponCategoryType::k_arm:
-            return FiringMount::k_right_shoulder;
-        case weapon::WeaponCategoryType::k_small:
-        case weapon::WeaponCategoryType::k_medium:
-        case weapon::WeaponCategoryType::k_melee:
-        case weapon::WeaponCategoryType::k_none:
-        case weapon::WeaponCategoryType::k_count:
-            break;
-    }
-    return FiringMount::k_hand;
 }
 
 /// \brief The utility arm's gripper: `handGripper(suitGeometry(t).arm.segment_radius)`.

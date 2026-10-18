@@ -136,21 +136,6 @@ struct RailReach {
     return result;
 }
 
-/// \brief The drawn slide on `rail` of the gun posed as `box` for an arm rooted at `root` with
-///   comfortable reach `comfort`: with `I = railReachInterval(root, comfort, box, rail)`, the
-///   midpoint `(I.low + I.high) / 2` when `I` is engaged; else `clamp(dot(root -
-///   railClawAnchor(box, rail, 0), box.forward), -L, L)` (`L = railSlideLimit(rail)`, the slide
-///   nearest the root). Continuous in `box` and `root` wherever `I` stays engaged (it keeps the arm
-///   off full stretch). Pure.
-/// \pre as `railReachInterval`.
-[[nodiscard]] inline Length railReachSlide(Vec3<Length> const& root, Length comfort,
-                                           WeaponBoxPose const& box, WeaponPart const& rail) {
-    std::optional<RailReach> const interval = railReachInterval(root, comfort, box, rail);
-    if (interval.has_value()) return (interval->low + interval->high) * 0.5;
-    Length const limit = railSlideLimit(rail);
-    return std::clamp(dot(root - railClawAnchor(box, rail, 0.0 * mm), box.forward), -limit, limit);
-}
-
 /// \brief The suit's drawn elbow hint for `side`: `boneDirection(chest, (side * sin(polar) *
 ///   sin(azimuth), sin(polar) * cos(azimuth), cos(polar)))` with the angles of `hint` in degrees:
 ///   polar 0 is `chest.up`, (90, 0) `chest.forward`, (90, 90) the arm's own side (`chest.right *
