@@ -383,6 +383,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.bots = bots;
     scene.roster = roster;
     if (cameras.debug_spectate && ego_in_world) {
+        // ISSUE 26-10-18-02 Debug spectate: no aim HUD while driving your own body
         scene.ego_has_body = false;
         scene.view_mode = ViewMode::k_third;
         scene.bots.push_back(snapshot);

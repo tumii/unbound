@@ -1492,6 +1492,7 @@ class Renderer3d final : public Renderer {
             // above, which the first-person view hides.
             if (s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
+                // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
                 // ISSUE 26-09-28-01 Chaingun L and shoulder weapons block first-person view
                 render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
                                        weaponColor, ego_motion);

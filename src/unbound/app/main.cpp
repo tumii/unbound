@@ -196,6 +196,7 @@ constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'
 
 constexpr ImU32 k_replay_rec_label_color = IM_COL32(255, 64, 64, 255);
 
+// ISSUE 26-10-18-03 Debug spectate aim helper lives untested in main.cpp
 /// \brief The aim point of the player's own view while debug spectate shows another camera: the
 ///   first terrain hit (layer 0, render::k_third_aim_max_distance_mm, k_third_aim_step_mm) of the
 ///   ray from `body`'s eye along the live mouselook `yaw_rad`/`pitch_rad`, else the ray's far end.

@@ -314,7 +314,7 @@ struct SceneScript {
     /// kinetic/shock-payload smoke scene needs the EGO itself to throw a specific chassis/payload
     /// rather than accept `defaultLoadout`'s always-{bouncy, explosive}. `nullopt` (the default)
     /// leaves the loadout's own throwable untouched.
-    /// \todo ISSUE 26-09-16-09 Scene grammar: yaw, tokens, dash, aim, marker arm
+    /// \todo ISSUE 26-09-16-09 Scene grammar: tokens, dash, aim, marker arm
     std::optional<weapon::WeaponType> grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
