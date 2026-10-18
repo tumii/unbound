@@ -8,6 +8,7 @@
 #include <shellapi.h>
 // clang-format on
 
+#include <chrono>
 #include <vector>
 
 #include "src/unbound/platform/process.hpp"
@@ -79,6 +80,34 @@ std::optional<std::uint64_t> spawnSelf(std::string const& exe_path,
     ::CloseHandle(pi.hThread);
     ::CloseHandle(pi.hProcess);
     return static_cast<std::uint64_t>(pi.dwProcessId);
+}
+
+/// \brief Runs the child and waits for it; see the header.
+/// \detail CreateProcessW without console flags (the child shares this console), then
+///   WaitForSingleObject up to `timeout`; on timeout TerminateProcess and a final wait.
+std::optional<int> runAndWait(std::string const& exe_path, std::vector<std::string> const& args,
+                              std::chrono::milliseconds timeout) {
+    std::wstring cmd = widen(windowsCommandLine(exe_path, args));
+    std::wstring const exe = widen(exe_path);
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!::CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
+                          &si, &pi)) {
+        return std::nullopt;
+    }
+    ::CloseHandle(pi.hThread);
+    std::optional<int> result;
+    DWORD const wait = ::WaitForSingleObject(pi.hProcess, static_cast<DWORD>(timeout.count()));
+    if (wait == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        if (::GetExitCodeProcess(pi.hProcess, &code)) result = static_cast<int>(code);
+    } else {
+        ::TerminateProcess(pi.hProcess, 1);
+        ::WaitForSingleObject(pi.hProcess, INFINITE);
+    }
+    ::CloseHandle(pi.hProcess);
+    return result;
 }
 
 void openUrl(std::string const& url) {
