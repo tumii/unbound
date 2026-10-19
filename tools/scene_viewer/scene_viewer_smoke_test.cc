@@ -522,16 +522,16 @@ TEST(SceneViewerSmokeTest, HudDefaultAndConfigMenuAreDeterministicAcrossTwoRuns)
 // Crosshair smoke scenario, first half: the default HUD layout's one `crosshair` element resolves
 // the shipped default crosshair set with no reported error, for a body actually holding a weapon
 // (the light suit's default loadout carries a disc launcher in its small slot; `switch:2@0` selects
-// it on tick 0), on the flat test-fixture plane (no `--map` given).
+// it on tick 0), on the flat test-fixture plane (`--map flat`).
 TEST(SceneViewerSmokeTest, HudDefaultOnTheFlatMapWithADiscLauncherLogsNoCrosshairError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_crosshair_default";
     std::filesystem::remove_all(out_dir);
 
     std::string captured_stdout;
-    int const status =
-        runSceneViewerCapturingStdout({"--out", out_dir, "--hud", "default", "--suit", "light",
-                                       "--camera", "first", "--do", "switch:2@0", "--at", "0"},
-                                      &captured_stdout);
+    int const status = runSceneViewerCapturingStdout(
+        {"--out", out_dir, "--map", "flat", "--hud", "default", "--suit", "light", "--camera",
+         "first", "--do", "switch:2@0", "--at", "0"},
+        &captured_stdout);
     if (status == 3) {
         GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
                         "no-device path)";
