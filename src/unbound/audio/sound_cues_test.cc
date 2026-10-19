@@ -428,6 +428,35 @@ TEST(HasFlybyTest, FollowsTheProjectileType) {
     EXPECT_FALSE(hasFlyby(WeaponType::k_none));
 }
 
+// The launchers' shell is a grenade to the bounce cue and the fly-by: every weapon firing
+// k_launcher_grenade gets what every weapon firing k_grenade gets.
+TEST(LauncherGrenadeAudioTest, BounceAndFlybyMatchTheThrownGrenade) {
+    std::vector<WeaponType> grenades;
+    std::vector<WeaponType> shells;
+    for (WeaponType const w : allWeapons()) {
+        if (weapon::projectile(w) == weapon::ProjectileType::k_grenade) grenades.push_back(w);
+        if (weapon::projectile(w) == weapon::ProjectileType::k_launcher_grenade) {
+            shells.push_back(w);
+        }
+    }
+    ASSERT_FALSE(grenades.empty());
+    ASSERT_FALSE(shells.empty());
+    for (WeaponType const shell : shells) {
+        for (WeaponType const grenade : grenades) {
+            EXPECT_EQ(hasFlyby(shell), hasFlyby(grenade))
+                << static_cast<int>(shell) << " vs " << static_cast<int>(grenade);
+            for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+                for (double const intensity : {0.0, 0.5, 1.0}) {
+                    EXPECT_EQ(cueRecipe(cue(SoundKind::k_bounce, shell, origin, intensity)),
+                              cueRecipe(cue(SoundKind::k_bounce, grenade, origin, intensity)))
+                        << static_cast<int>(shell) << " vs " << static_cast<int>(grenade) << " at "
+                        << intensity;
+                }
+            }
+        }
+    }
+}
+
 TEST(SpinRotorCountTest, OnlyChaingunsSpinAndTheLargeHasTwo) {
     for (WeaponType const w : allWeapons()) {
         int expected = 0;
