@@ -18,10 +18,12 @@
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/shockwave.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/kinematics/constraint.hpp"
@@ -100,6 +102,28 @@ std::optional<Vec3Point<ExactLength>> decidingAimTarget(WorldInput const& input,
     return effectiveAimTarget(agent, in.controls.aim_target);
 }
 
+/// \brief Pushes `shooter` back by its weapon's `weapon::Shockwave::recoil_impulse` along the
+/// launch
+///   direction of `centre_round` (its velocity minus `basis.shooter_velocity`), divided by the
+///   shooter's suit mass and rounded to whole mm/s; no change for a weapon without a `Shockwave`
+///   row or a zero launch direction.
+void applyShotRecoil(PlayerState& shooter, ProjectileState const& centre_round,
+                     LaunchBasis const& basis) {
+    weapon::Shockwave const* const wave = extension<weapon::Shockwave>(centre_round.spawn.weapon);
+    if (wave == nullptr) return;
+    Vec3<ExactSpeed> const launch = centre_round.live.velocity - basis.shooter_velocity;
+    Vec3d const launch_mm_s{static_cast<double>(launch.x.numerical_value_in(mm / s)),
+                            static_cast<double>(launch.y.numerical_value_in(mm / s)),
+                            static_cast<double>(launch.z.numerical_value_in(mm / s))};
+    Vec3d const forward = normalized(launch_mm_s);
+    double const delta = (wave->recoil_impulse / suit::describe(shooter.spawn.suit_type).mass)
+                             .numerical_value_in(mm / s);
+    Vec3<ExactSpeed>& velocity = shooter.live.body.velocity;
+    velocity.x -= static_cast<Millimeters>(std::llround(forward.x * delta)) * (mm / s);
+    velocity.y -= static_cast<Millimeters>(std::llround(forward.y * delta)) * (mm / s);
+    velocity.z -= static_cast<Millimeters>(std::llround(forward.z * delta)) * (mm / s);
+}
+
 }  // namespace
 
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
@@ -124,6 +148,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     next.rules.constraint =
         prev.rules.constraint;  // session movement mode is carried forward unchanged
     next.rules.friendly_fire = prev.rules.friendly_fire;
+    next.rules.shockwave_damage_percent = prev.rules.shockwave_damage_percent;
     // The world clock advances by exactly one fixed tick, unconditionally --
     // never derived from any agent's own timestamp: an agent-derived clock
     // lets a respawn reset drag the world clock backwards, making clients
@@ -255,6 +280,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 weapon::describe(agent.spawn.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
                 ProjectileState const fired = spawnFromBasis(agent, *fire, pellet);
+                if (pellet == 0) applyShotRecoil(agent, fired, fire->basis);
                 if (events_out != nullptr) {
                     events_out->fires.push_back(
                         FireEvent{fire->tick, fired.spawn.owner, fired.spawn.id, fired.spawn.weapon,
@@ -512,6 +538,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileCollisions(
         &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
+    std::vector<PlantedFlagPush> shockwave_flag_pushes;
+    applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
+                         *damage_out, shockwave_flag_pushes);
     // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
                            next.rules.friendly_fire);
@@ -696,7 +725,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     applyForcedFlagDrops(&next, local_damage, events_out);
     dropFlagsOfOverchargedCarriers(&next, events_out);
     advanceFlags(&next, map, dt, events_out);
-    unearthPlantedFlags(&next, local_explosions);
+    unearthPlantedFlags(&next, local_explosions, shockwave_flag_pushes);
     resolveFlagTouches(&next, events_out);
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO

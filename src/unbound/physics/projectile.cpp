@@ -270,7 +270,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     ContactRule const rule = contactRule(prev, now);
     weapon::ProjectileDescription const physics = weapon::describe(projectileBody(prev));
-    Length const radius = physics.radius;
+    bool const shockwave = projectileBody(prev) == weapon::ProjectileType::k_shockwave;
+    Length const radius = shockwave ? Length{physics.radius * 0.0} : Length{physics.radius};
 
     Vec3<Length> const prev_pos = toLengthVec(prev.live.position);
     Vec3<Speed> const prev_v = prev.live.velocity;
@@ -637,10 +638,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.live.armed_remaining_ns = armed_remaining_out;
     out.live.attached_agent = prev.live.attached_agent;
     out.live.attach_offset = prev.live.attach_offset;
+    out.live.shockwave_hits = prev.live.shockwave_hits;
+    if (shockwave && hit_something && out.live.shockwave_hits.bounces < 255) {
+        ++out.live.shockwave_hits.bounces;
+    }
     out.scratch.impact_solid = impact_solid_out;
     out.scratch.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
     out.scratch.bounced_this_tick =
-        should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
+        !shockwave && should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
         max_into_face_speed >= static_cast<double>(k_bounce_event_min_speed_mm_s) * mm / s;
     return out;
 }
@@ -766,6 +771,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& projectile = (*projectiles)[i];
         if (projectileBehavior(projectile) == weapon::ImpactBehavior::k_landing) continue;
+        if (projectileBody(projectile) == weapon::ProjectileType::k_shockwave) continue;
         bool const left_this_tick =
             projectile.live.left_map_at.has_value() && *projectile.live.left_map_at == now;
         if (projectile.live.left_map_at.has_value() && !left_this_tick) continue;
@@ -980,6 +986,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
+        if (projectileBody((*projectiles)[i]) == weapon::ProjectileType::k_shockwave ||
+            projectileBody((*projectiles)[j]) == weapon::ProjectileType::k_shockwave) {
+            continue;
+        }
         if ((*projectiles)[i].live.left_map_at.has_value() ||
             (*projectiles)[j].live.left_map_at.has_value()) {
             continue;
@@ -1092,7 +1102,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     for (std::size_t i = 0; i < count && !flags.empty(); ++i) {
         ProjectileState const& round = (*projectiles)[i];
         if (round.live.motion != ProjectileMotion::k_free || should_despawn[i] || is_flag[i] ||
-            round.live.armed_remaining_ns > 0 * ns || round.live.left_map_at.has_value()) {
+            round.live.armed_remaining_ns > 0 * ns || round.live.left_map_at.has_value() ||
+            projectileBody(round) == weapon::ProjectileType::k_shockwave) {
             continue;
         }
         std::optional<FlagContact> earliest;
@@ -1198,9 +1209,7 @@ ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& act
     bool const thrown = action.kind == ActionKind::k_arm_throw;
     weapon::WeaponType const weapon =
         thrown ? author.spawn.arm_weapon : author.spawn.loadout.weapons[action.slot];
-    ShotgunPelletMix const mix = !thrown && pellet_index < k_shotgun_pattern.size()
-                                     ? k_shotgun_pattern[pellet_index]
-                                     : ShotgunPelletMix{};
+    ShotgunPelletMix const mix = pelletMix(weapon, pellet_index);
     WeaponAim const aim = weaponAim(
         author, toLength(action.basis.aim_target),
         aimDirFromYawPitch(yawFromQuantum(action.basis.yaw), pitchFromQuantum(action.basis.pitch)));

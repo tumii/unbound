@@ -122,6 +122,19 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .mass = 10.0 * kg,
          .restitution = 0.0,
          .air_drag = 2e-5 / mm},
+        {//
+         // radius: a part's radius at the muzzle (it grows with the distance flown, see
+         // kinematics::projectileRadius). The mass is unread: a part never takes part in a body
+         // collision.
+         .type = ProjectileType::k_shockwave,
+         .name = "shockwave",
+         .display_name = "Shockwave",
+         .color = Color{48, 48, 52, 255},
+         .radius = 150.0 * mm,
+         .mass = 1.0 * kg,
+         .restitution = 1.0,
+         .air_drag = 0.0 / mm,
+         .affected_by_gravity = false},
     });
 
 static_assert(k_projectiles.size() == toUnderlying(ProjectileType::k_count),

@@ -1,12 +1,15 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/game_mode.hpp"
 
 // One projectile in flight as pure data.
 namespace unbound {
@@ -65,6 +68,18 @@ struct ProjectileSpawn {
     weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
 };
 
+/// \brief What a shockwave part has done: the agent ids it pushed (first `agent_count`), the
+///   flag round ids it pushed (first `flag_count`), each once, and how many times it bounced
+///   (saturating at 255). Empty for every other round. On the wire for shockwave parts only.
+struct ShockwaveHits {
+    std::array<std::uint64_t, weapon::k_shockwave_max_pushes> agents{};
+    std::uint8_t agent_count = 0;
+    std::array<std::uint64_t, k_max_teams> flags{};
+    std::uint8_t flag_count = 0;
+    std::uint8_t bounces = 0;
+    constexpr bool operator==(ShockwaveHits const&) const = default;
+};
+
 /// \brief What the step advances for a projectile in flight every tick.
 struct ProjectileLive {
     /// mm, the ball's *center*, after this tick.
@@ -102,6 +117,9 @@ struct ProjectileLive {
     /// resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
     /// there). Rides the wire.
     std::optional<TickPoint> left_map_at;
+    /// A shockwave part's pushed targets and bounce count (`ShockwaveHits`); empty for every other
+    /// round. Rides the wire for shockwave parts only.
+    ShockwaveHits shockwave_hits;
 };
 
 /// \brief Step-local values of a projectile: never serialized, cleared by the step that

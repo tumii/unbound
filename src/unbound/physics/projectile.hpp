@@ -432,6 +432,14 @@ struct ContactRule {
 ///   default only ever matters to a caller (a test) that omits the argument, and clamping it there
 ///   would silently flatten any y-off-axis setup's `position`/`velocity` onto the x-slice via
 ///   `projectOntoSlice`, undoing this function's own ground/ceiling crossing search along the way.
+/// \detail Shockwave parts (body `k_shockwave`): every solid contact above (map edge walls aside,
+///   region boundaries, pinches, ground, ceiling, rock, structures and deployables) is resolved
+///   for the part's centre point (contact radius 0), not its growing push radius. A part is a
+///   `k_bouncy` round without a `Fuse`, so it bounces at its body's restitution (1.0: speed kept,
+///   the normal component reflected) for its whole life and never despawns on a contact. Every
+///   tick on which it touches a solid adds one to `live.shockwave_hits.bounces` (saturating at
+///   255); `bounced_this_tick` stays false for a part (no bounce cue). Every other round carries
+///   `live.shockwave_hits` through unchanged.
 /// \detail This four-argument form forwards to the five-argument (`solids`) overload below with
 ///   `map.structures` -- byte-identical to before deployables existed, since that overload's own
 /// \todo ISSUE 26-09-27-01 Projectile map-edge crossing rules and tests
@@ -627,6 +635,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   leaves the flag instead of freezing beside it. `flags` is never modified; `k_home`,
 ///   `k_carried` and `k_flying` flags have no volume here (a flying flag's volume is its round's,
 ///   in the pair pass). An empty `flags` skips the pass.
+/// \detail A shockwave part (body `k_shockwave`) takes part in no pass (agent, proximity, pair,
+///   planted flag) and no other round meets it: it passes through agents, rounds and flags here
+///   unchanged (its pushes are `applyShockwavePushes`').
 /// \detail A round with `left_map_at` set takes part in no pass (agent, proximity, pair, planted
 ///   flag) and no other round meets it: its position, velocity and `should_despawn` are left as
 ///   `stepProjectile` produced them, and it causes no `DamageEvent` or `AttachEvent`. One
@@ -695,11 +706,12 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   (`muzzleIndexForShot`). The launch direction is `roundDirection(rounded spawn position, aim)`
 ///   -- through the aim point from the spawn position itself, or `aim.frame` when the aim point
 ///   is within `k_degenerate_aim_from_spawn_mm` of the spawn position or not ahead of it along the
-///   frame. For `pellet_index > 0` that direction is rotated by weapon_table.hpp's
-///   `k_shotgun_pattern[pellet_index]` (a trig-free right/up mix) before the launch velocity is
-///   derived; pellet_index == 0 is the unrotated centre shot, what every weapon but the shotgun
-///   ever passes. The launch speed along it is added to the author's own velocity, and the sum is
-///   rounded to whole mm/s per axis (the launch direction bound in `spawnFromBasis`'s
+///   frame. That direction is rotated by weapon_table.hpp's
+///   `pelletMix(weapon, pellet_index)` (a trig-free right/up mix: the shotgun's and the boom
+///   blaster's patterns, `{0, 0}` for every other weapon) before the launch velocity is derived;
+///   pellet_index == 0 is the unrotated centre shot, the only index a single-pellet weapon passes.
+///   The launch speed along it is added to the author's own velocity, and the sum is rounded to
+///   whole mm/s per axis (the launch direction bound in `spawnFromBasis`'s
 ///   `\detail`). The returned state's `owner`/`owner_team` are
 ///   `state.spawn.agent_id`/`state.spawn.team_id`, `id` is `first_projectile_id + pellet_index`,
 ///   and `weapon` is `currentWeapon(state)` -- the round's whole identity: its body, behavior and
