@@ -433,9 +433,10 @@ LateShockwaveSweep sweepThrough(std::int64_t ticks_ago, std::uint64_t id = 1, st
 
 PushOutput pushLate(std::vector<ProjectileState>& parts, std::vector<PlayerState>& agents,
                     std::vector<LateShockwaveSweep> const& late, SessionRules const& rules = {},
-                    std::span<FlagState const> flags = {}) {
+                    std::span<FlagState const> flags = {},
+                    std::vector<ShotRecoil> const& recoils = {}) {
     PushOutput r;
-    applyShockwavePushes(parts, agents, flags, rules, now(), late, {}, r.damage, r.planted);
+    applyShockwavePushes(parts, agents, flags, rules, now(), late, recoils, r.damage, r.planted);
     return r;
 }
 
@@ -647,6 +648,80 @@ TEST(LateShockwaveSweepTest, APlantedFlagCrossedByALateSweepGetsOnePlantedFlagPu
     ASSERT_EQ(r.planted.size(), 1U);
     EXPECT_EQ(r.planted[0].flag_index, 0U);
     EXPECT_EQ(r.planted[0].owner, k_shooter);
+}
+
+TEST(LateShockwaveSweepTest, ALaterPartFindsATargetByItsEntryVelocityAfterAnEarlierPartPushedIt) {
+    // Part 1's in-time sweep pushes a resting agent along +x first; part 2's late sweep runs
+    // along +y at a lateral distance that reaches the agent where its entry velocity (zero)
+    // puts it but not where the pushed velocity would move it back to.
+    ProjectileState first = latePart(1);
+    first.live.prev_position = at(-1000, 0);
+    first.live.position = at(0, 0);
+    double const pushed_back_mm = static_cast<double>(
+        movedInLag(static_cast<std::int32_t>(dvAt(first, now()).numerical_value_in(mm / s))));
+    ASSERT_GT(pushed_back_mm, 40.0) << "setup: the push must move the agent back measurably";
+    double const reach =
+        suit::describe(k_suit).radius.numerical_value_in(mm) +
+        projectileRadius(first, ticksAgo(k_spawn_ticks_ago)).numerical_value_in(mm);
+    auto const x = static_cast<std::int32_t>(reach - pushed_back_mm / 2.0);
+    LateShockwaveSweep const side{.round_id = 2,
+                                  .tick = ticksAgo(k_spawn_ticks_ago),
+                                  .from = at(x, -1000),
+                                  .to = at(x, 1000),
+                                  .bounces = 0};
+    std::vector<ProjectileState> parts{first, latePart(2)};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    pushLate(parts, agents, {side});
+    ASSERT_TRUE(listsAgent(parts[0], 7)) << "setup: the first part pushes the agent";
+    EXPECT_TRUE(listsAgent(parts[1], 7));
+}
+
+TEST(LateShockwaveSweepTest, AnAgentIsMovedBackByItsVelocityBeforeThisTicksShotRecoil) {
+    std::int32_t const v_mm_s = 120'000;
+    ASSERT_GT(movedInLag(v_mm_s), suit::describe(k_suit).radius.numerical_value_in(mm) +
+                                      projectileRadius(latePart(), now()).numerical_value_in(mm) +
+                                      500.0)
+        << "setup: the entry-velocity move-back must clear the sweep";
+    auto recoiled = [&] {
+        PlayerState a = agentAt(7, 0);
+        a.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s};
+        return a;
+    };
+    std::vector<ShotRecoil> const recoil{
+        ShotRecoil{.agent_id = 7,
+                   .velocity_delta = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s}}};
+
+    // The whole entry velocity was this tick's recoil: before it the agent stood still, so the
+    // sweep through its current place reaches it.
+    std::vector<ProjectileState> with{latePart()};
+    std::vector<PlayerState> a1{recoiled()};
+    pushLate(with, a1, {sweepThrough(k_spawn_ticks_ago)}, SessionRules{}, {}, recoil);
+    EXPECT_TRUE(listsAgent(with[0], 7));
+
+    // A recoil naming another agent is not subtracted.
+    std::vector<ProjectileState> other{latePart()};
+    std::vector<PlayerState> a2{recoiled()};
+    std::vector<ShotRecoil> const elsewhere{
+        ShotRecoil{.agent_id = 8,
+                   .velocity_delta = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s}}};
+    pushLate(other, a2, {sweepThrough(k_spawn_ticks_ago)}, SessionRules{}, {}, elsewhere);
+    EXPECT_FALSE(listsAgent(other[0], 7));
+}
+
+TEST(LateShockwaveSweepTest, AFreeFlagRoundIgnoresShotRecoils) {
+    std::uint64_t const flag_id = flagProjectileId(0, 1);
+    std::int32_t const v_mm_s = 120'000;
+    ProjectileState flag = freeFlagRound(flag_id);
+    flag.live.velocity = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s};
+    std::vector<ProjectileState> rounds{latePart(), flag};
+    std::vector<PlayerState> agents;
+    std::vector<ShotRecoil> const recoil{
+        ShotRecoil{.agent_id = flag_id,
+                   .velocity_delta = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s}}};
+    pushLate(rounds, agents, {sweepThrough(k_spawn_ticks_ago, 1, -movedInLag(v_mm_s))},
+             SessionRules{}, {}, recoil);
+    ASSERT_EQ(rounds[0].live.shockwave_hits.flag_count, 1);
+    EXPECT_EQ(rounds[0].live.shockwave_hits.flags[0], flag_id);
 }
 
 }  // namespace unbound

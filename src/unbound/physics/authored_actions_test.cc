@@ -19,8 +19,10 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
@@ -2222,6 +2224,7 @@ AgentAction boomJumpShot(WorldState const& w, GameMap const& map) {
 
 struct BoomRun {
     Speed author_vz;
+    ExactSpeed author_peak_vz;  // the highest z velocity on the apply tick and after it
     std::set<std::uint64_t> parts_listing_author;
 };
 
@@ -2234,7 +2237,9 @@ BoomRun runShot(WorldState const& w0, AgentAction const& shot, int lag, GameMap 
     w = stepAll(w, AgentInput(idleControls(w), {shot}), map, &events);
     EXPECT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
     BoomRun run;
+    run.author_peak_vz = author(w).live.body.velocity.z;
     auto record = [&](WorldState const& s) {
+        run.author_peak_vz = std::max(run.author_peak_vz, author(s).live.body.velocity.z);
         for (ProjectileState const& p : s.projectiles) {
             for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
                 if (p.live.shockwave_hits.agents[i] == k_author)
@@ -2251,16 +2256,30 @@ BoomRun runShot(WorldState const& w0, AgentAction const& shot, int lag, GameMap 
     return run;
 }
 
-TEST(BoomJumpTest, AShotAtTheFloorBesideTheFeetLiftsTheShooterInTimeAndLate) {
+// The z velocity the shot's recoil alone gives a shooter at rest: `recoil_impulse / suit mass`
+// against the centre part's launch direction (stepWorld's shockwave \detail), in mm/s.
+double recoilAloneVzMmS(PlayerState const& who, AgentAction const& shot) {
+    Vec3<double> const dir = launchDir(spawnFromBasis(who, shot, 0), shot);
+    double const per_mass = extension<weapon::Shockwave>(WeaponType::k_boom_blaster)
+                                ->recoil_impulse.numerical_value_in(kg * mm / s) /
+                            suit::describe(who.spawn.suit_type).mass.numerical_value_in(kg);
+    return -dir.z * per_mass;
+}
+
+// The lift exceeds what the recoil alone could give: gravity only lowers z velocity after the
+// recoil tick, so a peak above the recoil's own upward share needs the parts' push.
+TEST(BoomJumpTest, AShotAtTheFloorBesideTheFeetLiftsTheShooterBeyondItsRecoilInTimeAndLate) {
     GameMap const map = flatFloor();
     WorldState const w0 = boomWorld(0, 20'000);
     AgentAction const jump = boomJumpShot(w0, map);
-    AgentAction const level = decidedBoomShot(w0, map);
+    double const recoil_up = recoilAloneVzMmS(author(w0), jump);
+    ASSERT_GT(recoil_up, 0.0) << "setup: a shot at the floor recoils upward";
     ASSERT_LE(10, k_action_late_window_ticks);
     for (int const lag : {0, 3, 5, 10}) {
         BoomRun const lifted = runShot(w0, jump, lag, map);
-        BoomRun const recoil = runShot(w0, level, lag, map);
-        EXPECT_GT(lifted.author_vz, recoil.author_vz) << "lag " << lag;
+        EXPECT_GT(static_cast<double>(lifted.author_peak_vz.numerical_value_in(mm / s)),
+                  recoil_up + 1.0)
+            << "lag " << lag;
         EXPECT_FALSE(lifted.parts_listing_author.empty()) << "lag " << lag;
     }
 }
@@ -2270,9 +2289,12 @@ TEST(BoomJumpTest, ALateBoomJumpIsReachedByAsManyPartsAsTheInTimeOne) {
     WorldState const w0 = boomWorld(0, 20'000);
     AgentAction const jump = boomJumpShot(w0, map);
     BoomRun const in_time = runShot(w0, jump, 0, map);
-    BoomRun const late = runShot(w0, jump, 5, map);
     ASSERT_FALSE(in_time.parts_listing_author.empty());
-    EXPECT_EQ(late.parts_listing_author.size(), in_time.parts_listing_author.size());
+    for (int const lag : {3, 5, 10}) {
+        BoomRun const late = runShot(w0, jump, lag, map);
+        EXPECT_EQ(late.parts_listing_author.size(), in_time.parts_listing_author.size())
+            << "lag " << lag;
+    }
 }
 
 }  // namespace
