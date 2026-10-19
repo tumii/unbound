@@ -15,6 +15,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "scene_map_test",
+    srcs = ["scene_map_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
+    deps = [
+        ":scene_map",
+        "//src/unbound/platform:paths",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//src/unbound/world:viewer_stage",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure argv -> SceneScript parsing and script -> PlayerInputState translation: no SDL, no stepWorld,
 # no filesystem access, so it is unit-testable without a GPU.
 cc_library(
