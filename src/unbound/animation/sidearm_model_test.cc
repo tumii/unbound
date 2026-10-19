@@ -62,24 +62,24 @@ SidearmViolation ofKind(SidearmViolationKind kind) {
                             .depth = 1.0};
 }
 
-TEST(SidearmViolationAssertedTest, IsFalseExactlyForTheHandOverAndTheTubeKinds) {
+TEST(SidearmViolationAssertedTest, IsFalseExactlyForTheTransitHandOverAndTubeKinds) {
     for (SidearmViolationKind const k :
          {SidearmViolationKind::k_gun_body, SidearmViolationKind::k_gun_arm,
           SidearmViolationKind::k_gun_hand, SidearmViolationKind::k_gun_gun,
           SidearmViolationKind::k_strap, SidearmViolationKind::k_limits,
           SidearmViolationKind::k_limb, SidearmViolationKind::k_reach,
-          SidearmViolationKind::k_uneven, SidearmViolationKind::k_long}) {
+          SidearmViolationKind::k_uneven, SidearmViolationKind::k_long,
+          SidearmViolationKind::k_gun_head, SidearmViolationKind::k_gun_view}) {
         EXPECT_TRUE(sidearmViolationAsserted(ofKind(k))) << static_cast<int>(k);
     }
+    EXPECT_FALSE(sidearmViolationAsserted(ofKind(SidearmViolationKind::k_gun_transit)));
     EXPECT_FALSE(sidearmViolationAsserted(ofKind(SidearmViolationKind::k_handover)));
     EXPECT_FALSE(sidearmViolationAsserted(ofKind(SidearmViolationKind::k_gun_tube)));
 }
 
 TEST(SidearmViolationsTest, AreSortedOnePerGroupAndDeterministic) {
-    std::vector<SidearmViolation> const a =
-        sidearmViolations(baked(), sidearmHarness(k_suit), k_suit);
-    std::vector<SidearmViolation> const b =
-        sidearmViolations(baked(), sidearmHarness(k_suit), k_suit);
+    std::vector<SidearmViolation> const a = sidearmViolations(baked(), k_suit);
+    std::vector<SidearmViolation> const b = sidearmViolations(baked(), k_suit);
     ASSERT_EQ(a.size(), b.size());
     for (std::size_t i = 0; i < a.size(); ++i) {
         EXPECT_EQ(key(a[i]), key(b[i])) << i;
@@ -99,30 +99,23 @@ TEST(SidearmViolationsTest, AreSortedOnePerGroupAndDeterministic) {
     }
 }
 
-// A pin on the forearm's axis with the shallowest rest leaves the gun in the forearm or the hand.
-TEST(SidearmViolationsTest, APinOnTheAxisWithTheShallowestRestPutsTheGunIntoTheForearmOrHand) {
-    SidearmHarness h = sidearmHarness(k_suit);
-    h.pivot_below = 0 * mm;
-    h.rest_angle = 90 * deg;
-    ASSERT_TRUE(sidearmHarnessAdmissible(h));
-    std::vector<SidearmViolation> const vs = sidearmViolations(baked(), h, k_suit);
+// A rest 150 mm ahead of the wrist puts the gun into the hand or the held small gun.
+TEST(SidearmViolationsTest, ARestAheadOfTheWristPutsTheGunIntoTheHandOrTheHeldGun) {
+    SidearmRestRule const rule{.behind_wrist = -150 * mm, .under_forearm = 5 * mm};
+    std::vector<SidearmViolation> const vs = sidearmViolations(baked(), k_suit, rule);
     EXPECT_TRUE(std::any_of(vs.begin(), vs.end(), [](SidearmViolation const& v) {
-        return v.kind == SidearmViolationKind::k_gun_arm ||
-               v.kind == SidearmViolationKind::k_gun_hand;
+        return v.case_kind == SidearmCaseKind::k_rest &&
+               (v.kind == SidearmViolationKind::k_gun_hand ||
+                v.kind == SidearmViolationKind::k_gun_gun);
     }));
 }
 
-// The pin farthest back with the deepest rest swings the gun toward the shoulder or chest.
-TEST(SidearmViolationsTest, ThePinFarthestBackWithTheDeepestRestPutsTheGunTowardTheBody) {
-    SidearmHarness h = sidearmHarness(k_suit);
-    h.pivot_back = 200 * mm;
-    h.rest_angle = 210 * deg;
-    ASSERT_TRUE(sidearmHarnessAdmissible(h));
-    std::vector<SidearmViolation> const vs = sidearmViolations(baked(), h, k_suit);
+// A rest 60 mm into the forearm puts the gun into the arm.
+TEST(SidearmViolationsTest, ARestInsideTheForearmPutsTheGunIntoTheArm) {
+    SidearmRestRule const rule{.behind_wrist = 5 * mm, .under_forearm = -60 * mm};
+    std::vector<SidearmViolation> const vs = sidearmViolations(baked(), k_suit, rule);
     EXPECT_TRUE(std::any_of(vs.begin(), vs.end(), [](SidearmViolation const& v) {
-        return v.kind == SidearmViolationKind::k_gun_body ||
-               v.kind == SidearmViolationKind::k_gun_arm ||
-               v.kind == SidearmViolationKind::k_gun_head;
+        return v.kind == SidearmViolationKind::k_gun_arm;
     }));
 }
 

@@ -1552,10 +1552,9 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     WeaponBoxPose const pose = idleWeaponPose(state, aim, k_now, slot);
     if (right_arm) {
         WeaponBoxPose const harness =
-            sidearmHarnessPose(
-                state.spawn.suit_type, state.spawn.loadout.weapons[static_cast<std::size_t>(slot)],
-                arm,
-                SidearmHarnessState{.angle = sidearmRestAngle(state.spawn.suit_type), .seat = 0.0})
+            sidearmHarnessPose(state.spawn.suit_type,
+                               state.spawn.loadout.weapons[static_cast<std::size_t>(slot)], arm,
+                               SidearmHarnessState{.swing = 1.0, .seat = 0.0})
                 .gun;
         expectNear(harness.center, pose.center);
         EXPECT_NEAR(dot(harness.forward, pose.forward), 1.0, 1e-9);
@@ -2649,8 +2648,7 @@ TEST(SidearmHarnessStateTest, IsTheRestWhileAnotherSlotIsSettledAndZeroWhenTheSi
             std::optional<SidearmHarnessState> const hs =
                 sidearmHarnessState(state, presentation, k_now);
             ASSERT_TRUE(hs.has_value());
-            EXPECT_EQ(*hs, (SidearmHarnessState{.angle = sidearmRestAngle(suit), .seat = 0.0}))
-                << suit::name(suit);
+            EXPECT_EQ(*hs, (SidearmHarnessState{.swing = 1.0, .seat = 0.0})) << suit::name(suit);
         }
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         AgentPresentation presentation;
@@ -2658,7 +2656,7 @@ TEST(SidearmHarnessStateTest, IsTheRestWhileAnotherSlotIsSettledAndZeroWhenTheSi
         std::optional<SidearmHarnessState> const hs =
             sidearmHarnessState(state, presentation, k_now);
         ASSERT_TRUE(hs.has_value());
-        EXPECT_EQ(*hs, (SidearmHarnessState{.angle = 0.0, .seat = 1.0})) << suit::name(suit);
+        EXPECT_EQ(*hs, (SidearmHarnessState{.swing = 0.0, .seat = 1.0})) << suit::name(suit);
     }
 }
 
@@ -2666,7 +2664,6 @@ TEST(SidearmHarnessStateTest, FollowsTheDrawAndPutAwaySchedules) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         if (!hasSidearm(suit)) continue;
-        double const rest = sidearmRestAngle(suit);
         for (double const t : {0.0, 0.25, 0.5, 0.6, 0.85, 0.95}) {
             SidearmSwitch const draw = sidearmSwitch(suit, InventorySlot::k_melee, t, false);
             double const td = slotSwitchProgress(draw.state, k_now);
@@ -2674,7 +2671,7 @@ TEST(SidearmHarnessStateTest, FollowsTheDrawAndPutAwaySchedules) {
             std::optional<SidearmHarnessState> const a =
                 sidearmHarnessState(draw.state, draw.presentation, k_now);
             ASSERT_TRUE(a.has_value());
-            EXPECT_EQ(*a, sidearmDrawHarness(rest, td)) << suit::name(suit) << " draw " << t;
+            EXPECT_EQ(*a, sidearmDrawHarness(td)) << suit::name(suit) << " draw " << t;
 
             SidearmSwitch const away = sidearmSwitch(suit, InventorySlot::k_melee, t, true);
             double const ts = slotStowProgress(away.state, away.presentation, k_now);
@@ -2682,7 +2679,7 @@ TEST(SidearmHarnessStateTest, FollowsTheDrawAndPutAwaySchedules) {
             std::optional<SidearmHarnessState> const b =
                 sidearmHarnessState(away.state, away.presentation, k_now);
             ASSERT_TRUE(b.has_value());
-            EXPECT_EQ(*b, sidearmPutAwayHarness(rest, ts)) << suit::name(suit) << " put-away " << t;
+            EXPECT_EQ(*b, sidearmPutAwayHarness(ts)) << suit::name(suit) << " put-away " << t;
             ++checked;
         }
     }
@@ -2702,7 +2699,6 @@ TEST(WeaponBoxPosesTest, TheSideArmRidesItsHarnessThroughTheDrawAndThePutAway) {
     auto const side = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     for (suit::SuitType const suit : k_suits) {
         if (!hasSidearm(suit)) continue;
-        double const rest = sidearmRestAngle(suit);
         for (InventorySlot const from : {InventorySlot::k_melee, InventorySlot::k_weapon_2}) {
             for (bool const put_away : {false, true}) {
                 for (double const t : {0.0, 0.3, 0.5, 0.7, 0.85, 0.95, 1.0}) {
@@ -2727,7 +2723,7 @@ TEST(WeaponBoxPosesTest, TheSideArmRidesItsHarnessThroughTheDrawAndThePutAway) {
                             *box);
                     } else {
                         SidearmHarnessState const hs =
-                            put_away ? sidearmPutAwayHarness(rest, p) : sidearmDrawHarness(rest, p);
+                            put_away ? sidearmPutAwayHarness(p) : sidearmDrawHarness(p);
                         expectSameBox(sidearmHarnessPose(suit, w, right, hs).gun, *box);
                     }
                     ++checked;

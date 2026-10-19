@@ -480,9 +480,9 @@ namespace detail {
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
 ///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` on its
 ///   link at rest, under the right forearm, muzzle forward (`sidearmHarnessPose(suit, weapon, R,
-///   {rest, 0}).gun` with `R = humanArmPoses(state, aim, now, motion, presentation).right` and
-///   `rest = sidearmHarness(suit).rest_angle` in radians), `k_melee` along the outside of the left
-///   forearm, `k_small`/`k_medium` on their tube stow
+///   {1, 0}).gun` with `R = humanArmPoses(state, aim, now, motion, presentation).right`: front
+///   just behind the wrist, top just under the forearm, `k_sidearm_rest`), `k_melee` along the
+///   outside of the left forearm, `k_small`/`k_medium` on their tube stow
 ///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: lying across the
 ///   pack, barrel left, grip back, the small gun on the lower pack, the medium gun on the upper
 ///   pack), `k_large` hanging muzzle up from the large arm's claws
@@ -554,11 +554,9 @@ namespace detail {
 
     switch (carrier) {
         case Category::k_side_arm:
-            return sidearmHarnessPose(
-                       state.spawn.suit_type, weapon,
-                       humanArmPoses(state, aim, now, motion, presentation).right,
-                       SidearmHarnessState{.angle = sidearmRestAngle(state.spawn.suit_type),
-                                           .seat = 0.0})
+            return sidearmHarnessPose(state.spawn.suit_type, weapon,
+                                      humanArmPoses(state, aim, now, motion, presentation).right,
+                                      SidearmHarnessState{.swing = 1.0, .seat = 0.0})
                 .gun;
         case Category::k_melee:
             return detail::forearmRestPose(
@@ -601,29 +599,26 @@ namespace detail {
 }
 
 /// \brief The link state of `state`'s side arm (`sidearmSlot`): nullopt without one; for that slot,
-///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawHarness(rest, t)`;
+///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawHarness(t)`;
 ///   current and settled -> `{0, 1}`; the just-left previous slot (`presentation.previous_slot`,
 ///   differing from the current slot) with `t_out = slotStowProgress(state, presentation, now) < 1`
-///   -> `sidearmPutAwayHarness(rest, t_out)`; otherwise `{rest, 0}`. `rest` is
-///   `sidearmRestAngle(suit)`. Pure.
+///   -> `sidearmPutAwayHarness(t_out)`; otherwise `{1, 0}`. Pure.
 /// \pre as `weaponBoxPoses`.
 [[nodiscard]] inline std::optional<SidearmHarnessState> sidearmHarnessState(
     PlayerState const& state, AgentPresentation const& presentation, TickPoint now) {
     std::optional<InventorySlot> const slot = sidearmSlot(state);
     if (!slot.has_value()) return std::nullopt;
     auto const i = static_cast<std::size_t>(*slot);
-    double const rest = sidearmRestAngle(state.spawn.suit_type);
     if (i == state.live.slots.current) {
         double const t = slotSwitchProgress(state, now);
-        return t < 1.0 ? sidearmDrawHarness(rest, t)
-                       : SidearmHarnessState{.angle = 0.0, .seat = 1.0};
+        return t < 1.0 ? sidearmDrawHarness(t) : SidearmHarnessState{.swing = 0.0, .seat = 1.0};
     }
     double const t_out = slotStowProgress(state, presentation, now);
     if (i == presentation.previous_slot && presentation.previous_slot != state.live.slots.current &&
         t_out < 1.0) {
-        return sidearmPutAwayHarness(rest, t_out);
+        return sidearmPutAwayHarness(t_out);
     }
-    return SidearmHarnessState{.angle = rest, .seat = 0.0};
+    return SidearmHarnessState{.swing = 1.0, .seat = 0.0};
 }
 
 /// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the
@@ -714,11 +709,11 @@ namespace detail {
 ///   hang) otherwise; the path's clearance is promised as `armReadyViolationAsserted` states; see
 ///   `armReadyViolations` of animation/arm_layout.hpp. The side-arm carrier's slot (`carrierClass`
 ///   `k_side_arm`) instead rides its link: with `R = humanArmPoses(state, aim, now,
-///   motion, presentation).right` and `rest = sidearmRestAngle(suit)`, as the current slot
-///   `sidearmHarnessPose(suit, w, R, sidearmDrawHarness(rest, t)).gun` while `t < 1` and exactly
+///   motion, presentation).right`, as the current slot
+///   `sidearmHarnessPose(suit, w, R, sidearmDrawHarness(t)).gun` while `t < 1` and exactly
 ///   `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot (`t_out < 1`)
-///   `sidearmHarnessPose(suit, w, R, sidearmPutAwayHarness(rest, t_out)).gun`; otherwise its idle
-///   pose (the link at `{rest, 0}`). A tube-stowed slot (`tubeSlotOf(state,
+///   `sidearmHarnessPose(suit, w, R, sidearmPutAwayHarness(t_out)).gun`; otherwise its idle
+///   pose (the link at `{1, 0}`). A tube-stowed slot (`tubeSlotOf(state,
 ///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
 ///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
 ///   animation/tube_switch.hpp): as the current slot its `incoming` box while that is engaged (`t <
@@ -798,12 +793,11 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             if (i == state.live.slots.current && !drawing) {
                 result[i] = heldWeaponPose(state, aim);
             } else if (drawing || leaving) {
-                double const rest = sidearmRestAngle(state.spawn.suit_type);
                 result[i] =
                     sidearmHarnessPose(state.spawn.suit_type, state.spawn.loadout.weapons[i],
                                        humanArmPoses(state, aim, now, motion, presentation).right,
-                                       drawing ? sidearmDrawHarness(rest, progress)
-                                               : sidearmPutAwayHarness(rest, stow_progress))
+                                       drawing ? sidearmDrawHarness(progress)
+                                               : sidearmPutAwayHarness(stow_progress))
                         .gun;
             } else {
                 result[i] = idleWeaponPose(state, aim, now, slot, motion, presentation);

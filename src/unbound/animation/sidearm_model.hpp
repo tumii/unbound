@@ -8,9 +8,9 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/sidearm_harness.hpp"
 
-// The measuring model of the side arm's wrist harness (its clearance is measured, not met:
+// The measuring model of the side arm's link (its clearance is measured, not met:
 // issue 26-10-19-07): the rested, drawn and put-away side arm on
-// its harness, the strap, and the right arm that reaches for it, measured against the core body,
+// its link, the strap, and the right arm that reaches for it, measured against the core body,
 // the arms, the right hand, the other guns and the tubes. Read by the side-arm search
 // (tools/arm_layout --sidearm) and the side-arm tests; never by the game.
 namespace unbound {
@@ -29,6 +29,7 @@ enum class SidearmViolationKind : U8 {
     k_reach,
     k_uneven,
     k_long,
+    k_gun_transit,
     k_handover,
     k_gun_tube
 };
@@ -50,7 +51,8 @@ struct SidearmViolation {
     double depth;
 };
 
-/// \brief Every violation of `harness` on `suit` over the rest, draw and put-away cases. Sorted;
+/// \brief Every violation of the side arm on links built by `sidearmLink(suit, w, arm, rule)` on
+///   `suit` over the rest, draw and put-away cases. Sorted;
 ///   one entry per (case, partner, sidearm, pitch, kind), the worst. Pure, deterministic.
 /// \pre `table.suit == suit`; `suit` valid.
 /// \detail The states. Every state is `suit` at feet `(1200, -700, 300)` mm, grounded, view yaw 0,
@@ -63,17 +65,17 @@ struct SidearmViolation {
 ///   `slots.switched_at = now - t * D` (`D` the current slot's `slotSwitchDuration`, or for a
 ///   put-away the suit's `slot_switch_duration`, the side arm's stow) and the presentation's
 ///   `previous_slot` the slot left. The cases, each at every pitch:
-///   - rest (link `{rest, 0}`, `partner` as named): the right hand ready (melee current,
+///   - rest (link `{1, 0}`, `partner` as named): the right hand ready (melee current,
 ///     settled; `k_none`); holding `S` settled (`S`) and, with a medium carrier, `M` settled (`M`);
 ///     on the tube switches at `t = k/40`, `k = 0..40`: `S` drawn from melee and put away to melee
 ///     (`S`), and with a medium carrier `S` -> `M` (`M`) and `M` -> `S` (`S`);
-///   - draw (`sidearmDrawHarness(rest, t)`, the side arm current) from melee (partner the melee
+///   - draw (`sidearmDrawHarness(t)`, the side arm current) from melee (partner the melee
 ///     weapon), from `S` (`S`, the tube gun outgoing) and from the arm slot (the railgun) at `t =
 ///     k/40`;
-///   - put-away (`sidearmPutAwayHarness(rest, t)`, the side arm the previous slot) to melee, to `S`
+///   - put-away (`sidearmPutAwayHarness(t)`, the side arm the previous slot) to melee, to `S`
 ///     (the tube gun incoming) and to the arm slot at `t = k/40`.
-///   `rest` is `harness.rest_angle` in radians; the gun and strap are `sidearmHarnessPose(suit, w,
-///   humanArmPoses(state, aim, now, {}, presentation).right, link state, harness)`.
+///   The gun and strap are `sidearmHarnessPose(suit, w, R, link state, sidearmLink(suit, w, R,
+///   rule))` with `R = humanArmPoses(state, aim, now, {}, presentation).right`.
 ///
 ///   The checks at every sample, with the body the core layer (`bodyPartPosesOn(state,
 ///   detail::skeletonWithArms(state, aim, arms), k_core)`), the gun's parts `weaponPartPoses(gun,
@@ -120,19 +122,25 @@ struct SidearmViolation {
 ///     directions); depth the excess, progress the step's end;
 ///   - `k_long`: the gun centre's or the right palm's path longer than `2 * |end - start| + 200
 ///     mm`; depth the excess.
-///   `k_handover` (reported, case `k_draw`, partner `k_none`, progress 1): with the side arm
-///   current and settled, the distance between `sidearmHarnessPose(.., right arm, {0, 1},
-///   harness).gun`'s centre and `heldWeaponPose`'s when above 5 mm (depth that distance), else
-///   the angle between their forwards when above 5 degrees (depth that angle).
+///   `k_gun_transit` (reported): in a sample where a numbered slot's box is `tubeSwitchPoses`'
+///   `incoming` (with `slotSwitchProgress` strictly inside (0, 1)) or `outgoing` (with
+///   `tubeOutgoingProgress` strictly inside (0, 1)), a gun or strap sample strictly inside that
+///   box; such a sample gives no `k_gun_gun` or `k_strap` entry for that box (every other
+///   numbered-slot box keeps them); depth the deepest inside distance. `k_handover` (reported, case
+///   `k_draw`, partner `k_none`, progress 1): with the side arm current and settled, the distance
+///   between `sidearmHarnessPose(.., right arm, {0, 1}, link).gun`'s centre and `heldWeaponPose`'s
+///   when above 5 mm (depth that distance), else the angle between their forwards when above 5
+///   degrees (depth that angle).
 /// \todo ISSUE 26-10-19-07 Side-arm harness clearance not met
-[[nodiscard]] std::vector<SidearmViolation> sidearmViolations(JointLimitTable const& table,
-                                                              SidearmHarness const& harness,
-                                                              suit::SuitType suit);
+[[nodiscard]] std::vector<SidearmViolation> sidearmViolations(
+    JointLimitTable const& table, suit::SuitType suit,
+    SidearmRestRule const& rule = k_sidearm_rest);
 
-/// \brief Whether `v` counts toward the promise: false for `k_handover` and `k_gun_tube`
-///   (measured, reported), true otherwise. Pure.
+/// \brief Whether `v` counts toward the promise: false exactly for `k_gun_transit`, `k_handover`
+///   and `k_gun_tube` (measured, reported), true otherwise. Pure.
 [[nodiscard]] constexpr bool sidearmViolationAsserted(SidearmViolation const& v) {
-    return v.kind != SidearmViolationKind::k_handover && v.kind != SidearmViolationKind::k_gun_tube;
+    return v.kind != SidearmViolationKind::k_gun_transit &&
+           v.kind != SidearmViolationKind::k_handover && v.kind != SidearmViolationKind::k_gun_tube;
 }
 
 }  // namespace unbound
