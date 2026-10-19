@@ -423,6 +423,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
         "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:sidearm_harness",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",

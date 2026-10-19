@@ -25,6 +25,7 @@
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/hand.hpp"
+#include "unbound/modelling/suit/sidearm_harness.hpp"
 #include "unbound/modelling/suit/steady_pitch.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -441,6 +442,92 @@ struct HandTarget {
     double const s = side == BodySide::k_left ? -1.0 : 1.0;
     return fistGripPoint(box, type, MilliMeterF64{hand.grip_span}) +
            box.right * (s * MilliMeterF64{k_weapon_trigger_half_extents.right + hand.palm_half.up});
+}
+
+/// \brief `sidearmHarness(suit).rest_angle` in radians: the harness angle of the side arm at
+///   rest. Pure.
+/// \pre `suit` valid.
+[[nodiscard]] inline double sidearmRestAngle(suit::SuitType suit) {
+    return static_cast<double>(sidearmHarness(suit).rest_angle.numerical_value_in(deg)) *
+           (std::numbers::pi / 180.0);
+}
+
+/// \brief The side arm on its wrist harness (`sidearmHarnessPose`): the gun's box, the strap's
+///   box and the hinge point.
+struct SidearmHarnessPose {
+    WeaponBoxPose gun;
+    WeaponBoxPose strap;
+    Vec3<Length> hinge;
+};
+
+/// \brief The side arm `w` on `suit`'s harness on the right arm `arm` at harness angle `phi`
+///   (radians).
+/// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
+///   `suit` valid; the attach point not on the hinge line (true for every shipped row).
+/// \detail With `f = arm.hand_forward`, `a = arm.hand_up` (the hinge axis, the back-of-hand
+///   normal), `t = cross(a, f)` (the thumb side) and `h = sidearmHarness(suit)`:
+///   - the in-hand box `B`: axes `forward = f`, `right = a`, `up = cross(right, forward) = t`,
+///     half extents `weaponFrameVec(weaponFoldedHalfExtents(w))`, its centre placed so that
+///     `gripPalmPoint(B, w, suit, k_right) == palmCenter(suit, arm)` (the hand's own grip on it);
+///   - `hinge = arm.wrist + f * h.pivot_forward + t * h.pivot_up`;
+///   - `gun`: `B` rotated by `phi` about the line through `hinge` along `a` (right-hand rule;
+///     centre and axes, half extents unchanged): a point `p` goes to `hinge + R(p - hinge)` with
+///     `R(v) = v cos(phi) + cross(a, v) sin(phi) + a dot(a, v) (1 - cos(phi))`, each axis to
+///     `R(axis)`;
+///   - `strap`: the attach point `A` is the centre of `B`'s top face's rear edge (`B.center + B.up
+///     * B.half_extents.y - B.forward * B.half_extents.z`) moved like `gun`; `forward = unit(A -
+///     hinge)`, `up` = `a` made orthogonal to `forward` and normalised (the strap's flat normal),
+///     `right = cross(forward, up)`, centre the midpoint of `hinge` and `A`, half extents
+///     (`k_sidearm_strap_section.width / 2`, `k_sidearm_strap_section.thickness / 2`, `|A -
+///     hinge| / 2`).
+///   So `phi = 0` gives `B` itself; `|A - hinge|` is the same at every `phi` (a rotation about a
+///   line through `hinge`); a point on the hinge line is fixed under `phi`; both boxes' axes are
+///   orthonormal with `up == cross(right, forward)`; moving `arm` rigidly (its wrist and hand axes)
+///   moves the result rigidly. Pure.
+[[nodiscard]] inline SidearmHarnessPose sidearmHarnessPose(suit::SuitType suit,
+                                                           weapon::WeaponType w,
+                                                           HumanArmPose const& arm, double phi) {
+    SidearmHarness const harness = sidearmHarness(suit);
+    Vec3<double> const axis = arm.hand_up;
+    Vec3<double> const thumb_side = cross(arm.hand_up, arm.hand_forward);
+    WeaponBoxPose in_hand{.center = palmCenter(suit, arm),
+                          .forward = arm.hand_forward,
+                          .right = axis,
+                          .up = thumb_side,
+                          .half_extents = weaponFrameVec(weaponFoldedHalfExtents(w))};
+    in_hand.center =
+        in_hand.center + (in_hand.center - gripPalmPoint(in_hand, w, suit, BodySide::k_right));
+    Vec3<Length> const hinge = arm.wrist + arm.hand_forward * MilliMeterF64{harness.pivot_forward} +
+                               thumb_side * MilliMeterF64{harness.pivot_up};
+    double const c = std::cos(phi);
+    double const s = std::sin(phi);
+    auto const turn = [&](Vec3<double> const& v) {
+        return v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c));
+    };
+    auto const turn_point = [&](Vec3<Length> const& p) {
+        Vec3<Length> const v = p - hinge;
+        return hinge + v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c));
+    };
+    Vec3<Length> const attach_in_hand = in_hand.center + in_hand.up * in_hand.half_extents.y -
+                                        in_hand.forward * in_hand.half_extents.z;
+    WeaponBoxPose const gun{.center = turn_point(in_hand.center),
+                            .forward = turn(in_hand.forward),
+                            .right = turn(in_hand.right),
+                            .up = turn(in_hand.up),
+                            .half_extents = in_hand.half_extents};
+    Vec3<Length> const attach = turn_point(attach_in_hand);
+    Vec3<double> const strap_forward = normalized(attach - hinge);
+    Vec3<double> const strap_up = normalized(axis - strap_forward * dot(axis, strap_forward));
+    Length const strap_half_length = magnitude(attach - hinge) * 0.5;
+    WeaponBoxPose const strap{
+        .center = hinge + (attach - hinge) * 0.5,
+        .forward = strap_forward,
+        .right = cross(strap_forward, strap_up),
+        .up = strap_up,
+        .half_extents = Vec3<Length>{MilliMeterF64{k_sidearm_strap_section.width} * 0.5,
+                                     MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5,
+                                     strap_half_length}};
+    return SidearmHarnessPose{.gun = gun, .strap = strap, .hinge = hinge};
 }
 
 /// \brief How far the pistol's magazine slides out of the grip, along the pistol's `-up`: twice

@@ -429,7 +429,7 @@ struct WeaponPartPoses {
     return 0.0;
 }
 
-/// \brief The gap between a strapped sidearm or sword box and the forearm's radius at the elbow
+/// \brief The gap between the strapped sword box and the forearm's radius at the elbow
 ///   grown by the full inflation (`forearm_radius.start + inflation`, the forearm capsule's widest
 ///   end; a clearance envelope at or outside the drawn forearm, which grows by half of it).
 inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
@@ -476,9 +476,11 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
-///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` along
-///   the outside of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along
-///   the outside of the left forearm, `k_small`/`k_medium` on their tube stow
+///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` on its
+///   wrist harness at rest, on top of the right forearm (`sidearmHarnessPose(suit, weapon, R,
+///   rest).gun` with `R = humanArmPoses(state, aim, now, motion, presentation).right` and `rest =
+///   sidearmHarness(suit).rest_angle` in radians), `k_melee` along the outside of the left forearm,
+///   `k_small`/`k_medium` on their tube stow
 ///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: pointing straight back
 ///   from the pack, grip to the right, the small gun on the lower pack, the medium gun on the upper
 ///   pack), `k_large` hanging muzzle up from the large arm's claws
@@ -495,7 +497,7 @@ namespace detail {
 ///   k_inventory_slot_count`; every field of `motion` finite.
 /// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
 ///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
-///   Forearm (sidearm: right arm, `s = +1`; melee: left arm, `s = -1`) with shoulder
+///   Forearm (the melee weapon, left arm, `s = -1`) with shoulder
 ///   `S`, elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim, now, motion)`, forearm
 ///   axis `a = unit(W - E)` and upper-arm axis `u = unit(S - E)`: with `m` = `s*h.right` minus
 ///   its `a` component, normalised, and `d = max(0, -m.z)` (how far `m` points down; 0 when `m`
@@ -506,18 +508,15 @@ namespace detail {
 ///   `dot(n, u) > 0` (the outward normal leans toward the upper arm) and `|cross(a, u)| >= 1e-6`,
 ///   `n` is replaced by `normalize(cross(a, u))`, negated when its dot with `s*h.right`
 ///   is negative (the elbow's bend-plane normal on the arm's outer side). So `dot(n, u) <= 0`
-///   always. `forward = a` for the sidearm (muzzle toward the hand) and `forward = -a` for the
-///   melee weapon (the blade points back along the forearm, its tip past the elbow, so the strapped
-///   sword stays out of the chest, the face and the
-///   first-person view), `right = s*n`, `up = cross(right, forward)`, `center = C +
-///   n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f = forearm_radius.start + inflation` of the
-///   suit's body proportions) with `C = (E + W)/2` for the sidearm and `C = W +
-///   forward*z` for the melee weapon (its hilt, the rear face, level with the wrist, so the blade
-///   runs from the wrist back past the elbow and never reaches forward past the hand toward the
-///   other arm): the box's inner face is 5 mm beyond `r_f`
-///   from the forearm's axis along `n`, and because `dot(n, u) <= 0` every point of the upper
-///   arm's axis lies on the far side of the forearm axis along `n`, so the box clears the own
-///   upper arm and elbow.
+///   always. `forward = -a` (the blade points back along the forearm, its tip past the elbow, so
+///   the strapped sword stays out of the chest, the face and the first-person view), `right = s*n`,
+///   `up = cross(right, forward)`, `center = C + n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f =
+///   forearm_radius.start + inflation` of the suit's body proportions) with `C = W + forward*z`
+///   (its hilt, the rear face, level with the wrist, so the blade runs from the wrist back past the
+///   elbow and never reaches forward past the hand toward the other arm): the box's inner face is 5
+///   mm beyond `r_f` from the forearm's axis along `n`, and because `dot(n, u) <= 0` every point of
+///   the upper arm's axis lies on the far side of the forearm axis along `n`, so the box clears the
+///   own upper arm and elbow.
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
@@ -525,17 +524,18 @@ namespace detail {
 ///   every reach and clearance statement above is for the zero
 ///   motion. For a settled state (no switch in progress) the small, medium and large rests are `C`
 ///   of their zero-motion boxes (centre and axes), `C` the rigid map that takes the rest chest
-///   frame onto the posed one; the forearm rests follow the forearms of `humanArmPoses` with
-///   `motion`.
+///   frame onto the posed one; the melee rest follows the left forearm and the side-arm rest the
+///   right hand of `humanArmPoses` with `motion`.
 ///
-///   Clearance contract of the forearm rests: at view pitches
-///   -45..+45 deg a sidearm or melee rest box has no point strictly inside any part of
+///   Clearance contract of the melee rest: at view pitches
+///   -45..+45 deg the melee rest box has no point strictly inside any part of
 ///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and hand, and
 ///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
-///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
-///   `presentation` is passed to `humanArmPoses` for the forearm rests (default: an agent that
-///   never switched).
+///   heading; the melee and side-arm rests follow the posed arm (a switch that moves the arm moves
+///   them). The side-arm rest's clearance is the side-arm model's (animation/sidearm_model.hpp).
+///   `presentation` is passed to `humanArmPoses` for the melee and side-arm rests (default: an
+///   agent that never switched).
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot,
@@ -550,12 +550,14 @@ namespace detail {
 
     switch (carrier) {
         case Category::k_side_arm:
-        case Category::k_melee: {
-            HumanArmPoses const arms = humanArmPoses(state, aim, now, motion, presentation);
-            bool const right_arm = carrier == Category::k_side_arm;
-            return detail::forearmRestPose(right_arm ? arms.right : arms.left, heading,
-                                           half_extents, right_arm, geometry.body_proportions);
-        }
+            return sidearmHarnessPose(state.spawn.suit_type, weapon,
+                                      humanArmPoses(state, aim, now, motion, presentation).right,
+                                      sidearmRestAngle(state.spawn.suit_type))
+                .gun;
+        case Category::k_melee:
+            return detail::forearmRestPose(
+                humanArmPoses(state, aim, now, motion, presentation).left, heading, half_extents,
+                false, geometry.body_proportions);
         case Category::k_large:
             return armReadyPose(state, aim, -1.0, weapon, 0.0, motion).gun;
         case Category::k_small:
