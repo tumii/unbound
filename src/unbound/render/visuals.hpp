@@ -127,7 +127,8 @@ inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 
 /// \brief The fade window (ns) for a projectile of `kind`'s trail streak; see the section comment
 ///   above for the shared trail-rendering model. `k_rail_slug` (a beam trail,
 ///   `isBeamTrailProjectile`) is `k_beam_hold_ns + k_beam_fade_ns` -- its own hold-then-fade
-///   window, not a linear one -- so `k_trail_history_retention_ns` (which must cover every kind's
+///   window, not a linear one -- `k_shockwave` (a push wave part, drawn as a growing sphere) is 0:
+///   no streak -- so `k_trail_history_retention_ns` (which must cover every kind's
 ///   window) stays correct off this same return value.
 /// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
 inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType kind) {
@@ -148,10 +149,17 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
         // bolt: flies fast and flat like the disc, same window.
         case weapon::ProjectileType::k_bolt:
             return 250'000'000;
+        case weapon::ProjectileType::k_shockwave:
+            return 0;
         default:
             return 300'000'000;
     }
 }
+
+/// \brief The opacity of a shockwave part at the muzzle; it fades with `shockwaveFade`
+///   (kinematics/projectile.hpp) to 0 at the range. Overlapping parts compound, so the cluster
+///   reads as a dense core with a softer rim.
+inline constexpr float k_shockwave_part_alpha = 0.3f;
 
 // Jet/ego motion trail window.
 inline constexpr std::int64_t k_ego_trail_window_ns = 500'000'000;  // 500ms

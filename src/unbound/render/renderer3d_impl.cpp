@@ -1689,6 +1689,18 @@ class Renderer3d final : public Renderer {
         for (ProjectileState const& p : s.projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             live_ids.insert(p.spawn.id);
+            if (projectileBody(p) == weapon::ProjectileType::k_shockwave) {
+                TickPoint const at = tickFromNanos(sim_now_ns);
+                SDL_FColor part_color =
+                    roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
+                part_color.a = k_shockwave_part_alpha * static_cast<float>(shockwaveFade(p, at)) *
+                               static_cast<float>(outOfMapFade(p, at));
+                m_entity->addTranslucentSphere(ui::lerpVec3(toRenderVec3(p.live.prev_position),
+                                                            toRenderVec3(p.live.position), frac),
+                                               projectileRadius(p, at).numerical_value_in(mm),
+                                               part_color);
+                continue;
+            }
             if (isBeamTrailProjectile(projectileBody(p))) {
                 if (auto const it = m_beam_trails.find(p.spawn.id); it != m_beam_trails.end()) {
                     drawBeamTrail(it->second, palette, sim_now_ns);

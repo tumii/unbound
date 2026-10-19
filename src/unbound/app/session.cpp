@@ -1006,9 +1006,11 @@ class SoundDiffer {
               std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
               SoundOrigin origin, std::int64_t play_at_ns, std::int64_t epoch_ns,
               SoundQueue* queue) {
+        ShotCueFilter shots;
         for (ProjectileState const& p : projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-            if (m_seen_projectiles.insert(p.spawn.id).second) {
+            if (m_seen_projectiles.insert(p.spawn.id).second &&
+                shots.admits(p.spawn.weapon, p.spawn.owner, p.spawn.spawn_timestamp)) {
                 queue->push(SoundEvent{.kind = SoundKind::k_fire,
                                        .origin = origin,
                                        .weapon = p.spawn.weapon,
