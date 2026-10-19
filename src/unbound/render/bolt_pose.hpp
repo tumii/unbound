@@ -35,6 +35,7 @@ struct BoltPose {
 [[nodiscard]] BoltPose launcherGrenadePose(unbound::ProjectileState const& p);
 
 /// \brief Whether `kind` is drawn with `boltPose`: `k_bolt` or the ex-tip impaler's bolt.
+/// \todo ISSUE 26-10-19-15 Launcher shell and weapon model leftovers
 [[nodiscard]] constexpr bool isBoltProjectile(unbound::weapon::ProjectileType kind) {
     return kind == unbound::weapon::ProjectileType::k_bolt ||
            kind == unbound::weapon::ProjectileType::k_bolt;
