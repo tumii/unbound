@@ -134,7 +134,9 @@ namespace detail {
 /// \brief One posed human arm in world space: shoulder joint centre, elbow, wrist joint; the
 ///   hand's axes `hand_forward` (wrist toward knuckles) and `hand_up` (out of the back of the
 ///   hand), unit and orthogonal; what it holds and how the hand is closed. The palm centre is
-///   `wrist + hand_forward * suitHand(suit).wrist_to_palm` (`palmCenter`).
+///   `wrist + hand_forward * suitHand(suit).wrist_to_palm` (`palmCenter`). `open_share` in [0, 1]:
+///   how far the hand is opened from its `grip`'s curl toward `k_open`'s (`blendedDigitCurl`); 0
+///   for every arm except the right arm during a side-arm draw or put-away (`humanArmPoses`).
 struct HumanArmPose {
     Vec3<Length> shoulder;
     Vec3<Length> elbow;
@@ -143,6 +145,7 @@ struct HumanArmPose {
     Vec3<double> hand_up{};
     HandHold hold = HandHold::k_ready;
     HandGrip grip = HandGrip::k_relaxed;
+    double open_share = 0.0;
 };
 
 /// \brief Both human arms.
