@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -19,6 +20,7 @@
 
 #include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/modelling/suit/sidearm_harness.hpp"
 
 namespace unbound {
@@ -112,6 +114,25 @@ TEST(SidearmViolationsTest, AreSortedOnePerGroupAndDeterministic) {
             EXPECT_EQ(v.progress, 1.0);
         }
     }
+}
+
+// A transit entry comes only from a sample with a tube gun on its way: a tube switch strictly in
+// progress (progress above 0), its partner the small or medium tube gun.
+TEST(SidearmViolationsTest, TransitEntriesComeOnlyFromATubeSwitchInProgress) {
+    std::vector<SidearmViolation> const vs = sidearmViolations(baked(), k_suit);
+    int transits = 0;
+    for (SidearmViolation const& v : vs) {
+        if (v.kind != SidearmViolationKind::k_gun_transit) continue;
+        ++transits;
+        EXPECT_GT(v.progress, 0.0) << static_cast<int>(v.case_kind) << " " << v.pitch_deg;
+        ASSERT_NE(v.partner, weapon::WeaponType::k_none);
+        weapon::WeaponCategoryType const c = weapon::describe(v.partner).category;
+        EXPECT_TRUE(c == weapon::WeaponCategoryType::k_small ||
+                    c == weapon::WeaponCategoryType::k_medium)
+            << static_cast<int>(v.case_kind) << " " << v.pitch_deg;
+    }
+    std::printf("[measured] k_gun_transit entries on %s: %d\n", suit::name(k_suit).data(),
+                transits);
 }
 
 // A rest 150 mm ahead of the wrist puts the gun into the hand or the held small gun.

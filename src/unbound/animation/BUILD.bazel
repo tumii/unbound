@@ -1217,6 +1217,7 @@ cc_test(
         ":joint_limits",
         ":sidearm_model",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/modelling:sidearm_harness",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
