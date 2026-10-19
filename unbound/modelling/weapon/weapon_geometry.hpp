@@ -65,6 +65,13 @@ inline constexpr MilliMeterI32 k_ball_launcher_muzzle_radius = 140 * mm;
 inline constexpr MilliMeterI32 k_ball_launcher_rear_radius = 50 * mm;
 inline constexpr MilliMeterI32 k_ball_launcher_half_length = 100 * mm;
 
+/// \brief The boom blaster's half width (right), the largest multiple of 10 mm in [130, 400]
+///   that the large-gun hold, clearance, idle and tube gates admit.
+inline constexpr MilliMeterI32 k_boom_blaster_half_width = 180 * mm;
+
+/// \brief The boom blaster's half thickness (up): a flat slab, above the grip minimum.
+inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
+
 /// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
 ///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
 ///   (one cluster for s and m, two for l).
@@ -197,7 +204,9 @@ inline namespace modelling {
 ///   - a chaingun: its barrel clusters' outer bound, `c = chaingunRingRadius(type) +
 ///     k_chaingun_barrel_draw_radius`: s and m `(c, c)`; l (two clusters side by side, axes at
 ///     `right = +-(c + k_chaingun_cluster_gap / 2)`) `(2c + k_chaingun_cluster_gap / 2, c)`;
-///   - an impaler or ex-tip impaler: its spine's bore `(r + w, r + w)`.
+///   - an impaler or ex-tip impaler: its spine's bore `(r + w, r + w)`;
+///   - the boom blaster (its parts are push spheres, not solid rounds): its whole box section,
+///     `(k_boom_blaster_half_width, k_boom_blaster_half_thickness)`.
 ///   Zero for every other type (`k_none`, melee, and every arm item but the railgun: none of
 ///   them fires through a bore).
 [[nodiscard]] constexpr FrameOffsetMm weaponBoreHalfExtents(weapon::WeaponType type) {
@@ -205,6 +214,11 @@ inline namespace modelling {
         return {.right = k_ball_launcher_muzzle_radius,
                 .forward = 0 * mm,
                 .up = k_ball_launcher_muzzle_radius};
+    }
+    if (type == weapon::WeaponType::k_boom_blaster) {
+        return {.right = k_boom_blaster_half_width,
+                .forward = 0 * mm,
+                .up = k_boom_blaster_half_thickness};
     }
     MilliMeterI32 const bore = drawnRoundRadius(type) + k_weapon_bore_wall;
     if (chaingunBarrelCount(type) > 0) {
@@ -317,7 +331,8 @@ inline namespace modelling {
 ///   the left hand), so (75, 130, 75). `k_ball_launcher`:
 ///   `(k_ball_launcher_muzzle_radius, k_ball_launcher_half_length, k_ball_launcher_muzzle_radius)`
 ///   = (140, 100, 140), shorter than its class length and narrower than its ball (a development
-///   tool, exempt from the class rule).
+///   tool, exempt from the class rule). `k_boom_blaster`: a flat slab `(k_boom_blaster_half_width,
+///   class length, k_boom_blaster_half_thickness)`, as broad as the heavy's large hold admits.
 ///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
 ///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
 ///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 400, 60): 80 cm long.
@@ -327,8 +342,9 @@ inline namespace modelling {
 ///   (chaingun, disc launcher, shuriken launcher, grenade launcher, impaler) `forward` strictly
 ///   increases with size and `right` never decreases; `up` never decreases except from chaingun M
 ///   to L (L's two clusters sit side by side, lower than M's single ring). Every weapon's
-///   cross-section holds its round (`right >= weaponBoreHalfExtents(type).right`, `up >=
-///   weaponBoreHalfExtents(type).up`).
+///   cross-section holds its bore (`right >= weaponBoreHalfExtents(type).right`, `up >=
+///   weaponBoreHalfExtents(type).up`), and so its round, except the boom blaster, whose
+///   shockwave parts are not solid rounds (its bore is its box section).
 /// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
@@ -341,6 +357,10 @@ inline namespace modelling {
             return {.right = k_ball_launcher_muzzle_radius,
                     .forward = k_ball_launcher_half_length,
                     .up = k_ball_launcher_muzzle_radius};
+        case weapon::WeaponType::k_boom_blaster:
+            return {.right = k_boom_blaster_half_width,
+                    .forward = weaponClassTarget(weapon::WeaponCategoryType::k_large).forward,
+                    .up = k_boom_blaster_half_thickness};
         case weapon::WeaponType::k_thumper: {
             FrameOffsetMm envelope = detail::classRuleHalfExtents(type);
             envelope.forward = k_thumper_half_length;

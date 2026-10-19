@@ -203,7 +203,7 @@ bool meleeGate(PlayerState const& prev, NanosecondI64 decayed_melee_cooldown) {
 bool fireGate(FireGateInputs const& inputs) {
     return !inputs.melee_locks_weapons && !inputs.arm_slot_overcharge_blocked &&
            inputs.slot_cooldown <= 0 * ns && inputs.railgun_has_ammo && inputs.magazine_can_fire &&
-           inputs.spun_up;
+           inputs.spun_up && inputs.energy_covers;
 }
 
 bool grappleCutGate(PlayerState const& prev) {

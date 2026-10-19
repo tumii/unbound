@@ -192,11 +192,11 @@ TEST(WeaponRatingTest, MagazineCycleCoversMoreThanJustOneBurstInterval) {
 // The pistol is in the exempt set (a magazine sidearm
 // tuned by hand, not the size x profile band).
 TEST(WeaponRatingTest, RatingAppliesIsFalseForExactlyTheDocumentedExemptRowsAndTrueForEveryOther) {
-    std::array<weapon::WeaponType, 7> const exempt = {
+    std::array<weapon::WeaponType, 8> const exempt = {
         weapon::WeaponType::k_melee,         weapon::WeaponType::k_shock_lance,
         weapon::WeaponType::k_ball_launcher, weapon::WeaponType::k_railgun,
-        weapon::WeaponType::k_mortar,        weapon::WeaponType::k_pistol,
-        weapon::WeaponType::k_none,
+        weapon::WeaponType::k_mortar,        weapon::WeaponType::k_boom_blaster,
+        weapon::WeaponType::k_pistol,        weapon::WeaponType::k_none,
     };
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);

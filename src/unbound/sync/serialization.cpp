@@ -766,6 +766,29 @@ PlayerState getPlayer(Reader& r, bool with_loadout) {
     return p;
 }
 
+void putShockwaveHits(Bytes& b, ShockwaveHits const& h) {
+    putU8(b, h.agent_count);
+    for (std::size_t i = 0; i < h.agent_count; ++i) putU64(b, h.agents[i]);
+    putU8(b, h.flag_count);
+    for (std::size_t i = 0; i < h.flag_count; ++i) putU64(b, h.flags[i]);
+    putU8(b, h.bounces);
+}
+ShockwaveHits getShockwaveHits(Reader& r) {
+    ShockwaveHits h;
+    h.agent_count = r.u8();
+    if (h.agent_count > h.agents.size()) {
+        throw std::runtime_error("deserialize: shockwave agent count above capacity");
+    }
+    for (std::size_t i = 0; i < h.agent_count; ++i) h.agents[i] = r.u64();
+    h.flag_count = r.u8();
+    if (h.flag_count > h.flags.size()) {
+        throw std::runtime_error("deserialize: shockwave flag count above capacity");
+    }
+    for (std::size_t i = 0; i < h.flag_count; ++i) h.flags[i] = r.u64();
+    h.bounces = r.u8();
+    return h;
+}
+
 void putProjectile(Bytes& b, ProjectileState const& p) {
     putU64(b, p.spawn.id);
     putU64(b, p.spawn.owner);
@@ -783,6 +806,9 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putLen(b, p.live.attach_offset.y);
     putLen(b, p.live.attach_offset.z);
     putOptTick(b, p.live.left_map_at);
+    if (weapon::projectile(p.spawn.weapon) == weapon::ProjectileType::k_shockwave) {
+        putShockwaveHits(b, p.live.shockwave_hits);
+    }
 }
 ProjectileState getProjectile(Reader& r) {
     ProjectileState p;
@@ -807,6 +833,9 @@ ProjectileState getProjectile(Reader& r) {
     p.live.attach_offset.y = checkedAttachOffset(r);
     p.live.attach_offset.z = checkedAttachOffset(r);
     p.live.left_map_at = getOptTick(r);
+    if (weapon::projectile(p.spawn.weapon) == weapon::ProjectileType::k_shockwave) {
+        p.live.shockwave_hits = getShockwaveHits(r);
+    }
     return p;
 }
 

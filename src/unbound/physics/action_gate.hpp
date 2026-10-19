@@ -58,12 +58,16 @@ struct FireGateInputs {
     bool railgun_has_ammo = true;              ///< not the railgun, or its pouch is not empty
     bool magazine_can_fire = true;             ///< `stepMagazine`'s `can_fire` for the slot
     bool spun_up = true;  ///< the slot's weapon has no spin-up, or its spin reached it this tick
+    /// The START-of-tick energy (less what this tick's late authored actions already spent) is at
+    /// least `weapon::fireEnergyCost` of the slot's weapon (0 for every weapon without a
+    /// `weapon::Shockwave` row, so always true there).
+    bool energy_covers = true;
 };
 
 /// \brief The fire gate (the request itself -- the held level for an automatic weapon, the press
 ///   edge otherwise, or an authored `k_fire` -- is the caller's): no melee lock, not an
-///   overcharge-blocked arm slot, cooldown at or below 0, railgun ammo, magazine can fire, and
-///   spun up (`spun_up`).
+///   overcharge-blocked arm slot, cooldown at or below 0, railgun ammo, magazine can fire, spun
+///   up (`spun_up`) and the energy covering the shot (`energy_covers`).
 [[nodiscard]] bool fireGate(FireGateInputs const& inputs);
 
 /// \brief The grapple-cut gate: the arm holds the grapple and its cord is attached.
@@ -125,7 +129,7 @@ struct FireGateInputs {
 ///   (`author.spawn.loadout.weapons[action.slot]` for `k_fire`, `author.spawn.arm_weapon` for
 ///   `k_arm_throw`) along `roundDirection(toLength(basis.origin), weaponAim(author,
 ///   toLength(basis.aim_target), aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded
-///   from their quanta), rotated by the pellet pattern (`k_shotgun_pattern[pellet_index]`);
+///   from their quanta), rotated by the pellet pattern (`pelletMix(weapon, pellet_index)`);
 ///   `weapon` that weapon; `spawn_timestamp` = `action.tick`; `id` = `action.first_projectile_id +
 ///   pellet_index`; `owner`/`owner_team` the author's id and team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,

@@ -26,8 +26,9 @@ namespace unbound {
 ///   changes,
 ///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
 ///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
-///   serialization.cpp.
-inline constexpr std::uint8_t k_snapshot_format_version = 62;
+///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
+///   (agent count and ids, flag count and ids, bounces); no other round carries those bytes.
+inline constexpr std::uint8_t k_snapshot_format_version = 63;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

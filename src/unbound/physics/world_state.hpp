@@ -171,6 +171,12 @@ struct WorldStepTiming {
 ///   `events_out->flag_presentation` receives one `FlagPresentationSample` per flag grab
 ///   (`resolveFlagTouches`). stepWorld never reads presentation; neither output affects the
 ///   returned world.
+/// \detail Shockwave weapons (a `weapon::Shockwave` row): on the tick a shot spawns, its shooter's
+///   velocity loses `recoil_impulse / suit mass` along the centre part's launch direction (its
+///   velocity minus the basis's shooter velocity), rounded to whole mm/s, once per shot. Right
+///   after `resolveProjectileCollisions`, `applyShockwavePushes` (physics/shockwave.hpp) runs with
+///   this tick's rules; its planted-flag pushes join the tick's `unearthPlantedFlags` sum. A
+///   shot's energy cost is paid in `step()` (`FireGateInputs::energy_covers`).
 /// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,

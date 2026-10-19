@@ -40,6 +40,7 @@ TickPoint at(std::int64_t n) { return tickFromNanos(n); }
 Length halfWidth(GameMap const& map) { return map.width_m * 1000.0 / 2.0 * mm; }
 
 double radiusMm(WeaponType w) {
+    if (weapon::projectile(w) == weapon::ProjectileType::k_shockwave) return 0.0;
     return weapon::describe(weapon::projectile(w)).radius.numerical_value_in(mm);
 }
 

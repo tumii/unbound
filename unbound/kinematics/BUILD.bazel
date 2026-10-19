@@ -126,6 +126,7 @@ cc_library(
     name = "projectile",
     hdrs = ["projectile.hpp"],
     deps = [
+        "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:projectile",
