@@ -558,10 +558,10 @@ namespace detail {
 ///   does not depend on which muzzle fires next, and `muzzlePoint` is a point of this box. A slot
 ///   that is not current is posed as if it were (the switch blends read it). Clearance the
 ///   shipped hold rows keep (animation/weapon_clearance_test): for every suit, every carrier class
-///   it has and every weapon that carrier may hold but the ball launcher (outside the hold
-///   rules), and the railgun in the arm slot, view yaws 0 and 125 degrees, the target 10 m and 1
-///   km out on the view ray, the body at rest (zero velocity), at every view pitch of the contract
-///   set (hand-held carriers: -89, -85, -80, ..., 85, 89; the large carrier and the arm slot: 0, 5,
+///   it has and every weapon that carrier may hold, and the railgun in the arm slot, view yaws 0
+///   and 125 degrees, the target 10 m and 1 km out on the view ray, the body at rest (zero
+///   velocity), at every view pitch of the contract set (hand-held carriers: -89, -85, -80, ...,
+///   85, 89; the large carrier and the arm slot: 0, 5,
 ///   ..., 45), no point of a weapon part but the trigger box, at any spin, lies strictly inside a
 ///   part of `posedBodyPartPoses(state, aim, now, bodyMotionTarget(state, aim))` other than the
 ///   human arm parts (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`). Pure.

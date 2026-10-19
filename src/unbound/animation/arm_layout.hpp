@@ -135,7 +135,7 @@ inline constexpr double k_arm_head_margin_mm = 20.0;
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);
 
 /// \brief The arm guns the promises cover on `side`: +1 `k_railgun`, `k_grapple` and every
-///   `k_small` weapon except `k_ball_launcher` (the arm-slot guns; side arms in the arm slot are
+///   `k_small` weapon (the arm-slot guns; side arms in the arm slot are
 ///   postponed); -1 (only when `describe(suit).capacity.large > 0`,
 ///   else empty) every `k_large` and every `k_medium` weapon (the large carrier's guns). In
 ///   `weapon::WeaponType` order, no duplicates. Never a side arm: a side arm in the arm slot hangs
@@ -220,8 +220,8 @@ struct ArmLayoutStow {
 
 /// \brief The stow obstacles of `suit` at rest: for the small carrier (when `capacity.small > 0`)
 ///   every `k_side_arm` and `k_small` weapon, then for the medium carrier (when `capacity.medium >
-///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order,
-///   except `k_ball_launcher`; each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
+///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order;
+///   each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
 ///   *tubeStowKey(suit, slot, weapon))` (animation/tube_switch.hpp; folded envelope, lying across
 ///   the pack, barrel left, grip back) on the torso of `armLayoutState(suit, 0)` plus, as a
 ///   second solid, its trigger box posed in that box's frame. Each is taken alone (as if the only

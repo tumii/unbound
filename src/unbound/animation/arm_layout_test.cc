@@ -138,7 +138,7 @@ TEST(ArmGunSetTest, IsTheDocumentedSetPerSuitAndSideInTypeOrderWithoutSideArms) 
                 Category const c = weapon::category(w);
                 bool const in =
                     side > 0.0 ? (w == WeaponType::k_railgun || w == WeaponType::k_grapple ||
-                                  (c == Category::k_small && w != WeaponType::k_ball_launcher))
+                                  c == Category::k_small)
                                : (large && (c == Category::k_large || c == Category::k_medium));
                 if (in) expected.push_back(w);
             }
@@ -1103,9 +1103,11 @@ TEST(ArmLayoutStowsAtTest, OnlyTheSmallCarrierStowsTranslateByTheFloorDifference
 // point is inside.
 double boxDepthMm(WeaponBoxPose const& gun, WeaponBoxPose const& stow) {
     auto const mm_of_length = [](Length l) { return l.numerical_value_in(mm); };
-    std::array<double, 3> const gh{mm_of_length(gun.half_extents.x), mm_of_length(gun.half_extents.y),
+    std::array<double, 3> const gh{mm_of_length(gun.half_extents.x),
+                                   mm_of_length(gun.half_extents.y),
                                    mm_of_length(gun.half_extents.z)};
-    std::array<double, 3> const sh{mm_of_length(stow.half_extents.x), mm_of_length(stow.half_extents.y),
+    std::array<double, 3> const sh{mm_of_length(stow.half_extents.x),
+                                   mm_of_length(stow.half_extents.y),
                                    mm_of_length(stow.half_extents.z)};
     std::array<Vec3<double>, 3> const ga{gun.right, gun.up, gun.forward};
     std::array<Vec3<double>, 3> const sa{stow.right, stow.up, stow.forward};

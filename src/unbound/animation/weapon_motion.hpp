@@ -78,7 +78,7 @@ struct WeaponPartPoses {
 ///   pose's `right`/`up` basis is the envelope's rolled by that same `roll` (`right' =
 ///   right*cos(roll) + up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`; a cylinder's shape is
 ///   unaffected, its `half_extents.x == .y`); `forward` is the envelope's; `half_extents` is the
-///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part (the ball launcher's cone) is
+///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part is
 ///   posed like a box part; its `half_extents` keep the frustum meaning (x front radius, y rear
 ///   radius, z half length).
 ///
