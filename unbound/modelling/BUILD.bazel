@@ -83,6 +83,7 @@ cc_library(
     deps = [
         ":frame_offset",
         ":hold_table",
+        ":suit",
         ":weapon",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
@@ -203,6 +204,7 @@ cc_test(
     srcs = ["suit/tube_arms_test.cc"],
     deps = [
         ":frame_offset",
+        ":suit",
         ":tube_arms",
         ":weapon",
         "//unbound/common:suit",

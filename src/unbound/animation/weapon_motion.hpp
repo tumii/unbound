@@ -482,14 +482,14 @@ namespace detail {
 ///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` along
 ///   the outside of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along
 ///   the outside of the left forearm, `k_small`/`k_medium` on their tube stow
-///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: pointing straight back
-///   from the pack, grip to the right, the small gun on the lower pack, the medium gun on the upper
+///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: lying across the
+///   pack, barrel left, grip back, the small gun on the lower pack, the medium gun on the upper
 ///   pack), `k_large` hanging muzzle up from the large arm's claws
 ///   (`armReadyPose(state, aim, -1, weapon, 0, motion).gun`, the ready path's hang end: exactly
 ///   `hangingWeaponPose(state, aim.frame, -1, weapon, motion)`, the claw anchor on the hanging
 ///   arm's effector; the slot's weapon, medium guns included). Any other class
 ///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests on the small
-///   slot's stow key (`tubeKeyPose` of `tubeSwitchKeys(suit, k_small)->stow`).
+///   slot's stow key (`tubeKeyPose` of `*tubeStowKey(suit, k_small, weapon)`).
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
 ///   below reads them.
@@ -572,7 +572,9 @@ namespace detail {
         return tubeStowPose(state, aim, slot, motion);
     }
     return tubeKeyPose(state, aim, slot,
-                       tubeSwitchKeys(state.spawn.suit_type, StowSlot::k_small)->stow, motion);
+                       *tubeStowKey(state.spawn.suit_type, StowSlot::k_small,
+                                    state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]),
+                       motion);
 }
 
 /// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the

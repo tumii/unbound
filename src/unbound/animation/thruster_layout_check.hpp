@@ -37,9 +37,11 @@ namespace unbound {
 /// \pre `box` axes orthonormal; half extents >= 0.
 [[nodiscard]] double weaponBoxOutsideMm(WeaponBoxPose const& box, Vec3<double> const& p);
 
-/// \brief Whether `suit`'s stow fit is measured rather than asserted: true for the medium and the
-///   heavy, false for the light. On the medium and heavy the belt-height mains raise the stow floor
-///   (`derivedStowFloor`) into the stow space. Pure.
+/// \brief Whether `suit`'s stow fit depth (`stowFitDepthMm`) is measured rather than asserted:
+///   true for the medium only, false for the light and the heavy. On the medium the belt-height
+///   mains raise the stow floor (`derivedStowFloor`) into the stow space, so its small and medium
+///   stows overlap. The orb-ball-versus-stow check is asserted on every suit. Pure.
+/// \todo ISSUE 26-10-10-01 Stow-fit depth check deferred on the medium
 /// \pre `suit` valid.
 [[nodiscard]] bool stowFitDeferred(suit::SuitType suit);
 

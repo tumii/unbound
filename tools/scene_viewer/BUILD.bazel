@@ -332,6 +332,8 @@ cc_test(
     deps = [
         ":scene_runner",
         ":scene_script",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:pose",
         "//src/unbound/animation:tube_switch",
         "//src/unbound/config",
         "//src/unbound/testing:map_fixtures",

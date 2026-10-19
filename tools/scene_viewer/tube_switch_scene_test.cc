@@ -11,6 +11,8 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -113,6 +115,43 @@ TEST(TubeSwitchSceneTest, AMediumSwitchingBackAndForthRunsBothPathsAndEndsWithTh
     for (TubeCurve const& c : tubeCurves(ego, aim, world.tick, {}, end_presentation)) {
         if (c.slot == one) EXPECT_FALSE(c.attached) << "the drawn gun's tubes rest free";
         if (c.slot == two) EXPECT_TRUE(c.attached) << "the stowed gun is held by its tubes";
+    }
+}
+
+// An idle frame on every suit, after a switch has settled: the utility arm (`--arm-item grenade`,
+// a three-segment arm at rest) hangs
+// its hand end below its root.
+TEST(TubeSwitchSceneTest, AfterASettledSwitchTheIdleUtilityArmsHandIsBelowItsRoot) {
+    for (char const* suit_name : {"light", "medium", "heavy"}) {
+        SCOPED_TRACE(suit_name);
+        std::variant<tools::SceneScript, std::string> const parsed =
+            tools::parseSceneArgs({"--out", "unwritten", "--suit", suit_name, "--arm-item",
+                                   "grenade", "--do", "switch:1@0"});
+        ASSERT_TRUE(std::holds_alternative<tools::SceneScript>(parsed))
+            << std::get<std::string>(parsed);
+        tools::SceneScript const& script = std::get<tools::SceneScript>(parsed);
+        tools::SceneSetup const setup = tools::buildSceneSetup(script, flatFloor(), GameConfig{});
+        WorldState world = setup.world;
+        ASSERT_FALSE(world.agents.empty());
+        std::uint64_t const id = world.agents[0].spawn.agent_id;
+        WorldPresentation presentation;
+        for (std::int64_t tick = 0; tick * k_tick_ms <= 1'000; ++tick) {
+            WorldState const before = world;
+            tools::SceneTick const stepped = tools::stepScene(script, world, setup.map, tick);
+            world = stepped.world;
+            presentation = foldWorldPresentation(presentation, before, world, stepped.events);
+            ASSERT_FALSE(world.agents.empty());
+        }
+        PlayerState const& ego = world.agents[0];
+        AgentPresentation const ego_presentation = presentationOf(presentation, id);
+        WeaponAim const aim = weaponAimOf(ego);
+        TubeSwitchPoses const p = tubeSwitchPoses(ego, aim, world.tick, {}, ego_presentation);
+        ASSERT_FALSE(p.incoming.has_value()) << "the switch has settled";
+        ASSERT_FALSE(p.outgoing.has_value());
+        ArmPose const arm =
+            armPose(ego, aim, world.tick, {}, bodyMotionTarget(ego, aim, ego_presentation));
+        ASSERT_EQ(arm.segment_count, 3u) << "the idle utility arm";
+        EXPECT_LT(arm.joint[3].z, arm.joint[0].z) << "the hand end is below the root";
     }
 }
 
