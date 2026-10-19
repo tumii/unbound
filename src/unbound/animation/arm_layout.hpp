@@ -225,7 +225,10 @@ struct ArmLayoutStow {
 ///   *tubeStowKey(suit, slot, weapon))` (animation/tube_switch.hpp; folded envelope, lying across
 ///   the pack, barrel left, grip back) on the torso of `armLayoutState(suit, 0)` plus, as a
 ///   second solid, its trigger box posed in that box's frame. Each is taken alone (as if the only
-///   stowed gun). Reads only the tube rows, which the arm-layout search never moves. At view
+///   stowed gun). Reads the tube rows and, through the medium stow's height (`tubeStowKey`), the
+///   table's utility arm root `suitGeometry(suit).arm.root.up`; the stows do not follow a candidate
+///   `ArmLayout::root` during the arm-layout search (they are the table's, whatever layout is
+///   scored), so a search that moves the root must recheck the medium stow rule. At view
 ///   pitch `p` the predicates use the same stows carried by the chest of `armLayoutTorso(suit, p)`
 ///   (the stow key on that torso). Pure.
 /// \pre `suit` valid.

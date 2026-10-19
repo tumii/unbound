@@ -61,8 +61,10 @@ inline constexpr double k_tube_release_share = 0.4;
 inline constexpr double k_tube_release_retreat_mm = 150.0;
 
 /// \brief Share of the switch over which the utility arm lifts at its start and lowers at its
-///   end (`tubeLiftWeight`).
-inline constexpr double k_switch_lift_blend = 0.2;
+///   end (`tubeLiftWeight`): 3 %, 4.5 ms of the 150 ms switch (engineering: the hand segment is
+///   up before the incoming gun's swing about its right end reaches the hanging hand, and down
+///   only once the outgoing gun is back on its stow; checked by `measureLiftArmClearance`).
+inline constexpr double k_switch_lift_blend = 0.03;
 
 /// \brief The stow slot the gun in `slot` is stowed in by tubes: `tubeStowSlot(carrierClass(suit,
 ///   weapons, slot))`, nullopt unless `slot` is occupied and carried by the small or medium
@@ -201,8 +203,8 @@ inline constexpr double k_switch_lift_blend = 0.2;
 /// \detail 0 unless a tube-stowed gun is on its switch path (`tubeSwitchPoses` has an incoming or
 ///   an outgoing gun). Then, with `q = tubeOutgoingProgress(state, now)` (the switch's elapsed
 ///   share of the suit's `slot_switch_duration`): `min(1, q / k_switch_lift_blend, (1 - q) /
-///   k_switch_lift_blend)`, clamped at 0: up over the first 20 % of the switch, held, and down
-///   over the last 20 %. Pure.
+///   k_switch_lift_blend)`, clamped at 0: up over the first 3 % of the switch, held, and down
+///   over the last 3 %. Pure.
 /// \pre as `tubeSwitchPoses`.
 [[nodiscard]] double tubeLiftWeight(PlayerState const& state, TickPoint now,
                                     AgentPresentation const& presentation = {});
@@ -245,12 +247,12 @@ struct TubeCurve {
 ///     (so it is on `R` of the stow box when the gun arrives).
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
 ///   every tube end is continuous in time. Tube-end speed. Promised on the shipped rows at pitch 0
-///   (asserted, every gun of every slot, 1 ms samples of both paths): an attached tube end moves at
-///   most 20 mm between consecutive samples (it rides the gun's driven point: the rear face on the
-///   incoming tube leg, the muzzle face on the outgoing one; measured worst 18.7 mm). Measured
-///   only, not promised: a free end, notably the right tube's on the outgoing tube leg, which
-///   follows the rear face while the gun swings about its muzzle (up to about 320 mm per ms on the
-///   heavy); and every tube end at pitches other than 0. The
+///   (asserted, every gun of every slot, 1 ms samples of both paths): every tube end moves at most
+///   20 mm between consecutive samples (an attached end rides the gun's driven point: the rear face
+///   on the incoming tube leg, the muzzle face on the outgoing one), except the right tube's end on
+///   the outgoing tube leg (`p_out >= k_hand_back_end`). Measured only, not promised: that end,
+///   which follows the gun's free rear face while the gun swings about its muzzle (up to about
+///   320 mm per ms on the heavy); and every tube end at pitches other than 0. The
 ///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
 ///   end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
 ///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest

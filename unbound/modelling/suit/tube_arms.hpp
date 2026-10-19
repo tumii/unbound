@@ -119,17 +119,18 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 ///   not promised (developer decision): the folded gun box grown by 5 mm against the core body,
 ///   main orbs and waist orbs, least per suit and slot: light small body 0.0, main 9.1 (2 ms in);
 ///   medium small body -0.2, main -9.5 (2 ms in); medium medium body -4.5 (148 ms out), main 128.9;
-///   heavy small body -5.6, main -53.0 (2 ms in), waist -51.3 (130 ms out); heavy medium body -2.6,
+///   heavy small body -5.6, main -53.0 (2 ms in), waist -51.3 (134 ms out); heavy medium body -2.6,
 ///   main 76.1, waist -22.3 (28 ms in). Promised and asserted: every hand target at the keys within
 ///   `k_hold_reach_fraction` of its arm's reach, and the driven point (rear face, muzzle face on
 ///   the outgoing tube leg) at most 18.7 mm per ms (pitches -60, 0, 60). The tubes stretch at most
-///   4.84 times their rest length. The utility arm at `k_switch_lift` keeps at least 25 mm from the
-///   gun box (medium medium slot; light 197, medium small 234, heavy small 366, heavy medium 107).
+///   4.84 times their rest length. Asserted: the utility arm, blended from `k_idle` toward
+///   `k_switch_lift` by the lift weight at every 1 ms, keeps clear of the gun box on both paths
+///   (`measureLiftArmClearance`); least per suit and slot: light 192.3 mm, medium small 177.2,
+///   medium medium 25.0 (at rest), heavy small 213.3, heavy medium 75.6 (149 ms, lift 0.22).
 ///   The ball launcher (a 280 mm cone outside the stow rules) rides the same paths into the chest
 ///   by 44 to 71 mm, a main orb by up to 82 mm (heavy small slot) and the heavy's waist orb by 57
 ///   to 70 mm. The tubes' own clearance per path is in the report.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
-/// \todo ISSUE 26-10-10-01 Stow heights no longer follow the stow floor
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
                     .swing = {.anchor = {.right = 220 * mm, .forward = -259 * mm, .up = 1100 * mm},

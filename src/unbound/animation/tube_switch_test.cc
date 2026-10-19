@@ -706,8 +706,9 @@ TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {
     }
 }
 
-// Through every switch (criteria 2, 3 and 10): an attached end moves at most 20 mm per 1 ms at
-// pitch 0 (a free end is logged only), every end continuous across the keys, `attached` exactly
+// Through every switch (criteria 2, 3 and 10): every tube end moves at most 20 mm per 1 ms at
+// pitch 0 except the right one on the outgoing tube leg, which follows the gun's free rear end
+// (logged only), every end continuous across the keys, `attached` exactly
 // while the tube holds the gun, an attached end on its attach point, every control point finite.
 TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) {
     for (suit::SuitType const suit : k_suits) {
@@ -721,7 +722,6 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                     SCOPED_TRACE(label(suit, slot, gun, pitch) + (incoming ? " in" : " out"));
                     WeaponAim const aim = aimAt(s.state, pitch);
                     std::array<std::optional<Vec3<double>>, 2> last;
-                    std::array<bool, 2> last_attached{false, false};
                     std::string const name =
                         label(suit, slot, gun, pitch) + (incoming ? " in" : " out");
                     std::array<JumpLog, 2> logs{JumpLog{"right tube end " + name},
@@ -759,12 +759,14 @@ TEST(TubeSwitchMatrixTest, TubeEndsAreContinuousAndHoldTheGunAtItsAttachPoints) 
                                 Length const step =
                                     magnitude(toLength(c.control_mm[3]) - toLength(*last[side]));
                                 logs[side].add(step);
-                                if (pitch == 0.0 && c.attached && last_attached[side]) {
+                                bool const chasing_rear =
+                                    !incoming && c.side == TubeSide::k_right &&
+                                    tubeOutgoingProgress(s.state, now) >= k_hand_back_end - 1e-3;
+                                if (pitch == 0.0 && !chasing_rear) {
                                     EXPECT_LE(step, k_max_jump) << ms << " side " << side;
                                 }
                             }
                             last[side] = c.control_mm[3];
-                            last_attached[side] = c.attached;
                             if (!g.has_value()) continue;
                             Holder const mine = c.side == TubeSide::k_right ? Holder::k_right_tube
                                                                             : Holder::k_left_tube;
@@ -873,6 +875,10 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
                 EXPECT_LE(m.right_reach_mm, 0.0);
                 EXPECT_LE(m.left_reach_mm, 0.0);
                 EXPECT_LE(m.held_step_mm, k_max_jump.numerical_value_in(mm));
+                // The lifting utility arm keeps clear of the switching gun through the whole blend.
+                LiftArmClearance const lift =
+                    measureLiftArmClearance(*layout, *tubeSwitchKeys(suit, slot, gun));
+                EXPECT_GE(lift.mm, 0.0) << "at " << lift.ms << " ms, lift " << lift.lift;
                 TubeClearance const c = measureTubeClearance(*layout);
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(

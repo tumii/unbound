@@ -3,25 +3,17 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <functional>
-#include <limits>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/animation/arm_rig.hpp"
-#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/tube_layout.hpp"
-#include "src/unbound/animation/tube_switch.hpp"
-#include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -92,60 +84,6 @@ FrameOffsetMm& anchorAt(TubeSuitRow& row, std::size_t index) {
 /// \brief Coordinate `c` (0 right, 1 forward, 2 up) of `o`.
 MilliMeterI32& coordinate(FrameOffsetMm& o, std::size_t c) {
     return c == 0 ? o.right : c == 1 ? o.forward : o.up;
-}
-
-/// \brief The distance (mm) from `p` (mm) to the box `box`, 0 inside.
-double boxDistanceMm(WeaponBoxPose const& box, Vec3<double> const& p) {
-    Vec3<double> const c{box.center.x.numerical_value_in(mm), box.center.y.numerical_value_in(mm),
-                         box.center.z.numerical_value_in(mm)};
-    std::array<Vec3<double>, 3> const axes{box.right, box.up, box.forward};
-    std::array<double, 3> const half{box.half_extents.x.numerical_value_in(mm),
-                                     box.half_extents.y.numerical_value_in(mm),
-                                     box.half_extents.z.numerical_value_in(mm)};
-    double sum = 0.0;
-    for (std::size_t a = 0; a < 3; ++a) {
-        double const out = std::max(0.0, std::abs(dot(p - c, axes[a])) - half[a]);
-        sum += out * out;
-    }
-    return std::sqrt(sum);
-}
-
-/// \brief The least distance (mm) between the utility arm's three segments at `k_switch_lift`
-///   (axes grown by the segment radius) and the folded gun box of `layout`'s gun on both switch
-///   paths of `keys`, every 1 ms of the suit's switch duration, pitch 0, zero motion; negative
-///   means the arm enters the box.
-double liftArmClearanceMm(TubeLayoutState const& layout, TubeSwitchKeys const& keys) {
-    PlayerState const& state = layout.state;
-    suit::SuitType const suit = state.spawn.suit_type;
-    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
-    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
-    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
-    std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
-    std::array<Vec3<Length>, 4> const joints =
-        armForward(detail::weaponArmRootOn(state, torso, 1.0), chest,
-                   armKeyframeDirections(ArmKeyframe::k_switch_lift, suit, 1.0), lengths, 3);
-    std::vector<Vec3<double>> samples;
-    for (std::size_t s = 0; s < 3; ++s) {
-        for (int k = 0; k <= 40; ++k) {
-            Vec3<Length> const p = joints[s] + (joints[s + 1] - joints[s]) * (k / 40.0);
-            samples.push_back({p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
-                               p.z.numerical_value_in(mm)});
-        }
-    }
-    double const radius =
-        static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
-    std::int64_t const steps = toNanos(suit::describe(suit).slot_switch_duration) / 1'000'000;
-    double least = std::numeric_limits<double>::infinity();
-    for (std::int64_t k = 0; k <= steps; ++k) {
-        double const p = static_cast<double>(k) / static_cast<double>(steps);
-        for (WeaponBoxPose box : {tubeIncomingPoseOn(state, aim, layout.slot, keys, p).box,
-                                  tubeOutgoingPoseOn(state, aim, layout.slot, keys, p).box}) {
-            for (Vec3<double> const& q : samples) {
-                least = std::min(least, boxDistanceMm(box, q) - radius);
-            }
-        }
-    }
-    return least;
 }
 
 }  // namespace
@@ -244,10 +182,11 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
                 m.held_step_mm, t.body_mm[0], t.main_mm[0], t.gun_mm[0], t.end_step_mm[0],
                 t.body_mm[1], t.main_mm[1], t.gun_mm[1], t.end_step_mm[1]);
             lines.emplace_back(buffer);
-            std::snprintf(buffer, sizeof(buffer), "%s %-20.*s lift arm %.1f",
+            LiftArmClearance const lift =
+                measureLiftArmClearance(*layout, tubeSwitchKeysOf(row, suit, slot, gun));
+            std::snprintf(buffer, sizeof(buffer), "%s %-20.*s lift arm %.1f (%.0f ms, lift %.2f)",
                           slot == StowSlot::k_small ? "small " : "medium",
-                          static_cast<int>(name.size()), name.data(),
-                          liftArmClearanceMm(*layout, tubeSwitchKeysOf(row, suit, slot, gun)));
+                          static_cast<int>(name.size()), name.data(), lift.mm, lift.ms, lift.lift);
             lines.emplace_back(buffer);
         }
     }

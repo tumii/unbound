@@ -261,6 +261,10 @@ TEST(TubeStowKeyTest, LiesAcrossThePackBarrelLeftGripBackWithItsTopFaceTheGapBeh
                 EXPECT_EQ(key.up, (DirectionMilli{0, 1000, 0}));
                 FrameOffsetMm const h = weaponFoldedHalfExtents(type);
                 EXPECT_EQ(key.anchor.forward + h.up, land.backpack_rear - k_stow_gap);
+                EXPECT_EQ(key.anchor.right - h.forward, k_tube_rows[static_cast<std::size_t>(suit)]
+                                                            .slots[static_cast<std::size_t>(slot)]
+                                                            ->stow_right)
+                    << "envelope centre on the row's stow_right";
                 if (slot == StowSlot::k_small) {
                     EXPECT_EQ(key.anchor.up - h.right,
                               suitGeometry(suit).stow_floor_up + k_stow_gap);
