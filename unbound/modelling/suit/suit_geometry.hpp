@@ -108,10 +108,10 @@ struct ArmReadyPath {
 ///   `k_arm_layout_pitches`, the body posed by the look) and yaw 0, with the stows of every weapon
 ///   `carrierClass` can put on the suit's small carrier (side arm, small) and medium carrier (side
 ///   arm, small, medium) except the ball launcher (the tube stow of modelling/suit/tube_arms.hpp,
-///   pointing straight back from the pack, folded envelope, each with its drawn trigger box as a
-///   second solid), every stow solid grown by 10 mm: (a) no point of the idle utility arm's three
-///   segment axes, grown by `segment_radius` + 10 mm, enters a stow solid; (b') on a suit with a
-///   large carrier, no point of those axes, grown by `segment_radius`
+///   lying across the pack, barrel left, grip back, folded envelope, each with its drawn trigger
+///   box as a second solid), every stow solid grown by 10 mm: (a) no point of the idle utility
+///   arm's three segment axes, grown by `segment_radius` + 10 mm, enters a stow solid; (b') on a
+///   suit with a large carrier, no point of those axes, grown by `segment_radius`
 ///   + 10 mm, enters a gun hanging on side -1 (every gun of animation's `armGunSet(suit, -1)`,
 ///   `hangingWeaponPose`), each grown by 10 mm; (c) segments 1 and 2 of the idle arm keep
 ///   `L.head_reach + segment_radius + 20 mm` from the posed head centre (`L.head_center` carried
@@ -120,9 +120,8 @@ struct ArmReadyPath {
 ///   (`L.head_center.up + L.head_reach`); (e) the view ray stays clear of the idle arm (animation's
 ///   `idleTiltViolations`). The hanging guns' own clearance (against the stows, the
 ///   body, the pack, the orbs and each other) is the hang promise of animation's
-///   `armHangViolations`. The idle arm's third segment points straight up on the light and the
-///   medium (animation's `detail::idleHandDirection`), above the tube stows that point straight
-///   back from the pack, and straight down on the heavy, beside them.
+///   `armHangViolations`. The idle arm's third segment hangs straight down on every suit, behind
+///   the tube stows that lie across the pack.
 ///
 ///   Sources: the root on the yoke is a developer decision; `root`, `hang`, `idle_tilt_back` and
 ///   `ready` are hand-set row values; `segment_lengths[0..1]` is

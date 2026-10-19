@@ -489,7 +489,8 @@ struct ArmLayoutHang {
 /// \detail At each pitch `p` of `k_arm_layout_pitches`, with `T = armLayoutTorso(suit, p)` and `Q`
 ///   its chest bone, the arm from the posed root `R = restPointOn(suit, T, k_chest, layout.root)`
 ///   along `boneDirection(Q, (0, -sin φ, cos φ))`, `boneDirection(Q, (0, -1, 0))`,
-///   `boneDirection(Q, detail::idleHandDirection(suit))` (`φ = layout.idle_tilt_back`) with lengths
+///   `boneDirection(Q, (0, 0, -1))` (`φ = layout.idle_tilt_back`; the hand segment straight down)
+///   with lengths
 ///   `{l, l, k_utility_arm_hand_segment_length}`, each segment sampled at 41 points, `r =
 ///   k_utility_arm_segment_radius` and `L = bodyLandmarks(row's body_proportions)`:
 ///   - (a) a sample within `r + 20 mm` of a stow solid of `armLayoutStows` carried by `Q` (the
