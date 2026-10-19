@@ -440,6 +440,140 @@ TEST(LoadoutToConfigTest, RoundTripsTheArmWeaponRailgun) {
               weapon::WeaponType::k_railgun);
 }
 
+// --- loadoutTokens / loadoutFromTokens ---
+
+void expectSameLoadout(Loadout const& a, Loadout const& b) {
+    EXPECT_EQ(a.suit, b.suit);
+    for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+        EXPECT_EQ(a.weapons[s], b.weapons[s]) << "slot " << s;
+    }
+}
+
+TEST(LoadoutTokensTest, EverySuitDefaultRoundTrips) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Loadout const original = defaultLoadout(t);
+        expectSameLoadout(loadoutFromTokens(loadoutTokens(original)), original);
+    }
+}
+
+TEST(LoadoutTokensTest, ASampleOfValidLoadoutsRoundTrips) {
+    std::vector<Loadout> samples;
+    {
+        Loadout l;
+        l.suit = suit::SuitType::k_heavy;
+        l.weapons = {weapon::WeaponType::k_melee,           weapon::WeaponType::k_mortar,
+                     weapon::WeaponType::k_pistol,          weapon::WeaponType::k_chaingun_s,
+                     weapon::WeaponType::k_disc_launcher_m, weapon::WeaponType::k_none};
+        samples.push_back(l);
+    }
+    {
+        Loadout l = defaultLoadout(suit::SuitType::k_light);
+        setArmItem(l, ArmItem::k_weapon);
+        l.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+        l.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+            weapon::WeaponType::k_shock_lance;
+        samples.push_back(l);
+    }
+    {
+        Loadout l = defaultLoadout(suit::SuitType::k_heavy);
+        setArmItem(l, ArmItem::k_protector_turret);
+        samples.push_back(l);
+    }
+    {
+        Loadout l = defaultLoadout(suit::SuitType::k_medium);
+        setGrenade(l, weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
+                                             weapon::PayloadType::k_impulse));
+        samples.push_back(l);
+    }
+    for (Loadout const& l : samples) {
+        ASSERT_TRUE(validateLoadout(l));
+        expectSameLoadout(loadoutFromTokens(loadoutTokens(l)), l);
+    }
+}
+
+TEST(LoadoutTokensTest, ArmWeaponIsNoneUnlessTheArmItemIsAWeapon) {
+    EXPECT_EQ(loadoutTokens(defaultLoadout(suit::SuitType::k_heavy)).arm_weapon, "none");
+    Loadout l = defaultLoadout(suit::SuitType::k_light);
+    setArmItem(l, ArmItem::k_weapon);
+    l.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    EXPECT_EQ(loadoutTokens(l).arm_weapon, "railgun");
+}
+
+// The tokens are exactly what loadoutToConfig writes.
+TEST(LoadoutTokensTest, EqualTheFieldsLoadoutToConfigWrites) {
+    Loadout l = defaultLoadout(suit::SuitType::k_heavy);
+    setArmItem(l, ArmItem::k_protector_turret);
+    GameConfig config;
+    loadoutToConfig(config, 2, "x", l);
+    LoadoutTokens const t = loadoutTokens(l);
+    EXPECT_EQ(t.suit, config.loadout_2_suit);
+    EXPECT_EQ(t.melee, config.loadout_2_melee);
+    EXPECT_EQ(t.weapon_1, config.loadout_2_weapon_1);
+    EXPECT_EQ(t.weapon_2, config.loadout_2_weapon_2);
+    EXPECT_EQ(t.weapon_3, config.loadout_2_weapon_3);
+    EXPECT_EQ(t.weapon_4, config.loadout_2_weapon_4);
+    EXPECT_EQ(t.grenade_chassis, config.loadout_2_grenade_chassis);
+    EXPECT_EQ(t.grenade_payload, config.loadout_2_grenade_payload);
+    EXPECT_EQ(t.arm_item, config.loadout_2_arm_item);
+    EXPECT_EQ(t.arm_weapon, config.loadout_2_arm_weapon);
+}
+
+TEST(LoadoutFromTokensTest, UnknownTokensAreRepairedToAValidLoadout) {
+    LoadoutTokens t = loadoutTokens(defaultLoadout(suit::SuitType::k_heavy));
+    t.suit = "not_a_suit";
+    t.melee = "not_a_melee";
+    t.weapon_1 = "frobnicator";
+    t.grenade_chassis = "nope";
+    t.grenade_payload = "nope";
+    t.arm_item = "nope";
+    Loadout const l = loadoutFromTokens(t);
+    EXPECT_EQ(l.suit, suit::SuitType::k_light);
+    EXPECT_EQ(l.weapons[static_cast<std::size_t>(InventorySlot::k_melee)],
+              weapon::WeaponType::k_melee);
+    EXPECT_EQ(l.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+              weapon::WeaponType::k_none);
+    EXPECT_EQ(armItem(l), ArmItem::k_grenade);
+    EXPECT_EQ(weapon::behavior(armWeapon(l)), weapon::ImpactBehavior::k_bouncy);
+    EXPECT_EQ(weapon::payload(armWeapon(l)), weapon::PayloadType::k_explosive);
+    EXPECT_TRUE(validateLoadout(l));
+}
+
+TEST(LoadoutFromTokensTest, AnIllFittingWeaponIsSanitized) {
+    LoadoutTokens t = loadoutTokens(defaultLoadout(suit::SuitType::k_light));
+    t.weapon_4 = "mortar";
+    Loadout const l = loadoutFromTokens(t);
+    EXPECT_EQ(l.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)],
+              weapon::WeaponType::k_none);
+    EXPECT_TRUE(validateLoadout(l));
+}
+
+TEST(LoadoutFromTokensTest, EqualsLoadoutFromConfigOfTheSameFields) {
+    LoadoutTokens t;
+    t.suit = "heavy";
+    t.melee = "shock_lance";
+    t.weapon_1 = "shotgun";
+    t.weapon_2 = "frobnicator";
+    t.weapon_3 = "disc_launcher_m";
+    t.weapon_4 = "mortar";
+    t.grenade_chassis = "sticky";
+    t.grenade_payload = "impulse";
+    t.arm_item = "weapon";
+    t.arm_weapon = "railgun";
+    GameConfig config;
+    config.loadout_5_suit = t.suit;
+    config.loadout_5_melee = t.melee;
+    config.loadout_5_weapon_1 = t.weapon_1;
+    config.loadout_5_weapon_2 = t.weapon_2;
+    config.loadout_5_weapon_3 = t.weapon_3;
+    config.loadout_5_weapon_4 = t.weapon_4;
+    config.loadout_5_grenade_chassis = t.grenade_chassis;
+    config.loadout_5_grenade_payload = t.grenade_payload;
+    config.loadout_5_arm_item = t.arm_item;
+    config.loadout_5_arm_weapon = t.arm_weapon;
+    expectSameLoadout(loadoutFromTokens(t), loadoutFromConfig(config, 5));
+}
+
 // --- loadoutName ---
 
 TEST(LoadoutNameTest, EmptyNameFieldReadsAsLoadoutIndex) {
