@@ -110,7 +110,33 @@ void addEyeOrbs(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
-/// \brief Draws one posed weapon part in `color`: `k_box` via `addOrientedBox`, `k_cylinder` via
+/// \brief A posed `k_rounded_box` part: two oriented boxes `(right - r, forward, up)` and `(right,
+///   forward, up - r)` and four oriented cylinders of radius `r` along `forward` through the
+///   section's corners `(+-(right - r), +-(up - r))`, `r = part.corner_radius`, all in `color`.
+void addRoundedBoxPart(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::WeaponPartPose const& part, SDL_FColor color) {
+    unbound::render3d::Vec3 const center = toRenderVec3(part.pose.center);
+    unbound::render3d::Vec3 const forward = toRenderDir(part.pose.forward);
+    unbound::render3d::Vec3 const right = toRenderDir(part.pose.right);
+    unbound::render3d::Vec3 const up = toRenderDir(part.pose.up);
+    double const hx = part.pose.half_extents.x.numerical_value_in(unbound::mm);
+    double const hy = part.pose.half_extents.y.numerical_value_in(unbound::mm);
+    double const hz = part.pose.half_extents.z.numerical_value_in(unbound::mm);
+    double const r = part.corner_radius.numerical_value_in(unbound::mm);
+    entity_renderer.addOrientedBox(center, unbound::render3d::Vec3{hx - r, hy, hz}, forward, right,
+                                   up, color);
+    entity_renderer.addOrientedBox(center, unbound::render3d::Vec3{hx, hy - r, hz}, forward, right,
+                                   up, color);
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            entity_renderer.addOrientedCylinder(
+                center + (right * (sx * (hx - r))) + (up * (sy * (hy - r))), forward, r, hz, color);
+        }
+    }
+}
+
+/// \brief Draws one posed weapon part in `color`: a `k_rounded_box` via `addRoundedBoxPart`;
+/// `k_box` via `addOrientedBox`, `k_cylinder` via
 ///   `addOrientedCylinder` (radius `half_extents.x`, half length `half_extents.z`), `k_frustum` via
 ///   `addOrientedFrustum` from the rear end (radius `half_extents.y`) to the front end (radius
 ///   `half_extents.x`), the ends `half_extents.z` either side of the centre along `forward`.
@@ -139,6 +165,9 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                 part.pose.half_extents.x.numerical_value_in(unbound::mm), color);
             return;
         }
+        case unbound::WeaponPartShape::k_rounded_box:
+            addRoundedBoxPart(entity_renderer, part, color);
+            return;
     }
 }
 

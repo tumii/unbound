@@ -162,7 +162,7 @@ HeldViewSolids heldViewSolidsOf(suit::SuitType suit, std::optional<WeaponBoxPose
         WeaponPartPoses const parts = weaponPartPoses(*gun, weapon, 0.0, 0.0, 0.0, carrier);
         for (std::size_t i = 0; i < parts.count; ++i) {
             WeaponBoxPose part = parts.parts[i].pose;
-            if (parts.parts[i].shape != WeaponPartShape::k_box) {
+            if (checkedShape(parts.parts[i].shape) != WeaponPartShape::k_box) {
                 Length const radial = std::max(part.half_extents.x, part.half_extents.y);
                 part.half_extents.x = radial;
                 part.half_extents.y = radial;

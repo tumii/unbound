@@ -1383,9 +1383,9 @@ void drawWeaponBoxRect(SDL_Renderer* renderer, Camera const& camera, Slice const
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// \brief One posed weapon part through `drawWeaponBoxRect`: a `k_box` or `k_cylinder` part as its
-///   own pose; a `k_frustum` part as its bounding box, the pose with `half_extents.x` and `.y` both
-///   set to the larger of its two radii (front `x`, rear `y`).
+/// \brief One posed weapon part through `drawWeaponBoxRect`: a `k_box`, `k_rounded_box` or
+///   `k_cylinder` part as its own pose; a `k_frustum` part as its bounding box, the pose with
+///   `half_extents.x` and `.y` both set to the larger of its two radii (front `x`, rear `y`).
 void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                         WeaponPartPose const& part, SDL_FColor color) {
     if (part.shape != WeaponPartShape::k_frustum) {
