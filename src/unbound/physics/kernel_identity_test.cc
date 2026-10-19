@@ -67,9 +67,10 @@ bool isChaingun(weapon::WeaponType t) {
            d.firing.pellets == 1;
 }
 
-/// \brief Whether `t` is a hand-held grenade launcher: fires grenades and is not an arm row.
+/// \brief Whether `t` is a hand-held grenade launcher: fires launcher grenades and is not an arm
+/// row.
 bool isGrenadeLauncher(weapon::WeaponType t) {
-    return weapon::projectile(t) == weapon::ProjectileType::k_grenade &&
+    return weapon::projectile(t) == weapon::ProjectileType::k_launcher_grenade &&
            weapon::category(t) != weapon::WeaponCategoryType::k_arm;
 }
 
