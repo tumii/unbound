@@ -6,20 +6,25 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
 
+#include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -288,6 +293,111 @@ TEST(ApplyShockwavePushesTest, IsDeterministic) {
     for (std::size_t i = 0; i < pa.size(); ++i) {
         EXPECT_EQ(pa[i].live.shockwave_hits, pb[i].live.shockwave_hits);
     }
+}
+
+// --- flags ---
+
+namespace {
+
+double flagDvMmS(ProjectileState const& p) {
+    double const flag_mass =
+        weapon::describe(weapon::ProjectileType::k_flag).mass.numerical_value_in(kg);
+    return shockwavePush(p, now()).numerical_value_in(kg * mm / s) * k_flag_impulse_scale /
+           flag_mass;
+}
+
+double magnitudeMmS(Vec3<ExactSpeed> const& v) {
+    return std::hypot(static_cast<double>(v.x.numerical_value_in(mm / s)),
+                      static_cast<double>(v.y.numerical_value_in(mm / s)),
+                      static_cast<double>(v.z.numerical_value_in(mm / s)));
+}
+
+// A free flag round resting where the part's sweep ends.
+ProjectileState freeFlagRound(std::uint64_t id) {
+    ProjectileState f;
+    f.spawn.id = id;
+    f.spawn.weapon = WeaponType::k_flag_throw;
+    f.spawn.spawn_timestamp = tickFromNanos(0);
+    f.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, centreHeightMm() * mm};
+    f.live.prev_position = f.live.position;
+    return f;
+}
+
+}  // namespace
+
+TEST(ApplyShockwavePushesTest, AFreeFlagRoundIsPushedOncePerPartWithTheFlagScale) {
+    std::uint64_t const flag_id = flagProjectileId(0, 1);
+    std::vector<ProjectileState> rounds{partSweeping(-1000, 0), freeFlagRound(flag_id)};
+    std::vector<PlayerState> agents;
+    push(rounds, agents);
+    double const expected = flagDvMmS(rounds[0]);
+    ASSERT_GT(expected, 0.0);
+    EXPECT_NEAR(magnitudeMmS(rounds[1].live.velocity), expected, 2.0);
+    EXPECT_GT(rounds[1].live.velocity.x, 0 * mm / s);
+    ASSERT_EQ(rounds[0].live.shockwave_hits.flag_count, 1);
+    EXPECT_EQ(rounds[0].live.shockwave_hits.flags[0], flag_id);
+
+    Vec3<ExactSpeed> const once = rounds[1].live.velocity;
+    push(rounds, agents);
+    EXPECT_QUANTITY_EQ(once.x, rounds[1].live.velocity.x);
+    EXPECT_QUANTITY_EQ(once.z, rounds[1].live.velocity.z);
+}
+
+TEST(ApplyShockwavePushesTest, APlantedFlagGetsOnePlantedFlagPushPerPart) {
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    std::vector<PlayerState> agents;
+    FlagState flag;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags{flag};
+    std::vector<DamageEvent> damage;
+    std::vector<PlantedFlagPush> planted;
+    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), damage, planted);
+    ASSERT_EQ(planted.size(), 1U);
+    EXPECT_EQ(planted[0].flag_index, 0U);
+    EXPECT_EQ(planted[0].owner, k_shooter);
+    Vec3d const d = planted[0].velocity_delta;
+    EXPECT_NEAR(std::hypot(d.x, d.y, d.z), flagDvMmS(parts[0]), 2.0);
+    ASSERT_EQ(parts[0].live.shockwave_hits.flag_count, 1);
+    EXPECT_EQ(parts[0].live.shockwave_hits.flags[0], flagProjectileId(0, flag.live.launches));
+
+    planted.clear();
+    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), damage, planted);
+    EXPECT_TRUE(planted.empty());
+}
+
+TEST(UnearthPlantedFlagsTest, AShockwavePushJoinsTheUnearthSum) {
+    auto planted_world = [] {
+        WorldState w;
+        FlagState flag;
+        flag.live.phase = FlagPhase::k_dropped;
+        flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+        w.flags.push_back(flag);
+        return w;
+    };
+    double const t = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
+    double const lift = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
+
+    WorldState strong = planted_world();
+    std::vector<PlantedFlagPush> const big{
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 2.0 * t}, .owner = 9}};
+    unearthPlantedFlags(&strong, {}, big);
+    EXPECT_EQ(strong.flags[0].live.phase, FlagPhase::k_flying);
+
+    WorldState weak = planted_world();
+    std::vector<PlantedFlagPush> const small{PlantedFlagPush{
+        .flag_index = 0, .velocity_delta = {0.0, 0.0, std::max(lift, t / 2.0)}, .owner = 9}};
+    ASSERT_LT(std::max(lift, t / 2.0), t);
+    unearthPlantedFlags(&weak, {}, small);
+    EXPECT_EQ(weak.flags[0].live.phase, FlagPhase::k_dropped);
+
+    // Two sub-threshold pushes add before the threshold.
+    WorldState pair = planted_world();
+    std::vector<PlantedFlagPush> const two{
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 0.6 * t}, .owner = 9},
+        PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 0.6 * t}, .owner = 9}};
+    unearthPlantedFlags(&pair, {}, two);
+    EXPECT_EQ(pair.flags[0].live.phase, FlagPhase::k_flying);
 }
 
 }  // namespace unbound
