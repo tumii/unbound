@@ -1135,6 +1135,83 @@ TEST(WeaponBoxHalfExtentsTest, ThumperIsShorterThanItsClassButHoldsItsBore) {
     EXPECT_GE(box.up, bore.up);
 }
 
+TEST(WeaponBoxHalfExtentsTest, ThumperSectionIsItsBoreAndLengthHoldsItsShellPlusWall) {
+    FrameOffsetMm const box = weaponBoxHalfExtents(weapon::WeaponType::k_thumper);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_thumper);
+    EXPECT_EQ(box.right, bore.right);
+    EXPECT_EQ(box.up, bore.up);
+    EXPECT_EQ(box.forward, k_thumper_half_length);
+    EXPECT_EQ(k_thumper_half_length, weapon::k_launcher_grenade_half_length + k_weapon_bore_wall);
+}
+
+TEST(WeaponBoxHalfExtentsTest, GrenadeLauncherSectionsAreTheirOwnAboveTheBoreAtClassLength) {
+    std::array<weapon::WeaponType, 3> const launchers{weapon::WeaponType::k_grenade_launcher_s,
+                                                      weapon::WeaponType::k_grenade_launcher_m,
+                                                      weapon::WeaponType::k_grenade_launcher_l};
+    for (std::size_t i = 0; i < launchers.size(); ++i) {
+        weapon::WeaponType const type = launchers[i];
+        FrameOffsetMm const box = weaponBoxHalfExtents(type);
+        FrameOffsetMm const bore = weaponBoreHalfExtents(type);
+        EXPECT_EQ(box.right, k_grenade_launcher_half_section[i]) << weapon::name(type);
+        EXPECT_EQ(box.up, k_grenade_launcher_half_section[i]) << weapon::name(type);
+        EXPECT_GT(box.right, bore.right) << weapon::name(type);
+        EXPECT_GT(box.up, bore.up) << weapon::name(type);
+        EXPECT_EQ(box.forward, weaponClassTarget(weapon::describe(type).category).forward)
+            << weapon::name(type);
+        if (i > 0) {
+            EXPECT_GT(k_grenade_launcher_half_section[i], k_grenade_launcher_half_section[i - 1]);
+        }
+    }
+}
+
+TEST(WeaponPartTest, ThumperAndGrenadeLaunchersAreOneRoundedBoxFillingTheEnvelope) {
+    for (weapon::WeaponType const type :
+         {weapon::WeaponType::k_thumper, weapon::WeaponType::k_grenade_launcher_s,
+          weapon::WeaponType::k_grenade_launcher_m, weapon::WeaponType::k_grenade_launcher_l}) {
+        std::span<WeaponPart const> const parts = weaponParts(type);
+        ASSERT_EQ(parts.size(), 1U) << weapon::name(type);
+        FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
+        EXPECT_EQ(parts[0].shape, WeaponPartShape::k_rounded_box) << weapon::name(type);
+        EXPECT_EQ(parts[0].offset, (FrameOffsetMm{0 * mm, 0 * mm, 0 * mm})) << weapon::name(type);
+        EXPECT_EQ(parts[0].half_extents, envelope) << weapon::name(type);
+        EXPECT_EQ(parts[0].corner_radius, roundedCornerRadius(envelope)) << weapon::name(type);
+        EXPECT_GT(parts[0].corner_radius, 0 * mm) << weapon::name(type);
+    }
+}
+
+// --- roundedCornerRadius ---
+
+TEST(RoundedCornerRadiusTest, DocumentedExamples) {
+    EXPECT_EQ(roundedCornerRadius({.right = 155 * mm, .forward = 300 * mm, .up = 155 * mm}),
+              50 * mm);
+    EXPECT_EQ(roundedCornerRadius({.right = 45 * mm, .forward = 110 * mm, .up = 45 * mm}), 15 * mm);
+}
+
+TEST(RoundedCornerRadiusTest, IsTheLargestMultipleOfFiveWithinAThirdOfTheSmallerCrossAxis) {
+    for (int right = 0; right <= 200; right += 7) {
+        for (int up = 0; up <= 200; up += 11) {
+            FrameOffsetMm const half{.right = right * mm, .forward = 100 * mm, .up = up * mm};
+            MilliMeterI32 const r = roundedCornerRadius(half);
+            MilliMeterI32 const smaller = std::min(half.right, half.up);
+            EXPECT_EQ(r.numerical_value_in(mm) % 5, 0) << right << " " << up;
+            EXPECT_LE(3 * r, smaller) << right << " " << up;
+            EXPECT_GT(3 * (r + 5 * mm), smaller) << right << " " << up;
+            if (smaller >= 15 * mm) {
+                EXPECT_GT(r, 0 * mm) << right << " " << up;
+            } else {
+                EXPECT_EQ(r, 0 * mm) << right << " " << up;
+            }
+        }
+    }
+}
+
+TEST(RoundedCornerRadiusTest, ForwardIsUnread) {
+    FrameOffsetMm short_box{.right = 60 * mm, .forward = 10 * mm, .up = 70 * mm};
+    FrameOffsetMm long_box = short_box;
+    long_box.forward = 900 * mm;
+    EXPECT_EQ(roundedCornerRadius(short_box), roundedCornerRadius(long_box));
+}
+
 TEST(BallLauncherTest, EnvelopeIsThePistols) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher),
               weaponBoxHalfExtents(weapon::WeaponType::k_pistol));
