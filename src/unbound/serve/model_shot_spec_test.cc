@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <variant>
@@ -34,7 +35,9 @@ ModelShotSpec everyFieldChanged() {
     spec.suit = suit::SuitType::k_heavy;
     spec.suit_model = "capsule";
     spec.mesh_armor = false;
-    spec.loadout = 7;
+    spec.loadout_tokens[4] = "chaingun_l";
+    spec.in_hand = ModelInHand::k_weapon_4;
+    spec.team = 1;
     spec.flag_team = 2;
     spec.body_color = {0x12, 0xAB, 0x0F};
     spec.effect_color = {0xFE, 0x01, 0x80};
@@ -56,7 +59,9 @@ TEST(ParseModelShotTextTest, DefaultsMatchTheKeyTable) {
     EXPECT_EQ(spec.suit, suit::SuitType::k_medium);
     EXPECT_EQ(spec.suit_model, "mesh");
     EXPECT_TRUE(spec.mesh_armor);
-    EXPECT_EQ(spec.loadout, 0);
+    for (std::string const& token : spec.loadout_tokens) EXPECT_EQ(token, "default");
+    EXPECT_EQ(spec.in_hand, ModelInHand::k_default);
+    EXPECT_EQ(spec.team, 0);
     EXPECT_EQ(spec.flag_team, 0);
     EXPECT_EQ(spec.body_color, (std::array<int, 3>{255, 255, 255}));
     EXPECT_EQ(spec.effect_color, (std::array<int, 3>{0, 255, 255}));
@@ -72,8 +77,18 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
         "suit = heavy\n"
         "suit_model = body\n"
         "mesh_armor = off\n"
-        "loadout = 3\n"
-        "flag = 1\n"
+        "melee = shock_lance\n"
+        "weapon_1 = none\n"
+        "weapon_2 = a\n"
+        "weapon_3 = b_2\n"
+        "weapon_4 = chaingun_l\n"
+        "arm_item = weapon\n"
+        "grenade_chassis = bouncy\n"
+        "grenade_payload = explosive\n"
+        "arm_weapon = railgun\n"
+        "in_hand = arm\n"
+        "team = deep\n"
+        "flag = core\n"
         "body_color = #a0B1c2\n"
         "effect_color = 0a0b0C\n"
         "look_yaw = -720.5\n"
@@ -84,7 +99,11 @@ TEST(ParseModelShotTextTest, EveryKeySetsItsField) {
     EXPECT_EQ(spec.suit, suit::SuitType::k_heavy);
     EXPECT_EQ(spec.suit_model, "body");
     EXPECT_FALSE(spec.mesh_armor);
-    EXPECT_EQ(spec.loadout, 3);
+    EXPECT_EQ(spec.loadout_tokens,
+              (std::array<std::string, 9>{"shock_lance", "none", "a", "b_2", "chaingun_l", "weapon",
+                                          "bouncy", "explosive", "railgun"}));
+    EXPECT_EQ(spec.in_hand, ModelInHand::k_arm);
+    EXPECT_EQ(spec.team, 2);
     EXPECT_EQ(spec.flag_team, 1);
     EXPECT_EQ(spec.body_color, (std::array<int, 3>{0xA0, 0xB1, 0xC2}));
     EXPECT_EQ(spec.effect_color, (std::array<int, 3>{0x0A, 0x0B, 0x0C}));
@@ -122,27 +141,106 @@ TEST(ParseModelShotTextTest, SettleMsBoundsAndStep) {
     EXPECT_EQ(parseError("settle_ms = 5010"), "line 1: invalid settle_ms '5010'");
 }
 
-TEST(ParseModelShotTextTest, LoadoutBounds) {
-    EXPECT_EQ(parsedOk("loadout = 0").loadout, 0);
-    EXPECT_EQ(parsedOk("loadout = 9").loadout, 9);
-    EXPECT_EQ(parseError("loadout = 10"), "line 1: invalid loadout '10'");
-    EXPECT_EQ(parseError("loadout = -1"), "line 1: invalid loadout '-1'");
+TEST(ParseModelShotTextTest, LoadoutKeyIsUnknown) {
+    EXPECT_EQ(parseError("loadout = 0"), "line 1: unknown key 'loadout'");
 }
 
-TEST(ParseModelShotTextTest, FlagTeamBounds) {
-    EXPECT_EQ(parsedOk("flag = 0").flag_team, 0);
-    EXPECT_EQ(parsedOk("flag = 1").flag_team, 1);
-    EXPECT_EQ(parsedOk("flag = 2").flag_team, 2);
-    EXPECT_EQ(parseError("flag = 3"), "line 1: invalid flag '3'");
-    EXPECT_EQ(parseError("flag = -1"), "line 1: invalid flag '-1'");
+TEST(ParseModelShotTextTest, FlagTeamWords) {
+    EXPECT_EQ(parsedOk("flag = none").flag_team, 0);
+    EXPECT_EQ(parsedOk("flag = core").flag_team, 1);
+    EXPECT_EQ(parsedOk("flag = deep").flag_team, 2);
+    EXPECT_EQ(parseError("flag = 1"), "line 1: invalid flag '1'");
+    EXPECT_EQ(parseError("flag = CORE"), "line 1: invalid flag 'CORE'");
+}
+
+TEST(ParseModelShotTextTest, TeamWords) {
+    EXPECT_EQ(parsedOk("team = none").team, 0);
+    EXPECT_EQ(parsedOk("team = core").team, 1);
+    EXPECT_EQ(parsedOk("team = deep").team, 2);
+    EXPECT_EQ(parseError("team = 2"), "line 1: invalid team '2'");
+    EXPECT_EQ(parseError("team = Deep"), "line 1: invalid team 'Deep'");
+}
+
+TEST(ParseModelShotTextTest, InHandWords) {
+    EXPECT_EQ(parsedOk("in_hand = default").in_hand, ModelInHand::k_default);
+    EXPECT_EQ(parsedOk("in_hand = melee").in_hand, ModelInHand::k_melee);
+    EXPECT_EQ(parsedOk("in_hand = weapon_1").in_hand, ModelInHand::k_weapon_1);
+    EXPECT_EQ(parsedOk("in_hand = weapon_2").in_hand, ModelInHand::k_weapon_2);
+    EXPECT_EQ(parsedOk("in_hand = weapon_3").in_hand, ModelInHand::k_weapon_3);
+    EXPECT_EQ(parsedOk("in_hand = weapon_4").in_hand, ModelInHand::k_weapon_4);
+    EXPECT_EQ(parsedOk("in_hand = arm").in_hand, ModelInHand::k_arm);
+    EXPECT_EQ(parseError("in_hand = weapon_5"), "line 1: invalid in_hand 'weapon_5'");
+    EXPECT_EQ(parseError("in_hand = weapon_0"), "line 1: invalid in_hand 'weapon_0'");
+    EXPECT_EQ(parseError("in_hand = Arm"), "line 1: invalid in_hand 'Arm'");
+}
+
+// Every loadout key takes any [a-z0-9_]+ token (its meaning is checked later) and "default".
+TEST(ParseModelShotTextTest, EveryLoadoutKeyChecksOnlyTheTokenSyntax) {
+    for (std::size_t i = 0; i < k_model_loadout_keys.size(); ++i) {
+        std::string const key{k_model_loadout_keys[i]};
+        EXPECT_EQ(parsedOk(key + " = default").loadout_tokens[i], "default") << key;
+        EXPECT_EQ(parsedOk(key + " = no_such_thing_9").loadout_tokens[i], "no_such_thing_9") << key;
+        EXPECT_EQ(parsedOk(key + " = 0").loadout_tokens[i], "0") << key;
+        EXPECT_EQ(parseError(key + " = Pistol"), "line 1: invalid " + key + " 'Pistol'");
+        EXPECT_EQ(parseError(key + " = a-b"), "line 1: invalid " + key + " 'a-b'");
+        EXPECT_EQ(parseError(key + " = a b"), "line 1: invalid " + key + " 'a b'");
+        EXPECT_EQ(parseError(key + " ="), "line 1: invalid " + key + " ''");
+    }
+}
+
+TEST(ParseModelShotTextTest, OneLoadoutKeyLeavesTheOthersDefault) {
+    ModelShotSpec const spec = parsedOk("weapon_4 = chaingun_l");
+    for (std::size_t i = 0; i < k_model_loadout_keys.size(); ++i) {
+        EXPECT_EQ(spec.loadout_tokens[i],
+                  k_model_loadout_keys[i] == "weapon_4" ? "chaingun_l" : "default");
+    }
+}
+
+TEST(ParseModelShotArgsTest, TheNewKeysParseFromFlags) {
+    auto const parsed = parseModelShotArgs({"--in_hand", "arm", "--team", "deep", "--flag", "core",
+                                            "--arm_weapon", "railgun", "--out", "x.png"});
+    ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
+    ModelShotSpec const& spec = std::get<SpecAndOut>(parsed).first;
+    EXPECT_EQ(spec.in_hand, ModelInHand::k_arm);
+    EXPECT_EQ(spec.team, 2);
+    EXPECT_EQ(spec.flag_team, 1);
+    EXPECT_EQ(spec.loadout_tokens[8], "railgun");
+    auto const bad = parseModelShotArgs({"--team", "3", "--out", "x.png"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(bad));
+    EXPECT_EQ(std::get<std::string>(bad), "invalid team '3'");
+    auto const old = parseModelShotArgs({"--loadout", "3", "--out", "x.png"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(old));
+    EXPECT_EQ(std::get<std::string>(old), "unknown flag '--loadout'");
+}
+
+// Every in_hand and team value survives modelShotArgs -> parseModelShotArgs.
+TEST(ModelShotArgsTest, EveryInHandAndTeamRoundTrips) {
+    for (ModelInHand const h :
+         {ModelInHand::k_default, ModelInHand::k_melee, ModelInHand::k_weapon_1,
+          ModelInHand::k_weapon_2, ModelInHand::k_weapon_3, ModelInHand::k_weapon_4,
+          ModelInHand::k_arm}) {
+        for (U8 const team : {U8{0}, U8{1}, U8{2}}) {
+            ModelShotSpec spec;
+            spec.in_hand = h;
+            spec.team = team;
+            spec.flag_team = 2 - team;
+            std::vector<std::string> args = modelShotArgs(spec);
+            args.push_back("--out");
+            args.push_back("o.png");
+            auto const parsed = parseModelShotArgs(args);
+            ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed)))
+                << std::get<std::string>(parsed);
+            EXPECT_EQ(std::get<SpecAndOut>(parsed).first, spec);
+        }
+    }
 }
 
 TEST(ParseModelShotTextTest, BadValuesNameTheKeyAndTheTrimmedValue) {
     EXPECT_EQ(parseError("suit = Heavy"), "line 1: invalid suit 'Heavy'");
     EXPECT_EQ(parseError("suit_model = wire"), "line 1: invalid suit_model 'wire'");
     EXPECT_EQ(parseError("mesh_armor = yes"), "line 1: invalid mesh_armor 'yes'");
-    EXPECT_EQ(parseError("loadout = 1.0"), "line 1: invalid loadout '1.0'");
-    EXPECT_EQ(parseError("loadout = +1"), "line 1: invalid loadout '+1'");
+    EXPECT_EQ(parseError("weapon_1 = Railgun"), "line 1: invalid weapon_1 'Railgun'");
+    EXPECT_EQ(parseError("melee = a-b"), "line 1: invalid melee 'a-b'");
     EXPECT_EQ(parseError("body_color = FFF"), "line 1: invalid body_color 'FFF'");
     EXPECT_EQ(parseError("body_color = GGGGGG"), "line 1: invalid body_color 'GGGGGG'");
     EXPECT_EQ(parseError("effect_color = ##00FFFF"), "line 1: invalid effect_color '##00FFFF'");
@@ -162,13 +260,12 @@ TEST(ParseModelShotTextTest, MalformedLinesAndUnknownKeys) {
 }
 
 TEST(ParseModelShotTextTest, LineNumbersCountCommentsAndBlankLines) {
-    EXPECT_EQ(parseError("# a comment\n\nsuit = medium\nloadout = 11\n"),
-              "line 4: invalid loadout '11'");
+    EXPECT_EQ(parseError("# a comment\n\nsuit = medium\nflag = 11\n"), "line 4: invalid flag '11'");
 }
 
 TEST(ParseModelShotTextTest, TheFirstBadLineDecides) {
-    EXPECT_EQ(parseError("bogus\nloadout = 11\n"), "line 1: expected key = value");
-    EXPECT_EQ(parseError("loadout = 11\nbogus\n"), "line 1: invalid loadout '11'");
+    EXPECT_EQ(parseError("bogus\nflag = 11\n"), "line 1: expected key = value");
+    EXPECT_EQ(parseError("flag = 11\nbogus\n"), "line 1: invalid flag '11'");
 }
 
 TEST(ParseModelShotTextTest, CommentsWhitespaceCrLfAndKeyOrder) {
@@ -213,7 +310,7 @@ std::vector<std::string> withOut(std::vector<std::string> args, std::string cons
 TEST(ModelShotArgsTest, ADefaultSpecRoundTrips) {
     ModelShotSpec const spec;
     std::vector<std::string> const args = modelShotArgs(spec);
-    EXPECT_EQ(args.size(), 24U);
+    EXPECT_EQ(args.size(), 44U);
     auto const parsed = parseModelShotArgs(withOut(args, "/tmp/x.png"));
     ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
     auto const& [back, out] = std::get<SpecAndOut>(parsed);
@@ -231,25 +328,46 @@ TEST(ModelShotArgsTest, ASpecWithEveryFieldChangedRoundTrips) {
 
 TEST(ModelShotArgsTest, FlagsComeInTableOrderAndNeverIncludeOut) {
     std::vector<std::string> const args = modelShotArgs(everyFieldChanged());
-    ASSERT_EQ(args.size(), 24U);
-    std::vector<std::string> const keys = {"suit",       "suit_model", "mesh_armor",   "loadout",
-                                           "flag",       "body_color", "effect_color", "look_yaw",
-                                           "look_pitch", "camera_at",  "look_at",      "settle_ms"};
+    ASSERT_EQ(args.size(), 44U);
+    std::vector<std::string> const keys = {"suit",
+                                           "suit_model",
+                                           "mesh_armor",
+                                           "melee",
+                                           "weapon_1",
+                                           "weapon_2",
+                                           "weapon_3",
+                                           "weapon_4",
+                                           "arm_item",
+                                           "grenade_chassis",
+                                           "grenade_payload",
+                                           "arm_weapon",
+                                           "in_hand",
+                                           "team",
+                                           "flag",
+                                           "body_color",
+                                           "effect_color",
+                                           "look_yaw",
+                                           "look_pitch",
+                                           "camera_at",
+                                           "look_at",
+                                           "settle_ms"};
     for (std::size_t i = 0; i < keys.size(); ++i) EXPECT_EQ(args[2 * i], "--" + keys[i]);
     for (std::string const& a : args) EXPECT_NE(a, "--out");
 }
 
 TEST(ModelShotArgsTest, ValuesUseTheDocumentedSpelling) {
     std::vector<std::string> const args = modelShotArgs(everyFieldChanged());
-    ASSERT_EQ(args.size(), 24U);
+    ASSERT_EQ(args.size(), 44U);
     EXPECT_EQ(args[1], "heavy");
     EXPECT_EQ(args[3], "capsule");
     EXPECT_EQ(args[5], "off");
-    EXPECT_EQ(args[7], "7");
-    EXPECT_EQ(args[9], "2");
-    EXPECT_EQ(args[11], "12AB0F");
-    EXPECT_EQ(args[13], "FE0180");
-    EXPECT_EQ(args[23], "4990");
+    EXPECT_EQ(args[15], "chaingun_l");
+    EXPECT_EQ(args[25], "weapon_4");
+    EXPECT_EQ(args[27], "core");
+    EXPECT_EQ(args[29], "deep");
+    EXPECT_EQ(args[31], "12AB0F");
+    EXPECT_EQ(args[33], "FE0180");
+    EXPECT_EQ(args[43], "4990");
 }
 
 TEST(ParseModelShotArgsTest, FlagsInAnyOrderAndMissingKeysKeepDefaults) {

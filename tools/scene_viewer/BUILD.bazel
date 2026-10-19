@@ -1,5 +1,35 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
+# The `--map` name -> GameMap rule scene_viewer and scene_trace share.
+cc_library(
+    name = "scene_map",
+    srcs = ["scene_map.cpp"],
+    hdrs = ["scene_map.hpp"],
+    testonly = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/platform:paths",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//src/unbound/world:viewer_stage",
+    ],
+)
+
+cc_test(
+    name = "scene_map_test",
+    srcs = ["scene_map_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
+    deps = [
+        ":scene_map",
+        "//src/unbound/platform:paths",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//src/unbound/world:viewer_stage",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure argv -> SceneScript parsing and script -> PlayerInputState translation: no SDL, no stepWorld,
 # no filesystem access, so it is unit-testable without a GPU.
 cc_library(
@@ -169,6 +199,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_map",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
         ":scene_runner",
@@ -199,7 +230,6 @@ cc_binary(
         "//src/unbound/render:visuals",
         "//src/unbound/shell:connect_progress",
         "//src/unbound/shell:time_scale",
-        "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
@@ -232,12 +262,12 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":scene_map",
         ":scene_runner",
         ":scene_script",
         "//src/unbound/shell:loadout_config",
         "//src/unbound/config",
         "//src/unbound/platform:paths",
-        "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
     ],
 )

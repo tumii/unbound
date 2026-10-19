@@ -102,6 +102,16 @@ TEST(MapDataTest, RoundTripPreservesStructures) {
     EXPECT_DOUBLE_EQ(b.sweep_start_rad, 0.0);
 }
 
+// sky_color is render-only and not part of the file format: a load never carries it.
+TEST(MapDataTest, LoadLeavesTheSkyColourEmptyEvenWhenTheSavedMapHadOne) {
+    GameMap map = makeMap();
+    map.sky_color = LayerRgba{0.1f, 0.2f, 0.3f, 1.0f};
+    std::string const path = tempPath("sky.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    EXPECT_FALSE(loaded.sky_color.has_value());
+}
+
 TEST(MapDataTest, RoundTripPreservesKinds) {
     GameMap map = makeMap();
     MapLayer& layer = map.layers[0];

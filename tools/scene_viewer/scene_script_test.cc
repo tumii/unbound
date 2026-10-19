@@ -60,6 +60,19 @@ TEST(ParseSceneArgsTest, ParsesTheDocumentedExample) {
     EXPECT_EQ(script.actions[0].at_ms, 100);
 }
 
+// No --map leaves the name empty (the viewers' stage); each --map form is kept verbatim.
+TEST(ParseSceneArgsTest, MapNameIsEmptyWithoutMapAndVerbatimWithIt) {
+    std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
+    EXPECT_EQ(std::get<SceneScript>(none).map_name, "");
+    for (std::string const name : {"flat", "testbed", "custom.fpsmap"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--map", name});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << name;
+        EXPECT_EQ(std::get<SceneScript>(result).map_name, name);
+    }
+}
+
 TEST(ParseSceneArgsTest, AtTimesAreSortedAscending) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--at", "500,0,250"});
