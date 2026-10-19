@@ -140,6 +140,7 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
         case weapon::ProjectileType::k_ball:
             return 300'000'000;
         case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_launcher_grenade:
         case weapon::ProjectileType::k_mine:
             return 500'000'000;
         case weapon::ProjectileType::k_mortar_shell:

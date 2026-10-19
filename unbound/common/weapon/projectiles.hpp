@@ -135,7 +135,23 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .restitution = 1.0,
          .air_drag = 0.0 / mm,
          .affected_by_gravity = false},
+        {//
+         // contact: a 40 mm sphere like the bolt's; flight numbers as k_grenade's. Drawn as a
+         // cylinder k_launcher_grenade_half_length long each way along its flight.
+         .type = ProjectileType::k_launcher_grenade,
+         .name = "launcher_grenade",
+         .display_name = "Launcher Grenade",
+         .color = std::nullopt,
+         .radius = 40.0 * mm,
+         .mass = 1.2 * kg,
+         .restitution = 0.5,
+         .air_drag = 1e-6 / mm,
+         .midair = true},
     });
+
+/// \brief Half the drawn length of the launcher shell (`ProjectileType::k_launcher_grenade`),
+///   along its flight: 105 mm, so the drawn shell is 210 mm long.
+inline constexpr MilliMeterI32 k_launcher_grenade_half_length = 105 * mm;
 
 static_assert(k_projectiles.size() == toUnderlying(ProjectileType::k_count),
               "one entry per ProjectileType");

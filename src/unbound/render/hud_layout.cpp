@@ -904,8 +904,13 @@ std::vector<std::string> crosshairCandidates(std::optional<weapon::WeaponType> w
     out.push_back("weapon:" + std::string(weapon::name(w)));
     out.push_back("family:" + std::string(weapon::describe(w).family));
     weapon::WeaponDescription const& spec = weapon::describe(w);
-    if (spec.firing.pellets > 0)
-        out.push_back("kind:" + std::string(weapon::name(weapon::projectile(spec.type))));
+    if (spec.firing.pellets > 0) {
+        weapon::ProjectileType const kind = weapon::projectile(spec.type);
+        out.push_back("kind:" + std::string(weapon::name(kind)));
+        if (kind == weapon::ProjectileType::k_launcher_grenade) {
+            out.push_back("kind:" + std::string(weapon::name(weapon::ProjectileType::k_grenade)));
+        }
+    }
     out.push_back("default");
     return out;
 }
