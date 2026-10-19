@@ -225,11 +225,11 @@ TEST(TubeAttachTest, RearAttachIsTheRearFaceCentreAndFrontAttachIsOnTheTopFace) 
     }
 }
 
-// Every weapon type the attach tests sweep; the stow rule holds for every weapon type.
+// Every weapon type (`k_none` excluded): the stow rule holds for every weapon type.
 template <typename F>
 void forEveryWeapon(F const& f) {
-    for (int i = static_cast<int>(weapon::WeaponType::k_pistol);
-         i <= static_cast<int>(weapon::WeaponType::k_mortar); ++i) {
+    for (int i = static_cast<int>(weapon::WeaponType::k_none) + 1;
+         i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
         SCOPED_TRACE(i);
         f(static_cast<weapon::WeaponType>(i));
     }
