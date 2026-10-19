@@ -28,6 +28,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -948,6 +949,46 @@ TEST(ConfigServerTest, LoadoutTablesSuitObjectsCarryEveryDocumentedKeyInOrder) {
             *response, suits_pos,
             {"token", "name", "hitpoints", "shield", "energy", "regen", "mass_kg", "thrusters",
              "grenades", "slots", "capacity", "sidearm", "small", "medium", "large"});
+    });
+}
+
+// Every suit object carries its default loadout's tokens, equal to app::loadoutTokens of
+// defaultLoadout(suit), under the documented keys.
+TEST(ConfigServerTest, LoadoutTablesSuitsCarryTheirDefaultLoadoutTokens) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_default");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const suits_pos = response->find("\"suits\"");
+        ASSERT_NE(suits_pos, std::string::npos) << *response;
+        for (suit::SuitType const t :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            std::string const token_key = "\"token\":\"" + std::string(suit::name(t)) + "\"";
+            std::size_t const pos = response->find(token_key, suits_pos);
+            ASSERT_NE(pos, std::string::npos) << token_key;
+            std::size_t const def = response->find("\"default_loadout\":{", pos);
+            ASSERT_NE(def, std::string::npos) << token_key;
+            std::size_t const next_suit = response->find("\"token\":\"", pos + token_key.size());
+            EXPECT_LT(def, next_suit) << "default_loadout belongs to " << token_key;
+            std::size_t const end = response->find('}', def);
+            ASSERT_NE(end, std::string::npos);
+            std::string const object = response->substr(def, end - def);
+            app::LoadoutTokens const want = app::loadoutTokens(defaultLoadout(t));
+            std::vector<std::pair<std::string, std::string>> const fields = {
+                {"melee", want.melee},
+                {"weapon_1", want.weapon_1},
+                {"weapon_2", want.weapon_2},
+                {"weapon_3", want.weapon_3},
+                {"weapon_4", want.weapon_4},
+                {"arm_item", want.arm_item},
+                {"grenade_chassis", want.grenade_chassis},
+                {"grenade_payload", want.grenade_payload},
+                {"arm_weapon", want.arm_weapon}};
+            for (auto const& [key, value] : fields) {
+                EXPECT_NE(object.find("\"" + key + "\":\"" + value + "\""), std::string::npos)
+                    << suit::name(t) << " " << key << " != " << value << " in " << object;
+            }
+        }
     });
 }
 
