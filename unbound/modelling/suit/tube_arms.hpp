@@ -109,11 +109,8 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 ///   100 mm back and 90 mm below them. `stow_right` is 0 on every row; on the heavy that leaves
 ///   every hanging large gun 15 mm into the medium chaingun's medium stow (accepted, asserted in
 ///   arm_layout_test; any `stow_right` that clears it puts the medium stows into the right shoulder
-///   thruster's downward jet). Small and medium stows of the medium overlap (boxes grown by 5 mm,
-///   accepted, depth): disc launcher S / disc launcher M 66 mm, shuriken launcher S / disc launcher
-///   M 46 mm, disc launcher S / shuriken launcher M 36 mm, shuriken launcher S / shuriken launcher
-///   M 16 mm, thumper / disc launcher M, disc launcher S / disc launcher S and grenade launcher S /
-///   disc launcher M 6 mm each; none on the heavy.
+///   thruster's downward jet). Small and medium stows of one suit may overlap each other
+///   (accepted; no tool measures their depth).
 ///   Measured on these rows by `tools/arm_layout --tubes --report` (animation/tube_layout.hpp, 15
 ///   mm surface sampling, both paths every 2 ms at pitch 0), every gun of `tubeSlotGuns`; measured,
 ///   not promised (developer decision): the folded gun box grown by 5 mm against the core body,

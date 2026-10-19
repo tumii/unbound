@@ -71,6 +71,7 @@ inline constexpr std::array<MilliMeterI32, 3> k_grenade_launcher_half_section{50
 ///   down to a multiple of 5 mm (`forward` unread). So the mortar's (155, _, 155) gives 50, the
 ///   thumper's (45, _, 45) 15 and the grenade launchers' 50 / 60 / 70 give 15 / 20 / 20. Greater
 ///   than 0 for every section with `min(right, up) >= 15 mm`; 0 below that. Pure, constexpr.
+/// \pre `half_extents.right >= 0` and `half_extents.up >= 0`.
 [[nodiscard]] constexpr MilliMeterI32 roundedCornerRadius(FrameOffsetMm const& half_extents) {
     MilliMeterI32 const third = std::min(half_extents.right, half_extents.up) / 3;
     return (third / 5) * 5;
@@ -126,7 +127,8 @@ inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
 ///   every gun's length is its class's `forward` except the thumper's (shorter, see
 ///   `weaponBoxHalfExtents`), and its cross-section is what its bore and
 ///   grip need (`weaponBoxHalfExtents`), which stays within the class's `right`/`up` unless the
-///   bore itself is wider.
+///   bore itself is wider, except the grenade launchers s/m/l, whose sections are their own
+///   (`k_grenade_launcher_half_section`, 50 / 60 / 70 mm, within their classes).
 [[nodiscard]] constexpr FrameOffsetMm weaponClassTarget(weapon::WeaponCategoryType category) {
     switch (category) {
         case weapon::WeaponCategoryType::k_side_arm:

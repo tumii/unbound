@@ -20,8 +20,10 @@ enum class ProjectileType : U8 {
     k_grapple_hook,
     k_flag,              ///< the thrown flag, normalized into a projectile
     k_shockwave,         ///< one growing push sphere of a shockwave weapon
-    k_launcher_grenade,  ///< the launchers' shell (thumper, grenade launcher s/m/l): a 40 mm
-                         ///< contact sphere drawn as a 40 x 210 mm cylinder
+    k_launcher_grenade,  ///< the launchers' shell (thumper, grenade launcher s/m/l): flies as
+                         ///< k_grenade (same mass, restitution, air drag, gravity and midair);
+                         ///< differs only in its 40 mm contact sphere and its drawing, a
+                         ///< 40 x 210 mm cylinder along its flight
     //
     k_count  ///< sentinel for size check (must stay last)
 };
