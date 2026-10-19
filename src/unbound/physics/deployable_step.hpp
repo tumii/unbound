@@ -206,10 +206,10 @@ namespace detail {
 ///   a live target IS found, tracking resumes immediately and `burst_remaining` is topped back up.
 /// \pre `turret.spawn.kind == k_protector_turret`; `dt > 0`.
 /// \detail Candidates: `!isSmall(kind) && !should_despawn && motion == k_free &&
-///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
-///   target); ties by lowest index. WITH a live target: the yaw turn is a
-///   deterministic trapezoidal profile (`turnYawLimited` toward `yawToQuantum` of the lead
-///   bearing): with `Protector::turn_rate_max_rad_per_s` and
+///   hostileToDeployable`, a body other than `k_shockwave` (a push wave part is never a target)
+///   and a behavior other than `k_landing` (a flying flag is never a target); ties by lowest index.
+///   WITH a live target: the yaw turn is a deterministic trapezoidal profile (`turnYawLimited`
+///   toward `yawToQuantum` of the lead bearing): with `Protector::turn_rate_max_rad_per_s` and
 ///   `Protector::turn_accel_max_rad_per_s2` (accelerate, cruise, brake on the step-ahead error,
 ///   then land exactly on the bearing at rate 0 and hold it while the bearing stands still) --
 ///   `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized angle units/second,

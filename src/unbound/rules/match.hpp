@@ -47,10 +47,11 @@ struct AddDeployable {
     DeployableState state;
 };
 /// \brief World edit: the session rules the sim reads from the match (`SessionRules`'s
-///   friendly_fire and flag_return_ns).
+///   friendly_fire, flag_return_ns and shockwave_damage_percent).
 struct SetMatchSessionRules {
     bool friendly_fire = false;
     NanosecondI64 flag_return_ns{};
+    std::uint8_t shockwave_damage_percent = 0;
     [[nodiscard]] bool operator==(SetMatchSessionRules const&) const = default;
 };
 /// \brief A change to the world the match asks for; the server applies a list of them in order.
@@ -199,8 +200,8 @@ struct MatchStep {
 ///     the spent flag and overtime_start_tick), match over/winner cleared; zone owners = the
 ///     map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
 ///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
-///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire, flag_return_s
-///     in ns). Teams, ladder and parity are kept.
+///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire,
+///     shockwave_damage_percent, flag_return_s in ns). Teams, ladder and parity are kept.
 ///   - AssignTeam: refused (accepted false, next == prev, no edits) when team_id > team_count,
 ///     or team_id == 0 while team_count > 0. Else the team is recorded and a k_team_joined
 ///     (subject the agent, winner_team the team, the current round index) is appended to

@@ -115,11 +115,16 @@ struct TubeClearance {
     std::array<double, 2> end_step_mm;
 };
 
+/// \brief The stand-in large gun the tube checks place on the large carrier: the large-category
+///   weapon with the largest `weaponBoxHalfExtents(...).right` (the lowest `weapon::WeaponType` on
+///   a tie), so the broadest large gun is the one the tubes must clear. Pure.
+[[nodiscard]] weapon::WeaponType tubeStandInLargeGun();
+
 /// \brief The tube clearance (`TubeClearance`) over the switches of `layout`'s gun, with the suit's
 ///   other stowed guns present: the layout's loadout plus, in free numbered positions, a chaingun M
-///   on the other tube slot (a chaingun S when that is the small slot) and a mortar on the large
-///   carrier where the suit has them and adding them keeps `layout.slot` on its carrier. Measured,
-///   not promised. Reads the table's keys. Pure.
+///   on the other tube slot (a chaingun S when that is the small slot) and `tubeStandInLargeGun()`
+///   on the large carrier where the suit has them and adding them keeps `layout.slot` on its
+///   carrier. Measured, not promised. Reads the table's keys. Pure.
 /// \pre `layout` from `tubeLayoutState`.
 [[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout);
 

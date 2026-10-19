@@ -33,6 +33,7 @@ void applyStreamRules(std::vector<std::vector<std::byte>> const& convergent, Wor
             } else if (type == MessageType::k_sim_rules) {
                 SimRulesData const rules = decodeSimRules(datagram);
                 world->rules.friendly_fire = rules.friendly_fire;
+                world->rules.shockwave_damage_percent = rules.shockwave_damage_percent;
             }
         } catch (std::exception const&) {
             continue;

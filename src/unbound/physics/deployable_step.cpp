@@ -386,6 +386,7 @@ ProtectorTick stepProtector(DeployableState const& turret,
     for (std::size_t i = 0; i < projectiles.size(); ++i) {
         ProjectileState const& p = projectiles[i];
         if (isSmall(projectileBody(p))) continue;
+        if (projectileBody(p) == weapon::ProjectileType::k_shockwave) continue;
         if (projectileBehavior(p) == weapon::ImpactBehavior::k_landing) continue;
         if (p.live.should_despawn) continue;
         if (p.live.motion != ProjectileMotion::k_free) continue;
