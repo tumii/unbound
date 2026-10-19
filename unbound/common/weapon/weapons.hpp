@@ -16,6 +16,7 @@ inline namespace common {
 namespace weapon {
 
 /// @brief Container for all weapons and their properties, indexed by \ref WeaponType
+/// \todo ISSUE 26-07-19-06 Weapon numbers vs CSV: tuning, mortar row, turn rate
 /// @details per-concern data lives in the extension tables (melee.hpp, explosion.hpp,
 ///          magazine.hpp, fuse.hpp)
 inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //

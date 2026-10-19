@@ -1670,7 +1670,10 @@ class Renderer3d final : public Renderer {
     ///   `k_disc_body_shade`) glows at `k_glow_disc_body` and gets a translucent
     ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
     ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
-    ///   `k_glow_projectile_head`.
+    ///   `k_glow_projectile_head`. A shockwave part is one ghost shell (`addGhostShell`: visible
+    ///   from inside, where a camera inside a growing part ends up) of `projectileRadius` at the
+    ///   interpolated head, alpha `k_shockwave_part_alpha * shockwaveFade * outOfMapFade`, no
+    ///   tracer.
     /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
     void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
                          Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
@@ -1695,10 +1698,9 @@ class Renderer3d final : public Renderer {
                     roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
                 part_color.a = k_shockwave_part_alpha * static_cast<float>(shockwaveFade(p, at)) *
                                static_cast<float>(outOfMapFade(p, at));
-                m_entity->addTranslucentSphere(ui::lerpVec3(toRenderVec3(p.live.prev_position),
-                                                            toRenderVec3(p.live.position), frac),
-                                               projectileRadius(p, at).numerical_value_in(mm),
-                                               part_color);
+                m_entity->addGhostShell(ui::lerpVec3(toRenderVec3(p.live.prev_position),
+                                                     toRenderVec3(p.live.position), frac),
+                                        projectileRadius(p, at).numerical_value_in(mm), part_color);
                 continue;
             }
             if (isBeamTrailProjectile(projectileBody(p))) {

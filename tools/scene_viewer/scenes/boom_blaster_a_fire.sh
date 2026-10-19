@@ -2,9 +2,10 @@
 # The boom blaster, 1280x720, mid detail (--suit-model body) and mesh mode. Output:
 # <out>/<run>/<model>/<camera>/.
 # Run "fire": the heavy draws the boom blaster (slot 4) at 0 and fires at 600 at a light standing
-# 10 m ahead; frames at 0 (hung), 300 (held), 600, 640, 680, 760 (the cluster at about 0, 2.8,
-# 5.6 and 11 m) and 900 (the light flying), from the side, the front and the back, plus one first-
-# person frame at 640.
+# 3 m ahead on the flat test floor (16 x 16 m, so 5 m of open floor lie behind the light); frames at
+# 0 (hung), 300 (held), 600, 640, 680, 760 (the cluster at about 0, 2.8, 5.6 and 11 m) and 900 (the
+# light flying), from the side, the front and the back, plus one first-person frame at 640, a wide
+# free camera from the side of the line, and the light's own eye looking back at the heavy.
 # Run "jump": the heavy looks 85 degrees down and fires at the floor at its feet at 600 (a boom
 # jump needs that steep an aim: the parts bounce as points); frames at 600 to 800.
 # Run "mortar": the mortar held and hung, for its rounded long edges.
@@ -30,7 +31,7 @@ mortar="melee,chaingun_s,disc_launcher_m,pistol,mortar,railgun"
 for model in body mesh; do
     for camera in side front back; do
         "$V" --out "$out/fire/$model/$camera" --suit heavy --suit-model "$model" \
-            --weapons "$blaster" --agent suit=light,x=10000 --camera "$camera" \
+            --weapons "$blaster" --agent suit=light,x=3000 --camera "$camera" \
             --do "switch:4@0,fire@600" --at 0,300,600,640,680,760,900 --size 1280x720 "$@"
         "$V" --out "$out/jump/$model/$camera" --suit heavy --suit-model "$model" \
             --weapons "$blaster" --camera "$camera" --do "switch:4@0,look:0,-85@0,fire@600" \
@@ -40,6 +41,13 @@ for model in body mesh; do
             --size 1280x720 "$@"
     done
     "$V" --out "$out/fire/$model/first" --suit heavy --suit-model "$model" \
-        --weapons "$blaster" --agent suit=light,x=10000 --camera first \
+        --weapons "$blaster" --agent suit=light,x=3000 --camera first \
         --do "switch:4@0,fire@600" --at 640 --size 1280x720 "$@"
 done
+"$V" --out "$out/fire/wide" --suit heavy --suit-model mesh --weapons "$blaster" \
+    --agent suit=light,x=3000 --camera free --camera-frame world --camera-at 1500,-9000,2500 \
+    --look-at 1500,0,1200 --do "switch:4@0,fire@600" --at 600,640,680,720,800,900 \
+    --size 1280x720 "$@"
+"$V" --out "$out/fire/target_eye" --suit light --suit-model mesh --camera first \
+    --agent "suit=heavy,x=3000,yaw=180,weapons=melee;chaingun_s;disc_launcher_m;pistol;boom_blaster;railgun" \
+    --do "1:aim_at:0@0,1:switch:4@0,1:fire@600" --at 600,620,640,660,700,800 --size 1280x720 "$@"

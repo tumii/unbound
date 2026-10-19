@@ -124,7 +124,7 @@ class GameClient {
     ///   default (no friendly fire) -- the override must be re-applied before replay.
     /// \detail Applied immediately on set and again at the top of every applySnapshot. Sets both
     ///   `SessionRules::friendly_fire` and `SessionRules::shockwave_damage_percent`.
-    void setMatchOverride(bool friendly_fire, std::uint8_t shockwave_damage_percent = 0);
+    void setMatchOverride(bool friendly_fire, std::uint8_t shockwave_damage_percent);
 
     WorldState const& state() const { return m_world; }
 
