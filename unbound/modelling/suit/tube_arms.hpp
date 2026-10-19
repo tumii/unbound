@@ -10,7 +10,9 @@
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/hold_table.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The CORE-style aux arms: one flexible, extensible tube per stow slot and side, rooted on the
@@ -25,8 +27,8 @@ inline namespace modelling {
 ///   carrier's, high on the pack.
 enum class StowSlot : U8 { k_small, k_medium };
 
-/// \brief Which of a slot's two tubes: the right one holds a gun by its rear, the left one by its
-///   front.
+/// \brief Which of a slot's two tubes: the right one holds a gun by its rear face, the left one by
+///   its muzzle face.
 enum class TubeSide : U8 { k_right, k_left };
 
 /// \brief How many `StowSlot` values there are.
@@ -57,10 +59,12 @@ struct GunKey {
     constexpr bool operator==(GunKey const&) const = default;
 };
 
-/// \brief The keys of a stowed gun's paths: `stow` on the pack, `swing` swung out to the right,
+/// \brief The keys of a stowed gun's paths: `stow` across the pack, `swing` turned about its right
+///   end to point back,
 ///   `hand_over` beside the right hip where the right hand takes it, `take_over` in front of the
 ///   upper chest at about shoulder height where the left hand takes it over, `hand_back` beside the
-///   left hip where the left tube takes it, `swing_back` swung out to the left.
+///   left hip where the left tube takes it, `swing_back` beside the left end of the stow, pointing
+///   forward.
 /// \todo ISSUE 26-10-19-04 Tube switch motion reads
 struct TubeSwitchKeys {
     GunKey stow;
@@ -72,11 +76,11 @@ struct TubeSwitchKeys {
     constexpr bool operator==(TubeSwitchKeys const&) const = default;
 };
 
-/// \brief One slot's own rows: its stow and swing keys and its right tube (the left tube is its
-///   mirror image).
+/// \brief One slot's own rows: its swing key, the stowed envelope centre's `right` and its right
+///   tube (the left tube is its mirror image).
 struct TubeSlotRow {
-    GunKey stow;
     GunKey swing;
+    MilliMeterI32 stow_right;
     TubeArmGeometry right_tube;
 };
 
@@ -123,12 +127,10 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 /// \todo ISSUE 26-10-10-01 Stow heights no longer follow the stow floor
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -160 * mm, .up = 1125 * mm},
-                             .forward = {0, -1000, 0},
-                             .up = {-1000, 0, 0}},
                     .swing = {.anchor = {.right = 210 * mm, .forward = -180 * mm, .up = 1140 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
+                    .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 140 * mm, .forward = -130 * mm, .up = 1110 * mm},
                          .base_tangent = {0, -1000, 0},
@@ -143,12 +145,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -190 * mm, .up = 1245 * mm},
-                             .forward = {0, -1000, 0},
-                             .up = {-1000, 0, 0}},
                     .swing = {.anchor = {.right = 320 * mm, .forward = -150 * mm, .up = 1270 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
+                    .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 152 * mm, .forward = -160 * mm, .up = 1230 * mm},
                          .base_tangent = {0, -1000, 0},
@@ -156,12 +156,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 210 * mm, .forward = -260 * mm, .up = 1140 * mm}}},
                 TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -190 * mm, .up = 1420 * mm},
-                             .forward = {0, -1000, 0},
-                             .up = {-1000, 0, 0}},
                     .swing = {.anchor = {.right = 350 * mm, .forward = -160 * mm, .up = 1350 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
+                    .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 160 * mm, .forward = -160 * mm, .up = 1410 * mm},
                          .base_tangent = {0, -1000, 0},
@@ -175,12 +173,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -240 * mm, .up = 1325 * mm},
-                             .forward = {0, -1000, 0},
-                             .up = {-1000, 0, 0}},
                     .swing = {.anchor = {.right = 430 * mm, .forward = -230 * mm, .up = 1330 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
+                    .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 60 * mm, .forward = -225 * mm, .up = 1310 * mm},
                          .base_tangent = {0, -1000, 0},
@@ -188,12 +184,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 70 * mm, .forward = -320 * mm, .up = 1220 * mm}}},
                 TubeSlotRow{
-                    .stow = {.anchor = {.right = 0 * mm, .forward = -240 * mm, .up = 1560 * mm},
-                             .forward = {0, -1000, 0},
-                             .up = {-1000, 0, 0}},
                     .swing = {.anchor = {.right = 410 * mm, .forward = -240 * mm, .up = 1360 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
+                    .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 60 * mm, .forward = -225 * mm, .up = 1540 * mm},
                          .base_tangent = {0, -1000, 0},
@@ -259,20 +253,87 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     return tube;
 }
 
-/// \brief The keys `row` gives its `slot`: `stow` and `swing` are the slot's own; `hand_over` and
-///   `take_over` are the suit's, so both slots of a suit share them. `hand_back` is
-///   `mirroredKey(hand_over)` with `forward` then reversed (the barrel up instead of down, the grip
-///   still back); `swing_back` is `mirroredKey(swing)` with `up` then reversed (the grip down
-///   instead of up), so the left path turns through the same quarter turns as the right one: tilt
-///   from `hand_back` to `swing_back` about the right axis, then roll about the barrel to the stow.
-/// \pre `row.slots[slot]` engaged.
-[[nodiscard]] constexpr TubeSwitchKeys tubeSwitchKeysOf(TubeSuitRow const& row, StowSlot slot) {
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief The stow key of `weapon` in `slot` of `suit` with the stowed envelope centre's `right`
+///   at `stow_right` and the stow floor at `stow_floor_up`: the rule of `tubeStowKey`.
+/// \pre `suit` valid.
+[[nodiscard]] constexpr GunKey tubeStowKeyWith(suit::SuitType suit, StowSlot slot,
+                                               weapon::WeaponType weapon, MilliMeterI32 stow_right,
+                                               MilliMeterI32 stow_floor_up) {
+    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+    MilliMeterI32 const up = slot == StowSlot::k_small ? stow_floor_up + k_stow_gap + h.right
+                                                       : land.backpack_top - k_stow_gap - h.right;
+    return GunKey{.anchor = {.right = stow_right + h.forward,
+                             .forward = land.backpack_rear - k_stow_gap - h.up,
+                             .up = up},
+                  .forward = {-1000, 0, 0},
+                  .up = {0, 1000, 0}};
+}
+
+}  // namespace detail
+
+inline namespace modelling {
+
+/// \brief `tubeStowKey` with the stow floor `stow_floor_up` in place of the suit's (only the small
+///   slot depends on it), for the layout checks that move the floor. So
+///   `tubeStowKeyAt(s, k, w, suitGeometry(s).stow_floor_up) == tubeStowKey(s, k, w)`, and a floor
+///   raised by `d` raises the small slot's anchor by `d` and leaves the medium slot's unchanged.
+///   nullopt exactly when `tubeStowKey` is.
+/// \pre `suit` valid (`< suit::SuitType::k_count`).
+[[nodiscard]] constexpr std::optional<GunKey> tubeStowKeyAt(suit::SuitType suit, StowSlot slot,
+                                                            weapon::WeaponType weapon,
+                                                            MilliMeterI32 stow_floor_up) {
+    std::optional<TubeSlotRow> const& row =
+        k_tube_rows[static_cast<std::size_t>(suit)].slots[static_cast<std::size_t>(slot)];
+    if (!row.has_value()) return std::nullopt;
+    return detail::tubeStowKeyWith(suit, slot, weapon, row->stow_right, stow_floor_up);
+}
+
+/// \brief The stow key of `weapon` in `suit`'s `slot`: lying across the pack, barrel left
+///   (`forward (-1000, 0, 0)`), grip back (`up (0, 1000, 0)`, the top face against the pack).
+/// \detail `tubeStowKeyAt(suit, slot, weapon, suitGeometry(suit).stow_floor_up)`. With `h =
+///   weaponFoldedHalfExtents(weapon)` and `L = bodyLandmarks(suitGeometry(suit).body_proportions)`:
+///   the gun's own right, `cross(forward, up)`, is the body's down, so `h.right` is its vertical
+///   half height and `h.up` its depth. Envelope centre `(row stow_right, L.backpack_rear -
+///   k_stow_gap - h.up, z)` (the top face `k_stow_gap` behind the pack's rear face) with `z =
+///   suitGeometry(suit).stow_floor_up + k_stow_gap + h.right` for `k_small` (the lower side
+///   `k_stow_gap` above the stow floor) and `L.backpack_top - k_stow_gap - h.right` for `k_medium`
+///   (the upper side `k_stow_gap` below the pack's top); `anchor` (the rear attach, the right end)
+///   is that centre plus `(h.forward, 0, 0)`. nullopt when the suit has no such slot (the light's
+///   medium). Holds for every weapon type, the ball launcher included.
+/// \pre `suit` valid (`< suit::SuitType::k_count`).
+[[nodiscard]] constexpr std::optional<GunKey> tubeStowKey(suit::SuitType suit, StowSlot slot,
+                                                          weapon::WeaponType weapon) {
+    return tubeStowKeyAt(suit, slot, weapon, suitGeometry(suit).stow_floor_up);
+}
+
+/// \brief The keys `row` gives `weapon` in `suit`'s `slot`: `stow` the stow rule
+///   (`tubeStowKey`'s, with `row`'s `stow_right` for the slot and the suit's stow floor); `swing`
+///   the slot's own; `hand_over` and `take_over` the suit's, so both slots of a suit share them.
+///   `hand_back` is `mirroredKey(hand_over)` with `forward` then reversed (the barrel up instead
+///   of down, the grip still back). `swing_back` points the barrel forward (`(0, 1000, 0)`) with
+///   the grip up (`up (0, 0, -1000)`), its muzzle face centre on
+///   `mirroredAcrossRight(swing.anchor)`: anchor (the rear attach) that point minus `(0, 2
+///   h.forward, 0)` with `h = weaponFoldedHalfExtents(weapon)`. So it is `swing` mirrored about the
+///   held end: from `hand_back` to `swing_back` the gun tilts about the right axis, from
+///   `swing_back` to the stow it turns about its left (muzzle) end and rolls the grip from up to
+///   back, the mirror of the incoming `stow -> swing` turn about its right (rear) end.
+/// \pre `row.slots[slot]` engaged; `suit` valid.
+[[nodiscard]] constexpr TubeSwitchKeys tubeSwitchKeysOf(TubeSuitRow const& row, suit::SuitType suit,
+                                                        StowSlot slot, weapon::WeaponType weapon) {
     TubeSlotRow const& own = *row.slots[static_cast<std::size_t>(slot)];
     GunKey hand_back = mirroredKey(row.hand_over);
     hand_back.forward = reversedDirection(hand_back.forward);
-    GunKey swing_back = mirroredKey(own.swing);
-    swing_back.up = reversedDirection(swing_back.up);
-    return TubeSwitchKeys{.stow = own.stow,
+    FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
+    FrameOffsetMm rear = mirroredAcrossRight(own.swing.anchor);
+    rear.forward = rear.forward - (2 * h.forward);
+    GunKey const swing_back{.anchor = rear, .forward = {0, 1000, 0}, .up = {0, 0, -1000}};
+    return TubeSwitchKeys{.stow = detail::tubeStowKeyWith(suit, slot, weapon, own.stow_right,
+                                                          suitGeometry(suit).stow_floor_up),
                           .swing = own.swing,
                           .hand_over = row.hand_over,
                           .take_over = row.take_over,
@@ -280,20 +341,23 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                           .swing_back = swing_back};
 }
 
-/// \brief The keys of `suit`'s `slot`, `tubeSwitchKeysOf(k_tube_rows[suit], slot)`; nullopt when
-///   the suit has no such stow slot (the light's medium slot).
-/// \detail On every row: `stow.forward` points straight back (`(0, -1000, 0)`) and `stow.up` is
-///   `(-1000, 0, 0)` (the grip, along `-up`, to the right); `swing.forward` points back and
+/// \brief The keys of `weapon` in `suit`'s `slot`, `tubeSwitchKeysOf(k_tube_rows[suit], suit,
+///   slot, weapon)`; nullopt when the suit has no such stow slot (the light's medium slot).
+/// \detail `stow == *tubeStowKey(suit, slot, weapon)`: barrel left `(-1000, 0, 0)`, grip back
+///   (`up (0, 1000, 0)`). On every row: `swing.forward` points back (`(0, -1000, 0)`) and
 ///   `swing.up` down (`(0, 0, -1000)`, the grip up); `hand_over.forward` points down (`(0, 0,
 ///   -1000)`) with `hand_over.up` forward (`(0, 1000, 0)`, the grip back), and so
 ///   `hand_back.forward` points up; `take_over.forward` points left (`(-1000, 0, 0)`) with
-///   `take_over.up` up (the grip down).
+///   `take_over.up` up (the grip down); `swing_back.forward` `(0, 1000, 0)`, `swing_back.up` `(0,
+///   0, -1000)`, its muzzle face centre (`anchor + (0, 2 h.forward, 0)`) on
+///   `mirroredAcrossRight(swing.anchor)`. Every direction is unit within 1/1000.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<TubeSwitchKeys> tubeSwitchKeys(suit::SuitType suit,
-                                                                     StowSlot slot) {
+                                                                     StowSlot slot,
+                                                                     weapon::WeaponType weapon) {
     TubeSuitRow const& row = k_tube_rows[static_cast<std::size_t>(suit)];
     if (!row.slots[static_cast<std::size_t>(slot)].has_value()) return std::nullopt;
-    return tubeSwitchKeysOf(row, slot);
+    return tubeSwitchKeysOf(row, suit, slot, weapon);
 }
 
 /// \brief Where the right tube holds `type`: the centre of its rear face, in the weapon frame
@@ -305,10 +369,18 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     return FrameOffsetMm{.right = 0 * mm, .forward = -h.forward, .up = 0 * mm};
 }
 
-/// \brief Where the left tube (and the human left hand at the take-over) holds `type`: on the top
-///   face of its folded envelope, `min(k_tube_front_attach_setback, h.forward)` behind the front
-///   face, in the weapon frame relative to the envelope's centre: `(0, h.forward - setback,
-///   h.up)`. Pure.
+/// \brief Where the left tube holds `type`: the centre of its muzzle face, `(0, h.forward, 0)` in
+///   the weapon frame about the folded envelope's centre (`h = weaponFoldedHalfExtents(type)`; the
+///   mirror of `tubeRearAttach`). Pure.
+[[nodiscard]] constexpr FrameOffsetMm tubeMuzzleAttach(weapon::WeaponType type) {
+    FrameOffsetMm const h = weaponFoldedHalfExtents(type);
+    return FrameOffsetMm{.right = 0 * mm, .forward = h.forward, .up = 0 * mm};
+}
+
+/// \brief Where the human left hand holds `type` at the take-over and on the hand leg (no tube
+///   holds it there): on the top face of its folded envelope, `min(k_tube_front_attach_setback,
+///   h.forward)` behind the muzzle face, in the weapon frame relative to the envelope's centre:
+///   `(0, h.forward - setback, h.up)`. Pure.
 [[nodiscard]] constexpr FrameOffsetMm tubeFrontAttach(weapon::WeaponType type) {
     FrameOffsetMm const h = weaponFoldedHalfExtents(type);
     MilliMeterI32 const setback =

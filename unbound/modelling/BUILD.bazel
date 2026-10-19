@@ -83,6 +83,7 @@ cc_library(
     deps = [
         ":frame_offset",
         ":hold_table",
+        ":suit",
         ":weapon",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",

@@ -1409,7 +1409,7 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
                 Hand const grip =
                     gripHand(suit,
                              tubeKeyPose(state, aim, placed->second,
-                                         tubeSwitchKeys(suit, StowSlot::k_small)->hand_over),
+                                         tubeSwitchKeys(suit, StowSlot::k_small, w)->hand_over),
                              w, BodySide::k_right);
                 Vec3<Length> const wrist = grip.palm - grip.forward * toPalm(suit);
                 EXPECT_LE(magnitude(wrist - shoulder).numerical_value_in(mm),
