@@ -245,13 +245,12 @@ struct TubeCurve {
 ///     (so it is on `R` of the stow box when the gun arrives).
 ///   So `attached` is true exactly while the gun's holder is that tube or the gun is stowed, and
 ///   every tube end is continuous in time. Tube-end speed. Promised on the shipped rows at pitch 0
-///   (asserted, every gun of every slot, 1 ms samples of both paths): every tube end moves at most
-///   20 mm between consecutive samples (measured worst 18 mm), except the left tube's end while it
-///   holds the outgoing gun on the tube leg (`p_out >= k_hand_back_end`). Measured only, not
-///   promised: that left tube end, which rides the gun's front attach while the gun tilts and rolls
-///   from the left hand-over key to the stow in 50 ms, moves up to 34.7 mm per ms on the light,
-///   51.9 on the medium and 53.5 on the heavy (inherent in the keys and the timeline); and every
-///   tube end at pitches other than 0. The
+///   (asserted, every gun of every slot, 1 ms samples of both paths): an attached tube end moves at
+///   most 20 mm between consecutive samples (it rides the gun's driven point: the rear face on the
+///   incoming tube leg, the muzzle face on the outgoing one; measured worst 18.7 mm). Measured
+///   only, not promised: a free end, notably the right tube's on the outgoing tube leg, which
+///   follows the rear face while the gun swings about its muzzle (up to about 320 mm per ms on the
+///   heavy); and every tube end at pitches other than 0. The
 ///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
 ///   end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
 ///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
@@ -260,7 +259,6 @@ struct TubeCurve {
 ///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
 ///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout
 ///   --tubes`'s report). Pure.
-/// \todo ISSUE 26-10-19-01 Outgoing left tube end moves up to 54 mm per ms
 [[nodiscard]] std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {});

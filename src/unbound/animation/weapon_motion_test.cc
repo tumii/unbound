@@ -1388,7 +1388,7 @@ TEST(IdleWeaponPoseTest, BackRestsDoNotDependOnPitch) {
     }
 }
 
-TEST(IdleWeaponPoseTest, SmallAndMediumPointBackGripRightAndLargeHangsMuzzleUp) {
+TEST(IdleWeaponPoseTest, SmallAndMediumLieBarrelLeftGripBackAndLargeHangsMuzzleUp) {
     double const yaw = -0.6;
     Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
     Vec3<double> const heading_right{std::sin(yaw), -std::cos(yaw), 0.0};
@@ -1401,8 +1401,8 @@ TEST(IdleWeaponPoseTest, SmallAndMediumPointBackGripRightAndLargeHangsMuzzleUp) 
                 EXPECT_NEAR(pose.forward.z, 1.0, 1e-12);
                 EXPECT_NEAR(dot(pose.up, heading), -1.0, 1e-12);
             } else {
-                EXPECT_NEAR(dot(pose.forward, heading), -1.0, 1e-9) << "pointing back";
-                EXPECT_NEAR(dot(pose.up, heading_right), -1.0, 1e-9) << "grip to the right";
+                EXPECT_NEAR(dot(pose.forward, heading_right), -1.0, 1e-9) << "barrel left";
+                EXPECT_NEAR(dot(pose.up, heading), 1.0, 1e-9) << "top face to the pack, grip back";
             }
         }
     }
