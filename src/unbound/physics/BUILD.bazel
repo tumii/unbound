@@ -539,6 +539,7 @@ cc_test(
         "//unbound/game:damage",
         "//unbound/game:flag",
         "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:flag",
         "//unbound/test_support:quantity_matchers",
