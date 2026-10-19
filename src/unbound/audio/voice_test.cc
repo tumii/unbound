@@ -7,6 +7,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/audio/spatial.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
 namespace {
@@ -26,6 +27,28 @@ TEST(LoopVoiceTest, AttackHasNoDiscontinuity) {
         max_step = std::max(max_step, std::abs(out[2 * i] - out[2 * (i - 1)]));
     }
     EXPECT_LT(max_step, 0.05F);
+}
+
+// A fly-by of the launchers' shell has the thrown grenade's timbre: rendered alike, the two voices
+// produce the same samples.
+TEST(LoopVoiceTest, LauncherShellFlybyHasTheGrenadesTimbre) {
+    ASSERT_EQ(weapon::projectile(weapon::WeaponType::k_thumper),
+              weapon::ProjectileType::k_launcher_grenade);
+    ASSERT_EQ(weapon::projectile(weapon::WeaponType::k_grenade_bouncy_explosive),
+              weapon::ProjectileType::k_grenade);
+    auto render = [](weapon::WeaponType w) {
+        LoopVoice voice(LoopKind::k_flyby, 44'100, w);
+        voice.setPlacement({1.0F, 1.0F});
+        std::vector<float> out(2u * 2000u, 0.0F);
+        voice.render(&out, 2000);
+        return out;
+    };
+    for (weapon::WeaponType const shell :
+         {weapon::WeaponType::k_thumper, weapon::WeaponType::k_grenade_launcher_s,
+          weapon::WeaponType::k_grenade_launcher_l}) {
+        EXPECT_EQ(render(shell), render(weapon::WeaponType::k_grenade_bouncy_explosive))
+            << static_cast<int>(shell);
+    }
 }
 
 // Release fades the voice out to silence, then it reports finished (droppable).
