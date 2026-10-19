@@ -1203,6 +1203,27 @@ cc_test(
     ],
 )
 
+# The side-arm promise model from its header: the asserted kinds, order and determinism, and two
+# hand-made broken harness rows. Every sidearmViolations call takes seconds.
+cc_test(
+    name = "sidearm_model_test",
+    size = "large",
+    srcs = ["sidearm_model_test.cc"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":joint_limits",
+        ":sidearm_model",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:sidearm_harness",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The drawn-only weapon shape:
 # the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
 cc_test(
