@@ -662,6 +662,30 @@ TEST(TubeCurvesTest, AStowedGunsTubesHoldItAtItsAttachPoints) {
     }
 }
 
+// Stowed: the attached right tube arrives along the box's forward (into the rear face), the left
+// along its reverse (into the muzzle face): the last control leg points along the end tangent.
+TEST(TubeCurvesTest, AttachedTubesArriveIntoTheRearAndMuzzleFaces) {
+    for (suit::SuitType const suit : k_suits) {
+        for (auto const& [slot, layout] : layouts(suit)) {
+            WeaponAim const aim = aimAt(layout.state, 0.0);
+            WeaponBoxPose const stow = tubeStowPose(layout.state, aim, layout.slot);
+            weapon::WeaponType const gun =
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)];
+            for (TubeCurve const& c : tubeCurves(layout.state, aim, k_now)) {
+                if (c.slot != slot) continue;
+                SCOPED_TRACE(label(suit, slot, gun, 0.0));
+                ASSERT_TRUE(c.attached);
+                Vec3<double> const leg = c.control_mm[3] - c.control_mm[2];
+                ASSERT_GT(magnitude(leg), 0.0);
+                Vec3<double> const want =
+                    c.side == TubeSide::k_right ? stow.forward : -stow.forward;
+                EXPECT_NEAR(dot(normalized(leg), want), 1.0, 1e-9)
+                    << "side " << static_cast<int>(c.side);
+            }
+        }
+    }
+}
+
 // Drawn and done: both tubes of the drawn slot free on their rest ends; a slot with no gun rests
 // the same way.
 TEST(TubeCurvesTest, FreeTubesEndOnTheirRestEnds) {

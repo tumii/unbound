@@ -180,6 +180,22 @@ TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndHangsTheThirdDown
     }
 }
 
+// The switch lift is the idle arm with its hand segment lifted to horizontal, straight back.
+TEST(ArmKeyframeDirectionsTest, SwitchLiftIsTheIdleArmWithTheHandSegmentStraightBack) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const side : {1.0, -1.0}) {
+            ArmDirections const idle = armKeyframeDirections(ArmKeyframe::k_idle, suit, side);
+            ArmDirections const lift =
+                armKeyframeDirections(ArmKeyframe::k_switch_lift, suit, side);
+            for (std::size_t i = 0; i < 2; ++i) {
+                EXPECT_NEAR(angleBetween(lift.segment[i], idle.segment[i]), 0.0, 1e-12) << i;
+            }
+            EXPECT_NEAR(angleBetween(lift.segment[2], Vec3<double>{0.0, -1.0, 0.0}), 0.0, 1e-9)
+                << static_cast<int>(suit) << " side " << side;
+        }
+    }
+}
+
 // the hanging weapon arm's segments are the row's hang angles
 // back from straight up in the vertical plane through the root, the third direction the hanging
 // gun's axis, straight up, on both sides.

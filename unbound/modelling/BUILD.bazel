@@ -204,6 +204,7 @@ cc_test(
     srcs = ["suit/tube_arms_test.cc"],
     deps = [
         ":frame_offset",
+        ":suit",
         ":tube_arms",
         ":weapon",
         "//unbound/common:suit",
