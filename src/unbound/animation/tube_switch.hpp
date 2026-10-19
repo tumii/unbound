@@ -145,24 +145,31 @@ inline constexpr double k_switch_lift_blend = 0.2;
 ///   k_hand_back_end)` (`take_over -> hand_back`), the left tube over `[k_hand_back_end, 1)`
 ///   (`hand_back -> swing_back -> stow`). `holder` is the leg's holder (`k_right_tube`,
 ///   `k_right_hand`, `k_left_hand`, `k_left_tube`). Each key is a box: the tube keys
-///   `tubeKeyPose(state, aim, slot, key, motion)` (folded envelope), `aim` the firing box; a key's
-///   anchor is its box's rear-face centre (`center - forward * half_extents.z`). Along the path the
-///   anchor follows the centripetal Catmull-Rom spline (knots spaced by the square root of the
-///   chord) through the path's key anchors (end tangents along the first and last leg: the phantom
-///   end points are the end anchors reflected through their neighbours), and between two keys the
-///   axes follow the shortest-arc slerp of their orthonormal frames by the segment's spline
-///   parameter. Within each leg the anchor moves at uniform speed along the leg's arc length
-///   (measured on 32 samples per spline segment, linear between them). The box's half extents are
+///   `tubeKeyPose(state, aim, slot, key, motion)` (folded envelope), `aim` the firing box. On every
+///   leg but the outgoing tube leg the leg's driven point is the box's rear-face centre (`center -
+///   forward * half_extents.z`, the key's anchor); on the outgoing tube leg (`p_out` in
+///   `[k_hand_back_end, 1)`) it is the box's muzzle face centre (`center + forward *
+///   half_extents.z`, where the left tube holds). Along the path the driven point follows the
+///   centripetal Catmull-Rom spline (knots spaced by the square root of the chord) through the
+///   path keys' corresponding points (anchors, or muzzle face centres on the outgoing tube leg; end
+///   tangents along the first and last leg: the phantom end points are the end points reflected
+///   through their neighbours), and between two keys the axes follow the shortest-arc slerp of
+///   their orthonormal frames by the segment's spline parameter. Within each leg the driven point
+///   moves at uniform speed along the leg's arc length (measured on 32 samples per spline segment,
+///   linear between them). The box's half extents are
 ///   the folded envelope (`weaponFoldedHalfExtents`) blended linearly toward the held envelope
 ///   (`heldGunHalfExtents`) by the gun's open fraction: 0 on the tube legs and the left hand's
 ///   leg, the leg share on the incoming hand leg (opening on its way to the aim), one minus the
 ///   leg share on the outgoing right-hand leg (folding as the right hand hands it over); they
-///   differ only for the impalers. Its centre is `anchor + forward * half_extents.z`.
+///   differ only for the impalers. Its centre is `driven point + forward * half_extents.z` where
+///   the driven point is the rear-face centre, and `driven point - forward * half_extents.z` where
+///   it is the muzzle face centre, so at every key the box is the key's box.
 ///   So: at `p_in = 0` the incoming box is its stow box, at `p_in = k_tube_in_end` its anchor is on
 ///   the right hand-over key and as `p_in -> 1` the box tends to `firingWeaponPose` exactly; at
 ///   `p_out = 0` the outgoing box is `firingWeaponPose` of the previous slot, at `p_out =
-///   k_take_over_end` and `k_hand_back_end` its anchor is on `take_over` and `hand_back`, and it
-///   tends to its stow box as `p_out -> 1`. The anchor is continuous in `p_in` and `p_out`. A
+///   k_take_over_end` its anchor is on `take_over`, at `k_hand_back_end` the box is the `hand_back`
+///   key's box, and it tends to its stow box as `p_out -> 1`. The driven point is continuous in
+///   `p_in` and `p_out`. A
 ///   switch that interrupts another starts the outgoing gun from its held pose, not from where the
 ///   interrupted path left it (the presentation keeps no earlier switch). Pure.
 /// \todo ISSUE 26-10-19-00 Interrupted switch restarts the guns' poses

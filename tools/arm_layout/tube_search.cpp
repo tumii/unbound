@@ -105,7 +105,7 @@ double tubeRowScore(suit::SuitType suit, TubeSuitRow const& row, double sample_m
                 1000.0 * (std::max(0.0, margin - m.body_mm) + std::max(0.0, margin - m.main_mm) +
                           std::max(0.0, m.right_reach_mm) + std::max(0.0, m.left_reach_mm));
             score += 100.0 * std::max(0.0, margin - m.waist_mm);
-            score += 1000.0 * std::max(0.0, m.anchor_step_mm - k_tube_search_step_mm);
+            score += 1000.0 * std::max(0.0, m.held_step_mm - k_tube_search_step_mm);
             for (double const leg : m.incoming_length_mm) length += leg;
             for (double const leg : m.outgoing_length_mm) length += leg;
         }
@@ -179,7 +179,7 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
                 m.waist_incoming ? "in " : "out", m.waist_ms, m.right_reach_mm, m.left_reach_mm,
                 m.incoming_length_mm[0], m.incoming_length_mm[1], m.outgoing_length_mm[0],
                 m.outgoing_length_mm[1], m.outgoing_length_mm[2], tubeMaxStretch(*layout),
-                m.anchor_step_mm, t.body_mm[0], t.main_mm[0], t.gun_mm[0], t.end_step_mm[0],
+                m.held_step_mm, t.body_mm[0], t.main_mm[0], t.gun_mm[0], t.end_step_mm[0],
                 t.body_mm[1], t.main_mm[1], t.gun_mm[1], t.end_step_mm[1]);
             lines.emplace_back(buffer);
         }

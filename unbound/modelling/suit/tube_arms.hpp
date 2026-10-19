@@ -187,7 +187,7 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                     .swing = {.anchor = {.right = 290 * mm, .forward = -273 * mm, .up = 1635 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
-                    .stow_right = 0 * mm,
+                    .stow_right = 70 * mm,
                     .right_tube =
                         {.base = {.right = 204 * mm, .forward = -195 * mm, .up = 1635 * mm},
                          .base_tangent = {707, -707, 0},
