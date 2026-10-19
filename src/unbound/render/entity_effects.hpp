@@ -598,22 +598,37 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
                  SDL_FColor body_color);
 
-/// \brief The side arm's harness: when `sidearmHarnessAngle(state, presentation, now)` is engaged
-///   (`phi`), the `strap` of `sidearmHarnessPose(suit, w, humanArmPoses(state, aim, now, motion,
-///   presentation).right, phi)` (`w` the side arm, `sidearmSlot`) as one oriented box
-///   (`addOrientedBox` of its centre, half extents and axes) and a sphere of
-///   `k_sidearm_hinge_radius` at its `hinge`, both in `body_color` darkened by
-///   `k_arm_darken_scale`; nothing otherwise. From state alone, so a joined client draws the same.
-///   The 2D renderer draws no harness.
+/// \brief What `addSidearmHarness` draws: the link strap's box, the pin sphere's centre and radius,
+///   and their colour.
+struct SidearmHarnessDraw {
+    unbound::WeaponBoxPose strap;
+    unbound::Vec3<unbound::Length> hinge;
+    unbound::Length hinge_radius;
+    SDL_FColor color;
+};
+
+/// \brief The side arm's link: when `sidearmHarnessState(state, presentation, now)` is engaged
+///   (`hs`), with `p = sidearmHarnessPose(suit, w, humanArmPoses(state, aim, now, motion,
+///   presentation).right, hs)` (`w` the weapon in `sidearmSlot(state)`): `{p.strap, p.hinge,
+///   k_sidearm_hinge_radius, k_sidearm_harness_color}`; nullopt otherwise. From state alone, so a
+///   joined client draws the same. Pure.
 /// \pre `aim.frame` unit; as `humanArmPoses`.
+[[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
+
+/// \brief Emits `sidearmHarnessDraw(state, presentation, aim, now, motion)` when engaged: one
+///   `addOrientedBox` (the strap's centre, half extents, axes, colour) and one `addSphere` (hinge,
+///   radius, colour); nothing otherwise. The 2D renderer draws no link.
+/// \pre as `sidearmHarnessDraw`.
 void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
                        unbound::PlayerState const& state,
                        unbound::AgentPresentation const& presentation,
                        unbound::WeaponAim const& aim, unbound::TickPoint now,
-                       unbound::BodyMotion const& motion, SDL_FColor body_color);
+                       unbound::BodyMotion const& motion);
 
-/// \brief The carrier arms of `state`: first the side arm's harness (`addSidearmHarness(
-///   entity_renderer, state, presentation, aim, now, motion, body_color)`, in every `model`), then
+/// \brief The carrier arms of `state`: first the side arm's link (`addSidearmHarness(
+///   entity_renderer, state, presentation, aim, now, motion)`, in every `model`), then
 ///   its tubes (`addTubeArms(entity_renderer, state,
 ///   presentation, aim, now, motion, model, armor_color, body_color)`), then the heavy's large arm
 ///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper

@@ -88,6 +88,10 @@ constexpr float k_thruster_backfire_alpha = 0.18f;
 // thruster).
 constexpr double k_arm_darken_scale = 0.8;
 
+/// \brief The side arm's link and pin colour: light steel grey, distinct from the dark body and
+///   the gold guns.
+constexpr SDL_FColor k_sidearm_harness_color{0.62f, 0.64f, 0.67f, 1.0f};
+
 /// \brief The undersuit tone of the generated suit meshes: the armour colour's RGB scaled by this
 ///   (dark, carrying the plates' hue; engineering).
 constexpr double k_undersuit_tone_scale = 0.5;

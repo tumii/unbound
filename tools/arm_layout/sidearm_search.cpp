@@ -15,7 +15,7 @@ namespace unbound::tools {
 namespace {
 
 /// \brief Which field of the harness a move changes.
-enum class Field : U8 { k_pivot_forward, k_pivot_up, k_rest_angle };
+enum class Field : U8 { k_pivot_back, k_pivot_below, k_rest_angle };
 
 /// \brief One move: the field and its step (mm, or degrees for the angle).
 struct Move {
@@ -23,18 +23,18 @@ struct Move {
     I32 step;
 };
 
-constexpr std::array<Move, 16> k_moves{{{Field::k_pivot_forward, -5},
-                                        {Field::k_pivot_forward, 5},
-                                        {Field::k_pivot_forward, -10},
-                                        {Field::k_pivot_forward, 10},
-                                        {Field::k_pivot_forward, -20},
-                                        {Field::k_pivot_forward, 20},
-                                        {Field::k_pivot_up, -5},
-                                        {Field::k_pivot_up, 5},
-                                        {Field::k_pivot_up, -10},
-                                        {Field::k_pivot_up, 10},
-                                        {Field::k_pivot_up, -20},
-                                        {Field::k_pivot_up, 20},
+constexpr std::array<Move, 16> k_moves{{{Field::k_pivot_back, -5},
+                                        {Field::k_pivot_back, 5},
+                                        {Field::k_pivot_back, -10},
+                                        {Field::k_pivot_back, 10},
+                                        {Field::k_pivot_back, -20},
+                                        {Field::k_pivot_back, 20},
+                                        {Field::k_pivot_below, -5},
+                                        {Field::k_pivot_below, 5},
+                                        {Field::k_pivot_below, -10},
+                                        {Field::k_pivot_below, 10},
+                                        {Field::k_pivot_below, -20},
+                                        {Field::k_pivot_below, 20},
                                         {Field::k_rest_angle, -5},
                                         {Field::k_rest_angle, 5},
                                         {Field::k_rest_angle, -15},
@@ -43,11 +43,11 @@ constexpr std::array<Move, 16> k_moves{{{Field::k_pivot_forward, -5},
 /// \brief `h` with `move` applied.
 SidearmHarness moved(SidearmHarness h, Move const& move) {
     switch (move.field) {
-        case Field::k_pivot_forward:
-            h.pivot_forward = h.pivot_forward + (move.step * mm);
+        case Field::k_pivot_back:
+            h.pivot_back = h.pivot_back + (move.step * mm);
             break;
-        case Field::k_pivot_up:
-            h.pivot_up = h.pivot_up + (move.step * mm);
+        case Field::k_pivot_below:
+            h.pivot_below = h.pivot_below + (move.step * mm);
             break;
         case Field::k_rest_angle:
             h.rest_angle = h.rest_angle + (move.step * deg);
@@ -61,17 +61,22 @@ std::pair<std::size_t, I32> score(JointLimitTable const& table, SidearmHarness c
                                   SidearmHarness const& start, suit::SuitType type) {
     I32 const distance =
         std::abs(h.rest_angle.numerical_value_in(deg) - 180) +
-        std::abs(h.pivot_forward.numerical_value_in(mm) + 20) +
-        std::abs(h.pivot_up.numerical_value_in(mm) - start.pivot_up.numerical_value_in(mm));
+        std::abs(h.pivot_back.numerical_value_in(mm) - start.pivot_back.numerical_value_in(mm)) +
+        std::abs(h.pivot_below.numerical_value_in(mm) - start.pivot_below.numerical_value_in(mm));
     return {sidearmAssertedCount(table, h, type), distance};
 }
 
 }  // namespace
 
 SidearmHarness sidearmSearchStart(suit::SuitType type) {
-    I32 const end = suitGeometry(type).body_proportions.forearm_radius.end.numerical_value_in(mm);
-    auto const up = static_cast<I32>(std::lround(static_cast<double>(end + 10) / 5.0) * 5);
-    return SidearmHarness{.pivot_forward = -20 * mm, .pivot_up = up * mm, .rest_angle = 180 * deg};
+    BodyProportions const& p = suitGeometry(type).body_proportions;
+    auto const round5 = [](double v) { return static_cast<I32>(std::lround(v / 5.0) * 5); };
+    I32 const back = round5(static_cast<double>(p.forearm_length.numerical_value_in(mm)) / 2.0);
+    I32 const below = round5(static_cast<double>(p.forearm_radius.start.numerical_value_in(mm) +
+                                                 p.forearm_radius.end.numerical_value_in(mm)) /
+                             2.0);
+    return SidearmHarness{
+        .pivot_back = back * mm, .pivot_below = below * mm, .rest_angle = 180 * deg};
 }
 
 std::size_t sidearmAssertedCount(JointLimitTable const& table, SidearmHarness const& harness,

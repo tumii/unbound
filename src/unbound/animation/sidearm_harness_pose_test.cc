@@ -6,7 +6,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
 #include <string>
 #include <vector>
 
@@ -93,148 +92,145 @@ struct Rigid {
     }
 };
 
-constexpr std::array<double, 7> k_phis = {0.0, 0.3, 1.0, 1.7, 2.4, 3.1, 4.0};
+constexpr std::array<SidearmHarnessState, 6> k_states = {
+    {{0.0, 1.0}, {0.0, 0.0}, {0.0, 0.4}, {0.7, 0.0}, {1.9, 0.0}, {3.1, 0.0}}};
 
-// --- harness rows ---
+// The forearm frame of `arm`: along the forearm, the back-of-hand side, the thumb side.
+struct ForearmFrame {
+    Vec3<double> f;
+    Vec3<double> u;
+    Vec3<double> t;
+};
+
+ForearmFrame forearmFrame(HumanArmPose const& arm) {
+    Vec3<double> const f = normalized(arm.wrist - arm.elbow);
+    Vec3<double> const u = normalized(arm.hand_up - f * dot(arm.hand_up, f));
+    return ForearmFrame{f, u, cross(u, f)};
+}
+
+// --- link rows ---
 
 TEST(SidearmHarnessTest, EverySuitsRowIsAdmissible) {
     for (suit::SuitType const suit : k_suits) {
         EXPECT_TRUE(sidearmHarnessAdmissible(sidearmHarness(suit))) << suit::name(suit);
-        EXPECT_EQ(sidearmHarness(suit), k_sidearm_harness_rows[toUnderlying(suit)]);
     }
 }
 
 TEST(SidearmHarnessTest, AdmissibleAcceptsTheRangeEndsAndRejectsOffGridOrOutOfRangeValues) {
-    SidearmHarness const lo{.pivot_forward = -80 * mm, .pivot_up = 0 * mm, .rest_angle = 120 * deg};
-    SidearmHarness const hi{.pivot_forward = 40 * mm, .pivot_up = 80 * mm, .rest_angle = 230 * deg};
+    SidearmHarness const lo{.pivot_back = 80 * mm, .pivot_below = 0 * mm, .rest_angle = 90 * deg};
+    SidearmHarness const hi{
+        .pivot_back = 200 * mm, .pivot_below = 120 * mm, .rest_angle = 210 * deg};
     EXPECT_TRUE(sidearmHarnessAdmissible(lo));
     EXPECT_TRUE(sidearmHarnessAdmissible(hi));
-    auto with = [](SidearmHarness h, auto edit) {
-        edit(h);
+    auto const with = [](SidearmHarness h, auto change) {
+        change(h);
         return h;
     };
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_forward = -85 * mm; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(hi, [](auto& h) { h.pivot_forward = 45 * mm; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_up = -5 * mm; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(hi, [](auto& h) { h.pivot_up = 85 * mm; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.rest_angle = 115 * deg; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(hi, [](auto& h) { h.rest_angle = 235 * deg; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_forward = -78 * mm; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_up = 3 * mm; })));
-    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.rest_angle = 121 * deg; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_back = 75 * mm; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(hi, [](auto& h) { h.pivot_back = 205 * mm; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_below = -5 * mm; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(hi, [](auto& h) { h.pivot_below = 125 * mm; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.rest_angle = 85 * deg; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(hi, [](auto& h) { h.rest_angle = 215 * deg; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_back = 82 * mm; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.pivot_below = 3 * mm; })));
+    EXPECT_FALSE(sidearmHarnessAdmissible(with(lo, [](auto& h) { h.rest_angle = 92 * deg; })));
 }
 
-TEST(SidearmRestAngleTest, IsTheRowsRestAngleInRadians) {
-    for (suit::SuitType const suit : k_suits) {
-        EXPECT_NEAR(
-            sidearmRestAngle(suit),
-            sidearmHarness(suit).rest_angle.numerical_value_in(deg) * std::numbers::pi / 180.0,
-            1e-12);
+TEST(SidearmSeatOffsetTest, IsTheEnvelopesOverlapWithThePalmPlusTheGap) {
+    for (weapon::WeaponType const w : sideArms()) {
+        EXPECT_QUANTITY_NEAR(
+            sidearmSeatOffset(w),
+            MilliMeterF64{weaponFoldedHalfExtents(w).right - k_weapon_trigger_half_extents.right +
+                          k_sidearm_seat_gap},
+            1e-12 * mm);
     }
 }
 
-// --- sidearmHarnessPose ---
+// --- link pose ---
 
-TEST(SidearmHarnessPoseTest, AtAngleZeroTheHandsGripPalmPointIsThePalmCentre) {
+TEST(SidearmHarnessPoseTest, SeatedInTheHandTheGunIsGrippedAtThePalmCentre) {
     HumanArmPose const arm = someArm();
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : sideArms()) {
-            SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, 0.0);
-            expectVecNear(palmCenter(suit, arm), gripPalmPoint(p.gun, w, suit, BodySide::k_right),
+            WeaponBoxPose const gun = sidearmHarnessPose(suit, w, arm, {0.0, 1.0}).gun;
+            expectVecNear(gripPalmPoint(gun, w, suit, BodySide::k_right), palmCenter(suit, arm),
                           1e-9 * mm);
-            expectDirNear(arm.hand_forward, p.gun.forward, 1e-12);
-            expectDirNear(arm.hand_up, p.gun.right, 1e-12);
+            expectDirNear(gun.forward, arm.hand_forward, 1e-12);
+            expectDirNear(gun.right, arm.hand_up, 1e-12);
         }
     }
 }
 
-TEST(SidearmHarnessPoseTest, TheHingeSitsPivotForwardAlongTheHandAndPivotUpOnItsThumbSide) {
-    HumanArmPose const arm = someArm();
-    Vec3<double> const thumb = cross(arm.hand_up, arm.hand_forward);
-    for (suit::SuitType const suit : k_suits) {
-        SidearmHarness const h = sidearmHarness(suit);
-        for (weapon::WeaponType const w : sideArms()) {
-            for (double const phi : k_phis) {
-                expectVecNear(arm.wrist + arm.hand_forward * MilliMeterF64{h.pivot_forward} +
-                                  thumb * MilliMeterF64{h.pivot_up},
-                              sidearmHarnessPose(suit, w, arm, phi).hinge, 1e-9 * mm);
-            }
-        }
-    }
-}
-
-TEST(SidearmHarnessPoseTest, TheHingeToAttachDistanceIsTheSameAtEveryAngle) {
+TEST(SidearmHarnessPoseTest, TheLinkIsRigidAndTheGunKeepsItsAxes) {
     HumanArmPose const arm = someArm();
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : sideArms()) {
-            SidearmHarnessPose const p0 = sidearmHarnessPose(suit, w, arm, 0.0);
-            for (double const phi : k_phis) {
-                SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, phi);
-                EXPECT_QUANTITY_NEAR(p0.strap.half_extents.z, p.strap.half_extents.z, 1e-6 * mm);
-                // The strap runs from the hinge: its centre is half its length from the hinge.
-                EXPECT_QUANTITY_NEAR(magnitude(p.strap.center - p.hinge), p.strap.half_extents.z,
-                                     1e-6 * mm);
-            }
-        }
-    }
-}
-
-TEST(SidearmHarnessPoseTest, TheStrapHasTheDocumentedSection) {
-    HumanArmPose const arm = someArm();
-    for (suit::SuitType const suit : k_suits) {
-        for (weapon::WeaponType const w : sideArms()) {
-            for (double const phi : k_phis) {
-                SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, phi);
+            SidearmHarnessPose const seated = sidearmHarnessPose(suit, w, arm, {0.0, 1.0});
+            Length const length = seated.strap.half_extents.z;
+            for (SidearmHarnessState const hs : k_states) {
+                SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, hs);
+                EXPECT_QUANTITY_NEAR(p.strap.half_extents.z, length, 1e-6 * mm);
+                expectDirNear(p.gun.forward, seated.gun.forward, 1e-12);
+                expectDirNear(p.gun.up, seated.gun.up, 1e-12);
+                expectOrthonormalRightHanded(p.strap);
                 EXPECT_QUANTITY_NEAR(p.strap.half_extents.x,
-                                     MilliMeterF64{k_sidearm_strap_section.width} * 0.5, 1e-9 * mm);
+                                     MilliMeterF64{k_sidearm_strap_section.width} * 0.5,
+                                     1e-12 * mm);
                 EXPECT_QUANTITY_NEAR(p.strap.half_extents.y,
                                      MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5,
-                                     1e-9 * mm);
+                                     1e-12 * mm);
             }
         }
     }
 }
 
-TEST(SidearmHarnessPoseTest, BothBoxesAreOrthonormalAndRightHandedAtEveryAngle) {
+TEST(SidearmHarnessPoseTest, UnseatedTheGunSitsTheSeatOffsetOffThePalmSide) {
     HumanArmPose const arm = someArm();
+    ForearmFrame const frame = forearmFrame(arm);
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : sideArms()) {
-            for (double const phi : k_phis) {
-                SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, phi);
-                expectOrthonormalRightHanded(p.gun);
-                expectOrthonormalRightHanded(p.strap);
+            WeaponBoxPose const seated = sidearmHarnessPose(suit, w, arm, {0.0, 1.0}).gun;
+            for (SidearmHarnessState const hs : k_states) {
+                if (hs.angle != 0.0) continue;
+                WeaponBoxPose const gun = sidearmHarnessPose(suit, w, arm, hs).gun;
+                EXPECT_QUANTITY_NEAR(dot(gun.center - seated.center, frame.u),
+                                     sidearmSeatOffset(w) * -(1.0 - hs.seat), 1e-9 * mm);
             }
         }
     }
 }
 
-// The gun turns about the hinge line along `hand_up` by `phi`, right-handed: its axis along the
-// hinge stays, its distance from the hinge and its height along the axis stay, and its forward is
-// the in-hand forward turned by `phi`.
-TEST(SidearmHarnessPoseTest, TheGunTurnsRightHandedAboutTheHingeLineAlongHandUp) {
+TEST(SidearmHarnessPoseTest, WithTheSeatFixedTheGunMovesOnACircleNormalToTheBackOfTheHand) {
     HumanArmPose const arm = someArm();
+    ForearmFrame const frame = forearmFrame(arm);
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : sideArms()) {
-            SidearmHarnessPose const p0 = sidearmHarnessPose(suit, w, arm, 0.0);
-            Vec3<Length> const off0 = p0.gun.center - p0.hinge;
-            for (double const phi : k_phis) {
-                SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, phi);
-                expectVecNear(p0.hinge, p.hinge, 1e-9 * mm);
-                expectDirNear(arm.hand_up, p.gun.right, 1e-9);
-                expectDirNear(rotated(p0.gun.forward, arm.hand_up, phi), p.gun.forward, 1e-9);
-                Vec3<Length> const off = p.gun.center - p.hinge;
-                EXPECT_QUANTITY_NEAR(magnitude(off0), magnitude(off), 1e-6 * mm);
-                EXPECT_QUANTITY_NEAR(dot(arm.hand_up, off0), dot(arm.hand_up, off), 1e-6 * mm);
-                expectVecNear(p0.gun.half_extents, p.gun.half_extents, 1e-12 * mm);
+            SidearmHarnessPose const base = sidearmHarnessPose(suit, w, arm, {0.0, 0.0});
+            auto const attach = [](SidearmHarnessPose const& p) {
+                return p.strap.center + p.strap.forward * p.strap.half_extents.z;
+            };
+            Vec3<Length> const offset = base.gun.center - attach(base);
+            Vec3<Length> const r0 = base.gun.center - base.hinge - offset;
+            Length const height = dot(r0, frame.u);
+            Length const radius = magnitude(r0 - frame.u * height);
+            for (double const angle : {0.3, 1.2, 2.5}) {
+                SidearmHarnessPose const p = sidearmHarnessPose(suit, w, arm, {angle, 0.0});
+                Vec3<Length> const r = p.gun.center - p.hinge - offset;
+                expectVecNear(p.gun.center - attach(p), offset, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(dot(r, frame.u), height, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(magnitude(r - frame.u * dot(r, frame.u)), radius, 1e-9 * mm);
             }
+            WeaponBoxPose const turned = sidearmHarnessPose(suit, w, arm, {0.01, 0.0}).gun;
+            EXPECT_LT(dot(turned.center - base.gun.center, frame.t), 0.0 * mm);
         }
     }
 }
 
 TEST(SidearmHarnessPoseTest, MovingTheArmRigidlyMovesTheResultRigidly) {
     HumanArmPose const arm = someArm();
-    Rigid const m{normalized(Vec3<double>{0.3, -0.5, 0.8}), 1.1,
-                  Vec3<Length>{-400.0 * mm, 900.0 * mm, 35.0 * mm}};
+    Rigid const m{normalized(Vec3<double>{0.2, -0.4, 0.9}), 1.1,
+                  Vec3<Length>{300.0 * mm, -50.0 * mm, 20.0 * mm}};
     HumanArmPose moved = arm;
     moved.shoulder = m.point(arm.shoulder);
     moved.elbow = m.point(arm.elbow);
@@ -243,133 +239,90 @@ TEST(SidearmHarnessPoseTest, MovingTheArmRigidlyMovesTheResultRigidly) {
     moved.hand_up = m.dir(arm.hand_up);
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : sideArms()) {
-            for (double const phi : k_phis) {
-                SidearmHarnessPose const a = sidearmHarnessPose(suit, w, arm, phi);
-                SidearmHarnessPose const b = sidearmHarnessPose(suit, w, moved, phi);
+            for (SidearmHarnessState const hs : k_states) {
+                SidearmHarnessPose const a = sidearmHarnessPose(suit, w, arm, hs);
+                SidearmHarnessPose const b = sidearmHarnessPose(suit, w, moved, hs);
+                expectVecNear(m.point(a.gun.center), b.gun.center, 1e-6 * mm);
                 expectVecNear(m.point(a.hinge), b.hinge, 1e-6 * mm);
-                for (auto const& [x, y] : {std::pair{a.gun, b.gun}, std::pair{a.strap, b.strap}}) {
-                    expectVecNear(m.point(x.center), y.center, 1e-6 * mm);
-                    expectDirNear(m.dir(x.forward), y.forward, 1e-9);
-                    expectDirNear(m.dir(x.right), y.right, 1e-9);
-                    expectDirNear(m.dir(x.up), y.up, 1e-9);
-                    expectVecNear(x.half_extents, y.half_extents, 1e-9 * mm);
-                }
+                expectDirNear(m.dir(a.gun.forward), b.gun.forward, 1e-9);
+                expectDirNear(m.dir(a.strap.forward), b.strap.forward, 1e-9);
             }
         }
     }
 }
 
-TEST(SidearmHarnessPoseTest, IsDeterministicAndTheShortOverloadUsesTheSuitsRow) {
+TEST(SidearmHarnessPoseTest, TheShortOverloadUsesTheSuitsRow) {
     HumanArmPose const arm = someArm();
     for (suit::SuitType const suit : k_suits) {
-        for (weapon::WeaponType const w : sideArms()) {
-            for (double const phi : k_phis) {
-                SidearmHarnessPose const a = sidearmHarnessPose(suit, w, arm, phi);
-                SidearmHarnessPose const b =
-                    sidearmHarnessPose(suit, w, arm, phi, sidearmHarness(suit));
-                expectVecNear(a.gun.center, b.gun.center, 0.0 * mm);
-                expectDirNear(a.gun.forward, b.gun.forward, 0.0);
-                expectDirNear(a.strap.forward, b.strap.forward, 0.0);
-                expectVecNear(a.strap.center, b.strap.center, 0.0 * mm);
-                expectVecNear(a.hinge, b.hinge, 0.0 * mm);
-            }
-        }
+        SidearmHarnessPose const a =
+            sidearmHarnessPose(suit, weapon::WeaponType::k_pistol, arm, {1.0, 0.0});
+        SidearmHarnessPose const b = sidearmHarnessPose(suit, weapon::WeaponType::k_pistol, arm,
+                                                        {1.0, 0.0}, sidearmHarness(suit));
+        expectVecNear(a.gun.center, b.gun.center, 0.0 * mm);
+        expectVecNear(a.hinge, b.hinge, 0.0 * mm);
     }
 }
 
-// --- the schedules ---
+// --- schedules ---
 
 TEST(SidearmScheduleTest, ThePhaseBoundsAreTheDocumentedFractions) {
     EXPECT_EQ(k_sidearm_reach_end, 1.0 / 2.0);
-    EXPECT_EQ(k_sidearm_snap_end, 17.0 / 20.0);
-    EXPECT_EQ(k_sidearm_open_end, 1.0 / 10.0);
-    EXPECT_EQ(k_sidearm_snap_back_end, k_tube_in_end);
+    EXPECT_EQ(k_sidearm_swing_end, 4.0 / 5.0);
+    EXPECT_EQ(k_sidearm_seat_end, 9.0 / 10.0);
+    EXPECT_EQ(k_sidearm_open_end, 1.0 / 15.0);
+    EXPECT_EQ(k_sidearm_unseat_end, 2.0 / 15.0);
+    EXPECT_EQ(k_sidearm_swing_back_end, k_tube_in_end);
 }
 
 constexpr double k_rest = 2.6;
 
-TEST(SidearmDrawAngleTest, IsTheRestUpToHalfAndZeroFromSnapEnd) {
-    for (double const t : {-1.0, 0.0, 0.25, k_sidearm_reach_end}) {
-        EXPECT_EQ(sidearmDrawAngle(k_rest, t), k_rest) << t;
-    }
-    for (double const t : {k_sidearm_snap_end, 0.9, 1.0, 2.0}) {
-        EXPECT_EQ(sidearmDrawAngle(k_rest, t), 0.0) << t;
-    }
-}
-
-TEST(SidearmDrawAngleTest, IsContinuousAndNonIncreasingWithFlatEnds) {
-    double previous = sidearmDrawAngle(k_rest, 0.0);
-    for (int i = 1; i <= 10000; ++i) {
-        double const t = i / 10000.0;
-        double const a = sidearmDrawAngle(k_rest, t);
-        EXPECT_LE(a, previous + 1e-12) << t;
-        EXPECT_LE(previous - a, 1e-2) << t;
-        previous = a;
-    }
-    double const h = 1e-6;
-    EXPECT_LT(std::abs(sidearmDrawAngle(k_rest, k_sidearm_reach_end + h) - k_rest) / h, 1e-3);
-    EXPECT_LT(std::abs(sidearmDrawAngle(k_rest, k_sidearm_snap_end - h)) / h, 1e-3);
-}
-
-TEST(SidearmPutAwayAngleTest, IsZeroUpToOpenEndAndTheRestFromSnapBackEnd) {
-    for (double const t : {-1.0, 0.0, 0.05, k_sidearm_open_end}) {
-        EXPECT_EQ(sidearmPutAwayAngle(k_rest, t), 0.0) << t;
-    }
-    for (double const t : {k_sidearm_snap_back_end, 0.5, 1.0, 2.0}) {
-        EXPECT_EQ(sidearmPutAwayAngle(k_rest, t), k_rest) << t;
+TEST(SidearmDrawHarnessTest, HitsTheDocumentedStatesAtTheBoundsAndIsMonotone) {
+    EXPECT_EQ(sidearmDrawHarness(k_rest, 0.0), (SidearmHarnessState{k_rest, 0.0}));
+    EXPECT_EQ(sidearmDrawHarness(k_rest, k_sidearm_reach_end), (SidearmHarnessState{k_rest, 0.0}));
+    EXPECT_EQ(sidearmDrawHarness(k_rest, k_sidearm_swing_end), (SidearmHarnessState{0.0, 0.0}));
+    EXPECT_EQ(sidearmDrawHarness(k_rest, k_sidearm_seat_end), (SidearmHarnessState{0.0, 1.0}));
+    EXPECT_EQ(sidearmDrawHarness(k_rest, 1.0), (SidearmHarnessState{0.0, 1.0}));
+    double angle = k_rest;
+    double seat = 0.0;
+    for (int k = 0; k <= 1000; ++k) {
+        SidearmHarnessState const hs = sidearmDrawHarness(k_rest, k / 1000.0);
+        EXPECT_LE(hs.angle, angle + 1e-12);
+        EXPECT_GE(hs.seat, seat - 1e-12);
+        angle = hs.angle;
+        seat = hs.seat;
     }
 }
 
-TEST(SidearmPutAwayAngleTest, IsContinuousAndNonDecreasingWithFlatEnds) {
-    double previous = sidearmPutAwayAngle(k_rest, 0.0);
-    for (int i = 1; i <= 10000; ++i) {
-        double const t = i / 10000.0;
-        double const a = sidearmPutAwayAngle(k_rest, t);
-        EXPECT_GE(a, previous - 1e-12) << t;
-        EXPECT_LE(a - previous, 1e-2) << t;
-        previous = a;
-    }
-    double const h = 1e-6;
-    EXPECT_LT(std::abs(sidearmPutAwayAngle(k_rest, k_sidearm_open_end + h)) / h, 1e-3);
-    EXPECT_LT(std::abs(sidearmPutAwayAngle(k_rest, k_sidearm_snap_back_end - h) - k_rest) / h,
-              1e-3);
+TEST(SidearmPutAwayHarnessTest, HitsTheDocumentedStatesAtTheBounds) {
+    EXPECT_EQ(sidearmPutAwayHarness(k_rest, 0.0), (SidearmHarnessState{0.0, 1.0}));
+    EXPECT_EQ(sidearmPutAwayHarness(k_rest, k_sidearm_open_end), (SidearmHarnessState{0.0, 1.0}));
+    EXPECT_EQ(sidearmPutAwayHarness(k_rest, k_sidearm_unseat_end), (SidearmHarnessState{0.0, 0.0}));
+    EXPECT_EQ(sidearmPutAwayHarness(k_rest, k_sidearm_swing_back_end),
+              (SidearmHarnessState{k_rest, 0.0}));
+    EXPECT_EQ(sidearmPutAwayHarness(k_rest, 1.0), (SidearmHarnessState{k_rest, 0.0}));
 }
 
-// --- open shares ---
-
-TEST(SidearmDrawOpenShareTest, ClosedAtTheEndsFullyOpenWhileTheGunFlipsInAndContinuous) {
+TEST(SidearmDrawOpenShareTest, ClosedAtTheEndsOpenFromReachToSeatAndContinuous) {
     EXPECT_EQ(sidearmDrawOpenShare(0.0), 0.0);
+    EXPECT_EQ(sidearmDrawOpenShare(k_sidearm_reach_end), 1.0);
+    EXPECT_EQ(sidearmDrawOpenShare(0.85), 1.0);
     EXPECT_EQ(sidearmDrawOpenShare(1.0), 0.0);
-    EXPECT_EQ(sidearmDrawOpenShare(1.5), 0.0);
-    for (double const t : {k_sidearm_reach_end, 0.6, 0.8, k_sidearm_snap_end - 1e-9}) {
-        EXPECT_EQ(sidearmDrawOpenShare(t), 1.0) << t;
-    }
-    double previous = sidearmDrawOpenShare(0.0);
-    for (int i = 0; i <= 10000; ++i) {
-        double const t = i / 10000.0;
-        double const s = sidearmDrawOpenShare(t);
-        EXPECT_GE(s, 0.0) << t;
-        EXPECT_LE(s, 1.0) << t;
-        EXPECT_LE(std::abs(s - previous), 1e-2) << t;
-        previous = s;
+    for (int k = 1; k <= 1000; ++k) {
+        EXPECT_LT(
+            std::abs(sidearmDrawOpenShare(k / 1000.0) - sidearmDrawOpenShare((k - 1) / 1000.0)),
+            0.02);
     }
 }
 
 TEST(SidearmPutAwayOpenShareTest, ClosedAtTheEndsOpenOnTheWayAndContinuous) {
     for (double const e : {k_tube_in_end, 1.0}) {
-        SCOPED_TRACE("e " + std::to_string(e));
         EXPECT_EQ(sidearmPutAwayOpenShare(0.0, e), 0.0);
-        EXPECT_EQ(sidearmPutAwayOpenShare(e, e), 0.0);
-        EXPECT_EQ(sidearmPutAwayOpenShare(e + 0.1, e), 0.0);
         EXPECT_EQ(sidearmPutAwayOpenShare(k_sidearm_open_end, e), 1.0);
-        double previous = 0.0;
-        for (int i = 0; i <= 10000; ++i) {
-            double const t = e * i / 10000.0;
-            double const s = sidearmPutAwayOpenShare(t, e);
-            EXPECT_GE(s, 0.0) << t;
-            EXPECT_LE(s, 1.0) << t;
-            EXPECT_LE(std::abs(s - previous), 1e-2) << t;
-            previous = s;
+        EXPECT_EQ(sidearmPutAwayOpenShare(e, e), 0.0);
+        for (int k = 1; k <= 3000; ++k) {
+            EXPECT_LT(std::abs(sidearmPutAwayOpenShare(k / 3000.0, e) -
+                               sidearmPutAwayOpenShare((k - 1) / 3000.0, e)),
+                      0.03);
         }
     }
 }
