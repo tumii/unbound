@@ -1987,5 +1987,149 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     EXPECT_TRUE(sameVelocity(decided_round->live.velocity, applied_round->live.velocity));
 }
 
+// ---- boom blaster: the energy gate and the catch-up sweep on the authored path -----------
+
+// A heavy at `author_x_mm` holding the boom blaster on its large carrier, energy at half its pool,
+// and a light bystander at `bystander_x_mm`, both on the x axis.
+WorldState boomWorld(std::int64_t author_x_mm, std::int64_t bystander_x_mm) {
+    PlayerState a = agentAt(k_author, suit::SuitType::k_heavy, author_x_mm);
+    a.live.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy / 2;
+    for (auto i = 1U; i <= 4U; ++i) {
+        auto weapons = a.spawn.loadout.weapons;
+        weapons[i] = WeaponType::k_boom_blaster;
+        if (holdClassForSlot(suit::SuitType::k_heavy, static_cast<InventorySlot>(i), weapons) ==
+            HoldClass::k_large) {
+            putInSlot(a, static_cast<InventorySlot>(i), WeaponType::k_boom_blaster);
+            a.live.slots.current = static_cast<std::uint8_t>(i);
+            break;
+        }
+    }
+    EXPECT_EQ(a.spawn.loadout.weapons[a.live.slots.current], WeaponType::k_boom_blaster);
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    w.agents.push_back(a);
+    w.agents.push_back(agentAt(k_bystander, suit::SuitType::k_light, bystander_x_mm));
+    return w;
+}
+
+PlayerControls idleControls(WorldState const& prev) {
+    PlayerControls c;
+    c.tick = nextTick(prev.tick);
+    return c;
+}
+
+// One tick with the author on `author_in` and every other agent idle.
+WorldState stepAll(WorldState const& prev, AgentInput const& author_in, GameMap const& map,
+                   WorldStepEvents* events = nullptr) {
+    WorldInput wi;
+    for (PlayerState const& a : prev.agents) {
+        PlayerInputState idle_in;
+        idle_in.controls.tick = nextTick(prev.tick);
+        wi.agent_inputs.push_back(a.spawn.agent_id == k_author ? author_in : AgentInput(idle_in));
+    }
+    return stepWorld(prev, wi, map, nullptr, events);
+}
+
+WorldState idleAll(WorldState w, GameMap const& map, int ticks) {
+    for (int i = 0; i < ticks; ++i) w = stepAll(w, AgentInput(idleControls(w), {}), map);
+    return w;
+}
+
+// The boom blaster shot the decide path produces from `w`, aimed level along +x.
+AgentAction decidedBoomShot(WorldState const& w, GameMap const& map) {
+    PlayerInputState in;
+    in.controls.tick = nextTick(w.tick);
+    in.controls.aim_target =
+        pointAt(toMillimeters(w.agents[0].live.body.position.x) + 50'000, 0, 1500);
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    WorldStepEvents events;
+    stepAll(w, AgentInput(in), map, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == k_author && r.action.kind == ActionKind::k_fire) {
+            AgentAction a = r.action;
+            a.seq = 1;
+            return a;
+        }
+    }
+    ADD_FAILURE() << "the decide path did not fire the boom blaster";
+    return {};
+}
+
+int boomFires(WorldStepEvents const& events) {
+    int n = 0;
+    for (FireEvent const& f : events.fires) n += f.weapon == WeaponType::k_boom_blaster ? 1 : 0;
+    return n;
+}
+
+// Applies `shot` on `before` once with energy one short of the cost (refused, gate closed) and
+// once as is (applied, paying the cost once against an idle control).
+void expectEnergyGated(WorldState const& before, AgentAction const& shot, GameMap const& map) {
+    std::int32_t const cost = weapon::fireEnergyCost(WeaponType::k_boom_blaster);
+    ASSERT_GT(cost, 0);
+    WorldState short_of = before;
+    short_of.agents[0].live.vitals.energy = cost - 1;
+    WorldStepEvents refused;
+    stepAll(short_of, AgentInput(idleControls(short_of), {shot}), map, &refused);
+    ASSERT_EQ(refused.rejected_actions.size(), 1U);
+    EXPECT_EQ(refused.rejected_actions[0].reason, ActionRejectReason::k_gate_closed);
+    EXPECT_EQ(boomFires(refused), 0);
+
+    WorldStepEvents applied;
+    WorldState const fired =
+        stepAll(before, AgentInput(idleControls(before), {shot}), map, &applied);
+    WorldState const control = stepAll(before, AgentInput(idleControls(before), {}), map);
+    EXPECT_TRUE(applied.rejected_actions.empty());
+    EXPECT_EQ(boomFires(applied),
+              static_cast<int>(weapon::describe(WeaponType::k_boom_blaster).firing.pellets));
+    EXPECT_EQ(author(control).live.vitals.energy - author(fired).live.vitals.energy, cost);
+}
+
+TEST(BoomBlasterEnergyGateTest, AnInTimeAuthoredShotNeedsItsEnergyCostAndPaysItOnce) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    expectEnergyGated(w0, decidedBoomShot(w0, map), map);
+}
+
+TEST(BoomBlasterEnergyGateTest, ALateAuthoredShotNeedsItsEnergyCostAndPaysItOnce) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    AgentAction const shot = decidedBoomShot(w0, map);
+    expectEnergyGated(idleAll(w0, map, 3), shot, map);
+}
+
+// A shot applied 10 ticks after it was authored: its parts flew past a bystander 3 m ahead
+// during the catch-up (still inside the map, no bounce), and the catch-up sweep still pushes it
+// on the apply tick.
+TEST(BoomBlasterCatchUpTest, ALateShotPushesAnAgentOnItsCaughtUpPath) {
+    GameMap const map = flatFloor();
+    auto const half = static_cast<std::int64_t>(map.width_m * 1000.0 / 2.0);
+    std::int64_t const start = -half + 1'000;  // the map's -x end: room for the whole catch-up
+    WorldState const w0 = boomWorld(start, start + 3'000);
+    AgentAction const shot = decidedBoomShot(w0, map);
+    ASSERT_LE(10, k_action_late_window_ticks);
+    WorldState const before = idleAll(w0, map, 10);
+
+    WorldStepEvents events;
+    WorldState const late = stepAll(before, AgentInput(idleControls(before), {shot}), map, &events);
+    WorldState const control = stepAll(before, AgentInput(idleControls(before), {}), map);
+    ASSERT_TRUE(events.rejected_actions.empty());
+    PlayerState const* pushed = findAgent(late, k_bystander);
+    PlayerState const* still = findAgent(control, k_bystander);
+    ASSERT_NE(pushed, nullptr);
+    ASSERT_NE(still, nullptr);
+    EXPECT_GT(pushed->live.body.velocity.x, still->live.body.velocity.x);
+    bool recorded = false;
+    for (ProjectileState const& p : late.projectiles) {
+        for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
+            recorded = recorded || p.live.shockwave_hits.agents[i] == k_bystander;
+        }
+    }
+    EXPECT_TRUE(recorded);
+    for (ProjectileState const& p : late.projectiles) {
+        EXPECT_FALSE(p.live.left_map_at.has_value()) << "setup: the parts stay inside the map";
+    }
+}
+
 }  // namespace
 }  // namespace unbound
