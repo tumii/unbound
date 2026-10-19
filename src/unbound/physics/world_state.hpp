@@ -180,9 +180,10 @@ struct WorldStepTiming {
 ///   shot's energy cost is paid in `step()` (`FireGateInputs::energy_covers`). A part of a shot
 ///   authored before this tick records every catch-up step after which it is free, not
 ///   despawning and inside the map; this tick's `applyShockwavePushes` judges those steps (each
-///   at its own tick's radius and push, targets moved back along their velocity) before the
-///   part's own sweep, so the targets its caught-up path met, bounces included, are pushed at the
-///   produced tick.
+///   at its own tick's radius and push, targets moved back along their velocity before this
+///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
+///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
+///   velocities at the produced tick.
 /// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
