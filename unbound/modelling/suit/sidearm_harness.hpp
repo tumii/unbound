@@ -41,9 +41,9 @@ struct SidearmHarness {
 ///   `bazel run -c opt //tools/arm_layout:search -- --sidearm`.
 /// \todo ISSUE 26-10-19-07 Side-arm harness clearance not met
 inline constexpr std::array<SidearmHarness, 3> k_sidearm_harness_rows{{
-    {.pivot_back = 130 * mm, .pivot_below = 35 * mm, .rest_angle = 180 * deg},
-    {.pivot_back = 140 * mm, .pivot_below = 40 * mm, .rest_angle = 180 * deg},
-    {.pivot_back = 155 * mm, .pivot_below = 50 * mm, .rest_angle = 180 * deg},
+    {.pivot_back = 200 * mm, .pivot_below = 120 * mm, .rest_angle = 185 * deg},
+    {.pivot_back = 200 * mm, .pivot_below = 115 * mm, .rest_angle = 180 * deg},
+    {.pivot_back = 180 * mm, .pivot_below = 120 * mm, .rest_angle = 180 * deg},
 }};
 
 static_assert(sidearmHarnessAdmissible(k_sidearm_harness_rows[0]));
