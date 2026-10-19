@@ -105,3 +105,4 @@
 //src/unbound/app:arm_base_smoke_test -> //src/unbound/physics:sim  # link: stepWorld is defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/physics:presentation_fold_test -> //src/unbound/physics:sim  # link: stepWorld is declared in :types headers and defined in :sim; stepWorld in the smoke test
 //src/unbound/physics:shockwave_part_flight_test -> //src/unbound/physics:sim  # link: stepProjectile and resolveProjectileCollisions are declared in :types headers and defined in :sim
+//src/unbound/physics:launcher_shell_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
