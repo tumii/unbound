@@ -30,6 +30,16 @@ bool sameColor(SDL_FColor a, SDL_FColor b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
 
+// --- trailWindowNsForProjectile ---
+
+// The launchers' shell trails like the thrown grenade, and so does the mine (one window).
+TEST(TrailWindowNsForProjectileTest, LauncherShellGetsTheGrenadesWindow) {
+    std::int64_t const grenade = trailWindowNsForProjectile(weapon::ProjectileType::k_grenade);
+    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_launcher_grenade), grenade);
+    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_mine), grenade);
+    EXPECT_GT(grenade, 0);
+}
+
 // --- opaqueSdlColor ---
 
 TEST(OpaqueSdlColorTest, AlphaIsOneWhateverTheInputAlpha) {

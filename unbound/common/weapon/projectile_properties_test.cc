@@ -37,6 +37,16 @@ TEST(LauncherGrenadeRowTest, FliesLikeTheThrownGrenadeWithAFortyMillimeterContac
     EXPECT_FALSE(shell.beam);
 }
 
+TEST(LauncherGrenadeRowTest, BothGrenadeRowsReadTheSharedFlightNumbers) {
+    for (weapon::ProjectileType const type :
+         {weapon::ProjectileType::k_grenade, weapon::ProjectileType::k_launcher_grenade}) {
+        weapon::ProjectileDescription const& row = weapon::describe(type);
+        EXPECT_EQ(row.mass, weapon::k_grenade_mass);
+        EXPECT_EQ(row.restitution, weapon::k_grenade_restitution);
+        EXPECT_EQ(row.air_drag, weapon::k_grenade_air_drag);
+    }
+}
+
 TEST(LauncherGrenadeRowTest, TheThumperAndGrenadeLaunchersFireItAndNoArmItemDoes) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_thumper, weapon::WeaponType::k_grenade_launcher_s,
