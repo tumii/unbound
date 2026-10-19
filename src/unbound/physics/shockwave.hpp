@@ -45,6 +45,13 @@ struct LateShockwaveSweep {
     std::uint8_t bounces = 0;
 };
 
+/// \brief One shot recoil stepWorld applied this tick: agent `agent_id`'s velocity changed by
+///   `velocity_delta` (whole mm/s).
+struct ShotRecoil {
+    std::uint64_t agent_id = 0;
+    Vec3<ExactSpeed> velocity_delta{};
+};
+
 /// \brief Every shockwave part's pushes this tick, its catch-up flight included.
 /// \detail Order and late sweeps: for each round with a `k_shockwave` body, in ascending
 ///   `spawn.id` order, first every element of `late_sweeps` with its `round_id`, in ascending
@@ -56,15 +63,17 @@ struct LateShockwaveSweep {
 ///   substitutions: segment `from` to `to`, `R = projectileRadius(p, τ)`, `J = shockwavePush(p,
 ///   τ)`, the owner eligible iff the sweep's `bounces >= 1`, `w = to` (the part's velocity `v` is
 ///   still its velocity at the call). Agents and free flag rounds are tested, and pushed, as if
-///   each stood moved back by `velocity * (now - τ)` (its own velocity on entry to this call,
-///   before any push of this call, in mm/s times seconds), both ends of its swept volume and its
-///   push reference point (capsule centre, flag centre of mass) alike. Planted flags are tested
-///   where they are. Every push, late or in time, changes velocities now; its damage is applied,
-///   and its `DamageEvent` built, at `now` with the agent's current position. All sweeps of a part
-///   share `p.live.shockwave_hits`, so a target is pushed at most once per part, by the first sweep
-///   in this order that reaches it. An element whose `round_id` names no `k_shockwave` round in
-///   `projectiles` is ignored. With empty `late_sweeps` the result is exactly the in-time pass
-///   alone.
+///   each stood moved back by `velocity * (now - τ)` (its velocity before this tick's shot
+///   recoil: its velocity on entry to this call, before any push of this call, minus every
+///   `velocity_delta` of `shot_recoils` naming its `agent_id`; a free flag round's velocity on
+///   entry; in mm/s times seconds; `shot_recoils` is read for nothing else), both ends of its swept
+///   volume and its push reference point (capsule centre, flag centre of mass) alike. Planted flags
+///   are tested where they are. Every push, late or in time, changes velocities now; its damage is
+///   applied, and its `DamageEvent` built, at `now` with the agent's current position. All sweeps
+///   of a part share `p.live.shockwave_hits`, so a target is pushed at most once per part, by the
+///   first sweep in this order that reaches it. An element whose `round_id` names no `k_shockwave`
+///   round in `projectiles` is ignored. With empty `late_sweeps` the result is exactly the in-time
+///   pass alone.
 /// \detail The in-time sweep: for each round with a `k_shockwave` body that is `k_free`, not
 ///   `should_despawn` and without `left_map_at`, in ascending `spawn.id` order, with `R =
 ///   projectileRadius(p, now)`, `J = shockwavePush(p, now)` (unbound/kinematics/projectile.hpp), `w
@@ -108,6 +117,7 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::vector<PlayerState>& agents, std::span<FlagState const> flags,
                           SessionRules const& rules, TickPoint now,
                           std::span<LateShockwaveSweep const> late_sweeps,
+                          std::span<ShotRecoil const> shot_recoils,
                           std::vector<DamageEvent>& damage_out,
                           std::vector<PlantedFlagPush>& planted_out);
 

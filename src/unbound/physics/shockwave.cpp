@@ -76,7 +76,7 @@ std::vector<std::size_t> orderBy(std::vector<T> const& items, Key key) {
 /// \brief One sweep of a shockwave part: its swept segment, the radius and push it is judged
 ///   with, the bounce count the owner rule reads, and how long before `now` (seconds) it
 ///   happened; agents and free flag rounds are moved back by that time along their velocity as
-///   it was on entry to `applyShockwavePushes` (`agent_velocities` by agent index,
+///   it was before this tick's shot recoil (`agent_velocities` by agent index,
 ///   `round_velocities` by projectile index, mm/s).
 struct Sweep {
     Vec3<Length> start;
@@ -241,6 +241,7 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::vector<PlayerState>& agents, std::span<FlagState const> flags,
                           SessionRules const& rules, TickPoint now,
                           std::span<LateShockwaveSweep const> late_sweeps,
+                          std::span<ShotRecoil const> shot_recoils,
                           std::vector<DamageEvent>& damage_out,
                           std::vector<PlantedFlagPush>& planted_out) {
     std::vector<std::size_t> const round_order =
@@ -250,7 +251,12 @@ void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
     std::vector<Vec3d> agent_velocities;
     agent_velocities.reserve(agents.size());
     for (PlayerState const& agent : agents) {
-        agent_velocities.push_back(toVec3d(agent.live.body.velocity));
+        Vec3<ExactSpeed> velocity = agent.live.body.velocity;
+        for (ShotRecoil const& recoil : shot_recoils) {
+            if (recoil.agent_id == agent.spawn.agent_id)
+                velocity = velocity - recoil.velocity_delta;
+        }
+        agent_velocities.push_back(toVec3d(velocity));
     }
     std::vector<Vec3d> round_velocities;
     round_velocities.reserve(projectiles.size());

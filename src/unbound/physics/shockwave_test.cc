@@ -76,8 +76,8 @@ struct PushOutput {
 PushOutput push(std::vector<ProjectileState>& parts, std::vector<PlayerState>& agents,
                 SessionRules const& rules = {}) {
     PushOutput r;
-    applyShockwavePushes(parts, agents, std::span<FlagState const>{}, rules, now(), {}, r.damage,
-                         r.planted);
+    applyShockwavePushes(parts, agents, std::span<FlagState const>{}, rules, now(), {}, {},
+                         r.damage, r.planted);
     return r;
 }
 
@@ -353,7 +353,7 @@ TEST(ApplyShockwavePushesTest, APlantedFlagGetsOnePlantedFlagPushPerPart) {
     std::vector<FlagState> const flags{flag};
     std::vector<DamageEvent> damage;
     std::vector<PlantedFlagPush> planted;
-    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, damage, planted);
+    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, {}, damage, planted);
     ASSERT_EQ(planted.size(), 1U);
     EXPECT_EQ(planted[0].flag_index, 0U);
     EXPECT_EQ(planted[0].owner, k_shooter);
@@ -363,7 +363,7 @@ TEST(ApplyShockwavePushesTest, APlantedFlagGetsOnePlantedFlagPushPerPart) {
     EXPECT_EQ(parts[0].live.shockwave_hits.flags[0], flagProjectileId(0, flag.live.launches));
 
     planted.clear();
-    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, damage, planted);
+    applyShockwavePushes(parts, agents, flags, SessionRules{}, now(), {}, {}, damage, planted);
     EXPECT_TRUE(planted.empty());
 }
 
@@ -435,7 +435,7 @@ PushOutput pushLate(std::vector<ProjectileState>& parts, std::vector<PlayerState
                     std::vector<LateShockwaveSweep> const& late, SessionRules const& rules = {},
                     std::span<FlagState const> flags = {}) {
     PushOutput r;
-    applyShockwavePushes(parts, agents, flags, rules, now(), late, r.damage, r.planted);
+    applyShockwavePushes(parts, agents, flags, rules, now(), late, {}, r.damage, r.planted);
     return r;
 }
 
