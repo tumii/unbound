@@ -1166,6 +1166,18 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "sky_test",
+    srcs = ["sky_test.cc"],
+    deps = [
+        ":sky",
+        "//src/unbound/world",
+        "//unbound/structure:layer_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Death debris: a vanished suit's body parts as loose pieces against the static map, and the
 # per-renderer memory that notices the vanished suit. No SDL runtime; the SDL_FColor it names comes
 # with bodyPartTone (:entity_visual_tuning).

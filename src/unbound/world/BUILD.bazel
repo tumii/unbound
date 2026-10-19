@@ -322,6 +322,23 @@ cc_test(
 )
 
 cc_test(
+    name = "viewer_stage_test",
+    srcs = ["viewer_stage_test.cc"],
+    deps = [
+        ":viewer_stage",
+        ":world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "flat_map_test",
     srcs = ["flat_map_test.cc"],
     deps = [
