@@ -239,6 +239,9 @@ struct MatchStateData {
 struct SimRulesData {
     MatchPhase phase = MatchPhase::k_live;
     bool friendly_fire = false;
+    /// SessionRules::shockwave_damage_percent: one byte after friendly_fire; decode throws on a
+    ///   value > 100 ("net message: invalid shockwave damage percent").
+    std::uint8_t shockwave_damage_percent = 0;
 };
 
 /// \brief Spectating is its OWN request kind, not the k_spectator_team number
