@@ -35,6 +35,35 @@ namespace unbound::app {
 ///   chaingun S...).
 void installLoadoutChoices();
 
+/// \brief A loadout's config tokens: the `loadouts` domain's per-loadout fields other than its
+///   name, as plain strings.
+struct LoadoutTokens {
+    std::string suit;
+    std::string melee;
+    std::string weapon_1;
+    std::string weapon_2;
+    std::string weapon_3;
+    std::string weapon_4;
+    std::string grenade_chassis;
+    std::string grenade_payload;
+    std::string arm_item;
+    std::string arm_weapon;
+    [[nodiscard]] bool operator==(LoadoutTokens const&) const = default;
+};
+
+/// \brief `tokens` as the sim's `Loadout`, by exactly the mapping `loadoutFromConfig` documents
+///   (unknown suit token -> `k_light`, unknown weapon or melee token -> `k_none`, grenade
+///   chassis/payload through `armThrowFromNames`, `arm_item` through `armItemFromToken`,
+///   `arm_weapon` through `weapon::weaponFromName`), then `sanitizeLoadout`; the result always
+///   satisfies `validateLoadout`. Pure.
+[[nodiscard]] Loadout loadoutFromTokens(LoadoutTokens const& tokens);
+
+/// \brief `loadout`'s tokens, exactly as `loadoutToConfig` writes them (the grenade
+///   chassis/payload name the arm weapon when it is an arm throwable, `weapon::k_default_arm_throw`
+///   otherwise; `arm_weapon` is `none` unless the arm item is `k_weapon`). `loadoutFromTokens` of
+///   the result is `loadout` for every `loadout` satisfying `validateLoadout`. Pure.
+[[nodiscard]] LoadoutTokens loadoutTokens(Loadout const& loadout);
+
 /// \brief The `i`-th (1-based) loadout, read out of `config` as the sim's `Loadout`: the suit,
 ///   melee and weapon-slot token fields (`weapon::name`) mapped through the tables (a suit token is
 ///   recognized iff it is exactly a `suit::name`, case-sensitive, via `suit::suitFromName`; an
@@ -47,7 +76,8 @@ void installLoadoutChoices();
 ///   unconditionally -- it is simply ignored downstream when `arm_item != k_weapon`), then passed
 ///   through `sanitizeLoadout` so the result always satisfies `validateLoadout` even for a
 ///   hand-edited or ill-fitting file (an ill-fitting `arm_weapon`, or one present while
-///   `arm_item != weapon`, is repaired the same way any other slot mismatch is).
+///   `arm_item != weapon`, is repaired the same way any other slot mismatch is). Equal to
+///   `loadoutFromTokens` of the loadout's fields.
 /// \pre `1 <= i && i <= 9`.
 [[nodiscard]] Loadout loadoutFromConfig(GameConfig const& config, int i);
 
