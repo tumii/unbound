@@ -118,13 +118,15 @@ TEST(TubeSwitchSceneTest, AMediumSwitchingBackAndForthRunsBothPathsAndEndsWithTh
     }
 }
 
-// An idle frame on every suit, after a switch has settled: the utility arm (grenade, idle) hangs
+// An idle frame on every suit, after a switch has settled: the utility arm (`--arm-item grenade`,
+// a three-segment arm at rest) hangs
 // its hand end below its root.
 TEST(TubeSwitchSceneTest, AfterASettledSwitchTheIdleUtilityArmsHandIsBelowItsRoot) {
     for (char const* suit_name : {"light", "medium", "heavy"}) {
         SCOPED_TRACE(suit_name);
-        std::variant<tools::SceneScript, std::string> const parsed = tools::parseSceneArgs(
-            {"--out", "unwritten", "--suit", suit_name, "--do", "switch:1@0"});
+        std::variant<tools::SceneScript, std::string> const parsed =
+            tools::parseSceneArgs({"--out", "unwritten", "--suit", suit_name, "--arm-item",
+                                   "grenade", "--do", "switch:1@0"});
         ASSERT_TRUE(std::holds_alternative<tools::SceneScript>(parsed))
             << std::get<std::string>(parsed);
         tools::SceneScript const& script = std::get<tools::SceneScript>(parsed);
