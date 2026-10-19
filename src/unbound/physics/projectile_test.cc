@@ -3621,5 +3621,13 @@ TEST(ResolveProjectileCollisionsTest, ADirectHitOnASpawnHeldTargetReportsNoBlock
     }
 }
 
+// The protector's target rule picks large rounds (`!isSmall`): the launchers' shell is as eligible
+// as the thrown grenade.
+TEST(IsSmallTest, TheLauncherShellIsALargeRoundLikeTheGrenade) {
+    EXPECT_EQ(isSmall(weapon::ProjectileType::k_launcher_grenade),
+              isSmall(weapon::ProjectileType::k_grenade));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_launcher_grenade));
+}
+
 }  // namespace
 }  // namespace unbound

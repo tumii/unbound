@@ -9,7 +9,6 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -189,6 +188,17 @@ TEST(LauncherShellSmokeTest, LightThumperShellFliesAtTheWallAndExplodes) {
     GameMap const map = verticalSideCavern();
     ShotRun const r = run(light, map, ticksFor(extension<weapon::Fuse>(gun)->hard_fuse));
     expectShellFliesAndExplodes(r, gun);
+
+    // k_impact: triggers on its first contact, never bounces -- here the wall face.
+    ASSERT_EQ(weapon::describe(gun).behavior, weapon::ImpactBehavior::k_impact);
+    ASSERT_EQ(r.fires.size(), 1U);
+    for (BounceEvent const& b : r.bounces) EXPECT_NE(b.projectile_id, r.fires[0].projectile_id);
+    Length const radius = weapon::describe(weapon::ProjectileType::k_launcher_grenade).radius;
+    for (ExplosionEvent const& e : r.explosions) {
+        if (e.projectile_id != r.fires[0].projectile_id) continue;
+        Length const gap = Length{k_wall_face_mm * mm} - Length{e.position.x};
+        EXPECT_QUANTITY_NEAR(gap, 0.0 * mm, radius + 1.0 * mm);
+    }
 }
 
 TEST(LauncherShellSmokeTest, HeavyGrenadeLauncherLShellFliesAndExplodes) {
@@ -228,14 +238,6 @@ TEST(LauncherShellSmokeTest, EachScenarioGivesTheSameEventsOnTwoRuns) {
         PlayerState const shooter = shooterWith(c.suit, c.gun);
         expectSameEvents(run(shooter, map, c.ticks), run(shooter, map, c.ticks));
     }
-}
-
-// The protector's target rule picks large rounds (`!isSmall`): the launchers' shell is as eligible
-// as the thrown grenade.
-TEST(LauncherShellSmokeTest, TheShellIsALargeRoundLikeTheGrenade) {
-    EXPECT_EQ(isSmall(weapon::ProjectileType::k_launcher_grenade),
-              isSmall(weapon::ProjectileType::k_grenade));
-    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_launcher_grenade));
 }
 
 }  // namespace unbound
