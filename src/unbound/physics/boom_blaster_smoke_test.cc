@@ -14,6 +14,7 @@
 
 #include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -22,6 +23,8 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
+#include "unbound/game/flag.hpp"
+#include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -29,6 +32,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/flag.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
@@ -96,6 +100,13 @@ struct Pair {
     std::optional<Vec3<ExactSpeed>> recoil;
     // Per agent: its velocity over the control's on the first tick a part recorded it.
     std::map<std::uint64_t, Vec3<ExactSpeed>> first_push;
+    // Per agent: how many parts recorded it.
+    std::map<std::uint64_t, int> parts_reaching;
+    // Per push on the light: the hitpoints the damage rule gives it,
+    // llround(percent / 100 * bluntHitpoints(shockwavePush(part, tick))).
+    std::vector<std::int32_t> expected_light_damage;
+    // Whether some part recorded the free flag round.
+    bool flag_recorded = false;
 };
 
 Vec3<ExactSpeed> velocityOver(WorldState const& fired, WorldState const& control, std::uint64_t id);
@@ -105,6 +116,7 @@ Vec3<ExactSpeed> velocityOver(WorldState const& fired, WorldState const& control
 Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
     GameMap const map = flatFloor();
     Pair r{start, start};
+    std::map<std::uint64_t, std::size_t> seen_agents;  // part id -> agent count already counted
     for (int t = 0; t < ticks; ++t) {
         PlayerInputState in;
         in.controls.aim_target = aim;
@@ -140,6 +152,19 @@ Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
             if (p.spawn.weapon != k_w) continue;
             ShockwaveHits const& h = p.live.shockwave_hits;
             r.max_bounces = std::max<int>(r.max_bounces, h.bounces);
+            for (std::size_t i = 0; i < h.flag_count; ++i) {
+                r.flag_recorded = r.flag_recorded || h.flags[i] == flagProjectileId(0, 1);
+            }
+            std::size_t& counted = seen_agents[p.spawn.id];
+            for (std::size_t i = counted; i < h.agent_count; ++i) {
+                ++r.parts_reaching[h.agents[i]];
+                if (h.agents[i] == k_light) {
+                    double const share = start.rules.shockwave_damage_percent / 100.0;
+                    r.expected_light_damage.push_back(static_cast<std::int32_t>(
+                        std::llround(share * bluntHitpoints(shockwavePush(p, r.fired.tick)))));
+                }
+            }
+            counted = h.agent_count;
             for (std::size_t i = 0; i < h.agent_count; ++i) {
                 if (h.agents[i] == k_heavy) r.owner_pushed_after_bounce = true;
                 if (!r.first_push.contains(h.agents[i])) {
@@ -174,7 +199,31 @@ WorldState scenarioOne() {
     w.agents.push_back(boomHeavy());
     w.agents.push_back(standing(k_light, suit::SuitType::k_light, 10'000, 0, 2));
     w.agents.push_back(standing(k_mate, suit::SuitType::k_medium, 10'000, 3'000, 1));
+    // A free flag 15 m ahead: a flying flag round just above the floor on the line.
+    FlagState flag;
+    flag.spawn.team_id = 2;
+    flag.live.phase = FlagPhase::k_flying;
+    flag.live.launches = 1;
+    flag.live.return_remaining_ns = 30'000'000'000 * ns;
+    flag.live.position = aimAt(15'000, 0, 400);
+    w.flags.push_back(flag);
+    ProjectileState round;
+    round.spawn.id = flagProjectileId(0, 1);
+    round.spawn.weapon = WeaponType::k_flag_throw;
+    round.spawn.owner = 99;
+    auto const flag_radius = static_cast<std::int64_t>(
+        weapon::describe(weapon::ProjectileType::k_flag).radius.numerical_value_in(mm));
+    round.live.position = aimAt(15'000, 0, 400 + flag_radius);
+    round.live.prev_position = round.live.position;
+    w.projectiles.push_back(round);
     return w;
+}
+
+ProjectileState const* flagRound(WorldState const& w) {
+    for (ProjectileState const& p : w.projectiles) {
+        if (p.spawn.id == flagProjectileId(0, 1)) return &p;
+    }
+    return nullptr;
 }
 
 Vec3Point<ExactLength> aimAtLightsChest() {
@@ -195,13 +244,21 @@ TEST(BoomBlasterSmokeTest, PushesTheLightForwardWithoutDamageAndThrowsTheShooter
     EXPECT_LT(abs(light.y), light.x);
     EXPECT_TRUE(r.damage.empty());
 
-    // The teammate 3 m off the line moves only if a part reached it, and then away from the line.
-    if (r.first_push.contains(k_mate)) {
-        EXPECT_GE(r.first_push.at(k_mate).y, 0 * mm / s);
+    // The teammate 3 m off the line at 10 m is out of every part's reach: no part records it and
+    // it moves exactly as in the control world.
+    EXPECT_FALSE(r.parts_reaching.contains(k_mate));
+    EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).x);
+    EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).y);
+    EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).z);
+
+    // The free flag 15 m ahead is reached and pushed forward.
+    EXPECT_TRUE(r.flag_recorded);
+    ProjectileState const* flag = flagRound(r.fired);
+    ProjectileState const* flag_control = flagRound(r.control);
+    if (flag != nullptr && flag_control != nullptr) {
+        EXPECT_GT(flag->live.velocity.x, flag_control->live.velocity.x);
     } else {
-        EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).x);
-        EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).y);
-        EXPECT_QUANTITY_EQ(0 * mm / s, deltaV(r, k_mate).z);
+        EXPECT_GT(r.fired.flags[0].live.position.x, r.control.flags[0].live.position.x);
     }
 
     // Recoil: on the shot's tick the shooter is pushed back along the aim.
@@ -223,7 +280,7 @@ TEST(BoomBlasterSmokeTest, TooLittleEnergyRefusesTheShot) {
     start.agents[0].live.vitals.energy = weapon::fireEnergyCost(k_w) - 1;
     Pair const r = run(start, aimAtLightsChest(), 1);
     EXPECT_EQ(r.shots, 0);
-    EXPECT_TRUE(r.fired.projectiles.empty());
+    for (ProjectileState const& p : r.fired.projectiles) EXPECT_NE(p.spawn.weapon, k_w);
 }
 
 TEST(BoomBlasterSmokeTest, OneShotSpawnsSevenPartsWithConsecutiveIds) {
@@ -243,16 +300,20 @@ TEST(BoomBlasterSmokeTest, WithADamageShareTheLightTakesHitpointsFromThePushes) 
     start.rules.shockwave_damage_percent = 10;
     Pair const r = run(start, aimAtLightsChest(), 30);
     std::int32_t total = 0;
+    std::vector<std::int32_t> got;
     for (DamageEvent const& d : r.damage) {
         if (d.target_agent != k_light) continue;
         EXPECT_EQ(d.source_owner, k_heavy);
         EXPECT_EQ(d.weapon, k_w);
-        // Each push deals 10 % of the rule's hitpoints; one part's push is at most peak / 7.
-        double const most = 0.10 * bluntHitpoints(row().peak_impulse / 7.0);
-        EXPECT_GT(d.amount, 0);
-        EXPECT_LE(d.amount, std::llround(most));
+        got.push_back(d.amount);
         total += d.amount;
     }
+    // One event per push, each exactly 10 % of the rule's hitpoints for that part's push.
+    std::vector<std::int32_t> want = r.expected_light_damage;
+    std::sort(got.begin(), got.end());
+    std::sort(want.begin(), want.end());
+    EXPECT_FALSE(want.empty());
+    EXPECT_EQ(got, want);
     EXPECT_GT(total, 0);
     // The teammate takes nothing (friendly fire off).
     for (DamageEvent const& d : r.damage) EXPECT_NE(d.target_agent, k_mate);
@@ -382,6 +443,80 @@ TEST(ShotgunPatternSmokeTest, FiredPelletsRingTheCentreEvenly) {
                     std::atan(k_shotgun_ring_tan), tolerance)
             << k;
     }
+}
+
+// A teammate just off the line at 10 m is reached by some parts of the cluster but not all, and
+// is pushed forward and away from the line.
+TEST(BoomBlasterSmokeTest, ATeammateAtTheClustersEdgeIsPushedByThePartsThatReachIt) {
+    WorldState start = scenarioOne();
+    for (PlayerState& a : start.agents) {
+        if (a.spawn.agent_id == k_mate) {
+            a.live.body.position = aimAt(10'000, 1'200, 0);
+            a.live.body.prev_position = a.live.body.position;
+        }
+    }
+    Pair const r = run(start, aimAtLightsChest(), 30);
+    ASSERT_TRUE(r.parts_reaching.contains(k_mate));
+    EXPECT_GE(r.parts_reaching.at(k_mate), 1);
+    EXPECT_LT(r.parts_reaching.at(k_mate), static_cast<int>(weapon::describe(k_w).firing.pellets));
+    Vec3<ExactSpeed> const mate = r.first_push.at(k_mate);
+    EXPECT_GT(mate.x, 0 * mm / s);
+    EXPECT_GT(mate.y, 0 * mm / s);
+    EXPECT_TRUE(r.damage.empty());
+}
+
+// A client that takes the world mid-flight off the wire and re-simulates it sees the same part
+// radii, hit lists and bounces as the server.
+TEST(BoomBlasterSmokeTest, AClientResimulatingThePartsSeesTheSameRadiiAndBounces) {
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    w.agents.push_back(boomHeavy());
+    w.agents.push_back(standing(k_light, suit::SuitType::k_light, 6'000, 0, 2));
+    // Aimed down at the floor 4 m ahead so parts bounce during the re-simulated span.
+    Pair const r = run(w, aimAt(4'000, 0, 0), 3);
+    ASSERT_EQ(r.shots, 1);
+
+    GameMap const map = flatFloor();
+    WorldState server = r.fired;
+    WorldState client = deserializeWorldState(serializeWorldState(server));
+    // The session rules are not on the wire; a client re-applies them (GameClient's overrides).
+    client.rules.constraint = server.rules.constraint;
+    client.rules.friendly_fire = server.rules.friendly_fire;
+    client.rules.shockwave_damage_percent = server.rules.shockwave_damage_percent;
+    int bounced = 0;
+    for (int t = 0; t < 25; ++t) {
+        auto idle = [](WorldState const& s) {
+            WorldInput wi;
+            for (std::size_t i = 0; i < s.agents.size(); ++i) {
+                PlayerInputState in;
+                in.controls.tick = s.tick + k_physics_tick_ns * ns;
+                wi.agent_inputs.push_back(AgentInput(in));
+            }
+            return wi;
+        };
+        server = stepWorld(server, idle(server), map);
+        client = stepWorld(client, idle(client), map);
+        ASSERT_EQ(server.projectiles.size(), client.projectiles.size()) << t;
+        for (std::size_t i = 0; i < server.projectiles.size(); ++i) {
+            ProjectileState const& a = server.projectiles[i];
+            ProjectileState const& b = client.projectiles[i];
+            EXPECT_EQ(a.spawn.id, b.spawn.id);
+            EXPECT_QUANTITY_EQ(projectileRadius(a, server.tick), projectileRadius(b, client.tick));
+            ShockwaveHits const& ha = a.live.shockwave_hits;
+            ShockwaveHits const& hb = b.live.shockwave_hits;
+            EXPECT_EQ(ha.bounces, hb.bounces) << t << " part " << i;
+            ASSERT_EQ(ha.agent_count, hb.agent_count) << t << " part " << i;
+            for (std::size_t k = 0; k < ha.agent_count; ++k) {
+                EXPECT_EQ(ha.agents[k], hb.agents[k]) << t << " part " << i;
+            }
+            ASSERT_EQ(ha.flag_count, hb.flag_count) << t << " part " << i;
+            for (std::size_t k = 0; k < ha.flag_count; ++k) {
+                EXPECT_EQ(ha.flags[k], hb.flags[k]) << t << " part " << i;
+            }
+            bounced = std::max<int>(bounced, a.live.shockwave_hits.bounces);
+        }
+    }
+    EXPECT_GE(bounced, 1) << "setup: some part bounced in the re-simulated span";
 }
 
 }  // namespace unbound
