@@ -1,7 +1,7 @@
 # Fix stowed/drawn weapon placement and trigger boxes
 
 Area: render-3d
-Where: stowed railgun, stowed mortar; stowed railgun placement; weaponMuzzleOffset, k_left_shoulder; weapon part drawing (weaponParts); large gun stow, nameplate; frozen gun path, side-arm pistol
+Where: stowed railgun, stowed mortar; stowed railgun placement; weaponMuzzleOffset, k_left_shoulder; weapon part drawing (weaponParts); large gun stow, nameplate; frozen gun path
 
 Stowed and drawn large-weapon placement relative to the suit. Done when each item below is fixed.
 
@@ -10,4 +10,4 @@ Stowed and drawn large-weapon placement relative to the suit. Done when each ite
 - [ ] (c) [weaponMuzzleOffset, k_left_shoulder] Large weapons float above the left shoulder (disc/shuriken L 140-220 mm, others 37-229 mm; only chaingun_l rests on it), with one shared `k_left_shoulder` for all sizes; a per-weapon `up` in `weaponMuzzleOffset` would seat them.
 - [ ] (d) [weapon part drawing (weaponParts)] Trigger boxes are drawn on stowed and rest weapons (the stowed side arm reads as a T across the right forearm), and the arm railgun's trigger hangs behind the gripping hand. Skip or reposition triggers when the weapon is not held.
 - [ ] (e) [large gun stow, nameplate] Pre-existing: the ego nameplate and health bar are drawn over the drawn large gun; the stowed large gun hangs inside the utility-arm cluster at rest; at mid-draw the swinging gun passes close to the utility arms.
-- [ ] (f) [frozen gun path, side-arm pistol] Drawn railgun, mortar and disc launcher M sit level on or just above the crown and cover the nameplate and health bar (frozen gun path). The side-arm pistol floats unheld at the start of a slot switch (low confidence).
+- [ ] (f) [frozen gun path] Drawn railgun, mortar and disc launcher M sit level on or just above the crown and cover the nameplate and health bar (frozen gun path).
