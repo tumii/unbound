@@ -72,6 +72,9 @@ inline constexpr MilliMeterI32 k_boom_blaster_half_width = 180 * mm;
 /// \brief The boom blaster's half thickness (up): a flat slab, above the grip minimum.
 inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
 
+/// \brief The mortar's rounded section's corner radius.
+inline constexpr MilliMeterI32 k_mortar_corner_radius = 50 * mm;
+
 /// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
 ///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
 ///   (one cluster for s and m, two for l).
@@ -413,6 +416,15 @@ inline constexpr std::array<WeaponPart, 1> k_ball_launcher_parts{{
                       .up = k_ball_launcher_rear_radius}},
 }};
 
+/// \brief The mortar's single part: a `k_rounded_box` equal to its envelope with long edges
+///   rounded by `k_mortar_corner_radius`.
+inline constexpr std::array<WeaponPart, 1> k_mortar_parts{{
+    {.shape = WeaponPartShape::k_rounded_box,
+     .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+     .half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_mortar),
+     .corner_radius = k_mortar_corner_radius},
+}};
+
 inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
     {.shape = WeaponPartShape::k_cylinder,
      .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
@@ -614,6 +626,7 @@ inline namespace modelling {
 ///     `+E.forward`, on a ring of `chaingunRingRadius(type)` about the cluster axis, barrel `k` at
 ///     `2 pi k / n` from `+up` toward `-right` (the first at the top), offsets rounded to whole mm;
 ///   - railgun: 1 cylinder filling the envelope;
+///   - mortar: 1 `k_rounded_box` filling the envelope, `corner_radius = k_mortar_corner_radius`;
 ///   - ball launcher: 1 `k_frustum` part at offset 0 with `half_extents = {.right =
 ///     k_ball_launcher_muzzle_radius, .forward = k_ball_launcher_half_length, .up =
 ///     k_ball_launcher_rear_radius}` (front radius 140 > rear radius 50, half length 100); `spins`,
@@ -651,6 +664,8 @@ inline namespace modelling {
             return detail::k_chaingun_l_parts;
         case weapon::WeaponType::k_railgun:
             return detail::k_railgun_parts;
+        case weapon::WeaponType::k_mortar:
+            return detail::k_mortar_parts;
         case weapon::WeaponType::k_ball_launcher:
             return detail::k_ball_launcher_parts;
         case weapon::WeaponType::k_impaler_s:
@@ -876,6 +891,24 @@ namespace detail {
     return true;
 }
 static_assert(foldedEnvelopesFitTheBox());
+
+/// \brief Every `k_rounded_box` part has `0 < corner_radius <= min(right, up)` of its half
+///   extents; every other part has `corner_radius == 0`.
+[[nodiscard]] constexpr bool cornerRadiiFitTheirParts() {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        for (WeaponPart const& part : weaponParts(static_cast<weapon::WeaponType>(i))) {
+            bool const rounded = part.shape == WeaponPartShape::k_rounded_box;
+            if (!rounded && part.corner_radius != 0 * mm) return false;
+            if (rounded &&
+                (part.corner_radius <= 0 * mm ||
+                 part.corner_radius > std::min(part.half_extents.right, part.half_extents.up))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static_assert(cornerRadiiFitTheirParts());
 
 }  // namespace detail
 

@@ -190,7 +190,7 @@ std::vector<GunBox> gunBoxes(WeaponPartPoses const& parts) {
         double const x = part.pose.half_extents.x.numerical_value_in(mm);
         double const y = part.pose.half_extents.y.numerical_value_in(mm);
         double const z = part.pose.half_extents.z.numerical_value_in(mm);
-        if (part.shape == WeaponPartShape::k_box) {
+        if (checkedShape(part.shape) == WeaponPartShape::k_box) {
             boxes.push_back({part.pose, {x, y, z}});
         } else {
             double const radial = std::max(x, y);

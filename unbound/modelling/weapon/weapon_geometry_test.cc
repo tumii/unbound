@@ -135,7 +135,7 @@ TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
 }
 
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
-    std::array<weapon::WeaponType, 12> const single_box_weapons = {
+    std::array<weapon::WeaponType, 11> const single_box_weapons = {
         weapon::WeaponType::k_melee,
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_thumper,
@@ -145,7 +145,6 @@ TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
         weapon::WeaponType::k_grenade_launcher_s,
         weapon::WeaponType::k_grenade_launcher_m,
         weapon::WeaponType::k_grenade_launcher_l,
-        weapon::WeaponType::k_mortar,
         weapon::k_default_arm_throw,
         weapon::WeaponType::k_none,
     };
@@ -383,7 +382,8 @@ TEST(WeaponPartsTest, NonEmptyExactlyForTheListedFamilies) {
         auto const type = static_cast<weapon::WeaponType>(i);
         bool const listed = type == weapon::WeaponType::k_shotgun || isChaingun(type) ||
                             type == weapon::WeaponType::k_railgun ||
-                            type == weapon::WeaponType::k_ball_launcher || isImpaler(type);
+                            type == weapon::WeaponType::k_ball_launcher ||
+                            type == weapon::WeaponType::k_mortar || isImpaler(type);
         EXPECT_EQ(!weaponParts(type).empty(), listed) << weapon::name(type);
     }
 }

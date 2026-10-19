@@ -116,11 +116,11 @@ struct Part {
 /// \brief `pose` as a `Part` in untyped mm, with its bounding radius.
 Part partOf(WeaponPartPose const& pose) {
     P const h = mmOf(pose.pose.half_extents);
+    WeaponPartShape const shape = checkedShape(pose.shape);
     double const radial =
-        pose.shape == WeaponPartShape::k_box ? std::hypot(h.x, h.y) : std::max(h.x, h.y);
-    return Part{
-        pose.shape, mmOf(pose.pose.center), pose.pose.forward, pose.pose.right, pose.pose.up,
-        h,          std::hypot(radial, h.z)};
+        shape == WeaponPartShape::k_box ? std::hypot(h.x, h.y) : std::max(h.x, h.y);
+    return Part{shape, mmOf(pose.pose.center), pose.pose.forward, pose.pose.right, pose.pose.up,
+                h,     std::hypot(radial, h.z)};
 }
 
 /// \brief The signed distance (mm, negative inside) of `p` to `part`: a box's exact distance, a
