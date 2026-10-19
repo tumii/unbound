@@ -77,6 +77,7 @@ bool settledMine(ProjectileState const& p) {
            p.live.motion == ProjectileMotion::k_hover;
 }
 
+/// \todo ISSUE 26-10-19-13 Late-action back-dating
 /// \brief Advances `round`, spawned late at its authored tick `from`, through every tick from
 ///   `from` up to but not including `to` (each step with that tick as its clock, against `solids`,
 ///   no agent judged), so it enters `to` where an in-time spawn would; nullopt when it expires on
