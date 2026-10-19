@@ -700,7 +700,7 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     // The server announces a warmup match with friendly fire on -- exactly
     // what GameHost::simRules() would build and encodeSimRules would ship.
     SimRulesData const announced{MatchPhase::k_warmup, true};
-    client.setMatchOverride(announced.friendly_fire);
+    client.setMatchOverride(announced.friendly_fire, announced.shockwave_damage_percent);
     EXPECT_TRUE(client.state().rules.friendly_fire);
 
     server.tick();

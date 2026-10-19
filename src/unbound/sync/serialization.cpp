@@ -767,10 +767,12 @@ PlayerState getPlayer(Reader& r, bool with_loadout) {
 }
 
 void putShockwaveHits(Bytes& b, ShockwaveHits const& h) {
-    putU8(b, h.agent_count);
-    for (std::size_t i = 0; i < h.agent_count; ++i) putU64(b, h.agents[i]);
-    putU8(b, h.flag_count);
-    for (std::size_t i = 0; i < h.flag_count; ++i) putU64(b, h.flags[i]);
+    std::size_t const agents = std::min<std::size_t>(h.agent_count, h.agents.size());
+    putU8(b, static_cast<std::uint8_t>(agents));
+    for (std::size_t i = 0; i < agents; ++i) putU64(b, h.agents[i]);
+    std::size_t const flags = std::min<std::size_t>(h.flag_count, h.flags.size());
+    putU8(b, static_cast<std::uint8_t>(flags));
+    for (std::size_t i = 0; i < flags; ++i) putU64(b, h.flags[i]);
     putU8(b, h.bounces);
 }
 ShockwaveHits getShockwaveHits(Reader& r) {

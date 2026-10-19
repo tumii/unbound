@@ -176,7 +176,11 @@ struct WorldStepTiming {
 ///   velocity minus the basis's shooter velocity), rounded to whole mm/s, once per shot. Right
 ///   after `resolveProjectileCollisions`, `applyShockwavePushes` (physics/shockwave.hpp) runs with
 ///   this tick's rules; its planted-flag pushes join the tick's `unearthPlantedFlags` sum. A
-///   shot's energy cost is paid in `step()` (`FireGateInputs::energy_covers`).
+///   shot's energy cost is paid in `step()` (`FireGateInputs::energy_covers`). A part of a shot
+///   authored before this tick (caught up through the ticks it missed, no agent judged on the
+///   way) that has neither bounced nor left the map during the catch-up enters this tick's push
+///   pass with `prev_position` set to its muzzle point, so the pass sweeps the whole straight
+///   path it flew (at this tick's radius and push) and the near targets it passed are pushed.
 /// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,

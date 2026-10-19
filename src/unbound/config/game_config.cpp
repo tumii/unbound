@@ -33,8 +33,7 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     if (config.intermission_s > 0)
         rules.intermission_s = static_cast<std::uint32_t>(config.intermission_s);
     if (config.friendly_fire != 0) rules.friendly_fire = true;
-    rules.shockwave_damage_percent =
-        static_cast<std::uint8_t>(std::clamp(config.shockwave_damage_percent, 0, 100));
+    rules.shockwave_damage_percent = static_cast<std::uint8_t>(config.shockwave_damage_percent);
     if (config.flag_return_s > 0)
         rules.flag_return_s = static_cast<std::uint32_t>(config.flag_return_s);
     if (kind == ModeKind::k_ctf) rules.overtime_min = config.ctf_overtime_min;

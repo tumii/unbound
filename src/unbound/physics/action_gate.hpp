@@ -129,9 +129,11 @@ struct FireGateInputs {
 ///   (`author.spawn.loadout.weapons[action.slot]` for `k_fire`, `author.spawn.arm_weapon` for
 ///   `k_arm_throw`) along `roundDirection(toLength(basis.origin), weaponAim(author,
 ///   toLength(basis.aim_target), aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded
-///   from their quanta), rotated by the pellet pattern (`pelletMix(weapon, pellet_index)`);
-///   `weapon` that weapon; `spawn_timestamp` = `action.tick`; `id` = `action.first_projectile_id +
-///   pellet_index`; `owner`/`owner_team` the author's id and team.
+///   from their quanta), turned by the pellet pattern: with `f` that direction and `(right_mix,
+///   up_mix) = pelletMix(weapon, pellet_index)`, `normalize(f + right_mix * right + up_mix * up)`,
+///   right = normalize(f x (0, 0, 1)) and up = right x f, or right = (1, 0, 0) and up = (0, 1, 0)
+///   when |f.z| > 0.999; `weapon` that weapon; `spawn_timestamp` = `action.tick`; `id` =
+///   `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
 ///   or not ahead of it along the aim frame -- launches along the aim frame (`roundDirection`).
 ///   Every pellet of one action shares `basis.origin`. The stored velocity is that sum rounded to

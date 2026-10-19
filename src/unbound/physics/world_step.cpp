@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/ballistic_aim.hpp"
@@ -102,11 +104,29 @@ std::optional<Vec3Point<ExactLength>> decidingAimTarget(WorldInput const& input,
     return effectiveAimTarget(agent, in.controls.aim_target);
 }
 
+/// \brief Gives every shockwave part of `projectiles` named in `late_origins` (id, muzzle point;
+///   a part whose shot was authored before this tick and caught up) a push sweep from its muzzle:
+///   while it has not bounced or left the map, its `prev_position` becomes the muzzle point, so
+///   this tick's `applyShockwavePushes` sweeps the whole straight path it flew during the
+///   catch-up (at this tick's radius and push) instead of only the last tick. A part that
+///   bounced during the catch-up keeps its last-tick sweep.
+void widenLatePartSweeps(
+    std::vector<ProjectileState>& projectiles,
+    std::vector<std::pair<std::uint64_t, Vec3Point<ExactLength>>> const& late_origins) {
+    for (auto const& [id, origin] : late_origins) {
+        for (ProjectileState& p : projectiles) {
+            if (p.spawn.id != id) continue;
+            if (p.live.shockwave_hits.bounces == 0 && !p.live.left_map_at.has_value()) {
+                p.live.prev_position = origin;
+            }
+        }
+    }
+}
+
 /// \brief Pushes `shooter` back by its weapon's `weapon::Shockwave::recoil_impulse` along the
-/// launch
-///   direction of `centre_round` (its velocity minus `basis.shooter_velocity`), divided by the
-///   shooter's suit mass and rounded to whole mm/s; no change for a weapon without a `Shockwave`
-///   row or a zero launch direction.
+///   launch direction of `centre_round` (its velocity minus `basis.shooter_velocity`), divided by
+///   the shooter's suit mass and rounded to whole mm/s; no change for a weapon without a
+///   `Shockwave` row or a zero launch direction.
 void applyShotRecoil(PlayerState& shooter, ProjectileState const& centre_round,
                      LaunchBasis const& basis) {
     weapon::Shockwave const* const wave = extension<weapon::Shockwave>(centre_round.spawn.weapon);
@@ -253,6 +273,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
 
     auto const projectiles_start = std::chrono::steady_clock::now();
+    std::vector<std::pair<std::uint64_t, Vec3Point<ExactLength>>> late_part_origins;
     // Spawn any fired projectiles before stepping, so a just-fired round takes
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
@@ -289,6 +310,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 std::optional<ProjectileState> const caught_up =
                     catchUpLateRound(fired, fire->tick, next.tick, map, constraint, solids);
                 if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
+                if (caught_up.has_value() && fire->tick < next.tick &&
+                    projectileBody(fired) == weapon::ProjectileType::k_shockwave) {
+                    late_part_origins.emplace_back(fired.spawn.id, fired.live.position);
+                }
             }
             agent.live.projectiles_spawned =
                 std::max<std::uint64_t>(agent.live.projectiles_spawned,
@@ -538,6 +563,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileCollisions(
         &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
+    widenLatePartSweeps(next.projectiles, late_part_origins);
     std::vector<PlantedFlagPush> shockwave_flag_pushes;
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
                          *damage_out, shockwave_flag_pushes);
