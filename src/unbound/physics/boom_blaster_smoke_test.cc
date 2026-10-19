@@ -12,17 +12,20 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/physics/ballistic_aim.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/shockwave.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -307,6 +310,77 @@ TEST(BoomBlasterSmokeTest, TwoRunsGiveIdenticalStates) {
     for (std::size_t i = 0; i < a.fired.projectiles.size(); ++i) {
         EXPECT_EQ(a.fired.projectiles[i].live.shockwave_hits,
                   b.fired.projectiles[i].live.shockwave_hits);
+    }
+}
+
+TEST(BoomBlasterSmokeTest, AnOverchargedHeavyStillFires) {
+    WorldState start = scenarioOne();
+    start.agents[0].live.vitals.overcharge_remaining_ns = 2'000'000'000 * ns;
+    Pair const r = run(start, aimAtLightsChest(), 1);
+    EXPECT_EQ(r.shots, 1);
+}
+
+TEST(BoomBlasterBallisticAimTest, TheBoomBlasterOnTheLargeCarrierGetsNoBallisticAim) {
+    PlayerState heavy = boomHeavy();
+    heavy.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    heavy.live.look.large_laser_off = false;
+    std::uint8_t const slot = heavy.live.slots.current;
+    EXPECT_FALSE(ballisticAimApplies(heavy, slot, freeHeading()));
+
+    // Control: the mortar (a gravity-bound round) on the same carrier gets it.
+    heavy.spawn.loadout.weapons[slot] = WeaponType::k_mortar;
+    ASSERT_TRUE(weapon::describe(weapon::projectile(WeaponType::k_mortar)).affected_by_gravity);
+    EXPECT_TRUE(ballisticAimApplies(heavy, slot, freeHeading()));
+}
+
+namespace {
+
+Vec3<double> unitOf(Vec3<ExactSpeed> const& v) {
+    return normalized(Vec3<double>{static_cast<double>(v.x.numerical_value_in(mm / s)),
+                                   static_cast<double>(v.y.numerical_value_in(mm / s)),
+                                   static_cast<double>(v.z.numerical_value_in(mm / s))});
+}
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::atan2(magnitude(cross(a, b)), dot(a, b));
+}
+
+}  // namespace
+
+// A standing shooter's shotgun shot: the six launch directions average to the centre pellet's,
+// and every ring pellet sits atan(k_shotgun_ring_tan) off it. Velocities are whole mm/s, so the
+// angular tolerance is the quantisation's (2 mm/s over the launch speed), not 1e-6 rad.
+TEST(ShotgunPatternSmokeTest, FiredPelletsRingTheCentreEvenly) {
+    PlayerState shooter = standing(k_heavy, suit::SuitType::k_light, 0, 0, 0);
+    shooter.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
+    auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    shooter.spawn.loadout.weapons[slot] = WeaponType::k_shotgun;
+    shooter.live.slots.current = static_cast<std::uint8_t>(slot);
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    w.agents.push_back(shooter);
+    Pair const r = run(w, aimAt(20'000, 3'000, 2'500), 1);
+    ASSERT_EQ(r.shots, 1);
+
+    std::vector<ProjectileState> pellets;
+    for (ProjectileState const& p : r.fired.projectiles) {
+        if (p.spawn.weapon == WeaponType::k_shotgun) pellets.push_back(p);
+    }
+    ASSERT_EQ(pellets.size(), k_shotgun_pattern.size());
+    std::sort(
+        pellets.begin(), pellets.end(),
+        [](ProjectileState const& a, ProjectileState const& b) { return a.spawn.id < b.spawn.id; });
+    double const speed =
+        weapon::describe(WeaponType::k_shotgun).launch_speed.numerical_value_in(mm / s);
+    double const tolerance = 2.0 / speed;
+    Vec3<double> const centre = unitOf(pellets[0].live.velocity);
+    Vec3<double> sum{0.0, 0.0, 0.0};
+    for (ProjectileState const& p : pellets) sum = sum + unitOf(p.live.velocity);
+    EXPECT_NEAR(angleBetween(normalized(sum), centre), 0.0, tolerance);
+    for (std::size_t k = 1; k < pellets.size(); ++k) {
+        EXPECT_NEAR(angleBetween(unitOf(pellets[k].live.velocity), centre),
+                    std::atan(k_shotgun_ring_tan), tolerance)
+            << k;
     }
 }
 
