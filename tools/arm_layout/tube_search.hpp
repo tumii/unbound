@@ -30,8 +30,7 @@ inline constexpr double k_tube_search_sample_mm = 40.0;
 ///   against the error of the coarse sampling the search scores with.
 inline constexpr double k_tube_search_margin_mm = 3.0;
 
-/// \brief The largest held-point move per 1 ms the search aims for (mm): criterion 2's 20 mm less 1
-/// mm
+/// \brief The largest held-point move per 1 ms the search aims for (mm): the 20 mm bound less 1 mm
 ///   of margin.
 inline constexpr double k_tube_search_step_mm = 19.0;
 
@@ -41,9 +40,9 @@ inline constexpr double k_tube_report_mm = 15.0;
 /// \brief The score of `row` on `suit`: over every slot of the row and every gun
 ///   `tubeSlotGuns` gives it, with `g = k_tube_search_margin_mm`: `1000 * (max(0, g - body_mm) +
 ///   max(0, g - main_mm) + max(0, right_reach_mm) + max(0, left_reach_mm)) + 100 * max(0, g -
-///   waist_mm) + 1000 * max(0, held_step_mm - k_tube_search_step_mm)` plus the anchor path
-///   length of every leg divided by the gun count (`measureTubePaths` at `sample_mm`). 0 would be
-///   no path at all; lower is better.
+///   waist_mm) + 1000 * max(0, held_step_mm - k_tube_search_step_mm)` plus the driven point's
+///   path length of every leg divided by the gun count (`measureTubePaths` at `sample_mm`). 0 would
+///   be no path at all; lower is better.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-19-05 Tube search refines only the anchors
 [[nodiscard]] double tubeRowScore(suit::SuitType suit, TubeSuitRow const& row, double sample_mm);

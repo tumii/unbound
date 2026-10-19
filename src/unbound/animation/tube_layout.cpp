@@ -11,10 +11,12 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -121,6 +123,22 @@ struct Sample {
     bool incoming;
     double ms;
 };
+
+/// \brief The distance (mm) from `p` (mm) to the box `box`, 0 inside.
+double liftBoxDistanceMm(WeaponBoxPose const& box, Vec3<double> const& p) {
+    Vec3<double> const c{box.center.x.numerical_value_in(mm), box.center.y.numerical_value_in(mm),
+                         box.center.z.numerical_value_in(mm)};
+    std::array<Vec3<double>, 3> const axes{box.right, box.up, box.forward};
+    std::array<double, 3> const half{box.half_extents.x.numerical_value_in(mm),
+                                     box.half_extents.y.numerical_value_in(mm),
+                                     box.half_extents.z.numerical_value_in(mm)};
+    double sum = 0.0;
+    for (std::size_t a = 0; a < 3; ++a) {
+        double const out = std::max(0.0, std::abs(dot(p - c, axes[a])) - half[a]);
+        sum += out * out;
+    }
+    return std::sqrt(sum);
+}
 
 }  // namespace
 
@@ -454,6 +472,51 @@ double tubeMaxStretch(TubeLayoutState const& layout) {
         }
     }
     return stretch;
+}
+
+LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
+                                         TubeSwitchKeys const& keys) {
+    PlayerState const& state = layout.state;
+    suit::SuitType const suit = state.spawn.suit_type;
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+    Vec3<Length> const root = detail::weaponArmRootOn(state, torso, 1.0);
+    std::array<Vec3<Length>, 4> const idle =
+        armForward(root, chest, armKeyframeDirections(ArmKeyframe::k_idle, suit, 1.0), lengths, 3);
+    std::array<Vec3<Length>, 4> const lifted = armForward(
+        root, chest, armKeyframeDirections(ArmKeyframe::k_switch_lift, suit, 1.0), lengths, 3);
+    double const radius =
+        static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
+    double const duration_ms =
+        static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
+    std::int64_t const steps = std::llround(duration_ms);
+    LiftArmClearance least{.mm = std::numeric_limits<double>::infinity(), .ms = 0.0, .lift = 0.0};
+    for (std::int64_t k = 0; k <= steps; ++k) {
+        double const p = static_cast<double>(k) / static_cast<double>(steps);
+        double const lift = std::clamp(
+            std::min({1.0, p / k_switch_lift_blend, (1.0 - p) / k_switch_lift_blend}), 0.0, 1.0);
+        std::array<Vec3<Length>, 4> const joints =
+            blendArmJoints(idle, lifted, lengths, 3, lift, chest);
+        std::vector<Vec3<double>> samples;
+        for (std::size_t s = 0; s < 3; ++s) {
+            for (int j = 0; j <= 40; ++j) {
+                Vec3<Length> const q = joints[s] + (joints[s + 1] - joints[s]) * (j / 40.0);
+                samples.push_back({q.x.numerical_value_in(mm), q.y.numerical_value_in(mm),
+                                   q.z.numerical_value_in(mm)});
+            }
+        }
+        for (WeaponBoxPose const& box :
+             {tubeIncomingPoseOn(state, aim, layout.slot, keys, p).box,
+              tubeOutgoingPoseOn(state, aim, layout.slot, keys, p).box}) {
+            for (Vec3<double> const& q : samples) {
+                double const d = liftBoxDistanceMm(box, q) - radius;
+                if (d < least.mm) least = {.mm = d, .ms = p * duration_ms, .lift = lift};
+            }
+        }
+    }
+    return least;
 }
 
 }  // namespace unbound

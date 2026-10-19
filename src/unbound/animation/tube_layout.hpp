@@ -118,6 +118,26 @@ struct TubeClearance {
     std::array<double, 2> end_step_mm;
 };
 
+/// \brief The least clearance of the utility arm against a switching gun: `mm` the distance, `ms`
+///   the switch time (ms) and `lift` the lift weight of the sample where it occurs.
+struct LiftArmClearance {
+    double mm;
+    double ms;
+    double lift;
+};
+
+/// \brief The least distance (mm) between the utility arm's three segment axes, grown by the
+///   segment radius, and the folded gun box of `layout`'s gun on both switch paths of `keys`, at
+///   every 1 ms of the suit's switch duration (ends included), pitch 0, zero motion; negative means
+///   the arm enters the box (at most minus the segment radius: the depth inside is not measured).
+/// \detail At switch share `q` the arm is `blendArmJoints` of its `k_idle` and `k_switch_lift`
+///   forward kinematics from the utility root (`detail::weaponArmRootOn(state, torso, 1)`) by
+///   `min(1, q / k_switch_lift_blend, (1 - q) / k_switch_lift_blend)`, the weight `tubeLiftWeight`
+///   gives while a tube gun is switching, so the whole lift and lowering blend is covered. Pure.
+/// \pre `layout` from `tubeLayoutState`; `keys`' directions unit within 1/1000.
+[[nodiscard]] LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
+                                                       TubeSwitchKeys const& keys);
+
 /// \brief The stand-in large gun the tube checks place on the large carrier: the large-category
 ///   weapon with the largest `weaponBoxHalfExtents(...).right` (the lowest `weapon::WeaponType` on
 ///   a tie), so the broadest large gun is the one the tubes must clear. Pure.
