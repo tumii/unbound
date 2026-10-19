@@ -8,7 +8,8 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/sidearm_harness.hpp"
 
-// The promise model of the side arm's wrist harness: the rested, drawn and put-away side arm on
+// The measuring model of the side arm's wrist harness (its clearance is measured, not met:
+// issue 26-10-19-07): the rested, drawn and put-away side arm on
 // its harness, the strap, and the right arm that reaches for it, measured against the core body,
 // the arms, the right hand, the other guns and the tubes. Read by the side-arm search
 // (tools/arm_layout --sidearm) and the side-arm tests; never by the game.
@@ -111,6 +112,7 @@ struct SidearmViolation {
 ///   current and settled, the distance between `sidearmHarnessPose(.., right arm, 0,
 ///   harness).gun`'s centre and `heldWeaponPose`'s when above 5 mm (depth that distance), else
 ///   the angle between their forwards when above 5 degrees (depth that angle).
+/// \todo ISSUE 26-10-19-07 Side-arm harness clearance not met
 [[nodiscard]] std::vector<SidearmViolation> sidearmViolations(JointLimitTable const& table,
                                                               SidearmHarness const& harness,
                                                               suit::SuitType suit);
