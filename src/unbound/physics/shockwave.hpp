@@ -66,6 +66,10 @@ struct PlantedFlagPush {
 ///   A part that is not `k_shockwave` is untouched, and every other round is untouched. A target
 ///   in a part's list is never pushed by that part again, so one shot pushes a target at most
 ///   once per part. Deterministic, pure in its arguments.
+/// \detail Boom jumping: parts bounce as points (stepProjectile), so a rebound reaches its own
+///   shooter only on a steep shot at the floor beside the feet (about 85 degrees down on flat
+///   ground); at shallower aims (60 degrees) the rebound leaves forward and the shooter feels the
+///   recoil alone.
 /// \pre every agent's suit mass > 0; `rules.shockwave_damage_percent <= 100`; `now` the tick being
 ///   stepped (`>=` every part's `spawn_timestamp`).
 void applyShockwavePushes(std::vector<ProjectileState>& projectiles,

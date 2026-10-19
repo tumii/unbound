@@ -133,6 +133,10 @@ struct ModeRules {
     /// preset overrides this; every mode shares the one default (`config::flag_return_s`, a
     /// server config key, 0 keeps it; 60s).
     std::uint32_t flag_return_s = 60;
+    /// The share (0..100) of `bluntHitpoints` a shockwave push also deals --
+    /// `SessionRules::shockwave_damage_percent` via `GameServer::setModeRules`. No preset sets it;
+    /// the server config key `shockwave_damage_percent` does (default 0, push only).
+    std::uint8_t shockwave_damage_percent = 0;
     /// Overtime after the live clock: -1 sudden death without a clock, 0 no overtime of any kind
     /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
     /// Presets: 5 for k_ctf, 0 for every other mode.
