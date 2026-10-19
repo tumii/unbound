@@ -1,6 +1,6 @@
 # PLAN-fix-boom-jump: a late boom-blaster shot sweeps every catch-up tick for pushes, bounces included, so a lagged shooter's boom jump lifts
 
-Status: draft
+Status: ready
 High pair: no (one recorder in the catch-up loop, one extra input to one pass, one helper removed; no state, wire or rule change)
 Backlog source: none; issue 26-10-19-08 (high), `docs/issues/high-26-10-19-08-boom-jump-lost-on-late-shots.md`: "Sweep each part's whole catch-up path, bounces included, against the agents (deterministic, once per target per part), and test a late steep shot. Done when a boom jump authored 3+ ticks late lifts the shooter as an in-time one does."
 Concept sources: `guidance/unbound - numbers - weapons.csv` ",boom blaster,l,expanding fast shockwave,250,medium,medium,special,energy,"heavy armor only, fades and grows with distance, exceptional knockback""; `docs/GUIDELINES.md` "netcode: deterministic re-play, optimal zero-ping feel through user-authorative shot placement and local forward simulation". `guidance/deviation-boom-blaster-push-only.md` is unchanged by this plan.
@@ -9,10 +9,11 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 ## Developer decisions (2026-10-19)
 
 - F1 **Every target, not only the owner.** A late part's catch-up path pushes every agent, free flag round and planted flag it reaches, under the in-time rules of `applyShockwavePushes` (hit list, owner only after a bounce, damage share). The merged code already does this for the straight, unbounced part of the path. This plan extends it to the whole path.
+- F2 **No back-dating.** Late impulses (dash, jump, recoil and these pushes) take effect at the produced tick, as today. Nothing is back-propagated into the ticks a late action was authored for, now or in a follow-up plan.
 
 ## Planner decisions
 
-- D1 **When a catch-up push is felt: at the produced tick.** Every push found on the catch-up path adds its velocity change at the produced tick `T`, in the push pass. That is the rule late dash and jump impulses follow ("every dash and jump impulse is applied at `now`", `physics_world.hpp` step()), and the one the merged widened sweep already uses. Nothing earlier is rewritten. (Q1 asks the developer whether this stands.)
+- D1 **When a catch-up push is felt: at the produced tick.** Every push found on the catch-up path adds its velocity change at the produced tick `T`, in the push pass. That is the rule late dash and jump impulses follow ("every dash and jump impulse is applied at `now`", `physics_world.hpp` step()), and the one the merged widened sweep already uses. Nothing earlier is rewritten (F2).
 - D2 **One sweep per catch-up tick, replacing the widened sweep.** `catchUpLateRound` records, for a shockwave part, each catch-up step's segment (`prev_position` to `position` after the step clocked `τ`), `τ` and the part's bounce count after that step. It records a step only while, after it, the part is `k_free`, not `should_despawn` and has no `left_map_at`, the same states the in-time pass accepts. `widenLatePartSweeps` and the `late_part_origins` list are deleted. Why: a straight muzzle-to-now segment cannot follow a bounce, which is the defect. Per-tick segments follow any path, and they make the bounced and unbounced cases one rule.
 - D3 **A catch-up sweep is judged at its own tick.** Radius `projectileRadius(p, τ)`, push `shockwavePush(p, τ)`, the owner eligible iff that sweep's bounce count is at least 1. So a late shot pushes as hard, and reaches as far, as it would have in time. This is a deliberate change from the widened sweep, which used `T`'s radius and push for the whole path (larger reach, weaker push). The test `BoomBlasterCatchUpTest.ALateShotPushesAnAgentOnItsCaughtUpPath` asserts only "pushed and recorded", so it stays green.
 - D4 **Where a target stood at `τ`.** The server keeps no position history, and the pass sees targets as they stand at `T`. A sweep at `τ` is tested against each agent's swept capsule (`prev_position` to `position`) and each free flag round's swept hit volume, both translated by `−v · (T − τ)`, with `v` the target's velocity at the call. Planted flags stay where they are. The push direction uses the translated capsule centre. Why: a skiing heavy at 30 m/s moves 0.3 m per tick, so with 5 ticks of lag its current capsule is 1.5 m from where the rebound passes. The linear estimate ignores gravity's curve: 0.5 · 9.81 m/s² · (T − τ)², which is 2 cm at 6 ticks and 0.2 m at the 20-tick window (`k_action_late_window_ticks`). This is a stated engineering choice.
@@ -32,7 +33,7 @@ A joiner whose shots arrive a few ticks late gets the same boom jump as the host
   - Removing `widenLatePartSweeps`, `late_part_origins` and their Doxygen; updating `stepWorld`'s shockwave paragraph.
   - Closing issue 26-10-19-08 (its file and the `\todo` link in `world_step.cpp`).
 - Out (non-goals and follow-ups):
-  - Back-propagating late impulses (dash, jump, recoil, pushes) into earlier ticks: Q1, and if wanted, its own plan.
+  - Back-propagating late impulses (dash, jump, recoil, pushes) into earlier ticks (F2: not wanted).
   - Lag handling for any other late round's hits (D7).
   - Position history or rewind on the server.
   - Shockwave numbers, hit list capacity, the owner rule, the 85° geometry of the jump.
@@ -175,7 +176,7 @@ Disjoint from plans that do not touch `src/unbound/physics/shockwave.*`, `world_
 
 ## Open questions
 
-- Q1 (developer): late dash, jump, recoil and, under D1, these pushes take effect at the produced tick instead of being back-propagated into the ticks they were authored for. Does that stand, or should late impulses be back-propagated (a separate plan)? The planner's answer on why, and what back-propagating would cost, was given in the planning session. D1 stands until the developer decides.
+None.
 
 ## Ready checklist (planner)
 
@@ -184,4 +185,4 @@ Disjoint from plans that do not touch `src/unbound/physics/shockwave.*`, `world_
 - [x] No new dependency edge violates MAP.md; no include cycle.
 - [x] Simulation invariants in GUIDELINES.md hold (pure `stepWorld`, fixed-point state, affine time).
 - [x] Acceptance criteria and test contract cover every "In" scope line.
-- [ ] Open questions empty.
+- [x] Open questions empty.
