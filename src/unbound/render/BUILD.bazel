@@ -2240,6 +2240,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:sidearm_harness",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",

@@ -577,7 +577,23 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
                  SDL_FColor body_color);
 
-/// \brief The carrier arms of `state`: first its tubes (`addTubeArms(entity_renderer, state,
+/// \brief The side arm's harness: when `sidearmHarnessAngle(state, presentation, now)` is engaged
+///   (`phi`), the `strap` of `sidearmHarnessPose(suit, w, humanArmPoses(state, aim, now, motion,
+///   presentation).right, phi)` (`w` the side arm, `sidearmSlot`) as one oriented box
+///   (`addOrientedBox` of its centre, half extents and axes) and a sphere of
+///   `k_sidearm_hinge_radius` at its `hinge`, both in `body_color` darkened by
+///   `k_arm_darken_scale`; nothing otherwise. From state alone, so a joined client draws the same.
+///   The 2D renderer draws no harness.
+/// \pre `aim.frame` unit; as `humanArmPoses`.
+void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::PlayerState const& state,
+                       unbound::AgentPresentation const& presentation,
+                       unbound::WeaponAim const& aim, unbound::TickPoint now,
+                       unbound::BodyMotion const& motion, SDL_FColor body_color);
+
+/// \brief The carrier arms of `state`: first the side arm's harness (`addSidearmHarness(
+///   entity_renderer, state, presentation, aim, now, motion, body_color)`, in every `model`), then
+///   its tubes (`addTubeArms(entity_renderer, state,
 ///   presentation, aim, now, motion, model, armor_color, body_color)`), then the heavy's large arm
 ///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper
 ///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of
