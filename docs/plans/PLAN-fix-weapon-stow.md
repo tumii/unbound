@@ -1,6 +1,6 @@
 # PLAN-fix-weapon-stow: stowed guns lie across the pack, barrel left, grip back; the utility arm hangs down again
 
-Status: ready
+Status: parked (developer: re-plan before it continues). Steps 1-2 and a red WIP of 3-4 sit on branch `worktree-agent-a0713169b59e02d9b` (worktree `.claude/worktrees/agent-a0713169b59e02d9b`). Why parked: with the hand segment down, the medium idle arm violates `idleTiltViolations` clause (a) at every `idle_tilt_back` 0-90 deg (all 15 medium-slot stows at pitch -89); the outgoing tube leg moves the rear-face anchor 1 211-1 823 mm in 50 ms (23-38 mm/ms against the 20 mm/ms bound); the in-budget search leaves gun clearance at body -14.6, main orbs -52.5 (heavy small), waist orbs -44.5, tube vs other stowed gun -48.6 mm; the heavy's medium stow meets every hanging large gun (`k_gun_stow` side -1), `stow_right` not yet tried. Light clears from 65 deg, heavy from 55 deg.
 High pair: no
 Backlog source: none; the developer's correction of PLAN-core-tube-arms (2026-10-19), quoted under Decisions.
 Concept sources: `guidance/unbound - loadout.csv` (stow slots per suit). Deviations touching these rows: none.
