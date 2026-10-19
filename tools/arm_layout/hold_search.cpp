@@ -301,9 +301,8 @@ std::vector<weapon::WeaponType> holdGunSet(suit::SuitType suit, HoldClass cls) {
             if (own == Category::k_large || own == Category::k_medium) guns.push_back(w);
             continue;
         }
-        bool const hand = (own == Category::k_side_arm || own == Category::k_small ||
-                           own == Category::k_medium) &&
-                          w != weapon::WeaponType::k_ball_launcher;
+        bool const hand =
+            own == Category::k_side_arm || own == Category::k_small || own == Category::k_medium;
         if (hand && toUnderlying(own) <= toUnderlying(holdClassCarrier(cls))) guns.push_back(w);
     }
     return guns;

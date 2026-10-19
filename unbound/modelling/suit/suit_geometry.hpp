@@ -107,7 +107,7 @@ struct ArmReadyPath {
 ///   multiple of 5 degrees in [0, 90]: at every view pitch of the look schedule (animation's
 ///   `k_arm_layout_pitches`, the body posed by the look) and yaw 0, with the stows of every weapon
 ///   `carrierClass` can put on the suit's small carrier (side arm, small) and medium carrier (side
-///   arm, small, medium) except the ball launcher (the tube stow of modelling/suit/tube_arms.hpp,
+///   arm, small, medium) (the tube stow of modelling/suit/tube_arms.hpp,
 ///   lying across the pack, barrel left, grip back, folded envelope, each with its drawn trigger
 ///   box as a second solid), every stow solid grown by 10 mm: (a) no point of the idle utility
 ///   arm's three segment axes, grown by `segment_radius` + 10 mm, enters a stow solid; (b') on a

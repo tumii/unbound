@@ -558,7 +558,6 @@ std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state
     auto const add_carrier = [&](Category carrier, std::initializer_list<Category> classes) {
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (w == weapon::WeaponType::k_ball_launcher) continue;
             Category const c = weapon::category(w);
             if (std::find(classes.begin(), classes.end(), c) == classes.end()) continue;
             WeaponBoxPose const box = tubeKeyPoseOn(
@@ -697,8 +696,7 @@ constexpr GunSets buildGunSets() {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const c = weapon::category(w);
             bool const plus = w == weapon::WeaponType::k_railgun ||
-                              w == weapon::WeaponType::k_grapple ||
-                              (c == Category::k_small && w != weapon::WeaponType::k_ball_launcher);
+                              w == weapon::WeaponType::k_grapple || c == Category::k_small;
             if (plus) sets.types[2 * s][sets.counts[2 * s]++] = w;
             bool const minus = large && (c == Category::k_large || c == Category::k_medium);
             if (minus) sets.types[(2 * s) + 1][sets.counts[(2 * s) + 1]++] = w;

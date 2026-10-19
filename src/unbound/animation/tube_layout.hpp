@@ -27,7 +27,7 @@ inline constexpr double k_tube_sample_share = 2.0 / 150.0;
 /// \brief The guns `suit`'s `slot` can stow: for `k_small` every side-arm and small weapon, for
 ///   `k_medium` every side-arm, small and medium weapon (a carrier holds its class and every class
 ///   below it), each the weapon table's order; empty when the suit has no such slot
-///   (`tubeArm` nullopt). The ball launcher is left out (its 280 mm cone has no stow rule).
+///   (`tubeArm` nullopt).
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot);
 

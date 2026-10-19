@@ -157,8 +157,7 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
     for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
         if (!row.slots[s].has_value()) continue;
         auto const slot = static_cast<StowSlot>(s);
-        std::vector<weapon::WeaponType> guns = tubeSlotGuns(suit, slot);
-        guns.push_back(weapon::WeaponType::k_ball_launcher);
+        std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
         for (weapon::WeaponType const gun : guns) {
             std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
             if (!layout.has_value()) continue;
