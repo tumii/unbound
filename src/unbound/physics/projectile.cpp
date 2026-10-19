@@ -516,6 +516,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // a map impact (an exploding kind therefore detonates), never carried
     // through to the far side. Held, never ejected, exactly as the pinch holds a
     // body that already does not fit.
+    // ISSUE 26-10-19-10 Boom blaster leftovers
     if (insideSolid(map, new_pos.x, new_pos.y, new_pos.z, k_ground_epsilon_mm * mm)) {
         new_pos = prev_pos;
         hit_something = true;

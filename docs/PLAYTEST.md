@@ -121,6 +121,21 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - `record_replays = 1` midair kill: replay feed + kill-cam read "midaired", no hit cues.
 - P-WPN-28 Heavy guns in first person (`./play --host`, testbed, heavy, chaingun L, mortar, arm railgun): at level aim each is visible and leaves most of the screen free; fire each: shots leave the drawn muzzle (F5 debug spectate, freelook, to check from the side). Wrong: shots from beside the head or from mid-barrel; Over: the gun hidden at level aim. Report whether the L guns blocking the upper-left view are acceptable (issue 26-10-18-10).
 - P-WPN-29 Remote muzzle (host + joined client, both armed): the client watches the host fire at look -80, 0 and +80: each shot starts at the host's drawn muzzle. Wrong: rounds start beside or behind the gun.
+- P-WPN-30 Boom blaster (`./play --host`, testbed, `bots = 3`, `bot_team = 2`, you team 1 on the heavy with `boom_blaster` in the large slot, `friendly_fire 0`, `shockwave_damage_percent 0`): fire at a bot 3 m away, at one 20 m away, and at one 4 m off your line at 15 m.
+  - Correct: a dark translucent cluster growing as it flies; the near bot thrown far, the far one nudged, the off-line one clipped by a part or two and nudged sideways; no hit marker or health loss from the push itself; your heavy rocks back a little. Report whether the landing after a near throw (a light took about 263 hp in a test) feels right for "no damage per se".
+  - Wrong: damage numbers or a hit confirm on the push; a hole in the cluster you could slip through. Over-corrected: the near bot barely moves, or a light thrown across the map.
+- P-WPN-31 Boom blaster bounces and boom jump: fire at a wall 5 m away and into a room; then stand, look about 85 deg down (at your feet) and fire; then the same at 60 deg.
+  - Correct: the parts ricochet and fade within about a third of a second, pushing whoever they reach; at 85 deg the rebound lifts you clearly, more than the recoil; at 60 deg only the recoil. A running jump plus a boom jump gains height. Also as a joiner with lag: the boom jump should still lift (known gap: issue 26-10-19-08).
+  - Wrong: no lift at 85 deg, or launched sky-high.
+- P-WPN-32 Boom blaster energy and targets: fire five times while jetting; fire past a teammate bot so the cluster's edge brushes it; in `game_mode ctf` fire at a dropped flag 10 m away and at an enemy carrier.
+  - Correct: energy drops by a fifth per shot and the gun refuses with too little; the teammate pushed by a part or two, unhurt; the loose flag slides or flies off; the carrier is thrown but keeps the flag.
+- P-WPN-33 Damage toggle: restart the host with `shockwave_damage_percent 10`, fire at a light bot 3 m away.
+  - Correct: roughly 90 hp at point-blank, less further out. Report whether 10 % feels right.
+- P-WPN-34 Boom blaster look and sound: the gun on the large arm at rest (third person, back), and held at -80, 0 and +80 view pitch; first person at level aim; from a second client 30 m away, listen to a shot.
+  - Correct: a broad flat charcoal slab hanging across the back clear of the tubes and the utility arm, never entering the head, not blocking most of the screen; the loudest gun in the game, one boom per shot. Known: the slab reads as resting on the helmet at level aim and the cluster is faint on dark ground (issue 26-10-19-09).
+- P-WPN-35 Mortar shape: equip the mortar. Correct: a box with rounded long edges, held and hung where it was.
+- P-WPN-36 Shotgun pattern (any suit): ten shots at a flat wall 10 m away without moving.
+  - Correct: six marks per shot, an even ring of five around one centre mark, centred on the crosshair. Wrong: the group drifting up or to one side.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), side view (X), each suit via the loadout screen (N); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.

@@ -1698,6 +1698,7 @@ class Renderer3d final : public Renderer {
                     roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
                 part_color.a = k_shockwave_part_alpha * static_cast<float>(shockwaveFade(p, at)) *
                                static_cast<float>(outOfMapFade(p, at));
+                // ISSUE 26-10-19-09 Boom blaster readability
                 m_entity->addGhostShell(ui::lerpVec3(toRenderVec3(p.live.prev_position),
                                                      toRenderVec3(p.live.position), frac),
                                         projectileRadius(p, at).numerical_value_in(mm), part_color);
