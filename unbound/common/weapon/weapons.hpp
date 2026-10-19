@@ -16,6 +16,7 @@ inline namespace common {
 namespace weapon {
 
 /// @brief Container for all weapons and their properties, indexed by \ref WeaponType
+/// \todo ISSUE 26-07-19-06 Weapon numbers vs CSV: tuning, mortar row, turn rate
 /// @details per-concern data lives in the extension tables (melee.hpp, explosion.hpp,
 ///          magazine.hpp, fuse.hpp)
 inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
@@ -92,7 +93,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Thumper",
          .family = "thumper",
          .category = WeaponCategoryType::k_side_arm,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_impulse,
          .cooldown = 800'000'000 * ns,
@@ -331,7 +332,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Grenade Launcher S",
          .family = "grenade_launcher",
          .category = WeaponCategoryType::k_small,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
@@ -344,7 +345,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Grenade Launcher M",
          .family = "grenade_launcher",
          .category = WeaponCategoryType::k_medium,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
@@ -357,7 +358,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Grenade Launcher L",
          .family = "grenade_launcher",
          .category = WeaponCategoryType::k_large,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
@@ -377,6 +378,19 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 100'000 * mm / s,
          .lifetime = 21'000'000'000 * ns,
          .firing = {.profile = DamageProfile::k_alpha}},
+        {//
+         .type = WeaponType::k_boom_blaster,
+         .name = "boom_blaster",
+         .display_name = "Boom Blaster",
+         .family = "boom_blaster",
+         .category = WeaponCategoryType::k_large,
+         .projectile = ProjectileType::k_shockwave,
+         .behavior = ImpactBehavior::k_bouncy,
+         .payload = PayloadType::k_shockwave,
+         .cooldown = 1'200'000'000 * ns,
+         .launch_speed = 69'444 * mm / s,
+         .lifetime = 360'000'000 * ns,
+         .firing = {.pellets = 7, .profile = DamageProfile::k_none}},
         {//
          .type = WeaponType::k_railgun,
          .name = "railgun",
@@ -662,10 +676,12 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 /// @details the only place the rule is read; no weapon list. False for every weapon firing
 ///          \ref ProjectileType::k_bullet_light (pistol, shotgun, chaingun s/m/l) or
 ///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
-///          k_grapple_hook or k_flag (melee, shock lance, protector, marker, grapple, flag throw);
-///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade, k_mine or
-///          k_mortar_shell (disc and shuriken launchers, impalers incl. ex-tip, grenade launchers,
-///          thumper, mortar, ball launcher, every thrown grenade and hover mine)
+///          k_grapple_hook, k_flag or k_shockwave (melee, shock lance, protector, marker, grapple,
+///          flag throw, boom blaster);
+///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
+///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
+///          incl. ex-tip, grenade launchers, thumper, mortar, ball launcher, every thrown grenade
+///          and hover mine)
 [[nodiscard]] constexpr bool countsMidair(WeaponType w) { return describe(projectile(w)).midair; }
 
 /// @brief Whether \p t is thrown or placed by the arm: an arm-category weapon whose projectile is

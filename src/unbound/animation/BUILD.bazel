@@ -498,10 +498,12 @@ cc_library(
     hdrs = ["tube_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_rig",
         ":body_motion",
         ":human_arm",
         ":tube_switch",
         ":weapon",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",

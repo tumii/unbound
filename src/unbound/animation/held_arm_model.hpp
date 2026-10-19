@@ -101,8 +101,7 @@ struct HeldArmCase {
 /// \brief The cases of `set` for `suit`. The guns: for every carrier class `c` of `k_side_arm`,
 ///   `k_small`, `k_medium` (in that order) whose capacity `describe(suit).capacity` is non-zero,
 ///   every weapon (ascending `WeaponType`) whose category is `k_side_arm`, `k_small` or `k_medium`
-///   and ranks at or below `c` but the ball launcher (a development tool, outside the hold rules
-///   of modelling/suit/hold_table.hpp), each on carrier `c` (`placedOn(suit, weapon, c)`). Per
+///   and ranks at or below `c`, each on carrier `c` (`placedOn(suit, weapon, c)`). Per
 ///   gun, in that order:
 ///   - `k_search`: standing (the grounded, not skiing state of `drivenMotionSet`'s standing family,
 ///     its motion `bodyMotionTarget`) at every pitch of `k_arm_layout_pitches`, ascending, first

@@ -2,9 +2,8 @@
 // kinematics/weapon_pose.hpp's firingWeaponPose: no held weapon part enters its own suit's body
 // posed for the look
 // (`posedBodyPartPoses` with `bodyMotionTarget`), for every suit, every carrier class that suit
-// has and every weapon that carrier may hold but the ball launcher (a development tool, outside
-// the hold rules); the arm parts that hold the weapon (upper arm, elbow, forearm, hand) are
-// excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,
+// has and every weapon that carrier may hold; the arm parts that hold the weapon (upper arm, elbow,
+// forearm, hand) are excluded. Each weapon part is sampled on a grid of at most 10 mm spacing,
 // surface included; a sample must not lie strictly inside any posed body part (spheres; capsules,
 // with cylinders taken as capsules of the same radius; boxes as oriented boxes).
 
@@ -286,8 +285,7 @@ std::vector<Held> contractCases(suit::SuitType suit) {
             Category const own = weapon::category(type);
             if (std::find(k_carried_classes.begin(), k_carried_classes.end(), own) ==
                     k_carried_classes.end() ||
-                static_cast<int>(own) > static_cast<int>(carrier) ||
-                type == weapon::WeaponType::k_ball_launcher) {
+                static_cast<int>(own) > static_cast<int>(carrier)) {
                 continue;
             }
             cases.push_back(heldBy(suit, type, carrier));
@@ -441,8 +439,8 @@ std::optional<WeaponBoxPose> undersideOn(WeaponBoxPose const& box, weapon::Weapo
 }
 
 // Every stow solid of `suit` at level aim, yaw 0: each weapon `carrierClass` can put on the small
-// carrier (side arm, small) and on the medium carrier (side arm, small, medium) except the ball
-// launcher, stowed, and its trigger box.
+// carrier (side arm, small) and on the medium carrier (side arm, small, medium), stowed, and its
+// trigger box.
 std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType suit) {
     std::vector<std::pair<std::string, WeaponBoxPose>> boxes;
     for (Category const carrier : {Category::k_small, Category::k_medium}) {
@@ -450,7 +448,6 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const type = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(type);
-            if (type == weapon::WeaponType::k_ball_launcher) continue;
             if (own != Category::k_side_arm && own != Category::k_small &&
                 !(own == Category::k_medium && carrier == Category::k_medium)) {
                 continue;
@@ -554,16 +551,15 @@ TEST(TiltBackClearanceTest, TheIdleArmsFirstTwoSegmentsKeepClearOfTheHead) {
 }
 
 // The idle utility arm's joints at level aim, yaw 0 for a tilt of `tilt_deg` instead of the suit's
-// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0) and
-// `detail::idleHandDirection(suit)` from the idle arm's root with the suit's segment lengths.
+// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0) and (0, 0, -1)
+// from the idle arm's root with the suit's segment lengths.
 std::array<P3, 4> idleArmAt(suit::SuitType suit, double tilt_deg) {
     ArmPose const arm = idleArm(suit);
     double const a = tilt_deg * std::numbers::pi / 180.0;
     detail::HeadingBasis const h = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
     P3 const back = dirOf(h.horizontal) * -1.0;
     P3 const up{0.0, 0.0, 1.0};
-    double const hand_up = detail::idleHandDirection(suit).z;
-    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * hand_up};
+    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * -1.0};
     std::array<P3, 4> joints{};
     joints[0] = mmOf(arm.joint[0]);
     for (std::size_t i = 0; i < 3; ++i) {

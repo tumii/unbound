@@ -64,17 +64,17 @@ enum class MessageType : std::uint8_t {
     // 19 and 20 retired: the game events ride k_game_events through the
     // reliable stream, which owns the acks. Left unnumbered on purpose -- never renumber a retired
     // value.
-    k_reliable = 21,          ///< both ways: sequenced envelope around an inner datagram
-    k_reliable_ack = 22,      ///< both ways: highest contiguous reliable seq received
-    k_match_state = 23,       ///< server -> client: mode/phase/scores/round (convergent)
-    k_sim_rules = 24,         ///< server -> client: phase + friendly_fire (cadence + on change)
-    k_team_request = 25,      ///< client -> server: join a team, or spectate (reliable)
-    k_chat = 26,              ///< client -> server: scope + text (reliable)
-    k_chat_line = 27,         ///< server -> recipients: from_agent + scope + text (reliable)
-    k_match_event = 28,       ///< server -> clients: one match announcement (reliable)
-    k_join_refused = 29,      ///< server -> client: your join was declined, and why
-    k_suicide_request = 30,   ///< client -> server: kill my body now (reliable, no payload)
-    k_team_assigned = 31,     ///< server -> client: the team an auto-join landed on (reliable)
+    k_reliable = 21,         ///< both ways: sequenced envelope around an inner datagram
+    k_reliable_ack = 22,     ///< both ways: highest contiguous reliable seq received
+    k_match_state = 23,      ///< server -> client: mode/phase/scores/round (convergent)
+    k_sim_rules = 24,        ///< server -> client: phase + friendly_fire + shockwave damage percent
+    k_team_request = 25,     ///< client -> server: join a team, or spectate (reliable)
+    k_chat = 26,             ///< client -> server: scope + text (reliable)
+    k_chat_line = 27,        ///< server -> recipients: from_agent + scope + text (reliable)
+    k_match_event = 28,      ///< server -> clients: one match announcement (reliable)
+    k_join_refused = 29,     ///< server -> client: your join was declined, and why
+    k_suicide_request = 30,  ///< client -> server: kill my body now (reliable, no payload)
+    k_team_assigned = 31,    ///< server -> client: the team an auto-join landed on (reliable)
     k_overview_request = 32,  ///< anyone -> server: out-of-band overview query (browser watch)
     k_overview = 33,          ///< server -> querier: OverviewFrame (never latches)
     k_overview_terrain_request = 34,  ///< anyone -> server: out-of-band terrain-shading query
@@ -239,6 +239,9 @@ struct MatchStateData {
 struct SimRulesData {
     MatchPhase phase = MatchPhase::k_live;
     bool friendly_fire = false;
+    /// SessionRules::shockwave_damage_percent: one byte after friendly_fire; decode throws on a
+    ///   value > 100 ("net message: invalid shockwave damage percent").
+    std::uint8_t shockwave_damage_percent = 0;
 };
 
 /// \brief Spectating is its OWN request kind, not the k_spectator_team number
@@ -389,7 +392,8 @@ DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram);
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
 ///   GameClient::setMatchOverride (a snapshot never carries
-///   friendly_fire).
+///   friendly_fire or shockwave_damage_percent). Payload: phase, friendly_fire (0/1),
+///   shockwave_damage_percent (one byte each).
 std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 /// \brief A client's team pick; send it through net/reliable_stream (see
 ///   TeamRequestData).
@@ -523,6 +527,10 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram);
 ///   midair byte are ignored.
 HitConfirmData decodeHitConfirm(std::vector<std::byte> const& datagram);
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
+/// \brief The SimRulesData `encodeSimRules` wrote.
+/// \detail Throws std::runtime_error on a datagram of another type, one shorter than 1 + 3 bytes
+///   ("net message: truncated sim rules"), or a shockwave damage percent above 100 ("net message:
+///   invalid shockwave damage percent"). Bytes after the third payload byte are ignored.
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram);
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_team_assigned datagram.

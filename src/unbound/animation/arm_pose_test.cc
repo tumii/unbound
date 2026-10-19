@@ -2315,8 +2315,7 @@ TEST(ArmWeaponBoxPoseGrappleTest, MidChargeTheLauncherIsBetweenHangAndFiringPose
 
 // --- the weapon arm on the rail (armPose's k_weapon / k_grapple) ---
 
-// "Every arm-slot gun" of armPose's conditions: the railgun and every side-arm or small weapon but
-// the ball launcher.
+// "Every arm-slot gun" of armPose's conditions: the railgun and every side-arm or small weapon.
 std::vector<weapon::WeaponType> armSlotGuns() {
     std::vector<weapon::WeaponType> out;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
@@ -2325,7 +2324,7 @@ std::vector<weapon::WeaponType> armSlotGuns() {
         bool const listed = w == weapon::WeaponType::k_railgun ||
                             c == weapon::WeaponCategoryType::k_side_arm ||
                             c == weapon::WeaponCategoryType::k_small;
-        if (listed && w != weapon::WeaponType::k_ball_launcher) out.push_back(w);
+        if (listed) out.push_back(w);
     }
     return out;
 }

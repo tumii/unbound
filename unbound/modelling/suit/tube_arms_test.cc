@@ -14,6 +14,8 @@
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 namespace unbound {
@@ -23,6 +25,8 @@ constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
                              suit::SuitType::k_heavy};
 constexpr std::array k_slots{StowSlot::k_small, StowSlot::k_medium};
 constexpr std::array k_sides{TubeSide::k_right, TubeSide::k_left};
+// A gun both stow slots hold.
+constexpr weapon::WeaponType k_gun = weapon::WeaponType::k_pistol;
 
 std::string label(suit::SuitType suit, StowSlot slot) {
     return "suit " + std::to_string(static_cast<int>(suit)) + " slot " +
@@ -55,7 +59,7 @@ TEST(TubeArmTest, IsNulloptExactlyForTheLightsMediumSlot) {
             for (TubeSide const side : k_sides) {
                 EXPECT_EQ(tubeArm(suit, slot, side).has_value(), !isLightMedium(suit, slot));
             }
-            EXPECT_EQ(tubeSwitchKeys(suit, slot).has_value(), !isLightMedium(suit, slot));
+            EXPECT_EQ(tubeSwitchKeys(suit, slot, k_gun).has_value(), !isLightMedium(suit, slot));
         }
     }
 }
@@ -82,8 +86,8 @@ TEST(TubeArmTest, TheLeftTubeIsTheRightTubesMirrorImage) {
 // Criterion 8: both slots of a suit share the hand-over and take-over keys.
 TEST(TubeSwitchKeysTest, BothSlotsOfASuitShareTheHandOverAndTakeOverKeys) {
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        TubeSwitchKeys const small = *tubeSwitchKeys(suit, StowSlot::k_small);
-        TubeSwitchKeys const medium = *tubeSwitchKeys(suit, StowSlot::k_medium);
+        TubeSwitchKeys const small = *tubeSwitchKeys(suit, StowSlot::k_small, k_gun);
+        TubeSwitchKeys const medium = *tubeSwitchKeys(suit, StowSlot::k_medium, k_gun);
         EXPECT_EQ(small.hand_over, medium.hand_over);
         EXPECT_EQ(small.take_over, medium.take_over);
         EXPECT_EQ(small.hand_back, medium.hand_back);
@@ -94,8 +98,9 @@ TEST(TubeSwitchKeysTest, EqualTubeSwitchKeysOfTheSuitsRow) {
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
             if (isLightMedium(suit, slot)) continue;
-            EXPECT_EQ(*tubeSwitchKeys(suit, slot),
-                      tubeSwitchKeysOf(k_tube_rows[static_cast<std::size_t>(suit)], slot))
+            EXPECT_EQ(
+                *tubeSwitchKeys(suit, slot, k_gun),
+                tubeSwitchKeysOf(k_tube_rows[static_cast<std::size_t>(suit)], suit, slot, k_gun))
                 << label(suit, slot);
         }
     }
@@ -107,7 +112,7 @@ TEST(TubeSwitchKeysTest, HandBackMirrorsHandOverWithTheBarrelUp) {
         for (StowSlot const slot : k_slots) {
             if (isLightMedium(suit, slot)) continue;
             SCOPED_TRACE(label(suit, slot));
-            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
             EXPECT_EQ(k.hand_back.anchor, mirroredAcrossRight(k.hand_over.anchor));
             EXPECT_EQ(k.hand_back.forward,
                       reversedDirection(mirroredDirection(k.hand_over.forward)));
@@ -119,15 +124,17 @@ TEST(TubeSwitchKeysTest, HandBackMirrorsHandOverWithTheBarrelUp) {
     }
 }
 
-TEST(TubeSwitchKeysTest, SwingBackMirrorsSwingWithTheGripDown) {
+TEST(TubeSwitchKeysTest, SwingBackHoldsItsMuzzleOnTheMirroredSwingAnchor) {
     for (suit::SuitType const suit : k_suits) {
         for (StowSlot const slot : k_slots) {
             if (isLightMedium(suit, slot)) continue;
             SCOPED_TRACE(label(suit, slot));
-            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
-            EXPECT_EQ(k.swing_back.anchor, mirroredAcrossRight(k.swing.anchor));
-            EXPECT_EQ(k.swing_back.forward, mirroredDirection(k.swing.forward));
-            EXPECT_EQ(k.swing_back.up, reversedDirection(mirroredDirection(k.swing.up)));
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
+            FrameOffsetMm muzzle = k.swing_back.anchor;
+            muzzle.forward = muzzle.forward + (2 * weaponFoldedHalfExtents(k_gun).forward);
+            EXPECT_EQ(muzzle, mirroredAcrossRight(k.swing.anchor));
+            EXPECT_EQ(k.swing_back.forward, (DirectionMilli{0, 1000, 0})) << "barrel forward";
+            EXPECT_EQ(k.swing_back.up, (DirectionMilli{0, 0, -1000})) << "grip up";
         }
     }
 }
@@ -137,7 +144,7 @@ TEST(TubeSwitchKeysTest, EveryKeyDirectionIsUnitWithinAThousandthAndOrthogonal) 
         for (StowSlot const slot : k_slots) {
             if (isLightMedium(suit, slot)) continue;
             SCOPED_TRACE(label(suit, slot));
-            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
             expectUnitAndOrthogonal(k.stow, "stow");
             expectUnitAndOrthogonal(k.swing, "swing");
             expectUnitAndOrthogonal(k.hand_over, "hand_over");
@@ -156,9 +163,9 @@ TEST(TubeSwitchKeysTest, KeysPointAsDocumented) {
         for (StowSlot const slot : k_slots) {
             if (isLightMedium(suit, slot)) continue;
             SCOPED_TRACE(label(suit, slot));
-            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
-            EXPECT_EQ(k.stow.forward, k_back) << "stow points straight back";
-            EXPECT_EQ(k.stow.up, (DirectionMilli{-1000, 0, 0})) << "grip to the right";
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
+            EXPECT_EQ(k.stow.forward, (DirectionMilli{-1000, 0, 0})) << "stow barrel left";
+            EXPECT_EQ(k.stow.up, (DirectionMilli{0, 1000, 0})) << "grip back";
             EXPECT_EQ(k.swing.forward, k_back);
             EXPECT_EQ(k.swing.up, k_down) << "grip up";
             EXPECT_EQ(k.hand_over.forward, k_down);
@@ -175,17 +182,17 @@ TEST(TubeSwitchKeysTest, KeysSitWhereTheRowsSay) {
         for (StowSlot const slot : k_slots) {
             if (isLightMedium(suit, slot)) continue;
             SCOPED_TRACE(label(suit, slot));
-            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot);
+            TubeSwitchKeys const k = *tubeSwitchKeys(suit, slot, k_gun);
             EXPECT_LT(k.stow.anchor.forward, 0 * mm) << "stow behind the body";
-            EXPECT_GT(k.swing.anchor.right, k.stow.anchor.right) << "swung out to the right";
+            EXPECT_GT(k.swing.anchor.right, k.stow.anchor.right) << "beside the stow's right end";
             EXPECT_GT(k.hand_over.anchor.right, 0 * mm) << "beside the right hip";
             EXPECT_GT(k.take_over.anchor.forward, k.stow.anchor.forward) << "in front of the chest";
             EXPECT_GT(k.take_over.anchor.forward, 0 * mm);
         }
     }
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        EXPECT_GT(tubeSwitchKeys(suit, StowSlot::k_medium)->stow.anchor.up,
-                  tubeSwitchKeys(suit, StowSlot::k_small)->stow.anchor.up)
+        EXPECT_GT(tubeSwitchKeys(suit, StowSlot::k_medium, k_gun)->stow.anchor.up,
+                  tubeSwitchKeys(suit, StowSlot::k_small, k_gun)->stow.anchor.up)
             << "medium stows on the upper pack, small on the lower";
     }
 }
@@ -216,6 +223,111 @@ TEST(TubeAttachTest, RearAttachIsTheRearFaceCentreAndFrontAttachIsOnTheTopFace) 
         EXPECT_GE(front.forward, 0 * mm) << "never behind the envelope's centre";
         EXPECT_LE(front.forward, h.forward) << "never past the front face";
     }
+}
+
+// Every weapon type (`k_none` excluded): the stow rule holds for every weapon type.
+template <typename F>
+void forEveryWeapon(F const& f) {
+    for (int i = static_cast<int>(weapon::WeaponType::k_none) + 1;
+         i < static_cast<int>(weapon::WeaponType::k_count); ++i) {
+        SCOPED_TRACE(i);
+        f(static_cast<weapon::WeaponType>(i));
+    }
+}
+
+TEST(TubeStowKeyTest, IsNulloptExactlyForTheLightsMediumSlotAtEveryFloor) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            SCOPED_TRACE(label(suit, slot));
+            MilliMeterI32 const floor = suitGeometry(suit).stow_floor_up;
+            EXPECT_EQ(tubeStowKey(suit, slot, k_gun).has_value(), !isLightMedium(suit, slot));
+            EXPECT_EQ(tubeStowKeyAt(suit, slot, k_gun, floor + 40 * mm).has_value(),
+                      !isLightMedium(suit, slot));
+        }
+    }
+}
+
+// Barrel left, grip back, the top face k_stow_gap behind the pack's rear; a small stow's lower
+// side k_stow_gap above the stow floor.
+TEST(TubeStowKeyTest, LiesAcrossThePackBarrelLeftGripBackWithItsTopFaceTheGapBehindThePack) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            forEveryWeapon([&](weapon::WeaponType type) {
+                GunKey const key = *tubeStowKey(suit, slot, type);
+                EXPECT_EQ(key.forward, (DirectionMilli{-1000, 0, 0}));
+                EXPECT_EQ(key.up, (DirectionMilli{0, 1000, 0}));
+                FrameOffsetMm const h = weaponFoldedHalfExtents(type);
+                EXPECT_EQ(key.anchor.forward + h.up, land.backpack_rear - k_stow_gap);
+                EXPECT_EQ(key.anchor.right - h.forward, k_tube_rows[static_cast<std::size_t>(suit)]
+                                                            .slots[static_cast<std::size_t>(slot)]
+                                                            ->stow_right)
+                    << "envelope centre on the row's stow_right";
+                if (slot == StowSlot::k_small) {
+                    EXPECT_EQ(key.anchor.up - h.right,
+                              suitGeometry(suit).stow_floor_up + k_stow_gap);
+                }
+            });
+        }
+    }
+}
+
+TEST(TubeStowKeyTest, EveryMediumStowsUpperFaceIsTheLowerOfThePackTopAndTheArmRootBound) {
+    for (suit::SuitType const suit : k_suits) {
+        if (!tubeStowKey(suit, StowSlot::k_medium, k_gun).has_value()) continue;
+        SuitGeometry const& g = suitGeometry(suit);
+        BodyLandmarks const land = bodyLandmarks(g.body_proportions);
+        MilliMeterI32 const pack_top = land.backpack_top - k_stow_gap;
+        MilliMeterI32 const root_low = g.arm.root.up - g.arm.segment_radius - k_stow_arm_root_gap;
+        forEveryWeapon([&](weapon::WeaponType type) {
+            GunKey const key = *tubeStowKey(suit, StowSlot::k_medium, type);
+            MilliMeterI32 const upper = key.anchor.up + weaponFoldedHalfExtents(type).right;
+            EXPECT_LE(upper, pack_top) << "suit " << static_cast<int>(suit);
+            EXPECT_LE(upper, root_low) << "suit " << static_cast<int>(suit);
+            EXPECT_TRUE(upper == pack_top || upper == root_low) << "the lower of the two bounds";
+        });
+    }
+}
+
+TEST(TubeStowKeyAtTest, AtTheSuitsFloorEqualsTubeStowKeyAndARaisedFloorMovesOnlySmallStowsUp) {
+    MilliMeterI32 const d = 37 * mm;
+    for (suit::SuitType const suit : k_suits) {
+        MilliMeterI32 const floor = suitGeometry(suit).stow_floor_up;
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            forEveryWeapon([&](weapon::WeaponType type) {
+                GunKey const base = *tubeStowKey(suit, slot, type);
+                EXPECT_EQ(*tubeStowKeyAt(suit, slot, type, floor), base);
+                GunKey want = base;
+                if (slot == StowSlot::k_small) want.anchor.up = want.anchor.up + d;
+                EXPECT_EQ(*tubeStowKeyAt(suit, slot, type, floor + d), want);
+            });
+        }
+    }
+}
+
+TEST(TubeSwitchKeysTest, StowIsTubeStowKeyForEveryWeapon) {
+    for (suit::SuitType const suit : k_suits) {
+        for (StowSlot const slot : k_slots) {
+            if (isLightMedium(suit, slot)) continue;
+            SCOPED_TRACE(label(suit, slot));
+            forEveryWeapon([&](weapon::WeaponType type) {
+                EXPECT_EQ(tubeSwitchKeys(suit, slot, type)->stow, *tubeStowKey(suit, slot, type));
+            });
+        }
+    }
+}
+
+TEST(TubeAttachTest, MuzzleAttachIsTheMuzzleFaceCentreTheRearAttachsMirror) {
+    forEveryWeapon([](weapon::WeaponType type) {
+        FrameOffsetMm const h = weaponFoldedHalfExtents(type);
+        EXPECT_EQ(tubeMuzzleAttach(type),
+                  (FrameOffsetMm{.right = 0 * mm, .forward = h.forward, .up = 0 * mm}));
+        EXPECT_EQ(tubeMuzzleAttach(type).forward, -tubeRearAttach(type).forward);
+    });
 }
 
 }  // namespace

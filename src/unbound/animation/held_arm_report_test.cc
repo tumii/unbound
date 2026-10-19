@@ -102,14 +102,12 @@ std::size_t capacityOf(suit::SuitType suit, Category c) {
     }
 }
 
-// The guns heldCases holds on carrier `c`: every hand-held weapon ranked at or below `c` but the
-// ball launcher.
+// The guns heldCases holds on carrier `c`: every hand-held weapon ranked at or below `c`.
 std::vector<weapon::WeaponType> gunsOn(Category c) {
     std::vector<weapon::WeaponType> guns;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
         Category const own = weapon::category(w);
-        if (w == weapon::WeaponType::k_ball_launcher) continue;
         if (handHeld(own) && toUnderlying(own) <= toUnderlying(c)) guns.push_back(w);
     }
     return guns;

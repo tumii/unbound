@@ -142,8 +142,9 @@ struct WorldStepTiming {
 ///   `action.tick` (`spawn_timestamp` = `action.tick`, its FireEvent stamped `action.tick` with the
 ///   spawn position and velocity) and then advanced one `stepProjectile` per tick from
 ///   `action.tick` up to but not including the produced tick, each with its own tick as clock and
-///   against this tick's solids, before the protector pass; no agent is judged in the catch-up. A
-///   round that expires on the way is dropped; one that despawns (or a hover mine that settles)
+///   against this tick's solids, before the protector pass; no agent is judged in the catch-up,
+///   except by a shockwave part (see the shockwave paragraph). A round that expires on the way is
+///   dropped; one that despawns (or a hover mine that settles)
 ///   stops there and enters the produced tick in that state -- the projectile step skips it, its
 ///   despawn, blast or mine conversion happens at the produced tick. Placements, flag throws,
 ///   grapple casts and melee swings of a late action happen at the produced tick. Equivalence:
@@ -171,6 +172,18 @@ struct WorldStepTiming {
 ///   `events_out->flag_presentation` receives one `FlagPresentationSample` per flag grab
 ///   (`resolveFlagTouches`). stepWorld never reads presentation; neither output affects the
 ///   returned world.
+/// \detail Shockwave weapons (a `weapon::Shockwave` row): on the tick a shot spawns, its shooter's
+///   velocity loses `recoil_impulse / suit mass` along the centre part's launch direction (its
+///   velocity minus the basis's shooter velocity), rounded to whole mm/s, once per shot. Right
+///   after `resolveProjectileCollisions`, `applyShockwavePushes` (physics/shockwave.hpp) runs with
+///   this tick's rules; its planted-flag pushes join the tick's `unearthPlantedFlags` sum. A
+///   shot's energy cost is paid in `step()` (`FireGateInputs::energy_covers`). A part of a shot
+///   authored before this tick records every catch-up step after which it is free, not
+///   despawning and inside the map; this tick's `applyShockwavePushes` judges those steps (each
+///   at its own tick's radius and push, targets moved back along their velocity before this
+///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
+///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
+///   velocities at the produced tick.
 /// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,

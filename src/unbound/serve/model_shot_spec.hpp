@@ -7,6 +7,7 @@
 #include <variant>
 #include <vector>
 
+#include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
 // One model shot of the configure page's model viewer: what to draw and from where. The panel
@@ -17,8 +18,15 @@
 //   suit          light | medium | heavy (suit::suitFromName)         medium
 //   suit_model    capsule | body | mesh                              mesh
 //   mesh_armor    on | off                                           on
-//   loadout       integer 0 (the suit's default) .. 9 (saved loadout) 0
-//   flag          integer 0 (none), 1 or 2 (carries that team's flag) 0
+//   melee            a loadout token [a-z0-9_]+                      default
+//   weapon_1..4      a loadout token [a-z0-9_]+                      default
+//   arm_item         a loadout token [a-z0-9_]+                      default
+//   grenade_chassis  a loadout token [a-z0-9_]+                      default
+//   grenade_payload  a loadout token [a-z0-9_]+                      default
+//   arm_weapon       a loadout token [a-z0-9_]+                      default
+//   in_hand       default | melee | weapon_1..weapon_4 | arm         default
+//   team          none | core | deep                                 none
+//   flag          none | core | deep (carries that team's flag)      none
 //   body_color    RRGGBB or #RRGGBB, hex digits of either case       FFFFFF
 //   effect_color  RRGGBB or #RRGGBB                                  00FFFF
 //   look_yaw      degrees, any finite decimal                        0
@@ -32,15 +40,41 @@
 // frame is (right, forward, up) with its origin at the model's feet and forward along the
 // model's view yaw. The default camera frames the tallest suit with an overhead arm item or a
 // carried flag (pole top a few metres up) with a margin above it.
+//
+// The loadout tokens are the `loadouts` config domain's per-loadout tokens, checked here only for
+// their syntax (non-empty, lowercase letters, digits and '_'); `default` stands for the suit
+// default loadout's own token for that field. What a token means (and how an unknown one is
+// repaired) is the game's loadout mapping, applied when the shot's world is built.
 namespace unbound {
+
+/// \brief The slot a model shot holds in hand (the spec's `in_hand`).
+enum class ModelInHand : U8 {
+    k_default,  ///< the loadout's default spawn slot
+    k_melee,
+    k_weapon_1,
+    k_weapon_2,
+    k_weapon_3,
+    k_weapon_4,
+    k_arm,
+};
+
+/// \brief The loadout token keys in table order: `ModelShotSpec::loadout_tokens[i]` is the value
+///   of `k_model_loadout_keys[i]`.
+inline constexpr std::array<std::string_view, 9> k_model_loadout_keys{
+    "melee",    "weapon_1",        "weapon_2",        "weapon_3",  "weapon_4",
+    "arm_item", "grenade_chassis", "grenade_payload", "arm_weapon"};
 
 /// \brief One model shot: what to draw and from where (the key table above).
 struct ModelShotSpec {
     suit::SuitType suit = suit::SuitType::k_medium;
     std::string suit_model = "mesh";  ///< "capsule" | "body" | "mesh"
     bool mesh_armor = true;
-    int loadout = 0;    ///< 0 = suit default, 1..9 = saved loadout
-    int flag_team = 0;  ///< 0 none, 1 or 2
+    /// The values of `k_model_loadout_keys`, in that order; "default" unless given.
+    std::array<std::string, 9> loadout_tokens{"default", "default", "default", "default", "default",
+                                              "default", "default", "default", "default"};
+    ModelInHand in_hand = ModelInHand::k_default;
+    U8 team = 0;        ///< 0 none, 1 core, 2 deep (parsed from none | core | deep)
+    int flag_team = 0;  ///< 0 none, 1 core, 2 deep (parsed from none | core | deep)
     std::array<int, 3> body_color{255, 255, 255};
     std::array<int, 3> effect_color{0, 255, 255};
     double look_yaw_deg = 0.0;
@@ -64,10 +98,13 @@ struct ModelShotSpec {
 [[nodiscard]] std::variant<ModelShotSpec, std::string> parseModelShotText(std::string_view text);
 
 /// \brief The child's argv for `spec`: `--<key>` followed by its value for every key in table
-///   order (24 tokens), values printed so parseModelShotArgs returns an equal spec.
-/// \detail suit and suit_model as their words, mesh_armor "on"/"off", integers in decimal,
+///   order (22 keys, 44 tokens), values printed so parseModelShotArgs returns an equal spec.
+/// \detail suit and suit_model as their words, mesh_armor "on"/"off", loadout tokens as stored,
+///   in_hand, team and flag as their words, integers in decimal,
 ///   colours as uppercase RRGGBB without '#', doubles with `%.17g`, points as three `%.17g`
 ///   values joined by ','. Never contains `--out`.
+/// \pre `spec.team` and `spec.flag_team` are in [0, 2] and `spec.in_hand` is a named enumerator
+///   (the parsers only produce such specs); anything else is undefined.
 [[nodiscard]] std::vector<std::string> modelShotArgs(ModelShotSpec const& spec);
 
 /// \brief Parses `--<key> <value>` pairs (the same keys and value rules as parseModelShotText),

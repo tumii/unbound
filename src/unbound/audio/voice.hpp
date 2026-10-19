@@ -71,7 +71,8 @@ class OneShotVoice {
 ///   levels). finished(): for k_spin, releasing() and every sounding rotor's level
 ///   below 1e-4; for every other kind, releasing() and the envelope at 0. spinLevel(i) is 0 for
 ///   every other kind and for i >= spinRotorCount(weapon). `weapon` names the chaingun (k_spin) or
-///   the round (k_flyby, its timbre by weapon::projectile) and is ignored otherwise. attack()
+///   the round (k_flyby, its timbre by weapon::projectile; k_launcher_grenade has k_grenade's
+///   timbre) and is ignored otherwise. attack()
 ///   revives a releasing voice without resetting its phase.
 /// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class LoopVoice {

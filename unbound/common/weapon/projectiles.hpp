@@ -13,6 +13,12 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
+/// \brief The grenade body's flight numbers, shared by `k_grenade` and `k_launcher_grenade`:
+///   mass 1.2 kg, restitution 0.5, air drag 1e-6 / mm.
+inline constexpr KilogramF64 k_grenade_mass = 1.2 * kg;
+inline constexpr double k_grenade_restitution = 0.5;
+inline constexpr PerMilliMeterF64 k_grenade_air_drag = 1e-6 / mm;
+
 /// @brief All projectiles and their properties, indexed by \ref ProjectileType
 inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>(  //
     {
@@ -64,9 +70,9 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .display_name = "Grenade",
          .color = std::nullopt,
          .radius = 70.0 * mm,
-         .mass = 1.2 * kg,
-         .restitution = 0.5,
-         .air_drag = 1e-6 / mm,
+         .mass = k_grenade_mass,
+         .restitution = k_grenade_restitution,
+         .air_drag = k_grenade_air_drag,
          .midair = true},
         {//
          // a grenade body flying without gravity and with the mine's heavy drag
@@ -122,7 +128,36 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .mass = 10.0 * kg,
          .restitution = 0.0,
          .air_drag = 2e-5 / mm},
+        {//
+         // radius: a part's radius at the muzzle (it grows with the distance flown, see
+         // kinematics::projectileRadius). The mass is unread: a part never takes part in a body
+         // collision.
+         .type = ProjectileType::k_shockwave,
+         .name = "shockwave",
+         .display_name = "Shockwave",
+         .color = Color{48, 48, 52, 255},
+         .radius = 150.0 * mm,
+         .mass = 1.0 * kg,
+         .restitution = 1.0,
+         .air_drag = 0.0 / mm,
+         .affected_by_gravity = false},
+        {//
+         // contact: a 40 mm sphere like the bolt's; flight numbers as k_grenade's. Drawn as a
+         // cylinder k_launcher_grenade_half_length long each way along its flight.
+         .type = ProjectileType::k_launcher_grenade,
+         .name = "launcher_grenade",
+         .display_name = "Launcher Grenade",
+         .color = std::nullopt,
+         .radius = 40.0 * mm,
+         .mass = k_grenade_mass,
+         .restitution = k_grenade_restitution,
+         .air_drag = k_grenade_air_drag,
+         .midair = true},
     });
+
+/// \brief Half the drawn length of the launcher shell (`ProjectileType::k_launcher_grenade`),
+///   along its flight: 105 mm, so the drawn shell is 210 mm long.
+inline constexpr MilliMeterI32 k_launcher_grenade_half_length = 105 * mm;
 
 static_assert(k_projectiles.size() == toUnderlying(ProjectileType::k_count),
               "one entry per ProjectileType");

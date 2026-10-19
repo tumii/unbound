@@ -37,6 +37,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/deployable.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::render {
 namespace {
@@ -966,6 +967,93 @@ TEST(TubeDrawConstantsTest, ThreeStripesEachOneSideOfTheSectionWide) {
     EXPECT_EQ(k_tube_stripe_count, 3U);
     EXPECT_GE(k_tube_draw_sides, 2 * k_tube_stripe_count);
     EXPECT_LT(k_tube_flatten_segments, k_tube_draw_segments);
+}
+
+// ---- roundedBoxSolids ------------------------------------------------------------------
+
+// A rounded box on a turned basis, off the origin.
+WeaponPartPose roundedPart() {
+    double const c = std::cos(0.4);
+    double const s = std::sin(0.4);
+    WeaponPartPose part{};
+    part.shape = WeaponPartShape::k_rounded_box;
+    part.pose.center = Vec3<Length>{100.0 * mm, -250.0 * mm, 1300.0 * mm};
+    part.pose.forward = Vec3<double>{c, s, 0.0};
+    part.pose.right = Vec3<double>{s, -c, 0.0};
+    part.pose.up = Vec3<double>{0.0, 0.0, 1.0};
+    part.pose.half_extents = Vec3<Length>{180.0 * mm, 40.0 * mm, 300.0 * mm};
+    part.corner_radius = 30.0 * mm;
+    return part;
+}
+
+void expectSameBasis(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    for (auto [x, y] :
+         {std::pair{a.forward, b.forward}, std::pair{a.right, b.right}, std::pair{a.up, b.up}}) {
+        EXPECT_NEAR(x.x, y.x, 1e-12);
+        EXPECT_NEAR(x.y, y.y, 1e-12);
+        EXPECT_NEAR(x.z, y.z, 1e-12);
+    }
+}
+
+void expectSamePoint(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_QUANTITY_NEAR(a.x, b.x, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(a.y, b.y, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(a.z, b.z, 1e-6 * mm);
+}
+
+TEST(RoundedBoxSolidsTest, TwoBoxesInsetByTheRadiusOnOneAxisEach) {
+    WeaponPartPose const part = roundedPart();
+    Length const r = part.corner_radius;
+    Vec3<Length> const h = part.pose.half_extents;
+    RoundedBoxSolids const solids = roundedBoxSolids(part);
+    expectSamePoint(solids.boxes[0].center, part.pose.center);
+    expectSamePoint(solids.boxes[1].center, part.pose.center);
+    expectSameBasis(solids.boxes[0], part.pose);
+    expectSameBasis(solids.boxes[1], part.pose);
+    expectSamePoint(solids.boxes[0].half_extents, Vec3<Length>{h.x - r, h.y, h.z});
+    expectSamePoint(solids.boxes[1].half_extents, Vec3<Length>{h.x, h.y - r, h.z});
+}
+
+TEST(RoundedBoxSolidsTest, FourCylindersAlongForwardAtTheInsetCornersInOrder) {
+    WeaponPartPose const part = roundedPart();
+    Length const r = part.corner_radius;
+    Vec3<Length> const h = part.pose.half_extents;
+    RoundedBoxSolids const solids = roundedBoxSolids(part);
+    std::array<std::pair<double, double>, 4> const signs{
+        {{-1.0, -1.0}, {-1.0, 1.0}, {1.0, -1.0}, {1.0, 1.0}}};
+    for (std::size_t k = 0; k < 4; ++k) {
+        auto const [sx, sy] = signs[k];
+        WeaponBoxPose const& cyl = solids.cylinders[k];
+        Vec3<Length> const expected =
+            part.pose.center + part.pose.right * (sx * (h.x - r)) + part.pose.up * (sy * (h.y - r));
+        expectSamePoint(cyl.center, expected);
+        expectSamePoint(cyl.half_extents, Vec3<Length>{r, r, h.z});
+        EXPECT_NEAR(dot(cyl.forward, part.pose.forward), 1.0, 1e-12) << k;
+    }
+}
+
+TEST(RoundedBoxSolidsTest, TheUnionsBoundingBoxIsThePartsBox) {
+    WeaponPartPose const part = roundedPart();
+    RoundedBoxSolids const solids = roundedBoxSolids(part);
+    // Extent of each solid along the part's own right/up/forward axes, from the part's centre.
+    Length max_right = 0.0 * mm;
+    Length max_up = 0.0 * mm;
+    Length max_forward = 0.0 * mm;
+    auto grow = [&](WeaponBoxPose const& s, Length rad_right, Length rad_up, Length len) {
+        Vec3<Length> const d = s.center - part.pose.center;
+        max_right = std::max(max_right, abs(dot(d, part.pose.right)) + rad_right);
+        max_up = std::max(max_up, abs(dot(d, part.pose.up)) + rad_up);
+        max_forward = std::max(max_forward, abs(dot(d, part.pose.forward)) + len);
+    };
+    for (WeaponBoxPose const& b : solids.boxes) {
+        grow(b, b.half_extents.x, b.half_extents.y, b.half_extents.z);
+    }
+    for (WeaponBoxPose const& c : solids.cylinders) {
+        grow(c, c.half_extents.x, c.half_extents.x, c.half_extents.z);
+    }
+    EXPECT_QUANTITY_NEAR(part.pose.half_extents.x, max_right, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(part.pose.half_extents.y, max_up, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(part.pose.half_extents.z, max_forward, 1e-6 * mm);
 }
 
 }  // namespace
