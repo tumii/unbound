@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -14,17 +17,22 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
@@ -437,6 +445,178 @@ TEST(MapGenerationSmokeTest, EveryBatchAfterAMapChangeMatchesTheWelcomeAndNoOldO
     RecordProperty("new_batches_before_welcome", new_batches_before_welcome);
     std::printf("old batches after the Welcome: %d, new batches before it: %d\n",
                 old_batches_after_welcome, new_batches_before_welcome);
+}
+
+// ---- a joiner's boom jump arriving late ----
+
+// A heavy spawn holding the boom blaster on its large carrier, equipped.
+PlayerState boomHeavySpawn(Loadout const& l, double x) {
+    PlayerState p = spawnFor(l, x);
+    for (auto i = 1U; i < k_inventory_slot_count; ++i) {
+        auto weapons = p.spawn.loadout.weapons;
+        weapons[i] = WeaponType::k_boom_blaster;
+        if (holdClassForSlot(p.spawn.suit_type, static_cast<InventorySlot>(i), weapons) ==
+            HoldClass::k_large) {
+            p.spawn.loadout.weapons[i] = WeaponType::k_boom_blaster;
+            p.live.slots.magazine_rounds[i] = magazineRounds(WeaponType::k_boom_blaster);
+            p.live.slots.current = static_cast<std::uint8_t>(i);
+            break;
+        }
+    }
+    return p;
+}
+
+// The muzzle origin of the boom shot `self` would author from `w` aimed at `target`, by the decide
+// path of stepWorld on a copy of `w` (every other agent idle).
+std::optional<Vec3Point<ExactLength>> decidedOrigin(WorldState const& w, std::uint64_t self,
+                                                    Vec3Point<ExactLength> const& target,
+                                                    GameMap const& map) {
+    TickPoint const next = w.tick + k_physics_tick_ns * ns;
+    WorldInput wi;
+    for (PlayerState const& a : w.agents) {
+        PlayerInputState in;
+        in.controls.tick = next;
+        if (a.spawn.agent_id == self) {
+            in.controls.aim_target = target;
+            in.controls.fire_held = true;
+            in.intents.fire_pressed = true;
+        }
+        wi.agent_inputs.push_back(AgentInput(in));
+    }
+    WorldStepEvents events;
+    stepWorld(w, wi, map, nullptr, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == self && r.action.kind == ActionKind::k_fire) return r.action.basis.origin;
+    }
+    return std::nullopt;
+}
+
+// A floor point about 85 degrees below `self`'s boom muzzle, ahead of its feet along +x.
+std::optional<Vec3Point<ExactLength>> boomJumpAim(WorldState const& w, std::uint64_t self,
+                                                  GameMap const& map) {
+    double const k_tan85 = std::tan(85.0 * std::numbers::pi / 180.0);
+    PlayerState const* me = nullptr;
+    for (PlayerState const& a : w.agents) {
+        if (a.spawn.agent_id == self) me = &a;
+    }
+    if (me == nullptr) return std::nullopt;
+    Vec3Point<ExactLength> target{me->live.body.position.x + 50'000 * mm, me->live.body.position.y,
+                                  me->live.body.position.z + 1500 * mm};
+    for (int i = 0; i < 3; ++i) {
+        std::optional<Vec3Point<ExactLength>> const o = decidedOrigin(w, self, target, map);
+        if (!o.has_value()) return std::nullopt;
+        double const h = static_cast<double>(toMillimeters(o->z));
+        target = Vec3Point<ExactLength>{(toMillimeters(o->x) + std::llround(h / k_tan85)) * mm,
+                                        o->y, 0 * mm};
+    }
+    return target;
+}
+
+// A heavy joiner on a clean link with a 4-tick one-way latency predicts one tick ahead of the host,
+// so its boom shot at the floor beside its feet is applied by the host 5 ticks after the shot's
+// tick.
+// The host applies it late, the heavy's z velocity rises above what the shot's recoil alone gives
+// within 10 ticks, and once the traffic settles the joiner's reconcile is a no-op.
+TEST(BoomJumpSmokeTest, AJoinersBoomJumpArrivingFiveTicksLateLiftsItOnTheHost) {
+    constexpr int k_one_way = 4;
+    constexpr std::int64_t k_ahead = 1;
+    GameMap const map = flatFloor();
+    WorldState initial;
+    PlayerState host_ego = makeAgent(20'000.0, 0.0, k_ego_agent_id);
+    host_ego.live.body.grounded = true;
+    initial.agents = {host_ego};
+    LinkConditions cond;
+    cond.latency_ticks = k_one_way;
+    cond.jitter_ticks = 0;
+    cond.drop_probability = 0.0;
+    cond.seed = 0xB00B;
+    LoopbackLink link(cond);
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const& l, double x, double) { return boomHeavySpawn(l, x); }, 256, 5);
+
+    ReliableStream stream{ReliableStreamConfig{1, 1024}};
+    std::int64_t now = 0;
+    std::uint64_t const id = join(host, link, defaultLoadout(suit::SuitType::k_heavy), stream, now);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    Joiner joiner(link.client(), id, GameClient(map, id, host.state(), 512), std::move(stream),
+                  now);
+
+    std::optional<AgentAction> shot;
+    std::optional<int> applied_at;
+    std::optional<FireEvent> centre_fire;
+    std::int64_t late_ticks = 0;
+    double peak_vz_mm_s = -1e18;
+    double shooter_vz_before_mm_s = 0.0;
+    for (int t = 1; t <= 220; ++t) {
+        link.advance();
+        joiner.pump(t > 180);
+        while (toNanos(joiner.client().state().tick) <
+               toNanos(host.state().tick) + k_ahead * k_physics_tick_ns) {
+            PlayerInputState in;
+            if (t >= 60 && !shot.has_value()) {
+                std::optional<Vec3Point<ExactLength>> const aim =
+                    boomJumpAim(joiner.client().state(), id, map);
+                ASSERT_TRUE(aim.has_value()) << "the decide path would not fire the boom blaster";
+                in.controls.aim_target = *aim;
+                in.controls.fire_held = true;
+                in.intents.fire_pressed = true;
+            }
+            for (AgentAction const& a : joiner.step(in)) {
+                if (a.kind == ActionKind::k_fire) shot = a;
+            }
+        }
+        for (PlayerState const& a : host.state().agents) {
+            if (a.spawn.agent_id == id && !applied_at.has_value())
+                shooter_vz_before_mm_s =
+                    static_cast<double>(a.live.body.velocity.z.numerical_value_in(mm / s));
+        }
+        host.setLocalInput(PlayerInputState{});
+        host.poll();
+        host.tick();
+        for (FireEvent const& f : host.events().fires) {
+            if (shot.has_value() && f.projectile_id == shot->first_projectile_id) {
+                centre_fire = f;
+                applied_at = t;
+                late_ticks = (toNanos(host.state().tick) - toNanos(shot->tick)) / k_physics_tick_ns;
+            }
+        }
+        if (applied_at.has_value() && t <= *applied_at + 10) {
+            for (PlayerState const& a : host.state().agents) {
+                if (a.spawn.agent_id != id) continue;
+                peak_vz_mm_s = std::max(
+                    peak_vz_mm_s,
+                    static_cast<double>(a.live.body.velocity.z.numerical_value_in(mm / s)));
+            }
+        }
+    }
+
+    ASSERT_TRUE(shot.has_value()) << "the joiner never authored the shot";
+    ASSERT_TRUE(applied_at.has_value()) << "the host never applied the joiner's shot";
+    EXPECT_EQ(late_ticks, 5) << "setup: the shot must be applied 5 ticks late";
+    auto const verdict = joiner.verdicts.find(shot->seq);
+    ASSERT_NE(verdict, joiner.verdicts.end()) << "no verdict for the boom shot";
+    for (ActionVerdict const& v : verdict->second) EXPECT_EQ(v.kind, VerdictKind::k_applied_late);
+
+    // The recoil alone: recoil_impulse / mass against the centre part's launch direction
+    // (stepWorld's shockwave \detail), on top of the shooter's z velocity before the shot.
+    double const dx = static_cast<double>(
+        (centre_fire->velocity.x - shot->basis.shooter_velocity.x).numerical_value_in(mm / s));
+    double const dy = static_cast<double>(
+        (centre_fire->velocity.y - shot->basis.shooter_velocity.y).numerical_value_in(mm / s));
+    double const dz = static_cast<double>(
+        (centre_fire->velocity.z - shot->basis.shooter_velocity.z).numerical_value_in(mm / s));
+    double const norm = std::sqrt(dx * dx + dy * dy + dz * dz);
+    ASSERT_GT(norm, 0.0);
+    double const recoil_up = -dz / norm *
+                             extension<weapon::Shockwave>(WeaponType::k_boom_blaster)
+                                 ->recoil_impulse.numerical_value_in(kg * mm / s) /
+                             suit::describe(suit::SuitType::k_heavy).mass.numerical_value_in(kg);
+    ASSERT_GT(recoil_up, 0.0) << "setup: a shot at the floor recoils upward";
+    EXPECT_GT(peak_vz_mm_s, std::max(0.0, shooter_vz_before_mm_s) + recoil_up + 1.0);
+
+    EXPECT_GT(joiner.no_op_checks, 0);
+    EXPECT_EQ(joiner.no_op_failures, 0) << "a settled reconcile changed the predicted world";
 }
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, ClientActionsSmokeTest,
