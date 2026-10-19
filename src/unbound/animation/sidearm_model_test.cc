@@ -73,6 +73,21 @@ TEST(SidearmViolationAssertedTest, IsFalseExactlyForTheTransitHandOverAndTubeKin
         EXPECT_TRUE(sidearmViolationAsserted(ofKind(k))) << static_cast<int>(k);
     }
     EXPECT_FALSE(sidearmViolationAsserted(ofKind(SidearmViolationKind::k_gun_transit)));
+    for (SidearmCaseKind const c : {SidearmCaseKind::k_draw, SidearmCaseKind::k_put_away}) {
+        for (SidearmViolationKind const k :
+             {SidearmViolationKind::k_limits, SidearmViolationKind::k_uneven}) {
+            for (I32 const pitch : {60, 75, 89, -60, -75, -89}) {
+                SidearmViolation v = ofKind(k);
+                v.case_kind = c;
+                v.pitch_deg = pitch;
+                EXPECT_FALSE(sidearmViolationAsserted(v)) << pitch;
+            }
+            SidearmViolation v = ofKind(k);
+            v.case_kind = c;
+            v.pitch_deg = 45;
+            EXPECT_TRUE(sidearmViolationAsserted(v));
+        }
+    }
     EXPECT_FALSE(sidearmViolationAsserted(ofKind(SidearmViolationKind::k_handover)));
     EXPECT_FALSE(sidearmViolationAsserted(ofKind(SidearmViolationKind::k_gun_tube)));
 }

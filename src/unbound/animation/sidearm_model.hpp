@@ -136,11 +136,27 @@ struct SidearmViolation {
     JointLimitTable const& table, suit::SuitType suit,
     SidearmRestRule const& rule = k_sidearm_rest);
 
-/// \brief Whether `v` counts toward the promise: false exactly for `k_gun_transit`, `k_handover`
-///   and `k_gun_tube` (measured, reported), true otherwise. Pure.
+/// \brief The view pitch (degrees) from which a draw's or put-away's `k_limits` and `k_uneven`
+///   entries are reported, not asserted: |pitch| >= 60 (developer decision: the steep-pitch reach
+///   is accepted).
+inline constexpr I32 k_sidearm_steep_pitch_deg = 60;
+
+/// \brief Whether `v` counts toward the promise: false for `k_gun_transit`, `k_handover` and
+///   `k_gun_tube` (measured, reported), and for a `k_limits` or `k_uneven` entry of a `k_draw` or
+///   `k_put_away` case at `|v.pitch_deg| >= k_sidearm_steep_pitch_deg` (reported); true otherwise.
+///   Pure.
 [[nodiscard]] constexpr bool sidearmViolationAsserted(SidearmViolation const& v) {
-    return v.kind != SidearmViolationKind::k_gun_transit &&
-           v.kind != SidearmViolationKind::k_handover && v.kind != SidearmViolationKind::k_gun_tube;
+    if (v.kind == SidearmViolationKind::k_gun_transit ||
+        v.kind == SidearmViolationKind::k_handover || v.kind == SidearmViolationKind::k_gun_tube) {
+        return false;
+    }
+    bool const steep =
+        v.pitch_deg >= k_sidearm_steep_pitch_deg || v.pitch_deg <= -k_sidearm_steep_pitch_deg;
+    bool const switching =
+        v.case_kind == SidearmCaseKind::k_draw || v.case_kind == SidearmCaseKind::k_put_away;
+    bool const limits_or_uneven =
+        v.kind == SidearmViolationKind::k_limits || v.kind == SidearmViolationKind::k_uneven;
+    return !(steep && switching && limits_or_uneven);
 }
 
 }  // namespace unbound
