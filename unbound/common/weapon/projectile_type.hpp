@@ -18,7 +18,8 @@ enum class ProjectileType : U8 {
     k_mortar_shell,
     k_rail_slug,
     k_grapple_hook,
-    k_flag,  ///< the thrown flag, normalized into a projectile
+    k_flag,       ///< the thrown flag, normalized into a projectile
+    k_shockwave,  ///< one growing push sphere of a shockwave weapon
     //
     k_count  ///< sentinel for size check (must stay last)
 };

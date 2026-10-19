@@ -105,8 +105,10 @@ void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
     }
 
     for (ProjectileState& p : *projectiles) {
-        if (p.live.motion != ProjectileMotion::k_free || p.live.armed_remaining_ns > 0 * ns)
+        if (p.live.motion != ProjectileMotion::k_free || p.live.armed_remaining_ns > 0 * ns ||
+            projectileBody(p) == weapon::ProjectileType::k_shockwave) {
             continue;
+        }
         weapon::ProjectileDescription const properties = weapon::describe(projectileBody(p));
         Vec3d const delta =
             projectileBody(p) == weapon::ProjectileType::k_flag

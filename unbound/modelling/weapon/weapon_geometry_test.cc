@@ -135,7 +135,7 @@ TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
 }
 
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
-    std::array<weapon::WeaponType, 12> const single_box_weapons = {
+    std::array<weapon::WeaponType, 11> const single_box_weapons = {
         weapon::WeaponType::k_melee,
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_thumper,
@@ -145,7 +145,6 @@ TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
         weapon::WeaponType::k_grenade_launcher_s,
         weapon::WeaponType::k_grenade_launcher_m,
         weapon::WeaponType::k_grenade_launcher_l,
-        weapon::WeaponType::k_mortar,
         weapon::k_default_arm_throw,
         weapon::WeaponType::k_none,
     };
@@ -383,7 +382,8 @@ TEST(WeaponPartsTest, NonEmptyExactlyForTheListedFamilies) {
         auto const type = static_cast<weapon::WeaponType>(i);
         bool const listed = type == weapon::WeaponType::k_shotgun || isChaingun(type) ||
                             type == weapon::WeaponType::k_railgun ||
-                            type == weapon::WeaponType::k_ball_launcher || isImpaler(type);
+                            type == weapon::WeaponType::k_ball_launcher ||
+                            type == weapon::WeaponType::k_mortar || isImpaler(type);
         EXPECT_EQ(!weaponParts(type).empty(), listed) << weapon::name(type);
     }
 }
@@ -1377,6 +1377,60 @@ TEST(RailGripSlideTest, SaddleStaysOnEveryRailAtItsRearmostPlace) {
             EXPECT_DOUBLE_EQ(slide - asMm(k_rail_grip_saddle_half_length), -h)
                 << static_cast<int>(type);
         }
+    }
+}
+
+TEST(BoomBlasterGeometryTest, BoxIsAFlatSlabOfTheLargeClassLengthWithinTheWidthBand) {
+    FrameOffsetMm const box = weaponBoxHalfExtents(weapon::WeaponType::k_boom_blaster);
+    EXPECT_EQ(box.right, k_boom_blaster_half_width);
+    EXPECT_EQ(box.forward, weaponClassTarget(weapon::WeaponCategoryType::k_large).forward);
+    EXPECT_EQ(box.up, k_boom_blaster_half_thickness);
+    EXPECT_GE(k_boom_blaster_half_width, 130 * mm);
+    EXPECT_LE(k_boom_blaster_half_width, 400 * mm);
+    EXPECT_EQ(k_boom_blaster_half_width.numerical_value_in(mm) % 10, 0);
+    EXPECT_LT(k_boom_blaster_half_thickness, k_boom_blaster_half_width);
+}
+
+TEST(BoomBlasterGeometryTest, BoreIsTheWholeBoxSection) {
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_boom_blaster);
+    EXPECT_EQ(bore.right, k_boom_blaster_half_width);
+    EXPECT_EQ(bore.up, k_boom_blaster_half_thickness);
+}
+
+TEST(MortarGeometryTest, SinglePartIsARoundedBoxEqualToItsEnvelope) {
+    auto const parts = weaponParts(weapon::WeaponType::k_mortar);
+    ASSERT_EQ(parts.size(), 1U);
+    FrameOffsetMm const envelope = weaponBoxHalfExtents(weapon::WeaponType::k_mortar);
+    EXPECT_EQ(parts[0].shape, WeaponPartShape::k_rounded_box);
+    EXPECT_EQ(parts[0].half_extents.right, envelope.right);
+    EXPECT_EQ(parts[0].half_extents.forward, envelope.forward);
+    EXPECT_EQ(parts[0].half_extents.up, envelope.up);
+    EXPECT_EQ(parts[0].offset.right, 0 * mm);
+    EXPECT_EQ(parts[0].offset.forward, 0 * mm);
+    EXPECT_EQ(parts[0].offset.up, 0 * mm);
+    EXPECT_EQ(parts[0].corner_radius, k_mortar_corner_radius);
+}
+
+TEST(WeaponPartTest, CornerRadiusIsPositiveAndFitsExactlyOnRoundedBoxes) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        for (WeaponPart const& p : weaponParts(type)) {
+            if (p.shape == WeaponPartShape::k_rounded_box) {
+                EXPECT_GT(p.corner_radius, 0 * mm) << weapon::name(type);
+                EXPECT_LE(p.corner_radius, std::min(p.half_extents.right, p.half_extents.up))
+                    << weapon::name(type);
+            } else {
+                EXPECT_EQ(p.corner_radius, 0 * mm) << weapon::name(type);
+            }
+        }
+    }
+}
+
+TEST(WeaponPartTest, CheckersSeeARoundedBoxAsABox) {
+    EXPECT_EQ(checkedShape(WeaponPartShape::k_rounded_box), WeaponPartShape::k_box);
+    for (WeaponPartShape const s :
+         {WeaponPartShape::k_box, WeaponPartShape::k_cylinder, WeaponPartShape::k_frustum}) {
+        EXPECT_EQ(checkedShape(s), s);
     }
 }
 

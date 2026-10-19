@@ -57,6 +57,7 @@ TEST(CountsMidairTest, FollowsTheBodyClasses) {
             case ProjectileType::k_none:
             case ProjectileType::k_grapple_hook:
             case ProjectileType::k_flag:
+            case ProjectileType::k_shockwave:
                 EXPECT_FALSE(weapon::countsMidair(w)) << "weapon " << int{i};
                 break;
             case ProjectileType::k_ball:

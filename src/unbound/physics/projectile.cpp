@@ -270,7 +270,17 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     ContactRule const rule = contactRule(prev, now);
     weapon::ProjectileDescription const physics = weapon::describe(projectileBody(prev));
-    Length const radius = physics.radius;
+    bool const shockwave = projectileBody(prev) == weapon::ProjectileType::k_shockwave;
+    Length const radius = shockwave ? Length{physics.radius * 0.0} : Length{physics.radius};
+    auto const bounced = [&](Vec3<Speed> const& v, Vec3<double> const& n, bool wall) {
+        if (shockwave) {
+            Speed const into = v.x * n.x + v.y * n.y + v.z * n.z;
+            if (into >= 0.0 * mm / s) return v;
+            return v - n * (into * 2.0);
+        }
+        return wall ? resolveWallImpact(v, n, physics.restitution)
+                    : resolveImpactVelocity(v, n, physics.restitution);
+    };
 
     Vec3<Length> const prev_pos = toLengthVec(prev.live.position);
     Vec3<Speed> const prev_v = prev.live.velocity;
@@ -366,7 +376,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             note_contact_normal(wall_normal);
             if (should_bounce) {
                 note_into_face(wall_normal);
-                new_v = resolveWallImpact(new_v, wall_normal, physics.restitution);
+                new_v = bounced(new_v, wall_normal, true);
             }
         }
     }
@@ -382,7 +392,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         FootprintCylinder cylinder;
         cylinder.x_mm = prev_pos.x;
         cylinder.y_mm = prev_pos.y;
-        cylinder.radius_mm = radius;
+        cylinder.radius_mm = shockwave ? Length{1.0 * mm} : radius;
         cylinder.z_bottom_mm = std::min(prev_pos.z, new_pos.z) - radius;
         cylinder.z_top_mm = std::max(prev_pos.z, new_pos.z) + radius;
         BoundarySweep const sweep = sweepBoundaries(map, cylinder, new_pos.x, new_pos.y);
@@ -402,7 +412,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             note_contact_normal(push.normal);
             if (should_bounce) {
                 note_into_face(push.normal);
-                new_v = resolveWallImpact(new_v, push.normal, physics.restitution);
+                new_v = bounced(new_v, push.normal, true);
             }
         }
     }
@@ -436,7 +446,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
                                                 -lateral_y.numerical_value_in(mm) / lateral_mm,
                                                 0.0};
                 note_into_face(pinch_normal);
-                new_v = resolveWallImpact(new_v, pinch_normal, physics.restitution);
+                new_v = bounced(new_v, pinch_normal, true);
             }
         }
     }
@@ -480,7 +490,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
             note_into_face(crossing.plane.normal);
-            new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
+            new_v = bounced(new_v, crossing.plane.normal, false);
         }
     }
     if (contact.ground && new_pos.z < contact.ground->height_mm + radius) {
@@ -495,7 +505,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
             note_into_face(crossing.plane.normal);
-            new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
+            new_v = bounced(new_v, crossing.plane.normal, false);
         }
     }
 
@@ -531,9 +541,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             if (!should_bounce) return;
             note_into_face(n);
             if (std::abs(n.z) < k_structure_wall_max_normal_z) {
-                new_v = resolveWallImpact(new_v, n, physics.restitution);
+                new_v = bounced(new_v, n, true);
             } else {
-                new_v = resolveImpactVelocity(new_v, n, physics.restitution);
+                new_v = bounced(new_v, n, false);
             }
         };
 
@@ -637,10 +647,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.live.armed_remaining_ns = armed_remaining_out;
     out.live.attached_agent = prev.live.attached_agent;
     out.live.attach_offset = prev.live.attach_offset;
+    out.live.shockwave_hits = prev.live.shockwave_hits;
+    if (shockwave && hit_something && out.live.shockwave_hits.bounces < 255) {
+        ++out.live.shockwave_hits.bounces;
+    }
     out.scratch.impact_solid = impact_solid_out;
     out.scratch.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
     out.scratch.bounced_this_tick =
-        should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
+        !shockwave && should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
         max_into_face_speed >= static_cast<double>(k_bounce_event_min_speed_mm_s) * mm / s;
     return out;
 }
@@ -766,6 +780,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     for (std::size_t i = 0; i < count; ++i) {
         ProjectileState const& projectile = (*projectiles)[i];
         if (projectileBehavior(projectile) == weapon::ImpactBehavior::k_landing) continue;
+        if (projectileBody(projectile) == weapon::ProjectileType::k_shockwave) continue;
         bool const left_this_tick =
             projectile.live.left_map_at.has_value() && *projectile.live.left_map_at == now;
         if (projectile.live.left_map_at.has_value() && !left_this_tick) continue;
@@ -980,6 +995,10 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     }
     for (auto const& [i, j] : sweptAabbOverlapPairs(boxes)) {
         if (should_despawn[i] || should_despawn[j]) continue;
+        if (projectileBody((*projectiles)[i]) == weapon::ProjectileType::k_shockwave ||
+            projectileBody((*projectiles)[j]) == weapon::ProjectileType::k_shockwave) {
+            continue;
+        }
         if ((*projectiles)[i].live.left_map_at.has_value() ||
             (*projectiles)[j].live.left_map_at.has_value()) {
             continue;
@@ -1092,7 +1111,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     for (std::size_t i = 0; i < count && !flags.empty(); ++i) {
         ProjectileState const& round = (*projectiles)[i];
         if (round.live.motion != ProjectileMotion::k_free || should_despawn[i] || is_flag[i] ||
-            round.live.armed_remaining_ns > 0 * ns || round.live.left_map_at.has_value()) {
+            round.live.armed_remaining_ns > 0 * ns || round.live.left_map_at.has_value() ||
+            projectileBody(round) == weapon::ProjectileType::k_shockwave) {
             continue;
         }
         std::optional<FlagContact> earliest;
@@ -1133,9 +1153,11 @@ namespace {
 /// \brief The projectile `basis` launches for `weapon` along `target_direction`: position =
 ///   `basis.origin`, velocity = `basis.shooter_velocity` + `launch_speed` along `target_direction`
 ///   rotated by `pellet_mix`, `spawn_timestamp` = `spawn_tick`.
-/// \detail `pellet_mix` rotates the direction off a right/up basis (a no-op {0,0} mix for every
-///   weapon but a multi-pellet shotgun): right = normalize(target x world_up), up = right x
-///   target, a fixed world x/y pair for a near-vertical target.
+/// \detail `pellet_mix` (weapon_table.hpp's `pelletMix`) turns the direction to
+///   `normalize(f + right_mix * right + up_mix * up)` with `f = target_direction`, right =
+///   normalize(f x world_up) and up = right x f; for a near-vertical `f` (|f.z| > 0.999) right =
+///   world +x and up = world +y. A {0, 0} mix (every pellet of a single-pellet weapon, the
+///   shotgun's and the boom blaster's centre) leaves `f` unchanged.
 ProjectileState projectileFromBasis(LaunchBasis const& basis, Vec3<double> const& target_direction,
                                     double launch_speed_mm_per_second,
                                     ShotgunPelletMix const& pellet_mix, weapon::WeaponType weapon,
@@ -1198,9 +1220,7 @@ ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& act
     bool const thrown = action.kind == ActionKind::k_arm_throw;
     weapon::WeaponType const weapon =
         thrown ? author.spawn.arm_weapon : author.spawn.loadout.weapons[action.slot];
-    ShotgunPelletMix const mix = !thrown && pellet_index < k_shotgun_pattern.size()
-                                     ? k_shotgun_pattern[pellet_index]
-                                     : ShotgunPelletMix{};
+    ShotgunPelletMix const mix = pelletMix(weapon, pellet_index);
     WeaponAim const aim = weaponAim(
         author, toLength(action.basis.aim_target),
         aimDirFromYawPitch(yawFromQuantum(action.basis.yaw), pitchFromQuantum(action.basis.pitch)));

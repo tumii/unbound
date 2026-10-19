@@ -57,6 +57,8 @@ inline constexpr double k_melee_extend_fraction = 0.2;
 struct WeaponPartPose {
     WeaponPartShape shape;
     WeaponBoxPose pose;
+    /// The part's `WeaponPart::corner_radius` (a `k_rounded_box`'s); 0 for every other shape.
+    Length corner_radius{};
 };
 
 /// \brief A fixed-capacity list of posed parts (no allocation in the pose path): room for
@@ -201,7 +203,8 @@ struct WeaponPartPoses {
         Vec3<double> const right = to_world(rolled(local_right));
         Vec3<double> const up = to_world(rolled(local_up));
         result.parts[i] =
-            WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents}};
+            WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents},
+                           MilliMeterF64{part.corner_radius}};
     }
     result.count = n;
     append_underside();

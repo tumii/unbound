@@ -283,6 +283,9 @@ struct GameConfig {
     // game_config_fields.hpp): whether same-team damage is applied. Consulted
     // by the damage path; the config only carries and announces it.
     int friendly_fire = 0;
+    // 0..100: the share of the force-to-damage rule a shockwave push also deals
+    // (ModeRules::shockwave_damage_percent, SessionRules::shockwave_damage_percent); 0 = push only.
+    int shockwave_damage_percent = 0;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
     // ModeRules::flag_return_s, SessionRules::flag_return_ns. Defaults to the one
     // value every mode preset shares (60s; no mode overrides it); 0 in a

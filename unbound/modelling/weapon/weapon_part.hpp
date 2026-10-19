@@ -12,8 +12,16 @@ inline namespace modelling {
 ///   axis is the weapon's `forward` (`half_extents = {.right = radius, .forward = half_length,
 ///   .up = radius}`), or a frustum (truncated cone) about `forward`: `half_extents.right` is its
 ///   radius at the front end (`+forward`), `half_extents.up` its radius at the rear end,
-///   `half_extents.forward` its half length.
-enum class WeaponPartShape : U8 { k_box, k_cylinder, k_frustum };
+///   `half_extents.forward` its half length; or a rounded box: a box whose four edges parallel to
+///   `forward` are rounded by the part's `corner_radius` (a rounded-rectangle section, flat front
+///   and rear faces).
+enum class WeaponPartShape : U8 { k_box, k_cylinder, k_frustum, k_rounded_box };
+
+/// \brief The shape every clearance and cover checker treats `shape` as: `k_box` for
+///   `k_rounded_box` (its box envelope, conservative), `shape` itself otherwise. Pure.
+[[nodiscard]] constexpr WeaponPartShape checkedShape(WeaponPartShape shape) {
+    return shape == WeaponPartShape::k_rounded_box ? WeaponPartShape::k_box : shape;
+}
 
 /// \brief One solid of a weapon in the weapon frame (the box's own right/forward/up), around the
 ///   envelope centre. `offset` is the part centre; `half_extents` its half size per axis. `spins`
@@ -25,6 +33,9 @@ enum class WeaponPartShape : U8 { k_box, k_cylinder, k_frustum };
 ///   (weapon frame, before the roll); how far it is folded is `weaponPartPoses`' `fold`. `breaks`
 ///   marks a break-action barrel: it rotates about the hinge at the rear of the envelope's bottom
 ///   face (parallel to the weapon's right) by `weaponPartPoses`' `break_rad`, muzzle down.
+///   `corner_radius` rounds a `k_rounded_box`'s four long edges: `0 < corner_radius <=
+///   min(half_extents.right, half_extents.up)` for that shape, 0 for every other shape
+///   (static_asserted over the table in weapon_geometry.hpp).
 struct WeaponPart {
     WeaponPartShape shape = WeaponPartShape::k_box;
     FrameOffsetMm offset{};
@@ -34,6 +45,7 @@ struct WeaponPart {
     DegreeI32 roll{};
     bool folds = false;
     bool breaks = false;
+    MilliMeterI32 corner_radius{};
 };
 
 }  // namespace modelling

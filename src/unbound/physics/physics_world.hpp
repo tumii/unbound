@@ -198,7 +198,12 @@ struct AgentStep {
 ///   (re-clamped the same way), whether or not the swing goes on to hit anything (0 for the blade,
 ///   a no-op either way). Unlike the arm (`isOvercharged(prev)` below), an overcharged agent can
 ///   still commit a melee swing and pay its cost -- overcharge suspends energy regen and freezes
-///   the arm only, never the melee gate. A commit resets
+///   the arm only, never the melee gate. A fire of a weapon with `weapon::fireEnergyCost > 0` (the
+///   boom blaster) follows the same energy rule: the in-time fire needs the START-of-tick energy
+///   (less what late authored actions of this tick already spent) `>=` the cost
+///   (`FireGateInputs::energy_covers`), a late authored fire needs the same of its own, and each
+///   fire that goes out pays the cost once (not per pellet) out of `new_energy` after this tick's
+///   regen/drain, re-clamped to `[0, pool]`; overcharge does not block it. A commit resets
 ///   `melee.swing_remaining_ns`/`melee.cooldown_remaining` to `meleeOf(...).swing`/`.cooldown` and
 ///   LATCHES `melee.swing_yaw`/`melee.swing_pitch` from this same tick's
 ///   `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry `prev`'s own values

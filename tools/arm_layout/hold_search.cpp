@@ -110,7 +110,7 @@ std::vector<WeaponBoxPose> gunParts(WeaponBoxPose const& box, weapon::WeaponType
     std::vector<WeaponBoxPose> parts;
     for (std::size_t i = 0; i < poses.count; ++i) {
         WeaponBoxPose part = poses.parts[i].pose;
-        if (poses.parts[i].shape != WeaponPartShape::k_box) {
+        if (checkedShape(poses.parts[i].shape) != WeaponPartShape::k_box) {
             Length const radial = std::max(part.half_extents.x, part.half_extents.y);
             part.half_extents.x = radial;
             part.half_extents.y = radial;

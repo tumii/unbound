@@ -608,12 +608,14 @@ std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
     return entries;
 }
 
-/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire and
+/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire,
+///   shockwave_damage_percent and
 ///   flag_return_s kept, and overtime_min = ctf_overtime_min (GameConfig) when kind is k_ctf.
 ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
                                 std::int32_t ctf_overtime_min) {
     ModeRules rules = rulesFor(kind);
     rules.friendly_fire = configured.friendly_fire;
+    rules.shockwave_damage_percent = configured.shockwave_damage_percent;
     rules.flag_return_s = configured.flag_return_s;
     if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
     return rules;
@@ -1004,9 +1006,11 @@ class SoundDiffer {
               std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
               SoundOrigin origin, std::int64_t play_at_ns, std::int64_t epoch_ns,
               SoundQueue* queue) {
+        ShotCueFilter shots;
         for (ProjectileState const& p : projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
-            if (m_seen_projectiles.insert(p.spawn.id).second) {
+            if (m_seen_projectiles.insert(p.spawn.id).second &&
+                shots.admits(p.spawn.weapon, p.spawn.owner, p.spawn.spawn_timestamp)) {
                 queue->push(SoundEvent{.kind = SoundKind::k_fire,
                                        .origin = origin,
                                        .weapon = p.spawn.weapon,
@@ -2412,7 +2416,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_sim_rules = [&](std::vector<std::byte> const& datagram) {
         SimRulesData const r = decodeSimRules(datagram);
         announced_sim_rules = r;
-        if (client) client->setMatchOverride(r.friendly_fire);
+        if (client) client->setMatchOverride(r.friendly_fire, r.shockwave_damage_percent);
     };
     // What the connecting box shows: seconds_waiting is
     // measured from the FIRST Hello this attempt sends, not from thread start.
@@ -2433,7 +2437,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
-                        client->setMatchOverride(announced_sim_rules->friendly_fire);
+                        client->setMatchOverride(announced_sim_rules->friendly_fire,
+                                                 announced_sim_rules->shockwave_damage_percent);
                     }
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
@@ -2724,7 +2729,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Same re-arm for the sticky match override (the fresh
                         // world defaults to live/no-friendly-fire otherwise).
                         if (announced_sim_rules) {
-                            client->setMatchOverride(announced_sim_rules->friendly_fire);
+                            client->setMatchOverride(announced_sim_rules->friendly_fire,
+                                                     announced_sim_rules->shockwave_damage_percent);
                         }
                         last_applied_snapshot_ns = -1;
                         // Remote-entity state (the reliable stream's

@@ -122,8 +122,9 @@ class GameClient {
     /// \brief Sticky match-rules override, mirroring setConstraintOverride exactly:
     ///   SessionRules::friendly_fire is not serialized, so every deserialized snapshot reads the
     ///   default (no friendly fire) -- the override must be re-applied before replay.
-    /// \detail Applied immediately on set and again at the top of every applySnapshot.
-    void setMatchOverride(bool friendly_fire);
+    /// \detail Applied immediately on set and again at the top of every applySnapshot. Sets both
+    ///   `SessionRules::friendly_fire` and `SessionRules::shockwave_damage_percent`.
+    void setMatchOverride(bool friendly_fire, std::uint8_t shockwave_damage_percent);
 
     WorldState const& state() const { return m_world; }
 
@@ -205,6 +206,7 @@ class GameClient {
     std::optional<MovementConstraint> m_constraint_override;
     struct MatchOverride {
         bool friendly_fire = false;
+        std::uint8_t shockwave_damage_percent = 0;
     };
     // Sticky match state (nullopt = never overridden: snapshot defaults rule).
     // See setMatchOverride.

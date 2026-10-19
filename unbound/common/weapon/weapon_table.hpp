@@ -11,6 +11,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/damage_profile.hpp"
 #include "unbound/common/weapon/magazine.hpp"
+#include "unbound/common/weapon/pellet_mix.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/spinup.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -50,31 +52,69 @@ inline namespace common {
     return hasExtension<weapon::Magazine>(t);
 }
 
-/// \brief One shotgun pellet's aim offset, as mixes of the fire direction's right/up basis
-///   (one row of `k_shotgun_pattern`) -- baked as small `tan`-like fractions rather
-///   than an angle, so pellet spawning stays trig-free.
-struct ShotgunPelletMix {
-    double right_mix = 0.0;
-    double up_mix = 0.0;
-};
+/// \brief The tangent of the shotgun's ring pellets' angle off the aim (about 1.7 degrees).
+inline constexpr double k_shotgun_ring_tan = 0.03;
 
-/// \brief The shotgun's fixed 6-pellet spread pattern (an engineering choice, ~2 degree cones):
-///   one centred pellet plus five offset around it. Indexed by the pellet number
-///   of a shot.
-/// \detail Every row's `up_mix` is distinct on purpose: in a clamped (2D) session,
-///   projecting a projectile's velocity onto the slice line zeroes exactly the `right_mix` axis
-///   (perpendicular to the slice) -- only `up_mix` (vertical) survives. Two rows sharing an
-///   `up_mix` would land on the literal same post-projection trajectory in that mode; keeping all
-///   six unique means the fan stays visibly six-wide in both movement modes.
-/// \todo ISSUE 26-07-19-06 Weapon numbers vs CSV: tuning, mortar row, turn rate, shotgun pattern
+/// \brief The shotgun's fixed 6-pellet spread pattern: index 0 the centre {0, 0}; index k = 1..5
+///   `k_shotgun_ring_tan * (cos a, sin a)` with a = 9 + (k - 1) * 72 degrees, baked to 6 decimals
+///   (a regular pentagon around the centre). Indexed by the pellet number of a shot.
+/// \detail A regular ring around a centre averages to zero, so the shot's mean direction is the
+///   aim. The 9-degree turn keeps every row's `up_mix` distinct and none of the ring's at 0: in a
+///   clamped (2D) session, projecting a projectile's velocity onto the slice line zeroes exactly
+///   the `right_mix` axis -- only `up_mix` (vertical) survives -- so the fan stays visibly six-wide
+///   in both movement modes.
 inline constexpr std::array<ShotgunPelletMix, 6> k_shotgun_pattern = {{
-    {0.000, 0.000},
-    {0.030, 0.010},
-    {-0.030, -0.010},
-    {0.010, 0.030},
-    {-0.010, -0.025},
-    {0.020, 0.020},
+    {0.000000, 0.000000},
+    {0.029631, 0.004693},
+    {0.004693, 0.029631},
+    {-0.026730, 0.013620},
+    {-0.021213, -0.021213},
+    {0.013620, -0.026730},
 }};
+
+namespace pellet_detail {
+consteval double absoluteMix(double v) { return v < 0.0 ? -v : v; }
+
+consteval bool shotgunPatternIsAnEvenPentagon() {
+    if (k_shotgun_pattern[0].right_mix != 0.0 || k_shotgun_pattern[0].up_mix != 0.0) return false;
+    double right_sum = 0.0;
+    double up_sum = 0.0;
+    for (std::size_t i = 0; i < k_shotgun_pattern.size(); ++i) {
+        ShotgunPelletMix const m = k_shotgun_pattern[i];
+        right_sum += m.right_mix;
+        up_sum += m.up_mix;
+        if (i > 0 && absoluteMix(m.right_mix * m.right_mix + m.up_mix * m.up_mix -
+                                 k_shotgun_ring_tan * k_shotgun_ring_tan) > 1e-6) {
+            return false;
+        }
+        for (std::size_t j = i + 1; j < k_shotgun_pattern.size(); ++j) {
+            if (m.up_mix == k_shotgun_pattern[j].up_mix) return false;
+        }
+    }
+    double const count = static_cast<double>(k_shotgun_pattern.size());
+    return absoluteMix(right_sum / count) <= 1e-6 && absoluteMix(up_sum / count) <= 1e-6;
+}
+}  // namespace pellet_detail
+
+static_assert(weapon::describe(weapon::WeaponType::k_shotgun).firing.pellets ==
+                  k_shotgun_pattern.size(),
+              "one shotgun pattern row per pellet");
+static_assert(pellet_detail::shotgunPatternIsAnEvenPentagon(),
+              "k_shotgun_pattern: a centre and a pentagon on k_shotgun_ring_tan, mean on the aim, "
+              "distinct up_mix");
+
+/// \brief The direction mix of pellet `pellet_index` of `w`: `k_shotgun_pattern[i]` for the
+///   shotgun, `weapon::k_shockwave_pattern[i]` for a weapon with a `weapon::Shockwave` row,
+///   `{0, 0}` for every other weapon and for an index past its pattern. Pure, constexpr.
+[[nodiscard]] constexpr ShotgunPelletMix pelletMix(weapon::WeaponType w, std::size_t pellet_index) {
+    if (w == weapon::WeaponType::k_shotgun && pellet_index < k_shotgun_pattern.size()) {
+        return k_shotgun_pattern[pellet_index];
+    }
+    if (hasExtension<weapon::Shockwave>(w) && pellet_index < weapon::k_shockwave_pattern.size()) {
+        return weapon::k_shockwave_pattern[pellet_index];
+    }
+    return {};
+}
 
 }  // namespace common
 }  // namespace unbound

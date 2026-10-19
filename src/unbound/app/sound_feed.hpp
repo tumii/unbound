@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/audio/sound_types.hpp"
@@ -67,10 +68,24 @@ namespace unbound {
 ///   speed is <= 0. Pure.
 [[nodiscard]] double bounceIntensity(weapon::WeaponType weapon, SoundVec3 const& velocity);
 
+/// \brief Admits one fire cue per shot of a weapon that fires several rounds per shot as one
+///   cue (a `weapon::Shockwave` row: the boom blaster's seven parts are one boom).
+/// \detail `admits(weapon, owner, tick)` is true for every weapon without a `weapon::Shockwave`
+///   row; for one with a row it is true the first time a given (owner, tick) is seen by this
+///   filter and false on every later call with the same pair. A fresh filter has seen nothing.
+class ShotCueFilter {
+   public:
+    [[nodiscard]] bool admits(weapon::WeaponType weapon, std::uint64_t owner, TickPoint tick);
+
+   private:
+    std::vector<std::pair<std::uint64_t, TickPoint>> m_cued;
+};
+
 /// \brief The authoritative paths' one-shots of one tick, all origin k_local, play_at now_ns,
 ///   epoch `epoch_ns`.
 /// \detail One k_fire per FireEvent (weapon, source_id owner, position muzzle, velocity
-///   ownerVelocity(agents, owner)); one k_melee_swing per MeleeSwingEvent (weapon k_none, same
+///   ownerVelocity(agents, owner)), one per (owner, tick) for a shockwave weapon
+///   (`ShotCueFilter`); one k_melee_swing per MeleeSwingEvent (weapon k_none, same
 ///   source rules); one k_explosion per ExplosionEvent whose projectile_id is not in
 ///   `scheduled_explosions` (an id found there is erased and yields nothing: the look-ahead
 ///   already queued it; source_id owner, zero velocity); one k_bounce per BounceEvent (source_id
@@ -85,7 +100,8 @@ namespace unbound {
 inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 
 /// \brief A joined client's one-shots of one delivered k_game_events batch, origin k_remote.
-/// \detail k_fire and k_explosion whose owner != local_agent; every other kind (k_attach,
+/// \detail k_fire (one per (owner, tick) for a shockwave weapon, `ShotCueFilter`) and
+///   k_explosion whose owner != local_agent; every other kind (k_attach,
 ///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick - the
 ///   earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
 ///   authoritativeEventSounds; epoch `epoch_ns`. Empty in, empty out. Pure.

@@ -285,6 +285,45 @@ TEST(AuthoritativeEventSoundsTest, ALookAheadExplosionIsSkippedAndForgotten) {
     EXPECT_EQ(scheduled, (std::unordered_set<std::uint64_t>{99}));
 }
 
+TEST(AuthoritativeEventSoundsTest, ABoomBlasterShotIsOneFireCue) {
+    WorldStepEvents events;
+    for (std::uint64_t k = 0; k < 7; ++k) {
+        events.fires.push_back(
+            FireEvent{.owner = 3, .projectile_id = 100 + k, .weapon = WeaponType::k_boom_blaster});
+    }
+    events.fires.push_back(
+        FireEvent{.owner = 4, .projectile_id = 200, .weapon = WeaponType::k_pistol});
+    events.fires.push_back(
+        FireEvent{.owner = 4, .projectile_id = 201, .weapon = WeaponType::k_pistol});
+    std::unordered_set<std::uint64_t> scheduled;
+    std::vector<SoundEvent> const out =
+        authoritativeEventSounds(events, {}, k_now, k_epoch, &scheduled);
+    int boom = 0;
+    int pistol = 0;
+    for (SoundEvent const& e : out) {
+        ASSERT_EQ(e.kind, SoundKind::k_fire);
+        if (e.weapon == WeaponType::k_boom_blaster) ++boom;
+        if (e.weapon == WeaponType::k_pistol) ++pistol;
+    }
+    EXPECT_EQ(boom, 1);
+    EXPECT_EQ(pistol, 2);
+}
+
+// ---- ShotCueFilter ----------------------------------------------------------------------
+
+TEST(ShotCueFilterTest, AdmitsOneCuePerOwnerAndTickForShockwaveWeaponsOnly) {
+    ShotCueFilter filter;
+    TickPoint const t0 = tickFromNanos(10'000'000);
+    TickPoint const t1 = tickFromNanos(20'000'000);
+    EXPECT_TRUE(filter.admits(WeaponType::k_boom_blaster, 1, t0));
+    EXPECT_FALSE(filter.admits(WeaponType::k_boom_blaster, 1, t0));
+    EXPECT_TRUE(filter.admits(WeaponType::k_boom_blaster, 2, t0));
+    EXPECT_TRUE(filter.admits(WeaponType::k_boom_blaster, 1, t1));
+    EXPECT_TRUE(filter.admits(WeaponType::k_shotgun, 1, t0));
+    EXPECT_TRUE(filter.admits(WeaponType::k_shotgun, 1, t0));
+    EXPECT_FALSE(hasFlyby(WeaponType::k_boom_blaster));
+}
+
 // ---- liveNetEventSounds ----------------------------------------------------------------
 
 NetGameEvent netEvent(NetEventKind kind, std::int64_t tick, std::uint64_t owner,
