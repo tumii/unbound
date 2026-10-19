@@ -1664,17 +1664,15 @@ TEST(IdleWeaponPoseTest, MeleeRestNormalNeverLeansTowardTheUpperArm) {
                     Vec3<double> const aim = aimAt(yaw, pitch);
                     HumanArmPoses const arms =
                         humanArmPoses(state, along(state, aim), k_now, {}, presentation);
-                    for (InventorySlot const slot : {InventorySlot::k_melee}) {
-                        HumanArmPose const& arm = arms.left;
-                        WeaponBoxPose const box =
-                            idleWeaponPose(state, along(state, aim), k_now, slot, {}, presentation);
-                        Vec3<double> const a = normalized(arm.wrist - arm.elbow);
-                        Vec3<double> const u = normalized(arm.shoulder - arm.elbow);
-                        Vec3<Length> const off = box.center - arm.wrist;
-                        Vec3<double> const n = normalized(off - a * dot(off, a));
-                        EXPECT_LE(dot(n, u), 1e-9)
-                            << suit::name(suit) << " yaw " << yaw << " pitch " << pitch;
-                    }
+                    HumanArmPose const& arm = arms.left;
+                    WeaponBoxPose const box = idleWeaponPose(
+                        state, along(state, aim), k_now, InventorySlot::k_melee, {}, presentation);
+                    Vec3<double> const a = normalized(arm.wrist - arm.elbow);
+                    Vec3<double> const u = normalized(arm.shoulder - arm.elbow);
+                    Vec3<Length> const off = box.center - arm.wrist;
+                    Vec3<double> const n = normalized(off - a * dot(off, a));
+                    EXPECT_LE(dot(n, u), 1e-9)
+                        << suit::name(suit) << " yaw " << yaw << " pitch " << pitch;
                 }
             }
         }

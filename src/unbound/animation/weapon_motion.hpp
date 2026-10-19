@@ -436,17 +436,17 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 
 namespace detail {
 
-/// \brief The forearm rest of `idleWeaponPose` on the arm `arm` (the right arm's sidearm when
-///   `right_arm`, else the left arm's melee weapon) for the heading `heading`, a weapon of half
+/// \brief The melee rest of `idleWeaponPose` on the left arm `arm` for the heading `heading`, a
+/// weapon of half
 ///   extents `half_extents` and body proportions `proportions`: exactly the box `idleWeaponPose`
 ///   documents with `S`, `E`, `W` the arm's shoulder, elbow and wrist. Pure.
 /// \pre `arm`'s segments non-degenerate.
 [[nodiscard]] inline WeaponBoxPose forearmRestPose(HumanArmPose const& arm,
                                                    HeadingBasis const& heading,
-                                                   Vec3<Length> const& half_extents, bool right_arm,
+                                                   Vec3<Length> const& half_extents,
                                                    BodyProportions const& proportions) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    double const side = right_arm ? 1.0 : -1.0;
+    double const side = -1.0;
     Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
     Vec3<double> const upper = normalized(arm.shoulder - arm.elbow);
     Vec3<double> const outward = heading.right * side;
@@ -462,13 +462,12 @@ namespace detail {
         n = normalized(bend_normal);
         if (dot(n, outward) < 0.0) n = n * -1.0;
     }
-    Vec3<double> const forward = right_arm ? axis : axis * -1.0;
+    Vec3<double> const forward = axis * -1.0;
     Vec3<double> const right = n * side;
     Vec3<double> const up = cross(right, forward);
     Length const offset = MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
                           half_extents.x + k_forearm_rest_gap_mm;
-    Vec3<Length> const along_forearm = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
-                                                 : arm.wrist + forward * half_extents.z;
+    Vec3<Length> const along_forearm = arm.wrist + forward * half_extents.z;
     Vec3<Length> const center = along_forearm + n * offset;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
@@ -533,10 +532,12 @@ namespace detail {
 ///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
 ///   heading; the melee and side-arm rests follow the posed arm (a switch that moves the arm moves
-///   them). The side-arm rest's clearance is the side-arm model's (animation/sidearm_model.hpp).
+///   them). The side-arm rest's clearance is measured by the side-arm model
+///   (animation/sidearm_model.hpp), not met: the rest still clips the arm and the body.
 ///   `presentation` is passed to `humanArmPoses` for the melee and side-arm rests (default: an
 ///   agent that never switched).
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
+/// \todo ISSUE 26-10-19-07 Side-arm harness clearance not met
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot,
                                                   BodyMotion const& motion = {},
@@ -557,7 +558,7 @@ namespace detail {
         case Category::k_melee:
             return detail::forearmRestPose(
                 humanArmPoses(state, aim, now, motion, presentation).left, heading, half_extents,
-                false, geometry.body_proportions);
+                geometry.body_proportions);
         case Category::k_large:
             return armReadyPose(state, aim, -1.0, weapon, 0.0, motion).gun;
         case Category::k_small:

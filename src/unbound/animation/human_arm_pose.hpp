@@ -1331,7 +1331,9 @@ namespace detail {
 ///     `t < k_sidearm_reach_end` (1/2) and `grip(B, weapon, right)` from there on, with `R0 =
 ///     grip(O(0), w', right)` (where the right hand was, `O(0)` the outgoing box at `p_out = 0`,
 ///     the previous slot's `firingWeaponPose`) when a tube gun is outgoing and the ready target
-///     `ready_T` otherwise; its `open_share` is `sidearmDrawOpenShare(t)` (opening while it
+///     `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger` from
+///     there on (the grip changes only where the hand is fully open, so the curl is continuous);
+///     its `open_share` is `sidearmDrawOpenShare(t)` (opening while it
 ///     reaches, open while the gun flips in, closing over the last 3/20); its elbow hint the
 ///     settled hold's (the side-arm pole) throughout. Whenever the current slot is on the
 ///     side-arm carrier (during the draw and after it) the outgoing tube rule's right-hand part
@@ -1361,7 +1363,9 @@ namespace detail {
 ///     gun, else the ready target `ready_T`: for `t_s < e` the right hand holds `k_grip` with
 ///     target `grip(B', w_prev, right)` for `t_s < r` and `blend(grip(B', w_prev, right), T_in,
 ///     ease((t_s - r) / (e - r)))` after, and `open_share` `sidearmPutAwayOpenShare(t_s, e)`
-///     (opening on the grip, open on the way, closing over the last fifth of the blend); from `t_s
+///     (opening on the grip, open on the way, closing over the last fifth of the blend; the blend's
+///     grip switch at its share 1/2 falls where the hand is fully open, so the curl is
+///     continuous); from `t_s
 ///     >= e` the rules above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal
 ///     to `T_in` at `e`). Its elbow hint turns by the same eased share from the side-arm hold's
 ///     pole hint (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame,
@@ -1470,7 +1474,6 @@ namespace detail {
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
 /// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
 /// \todo ISSUE 26-10-12-08 Left-hand steady release is brisk
-/// \todo ISSUE 26-10-13-02 Side-arm draw hand jump and ready-arm lengths
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {},
                                                  AgentPresentation const& presentation = {}) {
@@ -1566,6 +1569,7 @@ namespace detail {
                     : ready_right_hand;
             if (switch_progress < k_sidearm_reach_end) {
                 right = blend(start, right, armReadyEase(switch_progress / k_sidearm_reach_end));
+                right.grip = start.grip;
             }
             targets.right_open_share = sidearmDrawOpenShare(switch_progress);
         } else if (right_hold != HandHold::k_ready) {
