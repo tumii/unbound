@@ -34,6 +34,10 @@ inline constexpr LayerRgba k_stage_sky_color{0.16f, 0.16f, 0.16f, 1.0f};
 ///   axis through the origin, from z = -500 to z = 1000 mm, fill `k_stage_pillar_color`, grid and
 ///   outline alpha 0), and `sky_color` = `k_stage_sky_color`. No regions, zones, spawn zones or
 ///   objectives; no play bounds (the whole extent); region index built.
+///   Grid point (i, j) stands at x = -500 m + 5 m * i, y = -500 m + 5 m * j (row-major, j outer);
+///   its stored height is `stageGroundHeightMm` there. Between grid points the ground is the
+///   map's usual interpolation of those samples (`sampleGround`), so it can differ from
+///   `stageGroundHeightMm` off the grid points.
 ///   `spawnSurfaceHeight(map, 0, 0)` is 1000 mm; away from the pillar it is the ground.
 ///   Deterministic (two calls are equal), pure.
 [[nodiscard]] GameMap viewerStageMap();
