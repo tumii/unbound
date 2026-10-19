@@ -137,6 +137,9 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-35 Mortar shape: equip the mortar. Correct: a box with rounded long edges, held and hung where it was.
 - P-WPN-36 Shotgun pattern (any suit): ten shots at a flat wall 10 m away without moving.
   - Correct: six marks per shot, an even ring of five around one centre mark, centred on the crosshair. Wrong: the group drifting up or to one side.
+- P-WPN-37 Launcher shell (`./play --host`, testbed, 1280x720): light with the thumper, third person from the side and first person, fire at a wall; medium and heavy with grenade launcher S/M/L, hold, switch, let them stow on the tubes, fire.
+  - Correct: compact rounded blocks of three lengths (thumper about a hand's length), clear of the body and the tubes; a long slim shell flies out lying along its path; the thumper bursts at the wall without bouncing. Wrong: a fat sphere leaving the gun; the shell drawn sideways to its flight. Heavy with thumper or GL S: the left hand stays at the side at every pitch (accepted one-handed hold; Wrong: the left hand flickering onto the gun).
+- P-WPN-38 Ball launcher (light, side-arm slot, then the arm slot; first person 720p and third person): a pistol-sized tube with a grip; the 30 cm ball pops out of the small muzzle (intended). Wrong: a cone or megaphone; as arm weapon a traffic cone behind the head. Over: the gun so small it vanishes in the fist.
 
 ## ARM Arms, held weapons, body animation
 Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), side view (X), each suit via the loadout screen (N); slow motion Keypad - (10 % makes a switch 1.5 s), Keypad * back to normal.
@@ -179,7 +182,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), si
 - P-ARM-12 Arm and weapon models: arm segments run into the joint balls without a notch; utility arm visibly shorter (hanging segment ends around the lower back), carrier arms thin, heavy's two arm roots on the yoke right and left of the neck, mirrored.
   - Arm railgun aimed level then 45 deg down: below 0 (medium/heavy) / -30 (light) the hand leaves the gun: broken-looking?
   - Heavy chaingun S, disc M, mortar from the side: one class one length, each gun holds its round, mortar a fat tube; chaingun M/L first person: tight barrel cluster joined to the rear block (Over: barrels thinner than tracers); fist right under the gun's rear, nothing pink on or through it; held protector/marker/mine hangs from the hand at full size.
-  - Side arms (pistol then ball launcher in the side-arm slot, first person 720p and third person): pistol reads as a gun in the fist; ball launcher a short cone, muzzle just smaller than its ball (cone or megaphone? Over: hides the crosshair area); shotgun/thumper at rest rests on the forearm without cutting the body; stowed ball-launcher cone as arm weapon does not hide the silhouette from the chase camera; every side arm fires from its muzzle.
+  - Side arms (pistol then ball launcher in the side-arm slot, first person 720p and third person): pistol reads as a gun in the fist; shotgun/thumper at rest rests on the forearm without cutting the body; every side arm fires from its muzzle.
 - P-ARM-13 Wrist laser (two clients): A holds V and runs/jets: on B's screen A's left arm points where A aims, a small box on A's left wrist, beam leaves the box and stays on it (Wrong: none, starts at the chest, runs ahead of the wrist).
   - Heavy with the large weapon: beam on without V while drawn, off when switched away.
   - Small/medium gun: right hand keeps the gun, left arm points; release V and the left hand returns; reload/melee with V held takes the left hand.

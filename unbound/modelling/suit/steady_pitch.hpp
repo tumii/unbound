@@ -37,6 +37,7 @@ struct SteadyPitchEntry {
 ///   holds the weapon (`k_small` and `k_medium` alike; a side-arm carrier never steadies), so the
 ///   search clears it on all of them. A non-empty interval contains level aim with
 ///   `k_steady_release_pitch_band` to spare on each side (`steadyPitchWeight(interval, 0) == 1`).
+/// \todo ISSUE 26-10-19-14 Heavy suit: thin hand-held guns get no left-hand steady
 inline constexpr std::array<SteadyPitchEntry, 42> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_pistol, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_light, weapon::WeaponType::k_shotgun, {.min_deg = 1, .max_deg = 0}},
