@@ -9,6 +9,8 @@
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/state/projectile.hpp"
@@ -129,6 +131,14 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
     return scene;
 }
 
+bool ShotCueFilter::admits(weapon::WeaponType weapon, std::uint64_t owner, TickPoint tick) {
+    if (!hasExtension<weapon::Shockwave>(weapon)) return true;
+    std::pair<std::uint64_t, TickPoint> const key{owner, tick};
+    if (std::ranges::find(m_cued, key) != m_cued.end()) return false;
+    m_cued.push_back(key);
+    return true;
+}
+
 SoundVec3 ownerVelocity(std::vector<PlayerState> const& agents, std::uint64_t owner) {
     for (PlayerState const& agent : agents) {
         if (agent.spawn.agent_id == owner) return toSoundVelocity(agent.live.body.velocity);
@@ -147,7 +157,9 @@ std::vector<SoundEvent> authoritativeEventSounds(
     WorldStepEvents const& events, std::vector<PlayerState> const& agents, std::int64_t now_ns,
     std::int64_t epoch_ns, std::unordered_set<std::uint64_t>* scheduled_explosions) {
     std::vector<SoundEvent> out;
+    ShotCueFilter shots;
     for (FireEvent const& fire : events.fires) {
+        if (!shots.admits(fire.weapon, fire.owner, fire.tick)) continue;
         out.push_back(SoundEvent{.kind = SoundKind::k_fire,
                                  .weapon = fire.weapon,
                                  .source_id = fire.owner,
@@ -187,9 +199,11 @@ std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& even
     if (events.empty()) return out;
     TickPoint earliest = events.front().tick;
     for (NetGameEvent const& event : events) earliest = std::min(earliest, event.tick);
+    ShotCueFilter shots;
     for (NetGameEvent const& event : events) {
         if (event.owner == local_agent) continue;
         bool const fire = event.kind == NetEventKind::k_fire;
+        if (fire && !shots.admits(event.weapon, event.owner, event.tick)) continue;
         if (!fire && event.kind != NetEventKind::k_explosion) continue;
         std::int64_t const spread =
             std::min((event.tick - earliest).numerical_value_in(ns), k_max_remote_spread_ns);
@@ -256,7 +270,12 @@ std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
             return out;
         }
         if (type != MessageType::k_game_events) return out;
+        ShotCueFilter shots;
         for (NetGameEvent const& event : decodeGameEvents(datagram)) {
+            if (event.kind == NetEventKind::k_fire &&
+                !shots.admits(event.weapon, event.owner, event.tick)) {
+                continue;
+            }
             SoundOrigin const origin =
                 viewer && *viewer == event.owner ? SoundOrigin::k_local : SoundOrigin::k_remote;
             SoundEvent sound{.origin = origin,

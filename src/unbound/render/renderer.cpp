@@ -1841,11 +1841,42 @@ double sliceProjectileDrawRadiusMm(double radius_mm, double pixels_per_mm) {
     return std::max(radius_mm, k_min_slice_projectile_radius_px / pixels_per_mm);
 }
 
+/// \brief One shockwave part in the slice: a filled circle of the sphere's section by the slice
+///   plane (`sqrt(R^2 - d^2)`, `R = projectileRadius`, `d` its centre's distance off the slice
+///   line; nothing when the sphere misses the plane) at alpha `k_shockwave_part_alpha *
+///   shockwaveFade * outOfMapFade`, in the round's colour.
+void drawShockwavePart(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                       ProjectileState const& p, std::int64_t now_ns, ColorPalette const& palette) {
+    TickPoint const at = tickFromNanos(now_ns);
+    double const x = static_cast<double>(p.live.position.x.numerical_value_in(mm));
+    double const y = static_cast<double>(p.live.position.y.numerical_value_in(mm));
+    double const along = sliceCoordinate(slice, x, y);
+    double const off_x = x - (slice.origin.x + slice.direction.x * along);
+    double const off_y = y - (slice.origin.y + slice.direction.y * along);
+    double const radius = projectileRadius(p, at).numerical_value_in(mm);
+    double const section_sq = (radius * radius) - (off_x * off_x) - (off_y * off_y);
+    if (section_sq <= 0.0) return;
+    SDL_FColor color = roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
+    color.a = k_shockwave_part_alpha * static_cast<float>(shockwaveFade(p, at)) *
+              static_cast<float>(outOfMapFade(p, at));
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    appendArcFan(&vertices, &indices, camera, along,
+                 static_cast<double>(p.live.position.z.numerical_value_in(mm)),
+                 std::sqrt(section_sq), 0.0, 2.0 * k_pi, color);
+    SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                       indices.data(), static_cast<int>(indices.size()));
+}
+
 void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      std::vector<ProjectileState> const& projectiles, std::int64_t now_ns,
                      ColorPalette const& palette) {
     for (ProjectileState const& p : projectiles) {
         if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
+        if (projectileBody(p) == weapon::ProjectileType::k_shockwave) {
+            drawShockwavePart(renderer, camera, slice, p, now_ns, palette);
+            continue;
+        }
         // A capsule spanning this tick's actual swept path (prev ->
         // current), not just a circle at the current position -- a fast
         // ball can otherwise visibly "jump" between ticks instead of

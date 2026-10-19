@@ -66,6 +66,18 @@ inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} *
     return std::min(flown, wave->range.numerical_value_in(mm)) * mm;
 }
 
+/// \brief How much of a shockwave part `p`'s push is left at `now`: `1 - shockwaveDistance(p, now)
+///   / range`, in [0, 1], 1 at the muzzle and 0 at the range; 1 for a round without a
+///   `weapon::Shockwave` row. What the part's drawn opacity follows. Pure.
+/// \pre as `shockwaveDistance`.
+[[nodiscard]] inline double shockwaveFade(ProjectileState const& p, TickPoint now) {
+    weapon::Shockwave const* const wave = extension<weapon::Shockwave>(p.spawn.weapon);
+    if (wave == nullptr) return 1.0;
+    double const fraction =
+        shockwaveDistance(p, now).numerical_value_in(mm) / wave->range.numerical_value_in(mm);
+    return std::clamp(1.0 - fraction, 0.0, 1.0);
+}
+
 /// \brief The contact radius of `p` against agents and flags at `now`: for a round with a
 ///   `weapon::Shockwave` row (a `k_shockwave` body) `start_radius + (end_radius - start_radius) *
 ///   shockwaveDistance(p, now) / range`, for every other body its row's constant `radius`.
