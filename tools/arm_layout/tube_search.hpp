@@ -30,7 +30,8 @@ inline constexpr double k_tube_search_sample_mm = 40.0;
 ///   against the error of the coarse sampling the search scores with.
 inline constexpr double k_tube_search_margin_mm = 3.0;
 
-/// \brief The largest anchor move per 1 ms the search aims for (mm): criterion 2's 20 mm less 1 mm
+/// \brief The largest held-point move per 1 ms the search aims for (mm): criterion 2's 20 mm less 1
+/// mm
 ///   of margin.
 inline constexpr double k_tube_search_step_mm = 19.0;
 
@@ -68,9 +69,11 @@ struct TubeSearchResult {
 
 /// \brief The report lines of `row` on `suit`: per slot and gun (every `tubeSlotGuns` gun, then the
 ///   ball launcher) the minimum body, main and waist clearance (with where and when), the reach
-///   excesses, the leg lengths, the tubes' maximum stretch (`tubeMaxStretch`), the largest anchor
-///   move per 1 ms (`held_step_mm`) and the tube clearance per path (`measureTubeClearance`); the
-///   last two tube measures read the shipped table.
+///   excesses, the leg lengths, the tubes' maximum stretch (`tubeMaxStretch`), the largest
+///   held-point move per 1 ms (`held_step_mm`) and the tube clearance per path
+///   (`measureTubeClearance`); the last two tube measures read the shipped table. Then one line per
+///   gun: the least distance between the utility arm's segments at `k_switch_lift` and the gun box
+///   over both paths (measured, not promised).
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row);
 

@@ -70,8 +70,13 @@ cc_library(
     hdrs = ["tube_search.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/animation:arm_rig",
+        "//src/unbound/animation:body_motion",
         "//src/unbound/animation:tube_layout",
+        "//src/unbound/animation:tube_switch",
+        "//unbound/common:enum",
         "//unbound/common:suit",
+        "//unbound/common:vec3",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",

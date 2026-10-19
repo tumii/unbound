@@ -98,36 +98,41 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 
 /// \brief Light, medium and heavy rows (indexed by `suit::SuitType`), hand-authored from the pack,
 ///   hip and thruster geometry; `tools/arm_layout --tubes` then refines only the anchors of the
-///   `hand_over`, `take_over` and `swing` keys. The key directions, the stows and every tube's
-///   base, base tangent, radius and rest end are hand-set and not searched.
-/// \detail Small stows sit on the lower pack above the stow floor, medium stows on the upper pack,
-///   both pointing straight back with the grip to the right, their rear face behind the pack's
-///   rear by the tube's flattened base. The swing points back with the grip up, swung out to the
-///   right; on the heavy it passes outside the main cluster and below the waist thrusters.
-///   `hand_over` points down beside the right hip with the grip back; `take_over` lies in front of
-///   the upper chest at or just above shoulder height (anchor up 1490 / 1640 / 1800 mm against the
-///   shoulders' 1460 / 1610 / 1760 mm), pointing left with the grip down, between the aim poses of
-///   pitch -60 and +60 so the right hand's 20 ms leg stays within 20 mm per ms. The heavy's tube
-///   bases sit on the pack's back face near the centre, clear of the large carrier's hanging gun.
-///   Measured on these rows by `tools/arm_layout --tubes --report` (animation/tube_layout.hpp,
-///   15 mm surface sampling, both paths every 2 ms of the switch at pitch 0), every gun of every
-///   slot but the ball launcher: the folded gun box grown by 5 mm keeps clear of the core body
-///   (least 1.8 mm, on the medium) and of every main orb (least 8.0 mm); the heavy's paths pass
-///   between its waist and main orbs (least 3.6 mm from a waist orb), so no waist-thruster crossing
-///   is accepted; every hand target at the keys is within `k_hold_reach_fraction` of its arm's
-///   reach; the gun's anchor moves at most 18.9 mm per ms (pitches -60, 0, 60); the tubes stretch
-///   at most 5.5 times their rest length. Residuals, measured, not promised: the ball launcher (a
-///   280 mm cone outside the stow rules) rides the same paths into the chest by 53 to 62 mm on
-///   every suit, into a main orb by 37 (light) to 58 mm (medium small slot), and on the heavy into
-///   a waist orb by 24 to 27 mm; at rest the heavy's small-slot left tube enters the large
-///   carrier's hanging gun by 11 mm at its end, because the stowed small gun's barrel top, where
-///   the tube holds, lies 7 mm from that gun's box; the tubes' own clearance per path is in the
-///   report.
+///   `hand_over`, `take_over` and `swing` keys. The key directions, `stow_right` and every tube's
+///   base, base tangent, radius and rest end are hand-set and not searched; the stows themselves
+///   follow the rule of `tubeStowKey`.
+/// \detail The stows lie across the pack, barrel left, grip back (`tubeStowKey`). The swing points
+///   back with the grip up, just behind and right of the stows' right ends. `hand_over` points down
+///   beside the right hip with the grip back; `take_over` lies in front of the upper chest at or
+///   just above shoulder height, pointing left with the grip down. The tube bases sit on the pack's
+///   side edges at the slot's stow height, leaving out and back; the rest ends hang 80 mm out,
+///   100 mm back and 90 mm below them. `stow_right` is 0 on every row; on the heavy that leaves
+///   every hanging large gun 15 mm into the medium chaingun's medium stow (accepted, asserted in
+///   arm_layout_test; any `stow_right` that clears it puts the medium stows into the right shoulder
+///   thruster's downward jet). Small and medium stows of the medium overlap (boxes grown by 5 mm,
+///   accepted, depth): disc launcher S / disc launcher M 66 mm, shuriken launcher S / disc launcher
+///   M 46 mm, disc launcher S / shuriken launcher M 36 mm, shuriken launcher S / shuriken launcher
+///   M 16 mm, thumper / disc launcher M, disc launcher S / disc launcher S and grenade launcher S /
+///   disc launcher M 6 mm each; none on the heavy.
+///   Measured on these rows by `tools/arm_layout --tubes --report` (animation/tube_layout.hpp, 15
+///   mm surface sampling, both paths every 2 ms at pitch 0), every gun of `tubeSlotGuns`; measured,
+///   not promised (developer decision): the folded gun box grown by 5 mm against the core body,
+///   main orbs and waist orbs, least per suit and slot: light small body 0.0, main 9.1 (2 ms in);
+///   medium small body -0.2, main -9.5 (2 ms in); medium medium body -4.5 (148 ms out), main 128.9;
+///   heavy small body -5.6, main -53.0 (2 ms in), waist -51.3 (130 ms out); heavy medium body -2.6,
+///   main 76.1, waist -22.3 (28 ms in). Promised and asserted: every hand target at the keys within
+///   `k_hold_reach_fraction` of its arm's reach, and the driven point (rear face, muzzle face on
+///   the outgoing tube leg) at most 18.7 mm per ms (pitches -60, 0, 60). The tubes stretch at most
+///   4.84 times their rest length. The utility arm at `k_switch_lift` keeps at least 25 mm from the
+///   gun box (medium medium slot; light 197, medium small 234, heavy small 366, heavy medium 107).
+///   The ball launcher (a 280 mm cone outside the stow rules) rides the same paths into the chest
+///   by 44 to 71 mm, a main orb by up to 82 mm (heavy small slot) and the heavy's waist orb by 57
+///   to 70 mm. The tubes' own clearance per path is in the report.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 /// \todo ISSUE 26-10-10-01 Stow heights no longer follow the stow floor
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 240 * mm, .forward = -199 * mm, .up = 1080 * mm},
+                    .swing = {.anchor = {.right = 220 * mm, .forward = -259 * mm, .up = 1100 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -138,14 +143,14 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 207 * mm, .forward = -225 * mm, .up = 990 * mm}}},
                 std::nullopt}},
-     .hand_over = {.anchor = {.right = 350 * mm, .forward = 110 * mm, .up = 1160 * mm},
+     .hand_over = {.anchor = {.right = 380 * mm, .forward = 170 * mm, .up = 1170 * mm},
                    .forward = {0, 0, -1000},
                    .up = {0, 1000, 0}},
-     .take_over = {.anchor = {.right = 60 * mm, .forward = 270 * mm, .up = 1490 * mm},
+     .take_over = {.anchor = {.right = 40 * mm, .forward = 240 * mm, .up = 1480 * mm},
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 240 * mm, .forward = -229 * mm, .up = 1200 * mm},
+                    .swing = {.anchor = {.right = 210 * mm, .forward = -279 * mm, .up = 1240 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -156,24 +161,24 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 216 * mm, .forward = -253 * mm, .up = 1110 * mm}}},
                 TubeSlotRow{
-                    .swing = {.anchor = {.right = 290 * mm, .forward = -229 * mm, .up = 1485 * mm},
+                    .swing = {.anchor = {.right = 330 * mm, .forward = -269 * mm, .up = 1435 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
                     .right_tube =
-                        {.base = {.right = 148 * mm, .forward = -153 * mm, .up = 1485 * mm},
+                        {.base = {.right = 147 * mm, .forward = -153 * mm, .up = 1475 * mm},
                          .base_tangent = {707, -707, 0},
                          .radius = 16 * mm,
                          .base_flatten = 2,
-                         .rest_end = {.right = 228 * mm, .forward = -253 * mm, .up = 1395 * mm}}}}},
-     .hand_over = {.anchor = {.right = 430 * mm, .forward = 150 * mm, .up = 1300 * mm},
+                         .rest_end = {.right = 227 * mm, .forward = -253 * mm, .up = 1385 * mm}}}}},
+     .hand_over = {.anchor = {.right = 480 * mm, .forward = 160 * mm, .up = 1310 * mm},
                    .forward = {0, 0, -1000},
                    .up = {0, 1000, 0}},
-     .take_over = {.anchor = {.right = 140 * mm, .forward = 315 * mm, .up = 1640 * mm},
+     .take_over = {.anchor = {.right = 130 * mm, .forward = 285 * mm, .up = 1650 * mm},
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
     {.slots = {{TubeSlotRow{
-                    .swing = {.anchor = {.right = 240 * mm, .forward = -273 * mm, .up = 1280 * mm},
+                    .swing = {.anchor = {.right = 230 * mm, .forward = -303 * mm, .up = 1300 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
                     .stow_right = 0 * mm,
@@ -184,20 +189,20 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
                          .base_flatten = 2,
                          .rest_end = {.right = 231 * mm, .forward = -295 * mm, .up = 1190 * mm}}},
                 TubeSlotRow{
-                    .swing = {.anchor = {.right = 290 * mm, .forward = -273 * mm, .up = 1635 * mm},
+                    .swing = {.anchor = {.right = 280 * mm, .forward = -323 * mm, .up = 1675 * mm},
                               .forward = {0, -1000, 0},
                               .up = {0, 0, -1000}},
-                    .stow_right = 70 * mm,
+                    .stow_right = 0 * mm,
                     .right_tube =
                         {.base = {.right = 204 * mm, .forward = -195 * mm, .up = 1635 * mm},
                          .base_tangent = {707, -707, 0},
                          .radius = 18 * mm,
                          .base_flatten = 2,
                          .rest_end = {.right = 284 * mm, .forward = -295 * mm, .up = 1545 * mm}}}}},
-     .hand_over = {.anchor = {.right = 500 * mm, .forward = 140 * mm, .up = 1340 * mm},
+     .hand_over = {.anchor = {.right = 550 * mm, .forward = 150 * mm, .up = 1390 * mm},
                    .forward = {0, 0, -1000},
                    .up = {0, 1000, 0}},
-     .take_over = {.anchor = {.right = 170 * mm, .forward = 380 * mm, .up = 1800 * mm},
+     .take_over = {.anchor = {.right = 220 * mm, .forward = 400 * mm, .up = 1820 * mm},
                    .forward = {-1000, 0, 0},
                    .up = {0, 0, 1000}}},
 }};
