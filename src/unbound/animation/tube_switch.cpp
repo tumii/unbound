@@ -286,7 +286,8 @@ WeaponBoxPose tubeKeyPoseOn(suit::SuitType suit, SkeletonPose const& torso,
 WeaponBoxPose tubeStowPose(PlayerState const& state, WeaponAim const& aim, InventorySlot slot,
                            BodyMotion const& motion) {
     std::optional<TubeSwitchKeys> const keys =
-        tubeSwitchKeys(state.spawn.suit_type, *tubeSlotOf(state, slot));
+        tubeSwitchKeys(state.spawn.suit_type, *tubeSlotOf(state, slot),
+                       state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]);
     return tubeKeyPose(state, aim, slot, keys->stow, motion);
 }
 
@@ -363,18 +364,22 @@ TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim
     auto const current = static_cast<InventorySlot>(state.live.slots.current);
     std::optional<StowSlot> const incoming_slot = tubeSlotOf(state, current);
     if (incoming_slot.has_value() && p_in < 1.0) {
-        result.incoming = tubeIncomingPoseOn(state, aim, current,
-                                             *tubeSwitchKeys(state.spawn.suit_type, *incoming_slot),
-                                             p_in, motion);
+        result.incoming = tubeIncomingPoseOn(
+            state, aim, current,
+            *tubeSwitchKeys(state.spawn.suit_type, *incoming_slot,
+                            state.spawn.loadout.weapons[static_cast<std::size_t>(current)]),
+            p_in, motion);
     }
     auto const previous = static_cast<InventorySlot>(presentation.previous_slot);
     std::optional<StowSlot> const outgoing_slot =
         presentation.previous_slot != state.live.slots.current ? tubeSlotOf(state, previous)
                                                                : std::nullopt;
     if (outgoing_slot.has_value() && p_out < 1.0) {
-        result.outgoing = tubeOutgoingPoseOn(state, aim, previous,
-                                             *tubeSwitchKeys(state.spawn.suit_type, *outgoing_slot),
-                                             p_out, motion);
+        result.outgoing = tubeOutgoingPoseOn(
+            state, aim, previous,
+            *tubeSwitchKeys(state.spawn.suit_type, *outgoing_slot,
+                            state.spawn.loadout.weapons[static_cast<std::size_t>(previous)]),
+            p_out, motion);
     }
     return result;
 }
@@ -387,7 +392,7 @@ TubeSwitchPoses tubeSwitchPoses(PlayerState const& state, WeaponAim const& aim, 
 
 Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type, TubeSide side) {
     FrameOffsetMm const o =
-        side == TubeSide::k_right ? tubeRearAttach(type) : tubeFrontAttach(type);
+        side == TubeSide::k_right ? tubeRearAttach(type) : tubeMuzzleAttach(type);
     return box.center + box.right * MilliMeterF64{o.right} + box.up * MilliMeterF64{o.up} +
            box.forward * MilliMeterF64{o.forward};
 }
@@ -449,16 +454,17 @@ std::vector<TubeCurve> tubeCurves(PlayerState const& state, WeaponAim const& aim
                 weapon::WeaponType const weapon =
                     state.spawn.loadout.weapons[static_cast<std::size_t>(*gun_slot)];
                 auto const on = [&](WeaponBoxPose const& box) {
-                    return TubeEnd{.point = mmOf(tubeAttachPoint(box, weapon, side)),
-                                   .tangent = box.forward,
-                                   .attached = true};
+                    return TubeEnd{
+                        .point = mmOf(tubeAttachPoint(box, weapon, side)),
+                        .tangent = side == TubeSide::k_right ? box.forward : box.forward * -1.0,
+                        .attached = true};
                 };
                 auto const moving = [&](TubeEnd const& from, TubeEnd const& to, double a) {
                     return TubeEnd{.point = lerp(from.point, to.point, a),
                                    .tangent = blendedDirection(from.tangent, to.tangent, a),
                                    .attached = false};
                 };
-                TubeSwitchKeys const keys = *tubeSwitchKeys(suit, stow_slot);
+                TubeSwitchKeys const keys = *tubeSwitchKeys(suit, stow_slot, weapon);
                 bool const incoming =
                     poses.incoming.has_value() && poses.incoming->slot == *gun_slot;
                 bool const outgoing =

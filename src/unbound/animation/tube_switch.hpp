@@ -15,12 +15,12 @@
 #include "unbound/state/agent_presentation.hpp"
 
 // The switch path of a tube-stowed gun (a small- or medium-carrier gun): the incoming gun leaves
-// its stow held by the right tube at its rear, swings out to the right and tilts down to the right
-// hand-over key, where the right hand takes it to the aim; the outgoing gun goes from the aim to
-// the human left hand in front of the chest, to the left hand-over key beside the left hip, where
-// the left tube takes it by its front and swings it back to the stow. Also the drawn tubes
-// themselves (Bezier curves from their pack-side roots). Presentation only; no simulation code
-// reads it. Pure, a function of state (plus a caller-supplied aim and time) alone.
+// its stow across the pack held by the right tube at its rear, turns about that end to point back
+// and tilts down to the right hand-over key, where the right hand takes it to the aim; the outgoing
+// gun goes from the aim to the human left hand in front of the chest, to the left hand-over key
+// beside the left hip, where the left tube takes it by its muzzle and swings it back to the stow.
+// Also the drawn tubes themselves (Bezier curves from their pack-side roots). Presentation only; no
+// simulation code reads it. Pure, a function of state (plus a caller-supplied aim and time) alone.
 namespace unbound {
 
 /// \brief Who holds a gun on a switch leg.
@@ -90,8 +90,8 @@ inline constexpr double k_switch_lift_blend = 0.2;
                                           weapon::WeaponType weapon, GunKey const& key);
 
 /// \brief The stowed box of the tube-stowed gun in `slot`: `tubeKeyPose` of its slot's `stow`
-///   key (`tubeSwitchKeys(suit, *tubeSlotOf(state, slot))->stow`): pointing straight back from
-///   the pack with the grip to the right. Pure.
+///   key (`tubeSwitchKeys(suit, *tubeSlotOf(state, slot), weapon)->stow`, `weapon` the slot's):
+///   lying across the pack, barrel left, grip back. Pure.
 /// \pre `tubeSlotOf(state, slot)` engaged; `aim.frame` unit.
 [[nodiscard]] WeaponBoxPose tubeStowPose(PlayerState const& state, WeaponAim const& aim,
                                          InventorySlot slot, BodyMotion const& motion = {});
@@ -135,25 +135,25 @@ inline constexpr double k_switch_lift_blend = 0.2;
 ///   `k_inventory_slot_count`; every field of `motion` finite; `p_in`, `p_out` in [0, 1].
 /// \detail The incoming gun (engaged iff `tubeSlotOf(state, current)` is engaged and `p_in < 1`;
 ///   `incoming.slot` the current slot) runs the path `stow -> swing -> hand_over -> aim` of its
-///   slot's keys (`tubeSwitchKeys`), `aim` the held pose `firingWeaponPose(state, aim, slot)`: the
-///   right tube over `p_in` in `[0, k_tube_in_end)` (`stow -> swing -> hand_over`), the right hand
-///   over `[k_tube_in_end, 1)` (`hand_over -> aim`). The outgoing gun (engaged iff
-///   `presentation.previous_slot` differs from the current slot, `tubeSlotOf(state, previous)` is
-///   engaged and `p_out < 1`; `outgoing.slot` the previous slot) runs `aim -> take_over ->
-///   hand_back -> swing_back -> stow`: the right hand over `[0, k_take_over_end)` (`aim ->
-///   take_over`), the left hand over `[k_take_over_end, k_hand_back_end)` (`take_over ->
-///   hand_back`), the left tube over `[k_hand_back_end, 1)` (`hand_back -> swing_back -> stow`).
-///   `holder` is the leg's holder (`k_right_tube`, `k_right_hand`, `k_left_hand`, `k_left_tube`).
-///   Each key is a box: the tube keys `tubeKeyPose(state, aim, slot, key, motion)` (folded
-///   envelope), `aim` the firing box; a key's anchor is its box's rear-face centre (`center -
-///   forward * half_extents.z`). Along the path the anchor follows the centripetal Catmull-Rom
-///   spline (knots spaced by the square root of the chord) through the path's key anchors (end
-///   tangents along the first and last leg: the phantom end points are the end anchors reflected
-///   through their neighbours), and between two keys the axes follow the shortest-arc slerp of
-///   their orthonormal frames by the segment's spline parameter. Within each leg the anchor moves
-///   at uniform speed along the leg's arc length (measured on 32 samples per spline segment, linear
-///   between them). The box's half extents are the folded envelope (`weaponFoldedHalfExtents`)
-///   blended linearly toward the held envelope
+///   slot's keys (`tubeSwitchKeys` of the slot's weapon), `aim` the held pose
+///   `firingWeaponPose(state, aim, slot)`: the right tube over `p_in` in `[0, k_tube_in_end)`
+///   (`stow -> swing -> hand_over`), the right hand over `[k_tube_in_end, 1)` (`hand_over -> aim`).
+///   The outgoing gun (engaged iff `presentation.previous_slot` differs from the current slot,
+///   `tubeSlotOf(state, previous)` is engaged and `p_out < 1`; `outgoing.slot` the previous slot)
+///   runs `aim -> take_over -> hand_back -> swing_back -> stow`: the right hand over `[0,
+///   k_take_over_end)` (`aim -> take_over`), the left hand over `[k_take_over_end,
+///   k_hand_back_end)` (`take_over -> hand_back`), the left tube over `[k_hand_back_end, 1)`
+///   (`hand_back -> swing_back -> stow`). `holder` is the leg's holder (`k_right_tube`,
+///   `k_right_hand`, `k_left_hand`, `k_left_tube`). Each key is a box: the tube keys
+///   `tubeKeyPose(state, aim, slot, key, motion)` (folded envelope), `aim` the firing box; a key's
+///   anchor is its box's rear-face centre (`center - forward * half_extents.z`). Along the path the
+///   anchor follows the centripetal Catmull-Rom spline (knots spaced by the square root of the
+///   chord) through the path's key anchors (end tangents along the first and last leg: the phantom
+///   end points are the end anchors reflected through their neighbours), and between two keys the
+///   axes follow the shortest-arc slerp of their orthonormal frames by the segment's spline
+///   parameter. Within each leg the anchor moves at uniform speed along the leg's arc length
+///   (measured on 32 samples per spline segment, linear between them). The box's half extents are
+///   the folded envelope (`weaponFoldedHalfExtents`) blended linearly toward the held envelope
 ///   (`heldGunHalfExtents`) by the gun's open fraction: 0 on the tube legs and the left hand's
 ///   leg, the leg share on the incoming hand leg (opening on its way to the aim), one minus the
 ///   leg share on the outgoing right-hand leg (folding as the right hand hands it over); they
@@ -183,10 +183,10 @@ inline constexpr double k_switch_lift_blend = 0.2;
                                               AgentPresentation const& presentation = {});
 
 /// \brief The point of `box` (a box of `type`) a tube on `side` holds: `k_right` the rear attach
-///   (`tubeRearAttach`), `k_left` the front attach (`tubeFrontAttach`), offsets in the box's frame
-///   about its centre (`center + right * o.right + up * o.up + forward * o.forward`) measured with
-///   the folded envelope's extents, so on a held (unfolded) impaler box the point moves with the
-///   box's centre. Pure.
+///   (`tubeRearAttach`), `k_left` the muzzle face centre (`tubeMuzzleAttach`), offsets in the box's
+///   frame about its centre (`center + right * o.right + up * o.up + forward * o.forward`) measured
+///   with the folded envelope's extents, so on a held (unfolded) impaler box the point moves with
+///   the box's centre. Pure.
 [[nodiscard]] Vec3<Length> tubeAttachPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                            TubeSide side);
 
@@ -221,7 +221,7 @@ struct TubeCurve {
 ///   tangent `D(0, 1, 0)` (arriving forward: the U around the pack side). The gun of a slot is the
 ///   first numbered slot whose `tubeSlotOf` is that stow slot (none: both tubes free at rest).
 ///   Its tubes' ends, with `B` the gun's current box (`tubeSwitchPoses` while on its path, its
-///   stow box `tubeStowPose` when stowed) and `R(B)`/`F(B)` its rear/front attach points
+///   stow box `tubeStowPose` when stowed) and `R(B)`/`F(B)` its rear/muzzle attach points
 ///   (`tubeAttachPoint`):
 ///   - stowed (neither on a path nor the current slot): both attached, right on `R`, left on `F`;
 ///   - drawn (the current slot, its path done): both free, at their rest ends;
@@ -246,8 +246,9 @@ struct TubeCurve {
 ///   51.9 on the medium and 53.5 on the heavy (inherent in the keys and the timeline); and every
 ///   tube end at pitches other than 0. The
 ///   curve is `(root, root + t0 * k, end - t1 * k, end)` with `k = |end - root| / 3` and `t1` the
-///   end tangent: an attached tube arrives along `B.forward` (the right one into the rear face, the
-///   left one along the barrel's top toward the muzzle), a free end along the rest tangent; a
+///   end tangent: an attached right tube arrives along `B.forward` (into the rear face), an
+///   attached left tube along `-B.forward` (into the muzzle face), a free end along the rest
+///   tangent; a
 ///   moving end's tangent is the normalised linear blend of its two ends' tangents. `radius_mm` and
 ///   `base_flatten` are the tube's (`tubeArm`). Every control point is finite. The tube's length is
 ///   the curve's; no length bound is enforced (the tube may stretch, see `tools/arm_layout

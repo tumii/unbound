@@ -93,13 +93,13 @@ double tubeRowScore(suit::SuitType suit, TubeSuitRow const& row, double sample_m
     for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
         if (!row.slots[s].has_value()) continue;
         auto const slot = static_cast<StowSlot>(s);
-        TubeSwitchKeys const keys = tubeSwitchKeysOf(row, slot);
         std::vector<weapon::WeaponType> const guns = tubeSlotGuns(suit, slot);
         double length = 0.0;
         for (weapon::WeaponType const gun : guns) {
             std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
             if (!layout.has_value()) continue;
-            TubePathMeasure const m = measureTubePaths(*layout, keys, sample_mm);
+            TubePathMeasure const m =
+                measureTubePaths(*layout, tubeSwitchKeysOf(row, suit, slot, gun), sample_mm);
             double const margin = k_tube_search_margin_mm;
             score +=
                 1000.0 * (std::max(0.0, margin - m.body_mm) + std::max(0.0, margin - m.main_mm) +
@@ -157,13 +157,13 @@ std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row)
     for (std::size_t s = 0; s < k_stow_slot_count; ++s) {
         if (!row.slots[s].has_value()) continue;
         auto const slot = static_cast<StowSlot>(s);
-        TubeSwitchKeys const keys = tubeSwitchKeysOf(row, slot);
         std::vector<weapon::WeaponType> guns = tubeSlotGuns(suit, slot);
         guns.push_back(weapon::WeaponType::k_ball_launcher);
         for (weapon::WeaponType const gun : guns) {
             std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
             if (!layout.has_value()) continue;
-            TubePathMeasure const m = measureTubePaths(*layout, keys, k_tube_report_mm);
+            TubePathMeasure const m =
+                measureTubePaths(*layout, tubeSwitchKeysOf(row, suit, slot, gun), k_tube_report_mm);
             TubeClearance const t = measureTubeClearance(*layout);
             std::string_view const name = weapon::describe(gun).name;
             std::snprintf(
@@ -199,7 +199,9 @@ std::string tubeRowText(TubeSuitRow const& row) {
         TubeArmGeometry const& tube = slot.right_tube;
         char buffer[64];
         std::snprintf(buffer, sizeof(buffer), "%d * mm", mmOf(tube.radius));
-        text += "TubeSlotRow{.stow = " + keyText(slot.stow) + ", .swing = " + keyText(slot.swing) +
+        char stow_right[64];
+        std::snprintf(stow_right, sizeof(stow_right), "%d * mm", mmOf(slot.stow_right));
+        text += "TubeSlotRow{.swing = " + keyText(slot.swing) + ", .stow_right = " + stow_right +
                 ", .right_tube = {.base = " + offsetText(tube.base) +
                 ", .base_tangent = " + directionText(tube.base_tangent) + ", .radius = " + buffer +
                 ", .base_flatten = " + std::to_string(tube.base_flatten) +

@@ -216,7 +216,12 @@ TEST(TubeSwitchPosesTest, TheStowPoseIsTheStowKeysPose) {
         for (auto const& [slot, layout] : layouts(suit)) {
             WeaponAim const aim = aimAt(layout.state, 0.0);
             expectSameBox(
-                tubeKeyPose(layout.state, aim, layout.slot, tubeSwitchKeys(suit, slot)->stow),
+                tubeKeyPose(
+                    layout.state, aim, layout.slot,
+                    tubeSwitchKeys(
+                        suit, slot,
+                        layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)])
+                        ->stow),
                 tubeStowPose(layout.state, aim, layout.slot), k_on_key);
         }
     }
@@ -227,7 +232,8 @@ TEST(TubeSwitchPosesTest, TheStowPoseIsTheStowKeysPose) {
 TEST(TubeKeyPoseTest, WithTheZeroMotionIsTheKeyAtTheFeetAlongTheHeading) {
     for (suit::SuitType const suit : k_suits) {
         auto const& [slot, layout] = layouts(suit).front();
-        TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot);
+        TubeSwitchKeys const keys = *tubeSwitchKeys(
+            suit, slot, layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)]);
         for (GunKey const& key : {keys.stow, keys.swing, keys.hand_over, keys.take_over}) {
             WeaponBoxPose const box =
                 tubeKeyPose(layout.state, aimAt(layout.state, 0.0), layout.slot, key);
@@ -264,7 +270,9 @@ TEST(TubeSwitchMatrixTest, IncomingRunsItsHoldersKeysAndTimelineContinuously) {
     for (suit::SuitType const suit : k_suits) {
         double const d_ms = switchNs(suit) / 1e6;
         for (auto const& [slot, layout] : layouts(suit)) {
-            TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot);
+            TubeSwitchKeys const keys = *tubeSwitchKeys(
+                suit, slot,
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)]);
             Switching const s = incomingSwitch(layout);
             for (double const pitch : k_pitches_deg) {
                 weapon::WeaponType const gun =
@@ -321,7 +329,9 @@ TEST(TubeSwitchMatrixTest, OutgoingRunsItsHoldersKeysAndTimelineContinuously) {
     for (suit::SuitType const suit : k_suits) {
         double const d_ms = switchNs(suit) / 1e6;
         for (auto const& [slot, layout] : layouts(suit)) {
-            TubeSwitchKeys const keys = *tubeSwitchKeys(suit, slot);
+            TubeSwitchKeys const keys = *tubeSwitchKeys(
+                suit, slot,
+                layout.state.spawn.loadout.weapons[static_cast<std::size_t>(layout.slot)]);
             Switching const s = outgoingSwitch(layout);
             for (double const pitch : k_pitches_deg) {
                 weapon::WeaponType const gun =
@@ -799,7 +809,7 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsClearTheBodyAndTheOrbsAndStayInReac
                 if (!layout) continue;
                 EXPECT_EQ(tubeSlotOf(layout->state, layout->slot), slot);
                 TubePathMeasure const m =
-                    measureTubePaths(*layout, *tubeSwitchKeys(suit, slot), 15.0);
+                    measureTubePaths(*layout, *tubeSwitchKeys(suit, slot, gun), 15.0);
                 EXPECT_GE(m.body_mm, 0.0) << "part " << m.body_part << " at " << m.body_ms;
                 EXPECT_GE(m.main_mm, 0.0) << "at " << m.main_ms;
                 // The table lists no accepted waist-thruster residual.

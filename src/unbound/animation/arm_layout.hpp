@@ -222,8 +222,8 @@ struct ArmLayoutStow {
 ///   every `k_side_arm` and `k_small` weapon, then for the medium carrier (when `capacity.medium >
 ///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order,
 ///   except `k_ball_launcher`; each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
-///   tubeSwitchKeys(suit, slot)->stow)` (animation/tube_switch.hpp; folded envelope, pointing
-///   straight back from the pack, grip right) on the torso of `armLayoutState(suit, 0)` plus, as a
+///   *tubeStowKey(suit, slot, weapon))` (animation/tube_switch.hpp; folded envelope, lying across
+///   the pack, barrel left, grip back) on the torso of `armLayoutState(suit, 0)` plus, as a
 ///   second solid, its trigger box posed in that box's frame. Each is taken alone (as if the only
 ///   stowed gun). Reads only the tube rows, which the arm-layout search never moves. At view
 ///   pitch `p` the predicates use the same stows carried by the chest of `armLayoutTorso(suit, p)`
@@ -231,11 +231,12 @@ struct ArmLayoutStow {
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit);
 
-/// \brief `armLayoutStows(suit)` with every small-carrier stow's solids (`carrier == k_small`)
-///   translated by `(0, 0, stow_floor_up - suitGeometry(suit).stow_floor_up)` (mm, body frame):
-///   the small stows lifted with a moved stow floor, the way the thruster placement checks a
-///   candidate floor; every other stow unchanged; same order and count. So `armLayoutStowsAt(suit,
-///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)`. Pure.
+/// \brief `armLayoutStows(suit)` with every small-carrier stow (`carrier == k_small`) built from
+///   `tubeStowKeyAt(suit, k_small, weapon, stow_floor_up)` in place of `tubeStowKey` (the stow rule
+///   with the candidate floor, the way the thruster placement checks a candidate floor): a floor
+///   raised by `d` raises every small stow's solids by `d` in the body's `up`; every other stow
+///   unchanged; same order and count. So `armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)`
+///   equals `armLayoutStows(suit)`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit,
                                                           MilliMeterI32 stow_floor_up);
