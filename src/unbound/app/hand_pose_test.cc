@@ -297,6 +297,51 @@ TEST(DigitCurlTest, EveryCurlIsWithinFlatAndARightAngle) {
 
 static_assert(digitCurl(HandGrip::k_open, Digit::k_mitt).proximal == 0.0, "DigitCurlIsConstexpr");
 
+// --- blendedDigitCurl ---
+
+TEST(BlendedDigitCurlTest, ItsEndsAreTheGripsCurlAndTheOpenCurlExactly) {
+    for (HandGrip const g : k_grips) {
+        for (Digit const d : k_digits) {
+            EXPECT_EQ(blendedDigitCurl(g, 0.0, d).proximal, digitCurl(g, d).proximal);
+            EXPECT_EQ(blendedDigitCurl(g, 0.0, d).distal, digitCurl(g, d).distal);
+            EXPECT_EQ(blendedDigitCurl(g, 1.0, d).proximal,
+                      digitCurl(HandGrip::k_open, d).proximal);
+            EXPECT_EQ(blendedDigitCurl(g, 1.0, d).distal, digitCurl(HandGrip::k_open, d).distal);
+        }
+    }
+}
+
+TEST(BlendedDigitCurlTest, IsLinearInTheShareForEachAngle) {
+    for (HandGrip const g : k_grips) {
+        for (Digit const d : k_digits) {
+            DigitCurl const closed = digitCurl(g, d);
+            DigitCurl const open = digitCurl(HandGrip::k_open, d);
+            for (double const s : {0.1, 0.25, 0.5, 0.8}) {
+                DigitCurl const c = blendedDigitCurl(g, s, d);
+                EXPECT_NEAR(c.proximal, ((1.0 - s) * closed.proximal) + (s * open.proximal), 1e-12);
+                EXPECT_NEAR(c.distal, ((1.0 - s) * closed.distal) + (s * open.distal), 1e-12);
+            }
+        }
+    }
+}
+
+TEST(BlendedDigitCurlTest, AShareOutsideZeroToOneIsClamped) {
+    for (HandGrip const g : k_grips) {
+        for (Digit const d : k_digits) {
+            for (double const below : {-0.5, -3.0}) {
+                EXPECT_EQ(blendedDigitCurl(g, below, d).proximal, digitCurl(g, d).proximal);
+                EXPECT_EQ(blendedDigitCurl(g, below, d).distal, digitCurl(g, d).distal);
+            }
+            for (double const above : {1.5, 7.0}) {
+                EXPECT_EQ(blendedDigitCurl(g, above, d).proximal,
+                          digitCurl(HandGrip::k_open, d).proximal);
+                EXPECT_EQ(blendedDigitCurl(g, above, d).distal,
+                          digitCurl(HandGrip::k_open, d).distal);
+            }
+        }
+    }
+}
+
 // --- handPose ---
 
 TEST(HandPoseTest, ThePalmSitsWristToPalmAheadOfTheWristOnTheHandsAxes) {
@@ -470,6 +515,31 @@ TEST(HandPoseTest, MovingTheFrameMovesEveryBoxRigidly) {
                     expectDirNear(k_motion.dir(h0.parts[i].right), h1.parts[i].right, 1e-12);
                     expectDirNear(k_motion.dir(h0.parts[i].up), h1.parts[i].up, 1e-12);
                     expectVecNear(h0.parts[i].half_extents, h1.parts[i].half_extents, 1e-12 * mm);
+                }
+            }
+        }
+    }
+}
+
+void expectSameHand(HandPose const& want, HandPose const& got) {
+    for (std::size_t i = 0; i < k_hand_part_count; ++i) {
+        expectVecNear(want.parts[i].center, got.parts[i].center, 1e-9 * mm);
+        expectDirNear(want.parts[i].forward, got.parts[i].forward, 1e-12);
+        expectDirNear(want.parts[i].right, got.parts[i].right, 1e-12);
+        expectDirNear(want.parts[i].up, got.parts[i].up, 1e-12);
+        expectVecNear(want.parts[i].half_extents, got.parts[i].half_extents, 1e-12 * mm);
+    }
+}
+
+TEST(HandPoseTest, AZeroOpenShareIsTheGripHandAndAFullShareTheOpenHand) {
+    for (suit::SuitType const suit : k_suits) {
+        for (BoneFrame const& f : frames()) {
+            for (BodySide const side : k_sides) {
+                for (HandGrip const grip : k_grips) {
+                    expectSameHand(handPose(suit, side, f, grip),
+                                   handPose(suit, side, f, grip, 0.0));
+                    expectSameHand(handPose(suit, side, f, HandGrip::k_open),
+                                   handPose(suit, side, f, grip, 1.0));
                 }
             }
         }
