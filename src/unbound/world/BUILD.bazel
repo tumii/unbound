@@ -41,6 +41,22 @@ cc_library(
     deps = [":world"],
 )
 
+# The viewers' stage: a grey pillar on mossy rolling hills under a grey sky.
+cc_library(
+    name = "viewer_stage",
+    srcs = ["viewer_stage.cpp"],
+    hdrs = ["viewer_stage.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+    ],
+)
+
 # Point-in-primitive test for a StructurePrimitive, split from :world so a
 # pure-geometry consumer (jet_clearance) can name it without any query-side
 # algorithm baggage.
