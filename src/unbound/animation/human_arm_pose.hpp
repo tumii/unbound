@@ -528,7 +528,11 @@ namespace detail {
 ///   `rule` describes.
 /// \pre `arm`'s hand axes unit and orthogonal; `arm.wrist != arm.elbow`; `arm.hand_up` not
 ///   parallel to `wrist - elbow`; `weapon::describe(w).category == k_side_arm`; `suit` valid;
-///   `det >= 1/4` (below: the hand bent more than about 75 degrees off the forearm; undefined).
+///   `det >= 1/4` (below: the hand bent more than about 75 degrees off the forearm; undefined);
+///   the rest translation `D` (below) non-zero and not parallel to `t_a`, which holds whenever the
+///   in-hand box does not already meet both rest equalities of `rule` and `rule.behind_wrist` puts
+///   the rest behind the in-hand front (true for `k_sidearm_rest` on every pose the game makes;
+///   otherwise undefined).
 /// \detail Frames: forearm `f_a = unit(wrist - elbow)`, `u_a` = `arm.hand_up` made orthogonal to
 ///   `f_a`, normalised, `t_a = cross(u_a, f_a)` (thumb side; `-t_a` the pinky side); hand `f_h =
 ///   arm.hand_forward`, `u_h = arm.hand_up`, `t_h = cross(u_h, f_h)`. `r_f =
@@ -606,8 +610,8 @@ namespace detail {
 
 /// \brief The side arm `w` on `link` (the overload without it passes `sidearmLink(suit, w, arm)`)
 ///   on `suit`'s right arm `arm` at `hs`.
-/// \pre as `sidearmLink` (the overload with `link`: without `det`); `hs.swing`, `hs.seat` in [0,
-/// 1].
+/// \pre as `sidearmLink` (the overload with `link`: without `det`); `hs.swing`, `hs.seat` in
+///   [0, 1].
 /// \detail With the hand frame, `B`, `delta`, `A0` as in `sidearmLink` and `k = -u_h`:
 ///   - `hinge = link.pin - u_h * delta * (1 - hs.seat)`;
 ///   - `A = hinge + R(A0 - link.pin)`, `R` the rotation by `hs.swing * link.rest_angle` about `k`
@@ -1476,12 +1480,11 @@ namespace detail {
 ///     the previous slot's `firingWeaponPose`) when a tube gun is outgoing and the ready target
 ///     `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger` from
 ///     there on (the grip changes only where the hand is fully open, so the curl is continuous);
-///     its `open_share` is `sidearmDrawOpenShare(t)` (opening while it
-///     reaches, open while the gun swings in and seats, closing over the last 1/10); its elbow hint
-///     the settled hold's (the side-arm pole) throughout. Whenever the current slot is on the
-///     side-arm carrier (during the draw and after it) the outgoing tube rule's right-hand part
-///     below is skipped (the right hand lets go of the outgoing gun at once; its left-hand part
-///     stands).
+///     its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open while the gun
+///     swings in and seats, closing over the last 1/10); its elbow hint the settled hold's (the
+///     side-arm pole) throughout. Whenever the current slot is on the side-arm carrier (during the
+///     draw and after it) the outgoing tube rule's right-hand part below is skipped (the right hand
+///     lets go of the outgoing gun at once; its left-hand part stands).
 ///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'`; it overrides the rules
 ///     above for the hand it needs): the right hand `k_grip` on `grip(O, w', right)` for `t_out <
 ///     k_take_over_end`; then it moves from `grip(O(k_take_over_end), w', right)` to its target
@@ -1496,7 +1499,7 @@ namespace detail {
 ///     `blend(F(O(k_hand_back_end)), T_left, share(t_out, k_hand_back_end, 1))` (`k_grip` while
 ///     its own hold is `k_ready`). `O(p)` is the outgoing box at `p_out = p`
 ///     (`tubeSwitchPosesAt`). The left hand's part applies whatever the incoming slot (the side
-///   arm, a large or an arm-slot gun included).
+///     arm, a large or an arm-slot gun included).
 ///   - Side-arm put-away (the just-left previous slot `presentation.previous_slot`, differing from
 ///     `current` and occupied, on the side-arm carrier, `t_s = slotStowProgress(state,
 ///     presentation, now) < 1`), overriding the rules above for the right hand: with `r =
@@ -1509,12 +1512,11 @@ namespace detail {
 ///     so it never flips between opposite forwards), and `open_share` `sidearmPutAwayOpenShare(t_s,
 ///     e)` (opening on the grip, open on the way, closing over the last fifth of the blend; the
 ///     blend's grip switch at its share 1/2 falls where the hand is fully open, so the curl is
-///     continuous); from `t_s
-///     >= e` the rules above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal
-///     to `T_in` at `e`). Its elbow hint turns by the same eased share from the side-arm hold's
-///     pole hint (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame,
-///     holdClassForSlot(suit, previous, weapons)), K.right - K.up)`) to the incoming one: the hint
-///     the incoming tube rule gives for an incoming tube gun, else
+///     continuous); from `t_s >= e` the rules above stand (the incoming tube gun's grip
+///     `grip(P.incoming.box, ...)`, equal to `T_in` at `e`). Its elbow hint turns by the same eased
+///     share from the side-arm hold's pole hint (`poleBendHint(right shoulder, holdElbowPole(state,
+///     aim.frame, holdClassForSlot(suit, previous, weapons)), K.right - K.up)`) to the incoming
+///     one: the hint the incoming tube rule gives for an incoming tube gun, else
 ///     `detail::readyElbowHint(ready right arm, K.right - K.up)` (the elbow toward the ready
 ///     elbow's side, so the arm meets the ready pose).
 ///   Open share: every arm's `open_share` is 0 except the right arm in the two side-arm rules; it

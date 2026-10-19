@@ -108,8 +108,8 @@ ModelLoadout modelLoadout(suit::SuitType suit, weapon::WeaponType sidearm) {
 /// \brief The time every sample is taken at.
 constexpr TickPoint k_now = TickPoint{} + 10'000'000'000 * ns;
 
-/// \brief One sample: the state, its presentation and aim, the case, the progress and the harness
-///   angle.
+/// \brief One sample: the state, its presentation and aim, the progress, the link state and
+///   which checks apply.
 struct Sample {
     PlayerState state;
     AgentPresentation presentation;
@@ -143,10 +143,9 @@ PlayerState baseState(suit::SuitType suit, SlotWeapons const& weapons, double pi
     return state;
 }
 
-/// \brief The sample of `spec` at progress `t` (a switch) for the side arm `w` and harness rest
-///   `rest`.
+/// \brief The sample of `spec` at progress `t` (a switch).
 Sample sampleOf(suit::SuitType suit, SlotWeapons const& weapons, double pitch_deg,
-                CaseSpec const& spec, double t, double rest) {
+                CaseSpec const& spec, double t) {
     Sample sample;
     sample.state = baseState(suit, weapons, pitch_deg);
     sample.state.live.slots.current = static_cast<std::uint8_t>(spec.current);
@@ -561,14 +560,14 @@ void checkSample(JointLimitTable const& table, SidearmRestRule const& rule, weap
 
 /// \brief The evenness checks of one switching case over one phase `[from, to]`.
 void checkPhase(SidearmRestRule const& rule, weapon::WeaponType w, suit::SuitType suit,
-                SlotWeapons const& weapons, double pitch_deg, CaseSpec const& spec, double rest,
-                double from, double to, Worst& worst) {
+                SlotWeapons const& weapons, double pitch_deg, CaseSpec const& spec, double from,
+                double to, Worst& worst) {
     std::array<std::vector<Vec3<double>>, 6> quantity;
     std::vector<double> progresses;
     for (int k = 0; k <= k_even_steps; ++k) {
         double const t = from + ((to - from) * static_cast<double>(k) / k_even_steps);
         progresses.push_back(t);
-        Sample const sample = sampleOf(suit, weapons, pitch_deg, spec, t, rest);
+        Sample const sample = sampleOf(suit, weapons, pitch_deg, spec, t);
         HumanArmPoses const arms =
             humanArmPoses(sample.state, sample.aim, k_now, {}, sample.presentation);
         WeaponBoxPose const gun = sidearmHarnessPose(suit, w, arms.right, sample.harness,
@@ -643,7 +642,6 @@ std::vector<SidearmViolation> violationsAt(JointLimitTable const& table,
     for (InventorySlot const other : {melee, small, arm}) {
         specs.push_back({SidearmCaseKind::k_put_away, weapon_in(other), other, side, true});
     }
-    double const rest = 0.0;
     std::vector<SidearmViolation> out;
     auto const flush = [&](CaseSpec const& spec, Worst const& worst) {
         for (auto const& [kind, entry] : worst) {
@@ -665,7 +663,7 @@ std::vector<SidearmViolation> violationsAt(JointLimitTable const& table,
         for (int k = 0; k <= steps; ++k) {
             double const t = spec.switching ? static_cast<double>(k) / k_case_steps : 0.0;
             checkSample(table, rule, w, side,
-                        sampleOf(suit, weapons, static_cast<double>(pitch), spec, t, rest), worst);
+                        sampleOf(suit, weapons, static_cast<double>(pitch), spec, t), worst);
         }
         if (spec.kind == SidearmCaseKind::k_rest) continue;
         std::array<double, 5> const bounds =
@@ -675,15 +673,14 @@ std::vector<SidearmViolation> violationsAt(JointLimitTable const& table,
                 : std::array<double, 5>{0.0, k_sidearm_open_end, k_sidearm_unseat_end,
                                         k_sidearm_swing_back_end, 1.0};
         for (std::size_t phase = 0; phase + 1 < bounds.size(); ++phase) {
-            checkPhase(rule, w, suit, weapons, static_cast<double>(pitch), spec, rest,
-                       bounds[phase], bounds[phase + 1], worst);
+            checkPhase(rule, w, suit, weapons, static_cast<double>(pitch), spec, bounds[phase],
+                       bounds[phase + 1], worst);
         }
     }
     {
         CaseSpec const settled{SidearmCaseKind::k_draw, weapon::WeaponType::k_none, side, side,
                                false};
-        Sample const sample =
-            sampleOf(suit, weapons, static_cast<double>(pitch), settled, 1.0, rest);
+        Sample const sample = sampleOf(suit, weapons, static_cast<double>(pitch), settled, 1.0);
         HumanArmPoses const arms =
             humanArmPoses(sample.state, sample.aim, k_now, {}, sample.presentation);
         WeaponBoxPose const in_hand =

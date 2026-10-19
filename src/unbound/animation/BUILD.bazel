@@ -1185,8 +1185,8 @@ cc_test(
     ],
 )
 
-# The side arm's wrist harness: the rows, sidearmHarnessPose, the draw and put-away angle schedules
-# and the right hand's open shares.
+# The side arm's link: the seat offset, sidearmLink, sidearmHarnessPose, the draw and put-away link
+# schedules and the right hand's open shares.
 cc_test(
     name = "sidearm_harness_pose_test",
     srcs = ["sidearm_harness_pose_test.cc"],

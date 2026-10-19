@@ -1,6 +1,6 @@
 // The side-arm promise model from its header (animation/sidearm_model.hpp) on the baked joint-limit
 // tables: which kinds count toward the promise, the order and determinism of sidearmViolations, and
-// two hand-made broken harness rows it must catch. The shipped rows' clearance is measured, not
+// two hand-made broken rest rules it must catch. The shipped rest's clearance is measured, not
 // asserted here. One suit only: every sidearmViolations call takes seconds.
 #include "src/unbound/animation/sidearm_model.hpp"
 

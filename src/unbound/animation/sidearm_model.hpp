@@ -11,7 +11,7 @@
 // The measuring model of the side arm's link (its clearance is measured, not met:
 // issue 26-10-19-07): the rested, drawn and put-away side arm on
 // its link, the strap, and the right arm that reaches for it, measured against the core body,
-// the arms, the right hand, the other guns and the tubes. Read by the side-arm search
+// the arms, the right hand, the other guns and the tubes. Read by the side-arm report
 // (tools/arm_layout --sidearm) and the side-arm tests; never by the game.
 namespace unbound {
 
@@ -90,9 +90,9 @@ struct SidearmViolation {
 ///     `k_jaw`, in every case; depth the deepest;
 ///   - `k_gun_arm`: a gun sample farther than 10 mm from the hinge inside the right `k_upper_arm`,
 ///     `k_elbow_joint` or `k_forearm` or any left-arm part (`k_shoulder_joint` to `k_hand`);
-///   - `k_gun_hand`: while the angle is above 0, a gun sample strictly inside a box of the right
+///   - `k_gun_hand`: while the swing is above 0, a gun sample strictly inside a box of the right
 ///     hand (`handPose(suit, k_right, hand bone, grip, open_share)` of the right arm), depth the
-///     deepest inside distance; while the angle is 0 and the seat below 1, that depth more than
+///     deepest inside distance; while the swing is 0 and the seat below 1, that depth more than
 ///     1e-6 mm above the same depth of the gun at `{0, 1}` on the same arm and hand, depth the
 ///     excess; at `{0, 1}` the grip contract governs (no entry);
 ///   - `k_gun_gun`: a gun sample strictly inside the posed box (`weaponBoxPoses`) of another

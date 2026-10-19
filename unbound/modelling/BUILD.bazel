@@ -92,8 +92,8 @@ cc_library(
     ],
 )
 
-# The side arm's wrist harness: the hinge on the right hand and the rest angle per suit, the strap
-# section and the hinge radius, read by animation's side-arm pose and model.
+# The side arm's link: the rest rule, the seat gap, the strap section and the hinge radius, read by
+# animation's side-arm pose and model.
 cc_library(
     name = "sidearm_harness",
     hdrs = ["suit/sidearm_harness.hpp"],

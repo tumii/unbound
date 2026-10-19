@@ -440,9 +440,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 namespace detail {
 
 /// \brief The melee rest of `idleWeaponPose` on the left arm `arm` for the heading `heading`, a
-/// weapon of half
-///   extents `half_extents` and body proportions `proportions`: exactly the box `idleWeaponPose`
-///   documents with `S`, `E`, `W` the arm's shoulder, elbow and wrist. Pure.
+///   weapon of half extents `half_extents` and body proportions `proportions`: exactly the box
+///   `idleWeaponPose` documents with `S`, `E`, `W` the arm's shoulder, elbow and wrist. Pure.
 /// \pre `arm`'s segments non-degenerate.
 [[nodiscard]] inline WeaponBoxPose forearmRestPose(HumanArmPose const& arm,
                                                    HeadingBasis const& heading,
@@ -496,7 +495,9 @@ namespace detail {
 ///   below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.live.slots.current <
-///   k_inventory_slot_count`; every field of `motion` finite.
+///   k_inventory_slot_count`; every field of `motion` finite; for a `k_side_arm` slot, the right
+///   arm `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/4`: the hand
+///   bent no more than about 75 degrees off the forearm).
 /// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
 ///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
 ///   Forearm (the melee weapon, left arm, `s = -1`) with shoulder
@@ -536,7 +537,8 @@ namespace detail {
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
 ///   heading; the melee and side-arm rests follow the posed arm (a switch that moves the arm moves
 ///   them). The side-arm rest's clearance is measured by the side-arm model
-///   (animation/sidearm_model.hpp), not met: the rest still clips the arm and the body.
+///   (animation/sidearm_model.hpp), not met: entries remain against the body at downward pitches,
+///   the held impaler S and M, with the strap, and with the right hand (none against the arms).
 ///   `presentation` is passed to `humanArmPoses` for the melee and side-arm rests (default: an
 ///   agent that never switched).
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
@@ -726,7 +728,8 @@ namespace detail {
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
-///   `k_inventory_slot_count`; every field of `motion` finite.
+///   `k_inventory_slot_count`; every field of `motion` finite; with a side-arm slot, the right arm
+///   `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/4`).
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
