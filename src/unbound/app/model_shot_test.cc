@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <numbers>
 #include <optional>
@@ -10,10 +11,11 @@
 #include <variant>
 #include <vector>
 
-#include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "src/unbound/shell/loadout_config.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/viewer_stage.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -41,12 +43,12 @@ Vec3d feetMm(PlayerState const& agent) {
                  static_cast<double>(toMillimeters(p.z))};
 }
 
-TEST(BuildModelShotWorldTest, OneAgentStandsAtTheOriginOnTheFloorForEverySuit) {
+TEST(BuildModelShotWorldTest, OneAgentStandsAtTheOriginOnThePillarTopForEverySuit) {
     for (suit::SuitType const s :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         ModelShotSpec spec;
         spec.suit = s;
-        WorldState const world = buildModelShotWorld(spec, GameConfig{});
+        WorldState const world = buildModelShotWorld(spec);
         ASSERT_EQ(world.agents.size(), 1U);
         PlayerState const& agent = world.agents[0];
         EXPECT_EQ(agent.spawn.agent_id, 1U);
@@ -54,17 +56,20 @@ TEST(BuildModelShotWorldTest, OneAgentStandsAtTheOriginOnTheFloorForEverySuit) {
         EXPECT_EQ(agent.spawn.suit_type, s);
         EXPECT_QUANTITY_EQ(exactLengthFromMm(0), agent.live.body.position.x);
         EXPECT_QUANTITY_EQ(exactLengthFromMm(0), agent.live.body.position.y);
-        EXPECT_QUANTITY_EQ(exactLengthFromMm(0), agent.live.body.position.z);
+        EXPECT_QUANTITY_EQ(
+            exactLengthFromMm(std::llround(
+                spawnSurfaceHeight(viewerStageMap(), 0.0 * mm, 0.0 * mm).numerical_value_in(mm))),
+            agent.live.body.position.z);
         EXPECT_QUANTITY_EQ(0 * ns, agent.live.vitals.spawn_hold_remaining_ns);
         EXPECT_TRUE(world.flags.empty());
         EXPECT_EQ(world.tick, tickFromNanos(0));
     }
 }
 
-TEST(BuildModelShotWorldTest, LoadoutZeroIsTheSuitDefault) {
+TEST(BuildModelShotWorldTest, AllDefaultTokensAreTheSuitDefault) {
     ModelShotSpec spec;
     spec.suit = suit::SuitType::k_heavy;
-    WorldState const world = buildModelShotWorld(spec, GameConfig{});
+    WorldState const world = buildModelShotWorld(spec);
     ASSERT_EQ(world.agents.size(), 1U);
     Loadout const expected = defaultLoadout(suit::SuitType::k_heavy);
     EXPECT_EQ(world.agents[0].spawn.suit_type, expected.suit);
@@ -72,27 +77,11 @@ TEST(BuildModelShotWorldTest, LoadoutZeroIsTheSuitDefault) {
     EXPECT_EQ(world.agents[0].spawn.arm_weapon, armWeapon(expected));
 }
 
-TEST(BuildModelShotWorldTest, ASavedLoadoutsOwnSuitWinsOverTheSpecSuit) {
-    GameConfig config;
-    Loadout saved = defaultLoadout(suit::SuitType::k_light);
-    loadoutToConfig(config, 4, "light four", saved);
-    Loadout const read_back = loadoutFromConfig(config, 4);
-    ASSERT_EQ(read_back.suit, suit::SuitType::k_light);
-
-    ModelShotSpec spec;
-    spec.suit = suit::SuitType::k_heavy;
-    spec.loadout = 4;
-    WorldState const world = buildModelShotWorld(spec, config);
-    ASSERT_EQ(world.agents.size(), 1U);
-    EXPECT_EQ(world.agents[0].spawn.suit_type, suit::SuitType::k_light);
-    EXPECT_EQ(world.agents[0].spawn.loadout.weapons, read_back.weapons);
-}
-
 TEST(BuildModelShotWorldTest, TheViewIsTheSpecDegreesQuantised) {
     ModelShotSpec spec;
     spec.look_yaw_deg = 135.0;
     spec.look_pitch_deg = -60.0;
-    WorldState const world = buildModelShotWorld(spec, GameConfig{});
+    WorldState const world = buildModelShotWorld(spec);
     ASSERT_EQ(world.agents.size(), 1U);
     AgentLook const& look = world.agents[0].live.look;
     EXPECT_EQ(look.view_yaw, yawToQuantum(degToRad(135.0)));
@@ -109,7 +98,7 @@ TEST(BuildModelShotWorldTest, AFlagTeamGivesTheAgentThatTeamsCarriedFlag) {
     for (int const team : {1, 2}) {
         ModelShotSpec spec;
         spec.flag_team = team;
-        WorldState const world = buildModelShotWorld(spec, GameConfig{});
+        WorldState const world = buildModelShotWorld(spec);
         ASSERT_EQ(world.agents.size(), 1U);
         PlayerState const& agent = world.agents[0];
         EXPECT_EQ(agent.live.arm.item, ArmItem::k_flag);
@@ -132,9 +121,9 @@ TEST(BuildModelShotWorldTest, FlagZeroCarriesNothingAndKeepsTheLoadoutsArmItem) 
     WorldState const with_flag = [] {
         ModelShotSpec spec;
         spec.flag_team = 1;
-        return buildModelShotWorld(spec, GameConfig{});
+        return buildModelShotWorld(spec);
     }();
-    WorldState const plain = buildModelShotWorld(ModelShotSpec{}, GameConfig{});
+    WorldState const plain = buildModelShotWorld(ModelShotSpec{});
     ASSERT_EQ(plain.agents.size(), 1U);
     EXPECT_TRUE(plain.flags.empty());
     EXPECT_NE(plain.agents[0].live.arm.item, ArmItem::k_flag);
@@ -146,8 +135,8 @@ TEST(BuildModelShotWorldTest, IsPure) {
     ModelShotSpec spec;
     spec.flag_team = 2;
     spec.look_yaw_deg = 33.0;
-    WorldState const a = buildModelShotWorld(spec, GameConfig{});
-    WorldState const b = buildModelShotWorld(spec, GameConfig{});
+    WorldState const a = buildModelShotWorld(spec);
+    WorldState const b = buildModelShotWorld(spec);
     ASSERT_EQ(a.agents.size(), b.agents.size());
     EXPECT_EQ(a.agents[0].live.look.view_yaw, b.agents[0].live.look.view_yaw);
     EXPECT_EQ(a.agents[0].live.arm.item, b.agents[0].live.arm.item);
@@ -157,7 +146,7 @@ TEST(BuildModelShotWorldTest, IsPure) {
 // The aim target lies far along the view: yaw 0 along +x, a quarter turn along +y, positive pitch
 // up. Relations only: the eye's own offset from the feet is far smaller than the aim distance.
 TEST(ModelShotAimTargetTest, LiesAlongTheView) {
-    PlayerState const agent = buildModelShotWorld(ModelShotSpec{}, GameConfig{}).agents.at(0);
+    PlayerState const agent = buildModelShotWorld(ModelShotSpec{}).agents.at(0);
     ExactLength const far = exactLengthFromMm(
         static_cast<std::int64_t>(toMillimetersF64(k_view_aim_distance_mm) / 2.0));
     ExactLength const near = exactLengthFromMm(10'000);
@@ -181,7 +170,7 @@ TEST(ModelShotHoldInputTest, HoldsTheAgentsLook) {
     ModelShotSpec spec;
     spec.look_yaw_deg = -45.0;
     spec.look_pitch_deg = 20.0;
-    PlayerState const agent = buildModelShotWorld(spec, GameConfig{}).agents.at(0);
+    PlayerState const agent = buildModelShotWorld(spec).agents.at(0);
     PlayerInputState const input = modelShotHoldInput(agent);
     EXPECT_EQ(input.controls.view_yaw, agent.live.look.view_yaw);
     EXPECT_EQ(input.controls.view_pitch, agent.live.look.view_pitch);
@@ -206,7 +195,7 @@ TEST(ModelShotCameraTest, EqualsLookAtOfTheBodyFramePoints) {
     spec.look_yaw_deg = 70.0;
     spec.camera_at = {500.0, 2500.0, 1600.0};
     spec.look_at = {-100.0, 0.0, 900.0};
-    PlayerState const agent = buildModelShotWorld(spec, GameConfig{}).agents.at(0);
+    PlayerState const agent = buildModelShotWorld(spec).agents.at(0);
     double const yaw = yawFromQuantum(agent.live.look.view_yaw);
     Vec3d const feet = feetMm(agent);
     std::optional<CameraPose> const expected = render::lookAtCameraPose(
@@ -221,9 +210,9 @@ TEST(ModelShotCameraTest, EqualsLookAtOfTheBodyFramePoints) {
 // the feet (here the origin).
 TEST(ModelShotCameraTest, TurningTheViewYawRotatesThePose) {
     ModelShotSpec spec;
-    PlayerState const a = buildModelShotWorld(spec, GameConfig{}).agents.at(0);
+    PlayerState const a = buildModelShotWorld(spec).agents.at(0);
     spec.look_yaw_deg = 90.0;
-    PlayerState const b = buildModelShotWorld(spec, GameConfig{}).agents.at(0);
+    PlayerState const b = buildModelShotWorld(spec).agents.at(0);
     double const turn = yawFromQuantum(b.live.look.view_yaw) - yawFromQuantum(a.live.look.view_yaw);
     ASSERT_GT(std::abs(turn), 1.0);
 
@@ -239,12 +228,12 @@ TEST(ModelShotCameraTest, TurningTheViewYawRotatesThePose) {
 }
 
 TEST(BuildModelShotWorldTest, TheHeadingIsFree) {
-    WorldState const world = buildModelShotWorld(ModelShotSpec{}, GameConfig{});
+    WorldState const world = buildModelShotWorld(ModelShotSpec{});
     EXPECT_FALSE(world.rules.constraint.clamped());
 }
 
 TEST(ModelShotAimTargetTest, IsTheEffectiveAimTargetOfThatLook) {
-    PlayerState agent = buildModelShotWorld(ModelShotSpec{}, GameConfig{}).agents.at(0);
+    PlayerState agent = buildModelShotWorld(ModelShotSpec{}).agents.at(0);
     std::uint16_t const yaw = yawToQuantum(degToRad(200.0));
     std::int16_t const pitch = pitchToQuantum(degToRad(-30.0));
     Vec3Point<ExactLength> const got = modelShotAimTarget(agent, yaw, pitch);
@@ -261,7 +250,7 @@ TEST(RunModelShotTest, ABadSpecExitsTwoWithTheParserMessage) {
     auto const parsed = parseModelShotArgs(args);
     ASSERT_TRUE(std::holds_alternative<std::string>(parsed));
     ::testing::internal::CaptureStderr();
-    int const code = runModelShot(args, GameConfig{});
+    int const code = runModelShot(args);
     std::string const err = ::testing::internal::GetCapturedStderr();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: " + std::get<std::string>(parsed)), std::string::npos) << err;
@@ -269,7 +258,7 @@ TEST(RunModelShotTest, ABadSpecExitsTwoWithTheParserMessage) {
 
 TEST(RunModelShotTest, AMissingOutExitsTwo) {
     ::testing::internal::CaptureStderr();
-    int const code = runModelShot({"--suit", "heavy"}, GameConfig{});
+    int const code = runModelShot({"--suit", "heavy"});
     std::string const err = ::testing::internal::GetCapturedStderr();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: --out is required"), std::string::npos) << err;
@@ -294,8 +283,7 @@ TEST(RunModelShotTest, CameraPointsThatCoincideOnceMappedExitTwo) {
     std::snprintf(yaw_text, sizeof(yaw_text), "%.17g", *degenerate_deg);
     ::testing::internal::CaptureStderr();
     int const code = runModelShot({"--look_yaw", yaw_text, "--camera_at", "1,0,1000", "--look_at",
-                                   "0,0,1000", "--settle_ms", "0", "--out", "unused.png"},
-                                  GameConfig{});
+                                   "0,0,1000", "--settle_ms", "0", "--out", "unused.png"});
     std::string const err = ::testing::internal::GetCapturedStderr();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: camera_at and look_at coincide"), std::string::npos) << err;
