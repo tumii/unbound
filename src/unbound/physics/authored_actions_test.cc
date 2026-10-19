@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -2178,6 +2179,100 @@ TEST(BoomBlasterCatchUpTest, ALateShotPushesAnAgentOnItsCaughtUpPath) {
     for (ProjectileState const& p : late.projectiles) {
         EXPECT_FALSE(p.live.left_map_at.has_value()) << "setup: the parts stay inside the map";
     }
+}
+
+// ---- boom jump: a late shot at the floor beside the feet lifts its shooter like an in-time one
+
+// The decide path's boom blaster shot from `w` aimed at `target`.
+AgentAction decidedBoomShotAt(WorldState const& w, GameMap const& map,
+                              Vec3Point<ExactLength> const& target) {
+    PlayerInputState in;
+    in.controls.tick = nextTick(w.tick);
+    in.controls.aim_target = target;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    WorldStepEvents events;
+    stepAll(w, AgentInput(in), map, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == k_author && r.action.kind == ActionKind::k_fire) {
+            AgentAction a = r.action;
+            a.seq = 1;
+            return a;
+        }
+    }
+    ADD_FAILURE() << "the decide path did not fire the boom blaster";
+    return {};
+}
+
+// The shot aimed about 85 degrees down from its own muzzle at the floor (z = 0) ahead of the feet,
+// the aim point derived from the decided shot's origin (refined once, as the muzzle follows the
+// aim).
+AgentAction boomJumpShot(WorldState const& w, GameMap const& map) {
+    double const k_tan85 = std::tan(85.0 * std::numbers::pi / 180.0);
+    AgentAction shot = decidedBoomShot(w, map);
+    for (int i = 0; i < 2; ++i) {
+        double const h = static_cast<double>(toMillimeters(shot.basis.origin.z));
+        Vec3Point<ExactLength> const target =
+            pointAt(toMillimeters(shot.basis.origin.x) + std::llround(h / k_tan85),
+                    toMillimeters(shot.basis.origin.y), 0);
+        shot = decidedBoomShotAt(w, map, target);
+    }
+    return shot;
+}
+
+struct BoomRun {
+    Speed author_vz;
+    std::set<std::uint64_t> parts_listing_author;
+};
+
+// Applies `shot` `lag` ticks after its tick and steps on to 10 ticks after it, recording every
+// part whose hit list held the author on any of those ticks.
+BoomRun runShot(WorldState const& w0, AgentAction const& shot, int lag, GameMap const& map) {
+    constexpr int k_after = 10;
+    WorldState w = idleAll(w0, map, lag);
+    WorldStepEvents events;
+    w = stepAll(w, AgentInput(idleControls(w), {shot}), map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
+    BoomRun run;
+    auto record = [&](WorldState const& s) {
+        for (ProjectileState const& p : s.projectiles) {
+            for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
+                if (p.live.shockwave_hits.agents[i] == k_author)
+                    run.parts_listing_author.insert(p.spawn.id);
+            }
+        }
+    };
+    record(w);
+    for (int t = lag; t < k_after; ++t) {
+        w = idleAll(w, map, 1);
+        record(w);
+    }
+    run.author_vz = author(w).live.body.velocity.z;
+    return run;
+}
+
+TEST(BoomJumpTest, AShotAtTheFloorBesideTheFeetLiftsTheShooterInTimeAndLate) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 20'000);
+    AgentAction const jump = boomJumpShot(w0, map);
+    AgentAction const level = decidedBoomShot(w0, map);
+    ASSERT_LE(10, k_action_late_window_ticks);
+    for (int const lag : {0, 3, 5, 10}) {
+        BoomRun const lifted = runShot(w0, jump, lag, map);
+        BoomRun const recoil = runShot(w0, level, lag, map);
+        EXPECT_GT(lifted.author_vz, recoil.author_vz) << "lag " << lag;
+        EXPECT_FALSE(lifted.parts_listing_author.empty()) << "lag " << lag;
+    }
+}
+
+TEST(BoomJumpTest, ALateBoomJumpIsReachedByAsManyPartsAsTheInTimeOne) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 20'000);
+    AgentAction const jump = boomJumpShot(w0, map);
+    BoomRun const in_time = runShot(w0, jump, 0, map);
+    BoomRun const late = runShot(w0, jump, 5, map);
+    ASSERT_FALSE(in_time.parts_listing_author.empty());
+    EXPECT_EQ(late.parts_listing_author.size(), in_time.parts_listing_author.size());
 }
 
 }  // namespace
