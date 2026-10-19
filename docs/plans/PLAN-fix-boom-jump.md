@@ -9,7 +9,7 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 ## Developer decisions (2026-10-19)
 
 - F1 **Every target, not only the owner.** A late part's catch-up path pushes every agent, free flag round and planted flag it reaches, under the in-time rules of `applyShockwavePushes` (hit list, owner only after a bounce, damage share). The merged code already does this for the straight, unbounced part of the path. This plan extends it to the whole path.
-- F2 **No back-dating.** Late impulses (dash, jump, recoil and these pushes) take effect at the produced tick, as today. Nothing is back-propagated into the ticks a late action was authored for, now or in a follow-up plan.
+- F2 **No back-dating in this plan.** Late impulses (dash, jump, recoil and these pushes) take effect at the produced tick, as today, and this plan back-propagates nothing into the ticks a late action was authored for. Back-dating is deferred, not rejected. It will be weighed together with its performance cost once the game is more complete: live server tick times (dt) on minimal hardware such as a Raspberry Pi, which information is withheld from clients that cannot see it yet (less bandwidth, less room to cheat), and whether far-away events can travel at lower fidelity.
 
 ## Planner decisions
 
@@ -33,7 +33,7 @@ A joiner whose shots arrive a few ticks late gets the same boom jump as the host
   - Removing `widenLatePartSweeps`, `late_part_origins` and their Doxygen; updating `stepWorld`'s shockwave paragraph.
   - Closing issue 26-10-19-08 (its file and the `\todo` link in `world_step.cpp`).
 - Out (non-goals and follow-ups):
-  - Back-propagating late impulses (dash, jump, recoil, pushes) into earlier ticks (F2: not wanted).
+  - Back-propagating late impulses (dash, jump, recoil, pushes) into earlier ticks (F2: deferred until its performance cost can be judged).
   - Lag handling for any other late round's hits (D7).
   - Position history or rewind on the server.
   - Shockwave numbers, hit list capacity, the owner rule, the 85° geometry of the jump.
@@ -172,6 +172,7 @@ Smoke (`src/unbound/physics/boom_blaster_smoke_test.cc` or `src/unbound/net/clie
 1. `LateShockwaveSweep`; the helpers take a `Sweep`; `applyShockwavePushes` gains `late_sweeps` and the D5 order. The call site passes the empty span alongside the still-present `widenLatePartSweeps`. Build; existing tests pass.
 2. `catchUpLateRound` records sweeps and `stepWorld` passes them. Delete `widenLatePartSweeps` and `late_part_origins`, and update `stepWorld`'s Doxygen. Existing tests pass.
 3. Delete issue 26-10-19-08's file and its link.
+4. Report to the orchestrator that F2's deferred back-dating needs an issue file (area netcode; 'Where:' the late-action catch-up in `world_step.cpp` and the at-`now` impulse rule in `physics_world.hpp`) whose done condition is a developer decision taken with server tick-time numbers on minimal hardware, the client visibility filtering and the distance-fidelity question. It is linked from the code like any open issue.
 Disjoint from plans that do not touch `src/unbound/physics/shockwave.*`, `world_step.cpp` or `world_state.hpp`.
 
 ## Open questions
