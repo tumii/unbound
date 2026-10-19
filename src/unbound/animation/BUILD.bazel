@@ -1214,6 +1214,7 @@ cc_test(
     tags = ["exclusive"],
     data = [":joint_limit_tables"],
     deps = [
+        ":held_arm_model",
         ":joint_limits",
         ":sidearm_model",
         "//unbound/common:suit",
