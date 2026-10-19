@@ -715,6 +715,11 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 }
                 continue;
             }
+            // The side-arm draw's right hand reaches the grip at half the draw.
+            if (carrier == weapon::WeaponCategoryType::k_side_arm && side == BodySide::k_right) {
+                expectReachingFor(hc.suit, arm, full_target);
+                continue;
+            }
             expectReachingFor(hc.suit, arm, blendHand(ready, full_target, 0.5));
         }
     }

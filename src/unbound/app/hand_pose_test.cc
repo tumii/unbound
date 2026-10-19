@@ -606,12 +606,13 @@ TEST(HumanHandPosesTest, EqualsHandPoseOnTheSkeletonsHandBoneWithTheArmsGrip) {
                     HumanArmPoses const arms = humanArmPoses(state, aim, k_now, {}, presentation);
                     HumanHandPoses const hands =
                         humanHandPoses(state, aim, k_now, {}, presentation);
-                    HandPose const left =
-                        handPose(hc.suit, BodySide::k_left,
-                                 skeleton.bones[toUnderlying(Bone::k_left_hand)], arms.left.grip);
+                    HandPose const left = handPose(hc.suit, BodySide::k_left,
+                                                   skeleton.bones[toUnderlying(Bone::k_left_hand)],
+                                                   arms.left.grip, arms.left.open_share);
                     HandPose const right =
                         handPose(hc.suit, BodySide::k_right,
-                                 skeleton.bones[toUnderlying(Bone::k_right_hand)], arms.right.grip);
+                                 skeleton.bones[toUnderlying(Bone::k_right_hand)], arms.right.grip,
+                                 arms.right.open_share);
                     for (std::size_t i = 0; i < k_hand_part_count; ++i) {
                         for (auto const& [want, got] :
                              {std::pair{left.parts[i], hands.left.parts[i]},
