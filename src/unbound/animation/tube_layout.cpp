@@ -292,6 +292,20 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
     return m;
 }
 
+weapon::WeaponType tubeStandInLargeGun() {
+    weapon::WeaponType best = weapon::WeaponType::k_none;
+    MilliMeterI32 best_right = 0 * mm;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.category != weapon::WeaponCategoryType::k_large) continue;
+        MilliMeterI32 const right = weaponBoxHalfExtents(d.type).right;
+        if (best == weapon::WeaponType::k_none || right > best_right) {
+            best = d.type;
+            best_right = right;
+        }
+    }
+    return best;
+}
+
 TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
     double const inf = std::numeric_limits<double>::infinity();
     TubeClearance result{.body_mm = {inf, inf},
@@ -307,7 +321,7 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
         extras.push_back(weapon::WeaponType::k_chaingun_m);
     if (own == StowSlot::k_medium && capacity.small > 0)
         extras.push_back(weapon::WeaponType::k_chaingun_s);
-    if (capacity.large > 0) extras.push_back(weapon::WeaponType::k_mortar);
+    if (capacity.large > 0) extras.push_back(tubeStandInLargeGun());
     for (weapon::WeaponType const extra : extras) {
         for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
              i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {

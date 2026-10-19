@@ -72,8 +72,11 @@ struct MovementConstraint {
 ///   via the k_session_info announcement, and GameClient re-applies its sticky override after
 ///   every applySnapshot. `friendly_fire`: whether a teammate's damage lands; not serialized, the
 ///   server announces it via k_sim_rules and GameClient re-applies it after every applySnapshot
-///   (setMatchOverride); false by default. `flag_return_ns`: how long an unheld flag (flying or
-///   dropped) waits before it returns home on its own -- `ModeRules::flag_return_s` via
+///   (setMatchOverride); false by default. `shockwave_damage_percent`: the share (0..100) of
+///   `bluntHitpoints` a shockwave push also deals (physics/shockwave.hpp); not serialized,
+///   announced via k_sim_rules and re-applied by GameClient after every applySnapshot, like
+///   `friendly_fire`; 0 (push only) by default. `flag_return_ns`: how long an unheld flag (flying
+///   or dropped) waits before it returns home on its own -- `ModeRules::flag_return_s` via
 ///   `GameServer::setModeRules`, default `k_flag_return_default_ns` (60s); a duration, never a
 ///   timestamp; rides every snapshot.
 struct SessionRules {
@@ -81,6 +84,7 @@ struct SessionRules {
     MovementConstraint constraint;
     bool friendly_fire = false;
     NanosecondI64 flag_return_ns = k_flag_return_default_ns;
+    std::uint8_t shockwave_damage_percent = 0;
 };
 
 }  // namespace unbound

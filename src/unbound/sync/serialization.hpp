@@ -26,8 +26,9 @@ namespace unbound {
 ///   changes,
 ///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
 ///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
-///   serialization.cpp.
-inline constexpr std::uint8_t k_snapshot_format_version = 62;
+///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
+///   (agent count and ids, flag count and ids, bounces); no other round carries those bytes.
+inline constexpr std::uint8_t k_snapshot_format_version = 63;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -75,6 +76,10 @@ enum class SnapshotSections : std::uint8_t {
 /// `spin_rising` byte, `u8 grapple_miss` and `grapple_cast_origin` (i32 per axis); then `u32` flag
 /// count and per flag `grabbed_at` (presence byte + tick) and `grabbed_from` (i64 per axis). No
 /// other section ever carries presentation.
+/// A projectile whose body is `k_shockwave` ends its record with its `ShockwaveHits`: `u8`
+/// agent count, that many `u64` agent ids, `u8` flag count, that many `u64` flag ids, `u8`
+/// bounces. A count above its array's capacity is written as the capacity (only the first
+/// capacity ids), so the encoder never writes a record the decoder rejects.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
                                            SnapshotSections sections = SnapshotSections::k_full,
@@ -125,10 +130,11 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// projectile: `k_none`, melee, the protector), a `ProjectileLive::attach_offset` component
 /// whose magnitude exceeds `k_max_wire_attach_offset_mm`, a `ProjectileState` with `weapon ==
 /// k_flag_throw` whose `id` does not have bit 62 set and bit 63 clear (not a `flagProjectileId`,
-/// physics/flag.hpp), an `Explosion::source_weapon`
-/// at/past `weapon::WeaponType::k_count` or without a `weapon::Explosion`, or any read past the end
-/// of `bytes` -- the decode path assumes hostile/corrupt input and never trusts a wire-supplied
-/// count, length, or duration.
+/// physics/flag.hpp), a shockwave part's `ShockwaveHits::agent_count` above
+/// `weapon::k_shockwave_max_pushes` or `flag_count` above `k_max_teams`, an
+/// `Explosion::source_weapon` at/past `weapon::WeaponType::k_count` or without a
+/// `weapon::Explosion`, or any read past the end of `bytes` -- the decode path assumes
+/// hostile/corrupt input and never trusts a wire-supplied count, length, or duration.
 WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
                                  SnapshotSections* sections_out = nullptr,
                                  WorldPresentation* presentation_out = nullptr);

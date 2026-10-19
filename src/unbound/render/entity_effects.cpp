@@ -110,7 +110,26 @@ void addEyeOrbs(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
-/// \brief Draws one posed weapon part in `color`: `k_box` via `addOrientedBox`, `k_cylinder` via
+/// \brief A posed `k_rounded_box` part drawn as `roundedBoxSolids(part)`: the two boxes via
+///   `addOrientedBox`, the four cylinders via `addOrientedCylinder`, all in `color`.
+void addRoundedBoxPart(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::WeaponPartPose const& part, SDL_FColor color) {
+    RoundedBoxSolids const solids = roundedBoxSolids(part);
+    for (unbound::WeaponBoxPose const& box : solids.boxes) {
+        entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
+                                       toRenderDir(box.forward), toRenderDir(box.right),
+                                       toRenderDir(box.up), color);
+    }
+    for (unbound::WeaponBoxPose const& cylinder : solids.cylinders) {
+        entity_renderer.addOrientedCylinder(
+            toRenderVec3(cylinder.center), toRenderDir(cylinder.forward),
+            cylinder.half_extents.x.numerical_value_in(unbound::mm),
+            cylinder.half_extents.z.numerical_value_in(unbound::mm), color);
+    }
+}
+
+/// \brief Draws one posed weapon part in `color`: a `k_rounded_box` via `addRoundedBoxPart`;
+/// `k_box` via `addOrientedBox`, `k_cylinder` via
 ///   `addOrientedCylinder` (radius `half_extents.x`, half length `half_extents.z`), `k_frustum` via
 ///   `addOrientedFrustum` from the rear end (radius `half_extents.y`) to the front end (radius
 ///   `half_extents.x`), the ends `half_extents.z` either side of the centre along `forward`.
@@ -139,6 +158,9 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                 part.pose.half_extents.x.numerical_value_in(unbound::mm), color);
             return;
         }
+        case unbound::WeaponPartShape::k_rounded_box:
+            addRoundedBoxPart(entity_renderer, part, color);
+            return;
     }
 }
 
@@ -411,6 +433,32 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
             toRenderDir(slab.pose.forward), toRenderDir(slab.pose.right), toRenderDir(slab.pose.up),
             color);
     }
+}
+
+RoundedBoxSolids roundedBoxSolids(unbound::WeaponPartPose const& part) {
+    using unbound::Length;
+    using unbound::Vec3;
+    unbound::WeaponBoxPose const& pose = part.pose;
+    Length const r = part.corner_radius;
+    Length const hx = pose.half_extents.x;
+    Length const hy = pose.half_extents.y;
+    Length const hz = pose.half_extents.z;
+    RoundedBoxSolids out;
+    out.boxes[0] = pose;
+    out.boxes[0].half_extents = Vec3<Length>{hx - r, hy, hz};
+    out.boxes[1] = pose;
+    out.boxes[1].half_extents = Vec3<Length>{hx, hy - r, hz};
+    std::size_t i = 0;
+    for (double const sx : {-1.0, 1.0}) {
+        for (double const sy : {-1.0, 1.0}) {
+            unbound::WeaponBoxPose cylinder = pose;
+            cylinder.center =
+                pose.center + (pose.right * ((hx - r) * sx)) + (pose.up * ((hy - r) * sy));
+            cylinder.half_extents = Vec3<Length>{r, r, hz};
+            out.cylinders[i++] = cylinder;
+        }
+    }
+    return out;
 }
 
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,

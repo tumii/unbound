@@ -74,6 +74,8 @@ int fireFamily(WeaponType w) {
             return 10;
         case WeaponType::k_mortar:
             return 11;
+        case WeaponType::k_boom_blaster:
+            return 17;
         case WeaponType::k_railgun:
             return 12;
         case WeaponType::k_grapple:

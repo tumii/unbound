@@ -751,6 +751,106 @@ TEST(SerializationTest, ShurikenProjectileWeaponRoundTrips) {
     EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_shuriken_launcher_l);
 }
 
+TEST(SerializationTest, FormatVersionIsSixtyThree) { EXPECT_EQ(k_snapshot_format_version, 63); }
+
+// A shockwave part's hit list and bounce count round-trip, empty and full.
+TEST(SerializationTest, ShockwaveHitsRoundTripEmptyAndFull) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_boom_blaster;
+    WorldState const empty = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(empty.projectiles.empty());
+    EXPECT_EQ(empty.projectiles[0].live.shockwave_hits, ShockwaveHits{});
+
+    ShockwaveHits full;
+    for (std::size_t i = 0; i < full.agents.size(); ++i) full.agents[i] = 1000 + i;
+    full.agent_count = static_cast<std::uint8_t>(full.agents.size());
+    for (std::size_t i = 0; i < full.flags.size(); ++i) full.flags[i] = (1ULL << 62) + i;
+    full.flag_count = static_cast<std::uint8_t>(full.flags.size());
+    full.bounces = 3;
+    world.projectiles[0].live.shockwave_hits = full;
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.projectiles[0].live.shockwave_hits, full);
+    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_boom_blaster);
+}
+
+// The encoder writes a count above its array's capacity as the capacity.
+TEST(SerializationTest, ShockwaveHitsCountsAboveCapacityAreWrittenAsTheCapacity) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_boom_blaster;
+    ShockwaveHits& hits = world.projectiles[0].live.shockwave_hits;
+    for (std::size_t i = 0; i < hits.agents.size(); ++i) hits.agents[i] = 500 + i;
+    for (std::size_t i = 0; i < hits.flags.size(); ++i) hits.flags[i] = 900 + i;
+    hits.agent_count = 200;
+    hits.flag_count = 200;
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    ShockwaveHits const& got = restored.projectiles[0].live.shockwave_hits;
+    EXPECT_EQ(got.agent_count, weapon::k_shockwave_max_pushes);
+    EXPECT_EQ(got.flag_count, k_max_teams);
+    EXPECT_EQ(got.agents, hits.agents);
+    EXPECT_EQ(got.flags, hits.flags);
+}
+
+namespace {
+// The offset of the first occurrence of `value`'s little-endian bytes in `bytes`.
+std::optional<std::size_t> findU64(std::vector<std::byte> const& bytes, std::uint64_t value) {
+    for (std::size_t i = 0; i + 8 <= bytes.size(); ++i) {
+        bool match = true;
+        for (std::size_t b = 0; b < 8 && match; ++b) {
+            match = bytes[i + b] == static_cast<std::byte>((value >> (8 * b)) & 0xFF);
+        }
+        if (match) return i;
+    }
+    return std::nullopt;
+}
+}  // namespace
+
+// A wire count above capacity (forged: the byte before the first id) is rejected.
+TEST(SerializationTest, ShockwaveHitsCountsAboveCapacityAreRejectedOnDecode) {
+    std::uint64_t const agent_mark = 0x5A5A'1234'5678'9ABCULL;
+    std::uint64_t const flag_mark = 0x3C3C'8765'4321'0FEDULL;
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_boom_blaster;
+    ShockwaveHits& hits = world.projectiles[0].live.shockwave_hits;
+    hits.agents[0] = agent_mark;
+    hits.agent_count = 1;
+    hits.flags[0] = flag_mark;
+    hits.flag_count = 1;
+    std::vector<std::byte> const good = serializeWorldState(world);
+    ASSERT_NO_THROW((void)deserializeWorldState(good));
+    std::optional<std::size_t> const agent_at = findU64(good, agent_mark);
+    std::optional<std::size_t> const flag_at = findU64(good, flag_mark);
+    ASSERT_TRUE(agent_at.has_value() && *agent_at > 0);
+    ASSERT_TRUE(flag_at.has_value() && *flag_at > 0);
+    ASSERT_EQ(good[*agent_at - 1], std::byte{1});
+    ASSERT_EQ(good[*flag_at - 1], std::byte{1});
+
+    std::vector<std::byte> agents_over = good;
+    agents_over[*agent_at - 1] = static_cast<std::byte>(weapon::k_shockwave_max_pushes + 1);
+    EXPECT_THROW((void)deserializeWorldState(agents_over), std::runtime_error);
+
+    std::vector<std::byte> flags_over = good;
+    flags_over[*flag_at - 1] = static_cast<std::byte>(k_max_teams + 1);
+    EXPECT_THROW((void)deserializeWorldState(flags_over), std::runtime_error);
+}
+
+// Any other round carries no hit-list bytes: its encoding does not depend on the field.
+TEST(SerializationTest, NonShockwaveRoundsCarryNoHitList) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_disc_launcher_s;
+    world.projectiles[0].live.shockwave_hits = ShockwaveHits{};
+    std::vector<std::byte> const plain = serializeWorldState(world);
+    world.projectiles[0].live.shockwave_hits.agents[0] = 5;
+    world.projectiles[0].live.shockwave_hits.agent_count = 1;
+    world.projectiles[0].live.shockwave_hits.bounces = 2;
+    EXPECT_EQ(serializeWorldState(world), plain);
+}
+
 // A loadout carrying a k_shuriken_launcher_l in the large slot round-trips.
 TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
     WorldState world = makeVariedWorld();
