@@ -313,6 +313,11 @@ TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstant
               k_beam_hold_ns + k_beam_fade_ns);
 }
 
+// A shockwave part is drawn as a growing sphere: no streak at all.
+TEST(TrailWindowNsForProjectileTest, ShockwavePartHasNoTrail) {
+    EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_shockwave), 0);
+}
+
 // The shuriken flies flat and fast like the disc, so shares its trail window -- a relation off the
 // disc's own window, never a re-pinned duration.
 TEST(TrailWindowNsForProjectileTest, ShurikenWindowMatchesTheDiscsOwnWindow) {
