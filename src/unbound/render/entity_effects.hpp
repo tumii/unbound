@@ -612,7 +612,8 @@ struct SidearmHarnessDraw {
 ///   presentation).right, hs)` (`w` the weapon in `sidearmSlot(state)`): `{p.strap, p.hinge,
 ///   k_sidearm_hinge_radius, k_sidearm_harness_color}`; nullopt otherwise. From state alone, so a
 ///   joined client draws the same. Pure.
-/// \pre `aim.frame` unit; as `humanArmPoses`.
+/// \pre `aim.frame` unit; as `humanArmPoses`; the right arm `humanArmPoses(..).right` meets
+///   `sidearmLink`'s preconditions (`det >= 1/4`) when a side-arm slot is occupied.
 [[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
     unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
     unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
