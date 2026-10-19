@@ -163,9 +163,8 @@ TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsThe
 }
 
 // The idle arm leans its first segment back by the suit's idle_tilt_back, points its second
-// straight back, and its third straight up where the root is on the centre plane (light, medium,
-// above the tube stows) and straight down where it is right of centre (heavy).
-TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndPointsTheThirdUpOrDown) {
+// straight back, and hangs its third straight down on every suit.
+TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndHangsTheThirdDown) {
     Vec3<double> const down{0.0, 0.0, -1.0};
     Vec3<double> const up{0.0, 0.0, 1.0};
     for (suit::SuitType const suit : k_suits) {
@@ -175,20 +174,10 @@ TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndPointsTheThirdUpO
             EXPECT_LE(d.segment[0].y, 0.0) << "tilted back, never forward";
             EXPECT_NEAR(d.segment[0].x, 0.0, 1e-12);
             EXPECT_NEAR(angleBetween(d.segment[1], Vec3<double>{0.0, -1.0, 0.0}), 0.0, 1e-9);
-            bool const centred = suitGeometry(suit).arm.root.right == 0 * mm;
-            EXPECT_NEAR(angleBetween(d.segment[2], centred ? up : down), 0.0, 1e-9)
+            EXPECT_NEAR(angleBetween(d.segment[2], down), 0.0, 1e-9)
                 << static_cast<int>(suit) << " side " << side;
         }
     }
-}
-
-// The idle hand segment points up on the light and the medium, down on the heavy.
-TEST(IdleHandDirectionTest, UpOnTheLightAndTheMediumDownOnTheHeavy) {
-    Vec3<double> const up{0.0, 0.0, 1.0};
-    EXPECT_NEAR(angleBetween(detail::idleHandDirection(suit::SuitType::k_light), up), 0.0, 1e-12);
-    EXPECT_NEAR(angleBetween(detail::idleHandDirection(suit::SuitType::k_medium), up), 0.0, 1e-12);
-    EXPECT_NEAR(angleBetween(detail::idleHandDirection(suit::SuitType::k_heavy), up * -1.0), 0.0,
-                1e-12);
 }
 
 // the hanging weapon arm's segments are the row's hang angles

@@ -554,16 +554,15 @@ TEST(TiltBackClearanceTest, TheIdleArmsFirstTwoSegmentsKeepClearOfTheHead) {
 }
 
 // The idle utility arm's joints at level aim, yaw 0 for a tilt of `tilt_deg` instead of the suit's
-// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0) and
-// `detail::idleHandDirection(suit)` from the idle arm's root with the suit's segment lengths.
+// `idle_tilt_back`: the documented `k_idle` directions (0, -sin, cos), (0, -1, 0) and (0, 0, -1)
+// from the idle arm's root with the suit's segment lengths.
 std::array<P3, 4> idleArmAt(suit::SuitType suit, double tilt_deg) {
     ArmPose const arm = idleArm(suit);
     double const a = tilt_deg * std::numbers::pi / 180.0;
     detail::HeadingBasis const h = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
     P3 const back = dirOf(h.horizontal) * -1.0;
     P3 const up{0.0, 0.0, 1.0};
-    double const hand_up = detail::idleHandDirection(suit).z;
-    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * hand_up};
+    std::array<P3, 3> const dirs = {back * std::sin(a) + up * std::cos(a), back, up * -1.0};
     std::array<P3, 4> joints{};
     joints[0] = mmOf(arm.joint[0]);
     for (std::size_t i = 0; i < 3; ++i) {
