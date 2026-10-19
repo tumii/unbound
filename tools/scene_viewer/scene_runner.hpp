@@ -187,6 +187,13 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
     std::vector<std::vector<std::int64_t>> const& a,
     std::vector<std::vector<std::int64_t>> const& b);
 
+/// \brief The shot times of `script` that fall in `tick`: every `m` in `script.shots_ms` with
+///   `m / 10 == tick` (integer division, `m >= 0`), ascending. A shot `m` renders after the sim has
+///   stepped `tick`, with render time `m` ms (the snapshot time stays the tick's), to `<m>.png`.
+///   Pure.
+[[nodiscard]] std::vector<std::int64_t> sceneShotsInTick(SceneScript const& script,
+                                                         std::int64_t tick);
+
 /// \brief `max(script.until_ms, the last shots_ms entry, max over actions of at_ms +
 ///   duration_ms) / 10` -- the last tick index `scene_viewer`/`scene_trace` simulate when no
 ///   `--at` is given, `0` when everything is empty.

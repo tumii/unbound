@@ -642,7 +642,7 @@ int main(int argc, char** argv) {
     unbound::WorldPresentation presentation;
     bool free_camera_failed = false;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
-                                 bool want_screenshot) {
+                                 bool want_screenshot, std::int64_t shot_ms) {
         std::optional<unbound::CameraPose> const free_pose =
             unbound::tools::sceneFreeCameraPose(script, world);
         if (script.camera == unbound::tools::SceneCamera::k_free && !free_pose.has_value()) {
@@ -650,7 +650,7 @@ int main(int argc, char** argv) {
                 std::fprintf(stderr,
                              "scene_viewer: --camera free has no direction at %lld ms (camera "
                              "agent absent or --camera-at equals --look-at); shot skipped\n",
-                             static_cast<long long>(tick * k_tick_ms));
+                             static_cast<long long>(shot_ms));
                 free_camera_failed = true;
             }
             return;
@@ -664,8 +664,8 @@ int main(int argc, char** argv) {
         unbound::AppMode const app_mode = appModeForMenu(script.menu);
 
         unbound::app::FrameSceneInput scene_input;
-        scene_input.now_ns = tick * unbound::k_physics_tick_ns;
-        scene_input.snapshot_ns = scene_input.now_ns;
+        scene_input.now_ns = shot_ms * 1'000'000;
+        scene_input.snapshot_ns = tick * unbound::k_physics_tick_ns;
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
@@ -930,8 +930,7 @@ int main(int argc, char** argv) {
         renderer.drawFrame(scene, hud_state, palette);
         if (!want_screenshot) return;
         if (unbound::ScreenshotPtr shot = renderer.takeScreenshot()) {
-            std::string const path =
-                script.out_dir + "/" + std::to_string(tick * k_tick_ms) + ".png";
+            std::string const path = script.out_dir + "/" + std::to_string(shot_ms) + ".png";
             if (!unbound::app::saveScreenshotTo(*shot, path)) {
                 std::fprintf(stderr, "scene_viewer: failed to write '%s'\n", path.c_str());
             }
@@ -947,7 +946,7 @@ int main(int argc, char** argv) {
     // One throwaway frame here (no screenshot requested, discarded output) lets the window exist
     // before the real tick loop's first render_tick call, so it always draws from that call on.
     if (script.debug_panel || script.menu != SceneMenu::k_none) {
-        render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false);
+        render_tick(0, unbound::PlayerInputState{}, /*want_screenshot=*/false, 0);
     }
 
     // Tick 0 is a tick like any other: its own scripted edges (`fire@0`,
@@ -968,8 +967,8 @@ int main(int argc, char** argv) {
         world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
         presentation = unbound::foldWorldPresentation(presentation, before, world, events);
         SDL_PumpEvents();
-        if (std::binary_search(script.shots_ms.begin(), script.shots_ms.end(), tick * k_tick_ms)) {
-            render_tick(tick, ego_input, /*want_screenshot=*/true);
+        for (std::int64_t const shot_ms : unbound::tools::sceneShotsInTick(script, tick)) {
+            render_tick(tick, ego_input, /*want_screenshot=*/true, shot_ms);
         }
     }
 
