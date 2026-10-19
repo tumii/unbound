@@ -666,6 +666,8 @@ int main(int argc, char** argv) {
         unbound::app::FrameSceneInput scene_input;
         scene_input.now_ns = shot_ms * 1'000'000;
         scene_input.snapshot_ns = tick * unbound::k_physics_tick_ns;
+        scene_input.pose_frac = static_cast<double>(shot_ms * 1'000'000 - scene_input.snapshot_ns) /
+                                static_cast<double>(unbound::k_physics_tick_ns);
         scene_input.slice = world.rules.slice;
         scene_input.app_mode = app_mode;
         scene_input.view_mode = camera_plan.view_mode;
