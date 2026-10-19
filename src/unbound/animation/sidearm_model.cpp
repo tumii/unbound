@@ -72,6 +72,13 @@ constexpr double k_long_allowance_mm = 200.0;
 constexpr double k_handover_mm = 5.0;
 constexpr double k_handover_deg = 5.0;
 
+/// \brief The view rule's cap (degrees off the aim axis) and its pitch band.
+constexpr double k_view_cap_deg = 30.0;
+constexpr double k_view_pitch_max_deg = 45.0;
+
+/// \brief How much deeper (mm) than at seat 1 a gun part may sit in the hand while it seats.
+constexpr double k_seat_depth_tolerance_mm = 1e-6;
+
 /// \brief The tube samples per curve.
 constexpr int k_tube_samples = 33;
 
@@ -108,8 +115,9 @@ struct Sample {
     AgentPresentation presentation;
     WeaponAim aim;
     double progress = 0.0;
-    double angle = 0.0;
+    SidearmHarnessState harness{};
     bool arm_checks = false;
+    bool view_check = false;
 };
 
 /// \brief One case: its kind, its partner, the slot drawn (current) and the slot left (previous),
@@ -155,14 +163,15 @@ Sample sampleOf(suit::SuitType suit, SlotWeapons const& weapons, double pitch_de
     sample.aim = weaponAim(sample.state, eyePoint(sample.state) + view * k_target_distance, view);
     switch (spec.kind) {
         case SidearmCaseKind::k_rest:
-            sample.angle = rest;
+            sample.harness = SidearmHarnessState{.angle = rest, .seat = 0.0};
+            sample.view_check = std::abs(pitch_deg) <= k_view_pitch_max_deg;
             break;
         case SidearmCaseKind::k_draw:
-            sample.angle = sidearmDrawAngle(rest, t);
+            sample.harness = sidearmDrawHarness(rest, t);
             sample.arm_checks = true;
             break;
         case SidearmCaseKind::k_put_away:
-            sample.angle = sidearmPutAwayAngle(rest, t);
+            sample.harness = sidearmPutAwayHarness(rest, t);
             sample.arm_checks = true;
             break;
     }
@@ -217,13 +226,11 @@ void appendSurfaceSamples(Box const& box, double spacing, std::vector<Vec3<Lengt
     }
 }
 
-/// \brief The boxes of the gun's parts (the trigger box last, when `with_trigger`).
-std::vector<Box> gunPartBoxes(WeaponBoxPose const& gun, weapon::WeaponType w, bool with_trigger) {
+/// \brief The boxes of the gun's parts, the trigger box included.
+std::vector<Box> gunPartBoxes(WeaponBoxPose const& gun, weapon::WeaponType w) {
     WeaponPartPoses const parts = weaponPartPoses(gun, w, 0.0, 0.0, 0.0, Category::k_side_arm);
-    bool const has_trigger = weaponTriggerBox(w, Category::k_side_arm).has_value();
-    std::size_t const count = (has_trigger && !with_trigger) ? parts.count - 1 : parts.count;
     std::vector<Box> boxes;
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < parts.count; ++i) {
         WeaponPartPose const& part = parts.parts[i];
         Box box = boxOf(part.pose);
         if (part.shape != WeaponPartShape::k_box) {
@@ -238,8 +245,6 @@ std::vector<Box> gunPartBoxes(WeaponBoxPose const& gun, weapon::WeaponType w, bo
 
 bool trunkOrLeg(BodyPartKind kind) {
     switch (kind) {
-        case BodyPartKind::k_head:
-        case BodyPartKind::k_jaw:
         case BodyPartKind::k_neck:
         case BodyPartKind::k_yoke:
         case BodyPartKind::k_chest:
@@ -252,6 +257,8 @@ bool trunkOrLeg(BodyPartKind kind) {
         case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
             return true;
+        case BodyPartKind::k_head:
+        case BodyPartKind::k_jaw:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_shoulder_joint:
         case BodyPartKind::k_upper_arm:
@@ -322,22 +329,22 @@ void record(Worst& worst, Kind kind, double depth, double progress) {
     if (it == worst.end() || depth > it->second.first) worst[kind] = {depth, progress};
 }
 
+/// \brief The angle (degrees) between unit `a` and `b`.
+double angleDeg(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::acos(std::clamp(dot(a, b), -1.0, 1.0)) / k_deg;
+}
+
 /// \brief The clearance and arm checks of one sample.
 void checkSample(JointLimitTable const& table, SidearmHarness const& harness, weapon::WeaponType w,
                  InventorySlot sidearm_slot, Sample const& sample, Worst& worst) {
     PlayerState const& state = sample.state;
     suit::SuitType const suit = state.spawn.suit_type;
     HumanArmPoses const arms = humanArmPoses(state, sample.aim, k_now, {}, sample.presentation);
-    SidearmHarnessPose const pose = sidearmHarnessPose(suit, w, arms.right, sample.angle, harness);
-    std::vector<Box> const parts = gunPartBoxes(pose.gun, w, true);
+    SidearmHarnessPose const pose =
+        sidearmHarnessPose(suit, w, arms.right, sample.harness, harness);
+    std::vector<Box> const parts = gunPartBoxes(pose.gun, w);
     std::vector<Vec3<Length>> gun_samples;
-    std::vector<Vec3<Length>> handless_samples;
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        appendSurfaceSamples(parts[i], k_gun_sample_mm, gun_samples);
-    }
-    for (Box const& box : gunPartBoxes(pose.gun, w, false)) {
-        appendSurfaceSamples(box, k_gun_sample_mm, handless_samples);
-    }
+    for (Box const& box : parts) appendSurfaceSamples(box, k_gun_sample_mm, gun_samples);
     std::vector<Vec3<Length>> strap_samples;
     {
         Length const length = pose.strap.half_extents.z * 2.0;
@@ -388,20 +395,59 @@ void checkSample(JointLimitTable const& table, SidearmHarness const& harness, we
         }
     }
 
-    if (sample.angle > 0.0) {
+    {
+        BodyPartPoses const drawn = bodyPartPosesOn(state, skeleton, BodyLayer::k_drawn);
+        double depth = 0.0;
+        for (std::size_t i = 0; i < drawn.count; ++i) {
+            BodyPartPose const& part = drawn.parts[i];
+            if (part.kind != BodyPartKind::k_head && part.kind != BodyPartKind::k_jaw) continue;
+            Bound const bound = partBound(part);
+            for (auto const* samples : {&gun_samples, &strap_samples}) {
+                if (!mayMeet(samples == &gun_samples ? gun_bound : strap_bound, bound, 1.0))
+                    continue;
+                for (Vec3<Length> const& p : *samples) {
+                    depth = std::max(depth,
+                                     -posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, p));
+                }
+            }
+        }
+        if (depth > 0.0) record(worst, Kind::k_gun_head, depth, progress);
+    }
+
+    bool const in_hand = sample.harness.angle <= 0.0 && sample.harness.seat >= 1.0;
+    if (!in_hand) {
         BoneFrame const bone{.origin = arms.right.wrist,
                              .right = cross(arms.right.hand_forward, arms.right.hand_up),
                              .forward = arms.right.hand_forward,
                              .up = arms.right.hand_up};
         HandPose const hand =
             handPose(suit, BodySide::k_right, bone, arms.right.grip, arms.right.open_share);
-        double depth = 0.0;
-        for (WeaponBoxPose const& box : hand.parts) {
-            Box const b = boxOf(box);
-            for (Vec3<Length> const& p : handless_samples)
-                depth = std::max(depth, insideDepthMm(b, p));
+        auto const deepest = [&](std::vector<Box> const& gun_parts) {
+            double depth = 0.0;
+            for (Box const& part : gun_parts) {
+                std::vector<Vec3<Length>> samples;
+                appendSurfaceSamples(part, k_gun_sample_mm, samples);
+                for (WeaponBoxPose const& box : hand.parts) {
+                    Box const b = boxOf(box);
+                    for (Vec3<Length> const& p : samples)
+                        depth = std::max(depth, insideDepthMm(b, p));
+                }
+            }
+            return depth;
+        };
+        double const depth = deepest(parts);
+        if (sample.harness.angle > 0.0) {
+            if (depth > 0.0) record(worst, Kind::k_gun_hand, depth, progress);
+        } else {
+            double const seated = deepest(gunPartBoxes(
+                sidearmHarnessPose(suit, w, arms.right,
+                                   SidearmHarnessState{.angle = 0.0, .seat = 1.0}, harness)
+                    .gun,
+                w));
+            if (depth > seated + k_seat_depth_tolerance_mm) {
+                record(worst, Kind::k_gun_hand, depth - seated, progress);
+            }
         }
-        if (depth > 0.0) record(worst, Kind::k_gun_hand, depth, progress);
     }
 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const others =
@@ -412,7 +458,10 @@ void checkSample(JointLimitTable const& table, SidearmHarness const& harness, we
         for (std::size_t i = 0; i < others.size(); ++i) {
             if (!others[i].has_value()) continue;
             auto const slot = static_cast<InventorySlot>(i);
-            if (slot == sidearm_slot || slot == InventorySlot::k_melee) continue;
+            if (slot == sidearm_slot || slot == InventorySlot::k_melee ||
+                slot == InventorySlot::k_arm) {
+                continue;
+            }
             Box const b = boxOf(*others[i]);
             for (Vec3<Length> const& p : gun_samples)
                 gun_depth = std::max(gun_depth, insideDepthMm(b, p));
@@ -422,6 +471,31 @@ void checkSample(JointLimitTable const& table, SidearmHarness const& harness, we
         }
         if (gun_depth > 0.0) record(worst, Kind::k_gun_gun, gun_depth, progress);
         if (strap_depth > 0.0) record(worst, Kind::k_strap, strap_depth, progress);
+    }
+
+    if (sample.view_check) {
+        Vec3<Length> const eye = eyePoint(state);
+        Vec3<double> const axis = aimDirFromViewAngles(state);
+        auto const off_axis = [&](Vec3<Length> const& p) {
+            Vec3<Length> const d = p - eye;
+            if (magnitude(d).numerical_value_in(mm) < 1e-9) return 0.0;
+            return angleDeg(normalized(d), axis);
+        };
+        double bound = std::min(k_view_cap_deg, off_axis(palmCenter(suit, arms.right)));
+        for (std::size_t i = 0; i < others.size(); ++i) {
+            if (!others[i].has_value()) continue;
+            auto const slot = static_cast<InventorySlot>(i);
+            if (slot == sidearm_slot || slot == InventorySlot::k_melee ||
+                slot == InventorySlot::k_arm) {
+                continue;
+            }
+            std::vector<Vec3<Length>> samples;
+            appendSurfaceSamples(boxOf(*others[i]), k_gun_sample_mm, samples);
+            for (Vec3<Length> const& p : samples) bound = std::min(bound, off_axis(p));
+        }
+        double nearest = 180.0;
+        for (Vec3<Length> const& p : gun_samples) nearest = std::min(nearest, off_axis(p));
+        if (nearest < bound) record(worst, Kind::k_gun_view, bound - nearest, progress);
     }
 
     {
@@ -463,10 +537,6 @@ void checkSample(JointLimitTable const& table, SidearmHarness const& harness, we
     }
 }
 
-double angleDeg(Vec3<double> const& a, Vec3<double> const& b) {
-    return std::acos(std::clamp(dot(a, b), -1.0, 1.0)) / k_deg;
-}
-
 /// \brief The evenness checks of one switching case over one phase `[from, to]`.
 void checkPhase(SidearmHarness const& harness, weapon::WeaponType w, suit::SuitType suit,
                 SlotWeapons const& weapons, double pitch_deg, CaseSpec const& spec, double rest,
@@ -480,7 +550,7 @@ void checkPhase(SidearmHarness const& harness, weapon::WeaponType w, suit::SuitT
         HumanArmPoses const arms =
             humanArmPoses(sample.state, sample.aim, k_now, {}, sample.presentation);
         WeaponBoxPose const gun =
-            sidearmHarnessPose(suit, w, arms.right, sample.angle, harness).gun;
+            sidearmHarnessPose(suit, w, arms.right, sample.harness, harness).gun;
         Vec3<Length> const palm = palmCenter(suit, arms.right);
         quantity[0].push_back({gun.center.x.numerical_value_in(mm),
                                gun.center.y.numerical_value_in(mm),
@@ -575,10 +645,12 @@ std::vector<SidearmViolation> violationsAt(JointLimitTable const& table,
                         sampleOf(suit, weapons, static_cast<double>(pitch), spec, t, rest), worst);
         }
         if (spec.kind == SidearmCaseKind::k_rest) continue;
-        std::array<double, 4> const bounds =
+        std::array<double, 5> const bounds =
             spec.kind == SidearmCaseKind::k_draw
-                ? std::array<double, 4>{0.0, k_sidearm_reach_end, k_sidearm_snap_end, 1.0}
-                : std::array<double, 4>{0.0, k_sidearm_open_end, k_sidearm_snap_back_end, 1.0};
+                ? std::array<double, 5>{0.0, k_sidearm_reach_end, k_sidearm_swing_end,
+                                        k_sidearm_seat_end, 1.0}
+                : std::array<double, 5>{0.0, k_sidearm_open_end, k_sidearm_unseat_end,
+                                        k_sidearm_swing_back_end, 1.0};
         for (std::size_t phase = 0; phase + 1 < bounds.size(); ++phase) {
             checkPhase(harness, w, suit, weapons, static_cast<double>(pitch), spec, rest,
                        bounds[phase], bounds[phase + 1], worst);
@@ -591,7 +663,10 @@ std::vector<SidearmViolation> violationsAt(JointLimitTable const& table,
             sampleOf(suit, weapons, static_cast<double>(pitch), settled, 1.0, rest);
         HumanArmPoses const arms =
             humanArmPoses(sample.state, sample.aim, k_now, {}, sample.presentation);
-        WeaponBoxPose const in_hand = sidearmHarnessPose(suit, w, arms.right, 0.0, harness).gun;
+        WeaponBoxPose const in_hand =
+            sidearmHarnessPose(suit, w, arms.right, SidearmHarnessState{.angle = 0.0, .seat = 1.0},
+                               harness)
+                .gun;
         WeaponBoxPose const held = heldWeaponPose(sample.state, sample.aim);
         double const distance = magnitude(in_hand.center - held.center).numerical_value_in(mm);
         double const angle = angleDeg(in_hand.forward, held.forward);

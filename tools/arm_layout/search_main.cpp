@@ -524,8 +524,12 @@ char const* sidearmKindName(SidearmViolationKind kind) {
     switch (kind) {
         case SidearmViolationKind::k_gun_body:
             return "k_gun_body";
+        case SidearmViolationKind::k_gun_head:
+            return "k_gun_head";
         case SidearmViolationKind::k_gun_arm:
             return "k_gun_arm";
+        case SidearmViolationKind::k_gun_view:
+            return "k_gun_view";
         case SidearmViolationKind::k_gun_hand:
             return "k_gun_hand";
         case SidearmViolationKind::k_gun_gun:
@@ -582,10 +586,10 @@ int runSidearm(std::optional<suit::SuitType> only_suit, bool verbose) {
         double const seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         std::printf(
-            "%.*s: {.pivot_forward = %lld * mm, .pivot_up = %lld * mm, .rest_angle = %lld "
+            "%.*s: {.pivot_back = %lld * mm, .pivot_below = %lld * mm, .rest_angle = %lld "
             "* deg}, %zu asserted, %.1f s\n",
-            static_cast<int>(name.size()), name.data(), mmOf(result.harness.pivot_forward),
-            mmOf(result.harness.pivot_up), degOf(result.harness.rest_angle), result.violations,
+            static_cast<int>(name.size()), name.data(), mmOf(result.harness.pivot_back),
+            mmOf(result.harness.pivot_below), degOf(result.harness.rest_angle), result.violations,
             seconds);
         if (!verbose) continue;
         for (SidearmViolation const& v : sidearmViolations(*table, result.harness, type)) {

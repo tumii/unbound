@@ -99,35 +99,31 @@ TEST(SidearmViolationsTest, AreSortedOnePerGroupAndDeterministic) {
     }
 }
 
-bool has(std::vector<SidearmViolation> const& vs, SidearmCaseKind c, weapon::WeaponType partner,
-         std::initializer_list<SidearmViolationKind> kinds) {
-    return std::any_of(vs.begin(), vs.end(), [&](SidearmViolation const& v) {
-        return v.case_kind == c && v.partner == partner &&
-               std::find(kinds.begin(), kinds.end(), v.kind) != kinds.end();
-    });
-}
-
-// Folded only 120 degrees with the hinge on the wrist line, the gun stays inside the forearm.
-TEST(SidearmViolationsTest, AShallowRestOnTheWristLineLeavesTheGunInsideTheForearm) {
+// A pin on the forearm's axis with the shallowest rest leaves the gun in the forearm or the hand.
+TEST(SidearmViolationsTest, APinOnTheAxisWithTheShallowestRestPutsTheGunIntoTheForearmOrHand) {
     SidearmHarness h = sidearmHarness(k_suit);
-    h.pivot_up = 0 * mm;
-    h.rest_angle = 120 * deg;
+    h.pivot_below = 0 * mm;
+    h.rest_angle = 90 * deg;
     ASSERT_TRUE(sidearmHarnessAdmissible(h));
     std::vector<SidearmViolation> const vs = sidearmViolations(baked(), h, k_suit);
     EXPECT_TRUE(std::any_of(vs.begin(), vs.end(), [](SidearmViolation const& v) {
-        return v.kind == SidearmViolationKind::k_gun_arm;
+        return v.kind == SidearmViolationKind::k_gun_arm ||
+               v.kind == SidearmViolationKind::k_gun_hand;
     }));
 }
 
-// A hinge far forward with the deepest rest swings the gun into the chest at the ready pose.
-TEST(SidearmViolationsTest, AForwardHingeWithTheDeepestRestPutsTheGunIntoTheBodyAtTheReadyPose) {
+// The pin farthest back with the deepest rest swings the gun toward the shoulder or chest.
+TEST(SidearmViolationsTest, ThePinFarthestBackWithTheDeepestRestPutsTheGunTowardTheBody) {
     SidearmHarness h = sidearmHarness(k_suit);
-    h.pivot_forward = 40 * mm;
-    h.rest_angle = 230 * deg;
+    h.pivot_back = 200 * mm;
+    h.rest_angle = 210 * deg;
     ASSERT_TRUE(sidearmHarnessAdmissible(h));
     std::vector<SidearmViolation> const vs = sidearmViolations(baked(), h, k_suit);
-    EXPECT_TRUE(has(vs, SidearmCaseKind::k_rest, weapon::WeaponType::k_none,
-                    {SidearmViolationKind::k_gun_body, SidearmViolationKind::k_gun_arm}));
+    EXPECT_TRUE(std::any_of(vs.begin(), vs.end(), [](SidearmViolation const& v) {
+        return v.kind == SidearmViolationKind::k_gun_body ||
+               v.kind == SidearmViolationKind::k_gun_arm ||
+               v.kind == SidearmViolationKind::k_gun_head;
+    }));
 }
 
 }  // namespace

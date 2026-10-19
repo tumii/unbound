@@ -18,9 +18,11 @@ namespace unbound {
 /// \brief What a side-arm case violates (see `sidearmViolations`).
 enum class SidearmViolationKind : U8 {
     k_gun_body,
+    k_gun_head,
     k_gun_arm,
     k_gun_hand,
     k_gun_gun,
+    k_gun_view,
     k_strap,
     k_limits,
     k_limb,
@@ -61,36 +63,45 @@ struct SidearmViolation {
 ///   `slots.switched_at = now - t * D` (`D` the current slot's `slotSwitchDuration`, or for a
 ///   put-away the suit's `slot_switch_duration`, the side arm's stow) and the presentation's
 ///   `previous_slot` the slot left. The cases, each at every pitch:
-///   - rest (harness angle `rest`, `partner` as named): the right hand ready (melee current,
+///   - rest (link `{rest, 0}`, `partner` as named): the right hand ready (melee current,
 ///     settled; `k_none`); holding `S` settled (`S`) and, with a medium carrier, `M` settled (`M`);
 ///     on the tube switches at `t = k/40`, `k = 0..40`: `S` drawn from melee and put away to melee
 ///     (`S`), and with a medium carrier `S` -> `M` (`M`) and `M` -> `S` (`S`);
-///   - draw (`sidearmDrawAngle(rest, t)`, the side arm current) from melee (partner the melee
+///   - draw (`sidearmDrawHarness(rest, t)`, the side arm current) from melee (partner the melee
 ///     weapon), from `S` (`S`, the tube gun outgoing) and from the arm slot (the railgun) at `t =
 ///     k/40`;
-///   - put-away (`sidearmPutAwayAngle(rest, t)`, the side arm the previous slot) to melee, to `S`
+///   - put-away (`sidearmPutAwayHarness(rest, t)`, the side arm the previous slot) to melee, to `S`
 ///     (the tube gun incoming) and to the arm slot at `t = k/40`.
 ///   `rest` is `harness.rest_angle` in radians; the gun and strap are `sidearmHarnessPose(suit, w,
-///   humanArmPoses(state, aim, now, {}, presentation).right, angle, harness)`.
+///   humanArmPoses(state, aim, now, {}, presentation).right, link state, harness)`.
 ///
 ///   The checks at every sample, with the body the core layer (`bodyPartPosesOn(state,
 ///   detail::skeletonWithArms(state, aim, arms), k_core)`), the gun's parts `weaponPartPoses(gun,
 ///   w, 0, 0, 0, k_side_arm)` (each as its oriented box, a cylinder's or frustum's radial extents
-///   both the larger of `x` and `y`) sampled on their surfaces at most 5 mm apart, and the strap's
+///   both the larger of `x` and `y`; the trigger box included) sampled on their surfaces at most
+///   5 mm apart, and the strap's
 ///   centre line sampled at most 2 mm apart:
-///   - `k_gun_body`: a gun sample inside (`posedBodyPartOutsideMm < 0`) a trunk part (`k_head`,
-///     `k_jaw`, `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`) or a leg part
+///   - `k_gun_body`: a gun sample inside (`posedBodyPartOutsideMm < 0`) a trunk part (`k_neck`,
+///   `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`) or a leg part
 ///     (`k_hip_joint` to `k_foot`); depth the deepest;
+///   - `k_gun_head`: a gun or strap sample inside the drawn (`BodyLayer::k_drawn`) `k_head` or
+///     `k_jaw`, in every case; depth the deepest;
 ///   - `k_gun_arm`: a gun sample farther than 10 mm from the hinge inside the right `k_upper_arm`,
 ///     `k_elbow_joint` or `k_forearm` or any left-arm part (`k_shoulder_joint` to `k_hand`);
-///   - `k_gun_hand`: while the angle is above 0, a sample of a gun part other than its trigger box
-///     strictly inside a box of the right hand (`handPose(suit, k_right, hand bone, grip,
-///     open_share)` of the right arm); depth the deepest inside distance;
-///   - `k_gun_gun`: a gun sample strictly inside another posed gun box (`weaponBoxPoses` of every
-///     other numbered slot);
-///   - `k_strap`: a strap sample less than half the strap's thickness (1.5 mm) outside a core
-///     part other than the right `k_hand` and `k_forearm`, or strictly inside another posed gun
-///     box; depth half the thickness minus the outside distance (or the inside depth);
+///   - `k_gun_hand`: while the angle is above 0, a gun sample strictly inside a box of the right
+///     hand (`handPose(suit, k_right, hand bone, grip, open_share)` of the right arm), depth the
+///     deepest inside distance; while the angle is 0 and the seat below 1, that depth more than
+///     1e-6 mm above the same depth of the gun at `{0, 1}` on the same arm and hand, depth the
+///     excess; at `{0, 1}` the grip contract governs (no entry);
+///   - `k_gun_gun`: a gun sample strictly inside the posed box (`weaponBoxPoses`) of another
+///     numbered slot (`k_weapon_1`..`k_weapon_4`; never the melee or arm slot);
+///   - `k_gun_view` (rest cases at pitches -45..45): with `a(p)` the angle (degrees) of `p - eye`
+///     off `aimDirFromViewAngles(state)`, `eye = eyePoint(state)`, a gun sample whose `a` is below
+///     `min(30, a(right palm centre), a of every surface sample of every other numbered slot's
+///     posed box)`; depth the shortfall in degrees;
+///   - `k_strap`: a strap sample less than half the strap's thickness (2 mm) outside a core
+///     part other than the right `k_hand` and `k_forearm`, or strictly inside another numbered
+///     slot's posed box; depth half the thickness minus the outside distance (or the inside depth);
 ///   - `k_limits`, `k_limb` (draw and put-away cases only; the rest cases hold the right arm by
 ///     the settled and tube rules, whose models promise it): `heldArmPoseViolations`' right-arm
 ///     findings of those kinds for the arms of the sample; `k_reach` (the same cases): the right
@@ -99,9 +110,10 @@ struct SidearmViolation {
 ///   - `k_gun_tube` (reported): a gun or strap sample nearer to a tube sample than that tube's
 ///     radius (`tubeCurves`, each curve at 33 evenly spaced parameters), depth the radius minus
 ///     the distance.
-///   Evenness (draw and put-away cases): in each phase (draw `[0, 1/2]`, `[1/2, 17/20]`, `[17/20,
-///   1]`; put-away `[0, 1/10]`, `[1/10, 1/3]`, `[1/3, 1]`) at 101 evenly spaced progresses, the
-///   gun the harness pose at its schedule's angle throughout (at the draw's end too):
+///   Evenness (draw and put-away cases): in each phase (draw `[0, 1/2]`, `[1/2, 4/5]`, `[4/5,
+///   9/10]`, `[9/10, 1]`; put-away `[0, 1/15]`, `[1/15, 2/15]`, `[2/15, 1/3]`, `[1/3, 1]`) at 101
+///   evenly spaced progresses, the gun the link pose at its schedule's state throughout (at the
+///   draw's end too):
 ///   - `k_uneven` (arm_layout's R5): for the gun's centre, its `forward`, its `up`, the right palm
 ///     centre, the right upper arm's and forearm's directions, a step above `2 * total / 100 + f`
 ///     (`total` the sum of that quantity's 100 steps, `f` 1 mm for points and 0.5 degrees for
@@ -109,7 +121,7 @@ struct SidearmViolation {
 ///   - `k_long`: the gun centre's or the right palm's path longer than `2 * |end - start| + 200
 ///     mm`; depth the excess.
 ///   `k_handover` (reported, case `k_draw`, partner `k_none`, progress 1): with the side arm
-///   current and settled, the distance between `sidearmHarnessPose(.., right arm, 0,
+///   current and settled, the distance between `sidearmHarnessPose(.., right arm, {0, 1},
 ///   harness).gun`'s centre and `heldWeaponPose`'s when above 5 mm (depth that distance), else
 ///   the angle between their forwards when above 5 degrees (depth that angle).
 /// \todo ISSUE 26-10-19-07 Side-arm harness clearance not met
