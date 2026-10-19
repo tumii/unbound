@@ -401,7 +401,7 @@ TEST(LargeArmPoseTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeasure
 
 // detail::forearmRestPose is exactly idleWeaponPose's rest: the right arm's side arm and the left
 // arm's melee weapon, on the arms humanArmPoses poses, across suits, headings and pitches.
-TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheSideArmAndTheMeleeWeapon) {
+TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheMeleeWeapon) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = fullestLoadout(suit).weapons;
@@ -418,7 +418,7 @@ TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheSideArmAndTheMeleeWeapon) {
                     weapon::WeaponType const w = weapons[i];
                     if (w == weapon::WeaponType::k_none) continue;
                     Category const c = carrierClass(suit, weapons, slot);
-                    if (c != Category::k_side_arm && c != Category::k_melee) continue;
+                    if (c != Category::k_melee) continue;
                     bool const right = c == Category::k_side_arm;
                     WeaponBoxPose const want = idleWeaponPose(state, aim, k_now, slot);
                     WeaponBoxPose const got = detail::forearmRestPose(

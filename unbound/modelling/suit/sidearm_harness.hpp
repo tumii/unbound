@@ -38,11 +38,12 @@ struct SidearmHarness {
            up <= 80 && angle % 5 == 0 && angle >= 120 && angle <= 230;
 }
 
-/// \brief The harness of each suit, indexed by `suit::SuitType` (light, medium, heavy).
+/// \brief The harness of each suit, indexed by `suit::SuitType` (light, medium, heavy): the
+///   output of `bazel run //tools/arm_layout:search -- --sidearm`.
 inline constexpr std::array<SidearmHarness, 3> k_sidearm_harness_rows{{
-    {.pivot_forward = -20 * mm, .pivot_up = 40 * mm, .rest_angle = 180 * deg},
-    {.pivot_forward = -20 * mm, .pivot_up = 40 * mm, .rest_angle = 180 * deg},
-    {.pivot_forward = -20 * mm, .pivot_up = 50 * mm, .rest_angle = 180 * deg},
+    {.pivot_forward = -30 * mm, .pivot_up = 80 * mm, .rest_angle = 150 * deg},
+    {.pivot_forward = -20 * mm, .pivot_up = 80 * mm, .rest_angle = 160 * deg},
+    {.pivot_forward = -45 * mm, .pivot_up = 80 * mm, .rest_angle = 135 * deg},
 }};
 
 static_assert(sidearmHarnessAdmissible(k_sidearm_harness_rows[0]));
