@@ -43,7 +43,6 @@ struct LateShockwaveSweep {
     Vec3Point<ExactLength> from;
     Vec3Point<ExactLength> to;
     std::uint8_t bounces = 0;
-    constexpr bool operator==(LateShockwaveSweep const&) const = default;
 };
 
 /// \brief Every shockwave part's pushes this tick, its catch-up flight included.
