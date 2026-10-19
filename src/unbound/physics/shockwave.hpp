@@ -56,19 +56,19 @@ struct LateShockwaveSweep {
 ///   substitutions: segment `from` to `to`, `R = projectileRadius(p, τ)`, `J = shockwavePush(p,
 ///   τ)`, the owner eligible iff the sweep's `bounces >= 1`, `w = to` (the part's velocity `v` is
 ///   still its velocity at the call). Agents and free flag rounds are tested, and pushed, as if
-///   each stood moved back by `velocity * (now - τ)` (its own velocity at the call, in mm/s times
-///   seconds), both ends of its swept volume and its push reference point (capsule centre, flag
-///   centre of mass) alike. Planted flags are tested where they are. Every push, late or in time,
-///   changes velocities now; its damage is applied, and its `DamageEvent` built, at `now` with
-///   the agent's current position. All sweeps of a part share `p.live.shockwave_hits`, so a
-///   target is pushed at most once per part, by the first sweep in this order that reaches it.
-///   An element whose `round_id` names no `k_shockwave` round in `projectiles` is ignored. With
-///   empty `late_sweeps` the result is exactly the in-time pass alone.
+///   each stood moved back by `velocity * (now - τ)` (its own velocity on entry to this call,
+///   before any push of this call, in mm/s times seconds), both ends of its swept volume and its
+///   push reference point (capsule centre, flag centre of mass) alike. Planted flags are tested
+///   where they are. Every push, late or in time, changes velocities now; its damage is applied,
+///   and its `DamageEvent` built, at `now` with the agent's current position. All sweeps of a part
+///   share `p.live.shockwave_hits`, so a target is pushed at most once per part, by the first sweep
+///   in this order that reaches it. An element whose `round_id` names no `k_shockwave` round in
+///   `projectiles` is ignored. With empty `late_sweeps` the result is exactly the in-time pass
+///   alone.
 /// \detail The in-time sweep: for each round with a `k_shockwave` body that is `k_free`, not
-/// `should_despawn` and
-///   without `left_map_at`, in ascending `spawn.id` order, with `R = projectileRadius(p, now)`,
-///   `J = shockwavePush(p, now)` (unbound/kinematics/projectile.hpp), `w = p.live.position` and `v`
-///   its velocity; its hit list is `p.live.shockwave_hits`:
+///   `should_despawn` and without `left_map_at`, in ascending `spawn.id` order, with `R =
+///   projectileRadius(p, now)`, `J = shockwavePush(p, now)` (unbound/kinematics/projectile.hpp), `w
+///   = p.live.position` and `v` its velocity; its hit list is `p.live.shockwave_hits`:
 ///   - Agents, in ascending `agent_id` order while the list holds fewer than
 ///     `weapon::k_shockwave_max_pushes` agents: every agent with `armor > 0`, not spawn-held
 ///     (`spawn_hold_remaining_ns == 0`), not yet in the list, other than `p.spawn.owner` unless
