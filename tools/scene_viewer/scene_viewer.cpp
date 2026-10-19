@@ -126,13 +126,14 @@ constexpr double k_scripted_ping_ms = 25.0;
 [[nodiscard]] std::vector<unbound::render::SpectatorRow> spectatorRowsFixture(int per_team) {
     using unbound::mm;
     using unbound::s;
-    std::array<unbound::weapon::WeaponType, 6> const weapons = {
+    std::array<unbound::weapon::WeaponType, 7> const weapons = {
         unbound::weapon::WeaponType::k_disc_launcher_m,
         unbound::weapon::WeaponType::k_chaingun_l,
         unbound::weapon::WeaponType::k_pistol,
         unbound::weapon::WeaponType::k_shuriken_launcher_s,
         unbound::weapon::WeaponType::k_railgun,
-        unbound::weapon::WeaponType::k_mortar};
+        unbound::weapon::WeaponType::k_mortar,
+        unbound::weapon::WeaponType::k_boom_blaster};
     std::array<unbound::suit::SuitType, 3> const suits = {unbound::suit::SuitType::k_light,
                                                           unbound::suit::SuitType::k_medium,
                                                           unbound::suit::SuitType::k_heavy};

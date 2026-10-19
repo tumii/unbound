@@ -327,8 +327,9 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
     }
 }
 
-void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions) {
-    if (explosions.empty()) return;
+void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
+                         std::span<PlantedFlagPush const> shockwave_pushes) {
+    if (explosions.empty() && shockwave_pushes.empty()) return;
     double const unearth_threshold_mm_s = k_flag_unearth_min_delta_mm_s.numerical_value_in(mm / s);
     double const unearth_lift_mm_s = k_flag_unearth_min_lift_mm_s.numerical_value_in(mm / s);
     for (std::size_t i = 0; i < next->flags.size(); ++i) {
@@ -347,6 +348,11 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
             explosion.source_weapon = event.weapon;
             sum = sum + plantedFlagBlastVelocityDelta(explosion, blast->peak_impulse, base);
             if (!owner.has_value()) owner = event.owner;
+        }
+        for (PlantedFlagPush const& push : shockwave_pushes) {
+            if (push.flag_index != i) continue;
+            sum = sum + push.velocity_delta;
+            if (!owner.has_value()) owner = push.owner;
         }
         if (!owner.has_value()) continue;
         double const magnitude_mm_s = std::sqrt(dot(sum, sum));

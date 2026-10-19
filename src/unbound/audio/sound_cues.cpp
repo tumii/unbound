@@ -177,6 +177,11 @@ SynthRecipe fireRecipe(WeaponType w) {
                                 noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 300.0, 0.5)},
                                0.32,
                                120.0};
+        case WeaponType::k_boom_blaster:
+            return SynthRecipe{{tone(Waveform::k_sine, 60.0, 60.0, 350.0, 350.0, 1.0, 4.0),
+                                noise(FilterKind::k_lowpass, 300.0, 300.0, 0.0, 400.0, 0.6)},
+                               0.55,
+                               60.0};
         case WeaponType::k_railgun:
             return SynthRecipe{{filtered(tone(Waveform::k_saw, 1600.0, 1600.0, 0.0, 120.0, 0.4),
                                          FilterKind::k_bandpass, 1600.0, 2.0),

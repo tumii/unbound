@@ -675,6 +675,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

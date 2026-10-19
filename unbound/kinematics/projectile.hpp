@@ -4,8 +4,10 @@
 #include <cassert>
 #include <cstdint>
 
+#include "unbound/common/extension.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/state/projectile.hpp"
@@ -48,6 +50,59 @@ inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} *
 [[nodiscard]] constexpr weapon::PayloadType projectilePayload(ProjectileState const& p) {
     assert(p.spawn.weapon != weapon::WeaponType::k_none);
     return weapon::payload(p.spawn.weapon);
+}
+
+/// \brief The nominal distance a shockwave part `p` has flown at `now`:
+///   `min(range, launchSpeedMmPerSecond(weapon) * (now - spawn_timestamp))` with `range` its
+///   weapon's `weapon::Shockwave` row's, whatever its bounces or its inherited shooter velocity;
+///   0 for a round without a `Shockwave` row. Pure.
+/// \pre `now >= p.spawn.spawn_timestamp` (an earlier `now` yields 0).
+[[nodiscard]] inline MilliMeterF64 shockwaveDistance(ProjectileState const& p, TickPoint now) {
+    weapon::Shockwave const* const wave = extension<weapon::Shockwave>(p.spawn.weapon);
+    if (wave == nullptr) return 0.0 * mm;
+    double const age_s =
+        static_cast<double>((now - p.spawn.spawn_timestamp).numerical_value_in(ns)) / 1e9;
+    double const flown = std::max(0.0, launchSpeedMmPerSecond(p.spawn.weapon) * age_s);
+    return std::min(flown, wave->range.numerical_value_in(mm)) * mm;
+}
+
+/// \brief How much of a shockwave part `p`'s push is left at `now`: `1 - shockwaveDistance(p, now)
+///   / range`, in [0, 1], 1 at the muzzle and 0 at the range; 1 for a round without a
+///   `weapon::Shockwave` row. What the part's drawn opacity follows. Pure.
+/// \pre as `shockwaveDistance`.
+[[nodiscard]] inline double shockwaveFade(ProjectileState const& p, TickPoint now) {
+    weapon::Shockwave const* const wave = extension<weapon::Shockwave>(p.spawn.weapon);
+    if (wave == nullptr) return 1.0;
+    double const fraction =
+        shockwaveDistance(p, now).numerical_value_in(mm) / wave->range.numerical_value_in(mm);
+    return std::clamp(1.0 - fraction, 0.0, 1.0);
+}
+
+/// \brief The contact radius of `p` against agents and flags at `now`: for a round with a
+///   `weapon::Shockwave` row (a `k_shockwave` body) `start_radius + (end_radius - start_radius) *
+///   shockwaveDistance(p, now) / range`, for every other body its row's constant `radius`.
+///   Non-decreasing in `now`. Pure.
+/// \pre as `shockwaveDistance`.
+[[nodiscard]] inline MilliMeterF64 projectileRadius(ProjectileState const& p, TickPoint now) {
+    weapon::Shockwave const* const wave = extension<weapon::Shockwave>(p.spawn.weapon);
+    if (wave == nullptr) return weapon::describe(weapon::projectile(p.spawn.weapon)).radius;
+    double const fraction =
+        shockwaveDistance(p, now).numerical_value_in(mm) / wave->range.numerical_value_in(mm);
+    return wave->start_radius + ((wave->end_radius - wave->start_radius) * fraction);
+}
+
+/// \brief The push one shockwave part `p` gives a target it reaches at `now`: `peak_impulse /
+///   pellets * (1 - shockwaveDistance(p, now) / range)` of its weapon's `weapon::Shockwave` row
+///   (so the whole shot's parts at the muzzle sum to `peak_impulse`); 0 for any other round.
+///   Non-increasing in `now`, 0 at and after the range. Pure.
+/// \pre as `shockwaveDistance`.
+[[nodiscard]] inline MomentumF64 shockwavePush(ProjectileState const& p, TickPoint now) {
+    weapon::Shockwave const* const wave = extension<weapon::Shockwave>(p.spawn.weapon);
+    if (wave == nullptr) return 0.0 * kg * mm / s;
+    double const pellets = static_cast<double>(weapon::describe(p.spawn.weapon).firing.pellets);
+    double const fraction =
+        shockwaveDistance(p, now).numerical_value_in(mm) / wave->range.numerical_value_in(mm);
+    return wave->peak_impulse / pellets * std::max(0.0, 1.0 - fraction);
 }
 
 }  // namespace unbound

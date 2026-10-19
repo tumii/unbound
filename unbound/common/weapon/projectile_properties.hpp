@@ -70,6 +70,8 @@ struct ProjectileYieldProperties {
             return weapon::WeaponType::k_railgun;
         case weapon::ProjectileType::k_grapple_hook:
             return weapon::WeaponType::k_grapple;
+        case weapon::ProjectileType::k_shockwave:
+            return weapon::WeaponType::k_boom_blaster;
         default:
             return weapon::WeaponType::k_none;
     }

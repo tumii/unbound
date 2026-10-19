@@ -42,7 +42,8 @@ namespace unbound {
 ///   the agent's shield dropped, and `source_yaw = damageYawToward(` the horizontal vector from
 ///   the agent toward the centre`)`.
 /// \detail Free projectiles: only `k_free` rounds without a running countdown
-///   (`armed_remaining_ns == 0`) are pushed, by `f·peak_impulse / body mass` (the body's
+///   (`armed_remaining_ns == 0`) and whose body is not `k_shockwave` (a push wave part keeps its
+///   flight) are pushed, by `f·peak_impulse / body mass` (the body's
 ///   `weapon::describe` mass) along the same outward direction measured at the round's position. A
 ///   round whose body is `k_flag` instead receives `flagBlastVelocityDelta(explosion, peak_impulse,
 ///   flagPoleBaseOf(position))` (physics/flag_hit_volume.hpp: f and direction measured at the

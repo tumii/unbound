@@ -140,10 +140,11 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   False for `k_melee` (no projectile), `k_shock_lance` (the melee
 ///   slot's second occupant, no projectile either), `k_ball_launcher` (the tutorial's teaching
 ///   weapon), `k_railgun` (a pouch-limited arm weapon, its own one-shot tier), `k_mortar`
-///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), an arm
-///   throwable (`weapon::isArmThrowable`) (the arm's own hand-tuned throw), `k_pistol` (a
-///   magazine sidearm, hand-tuned, per-shot damage pinned to its projectile's other users
-///   rather than the size x profile band), and `k_none` (an empty slot). True for every other row.
+///   (a heavy-only unique weapon, hand-tuned, its own tier -- like the railgun), `k_boom_blaster`
+///   (a heavy-only push weapon: no damage by default, nothing to rate), an arm throwable
+///   (`weapon::isArmThrowable`) (the arm's own hand-tuned throw), `k_pistol` (a magazine sidearm,
+///   hand-tuned, per-shot damage pinned to its projectile's other users rather than the size x
+///   profile band), and `k_none` (an empty slot). True for every other row.
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr bool ratingApplies(weapon::WeaponType t) {
@@ -153,6 +154,7 @@ inline constexpr double k_rating_tolerance = 0.15;
         case weapon::WeaponType::k_ball_launcher:
         case weapon::WeaponType::k_railgun:
         case weapon::WeaponType::k_mortar:
+        case weapon::WeaponType::k_boom_blaster:
         default:  // arm items (throwables, grapple, protector)
         case weapon::WeaponType::k_pistol:
         case weapon::WeaponType::k_none:
