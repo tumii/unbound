@@ -15,6 +15,7 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 ## Developer decisions (2026-10-19)
 
 - G1 **The launchers get their own, slimmer round.** The planner reported that the thumper's cross-section already just holds its round: 70 mm radius plus the 5 mm bore wall. Its round is the hand grenade's body (`k_grenade`, 70 mm). The developer's answer: the launchers (thumper, grenade launcher S/M/L) fire a cylinder of 40 mm radius and 210 mm length. The thumper is sized to that round plus its trigger box ("bore + trigger box realistically"). The other launchers may get slightly smaller with it. Hand grenades and mines keep `k_grenade`.
+- G4 **Grenade launcher sections: 100, 120 and 140 mm** (S, M, L), square, lengths unchanged. With G4 the developer approved the plan.
 - G2 **Every grenade-launching gun's box gets rounded long edges like the mortar's:** thumper, grenade launcher S/M/L (the mortar already has them).
 - G3 **The ball launcher becomes a pistol-sized cylinder with a handle.** It no longer fits its ball (a dev tool). Every exemption it holds only because of its size is removed: hold rules, held-arm model, tube stows, arm-slot gun set, body motion. It is checked like any side arm.
 
@@ -31,9 +32,9 @@ Owner of the plan: planner + developer. Coder, tester and reviewer read it; the 
 - P2 **Wire and replay.** A new `ProjectileType` and a sim change: `k_snapshot_format_version` 63 → 64 (old replays are refused, as with every bump). The kernel hash is re-pinned (its loadout contains a grenade launcher), in a commit that says why.
 - P3 **Bore and boxes.** `drawnRoundRadius` of the launchers becomes 40 mm, so `weaponBoreHalfExtents` is `(45, 45)` by the existing single-bore rule (40 + `k_weapon_bore_wall`).
   - Thumper: the cross-section `(45, 45)` (above the side-arm grip floor 24). The half length `k_thumper_half_length` becomes 110 mm = the shell's half length 105 + the 5 mm wall. So the box is 90 × 220 × 90 mm (from 150 × 260 × 150) and holds the shell exactly with its wall; the 50 mm trigger box sits under it as on every gun.
-  - Grenade launchers S/M/L: the class rule gives `(45, 200, 45)`, `(45, 250, 45)`, `(45, 300, 45)` (from a 75 mm half section). That is "slightly smaller" in volume, the lengths unchanged: the class lengths stay the size ladder.
+  - Grenade launchers S/M/L (G4): half sections `k_grenade_launcher_half_section` 50, 60 and 70 mm, all above the 45 mm bore, so the boxes are `(50, 200, 50)`, `(60, 250, 60)` and `(70, 300, 70)` (from 75 mm half sections). The class lengths stay the size ladder; the sections now grow with size too. They are explicit cases of `weaponBoxHalfExtents`, not the class rule.
 - P4 **One rounding rule.** `roundedCornerRadius(half_extents)` = `min(right, up) / 3`, rounded down to a multiple of 5 mm.
-  - It gives the mortar's 50 mm unchanged (155 / 3 = 51.7 → 50) and 15 mm for the 45 mm launchers.
+  - It gives the mortar's 50 mm unchanged (155 / 3 = 51.7 → 50) 15 mm for the thumper (45), and 15, 20 and 20 mm for grenade launchers S, M and L (50, 60, 70).
   - `weaponParts` of the thumper and grenade launchers S/M/L, like the mortar's, is one `k_rounded_box` filling the envelope with that corner radius. `k_mortar_corner_radius` is replaced by the rule (the value stays 50).
   - Every checker keeps treating `k_rounded_box` as its box (already the case).
 - P5 **The ball launcher's body.**
@@ -138,14 +139,17 @@ inline constexpr MilliMeterI32 k_launcher_grenade_half_length = 105 * mm;
 ///   end to end with the wall the bore keeps around it.
 inline constexpr MilliMeterI32 k_thumper_half_length = /* 110 mm, derived */;
 /// \brief The corner radius of a rounded box of `half_extents`: `min(right, up) / 3`, rounded
-///   down to a multiple of 5 mm (the mortar's 155 -> 50, the launchers' 45 -> 15). > 0 for every
+///   down to a multiple of 5 mm (the mortar's 155 -> 50, the thumper's 45 -> 15, the grenade launchers' 50 / 60 / 70 -> 15 / 20 / 20). > 0 for every
 ///   section of at least 15 mm. Pure, constexpr.
 [[nodiscard]] constexpr MilliMeterI32 roundedCornerRadius(FrameOffsetMm const& half_extents);
 // weaponBoreHalfExtents: (changed) k_ball_launcher -> k_weapon_side_arm_grip_min_half_section's
 //   (right, up), its muzzle, not its ball; the launchers follow the single-bore rule with their
 //   40 mm shell -> (45, 45).
+/// \brief The grenade launchers' half cross-sections (right = up), S / M / L: 50 / 60 / 70 mm.
+inline constexpr std::array<MilliMeterI32, 3> k_grenade_launcher_half_section{50 * mm, 60 * mm, 70 * mm};
 // weaponBoxHalfExtents: (changed) k_thumper (45, 110, 45); k_ball_launcher by the class rule
-//   (24, 156, 24); grenade launchers by the class rule (45, 200 | 250 | 300, 45).
+//   (24, 156, 24); grenade launchers (50, 200, 50), (60, 250, 60), (70, 300, 70)
+//   from k_grenade_launcher_half_section and their class lengths.
 // weaponParts: (changed) mortar, thumper, grenade launcher s/m/l: one k_rounded_box filling the
 //   envelope, corner_radius = roundedCornerRadius(envelope); ball launcher: one k_cylinder
 //   filling the envelope.
@@ -158,7 +162,7 @@ inline constexpr MilliMeterI32 k_thumper_half_length = /* 110 mm, derived */;
 
 - A1 The thumper and grenade launchers S/M/L fire `k_launcher_grenade`; hand grenades and mines still `k_grenade`; every launcher's payload, fuse, explosion, speed and cooldown are unchanged.
 - A2 A launcher shell hits as a 40 mm sphere and draws as a 40 × 210 mm cylinder along its flight in 3D.
-- A3 Boxes: thumper (45, 110, 45); grenade launchers (45, 200 | 250 | 300, 45); each drawn as a rounded box with 15 mm corners; the mortar unchanged (50 mm by the rule).
+- A3 Boxes: thumper (45, 110, 45); grenade launchers (50, 200, 50), (60, 250, 60), (70, 300, 70); each drawn as a rounded box with corners by the rule (thumper 15, launchers 15 / 20 / 20 mm); the mortar unchanged (50 mm by the rule).
 - A4 The ball launcher is a (24, 156, 24) cylinder with the trigger box under it; no `k_ball_launcher` special case remains in geometry; no size exemption remains in animation, modelling or tools (the run log lists every kept hit and why).
 - A5 Every gate that now covers the ball launcher and the slimmer launchers passes with the regenerated tables (hold matrix, held-arm model, arm layout, tube layout, body motion, steady intervals).
 - A6 `k_snapshot_format_version` is 64; the kernel hash is re-pinned in a commit that says why.
@@ -173,7 +177,7 @@ inline constexpr MilliMeterI32 k_thumper_half_length = /* 110 mm, derived */;
 - `roundedCornerRadius`: 50 for (155, _, 155), 15 for (45, _, 45), multiples of 5, `<= min(right, up) / 3`.
 - Geometry: the A3 and A4 envelopes as relations:
   - the thumper's section equals its bore; its half length equals the shell's half length plus the wall;
-  - the launchers' sections equal their bore; their lengths are their classes';
+  - the grenade launchers' sections equal `k_grenade_launcher_half_section` (each above the bore, increasing S to L); their lengths are their classes';
   - the ball launcher's envelope equals the pistol's;
   - each part as stated; the static corner rule holds; every part inside its envelope.
 - `weaponBoreHalfExtents(k_ball_launcher)` equals the side-arm grip floor's section.
