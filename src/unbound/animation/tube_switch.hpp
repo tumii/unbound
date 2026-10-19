@@ -220,6 +220,7 @@ struct TubeCurve {
     bool attached;
 };
 
+/// \todo ISSUE 26-10-19-01 Outgoing right tube end chases the gun's free end
 /// \brief The tubes of `state` at `now`: one curve per tube of the suit (`tubeArm` engaged), small
 ///   slot first, right before left in each slot (two curves on the light, four on the medium and
 ///   heavy).
