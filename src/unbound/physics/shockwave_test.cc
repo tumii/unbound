@@ -23,6 +23,7 @@
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -398,6 +399,254 @@ TEST(UnearthPlantedFlagsTest, AShockwavePushJoinsTheUnearthSum) {
         PlantedFlagPush{.flag_index = 0, .velocity_delta = {0.0, 0.0, 0.6 * t}, .owner = 9}};
     unearthPlantedFlags(&pair, {}, two);
     EXPECT_EQ(pair.flags[0].live.phase, FlagPhase::k_flying);
+}
+
+// --- late sweeps: a part's catch-up flight, judged per tick ---
+
+namespace {
+
+constexpr std::int64_t k_spawn_ticks_ago = 5;
+
+TickPoint ticksAgo(std::int64_t n) { return now() - n * k_physics_tick_ns * ns; }
+
+Vec3Point<ExactLength> at(std::int32_t x_mm, std::int32_t y_mm) {
+    return Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, centreHeightMm() * mm};
+}
+
+// A part spawned `k_spawn_ticks_ago` ticks before `now()` whose in-time sweep (along +x) lies far
+// off the x axis, so only its late sweeps can reach targets near the origin.
+ProjectileState latePart(std::uint64_t id = 1) {
+    ProjectileState p = partSweeping(-1000, 0, id, 200'000);
+    p.spawn.spawn_timestamp = ticksAgo(k_spawn_ticks_ago);
+    return p;
+}
+
+// A late sweep of round `id` along +x ending at (0, y), `ticks_ago` ticks before `now()`.
+LateShockwaveSweep sweepThrough(std::int64_t ticks_ago, std::uint64_t id = 1, std::int32_t y_mm = 0,
+                                std::uint8_t bounces = 0) {
+    return LateShockwaveSweep{.round_id = id,
+                              .tick = ticksAgo(ticks_ago),
+                              .from = at(-1000, y_mm),
+                              .to = at(0, y_mm),
+                              .bounces = bounces};
+}
+
+PushOutput pushLate(std::vector<ProjectileState>& parts, std::vector<PlayerState>& agents,
+                    std::vector<LateShockwaveSweep> const& late, SessionRules const& rules = {},
+                    std::span<FlagState const> flags = {}) {
+    PushOutput r;
+    applyShockwavePushes(parts, agents, flags, rules, now(), late, r.damage, r.planted);
+    return r;
+}
+
+auto dvAt(ProjectileState const& p, TickPoint t) {
+    return shockwavePush(p, t) / suit::describe(k_suit).mass;
+}
+
+bool listsAgent(ProjectileState const& p, std::uint64_t id) {
+    for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
+        if (p.live.shockwave_hits.agents[i] == id) return true;
+    }
+    return false;
+}
+
+// How far a body at `v_mm_s` moves in `k_spawn_ticks_ago` ticks, in whole mm.
+std::int32_t movedInLag(std::int32_t v_mm_s) {
+    return static_cast<std::int32_t>(static_cast<std::int64_t>(v_mm_s) * k_spawn_ticks_ago *
+                                     k_physics_tick_ns / 1'000'000'000);
+}
+
+}  // namespace
+
+TEST(LateShockwaveSweepTest, ALateSweepPushesANonOwnerOnceWithItsTicksPushAlongTheRule) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    TickPoint const tau = ticksAgo(k_spawn_ticks_ago);
+    ASSERT_GT(shockwavePush(parts[0], tau), shockwavePush(parts[0], now()))
+        << "setup: the push must differ between the sweep's tick and now";
+    pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)});
+    // The agent's centre lies dead ahead of the sweep's end along the part's velocity (+x).
+    EXPECT_QUANTITY_NEAR(dvAt(parts[0], tau), agents[0].live.body.velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_EQ(0 * mm / s, agents[0].live.body.velocity.y);
+    EXPECT_QUANTITY_EQ(0 * mm / s, agents[0].live.body.velocity.z);
+    EXPECT_TRUE(listsAgent(parts[0], 7));
+}
+
+TEST(LateShockwaveSweepTest, AnAgentAlsoCrossedByTheInTimeSweepIsStillPushedOnce) {
+    ProjectileState p = latePart();
+    p.live.prev_position = at(-1000, 0);
+    p.live.position = at(0, 0);
+    std::vector<ProjectileState> parts{p};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    TickPoint const tau = ticksAgo(k_spawn_ticks_ago);
+    pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)});
+    EXPECT_QUANTITY_NEAR(dvAt(parts[0], tau), agents[0].live.body.velocity.x, 1.0 * mm / s);
+    EXPECT_EQ(parts[0].live.shockwave_hits.agent_count, 1);
+}
+
+TEST(LateShockwaveSweepTest, TheOwnerIsPushedByALateSweepOnlyWhenThatSweepHadBounced) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
+    pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago, 1, 0, 0)});
+    expectStill(agents[0]);
+    EXPECT_FALSE(listsAgent(parts[0], k_shooter));
+
+    pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago, 1, 0, 1)});
+    EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);
+    EXPECT_TRUE(listsAgent(parts[0], k_shooter));
+}
+
+TEST(LateShockwaveSweepTest, AMovingAgentIsJudgedWhereItStoodAtTheSweepsTick) {
+    std::int32_t const v_mm_s = 120'000;
+    std::int32_t const back_mm = movedInLag(v_mm_s);
+    double const reach = suit::describe(k_suit).radius.numerical_value_in(mm) +
+                         projectileRadius(latePart(), now()).numerical_value_in(mm);
+    ASSERT_GT(back_mm, reach + 500.0) << "setup: the two capsules must be well apart";
+
+    auto moving = [&] {
+        PlayerState a = agentAt(7, 0);
+        a.live.body.velocity = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s};
+        return a;
+    };
+    std::vector<ProjectileState> through_back{latePart()};
+    std::vector<PlayerState> a1{moving()};
+    pushLate(through_back, a1, {sweepThrough(k_spawn_ticks_ago, 1, -back_mm)});
+    EXPECT_TRUE(listsAgent(through_back[0], 7));
+    EXPECT_GT(a1[0].live.body.velocity.x, 0 * mm / s);
+
+    std::vector<ProjectileState> through_now{latePart()};
+    std::vector<PlayerState> a2{moving()};
+    pushLate(through_now, a2, {sweepThrough(k_spawn_ticks_ago, 1, 0)});
+    EXPECT_FALSE(listsAgent(through_now[0], 7));
+    EXPECT_QUANTITY_EQ(0 * mm / s, a2[0].live.body.velocity.x);
+}
+
+TEST(LateShockwaveSweepTest, ALateSweepReachesWithItsTicksRadiusNotNows) {
+    TickPoint const tau = ticksAgo(k_spawn_ticks_ago);
+    double const r_tau = projectileRadius(latePart(), tau).numerical_value_in(mm);
+    double const r_now = projectileRadius(latePart(), now()).numerical_value_in(mm);
+    ASSERT_GT(r_now - r_tau, 20.0) << "setup: the radius must grow between the sweep and now";
+    auto const y = static_cast<std::int32_t>(suit::describe(k_suit).radius.numerical_value_in(mm) +
+                                             (r_tau + r_now) / 2.0);
+
+    std::vector<ProjectileState> late{latePart()};
+    std::vector<PlayerState> a1{agentAt(7, 0, y)};
+    pushLate(late, a1, {sweepThrough(k_spawn_ticks_ago)});
+    EXPECT_FALSE(listsAgent(late[0], 7));
+    expectStill(a1[0]);
+
+    ProjectileState in_time = latePart();
+    in_time.live.prev_position = at(-1000, 0);
+    in_time.live.position = at(0, 0);
+    std::vector<ProjectileState> now_parts{in_time};
+    std::vector<PlayerState> a2{agentAt(7, 0, y)};
+    pushLate(now_parts, a2, {});
+    EXPECT_TRUE(listsAgent(now_parts[0], 7));
+}
+
+TEST(LateShockwaveSweepTest, TwoLateSweepsOfOnePartPushOnceWithTheEarlierTicksMagnitude) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    TickPoint const early = ticksAgo(k_spawn_ticks_ago);
+    ASSERT_GT(shockwavePush(parts[0], early), shockwavePush(parts[0], ticksAgo(2)));
+    // Listed later tick first: the pass runs them in ascending tick order.
+    pushLate(parts, agents, {sweepThrough(2), sweepThrough(k_spawn_ticks_ago)});
+    EXPECT_QUANTITY_NEAR(dvAt(parts[0], early), agents[0].live.body.velocity.x, 1.0 * mm / s);
+    EXPECT_EQ(parts[0].live.shockwave_hits.agent_count, 1);
+}
+
+TEST(LateShockwaveSweepTest, TwoPartsWithLateSweepsEachPushTheAgentOnce) {
+    std::vector<ProjectileState> parts{latePart(1), latePart(2)};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    TickPoint const tau = ticksAgo(k_spawn_ticks_ago);
+    pushLate(parts, agents,
+             {sweepThrough(k_spawn_ticks_ago, 1), sweepThrough(k_spawn_ticks_ago, 2)});
+    EXPECT_QUANTITY_NEAR(dvAt(parts[0], tau) + dvAt(parts[1], tau), agents[0].live.body.velocity.x,
+                         2.0 * mm / s);
+    EXPECT_TRUE(listsAgent(parts[0], 7));
+    EXPECT_TRUE(listsAgent(parts[1], 7));
+}
+
+TEST(LateShockwaveSweepTest, ASweepNamingNoShockwaveRoundIsIgnored) {
+    ProjectileState disc = latePart(2);
+    disc.spawn.weapon = WeaponType::k_disc_launcher_s;
+    std::vector<ProjectileState> parts{latePart(1), disc};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    pushLate(parts, agents,
+             {sweepThrough(k_spawn_ticks_ago, 99), sweepThrough(k_spawn_ticks_ago, 2)});
+    expectStill(agents[0]);
+    EXPECT_EQ(parts[0].live.shockwave_hits.agent_count, 0);
+    EXPECT_EQ(parts[1].live.shockwave_hits, ShockwaveHits{});
+}
+
+TEST(LateShockwaveSweepTest, APartThatLeftTheMapStillRunsItsLateSweeps) {
+    ProjectileState p = latePart();
+    p.live.left_map_at = now();
+    std::vector<ProjectileState> parts{p};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)});
+    EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);
+    EXPECT_TRUE(listsAgent(parts[0], 7));
+}
+
+TEST(LateShockwaveSweepTest, ALatePushDealsItsTicksDamageShareShieldFirstAndNoneAtZero) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    std::int32_t const shield = 5;
+    agents[0].live.vitals.shield = shield;
+    SessionRules rules;
+    rules.shockwave_damage_percent = 10;
+    MomentumF64 const j = shockwavePush(parts[0], ticksAgo(k_spawn_ticks_ago));
+    auto const expected = static_cast<std::int32_t>(std::llround(0.10 * bluntHitpoints(j)));
+    ASSERT_GT(expected, shield);
+    PushOutput const r = pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)}, rules);
+    EXPECT_EQ(agents[0].live.vitals.shield, 0);
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - (expected - shield));
+    ASSERT_EQ(r.damage.size(), 1U);
+    EXPECT_EQ(r.damage[0].target_agent, 7U);
+    EXPECT_EQ(r.damage[0].source_owner, k_shooter);
+    EXPECT_EQ(r.damage[0].amount, expected);
+
+    std::vector<ProjectileState> parts0{latePart()};
+    std::vector<PlayerState> agents0{agentAt(7, 0)};
+    SessionRules none;
+    none.shockwave_damage_percent = 0;
+    PushOutput const r0 = pushLate(parts0, agents0, {sweepThrough(k_spawn_ticks_ago)}, none);
+    EXPECT_TRUE(r0.damage.empty());
+    EXPECT_EQ(agents0[0].live.vitals.armor, 1'000);
+    EXPECT_GT(agents0[0].live.body.velocity.x, 0 * mm / s);
+}
+
+TEST(LateShockwaveSweepTest, AFreeFlagRoundIsCrossedWhereItStoodAtTheSweepsTick) {
+    std::uint64_t const flag_id = flagProjectileId(0, 1);
+    std::int32_t const v_mm_s = 120'000;
+    ProjectileState flag = freeFlagRound(flag_id);
+    flag.live.velocity = Vec3<ExactSpeed>{0 * mm / s, v_mm_s * mm / s, 0 * mm / s};
+    std::vector<ProjectileState> rounds{latePart(), flag};
+    std::vector<PlayerState> agents;
+    LateShockwaveSweep const back = sweepThrough(k_spawn_ticks_ago, 1, -movedInLag(v_mm_s));
+    pushLate(rounds, agents, {back});
+    ASSERT_EQ(rounds[0].live.shockwave_hits.flag_count, 1);
+    EXPECT_EQ(rounds[0].live.shockwave_hits.flags[0], flag_id);
+    EXPECT_GT(rounds[1].live.velocity.x, 0 * mm / s);
+
+    Vec3<ExactSpeed> const once = rounds[1].live.velocity;
+    pushLate(rounds, agents, {back});
+    EXPECT_QUANTITY_EQ(once.x, rounds[1].live.velocity.x);
+}
+
+TEST(LateShockwaveSweepTest, APlantedFlagCrossedByALateSweepGetsOnePlantedFlagPush) {
+    std::vector<ProjectileState> parts{latePart()};
+    std::vector<PlayerState> agents;
+    FlagState flag;
+    flag.live.phase = FlagPhase::k_dropped;
+    flag.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    std::vector<FlagState> const flags{flag};
+    PushOutput const r =
+        pushLate(parts, agents, {sweepThrough(k_spawn_ticks_ago)}, SessionRules{}, flags);
+    ASSERT_EQ(r.planted.size(), 1U);
+    EXPECT_EQ(r.planted[0].flag_index, 0U);
+    EXPECT_EQ(r.planted[0].owner, k_shooter);
 }
 
 }  // namespace unbound
