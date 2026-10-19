@@ -679,6 +679,20 @@ TEST(MessagesTest, SimRulesRoundTrips) {
     EXPECT_THROW(decodeSimRules(encodeHello()), std::runtime_error);  // wrong type
 }
 
+TEST(MessagesTest, SimRulesCarriesTheShockwaveDamagePercentAndRejectsAboveHundred) {
+    for (std::uint8_t const percent : {std::uint8_t{0}, std::uint8_t{10}, std::uint8_t{100}}) {
+        SimRulesData const round =
+            decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, true, percent}));
+        EXPECT_EQ(round.shockwave_damage_percent, percent);
+        EXPECT_TRUE(round.friendly_fire);
+        EXPECT_EQ(round.phase, MatchPhase::k_live);
+    }
+    EXPECT_THROW(decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, false, 101})),
+                 std::runtime_error);
+    EXPECT_THROW(decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, false, 255})),
+                 std::runtime_error);
+}
+
 TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {
     std::vector<std::byte> const join =
         encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2});

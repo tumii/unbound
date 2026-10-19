@@ -751,6 +751,43 @@ TEST(SerializationTest, ShurikenProjectileWeaponRoundTrips) {
     EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_shuriken_launcher_l);
 }
 
+TEST(SerializationTest, FormatVersionIsSixtyThree) { EXPECT_EQ(k_snapshot_format_version, 63); }
+
+// A shockwave part's hit list and bounce count round-trip, empty and full.
+TEST(SerializationTest, ShockwaveHitsRoundTripEmptyAndFull) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_boom_blaster;
+    WorldState const empty = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(empty.projectiles.empty());
+    EXPECT_EQ(empty.projectiles[0].live.shockwave_hits, ShockwaveHits{});
+
+    ShockwaveHits full;
+    for (std::size_t i = 0; i < full.agents.size(); ++i) full.agents[i] = 1000 + i;
+    full.agent_count = static_cast<std::uint8_t>(full.agents.size());
+    for (std::size_t i = 0; i < full.flags.size(); ++i) full.flags[i] = (1ULL << 62) + i;
+    full.flag_count = static_cast<std::uint8_t>(full.flags.size());
+    full.bounces = 3;
+    world.projectiles[0].live.shockwave_hits = full;
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_FALSE(restored.projectiles.empty());
+    EXPECT_EQ(restored.projectiles[0].live.shockwave_hits, full);
+    EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_boom_blaster);
+}
+
+// Any other round carries no hit-list bytes: its encoding does not depend on the field.
+TEST(SerializationTest, NonShockwaveRoundsCarryNoHitList) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.projectiles.empty());
+    world.projectiles[0].spawn.weapon = weapon::WeaponType::k_disc_launcher_s;
+    world.projectiles[0].live.shockwave_hits = ShockwaveHits{};
+    std::vector<std::byte> const plain = serializeWorldState(world);
+    world.projectiles[0].live.shockwave_hits.agents[0] = 5;
+    world.projectiles[0].live.shockwave_hits.agent_count = 1;
+    world.projectiles[0].live.shockwave_hits.bounces = 2;
+    EXPECT_EQ(serializeWorldState(world), plain);
+}
+
 // A loadout carrying a k_shuriken_launcher_l in the large slot round-trips.
 TEST(SerializationTest, LoadoutWithShurikenLauncherLRoundTrips) {
     WorldState world = makeVariedWorld();
