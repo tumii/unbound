@@ -78,7 +78,10 @@ cc_library(
     srcs = ["model_shot_spec.cpp"],
     hdrs = ["model_shot_spec.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:suit"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+    ],
 )
 
 cc_test(

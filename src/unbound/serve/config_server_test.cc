@@ -2419,8 +2419,10 @@ TEST(ConfigServerModelViewTest, SmokePostThenFetchTheRenderedPng) {
             return ModelRenderResult{.ok = true, .png_path = png, .message = {}};
         },
         [&](std::uint16_t port) {
-            auto const posted = httpRequest(port, "POST", "/model_view",
-                                            "# default suit\nlook_pitch = -89\nflag = 1\n");
+            auto const posted =
+                httpRequest(port, "POST", "/model_view",
+                            "# default suit\nlook_pitch = -89\nteam = deep\nflag = core\n"
+                            "weapon_4 = chaingun_l\nin_hand = weapon_4\n");
             ASSERT_TRUE(posted.has_value());
             std::string const json = responseBody(*posted);
             std::string const prefix = R"({"image":")";
