@@ -6,6 +6,7 @@
 
 namespace unbound::tools {
 
+/// \todo ISSUE 26-10-19-12 Scene scripts on the viewer stage
 /// \brief The map a scene runs on, from `SceneScript::map_name` (`--map`), shared by scene_viewer
 ///   and scene_trace.
 /// \detail Four cases, in this order:
