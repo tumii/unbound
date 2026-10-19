@@ -18,6 +18,7 @@
 #include <tuple>
 #include <vector>
 
+#include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -78,7 +79,8 @@ TEST(SidearmViolationAssertedTest, IsFalseExactlyForTheTransitHandOverAndTubeKin
     for (SidearmCaseKind const c : {SidearmCaseKind::k_draw, SidearmCaseKind::k_put_away}) {
         for (SidearmViolationKind const k :
              {SidearmViolationKind::k_limits, SidearmViolationKind::k_uneven}) {
-            for (I32 const pitch : {60, 75, 89, -60, -75, -89}) {
+            for (I32 const pitch :
+                 {k_sidearm_steep_pitch_deg, 75, 89, -k_sidearm_steep_pitch_deg, -75, -89}) {
                 SidearmViolation v = ofKind(k);
                 v.case_kind = c;
                 v.pitch_deg = pitch;
@@ -86,7 +88,7 @@ TEST(SidearmViolationAssertedTest, IsFalseExactlyForTheTransitHandOverAndTubeKin
             }
             SidearmViolation v = ofKind(k);
             v.case_kind = c;
-            v.pitch_deg = 45;
+            v.pitch_deg = k_sidearm_steep_pitch_deg - 1;
             EXPECT_TRUE(sidearmViolationAsserted(v));
         }
     }
@@ -135,15 +137,23 @@ TEST(SidearmViolationsTest, TransitEntriesComeOnlyFromATubeSwitchInProgress) {
                 transits);
 }
 
-// A rest 150 mm ahead of the wrist puts the gun into the hand or the held small gun.
+// A rest 150 mm ahead of the wrist puts the gun into the hand or the held small gun on the settled
+// small-gun rest, where it gives more such entries than the shipped rule.
 TEST(SidearmViolationsTest, ARestAheadOfTheWristPutsTheGunIntoTheHandOrTheHeldGun) {
+    weapon::WeaponType const s = largestWeaponOf(weapon::WeaponCategoryType::k_small);
+    auto const count = [s](std::vector<SidearmViolation> const& vs) {
+        return std::count_if(vs.begin(), vs.end(), [s](SidearmViolation const& v) {
+            return v.case_kind == SidearmCaseKind::k_rest && v.partner == s && v.progress == 0.0 &&
+                   (v.kind == SidearmViolationKind::k_gun_hand ||
+                    v.kind == SidearmViolationKind::k_gun_gun);
+        });
+    };
     SidearmRestRule const rule{.behind_wrist = -150 * mm, .under_forearm = 5 * mm};
-    std::vector<SidearmViolation> const vs = sidearmViolations(baked(), k_suit, rule);
-    EXPECT_TRUE(std::any_of(vs.begin(), vs.end(), [](SidearmViolation const& v) {
-        return v.case_kind == SidearmCaseKind::k_rest &&
-               (v.kind == SidearmViolationKind::k_gun_hand ||
-                v.kind == SidearmViolationKind::k_gun_gun);
-    }));
+    auto const broken = count(sidearmViolations(baked(), k_suit, rule));
+    auto const shipped = count(sidearmViolations(baked(), k_suit));
+    std::printf("[measured] settled small-gun rest hand/gun entries: shipped %td, broken %td\n",
+                shipped, broken);
+    EXPECT_GT(broken, shipped);
 }
 
 // A rest 60 mm into the forearm puts the gun into the arm.
