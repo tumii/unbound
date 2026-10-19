@@ -32,7 +32,7 @@ cc_library(
     ],
 )
 
-# The flat test floor as a shipped map builder (the model shot's stage, the fixtures' flatFloor).
+# The flat test floor as a shipped map builder (the fixtures' flatFloor, the viewers' --map flat).
 cc_library(
     name = "flat_map",
     srcs = ["flat_map.cpp"],
@@ -329,9 +329,7 @@ cc_test(
         ":world",
         "//unbound/common:suit",
         "//unbound/common:units",
-        "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
-        "//unbound/structure:structure_style",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

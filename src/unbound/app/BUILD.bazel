@@ -1084,7 +1084,7 @@ cc_library(
     }),
 )
 
-# The --model-shot mode: one suit on the flat floor, posed, drawn once offscreen to a PNG.
+# The --model-shot mode: one suit on the viewer stage's pillar, posed, drawn offscreen to a PNG.
 cc_library(
     name = "model_shot",
     srcs = ["model_shot.cpp"],

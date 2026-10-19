@@ -103,6 +103,8 @@ struct ModelShotSpec {
 ///   in_hand, team and flag as their words, integers in decimal,
 ///   colours as uppercase RRGGBB without '#', doubles with `%.17g`, points as three `%.17g`
 ///   values joined by ','. Never contains `--out`.
+/// \pre `spec.team` and `spec.flag_team` are in [0, 2] and `spec.in_hand` is a named enumerator
+///   (the parsers only produce such specs); anything else is undefined.
 [[nodiscard]] std::vector<std::string> modelShotArgs(ModelShotSpec const& spec);
 
 /// \brief Parses `--<key> <value>` pairs (the same keys and value rules as parseModelShotText),

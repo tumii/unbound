@@ -7,8 +7,8 @@
 #include "unbound/game/loadout.hpp"
 
 // The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
-// `physics` dependency) and unbound/game/loadout.hpp's `Loadout`. Lives in `app`
-// because it is the first module that already depends on both.
+// `physics` dependency) and unbound/game/loadout.hpp's `Loadout`, in the `app` namespace;
+// the config reader and writer and the model shot share its token mapping.
 namespace unbound::app {
 
 /// \brief Fills the `loadouts` domain's eight per-loadout `EnumField` choice lists (suit, melee,

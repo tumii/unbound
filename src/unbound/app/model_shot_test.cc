@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +11,7 @@
 #include <numbers>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -36,6 +38,12 @@ bool const k_g_choices_installed = [] {
     installLoadoutChoices();
     return true;
 }();
+
+/// \brief The spec's loadout token for `key` (one of `k_model_loadout_keys`).
+std::string& loadoutToken(ModelShotSpec& spec, std::string_view key) {
+    auto const index = std::ranges::find(k_model_loadout_keys, key) - k_model_loadout_keys.begin();
+    return spec.loadout_tokens.at(static_cast<std::size_t>(index));
+}
 
 double degToRad(double deg) { return deg * std::numbers::pi / 180.0; }
 
@@ -332,7 +340,7 @@ TEST(BuildModelShotWorldTest, DefaultTokensFollowTheSpecsSuit) {
 TEST(BuildModelShotWorldTest, AnUnknownTokenIsRepairedAsLoadoutFromTokensDoes) {
     ModelShotSpec spec;
     spec.suit = suit::SuitType::k_medium;
-    spec.loadout_tokens[1] = "frobnicator";  // weapon_1
+    loadoutToken(spec, "weapon_1") = "frobnicator";
     LoadoutTokens tokens = loadoutTokens(defaultLoadout(suit::SuitType::k_medium));
     tokens.weapon_1 = "frobnicator";
     WorldState const world = buildModelShotWorld(spec);
@@ -366,7 +374,7 @@ TEST(BuildModelShotWorldTest, InHandNamesTheCurrentSlot) {
                          Case{ModelInHand::k_weapon_3, InventorySlot::k_weapon_3},
                          Case{ModelInHand::k_weapon_4, InventorySlot::k_weapon_4}}) {
         ModelShotSpec spec;
-        spec.suit = suit::SuitType::k_heavy;  // the heavy default fills all four positions
+        spec.suit = suit::SuitType::k_heavy;
         spec.in_hand = c.in_hand;
         ASSERT_EQ(modelShotSpecError(spec), "");
         WorldState const world = buildModelShotWorld(spec);
@@ -378,8 +386,8 @@ TEST(BuildModelShotWorldTest, InHandNamesTheCurrentSlot) {
 TEST(BuildModelShotWorldTest, InHandArmHoldsTheArmWeapon) {
     ModelShotSpec spec;
     spec.suit = suit::SuitType::k_light;
-    spec.loadout_tokens[5] = "weapon";   // arm_item
-    spec.loadout_tokens[8] = "railgun";  // arm_weapon
+    loadoutToken(spec, "arm_item") = "weapon";
+    loadoutToken(spec, "arm_weapon") = "railgun";
     spec.in_hand = ModelInHand::k_arm;
     ASSERT_EQ(modelShotSpecError(spec), "");
     WorldState const world = buildModelShotWorld(spec);
@@ -419,7 +427,7 @@ TEST(ModelShotSpecErrorTest, TheDefaultSpecIsClean) { EXPECT_EQ(modelShotSpecErr
 
 TEST(ModelShotSpecErrorTest, InHandArmWithoutAnArmWeapon) {
     ModelShotSpec spec;
-    spec.in_hand = ModelInHand::k_arm;  // the default arm item is a grenade
+    spec.in_hand = ModelInHand::k_arm;
     EXPECT_EQ(modelShotSpecError(spec), "in_hand arm needs an arm weapon and no flag");
 }
 
