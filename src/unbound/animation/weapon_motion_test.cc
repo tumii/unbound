@@ -1232,7 +1232,10 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
                 WeaponBoxPose const idle =
                     idleWeaponPose(state, aim, k_now, from, {}, presentation);
                 Length const off_idle = magnitude(box->center - idle.center);
-                if (t_out < 1.0) {
+                bool const side_arm = carrierClass(suit, base.spawn.loadout.weapons, from) ==
+                                      weapon::WeaponCategoryType::k_side_arm;
+                double const on_its_way_until = side_arm ? k_sidearm_snap_back_end : 1.0;
+                if (t_out < on_its_way_until) {
                     EXPECT_GT(off_idle, 1e-3 * mm)
                         << suit::name(suit) << " from " << static_cast<int>(from) << " " << t_out;
                 } else {

@@ -409,6 +409,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
+        ":arm_ready",
         ":body_motion",
         ":skeleton_frame",
         ":tube_switch",
