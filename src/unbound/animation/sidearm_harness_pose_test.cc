@@ -1,6 +1,6 @@
-// The side arm's wrist harness from its headers: the harness rows
-// (unbound/modelling/suit/sidearm_harness.hpp), sidearmHarnessPose, the draw and put-away angle
-// schedules and the right hand's open shares (animation/human_arm_pose.hpp).
+// The side arm's link from its headers: the rest rule (unbound/modelling/suit/sidearm_harness.hpp),
+// sidearmLink, sidearmHarnessPose, the draw and put-away schedules, the right hand's open shares
+// and the turned hand target slerpedHand (animation/human_arm_pose.hpp).
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -186,6 +186,44 @@ TEST(SidearmLinkTest, MovingTheArmRigidlyMovesThePinRigidlyAndKeepsTheAngle) {
     }
 }
 
+TEST(SidearmLinkTest, IsDeterministicAndTheTestArmMeetsTheDeterminantPrecondition) {
+    HumanArmPose const arm = someArm();
+    Frames const fr = framesOf(arm);
+    Vec3<double> const t_h = cross(arm.hand_up, arm.hand_forward);
+    double const det = (dot(arm.hand_forward, fr.f_a) * dot(t_h, fr.t_a)) -
+                       (dot(t_h, fr.f_a) * dot(arm.hand_forward, fr.t_a));
+    EXPECT_GE(det, 0.25);
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const w : sideArms()) {
+            SidearmLink const a = sidearmLink(suit, w, arm);
+            SidearmLink const b = sidearmLink(suit, w, arm);
+            EXPECT_EQ(a.pin.x, b.pin.x);
+            EXPECT_EQ(a.pin.y, b.pin.y);
+            EXPECT_EQ(a.pin.z, b.pin.z);
+            EXPECT_EQ(a.rest_angle, b.rest_angle);
+        }
+    }
+}
+
+TEST(SidearmLinkTest, ADeeperRuleRestsTheGunFurtherUnderAndFurtherBack) {
+    HumanArmPose const arm = someArm();
+    Frames const fr = framesOf(arm);
+    SidearmRestRule const base{.behind_wrist = 5 * mm, .under_forearm = 5 * mm};
+    SidearmRestRule const lower{.behind_wrist = 5 * mm, .under_forearm = 25 * mm};
+    SidearmRestRule const back{.behind_wrist = 40 * mm, .under_forearm = 5 * mm};
+    auto rested = [&](suit::SuitType suit, weapon::WeaponType w, SidearmRestRule const& rule) {
+        return sidearmHarnessPose(suit, w, arm, {1.0, 0.0}, sidearmLink(suit, w, arm, rule))
+            .gun.center;
+    };
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const w : sideArms()) {
+            Vec3<Length> const at_base = rested(suit, w, base);
+            EXPECT_LT(dot(rested(suit, w, lower) - at_base, fr.t_a).numerical_value_in(mm), 0.0);
+            EXPECT_LT(dot(rested(suit, w, back) - at_base, fr.f_a).numerical_value_in(mm), 0.0);
+        }
+    }
+}
+
 // --- link pose ---
 
 TEST(SidearmHarnessPoseTest, SeatedInTheHandTheGunIsGrippedAtThePalmCentre) {
@@ -248,6 +286,38 @@ TEST(SidearmHarnessPoseTest, UnseatedTheGunSitsTheSeatOffsetOffThePalmSide) {
                 WeaponBoxPose const gun = sidearmHarnessPose(suit, w, arm, hs).gun;
                 EXPECT_QUANTITY_NEAR(dot(gun.center - seated.center, arm.hand_up),
                                      sidearmSeatOffset(w) * -(1.0 - hs.seat), 1e-9 * mm);
+            }
+        }
+    }
+}
+
+TEST(SidearmHarnessPoseTest, WithTheSeatFixedTheGunCentreRunsOnACircleNormalToTheHandUp) {
+    HumanArmPose const arm = someArm();
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const w : sideArms()) {
+            for (double const seat : {0.0, 0.5}) {
+                std::vector<Vec3<double>> pts;
+                for (int k = 0; k <= 10; ++k) {
+                    Vec3<Length> const c =
+                        sidearmHarnessPose(suit, w, arm, {k / 10.0, seat}).gun.center;
+                    pts.push_back(Vec3<double>{c.x.numerical_value_in(mm),
+                                               c.y.numerical_value_in(mm),
+                                               c.z.numerical_value_in(mm)});
+                }
+                // In the plane normal to u_h.
+                for (Vec3<double> const& p : pts) {
+                    EXPECT_NEAR(dot(p - pts.front(), arm.hand_up), 0.0, 1e-6);
+                }
+                // On the circle through the first, middle and last samples (circumcentre).
+                Vec3<double> const a = pts[5] - pts[0];
+                Vec3<double> const b = pts[10] - pts[0];
+                Vec3<double> const n = cross(a, b);
+                double const nn = dot(n, n);
+                if (nn < 1e-9) continue;  // no turn: a zero rest angle
+                Vec3<double> const centre =
+                    pts[0] + (cross(n, a) * dot(b, b) + cross(b, n) * dot(a, a)) * (0.5 / nn);
+                double const r = magnitude(pts[0] - centre);
+                for (Vec3<double> const& p : pts) EXPECT_NEAR(magnitude(p - centre), r, 1e-6);
             }
         }
     }
@@ -335,6 +405,119 @@ TEST(SidearmPutAwayOpenShareTest, ClosedAtTheEndsOpenOnTheWayAndContinuous) {
                       0.03);
         }
     }
+}
+
+TEST(SidearmScheduleTest, OutsideZeroToOneTheSchedulesHoldTheirEndStates) {
+    EXPECT_EQ(sidearmDrawHarness(-0.5), sidearmDrawHarness(0.0));
+    EXPECT_EQ(sidearmDrawHarness(1.5), sidearmDrawHarness(1.0));
+    EXPECT_EQ(sidearmPutAwayHarness(-0.5), sidearmPutAwayHarness(0.0));
+    EXPECT_EQ(sidearmPutAwayHarness(1.5), sidearmPutAwayHarness(1.0));
+}
+
+TEST(SidearmPutAwayHarnessTest, IsMonotoneAndInRange) {
+    double swing = 0.0;
+    double seat = 1.0;
+    for (int k = 0; k <= 1000; ++k) {
+        SidearmHarnessState const hs = sidearmPutAwayHarness(k / 1000.0);
+        EXPECT_GE(hs.swing, swing - 1e-12);
+        EXPECT_LE(hs.seat, seat + 1e-12);
+        EXPECT_GE(hs.swing, 0.0);
+        EXPECT_LE(hs.swing, 1.0);
+        EXPECT_GE(hs.seat, 0.0);
+        EXPECT_LE(hs.seat, 1.0);
+        swing = hs.swing;
+        seat = hs.seat;
+    }
+}
+
+TEST(SidearmDrawHarnessTest, StaysInRange) {
+    for (int k = 0; k <= 1000; ++k) {
+        SidearmHarnessState const hs = sidearmDrawHarness(k / 1000.0);
+        EXPECT_GE(hs.swing, 0.0);
+        EXPECT_LE(hs.swing, 1.0);
+        EXPECT_GE(hs.seat, 0.0);
+        EXPECT_LE(hs.seat, 1.0);
+    }
+}
+
+// Zero slope at a bound: the one-sided difference quotient over `h` on either side is far below
+// the phases' mean slopes (at least 1 / (1/5) = 5 per unit of progress) and shrinks with `h`.
+template <typename F>
+void expectFlatAt(F const& f, double bound) {
+    for (double const side : {-1.0, 1.0}) {
+        auto quotient = [&](double h) {
+            SidearmHarnessState const a = f(bound);
+            SidearmHarnessState const b = f(bound + side * h);
+            return std::max(std::abs(b.swing - a.swing), std::abs(b.seat - a.seat)) / h;
+        };
+        EXPECT_LT(quotient(1e-5), 0.05) << bound << " side " << side;
+        EXPECT_LE(quotient(1e-6), quotient(1e-5) * 0.2 + 1e-9) << bound << " side " << side;
+    }
+}
+
+TEST(SidearmScheduleTest, BothSchedulesHaveZeroSlopeAtEveryBound) {
+    for (double const b : {k_sidearm_reach_end, k_sidearm_swing_end, k_sidearm_seat_end}) {
+        expectFlatAt([](double t) { return sidearmDrawHarness(t); }, b);
+    }
+    for (double const b : {k_sidearm_open_end, k_sidearm_unseat_end, k_sidearm_swing_back_end}) {
+        expectFlatAt([](double t) { return sidearmPutAwayHarness(t); }, b);
+    }
+}
+
+// --- the turned hand target ---
+
+detail::HandTarget handTarget(Vec3<Length> const& palm, Vec3<double> const& forward,
+                              Vec3<double> const& up, HandGrip grip) {
+    return detail::HandTarget{.palm = palm, .forward = forward, .up = up, .grip = grip};
+}
+
+void expectUnitOrthogonal(detail::HandTarget const& h) {
+    EXPECT_NEAR(magnitude(h.forward), 1.0, 1e-9);
+    EXPECT_NEAR(magnitude(h.up), 1.0, 1e-9);
+    EXPECT_NEAR(dot(h.forward, h.up), 0.0, 1e-9);
+}
+
+TEST(SlerpedHandTest, TakesAAtZeroBAtOneAndTheLinearPalmBetween) {
+    detail::HandTarget const a =
+        handTarget(Vec3<Length>{100.0 * mm, 0.0 * mm, 1200.0 * mm}, Vec3<double>{1.0, 0.0, 0.0},
+                   Vec3<double>{0.0, 0.0, 1.0}, HandGrip::k_relaxed);
+    detail::HandTarget const b = handTarget(
+        Vec3<Length>{300.0 * mm, -100.0 * mm, 1000.0 * mm}, normalized(Vec3<double>{0.0, 1.0, 1.0}),
+        normalized(Vec3<double>{0.0, -1.0, 1.0}), HandGrip::k_trigger);
+    Vec3<double> const side{0.0, -1.0, 0.0};
+    detail::HandTarget const at0 = detail::slerpedHand(a, b, 0.0, side);
+    detail::HandTarget const at1 = detail::slerpedHand(a, b, 1.0, side);
+    expectVecNear(a.palm, at0.palm, 1e-9 * mm);
+    expectDirNear(a.forward, at0.forward, 1e-12);
+    EXPECT_EQ(at0.grip, a.grip);
+    expectVecNear(b.palm, at1.palm, 1e-9 * mm);
+    expectDirNear(b.forward, at1.forward, 1e-12);
+    EXPECT_EQ(at1.grip, b.grip);
+    for (int k = 0; k <= 20; ++k) {
+        double const s = k / 20.0;
+        detail::HandTarget const h = detail::slerpedHand(a, b, s, side);
+        expectVecNear(a.palm + (b.palm - a.palm) * s, h.palm, 1e-9 * mm);
+        expectUnitOrthogonal(h);
+        EXPECT_EQ(h.grip, s >= 0.5 ? b.grip : a.grip) << s;
+    }
+}
+
+TEST(SlerpedHandTest, TurnsBetweenOppositeForwardsWithoutPassingAZeroForward) {
+    Vec3<Length> const palm{0.0 * mm, 0.0 * mm, 1000.0 * mm};
+    detail::HandTarget const a = handTarget(palm, Vec3<double>{1.0, 0.0, 0.0},
+                                            Vec3<double>{0.0, 0.0, 1.0}, HandGrip::k_relaxed);
+    detail::HandTarget const b = handTarget(palm, Vec3<double>{-1.0, 0.0, 0.0},
+                                            Vec3<double>{0.0, 0.0, 1.0}, HandGrip::k_trigger);
+    Vec3<double> previous = a.forward;
+    for (int k = 0; k <= 100; ++k) {
+        detail::HandTarget const h =
+            detail::slerpedHand(a, b, k / 100.0, Vec3<double>{0.0, 0.0, 1.0});
+        expectUnitOrthogonal(h);
+        // An even turn of half a turn: about 1.8 degrees per step, never a jump.
+        EXPECT_LT(std::acos(std::clamp(dot(previous, h.forward), -1.0, 1.0)), 0.05) << k;
+        previous = h.forward;
+    }
+    expectDirNear(b.forward, previous, 1e-12);
 }
 
 }  // namespace
