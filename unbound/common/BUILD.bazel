@@ -296,6 +296,19 @@ cc_test(
     ],
 )
 
+# The Shockwave rows, the shockwave and shotgun pellet patterns, fireEnergyCost and pelletMix.
+cc_test(
+    name = "shockwave_test",
+    srcs = ["weapon/shockwave_test.cc"],
+    deps = [
+        ":extension",
+        ":weapon",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # weaponSpinup's table invariants (chainguns only, S < M < L, whole ticks).
 cc_test(
     name = "spinup_test",
