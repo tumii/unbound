@@ -1169,6 +1169,27 @@ TEST(StepProtectorTest, AFlyingFlagRoundIsNeverATarget) {
     }
 }
 
+// A shockwave part (a push wave, k_shockwave body) is never a protector target; a hostile disc at
+// the same spot is (control).
+TEST(StepProtectorTest, AShockwavePartIsNeverATarget) {
+    DeployableState const turret = makeTurret();
+    std::vector<ProjectileState> projectiles(1);
+    projectiles[0].spawn.id = 7;
+    projectiles[0].spawn.weapon = weapon::WeaponType::k_boom_blaster;
+    projectiles[0].spawn.owner = 99;
+    projectiles[0].spawn.owner_team = 2;
+    projectiles[0].live.motion = ProjectileMotion::k_free;
+    projectiles[0].live.position = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 1000 * mm};
+    projectiles[0].live.velocity = Vec3<ExactSpeed>{-3000 * mm / s, 0 * mm / s, 0 * mm / s};
+    EXPECT_FALSE(stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns)
+                     .round.has_value());
+
+    projectiles[0].spawn.weapon = referenceWeapon(weapon::ProjectileType::k_disc);
+    EXPECT_TRUE(stepProtector(turret, projectiles, tickFromNanos(0), k_physics_tick_ns * ns)
+                    .round.has_value())
+        << "setup: a hostile disc there is a target";
+}
+
 TEST(StepProtectorTest, FriendlyDiscIsNeverATarget) {
     DeployableState const turret = makeTurret();
     std::vector<ProjectileState> projectiles(1);
