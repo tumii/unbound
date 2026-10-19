@@ -2098,6 +2098,55 @@ TEST(BoomBlasterEnergyGateTest, ALateAuthoredShotNeedsItsEnergyCostAndPaysItOnce
     expectEnergyGated(idleAll(w0, map, 3), shot, map);
 }
 
+Vec3<double> launchDir(ProjectileState const& p, AgentAction const& a) {
+    return normalized(Vec3<double>{
+        static_cast<double>(
+            (p.live.velocity.x - a.basis.shooter_velocity.x).numerical_value_in(mm / s)),
+        static_cast<double>(
+            (p.live.velocity.y - a.basis.shooter_velocity.y).numerical_value_in(mm / s)),
+        static_cast<double>(
+            (p.live.velocity.z - a.basis.shooter_velocity.z).numerical_value_in(mm / s))});
+}
+
+// Every part of `shot` leaves along normalize(f + right_mix * right + up_mix * up) of its pattern
+// row, f the centre part's direction, with the documented basis (or its near-vertical fallback).
+void expectPelletRule(PlayerState const& who, AgentAction const& shot, bool expect_vertical) {
+    std::size_t const n = weapon::describe(WeaponType::k_boom_blaster).firing.pellets;
+    Vec3<double> const f = launchDir(spawnFromBasis(who, shot, 0), shot);
+    ASSERT_EQ(std::abs(f.z) > 0.999, expect_vertical) << "f.z " << f.z;
+    Vec3<double> right{1.0, 0.0, 0.0};
+    Vec3<double> up{0.0, 1.0, 0.0};
+    if (std::abs(f.z) <= 0.999) {
+        right = normalized(cross(f, Vec3<double>{0.0, 0.0, 1.0}));
+        up = cross(right, f);
+    }
+    double const speed = static_cast<double>(
+        weapon::describe(WeaponType::k_boom_blaster).launch_speed.numerical_value_in(mm / s));
+    double const tolerance = 2.0 * std::asin(std::sqrt(3.0) / 2.0 / speed);
+    for (std::size_t k = 0; k < n; ++k) {
+        ShotgunPelletMix const m = pelletMix(WeaponType::k_boom_blaster, k);
+        Vec3<double> const expected = normalized(f + right * m.right_mix + up * m.up_mix);
+        Vec3<double> const got = launchDir(spawnFromBasis(who, shot, k), shot);
+        EXPECT_NEAR(std::acos(std::min(1.0, dot(expected, got))), 0.0, tolerance) << k;
+    }
+}
+
+TEST(BoomBlasterPelletRuleTest, PartsLeaveAlongTheCentreTurnedByTheirPatternRow) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    expectPelletRule(author(w0), decidedBoomShot(w0, map), false);
+}
+
+TEST(BoomBlasterPelletRuleTest, AStraightDownCentreUsesTheFixedBasis) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    AgentAction shot = decidedBoomShot(w0, map);
+    shot.basis.aim_target = Vec3Point<ExactLength>{shot.basis.origin.x, shot.basis.origin.y,
+                                                   shot.basis.origin.z - 50'000 * mm};
+    shot.basis.pitch = static_cast<std::int16_t>(-16'000);
+    expectPelletRule(author(w0), shot, true);
+}
+
 // A shot applied 10 ticks after it was authored: its parts flew past a bystander 3 m ahead
 // during the catch-up (still inside the map, no bounce), and the catch-up sweep still pushes it
 // on the apply tick.
