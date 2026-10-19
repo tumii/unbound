@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstddef>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/config/game_config_fields.hpp"
@@ -223,54 +225,82 @@ void installLoadoutChoices() {
     }
 }
 
-Loadout loadoutFromConfig(GameConfig const& config, int i) {
-    LoadoutFieldRefs const refs = loadoutFieldRefs(i);
+Loadout loadoutFromTokens(LoadoutTokens const& tokens) {
     Loadout loadout;
-    loadout.suit = suit::suitFromName(config.*refs.suit).value_or(suit::SuitType::k_light);
+    loadout.suit = suit::suitFromName(tokens.suit).value_or(suit::SuitType::k_light);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
-        weapon::weaponFromName(config.*refs.melee).value_or(weapon::WeaponType::k_none);
+        weapon::weaponFromName(tokens.melee).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weapon::weaponFromName(config.*refs.weapon_1).value_or(weapon::WeaponType::k_none);
+        weapon::weaponFromName(tokens.weapon_1).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        weapon::weaponFromName(config.*refs.weapon_2).value_or(weapon::WeaponType::k_none);
+        weapon::weaponFromName(tokens.weapon_2).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        weapon::weaponFromName(config.*refs.weapon_3).value_or(weapon::WeaponType::k_none);
+        weapon::weaponFromName(tokens.weapon_3).value_or(weapon::WeaponType::k_none);
     loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
-        weapon::weaponFromName(config.*refs.weapon_4).value_or(weapon::WeaponType::k_none);
-    // The file keeps the loadout screen's separate arm choices; the loadout holds the one arm
-    // weapon they name.
+        weapon::weaponFromName(tokens.weapon_4).value_or(weapon::WeaponType::k_none);
     weapon::WeaponType const throwable =
-        armThrowFromNames(config.*refs.grenade_chassis, config.*refs.grenade_payload);
-    setArmChoices(
-        loadout, armItemFromToken(config.*refs.arm_item), weapon::behavior(throwable),
-        weapon::payload(throwable),
-        weapon::weaponFromName(config.*refs.arm_weapon).value_or(weapon::WeaponType::k_none));
+        armThrowFromNames(tokens.grenade_chassis, tokens.grenade_payload);
+    setArmChoices(loadout, armItemFromToken(tokens.arm_item), weapon::behavior(throwable),
+                  weapon::payload(throwable),
+                  weapon::weaponFromName(tokens.arm_weapon).value_or(weapon::WeaponType::k_none));
     return sanitizeLoadout(loadout);
 }
 
-void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout const& loadout) {
-    LoadoutFieldRefs const refs = loadoutFieldRefs(i);
-    config.*refs.name = std::string(name);
-    config.*refs.suit = std::string(suit::name(loadout.suit));
-    config.*refs.melee =
+LoadoutTokens loadoutTokens(Loadout const& loadout) {
+    LoadoutTokens tokens;
+    tokens.suit = std::string(suit::name(loadout.suit));
+    tokens.melee =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)]);
-    config.*refs.weapon_1 =
+    tokens.weapon_1 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)]);
-    config.*refs.weapon_2 =
+    tokens.weapon_2 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)]);
-    config.*refs.weapon_3 =
+    tokens.weapon_3 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)]);
-    config.*refs.weapon_4 =
+    tokens.weapon_4 =
         weaponConfigName(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
     ArmItem const item = armItem(loadout);
     weapon::WeaponType const arm = armWeapon(loadout);
     weapon::WeaponType const throwable =
         weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
-    config.*refs.grenade_chassis = std::string(weapon::name(weapon::behavior(throwable)));
-    config.*refs.grenade_payload = std::string(weapon::name(weapon::payload(throwable)));
-    config.*refs.arm_item = std::string(armItemToken(item));
-    config.*refs.arm_weapon = weaponConfigName(
-        item == ArmItem::k_weapon ? armWeapon(loadout) : weapon::WeaponType::k_none);
+    tokens.grenade_chassis = std::string(weapon::name(weapon::behavior(throwable)));
+    tokens.grenade_payload = std::string(weapon::name(weapon::payload(throwable)));
+    tokens.arm_item = std::string(armItemToken(item));
+    tokens.arm_weapon =
+        weaponConfigName(item == ArmItem::k_weapon ? arm : weapon::WeaponType::k_none);
+    return tokens;
+}
+
+Loadout loadoutFromConfig(GameConfig const& config, int i) {
+    LoadoutFieldRefs const refs = loadoutFieldRefs(i);
+    return loadoutFromTokens(LoadoutTokens{
+        .suit = config.*refs.suit,
+        .melee = config.*refs.melee,
+        .weapon_1 = config.*refs.weapon_1,
+        .weapon_2 = config.*refs.weapon_2,
+        .weapon_3 = config.*refs.weapon_3,
+        .weapon_4 = config.*refs.weapon_4,
+        .grenade_chassis = config.*refs.grenade_chassis,
+        .grenade_payload = config.*refs.grenade_payload,
+        .arm_item = config.*refs.arm_item,
+        .arm_weapon = config.*refs.arm_weapon,
+    });
+}
+
+void loadoutToConfig(GameConfig& config, int i, std::string_view name, Loadout const& loadout) {
+    LoadoutFieldRefs const refs = loadoutFieldRefs(i);
+    LoadoutTokens tokens = loadoutTokens(loadout);
+    config.*refs.name = std::string(name);
+    config.*refs.suit = std::move(tokens.suit);
+    config.*refs.melee = std::move(tokens.melee);
+    config.*refs.weapon_1 = std::move(tokens.weapon_1);
+    config.*refs.weapon_2 = std::move(tokens.weapon_2);
+    config.*refs.weapon_3 = std::move(tokens.weapon_3);
+    config.*refs.weapon_4 = std::move(tokens.weapon_4);
+    config.*refs.grenade_chassis = std::move(tokens.grenade_chassis);
+    config.*refs.grenade_payload = std::move(tokens.grenade_payload);
+    config.*refs.arm_item = std::move(tokens.arm_item);
+    config.*refs.arm_weapon = std::move(tokens.arm_weapon);
 }
 
 std::string loadoutName(GameConfig const& config, int i) {

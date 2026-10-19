@@ -72,6 +72,10 @@ struct GameMap {
     std::vector<StructurePrimitive> structures;
     Skybox skybox;
 
+    // Render-only: when set, the 3D sky is this one colour (no stars, no skybox). Not part of the
+    // map file format: loadMap leaves it empty, so every loaded map draws its stars and skybox.
+    std::optional<LayerRgba> sky_color;
+
     // Absent = the whole extent (see effectivePlayBounds); bounds_style is read by render only.
     std::optional<PlayBoundsMm> play_bounds;
     BoundsStyle bounds_style;

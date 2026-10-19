@@ -14,15 +14,20 @@ namespace unbound {
 
 namespace {
 
-constexpr std::array<std::string_view, 12> k_keys{
-    "suit",         "suit_model", "mesh_armor", "loadout",   "flag",    "body_color",
-    "effect_color", "look_yaw",   "look_pitch", "camera_at", "look_at", "settle_ms"};
+constexpr std::array<std::string_view, 22> k_keys{
+    "suit",       "suit_model", "mesh_armor", "melee",           "weapon_1",        "weapon_2",
+    "weapon_3",   "weapon_4",   "arm_item",   "grenade_chassis", "grenade_payload", "arm_weapon",
+    "in_hand",    "team",       "flag",       "body_color",      "effect_color",    "look_yaw",
+    "look_pitch", "camera_at",  "look_at",    "settle_ms"};
+
+constexpr std::array<std::string_view, 7> k_in_hand_names{
+    "default", "melee", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "arm"};
+
+constexpr std::array<std::string_view, 3> k_team_words{"none", "core", "deep"};
 
 constexpr double k_max_pitch_deg = 89.0;
 constexpr int k_max_settle_ms = 5000;
 constexpr int k_settle_step_ms = 10;
-constexpr int k_max_loadout = 9;
-constexpr int k_max_flag_team = 2;
 constexpr double k_min_point_distance_mm = 1.0;
 
 enum class FieldResult { k_ok, k_unknown, k_invalid };
@@ -52,6 +57,13 @@ std::optional<double> parseDouble(std::string_view s) {
         return std::nullopt;
     }
     return value;
+}
+
+/// \brief Whether `s` is a loadout token: non-empty, only lowercase letters, digits and '_'.
+bool isLoadoutToken(std::string_view s) {
+    return !s.empty() && std::ranges::all_of(s, [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+    });
 }
 
 /// \brief The value of one hex digit, nullopt for any other character.
@@ -105,14 +117,24 @@ FieldResult applyField(ModelShotSpec* spec, std::string_view key, std::string_vi
     } else if (key == "mesh_armor") {
         if (value != "on" && value != "off") return FieldResult::k_invalid;
         spec->mesh_armor = value == "on";
-    } else if (key == "loadout") {
-        std::optional<int> const n = parseInt(value);
-        if (!n || *n < 0 || *n > k_max_loadout) return FieldResult::k_invalid;
-        spec->loadout = *n;
-    } else if (key == "flag") {
-        std::optional<int> const n = parseInt(value);
-        if (!n || *n < 0 || *n > k_max_flag_team) return FieldResult::k_invalid;
-        spec->flag_team = *n;
+    } else if (auto const token_key = std::ranges::find(k_model_loadout_keys, key);
+               token_key != k_model_loadout_keys.end()) {
+        if (!isLoadoutToken(value)) return FieldResult::k_invalid;
+        spec->loadout_tokens[static_cast<std::size_t>(token_key - k_model_loadout_keys.begin())] =
+            std::string(value);
+    } else if (key == "in_hand") {
+        auto const name = std::ranges::find(k_in_hand_names, value);
+        if (name == k_in_hand_names.end()) return FieldResult::k_invalid;
+        spec->in_hand = static_cast<ModelInHand>(name - k_in_hand_names.begin());
+    } else if (key == "team" || key == "flag") {
+        auto const word = std::ranges::find(k_team_words, value);
+        if (word == k_team_words.end()) return FieldResult::k_invalid;
+        auto const team = static_cast<int>(word - k_team_words.begin());
+        if (key == "team") {
+            spec->team = static_cast<U8>(team);
+        } else {
+            spec->flag_team = team;
+        }
     } else if (key == "body_color" || key == "effect_color") {
         std::optional<std::array<int, 3>> const rgb = parseColor(value);
         if (!rgb) return FieldResult::k_invalid;
@@ -205,12 +227,28 @@ std::variant<ModelShotSpec, std::string> parseModelShotText(std::string_view tex
 /// \brief The argv form of `spec`; see the header.
 std::vector<std::string> modelShotArgs(ModelShotSpec const& spec) {
     std::array<std::string, k_keys.size()> const values{
-        std::string(suit::name(spec.suit)), spec.suit_model,
-        spec.mesh_armor ? "on" : "off",     std::to_string(spec.loadout),
-        std::to_string(spec.flag_team),     formatColor(spec.body_color),
-        formatColor(spec.effect_color),     formatDouble(spec.look_yaw_deg),
-        formatDouble(spec.look_pitch_deg),  formatPoint(spec.camera_at),
-        formatPoint(spec.look_at),          std::to_string(spec.settle_ms)};
+        std::string(suit::name(spec.suit)),
+        spec.suit_model,
+        spec.mesh_armor ? "on" : "off",
+        spec.loadout_tokens[0],
+        spec.loadout_tokens[1],
+        spec.loadout_tokens[2],
+        spec.loadout_tokens[3],
+        spec.loadout_tokens[4],
+        spec.loadout_tokens[5],
+        spec.loadout_tokens[6],
+        spec.loadout_tokens[7],
+        spec.loadout_tokens[8],
+        std::string(k_in_hand_names[static_cast<std::size_t>(spec.in_hand)]),
+        std::string(k_team_words[spec.team]),
+        std::string(k_team_words[static_cast<std::size_t>(spec.flag_team)]),
+        formatColor(spec.body_color),
+        formatColor(spec.effect_color),
+        formatDouble(spec.look_yaw_deg),
+        formatDouble(spec.look_pitch_deg),
+        formatPoint(spec.camera_at),
+        formatPoint(spec.look_at),
+        std::to_string(spec.settle_ms)};
     std::vector<std::string> args;
     args.reserve(k_keys.size() * 2);
     for (std::size_t i = 0; i < k_keys.size(); ++i) {

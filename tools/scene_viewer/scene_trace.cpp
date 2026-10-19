@@ -14,8 +14,8 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/shell/loadout_config.hpp"
-#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 
@@ -27,21 +27,6 @@
 namespace {
 
 using unbound::tools::SceneScript;
-
-// Mirrors scene_viewer.cpp's own resolveMap: the flat test-fixture plane for an empty --map, a
-// ".fpsmap" path taken as-is, or a shipped map name resolved through resolveRuntimePath.
-[[nodiscard]] unbound::GameMap resolveMap(SceneScript const& script) {
-    if (script.map_name.empty()) return unbound::flatFloor();
-    constexpr std::string_view k_fpsmap_suffix = ".fpsmap";
-    if (script.map_name.size() >= k_fpsmap_suffix.size() &&
-        script.map_name.compare(script.map_name.size() - k_fpsmap_suffix.size(),
-                                k_fpsmap_suffix.size(), k_fpsmap_suffix) == 0) {
-        return unbound::loadMap(script.map_name);
-    }
-    std::string const path =
-        unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
-    return unbound::loadMap(path);
-}
 
 // Mirrors scene_viewer.cpp's own resolveConfigDir: UNBOUND_CONFIG_DIR when set and non-empty,
 // else the game's own runtime configs/ directory.
@@ -100,7 +85,7 @@ int main(int argc, char** argv) {
     unbound::GameMap map;
     unbound::GameConfig config;
     try {
-        map = resolveMap(script);
+        map = unbound::tools::resolveSceneMap(script.map_name);
         unbound::app::installLoadoutChoices();
         if (anyAgentNeedsSavedConfig(script)) {
             config = unbound::loadGameConfigFromDomains(resolveConfigDir());

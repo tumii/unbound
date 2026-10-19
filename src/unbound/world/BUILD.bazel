@@ -32,13 +32,29 @@ cc_library(
     ],
 )
 
-# The flat test floor as a shipped map builder (the model shot's stage, the fixtures' flatFloor).
+# The flat test floor as a shipped map builder (the fixtures' flatFloor, the viewers' --map flat).
 cc_library(
     name = "flat_map",
     srcs = ["flat_map.cpp"],
     hdrs = ["flat_map.hpp"],
     visibility = ["//visibility:public"],
     deps = [":world"],
+)
+
+# The viewers' stage: a grey pillar on mossy rolling hills under a grey sky.
+cc_library(
+    name = "viewer_stage",
+    srcs = ["viewer_stage.cpp"],
+    hdrs = ["viewer_stage.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/structure:layer_style",
+        "//unbound/structure:structure_primitive",
+        "//unbound/structure:structure_style",
+    ],
 )
 
 # Point-in-primitive test for a StructurePrimitive, split from :world so a
@@ -300,6 +316,21 @@ cc_test(
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "viewer_stage_test",
+    srcs = ["viewer_stage_test.cc"],
+    deps = [
+        ":viewer_stage",
+        ":world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/structure:structure_primitive",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
