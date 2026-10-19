@@ -253,6 +253,10 @@ inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     return tube;
 }
 
+/// \brief How far a medium stow's upper face stays below the utility arm's root ball: 25 mm (the
+///   idle tilt rule's 20 mm stow margin plus `k_stow_gap`).
+inline constexpr MilliMeterI32 k_stow_arm_root_gap = 25 * mm;
+
 }  // namespace modelling
 
 namespace detail {
@@ -265,8 +269,12 @@ namespace detail {
                                                MilliMeterI32 stow_floor_up) {
     FrameOffsetMm const h = weaponFoldedHalfExtents(weapon);
     BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
-    MilliMeterI32 const up = slot == StowSlot::k_small ? stow_floor_up + k_stow_gap + h.right
-                                                       : land.backpack_top - k_stow_gap - h.right;
+    ArmGeometry const& arm = suitGeometry(suit).arm;
+    MilliMeterI32 const pack_top = land.backpack_top - k_stow_gap;
+    MilliMeterI32 const root_low = arm.root.up - arm.segment_radius - k_stow_arm_root_gap;
+    MilliMeterI32 const medium_top = pack_top < root_low ? pack_top : root_low;
+    MilliMeterI32 const up =
+        slot == StowSlot::k_small ? stow_floor_up + k_stow_gap + h.right : medium_top - h.right;
     return GunKey{.anchor = {.right = stow_right + h.forward,
                              .forward = land.backpack_rear - k_stow_gap - h.up,
                              .up = up},
@@ -301,10 +309,12 @@ inline namespace modelling {
 ///   half height and `h.up` its depth. Envelope centre `(row stow_right, L.backpack_rear -
 ///   k_stow_gap - h.up, z)` (the top face `k_stow_gap` behind the pack's rear face) with `z =
 ///   suitGeometry(suit).stow_floor_up + k_stow_gap + h.right` for `k_small` (the lower side
-///   `k_stow_gap` above the stow floor) and `L.backpack_top - k_stow_gap - h.right` for `k_medium`
-///   (the upper side `k_stow_gap` below the pack's top); `anchor` (the rear attach, the right end)
-///   is that centre plus `(h.forward, 0, 0)`. nullopt when the suit has no such slot (the light's
-///   medium). Holds for every weapon type, the ball launcher included.
+///   `k_stow_gap` above the stow floor) and `min(L.backpack_top - k_stow_gap,
+///   G.arm.root.up - G.arm.segment_radius - k_stow_arm_root_gap) - h.right` for `k_medium` (the
+///   upper side below both the pack's top and the utility arm's root ball, `G =
+///   suitGeometry(suit)`); `anchor` (the rear attach, the right end) is that centre plus
+///   `(h.forward, 0, 0)`. nullopt when the suit has no such slot (the light's medium). Holds for
+///   every weapon type, the ball launcher included.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<GunKey> tubeStowKey(suit::SuitType suit, StowSlot slot,
                                                           weapon::WeaponType weapon) {
