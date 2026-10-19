@@ -37,6 +37,7 @@
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
+#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -278,21 +279,20 @@ default).</p>
 <div id="form-loadouts"></div>
 </div>
 <div class="tab" id="tab-model">
-<p class="dim">Renders one suit as the game draws it, on a flat floor, through the game's own
-renderer (needs a display). The camera points are millimetres in the suit's body frame: right,
-forward (the suit's view direction), up, from its feet.</p>
-<div class="row"><label>suit</label><select id="model-suit">
+<p class="dim">Renders one suit as the game draws it, standing on a grey plinth, through the
+game's own renderer (needs a display). The camera points are millimetres in the suit's body
+frame: right, forward (the suit's view direction), up, from its feet.</p>
+<div class="row"><label>suit</label><select id="model-suit" onchange="modelSuitChanged()">
 <option value="light">light</option><option value="medium" selected>medium</option><option value="heavy">heavy</option>
 </select></div>
+<div id="model-loadout-rows"></div>
+<div class="row"><label>team</label><select id="model-team"></select></div>
+<div class="row"><label>flag</label><select id="model-flag" onchange="renderModelLoadoutRows()"></select></div>
 <div class="row"><label>suit model</label><select id="model-suit-model">
 <option value="capsule">capsule</option><option value="body">body</option><option value="mesh" selected>mesh</option>
 </select></div>
 <div class="row"><label>mesh armour</label><select id="model-mesh-armor">
 <option value="on" selected>on</option><option value="off">off</option>
-</select></div>
-<div class="row"><label>loadout</label><select id="model-loadout" onchange="modelLoadoutChanged()"></select></div>
-<div class="row"><label>flag</label><select id="model-flag">
-<option value="0" selected>none</option><option value="1">team 1</option><option value="2">team 2</option>
 </select></div>
 <div class="row"><label>body colour</label><input type="color" id="model-body-color" value="#ffffff"></div>
 <div class="row"><label>effect colour</label><input type="color" id="model-effect-color" value="#00ffff"></div>
@@ -1657,15 +1657,17 @@ function loadoutTextRow(parent, label, key) {
   parent.append(row);
 }
 
-function loadoutSelectRow(parent, label, key, options, onChange) {
+// `store` is the object the row reads and writes (the config `values` unless given; the model
+// tab passes its own), `idPrefix` the select's id prefix. Returns the row.
+function loadoutSelectRow(parent, label, key, options, onChange, store = values, idPrefix = 'k_') {
   const row = document.createElement('div');
   row.className = 'row';
   const labelEl = document.createElement('label');
   labelEl.textContent = label;
   row.append(labelEl);
   const select = document.createElement('select');
-  select.id = 'k_' + key;
-  const current = values[key] || options[0].value;
+  select.id = idPrefix + key;
+  const current = store[key] || options[0].value;
   for (const option of options) {
     const optionEl = document.createElement('option');
     optionEl.value = option.value;
@@ -1673,9 +1675,10 @@ function loadoutSelectRow(parent, label, key, options, onChange) {
     if (option.value === current) optionEl.selected = true;
     select.append(optionEl);
   }
-  select.onchange = () => { values[key] = select.value; onChange(); };
+  select.onchange = () => { store[key] = select.value; onChange(); };
   row.append(select);
   parent.append(row);
+  return row;
 }
 
 // A select that does not map one-to-one onto a config key (the arm category, the chassis with its
@@ -2379,7 +2382,7 @@ for (const button of document.querySelectorAll('nav button')) {
     button.classList.add('active');
     document.getElementById('tab-' + button.dataset.tab).classList.add('active');
     if (button.dataset.tab === 'replays') loadReplays();
-    if (button.dataset.tab === 'model') fillModelLoadouts();
+    if (button.dataset.tab === 'model') openModelTab();
   };
 }
 const modelPresets = {
@@ -2391,27 +2394,112 @@ const modelPresets = {
   three_quarter: [[2500, 2500, 1900], [0, 0, 1500]],
 };
 let modelRendering = false;
-function fillModelLoadouts() {
-  const select = document.getElementById('model-loadout');
-  const chosen = select.value || '0';
-  select.innerHTML = '';
-  const options = [['0', 'suit default']];
-  for (let i = 1; i <= 9; ++i) {
-    const name = values['loadout_' + i + '_name'];
-    options.push([String(i), i + (name ? ': ' + name : '')]);
+// The model tab's own loadout (the spec's loadout token keys) and in-hand slot, apart from the
+// config `values`. The team words mirror world/team_palette.hpp's k_team_names[1..2].
+const modelLoadoutKeys = ['melee', 'weapon_1', 'weapon_2', 'weapon_3', 'weapon_4', 'arm_item',
+                          'grenade_chassis', 'grenade_payload', 'arm_weapon'];
+const modelTeams = [['none', 'none'], ['core', 'CORE'], ['deep', 'DEEP']];
+let modelLoadout = null;
+let modelInHand = 'default';
+function fillModelTeamSelects() {
+  for (const id of ['model-team', 'model-flag']) {
+    const select = document.getElementById(id);
+    if (select.options.length > 0) continue;
+    for (const [value, label] of modelTeams) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      select.append(option);
+    }
   }
-  for (const [value, label] of options) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    select.append(option);
-  }
-  select.value = chosen;
-  modelLoadoutChanged();
 }
-function modelLoadoutChanged() {
-  document.getElementById('model-suit').disabled =
-      document.getElementById('model-loadout').value !== '0';
+function modelResetLoadout() {
+  const suit = loadoutSuitInfo(document.getElementById('model-suit').value);
+  modelLoadout = Object.assign({}, suit.default_loadout);
+  modelInHand = 'default';
+}
+function modelSuitChanged() {
+  modelResetLoadout();
+  renderModelLoadoutRows();
+}
+function openModelTab() {
+  fillModelTeamSelects();
+  if (loadoutTables.suits.length === 0) return;
+  if (!modelLoadout) modelResetLoadout();
+  renderModelLoadoutRows();
+}
+// Whether the arm slot can be held: an arm weapon, and no flag in the arm.
+function modelArmHoldable() {
+  return modelLoadout.arm_item === 'weapon' && modelLoadout.arm_weapon !== 'none' &&
+         document.getElementById('model-flag').value === 'none';
+}
+// An "in hand" radio after `row`'s select, for the spec's in_hand value `slot`.
+function modelInHandRadio(row, slot, enabled) {
+  const label = document.createElement('label');
+  label.className = 'dim';
+  const radio = document.createElement('input');
+  radio.type = 'radio';
+  radio.name = 'model-in-hand';
+  radio.id = 'model-in-hand-' + slot;
+  radio.checked = modelInHand === slot;
+  radio.disabled = !enabled;
+  radio.onchange = () => { if (radio.checked) modelInHand = slot; };
+  label.append(radio, ' in hand');
+  row.append(label);
+}
+// Rebuilds the loadout rows from modelLoadout with the loadout card's own option filters for the
+// chosen suit; a ticked slot that is empty or cannot be held moves the tick to the default slot.
+function renderModelLoadoutRows() {
+  const parent = document.getElementById('model-loadout-rows');
+  if (!modelLoadout) return;
+  const suitToken = document.getElementById('model-suit').value;
+  const suit = loadoutSuitInfo(suitToken);
+  const slotKeys = ['weapon_1', 'weapon_2', 'weapon_3', 'weapon_4'];
+  for (let s = suit.slots; s < 4; s++) modelLoadout[slotKeys[s]] = 'none';
+  const currentTokens = slotKeys.map(key => modelLoadout[key] || 'none');
+  const holdable = {
+    melee: true,
+    arm: modelArmHoldable(),
+  };
+  slotKeys.forEach((key, s) => { holdable[key] = s < suit.slots && currentTokens[s] !== 'none'; });
+  if (modelInHand !== 'default' && !holdable[modelInHand]) modelInHand = 'default';
+  parent.innerHTML = '';
+  const rerender = () => renderModelLoadoutRows();
+  const defaultRow = document.createElement('div');
+  defaultRow.className = 'row';
+  const defaultLabel = document.createElement('label');
+  defaultLabel.textContent = 'in hand';
+  defaultRow.append(defaultLabel);
+  modelInHandRadio(defaultRow, 'default', true);
+  defaultRow.lastChild.lastChild.textContent = ' default slot';
+  parent.append(defaultRow);
+  const meleeRow = loadoutSelectRow(
+      parent, 'melee', 'melee',
+      loadoutTables.melee_weapons.map(m => ({ value: m.token, label: m.name })), rerender,
+      modelLoadout, 'model-');
+  modelInHandRadio(meleeRow, 'melee', holdable.melee);
+  for (let s = 0; s < suit.slots; s++) {
+    const options = loadoutWeaponSelectOptions(
+        loadoutWeaponOptionsForPosition(suitToken, currentTokens, s));
+    const row = loadoutSelectRow(parent, 'slot ' + (s + 1), slotKeys[s], options, rerender,
+                                 modelLoadout, 'model-');
+    modelInHandRadio(row, slotKeys[s], holdable[slotKeys[s]]);
+  }
+  loadoutSelectRow(parent, 'arm item', 'arm_item',
+                   loadoutTables.arm_items
+                       .filter(a => !a.deployable || loadoutDeployableSelectable(suitToken, a.token))
+                       .map(a => ({ value: a.token, label: a.name })),
+                   rerender, modelLoadout, 'model-');
+  loadoutSelectRow(parent, 'grenade chassis', 'grenade_chassis',
+                   loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) })),
+                   rerender, modelLoadout, 'model-');
+  loadoutSelectRow(parent, 'grenade payload', 'grenade_payload',
+                   loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
+                   rerender, modelLoadout, 'model-');
+  const armRow = loadoutSelectRow(parent, 'arm weapon', 'arm_weapon',
+                                  loadoutWeaponSelectOptions(loadoutArmWeaponOptions()), rerender,
+                                  modelLoadout, 'model-');
+  modelInHandRadio(armRow, 'arm', holdable.arm);
 }
 function modelPreset(name) {
   const [cameraAt, lookAt] = modelPresets[name];
@@ -2429,8 +2517,10 @@ function modelSpecText() {
     ['suit', field('model-suit')],
     ['suit_model', field('model-suit-model')],
     ['mesh_armor', field('model-mesh-armor')],
-    ['loadout', field('model-loadout') || '0'],
-    ['flag', field('model-flag')],
+    ...modelLoadoutKeys.map(key => [key, (modelLoadout && modelLoadout[key]) || 'default']),
+    ['in_hand', modelInHand],
+    ['team', field('model-team') || 'none'],
+    ['flag', field('model-flag') || 'none'],
     ['body_color', field('model-body-color').replace('#', '').toUpperCase()],
     ['effect_color', field('model-effect-color').replace('#', '').toUpperCase()],
     ['look_yaw', field('model-look-yaw')],
@@ -2889,7 +2979,17 @@ std::string loadoutTablesJson() {
             << "\"sidearm\":" << static_cast<int>(cap.sidearm)
             << ",\"small\":" << static_cast<int>(cap.small)
             << ",\"medium\":" << static_cast<int>(cap.medium)
-            << ",\"large\":" << static_cast<int>(cap.large) << "}}";
+            << ",\"large\":" << static_cast<int>(cap.large) << "}";
+        app::LoadoutTokens const defaults = app::loadoutTokens(defaultLoadout(suit));
+        out << ",\"default_loadout\":{\"melee\":" << jsonString(defaults.melee)
+            << ",\"weapon_1\":" << jsonString(defaults.weapon_1)
+            << ",\"weapon_2\":" << jsonString(defaults.weapon_2)
+            << ",\"weapon_3\":" << jsonString(defaults.weapon_3)
+            << ",\"weapon_4\":" << jsonString(defaults.weapon_4)
+            << ",\"arm_item\":" << jsonString(defaults.arm_item)
+            << ",\"grenade_chassis\":" << jsonString(defaults.grenade_chassis)
+            << ",\"grenade_payload\":" << jsonString(defaults.grenade_payload)
+            << ",\"arm_weapon\":" << jsonString(defaults.arm_weapon) << "}}";
     }
     out << "],\"weapons\":[";
     bool first_weapon = true;

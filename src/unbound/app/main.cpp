@@ -438,7 +438,7 @@ int main(int argc, char** argv) {
         std::printf("[config] %s\n", warning.c_str());
     }
     if (early_net.mode == NetMode::k_model_shot) {
-        return unbound::app::runModelShot(early_net.model_shot_args, config);
+        return unbound::app::runModelShot(early_net.model_shot_args);
     }
     std::printf("[config] playing as '%s'\n", config.player_name.c_str());
     // The live HUD layouts and crosshair set (shell/hot_reload.hpp): parsed once here, kept up

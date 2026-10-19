@@ -197,9 +197,10 @@ struct SceneScript {
     std::vector<SceneAction> actions;
 
     std::string out_dir;
-    /// Empty => the flat test-fixture plane (`testing::flatFloor`); otherwise a map name
-    /// resolved the same way the game resolves `config.map_path` (`maps/<name>.fpsmap` via
-    /// `resolveRuntimePath`).
+    /// `--map`. Empty (no `--map`) => the viewers' stage (`viewerStageMap`); `"flat"` => the flat
+    /// test-fixture plane (`testing::flatFloor`); a name ending in `.fpsmap` => that file as-is;
+    /// otherwise a map name resolved the same way the game resolves `config.map_path`
+    /// (`maps/<name>.fpsmap` via `resolveRuntimePath`).
     std::string map_name;
     suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout

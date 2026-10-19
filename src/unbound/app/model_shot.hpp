@@ -1,39 +1,52 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 
-// The client's `--model-shot` mode: one suit on the flat floor, posed for a while, drawn once from
-// a camera placed in the suit's body frame, written as a PNG. The configure page's model viewer
-// runs it as a child process.
+// The client's `--model-shot` mode: one suit on the viewer stage's pillar, posed for a while, drawn
+// once from a camera placed in the suit's body frame, written as a PNG. The configure page's model
+// viewer runs it as a child process.
 namespace unbound::app {
 
 /// \brief The size of a model shot, pixels.
 inline constexpr int k_model_shot_width_px = 1280;
 inline constexpr int k_model_shot_height_px = 720;
 
-/// \brief The world a model shot draws, on `world::flatGroundMap()`'s floor: one agent (id 1,
-///   team 0) standing at the origin (feet exactly on z = 0), with its loadout, its view and a
-///   flag when asked.
-/// \detail The loadout is `defaultLoadout(spec.suit)` for `spec.loadout == 0`, else
-///   `loadoutFromConfig(config, spec.loadout)`, whose own suit wins over `spec.suit`. The body
-///   comes from makeSpawnStateOnSurface with the spawn hold cleared (`spawn_hold_remaining_ns ==
+/// \brief The world a model shot draws, on `viewerStageMap()`: one agent (id 1, team
+///   `spec.team`) standing at the origin on the pillar top (feet exactly at
+///   `spawnSurfaceHeight(viewerStageMap(), 0, 0)`, 1000 mm), with its loadout, the in-hand slot,
+///   its view and a flag when asked.
+/// \detail The loadout is `loadoutFromTokens` of the spec's `loadout_tokens` with the suit
+///   `spec.suit` and every "default" token replaced by that field of
+///   `loadoutTokens(defaultLoadout(spec.suit))` (so an all-default spec wears
+///   `defaultLoadout(spec.suit)`; unknown tokens are repaired as `loadoutFromTokens` documents).
+///   `live.slots.current` is `defaultSpawnSlot` of that loadout for `ModelInHand::k_default`, else
+///   the named slot (`k_melee` .. `k_weapon_4`, `k_arm` = InventorySlot 0 .. 5). The body comes
+///   from makeSpawnStateOnSurface with the spawn hold cleared (`spawn_hold_remaining_ns ==
 ///   0`); `live.look.view_yaw` / `view_pitch` are the spec's degrees quantised with yawToQuantum /
 ///   pitchToQuantum and `live.look.aim_target` is modelShotAimTarget of that look. With
 ///   `spec.flag_team` 1 or 2 the agent's arm item is `ArmItem::k_flag` (one ready) and
 ///   `world.flags` holds exactly one flag of that team in phase `k_carried` with the agent as
 ///   holder, its position and stand at the agent's feet; with 0 there is no flag and the arm item
 ///   is the loadout's. `world.rules.constraint` is `freeHeading()`, so the look's yaw turns the
-///   suit (no slice clamp). Tick 0, not yet stepped. Pure.
-[[nodiscard]] WorldState buildModelShotWorld(ModelShotSpec const& spec, GameConfig const& config);
+///   suit (no slice clamp). Tick 0, not yet stepped. No saved loadout or config is read. Pure.
+/// \pre `modelShotSpecError(spec)` is empty.
+[[nodiscard]] WorldState buildModelShotWorld(ModelShotSpec const& spec);
+
+/// \brief The spec's conflicts the parser cannot see, against the loadout buildModelShotWorld
+///   resolves: "in_hand arm needs an arm weapon and no flag" when `in_hand` is `k_arm` and the
+///   resolved arm item is not `ArmItem::k_weapon` or `flag_team` is non-zero; otherwise "in_hand
+///   names an empty slot" when `in_hand` names a slot (not `k_default`) whose resolved weapon is
+///   `k_none`; empty otherwise. Pure.
+[[nodiscard]] std::string modelShotSpecError(ModelShotSpec const& spec);
 
 /// \brief `effectiveAimTarget(agent', std::nullopt)` (kinematics/weapon_pose.hpp: the point
 ///   `k_view_aim_distance_mm` from the eye along the view, whole mm) for `agent'` = `agent` with
@@ -57,18 +70,19 @@ inline constexpr int k_model_shot_height_px = 720;
 
 /// \brief The `--model-shot` mode: parses `args` with parseModelShotArgs, builds the world,
 ///   steps it `settle_ms * 1'000'000 / k_physics_tick_ns` physics ticks with stepWorld on the
-///   flat floor feeding modelShotHoldInput every tick, then renders one 1280x720 frame in the
+///   stage feeding modelShotHoldInput every tick, then renders one 1280x720 frame in the
 ///   third-person view with modelShotCamera as the camera override and writes it as a PNG to the
 ///   `--out` path (parent directory created if absent). The picture is the suit alone: the spec's
 ///   suit model, mesh armour and colours, no HUD, no debug panel, no nameplate or health bar, no
 ///   flag CAPTURE/RETURN markers (the HUD state is drawn as `modal_open`, which hides every world
 ///   overlay).
 /// \detail Returns 0 on success; 2 for a bad spec, after printing "model-shot: <parser message>"
-///   to stderr (no window is opened), and also when the two camera points, mapped into the
+///   to stderr (no window is opened), likewise for a non-empty modelShotSpecError ("model-shot:
+///   <that message>", no window), and also when the two camera points, mapped into the
 ///   settled body frame, come out less than 1 mm apart (points the parser accepted at about 1 mm
 ///   can shrink under the yaw rotation's rounding; "model-shot: camera_at and look_at coincide",
 ///   no window); 3 when the renderer cannot start (no display, no GPU) or the
 ///   PNG cannot be written.
-[[nodiscard]] int runModelShot(std::vector<std::string> const& args, GameConfig const& config);
+[[nodiscard]] int runModelShot(std::vector<std::string> const& args);
 
 }  // namespace unbound::app
