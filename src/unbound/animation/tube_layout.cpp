@@ -185,12 +185,15 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
                       .outgoing_length_mm = {0.0, 0.0, 0.0},
                       .right_reach_mm = 0.0,
                       .left_reach_mm = 0.0,
-                      .anchor_step_mm = 0.0};
+                      .held_step_mm = 0.0};
     auto const rear = [](WeaponBoxPose const& box) {
         return mmOf(box.center - box.forward * box.half_extents.z);
     };
+    auto const driven = [&](WeaponBoxPose const& box, bool by_muzzle) {
+        return by_muzzle ? mmOf(box.center + box.forward * box.half_extents.z) : rear(box);
+    };
     std::optional<V> previous_in;
-    std::optional<V> previous_out;
+    std::optional<WeaponBoxPose> previous_out;
     for (std::size_t k = 0; k <= steps; ++k) {
         double const p = static_cast<double>(k) / static_cast<double>(steps);
         SwitchGunPose const in = tubeIncomingPoseOn(state, aim, layout.slot, keys, p);
@@ -198,17 +201,18 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
         samples.push_back({foldedOn(in.box, gun), true, p * duration_ms});
         samples.push_back({foldedOn(out.box, gun), false, p * duration_ms});
         V const a_in = rear(in.box);
-        V const a_out = rear(out.box);
         if (previous_in.has_value()) {
             m.incoming_length_mm[in.holder == Holder::k_right_tube ? 0 : 1] +=
                 magnitude(a_in - *previous_in);
             std::size_t const leg = out.holder == Holder::k_right_hand  ? 0
                                     : out.holder == Holder::k_left_hand ? 1
                                                                         : 2;
-            m.outgoing_length_mm[leg] += magnitude(a_out - *previous_out);
+            bool const by_muzzle = out.holder == Holder::k_left_tube;
+            m.outgoing_length_mm[leg] +=
+                magnitude(driven(out.box, by_muzzle) - driven(*previous_out, by_muzzle));
         }
         previous_in = a_in;
-        previous_out = a_out;
+        previous_out = out.box;
     }
 
     std::span<BodyPart const> const body = suitCoreBody(suit);
@@ -275,18 +279,20 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
     for (double const pitch_deg : {-60.0, 0.0, 60.0}) {
         double const pitch = pitch_deg * std::numbers::pi / 180.0;
         WeaponAim const pitched{.frame = {0.0, std::cos(pitch), std::sin(pitch)}, .target = {}};
-        std::optional<V> last_in;
-        std::optional<V> last_out;
+        std::optional<WeaponBoxPose> last_in;
+        std::optional<SwitchGunPose> last_out;
         for (std::size_t k = 0; k <= ms_steps; ++k) {
             double const p = static_cast<double>(k) / static_cast<double>(ms_steps);
-            V const a_in = rear(tubeIncomingPoseOn(state, pitched, layout.slot, keys, p).box);
-            V const a_out = rear(tubeOutgoingPoseOn(state, pitched, layout.slot, keys, p).box);
+            WeaponBoxPose const in = tubeIncomingPoseOn(state, pitched, layout.slot, keys, p).box;
+            SwitchGunPose const out = tubeOutgoingPoseOn(state, pitched, layout.slot, keys, p);
             if (last_in.has_value()) {
-                m.anchor_step_mm = std::max(
-                    {m.anchor_step_mm, magnitude(a_in - *last_in), magnitude(a_out - *last_out)});
+                bool const by_muzzle = out.holder == Holder::k_left_tube;
+                m.held_step_mm = std::max(
+                    {m.held_step_mm, magnitude(rear(in) - rear(*last_in)),
+                     magnitude(driven(out.box, by_muzzle) - driven(last_out->box, by_muzzle))});
             }
-            last_in = a_in;
-            last_out = a_out;
+            last_in = in;
+            last_out = out;
         }
     }
     return m;

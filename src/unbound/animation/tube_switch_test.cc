@@ -816,7 +816,7 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsClearTheBodyAndTheOrbsAndStayInReac
                 EXPECT_GE(m.waist_mm, 0.0) << "at " << m.waist_ms;
                 EXPECT_LE(m.right_reach_mm, 0.0);
                 EXPECT_LE(m.left_reach_mm, 0.0);
-                EXPECT_LE(m.anchor_step_mm, k_max_jump.numerical_value_in(mm));
+                EXPECT_LE(m.held_step_mm, k_max_jump.numerical_value_in(mm));
                 TubeClearance const c = measureTubeClearance(*layout);
                 for (std::size_t i = 0; i < 2; ++i) {
                     std::printf(

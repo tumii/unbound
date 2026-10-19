@@ -62,13 +62,16 @@ struct TubeLayoutState {
 ///   on the incoming path. The samples: the incoming and the outgoing path of the gun at every
 ///   `k_tube_sample_share` of the switch, ends included, at pitch 0, zero motion.
 ///   `incoming_length_mm` (tube leg, hand leg) and `outgoing_length_mm` (right hand, left hand,
-///   tube leg): the anchor's path length per leg, from the same samples. `right_reach_mm`: the
-///   right wrist target's distance at the hand-over key (`gripTarget` on the hand-over box) beyond
-///   `k_hold_reach_fraction` of the right arm's reach from its shoulder (`readyArmPose`);
-///   `left_reach_mm` likewise for the left hand's `frontAttachTarget` on the take-over and the
-///   hand-back box, the larger; negative means within reach. `anchor_step_mm`: the largest move of
-///   the gun's anchor (its rear-face centre) between consecutive 1 ms samples of either path (the
-///   suit's switch duration), at view pitches -60, 0 and 60 degrees.
+///   tube leg): the driven point's path length per leg (see `held_step_mm`), from the same samples.
+///   `right_reach_mm`: the right wrist target's distance at the hand-over key (`gripTarget` on the
+///   hand-over box) beyond `k_hold_reach_fraction` of the right arm's reach from its shoulder
+///   (`readyArmPose`); `left_reach_mm` likewise for the left hand's `frontAttachTarget` on the
+///   take-over and the hand-back box, the larger; negative means within reach. `held_step_mm`: the
+///   largest move of the gun's driven point (its rear-face centre, on the outgoing tube leg its
+///   muzzle face centre; see `tubeSwitchPosesAt`) between consecutive 1 ms samples of either path
+///   (the suit's switch duration; both samples measured on the later sample's leg's point), at view
+///   pitches -60, 0 and 60 degrees. `body_mm`, `main_mm`, `waist_mm` (and their parts and times)
+///   are measurements: negative values are reported residuals, not contract violations.
 struct TubePathMeasure {
     double body_mm;
     std::size_t body_part;
@@ -84,7 +87,7 @@ struct TubePathMeasure {
     std::array<double, 3> outgoing_length_mm;
     double right_reach_mm;
     double left_reach_mm;
-    double anchor_step_mm;
+    double held_step_mm;
 };
 
 /// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`).

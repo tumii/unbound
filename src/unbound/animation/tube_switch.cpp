@@ -115,9 +115,11 @@ Quat slerp(Quat const& a, Quat b, double s) {
     return {q.w / n, q.x / n, q.y / n, q.z / n};
 }
 
-/// \brief One path key: the anchor (rear-face centre, mm) and the frame.
+/// \brief One path key: the anchor (rear-face centre, mm), the muzzle face centre (mm) and the
+///   frame.
 struct Key {
     V anchor;
+    V muzzle;
     V forward;
     V right;
     V up;
@@ -126,6 +128,7 @@ struct Key {
 /// \brief `box`'s key: its rear-face centre and axes.
 Key keyOf(WeaponBoxPose const& box) {
     return Key{.anchor = mmOf(box.center - box.forward * box.half_extents.z),
+               .muzzle = mmOf(box.center + box.forward * box.half_extents.z),
                .forward = box.forward,
                .right = box.right,
                .up = box.up};
@@ -157,12 +160,15 @@ V catmullRom(std::span<V const> points, std::size_t i, double u) {
 }
 
 /// \brief The pose at leg share `s` in [0, 1] of the leg over segments `[first, last)` of the path
-///   `keys`: the anchor at uniform arc-length speed along the spline, the frame slerped by the
-///   segment parameter.
-Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, double s) {
+///   `keys`: the driven point (each key's anchor, or each key's muzzle face centre when
+///   `by_muzzle`) at uniform arc-length speed along the spline through those points, the frame
+///   slerped by the segment parameter. The result's `anchor` (or `muzzle` when `by_muzzle`) is the
+///   driven point.
+Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, double s,
+            bool by_muzzle = false) {
     std::vector<V> points;
     points.reserve(keys.size());
-    for (Key const& key : keys) points.push_back(key.anchor);
+    for (Key const& key : keys) points.push_back(by_muzzle ? key.muzzle : key.anchor);
     std::vector<double> lengths{0.0};
     std::vector<std::pair<std::size_t, double>> params{{first, 0.0}};
     for (std::size_t seg = first; seg < last; ++seg) {
@@ -207,7 +213,9 @@ Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, doub
     Quat const q = slerp(quatOf(a.right, a.forward, a.up), quatOf(b.right, b.forward, b.up), u);
     V const forward = normalized(rotated(q, V{0.0, 1.0, 0.0}));
     V const up = normalized(rotated(q, V{0.0, 0.0, 1.0}));
-    return Key{.anchor = catmullRom(points, seg, u),
+    V const driven = catmullRom(points, seg, u);
+    return Key{.anchor = driven,
+               .muzzle = driven,
                .forward = forward,
                .right = normalized(cross(forward, up)),
                .up = up};
@@ -216,6 +224,15 @@ Key legPose(std::span<Key const> keys, std::size_t first, std::size_t last, doub
 /// \brief The box of `weapon` with half extents `half_extents` on `key`.
 WeaponBoxPose boxOn(Key const& key, Vec3<Length> const& half_extents) {
     return WeaponBoxPose{.center = lengthOf(key.anchor) + key.forward * half_extents.z,
+                         .forward = key.forward,
+                         .right = key.right,
+                         .up = key.up,
+                         .half_extents = half_extents};
+}
+
+/// \brief The box with half extents `half_extents` whose muzzle face centre is `key.muzzle`.
+WeaponBoxPose boxOnMuzzle(Key const& key, Vec3<Length> const& half_extents) {
+    return WeaponBoxPose{.center = lengthOf(key.muzzle) - key.forward * half_extents.z,
                          .forward = key.forward,
                          .right = key.right,
                          .up = key.up,
@@ -351,10 +368,11 @@ SwitchGunPose tubeOutgoingPoseOn(PlayerState const& state, WeaponAim const& aim,
             .holder = Holder::k_left_hand,
             .slot = slot};
     }
-    return SwitchGunPose{.box = boxOn(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0)),
-                                      envelopeOf(weapon, 0.0)),
-                         .holder = Holder::k_left_tube,
-                         .slot = slot};
+    return SwitchGunPose{
+        .box = boxOnMuzzle(legPose(path, 2, 4, shareOf(p, k_hand_back_end, 1.0), true),
+                           envelopeOf(weapon, 0.0)),
+        .holder = Holder::k_left_tube,
+        .slot = slot};
 }
 
 TubeSwitchPoses tubeSwitchPosesAt(PlayerState const& state, WeaponAim const& aim, double p_in,

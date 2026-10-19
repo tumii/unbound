@@ -617,7 +617,7 @@ inline constexpr std::array
                             .backpack_top_half_right = 235 * mm,
                             .backpack_rounding = 19 * mm,
                         },
-                    .idle_tilt_back = 25 * deg,
+                    .idle_tilt_back = 65 * deg,
                     .arm_root = {.right = 230 * mm, .forward = -150 * mm, .up = 1850 * mm},
                     .arm_hang = {.segment1_back = 90 * deg,
                                  .segment2_back = 180 * deg,

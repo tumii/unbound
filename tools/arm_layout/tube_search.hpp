@@ -40,7 +40,7 @@ inline constexpr double k_tube_report_mm = 15.0;
 /// \brief The score of `row` on `suit`: over every slot of the row and every gun
 ///   `tubeSlotGuns` gives it, with `g = k_tube_search_margin_mm`: `1000 * (max(0, g - body_mm) +
 ///   max(0, g - main_mm) + max(0, right_reach_mm) + max(0, left_reach_mm)) + 100 * max(0, g -
-///   waist_mm) + 1000 * max(0, anchor_step_mm - k_tube_search_step_mm)` plus the anchor path
+///   waist_mm) + 1000 * max(0, held_step_mm - k_tube_search_step_mm)` plus the anchor path
 ///   length of every leg divided by the gun count (`measureTubePaths` at `sample_mm`). 0 would be
 ///   no path at all; lower is better.
 /// \pre `suit` valid.
@@ -69,7 +69,7 @@ struct TubeSearchResult {
 /// \brief The report lines of `row` on `suit`: per slot and gun (every `tubeSlotGuns` gun, then the
 ///   ball launcher) the minimum body, main and waist clearance (with where and when), the reach
 ///   excesses, the leg lengths, the tubes' maximum stretch (`tubeMaxStretch`), the largest anchor
-///   move per 1 ms (`anchor_step_mm`) and the tube clearance per path (`measureTubeClearance`); the
+///   move per 1 ms (`held_step_mm`) and the tube clearance per path (`measureTubeClearance`); the
 ///   last two tube measures read the shipped table.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<std::string> tubeReport(suit::SuitType suit, TubeSuitRow const& row);
