@@ -693,6 +693,25 @@ TEST(MessagesTest, SimRulesCarriesTheShockwaveDamagePercentAndRejectsAboveHundre
                  std::runtime_error);
 }
 
+TEST(MessagesTest, SimRulesShorterThanFourBytesIsRejectedAndTrailingBytesAreIgnored) {
+    std::vector<std::byte> const full =
+        encodeSimRules(SimRulesData{MatchPhase::k_warmup, true, 10});
+    ASSERT_GE(full.size(), 4U);
+    for (std::size_t n = 1; n < 4; ++n) {
+        std::vector<std::byte> const cut(full.begin(),
+                                         full.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW(decodeSimRules(cut), std::runtime_error) << n;
+    }
+    std::vector<std::byte> const four(full.begin(), full.begin() + 4);
+    EXPECT_EQ(decodeSimRules(four).shockwave_damage_percent, 10);
+    std::vector<std::byte> longer = four;
+    longer.push_back(std::byte{0xFF});
+    SimRulesData const extra = decodeSimRules(longer);
+    EXPECT_EQ(extra.shockwave_damage_percent, 10);
+    EXPECT_TRUE(extra.friendly_fire);
+    EXPECT_EQ(extra.phase, MatchPhase::k_warmup);
+}
+
 TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {
     std::vector<std::byte> const join =
         encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2});
