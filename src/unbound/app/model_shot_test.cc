@@ -3,8 +3,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -287,6 +289,213 @@ TEST(RunModelShotTest, CameraPointsThatCoincideOnceMappedExitTwo) {
     std::string const err = ::testing::internal::GetCapturedStderr();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: camera_at and look_at coincide"), std::string::npos) << err;
+}
+
+// --- the loadout tokens, in_hand, team ---
+
+std::size_t slotIndex(InventorySlot s) { return static_cast<std::size_t>(s); }
+
+ModelShotSpec heavyWithChaingunLInWeapon4() {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_heavy;
+    spec.loadout_tokens[4] = "chaingun_l";
+    return spec;
+}
+
+// A named token replaces that field of the suit default; the rest stay the suit default.
+TEST(BuildModelShotWorldTest, ANamedTokenOverridesThatFieldOfTheSuitDefault) {
+    ModelShotSpec const spec = heavyWithChaingunLInWeapon4();
+    LoadoutTokens tokens = loadoutTokens(defaultLoadout(suit::SuitType::k_heavy));
+    tokens.weapon_4 = "chaingun_l";
+    Loadout const expected = loadoutFromTokens(tokens);
+    ASSERT_EQ(expected.weapons[slotIndex(InventorySlot::k_weapon_4)],
+              weapon::WeaponType::k_chaingun_l);
+    WorldState const world = buildModelShotWorld(spec);
+    ASSERT_EQ(world.agents.size(), 1U);
+    EXPECT_EQ(world.agents[0].spawn.suit_type, suit::SuitType::k_heavy);
+    EXPECT_EQ(world.agents[0].spawn.loadout.weapons, expected.weapons);
+}
+
+// "default" means the default of the spec's own suit, for every suit.
+TEST(BuildModelShotWorldTest, DefaultTokensFollowTheSpecsSuit) {
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ModelShotSpec spec;
+        spec.suit = s;
+        WorldState const world = buildModelShotWorld(spec);
+        ASSERT_EQ(world.agents.size(), 1U);
+        EXPECT_EQ(world.agents[0].spawn.loadout.weapons, defaultLoadout(s).weapons)
+            << suit::name(s);
+    }
+}
+
+TEST(BuildModelShotWorldTest, AnUnknownTokenIsRepairedAsLoadoutFromTokensDoes) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_medium;
+    spec.loadout_tokens[1] = "frobnicator";  // weapon_1
+    LoadoutTokens tokens = loadoutTokens(defaultLoadout(suit::SuitType::k_medium));
+    tokens.weapon_1 = "frobnicator";
+    WorldState const world = buildModelShotWorld(spec);
+    ASSERT_EQ(world.agents.size(), 1U);
+    EXPECT_EQ(world.agents[0].spawn.loadout.weapons, loadoutFromTokens(tokens).weapons);
+    EXPECT_EQ(world.agents[0].spawn.loadout.weapons[slotIndex(InventorySlot::k_weapon_1)],
+              weapon::WeaponType::k_none);
+}
+
+TEST(BuildModelShotWorldTest, InHandDefaultIsTheDefaultSpawnSlot) {
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ModelShotSpec spec;
+        spec.suit = s;
+        WorldState const world = buildModelShotWorld(spec);
+        ASSERT_EQ(world.agents.size(), 1U);
+        EXPECT_EQ(world.agents[0].live.slots.current,
+                  defaultSpawnSlot(world.agents[0].spawn.loadout.weapons))
+            << suit::name(s);
+    }
+}
+
+TEST(BuildModelShotWorldTest, InHandNamesTheCurrentSlot) {
+    struct Case {
+        ModelInHand in_hand;
+        InventorySlot slot;
+    };
+    for (Case const c : {Case{ModelInHand::k_melee, InventorySlot::k_melee},
+                         Case{ModelInHand::k_weapon_1, InventorySlot::k_weapon_1},
+                         Case{ModelInHand::k_weapon_2, InventorySlot::k_weapon_2},
+                         Case{ModelInHand::k_weapon_3, InventorySlot::k_weapon_3},
+                         Case{ModelInHand::k_weapon_4, InventorySlot::k_weapon_4}}) {
+        ModelShotSpec spec;
+        spec.suit = suit::SuitType::k_heavy;  // the heavy default fills all four positions
+        spec.in_hand = c.in_hand;
+        ASSERT_EQ(modelShotSpecError(spec), "");
+        WorldState const world = buildModelShotWorld(spec);
+        ASSERT_EQ(world.agents.size(), 1U);
+        EXPECT_EQ(world.agents[0].live.slots.current, static_cast<std::uint8_t>(c.slot));
+    }
+}
+
+TEST(BuildModelShotWorldTest, InHandArmHoldsTheArmWeapon) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_light;
+    spec.loadout_tokens[5] = "weapon";   // arm_item
+    spec.loadout_tokens[8] = "railgun";  // arm_weapon
+    spec.in_hand = ModelInHand::k_arm;
+    ASSERT_EQ(modelShotSpecError(spec), "");
+    WorldState const world = buildModelShotWorld(spec);
+    ASSERT_EQ(world.agents.size(), 1U);
+    PlayerState const& agent = world.agents[0];
+    EXPECT_EQ(agent.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_arm));
+    EXPECT_EQ(agent.live.arm.item, ArmItem::k_weapon);
+    EXPECT_EQ(agent.spawn.loadout.weapons[slotIndex(InventorySlot::k_arm)],
+              weapon::WeaponType::k_railgun);
+}
+
+TEST(BuildModelShotWorldTest, TeamIsTheSpecTeam) {
+    for (U8 const team : {U8{0}, U8{1}, U8{2}}) {
+        ModelShotSpec spec;
+        spec.team = team;
+        WorldState const world = buildModelShotWorld(spec);
+        ASSERT_EQ(world.agents.size(), 1U);
+        EXPECT_EQ(world.agents[0].spawn.team_id, team);
+    }
+}
+
+// The flag's team is the spec's flag team, independent of the agent's own team.
+TEST(BuildModelShotWorldTest, TheFlagsTeamIsIndependentOfTheAgentsTeam) {
+    ModelShotSpec spec;
+    spec.team = 2;
+    spec.flag_team = 1;
+    WorldState const world = buildModelShotWorld(spec);
+    ASSERT_EQ(world.agents.size(), 1U);
+    ASSERT_EQ(world.flags.size(), 1U);
+    EXPECT_EQ(world.agents[0].spawn.team_id, 2);
+    EXPECT_EQ(world.flags[0].spawn.team_id, 1);
+}
+
+// --- modelShotSpecError ---
+
+TEST(ModelShotSpecErrorTest, TheDefaultSpecIsClean) { EXPECT_EQ(modelShotSpecError({}), ""); }
+
+TEST(ModelShotSpecErrorTest, InHandArmWithoutAnArmWeapon) {
+    ModelShotSpec spec;
+    spec.in_hand = ModelInHand::k_arm;  // the default arm item is a grenade
+    EXPECT_EQ(modelShotSpecError(spec), "in_hand arm needs an arm weapon and no flag");
+}
+
+TEST(ModelShotSpecErrorTest, InHandArmWithAFlag) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_light;
+    spec.loadout_tokens[5] = "weapon";
+    spec.loadout_tokens[8] = "railgun";
+    spec.in_hand = ModelInHand::k_arm;
+    spec.flag_team = 2;
+    EXPECT_EQ(modelShotSpecError(spec), "in_hand arm needs an arm weapon and no flag");
+}
+
+TEST(ModelShotSpecErrorTest, InHandNamesAnEmptySlot) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_light;
+    spec.in_hand = ModelInHand::k_weapon_3;
+    ASSERT_EQ(defaultLoadout(suit::SuitType::k_light).weapons[slotIndex(InventorySlot::k_weapon_3)],
+              weapon::WeaponType::k_none);
+    EXPECT_EQ(modelShotSpecError(spec), "in_hand names an empty slot");
+}
+
+// A slot emptied by a "none" token counts as empty too.
+TEST(ModelShotSpecErrorTest, InHandNamesASlotEmptiedByANoneToken) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_heavy;
+    spec.loadout_tokens[1] = "none";
+    spec.in_hand = ModelInHand::k_weapon_1;
+    EXPECT_EQ(modelShotSpecError(spec), "in_hand names an empty slot");
+}
+
+TEST(ModelShotSpecErrorTest, InHandDefaultIsNeverAConflict) {
+    ModelShotSpec spec;
+    spec.suit = suit::SuitType::k_light;
+    spec.flag_team = 1;
+    EXPECT_EQ(modelShotSpecError(spec), "");
+}
+
+TEST(RunModelShotTest, ASpecConflictExitsTwoWithItsMessage) {
+    ::testing::internal::CaptureStderr();
+    int const code = runModelShot(
+        {"--suit", "light", "--in_hand", "weapon_3", "--settle_ms", "0", "--out", "unused.png"});
+    std::string const err = ::testing::internal::GetCapturedStderr();
+    EXPECT_EQ(code, 2);
+    EXPECT_NE(err.find("model-shot: in_hand names an empty slot"), std::string::npos) << err;
+}
+
+// --- Smoke: the plan's end-to-end scenario ---
+
+// A heavy with a chaingun L in weapon_4 in hand, team deep, carrying the core flag, written as a
+// PNG through the same argv the server hands the client. Skipped where no renderer can start.
+TEST(ModelShotSmokeTest, AHeavyWithAChaingunLInHandWritesAPng) {
+    char const* dir = std::getenv("TEST_TMPDIR");
+    std::string const out = std::string(dir != nullptr ? dir : ".") + "/shot/model.png";
+    std::remove(out.c_str());
+    ModelShotSpec spec = heavyWithChaingunLInWeapon4();
+    spec.in_hand = ModelInHand::k_weapon_4;
+    spec.team = 2;
+    spec.flag_team = 1;
+    spec.settle_ms = 100;
+    ASSERT_EQ(modelShotSpecError(spec), "");
+    std::vector<std::string> args = modelShotArgs(spec);
+    args.push_back("--out");
+    args.push_back(out);
+    int const code = runModelShot(args);
+    if (code == 3) GTEST_SKIP() << "no renderer here";
+    ASSERT_EQ(code, 0);
+    std::FILE* f = std::fopen(out.c_str(), "rb");
+    ASSERT_NE(f, nullptr) << out;
+    unsigned char magic[8] = {};
+    std::size_t const n = std::fread(magic, 1, sizeof(magic), f);
+    std::fclose(f);
+    ASSERT_EQ(n, sizeof(magic));
+    EXPECT_EQ(magic[1], 'P');
+    EXPECT_EQ(magic[2], 'N');
+    EXPECT_EQ(magic[3], 'G');
 }
 
 }  // namespace
