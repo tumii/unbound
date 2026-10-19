@@ -1533,9 +1533,9 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
     }
 }
 
-// The documented forearm-rest relation for `slot` (sidearm: right arm; melee: left arm) of
-// `state`: parallel to the posed forearm, centred beside its midpoint, `r_f + x + gap` out
-// along the side's outward normal.
+// The documented rest relation for `slot` of `state`: the side arm on its wrist harness at the
+// rest angle on the posed right arm; the melee weapon parallel to the posed left forearm, `r_f +
+// x + gap` out along the side's outward normal.
 void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, InventorySlot slot) {
     WeaponAim const aim = along(state, aim_dir);
     weapon::WeaponCategoryType const carrier =
@@ -1547,6 +1547,17 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
     HumanArmPose const& arm = right_arm ? arms.right : arms.left;
     WeaponBoxPose const pose = idleWeaponPose(state, aim, k_now, slot);
+    if (right_arm) {
+        WeaponBoxPose const harness =
+            sidearmHarnessPose(state.spawn.suit_type,
+                               state.spawn.loadout.weapons[static_cast<std::size_t>(slot)], arm,
+                               sidearmRestAngle(state.spawn.suit_type))
+                .gun;
+        expectNear(harness.center, pose.center);
+        EXPECT_NEAR(dot(harness.forward, pose.forward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(harness.up, pose.up), 1.0, 1e-9);
+        return;
+    }
     detail::HeadingBasis const h = detail::headingBasis(aim_dir);
 
     Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
@@ -1567,7 +1578,7 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     EXPECT_NEAR(dot(pose.up, cross(pose.right, pose.forward)), 1.0, 1e-9);
 }
 
-TEST(IdleWeaponPoseTest, SidearmAndSwordRestAlongTheOutsideOfTheirPosedForearms) {
+TEST(IdleWeaponPoseTest, SidearmOnItsHarnessAndSwordAlongTheOutsideOfItsPosedForearm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
         state.live.body.position = Vec3Point<ExactLength>{250 * mm, 50 * mm, -80 * mm};
@@ -1589,7 +1600,7 @@ TEST(IdleWeaponPoseTest, SidearmAndSwordRestAlongTheOutsideOfTheirPosedForearms)
     }
 }
 
-TEST(IdleWeaponPoseTest, TheStrappedSidearmMovesWithTheForearmWhenATwoHandedWeaponIsDrawn) {
+TEST(IdleWeaponPoseTest, TheHarnessedSidearmMovesWithTheHandWhenATwoHandedWeaponIsDrawn) {
     PlayerState state = carrierState(suit::SuitType::k_medium);
     Vec3<double> const aim = aimAt(30.0, 0.0);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
@@ -1635,9 +1646,9 @@ TEST(IdleWeaponPoseTest, TheStrappedSwordPointsBackAlongTheForearmWithItsHiltAtT
     }
 }
 
-// The forearm rests' outward normal never leans toward the own upper arm (`dot(n, u) <= 0`), so
+// The melee rest's outward normal never leans toward the own upper arm (`dot(n, u) <= 0`), so
 // the box clears the upper arm and elbow.
-TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
+TEST(IdleWeaponPoseTest, MeleeRestNormalNeverLeansTowardTheUpperArm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
         for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
@@ -1650,10 +1661,8 @@ TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
                     Vec3<double> const aim = aimAt(yaw, pitch);
                     HumanArmPoses const arms =
                         humanArmPoses(state, along(state, aim), k_now, {}, presentation);
-                    for (InventorySlot const slot :
-                         {InventorySlot::k_weapon_1, InventorySlot::k_melee}) {
-                        HumanArmPose const& arm =
-                            slot == InventorySlot::k_melee ? arms.left : arms.right;
+                    for (InventorySlot const slot : {InventorySlot::k_melee}) {
+                        HumanArmPose const& arm = arms.left;
                         WeaponBoxPose const box =
                             idleWeaponPose(state, along(state, aim), k_now, slot, {}, presentation);
                         Vec3<double> const a = normalized(arm.wrist - arm.elbow);

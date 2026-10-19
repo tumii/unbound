@@ -91,6 +91,18 @@ cc_library(
     ],
 )
 
+# The side arm's wrist harness: the hinge on the right hand and the rest angle per suit, the strap
+# section and the hinge radius, read by animation's side-arm pose and the side-arm search.
+cc_library(
+    name = "sidearm_harness",
+    hdrs = ["suit/sidearm_harness.hpp"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
+
 # The one solid definition of a body part (bodyPartOutsideMm), read by
 # the mannequin meshes, the thruster clearance and the no-clip check.
 cc_library(
