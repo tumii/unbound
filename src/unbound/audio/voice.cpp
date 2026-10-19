@@ -247,7 +247,8 @@ double LoopVoice::nextSample(double smooth) {
             m_phase = advance(m_phase, 2400.0 * m_pitch, m_sample_rate);
             raw = std::sin(m_phase) * 0.6;
             break;
-        case weapon::ProjectileType::k_grenade: {
+        case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_launcher_grenade: {
             m_phase = advance(m_phase, 180.0 * m_pitch, m_sample_rate);
             double const tri = 1.0 - 2.0 * std::abs(m_phase / k_pi - 1.0);
             double const tremolo = 1.0 - 0.6 * (0.5 - 0.5 * std::cos(k_two_pi * 6.0 * m_time_s));

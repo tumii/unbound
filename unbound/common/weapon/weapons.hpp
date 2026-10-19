@@ -93,7 +93,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Thumper",
          .family = "thumper",
          .category = WeaponCategoryType::k_side_arm,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_impact,
          .payload = PayloadType::k_impulse,
          .cooldown = 800'000'000 * ns,
@@ -332,7 +332,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Grenade Launcher S",
          .family = "grenade_launcher",
          .category = WeaponCategoryType::k_small,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
@@ -345,7 +345,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Grenade Launcher M",
          .family = "grenade_launcher",
          .category = WeaponCategoryType::k_medium,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
@@ -358,7 +358,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .display_name = "Grenade Launcher L",
          .family = "grenade_launcher",
          .category = WeaponCategoryType::k_large,
-         .projectile = ProjectileType::k_grenade,
+         .projectile = ProjectileType::k_launcher_grenade,
          .behavior = ImpactBehavior::k_bouncy,
          .payload = PayloadType::k_impulse,
          .cooldown = 400'000'000 * ns,
@@ -678,9 +678,10 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 ///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
 ///          k_grapple_hook, k_flag or k_shockwave (melee, shock lance, protector, marker, grapple,
 ///          flag throw, boom blaster);
-///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade, k_mine or
-///          k_mortar_shell (disc and shuriken launchers, impalers incl. ex-tip, grenade launchers,
-///          thumper, mortar, ball launcher, every thrown grenade and hover mine)
+///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade,
+///          k_launcher_grenade, k_mine or k_mortar_shell (disc and shuriken launchers, impalers
+///          incl. ex-tip, grenade launchers, thumper, mortar, ball launcher, every thrown grenade
+///          and hover mine)
 [[nodiscard]] constexpr bool countsMidair(WeaponType w) { return describe(projectile(w)).midair; }
 
 /// @brief Whether \p t is thrown or placed by the arm: an arm-category weapon whose projectile is

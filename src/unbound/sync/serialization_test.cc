@@ -751,7 +751,7 @@ TEST(SerializationTest, ShurikenProjectileWeaponRoundTrips) {
     EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_shuriken_launcher_l);
 }
 
-TEST(SerializationTest, FormatVersionIsSixtyThree) { EXPECT_EQ(k_snapshot_format_version, 63); }
+TEST(SerializationTest, FormatVersionIsSixtyFour) { EXPECT_EQ(k_snapshot_format_version, 64); }
 
 // A shockwave part's hit list and bounce count round-trip, empty and full.
 TEST(SerializationTest, ShockwaveHitsRoundTripEmptyAndFull) {

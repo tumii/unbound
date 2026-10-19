@@ -109,27 +109,23 @@ inline constexpr MilliMeterI32 k_tube_front_attach_setback = 30 * mm;
 ///   100 mm back and 90 mm below them. `stow_right` is 0 on every row; on the heavy that leaves
 ///   every hanging large gun 15 mm into the medium chaingun's medium stow (accepted, asserted in
 ///   arm_layout_test; any `stow_right` that clears it puts the medium stows into the right shoulder
-///   thruster's downward jet). Small and medium stows of the medium overlap (boxes grown by 5 mm,
-///   accepted, depth): disc launcher S / disc launcher M 66 mm, shuriken launcher S / disc launcher
-///   M 46 mm, disc launcher S / shuriken launcher M 36 mm, shuriken launcher S / shuriken launcher
-///   M 16 mm, thumper / disc launcher M, disc launcher S / disc launcher S and grenade launcher S /
-///   disc launcher M 6 mm each; none on the heavy.
+///   thruster's downward jet). Small and medium stows of one suit may overlap each other
+///   (accepted; no tool measures their depth).
 ///   Measured on these rows by `tools/arm_layout --tubes --report` (animation/tube_layout.hpp, 15
 ///   mm surface sampling, both paths every 2 ms at pitch 0), every gun of `tubeSlotGuns`; measured,
 ///   not promised (developer decision): the folded gun box grown by 5 mm against the core body,
-///   main orbs and waist orbs, least per suit and slot: light small body 0.0, main 9.1 (2 ms in);
-///   medium small body -0.2, main -9.5 (2 ms in); medium medium body -4.5 (148 ms out), main 128.9;
-///   heavy small body -5.6, main -53.0 (2 ms in), waist -51.3 (134 ms out); heavy medium body -2.6,
-///   main 76.1, waist -22.3 (28 ms in). Promised and asserted: every hand target at the keys within
-///   `k_hold_reach_fraction` of its arm's reach, and the driven point (rear face, muzzle face on
-///   the outgoing tube leg) at most 18.7 mm per ms (pitches -60, 0, 60). The tubes stretch at most
-///   4.84 times their rest length. Asserted: the utility arm, blended from `k_idle` toward
-///   `k_switch_lift` by the lift weight at every 1 ms, keeps clear of the gun box on both paths
-///   (`measureLiftArmClearance`); least per suit and slot: light 192.3 mm, medium small 177.2,
-///   medium medium 25.0 (at rest), heavy small 213.3, heavy medium 75.6 (149 ms, lift 0.22).
-///   The ball launcher (a 280 mm cone outside the stow rules) rides the same paths into the chest
-///   by 44 to 71 mm, a main orb by up to 82 mm (heavy small slot) and the heavy's waist orb by 57
-///   to 70 mm. The tubes' own clearance per path is in the report.
+///   main orbs and waist orbs, least per suit and slot: light small body 0.0, main 12.3 (2 ms in);
+///   medium small body 0.0, main -1.3 (148 ms out); medium medium body 0.0, main 128.9;
+///   heavy small body -2.7 (2 ms in), main -53.0 (2 ms in), waist -47.6 (134 ms out); heavy medium
+///   body -2.0 (148 ms out), main 76.1, waist -22.3 (28 ms in). Promised and asserted: every hand
+///   target at the keys within `k_hold_reach_fraction` of its arm's reach, and the driven point
+///   (rear face, muzzle face on the outgoing tube leg) at most 18.7 mm per ms (pitches -60, 0, 60).
+///   The tubes stretch at most 4.84 times their rest length. Asserted: the utility arm, blended
+///   from `k_idle` toward `k_switch_lift` by the lift weight at every 1 ms, keeps clear of the gun
+///   box on both paths
+///   (`measureLiftArmClearance`); least per suit and slot: light 197.1 mm, medium small 194.6,
+///   medium medium 25.0 (at rest), heavy small 232.8, heavy medium 75.6 (149 ms, lift 0.22).
+///   The tubes' own clearance per path is in the report.
 /// \todo ISSUE 26-10-19-02 Tube clearance residuals
 inline constexpr std::array<TubeSuitRow, 3> k_tube_rows{{
     {.slots = {{TubeSlotRow{
@@ -320,7 +316,7 @@ inline namespace modelling {
 ///   upper side below both the pack's top and the utility arm's root ball, `G =
 ///   suitGeometry(suit)`); `anchor` (the rear attach, the right end) is that centre plus
 ///   `(h.forward, 0, 0)`. nullopt when the suit has no such slot (the light's medium). Holds for
-///   every weapon type, the ball launcher included.
+///   every weapon type.
 /// \pre `suit` valid (`< suit::SuitType::k_count`).
 [[nodiscard]] constexpr std::optional<GunKey> tubeStowKey(suit::SuitType suit, StowSlot slot,
                                                           weapon::WeaponType weapon) {

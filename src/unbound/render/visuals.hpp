@@ -129,7 +129,8 @@ inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 
 ///   `isBeamTrailProjectile`) is `k_beam_hold_ns + k_beam_fade_ns` -- its own hold-then-fade
 ///   window, not a linear one -- `k_shockwave` (a push wave part, drawn as a growing sphere) is 0:
 ///   no streak -- so `k_trail_history_retention_ns` (which must cover every kind's
-///   window) stays correct off this same return value.
+///   window) stays correct off this same return value. `k_launcher_grenade` gets `k_grenade`'s
+///   window (500 ms, shared with `k_mine`).
 /// \todo ISSUE 26-07-18-00 Rework projectile trails and fix trail start artifacts
 inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType kind) {
     switch (kind) {
@@ -140,6 +141,7 @@ inline constexpr std::int64_t trailWindowNsForProjectile(weapon::ProjectileType 
         case weapon::ProjectileType::k_ball:
             return 300'000'000;
         case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_launcher_grenade:
         case weapon::ProjectileType::k_mine:
             return 500'000'000;
         case weapon::ProjectileType::k_mortar_shell:

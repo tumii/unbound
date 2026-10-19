@@ -1214,7 +1214,7 @@ namespace detail {
 ///   turned at the inner reach (`f' == f`): a `k_grip` hand whose target is `grip(X, w, side)`
 ///   itself (not a blend toward or away from it) has no point above the plane of the top face of
 ///   `w`'s trigger box on `X` (the grip box's bottom face; `X`'s own bottom face when `X` carries
-///   `weaponGripHalfExtents(w)`, as `B` does; for the impalers and the ball launcher at a
+///   `weaponGripHalfExtents(w)`, as `B` does; for the impalers at a
 ///   hand-over key or an unequip pose, which carry the taller envelope, the plane lies inside
 ///   `X`), since its thumb side reaches exactly `grip_span` from the palm centre and
 ///   `gripPalmPoint` puts the palm centre that far under that face; and in the hand's

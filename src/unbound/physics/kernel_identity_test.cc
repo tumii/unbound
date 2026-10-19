@@ -46,7 +46,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0xd070c806043d0847ULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xa129868e52a41939ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -67,9 +67,9 @@ bool isChaingun(weapon::WeaponType t) {
            d.firing.pellets == 1;
 }
 
-/// \brief Whether `t` is a hand-held grenade launcher: fires grenades and is not an arm row.
+/// \brief Whether `t` is a hand-held grenade launcher: fires launcher grenades, not an arm row.
 bool isGrenadeLauncher(weapon::WeaponType t) {
-    return weapon::projectile(t) == weapon::ProjectileType::k_grenade &&
+    return weapon::projectile(t) == weapon::ProjectileType::k_launcher_grenade &&
            weapon::category(t) != weapon::WeaponCategoryType::k_arm;
 }
 

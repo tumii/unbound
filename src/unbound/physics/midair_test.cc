@@ -64,6 +64,7 @@ TEST(CountsMidairTest, FollowsTheBodyClasses) {
             case ProjectileType::k_disc:
             case ProjectileType::k_bolt:
             case ProjectileType::k_grenade:
+            case ProjectileType::k_launcher_grenade:
             case ProjectileType::k_mine:
             case ProjectileType::k_mortar_shell:
                 EXPECT_TRUE(weapon::countsMidair(w)) << "weapon " << int{i};

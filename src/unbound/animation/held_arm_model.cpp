@@ -533,7 +533,6 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
             if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
-            if (w == weapon::WeaponType::k_ball_launcher) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);
             appendCases(cases, standingSet(suit, weapons, slot), carrier, w);
         }
@@ -545,7 +544,6 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
             if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
-            if (w == weapon::WeaponType::k_ball_launcher) continue;
             SteadyPitchInterval const interval = intervalIn(steady, suit, w);
             if (interval.min_deg > interval.max_deg) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);
