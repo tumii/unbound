@@ -82,6 +82,7 @@ using unbound::tools::SceneAction;
 using unbound::tools::sceneInputsForTick;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSetup;
+using unbound::tools::sceneShotsInTick;
 using unbound::tools::stepScene;
 using unbound::weapon::ImpactBehavior;
 using unbound::weapon::PayloadType;
@@ -658,6 +659,35 @@ TEST(LastSceneTickTest, AnActionsOwnEndTimeAloneSetsTheLastTick) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_fire_hold, .at_ms = 50, .duration_ms = 800});
     EXPECT_EQ(lastSceneTick(script), 85);
+}
+
+// -- sceneShotsInTick -----------------------------------------------------------------------
+
+TEST(SceneShotsInTickTest, EveryShotFallsInTheTickOfItsWholeTensOfMsAscending) {
+    SceneScript script;
+    script.shots_ms = {0, 9, 10, 15, 19, 20, 123};
+    EXPECT_EQ(sceneShotsInTick(script, 0), (std::vector<std::int64_t>{0, 9}));
+    EXPECT_EQ(sceneShotsInTick(script, 1), (std::vector<std::int64_t>{10, 15, 19}));
+    EXPECT_EQ(sceneShotsInTick(script, 2), (std::vector<std::int64_t>{20}));
+    EXPECT_EQ(sceneShotsInTick(script, 12), (std::vector<std::int64_t>{123}));
+}
+
+TEST(SceneShotsInTickTest, ATickWithoutShotsAndAnEmptyScriptGiveNone) {
+    SceneScript script;
+    EXPECT_TRUE(sceneShotsInTick(script, 0).empty());
+    script.shots_ms = {5, 40};
+    EXPECT_TRUE(sceneShotsInTick(script, 1).empty());
+    EXPECT_TRUE(sceneShotsInTick(script, 5).empty());
+}
+
+TEST(SceneShotsInTickTest, EachShotLandsInExactlyOneTick) {
+    SceneScript script;
+    script.shots_ms = {1, 2, 13, 27, 28, 29, 30, 99};
+    std::vector<std::int64_t> all;
+    for (std::int64_t tick = 0; tick <= lastSceneTick(script); ++tick) {
+        for (std::int64_t const m : sceneShotsInTick(script, tick)) all.push_back(m);
+    }
+    EXPECT_EQ(all, script.shots_ms);
 }
 
 }  // namespace
