@@ -209,11 +209,9 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
 /// \brief The steepest downward look, in radians, at which a walker takes its full stride and
-///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search:
-///   the largest share of the full stride and drop that keeps promise A for every
-///   walker is 1 down to -84 degrees, 0.88 at -85, 0.5 at -86 and 0.12 at -87 (the stride's legs
-///   and the lowered body meet the heavy suit's chaingun M); the
-///   taper from 83 to 87 stays under that.
+///   `walkDrop` (`walkLookScale`; 83 degrees). Chosen with `k_walk_zero_look_down`: at steeper
+///   looks the full stride's legs and the lowered body meet the heavy suit's chaingun M, and the
+///   taper from 83 to 87 keeps promise A for every walker.
 inline constexpr double k_walk_full_look_down = 83.0 * k_body_motion_degree;
 
 /// \brief The steepest upward look, in radians, at which a walker takes its full stride and

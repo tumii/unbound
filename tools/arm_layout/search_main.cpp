@@ -1,4 +1,5 @@
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -343,7 +344,8 @@ void printHoldTable(std::array<SuitHoldCurves, 3> const& curves) {
 
 /// \brief Prints the report of `type` and `cls`: one `key` line per key pitch (worst over the
 ///   guns: aim error, cover, gun share, reach margin), one `fail` line per hard failure and one
-///   `residual` line per residual sample (as `k_hold_cover_residuals` entries); returns the
+///   `residual` line per residual sample (as `k_hold_cover_residuals` entries, each value its
+///   measure rounded half away from zero to thousandths); returns the
 ///   residual entries' C++ lines.
 std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::SuitType type,
                                          HoldClass cls, HoldCurve const& curve) {
@@ -384,7 +386,9 @@ std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::Sui
         }
         if (!tools::holdResidual(cls, r.pitch_deg, m)) continue;
         bool const cover_over = m.cover.cover > tools::k_hold_cover_max;
-        double const value = cover_over ? m.cover.cover : m.cover.gun;
+        double const value =
+            std::round((cover_over ? m.cover.cover : m.cover.gun) * 1000.0) / 1000.0;
+        double const gun = std::round(m.cover.gun * 1000.0) / 1000.0;
         std::printf("residual %s %s %s %g %s %.3f\n", std::string(suit::name(type)).c_str(),
                     holdClassName(cls), std::string(weapon::name(r.weapon)).c_str(), r.pitch_deg,
                     cover_over ? "cover" : "gun", value);
@@ -406,7 +410,7 @@ std::vector<std::string> printHoldReport(JointLimitTable const& table, suit::Sui
                           "HoldResidualKind::k_gun, .value = %.3f},",
                           suit_name, class_names[static_cast<std::size_t>(cls)],
                           std::string(weapon::name(r.weapon)).c_str(),
-                          static_cast<int>(std::lround(r.pitch_deg)), m.cover.gun);
+                          static_cast<int>(std::lround(r.pitch_deg)), gun);
             residuals.emplace_back(line);
         }
     }

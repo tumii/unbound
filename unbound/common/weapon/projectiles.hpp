@@ -13,6 +13,12 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
+/// \brief The grenade body's flight numbers, shared by `k_grenade` and `k_launcher_grenade`:
+///   mass 1.2 kg, restitution 0.5, air drag 1e-6 / mm.
+inline constexpr KilogramF64 k_grenade_mass = 1.2 * kg;
+inline constexpr double k_grenade_restitution = 0.5;
+inline constexpr PerMilliMeterF64 k_grenade_air_drag = 1e-6 / mm;
+
 /// @brief All projectiles and their properties, indexed by \ref ProjectileType
 inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>(  //
     {
@@ -64,9 +70,9 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .display_name = "Grenade",
          .color = std::nullopt,
          .radius = 70.0 * mm,
-         .mass = 1.2 * kg,
-         .restitution = 0.5,
-         .air_drag = 1e-6 / mm,
+         .mass = k_grenade_mass,
+         .restitution = k_grenade_restitution,
+         .air_drag = k_grenade_air_drag,
          .midair = true},
         {//
          // a grenade body flying without gravity and with the mine's heavy drag
@@ -143,9 +149,9 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .display_name = "Launcher Grenade",
          .color = std::nullopt,
          .radius = 40.0 * mm,
-         .mass = 1.2 * kg,
-         .restitution = 0.5,
-         .air_drag = 1e-6 / mm,
+         .mass = k_grenade_mass,
+         .restitution = k_grenade_restitution,
+         .air_drag = k_grenade_air_drag,
          .midair = true},
     });
 
