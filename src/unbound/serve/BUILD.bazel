@@ -35,6 +35,7 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
@@ -78,7 +79,10 @@ cc_library(
     srcs = ["model_shot_spec.cpp"],
     hdrs = ["model_shot_spec.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:suit"],
+    deps = [
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+    ],
 )
 
 cc_test(
@@ -136,6 +140,7 @@ cc_test(
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
         "//src/unbound/replay:recording_session",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",

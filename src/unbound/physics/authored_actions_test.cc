@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <string>
@@ -18,8 +19,10 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
@@ -1985,6 +1988,313 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     ASSERT_NE(applied_round, nullptr);
     EXPECT_TRUE(samePoint(decided_round->live.position, applied_round->live.position));
     EXPECT_TRUE(sameVelocity(decided_round->live.velocity, applied_round->live.velocity));
+}
+
+// ---- boom blaster: the energy gate and the catch-up sweep on the authored path -----------
+
+// A heavy at `author_x_mm` holding the boom blaster on its large carrier, energy at half its pool,
+// and a light bystander at `bystander_x_mm`, both on the x axis.
+WorldState boomWorld(std::int64_t author_x_mm, std::int64_t bystander_x_mm) {
+    PlayerState a = agentAt(k_author, suit::SuitType::k_heavy, author_x_mm);
+    a.live.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy / 2;
+    for (auto i = 1U; i <= 4U; ++i) {
+        auto weapons = a.spawn.loadout.weapons;
+        weapons[i] = WeaponType::k_boom_blaster;
+        if (holdClassForSlot(suit::SuitType::k_heavy, static_cast<InventorySlot>(i), weapons) ==
+            HoldClass::k_large) {
+            putInSlot(a, static_cast<InventorySlot>(i), WeaponType::k_boom_blaster);
+            a.live.slots.current = static_cast<std::uint8_t>(i);
+            break;
+        }
+    }
+    EXPECT_EQ(a.spawn.loadout.weapons[a.live.slots.current], WeaponType::k_boom_blaster);
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    w.agents.push_back(a);
+    w.agents.push_back(agentAt(k_bystander, suit::SuitType::k_light, bystander_x_mm));
+    return w;
+}
+
+PlayerControls idleControls(WorldState const& prev) {
+    PlayerControls c;
+    c.tick = nextTick(prev.tick);
+    return c;
+}
+
+// One tick with the author on `author_in` and every other agent idle.
+WorldState stepAll(WorldState const& prev, AgentInput const& author_in, GameMap const& map,
+                   WorldStepEvents* events = nullptr) {
+    WorldInput wi;
+    for (PlayerState const& a : prev.agents) {
+        PlayerInputState idle_in;
+        idle_in.controls.tick = nextTick(prev.tick);
+        wi.agent_inputs.push_back(a.spawn.agent_id == k_author ? author_in : AgentInput(idle_in));
+    }
+    return stepWorld(prev, wi, map, nullptr, events);
+}
+
+WorldState idleAll(WorldState w, GameMap const& map, int ticks) {
+    for (int i = 0; i < ticks; ++i) w = stepAll(w, AgentInput(idleControls(w), {}), map);
+    return w;
+}
+
+// The boom blaster shot the decide path produces from `w`, aimed level along +x.
+AgentAction decidedBoomShot(WorldState const& w, GameMap const& map) {
+    PlayerInputState in;
+    in.controls.tick = nextTick(w.tick);
+    in.controls.aim_target =
+        pointAt(toMillimeters(w.agents[0].live.body.position.x) + 50'000, 0, 1500);
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    WorldStepEvents events;
+    stepAll(w, AgentInput(in), map, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == k_author && r.action.kind == ActionKind::k_fire) {
+            AgentAction a = r.action;
+            a.seq = 1;
+            return a;
+        }
+    }
+    ADD_FAILURE() << "the decide path did not fire the boom blaster";
+    return {};
+}
+
+int boomFires(WorldStepEvents const& events) {
+    int n = 0;
+    for (FireEvent const& f : events.fires) n += f.weapon == WeaponType::k_boom_blaster ? 1 : 0;
+    return n;
+}
+
+// Applies `shot` on `before` once with energy one short of the cost (refused, gate closed) and
+// once as is (applied, paying the cost once against an idle control).
+void expectEnergyGated(WorldState const& before, AgentAction const& shot, GameMap const& map) {
+    std::int32_t const cost = weapon::fireEnergyCost(WeaponType::k_boom_blaster);
+    ASSERT_GT(cost, 0);
+    WorldState short_of = before;
+    short_of.agents[0].live.vitals.energy = cost - 1;
+    WorldStepEvents refused;
+    stepAll(short_of, AgentInput(idleControls(short_of), {shot}), map, &refused);
+    ASSERT_EQ(refused.rejected_actions.size(), 1U);
+    EXPECT_EQ(refused.rejected_actions[0].reason, ActionRejectReason::k_gate_closed);
+    EXPECT_EQ(boomFires(refused), 0);
+
+    WorldStepEvents applied;
+    WorldState const fired =
+        stepAll(before, AgentInput(idleControls(before), {shot}), map, &applied);
+    WorldState const control = stepAll(before, AgentInput(idleControls(before), {}), map);
+    EXPECT_TRUE(applied.rejected_actions.empty());
+    EXPECT_EQ(boomFires(applied),
+              static_cast<int>(weapon::describe(WeaponType::k_boom_blaster).firing.pellets));
+    EXPECT_EQ(author(control).live.vitals.energy - author(fired).live.vitals.energy, cost);
+}
+
+TEST(BoomBlasterEnergyGateTest, AnInTimeAuthoredShotNeedsItsEnergyCostAndPaysItOnce) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    expectEnergyGated(w0, decidedBoomShot(w0, map), map);
+}
+
+TEST(BoomBlasterEnergyGateTest, ALateAuthoredShotNeedsItsEnergyCostAndPaysItOnce) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    AgentAction const shot = decidedBoomShot(w0, map);
+    expectEnergyGated(idleAll(w0, map, 3), shot, map);
+}
+
+Vec3<double> launchDir(ProjectileState const& p, AgentAction const& a) {
+    return normalized(Vec3<double>{
+        static_cast<double>(
+            (p.live.velocity.x - a.basis.shooter_velocity.x).numerical_value_in(mm / s)),
+        static_cast<double>(
+            (p.live.velocity.y - a.basis.shooter_velocity.y).numerical_value_in(mm / s)),
+        static_cast<double>(
+            (p.live.velocity.z - a.basis.shooter_velocity.z).numerical_value_in(mm / s))});
+}
+
+// Every part of `shot` leaves along normalize(f + right_mix * right + up_mix * up) of its pattern
+// row, f the centre part's direction, with the documented basis (or its near-vertical fallback).
+void expectPelletRule(PlayerState const& who, AgentAction const& shot, bool expect_vertical) {
+    std::size_t const n = weapon::describe(WeaponType::k_boom_blaster).firing.pellets;
+    Vec3<double> const f = launchDir(spawnFromBasis(who, shot, 0), shot);
+    ASSERT_EQ(std::abs(f.z) > 0.999, expect_vertical) << "f.z " << f.z;
+    Vec3<double> right{1.0, 0.0, 0.0};
+    Vec3<double> up{0.0, 1.0, 0.0};
+    if (std::abs(f.z) <= 0.999) {
+        right = normalized(cross(f, Vec3<double>{0.0, 0.0, 1.0}));
+        up = cross(right, f);
+    }
+    double const speed = static_cast<double>(
+        weapon::describe(WeaponType::k_boom_blaster).launch_speed.numerical_value_in(mm / s));
+    double const tolerance = 2.0 * std::asin(std::sqrt(3.0) / 2.0 / speed);
+    for (std::size_t k = 0; k < n; ++k) {
+        ShotgunPelletMix const m = pelletMix(WeaponType::k_boom_blaster, k);
+        Vec3<double> const expected = normalized(f + right * m.right_mix + up * m.up_mix);
+        Vec3<double> const got = launchDir(spawnFromBasis(who, shot, k), shot);
+        EXPECT_NEAR(std::acos(std::min(1.0, dot(expected, got))), 0.0, tolerance) << k;
+    }
+}
+
+TEST(BoomBlasterPelletRuleTest, PartsLeaveAlongTheCentreTurnedByTheirPatternRow) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    expectPelletRule(author(w0), decidedBoomShot(w0, map), false);
+}
+
+TEST(BoomBlasterPelletRuleTest, AStraightDownCentreUsesTheFixedBasis) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 5'000);
+    AgentAction shot = decidedBoomShot(w0, map);
+    shot.basis.aim_target = Vec3Point<ExactLength>{shot.basis.origin.x, shot.basis.origin.y,
+                                                   shot.basis.origin.z - 50'000 * mm};
+    shot.basis.pitch = static_cast<std::int16_t>(-16'000);
+    expectPelletRule(author(w0), shot, true);
+}
+
+// A shot applied 10 ticks after it was authored: its parts flew past a bystander 3 m ahead
+// during the catch-up (still inside the map, no bounce), and the catch-up sweep still pushes it
+// on the apply tick.
+TEST(BoomBlasterCatchUpTest, ALateShotPushesAnAgentOnItsCaughtUpPath) {
+    GameMap const map = flatFloor();
+    auto const half = static_cast<std::int64_t>(map.width_m * 1000.0 / 2.0);
+    std::int64_t const start = -half + 1'000;  // the map's -x end: room for the whole catch-up
+    WorldState const w0 = boomWorld(start, start + 3'000);
+    AgentAction const shot = decidedBoomShot(w0, map);
+    ASSERT_LE(10, k_action_late_window_ticks);
+    WorldState const before = idleAll(w0, map, 10);
+
+    WorldStepEvents events;
+    WorldState const late = stepAll(before, AgentInput(idleControls(before), {shot}), map, &events);
+    WorldState const control = stepAll(before, AgentInput(idleControls(before), {}), map);
+    ASSERT_TRUE(events.rejected_actions.empty());
+    PlayerState const* pushed = findAgent(late, k_bystander);
+    PlayerState const* still = findAgent(control, k_bystander);
+    ASSERT_NE(pushed, nullptr);
+    ASSERT_NE(still, nullptr);
+    EXPECT_GT(pushed->live.body.velocity.x, still->live.body.velocity.x);
+    bool recorded = false;
+    for (ProjectileState const& p : late.projectiles) {
+        for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
+            recorded = recorded || p.live.shockwave_hits.agents[i] == k_bystander;
+        }
+    }
+    EXPECT_TRUE(recorded);
+    for (ProjectileState const& p : late.projectiles) {
+        EXPECT_FALSE(p.live.left_map_at.has_value()) << "setup: the parts stay inside the map";
+    }
+}
+
+// ---- boom jump: a late shot at the floor beside the feet lifts its shooter like an in-time one
+
+// The decide path's boom blaster shot from `w` aimed at `target`.
+AgentAction decidedBoomShotAt(WorldState const& w, GameMap const& map,
+                              Vec3Point<ExactLength> const& target) {
+    PlayerInputState in;
+    in.controls.tick = nextTick(w.tick);
+    in.controls.aim_target = target;
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+    WorldStepEvents events;
+    stepAll(w, AgentInput(in), map, &events);
+    for (AgentActionRecord const& r : events.actions) {
+        if (r.agent_id == k_author && r.action.kind == ActionKind::k_fire) {
+            AgentAction a = r.action;
+            a.seq = 1;
+            return a;
+        }
+    }
+    ADD_FAILURE() << "the decide path did not fire the boom blaster";
+    return {};
+}
+
+// The shot aimed about 85 degrees down from its own muzzle at the floor (z = 0) ahead of the feet,
+// the aim point derived from the decided shot's origin (refined once, as the muzzle follows the
+// aim).
+AgentAction boomJumpShot(WorldState const& w, GameMap const& map) {
+    double const k_tan85 = std::tan(85.0 * std::numbers::pi / 180.0);
+    AgentAction shot = decidedBoomShot(w, map);
+    for (int i = 0; i < 2; ++i) {
+        double const h = static_cast<double>(toMillimeters(shot.basis.origin.z));
+        Vec3Point<ExactLength> const target =
+            pointAt(toMillimeters(shot.basis.origin.x) + std::llround(h / k_tan85),
+                    toMillimeters(shot.basis.origin.y), 0);
+        shot = decidedBoomShotAt(w, map, target);
+    }
+    return shot;
+}
+
+struct BoomRun {
+    Speed author_vz;
+    ExactSpeed author_peak_vz;  // the highest z velocity on the apply tick and after it
+    std::set<std::uint64_t> parts_listing_author;
+};
+
+// Applies `shot` `lag` ticks after its tick and steps on to 10 ticks after it, recording every
+// part whose hit list held the author on any of those ticks.
+BoomRun runShot(WorldState const& w0, AgentAction const& shot, int lag, GameMap const& map) {
+    constexpr int k_after = 10;
+    WorldState w = idleAll(w0, map, lag);
+    WorldStepEvents events;
+    w = stepAll(w, AgentInput(idleControls(w), {shot}), map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty()) << "lag " << lag;
+    BoomRun run;
+    run.author_peak_vz = author(w).live.body.velocity.z;
+    auto record = [&](WorldState const& s) {
+        run.author_peak_vz = std::max(run.author_peak_vz, author(s).live.body.velocity.z);
+        for (ProjectileState const& p : s.projectiles) {
+            for (std::size_t i = 0; i < p.live.shockwave_hits.agent_count; ++i) {
+                if (p.live.shockwave_hits.agents[i] == k_author)
+                    run.parts_listing_author.insert(p.spawn.id);
+            }
+        }
+    };
+    record(w);
+    for (int t = lag; t < k_after; ++t) {
+        w = idleAll(w, map, 1);
+        record(w);
+    }
+    run.author_vz = author(w).live.body.velocity.z;
+    return run;
+}
+
+// The z velocity the shot's recoil alone gives a shooter at rest: `recoil_impulse / suit mass`
+// against the centre part's launch direction (stepWorld's shockwave \detail), in mm/s.
+double recoilAloneVzMmS(PlayerState const& who, AgentAction const& shot) {
+    Vec3<double> const dir = launchDir(spawnFromBasis(who, shot, 0), shot);
+    double const per_mass = extension<weapon::Shockwave>(WeaponType::k_boom_blaster)
+                                ->recoil_impulse.numerical_value_in(kg * mm / s) /
+                            suit::describe(who.spawn.suit_type).mass.numerical_value_in(kg);
+    return -dir.z * per_mass;
+}
+
+// The lift exceeds what the recoil alone could give: gravity only lowers z velocity after the
+// recoil tick, so a peak above the recoil's own upward share needs the parts' push.
+TEST(BoomJumpTest, AShotAtTheFloorBesideTheFeetLiftsTheShooterBeyondItsRecoilInTimeAndLate) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 20'000);
+    AgentAction const jump = boomJumpShot(w0, map);
+    double const recoil_up = recoilAloneVzMmS(author(w0), jump);
+    ASSERT_GT(recoil_up, 0.0) << "setup: a shot at the floor recoils upward";
+    ASSERT_LE(10, k_action_late_window_ticks);
+    for (int const lag : {0, 3, 5, 10}) {
+        BoomRun const lifted = runShot(w0, jump, lag, map);
+        EXPECT_GT(static_cast<double>(lifted.author_peak_vz.numerical_value_in(mm / s)),
+                  recoil_up + 1.0)
+            << "lag " << lag;
+        EXPECT_FALSE(lifted.parts_listing_author.empty()) << "lag " << lag;
+    }
+}
+
+TEST(BoomJumpTest, ALateBoomJumpIsReachedByAsManyPartsAsTheInTimeOne) {
+    GameMap const map = flatFloor();
+    WorldState const w0 = boomWorld(0, 20'000);
+    AgentAction const jump = boomJumpShot(w0, map);
+    BoomRun const in_time = runShot(w0, jump, 0, map);
+    ASSERT_FALSE(in_time.parts_listing_author.empty());
+    for (int const lag : {3, 5, 10}) {
+        BoomRun const late = runShot(w0, jump, lag, map);
+        EXPECT_EQ(late.parts_listing_author.size(), in_time.parts_listing_author.size())
+            << "lag " << lag;
+    }
 }
 
 }  // namespace

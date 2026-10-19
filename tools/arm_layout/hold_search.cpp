@@ -110,7 +110,7 @@ std::vector<WeaponBoxPose> gunParts(WeaponBoxPose const& box, weapon::WeaponType
     std::vector<WeaponBoxPose> parts;
     for (std::size_t i = 0; i < poses.count; ++i) {
         WeaponBoxPose part = poses.parts[i].pose;
-        if (poses.parts[i].shape != WeaponPartShape::k_box) {
+        if (checkedShape(poses.parts[i].shape) != WeaponPartShape::k_box) {
             Length const radial = std::max(part.half_extents.x, part.half_extents.y);
             part.half_extents.x = radial;
             part.half_extents.y = radial;
@@ -301,9 +301,8 @@ std::vector<weapon::WeaponType> holdGunSet(suit::SuitType suit, HoldClass cls) {
             if (own == Category::k_large || own == Category::k_medium) guns.push_back(w);
             continue;
         }
-        bool const hand = (own == Category::k_side_arm || own == Category::k_small ||
-                           own == Category::k_medium) &&
-                          w != weapon::WeaponType::k_ball_launcher;
+        bool const hand =
+            own == Category::k_side_arm || own == Category::k_small || own == Category::k_medium;
         if (hand && toUnderlying(own) <= toUnderlying(holdClassCarrier(cls))) guns.push_back(w);
     }
     return guns;

@@ -14,6 +14,7 @@ enum class PayloadType : U8 {
     k_shock,                 ///< energy-proportional damage plus overcharge
     k_deployable_protector,  ///< places a protector turret instead of hitting anything
     k_deployable_marker,     ///< places a marker turret instead of hitting anything
+    k_shockwave,             ///< pushes only: no explosion, no direct hit
     //
     k_count  ///< sentinel for size check (must stay last)
 };

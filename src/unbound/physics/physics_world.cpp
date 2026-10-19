@@ -22,6 +22,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
@@ -1562,7 +1563,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         bool const has_ammo = weapon != weapon::WeaponType::k_railgun ||
                               prev.live.arm.items_ready > railgun_rounds_spent;
         bool const fires_rounds = weapon::projectile(weapon) != weapon::ProjectileType::k_none;
-        if (!authored.admit(late_fire, !held && fires_rounds && has_round && has_ammo)) continue;
+        std::int32_t const energy_cost = weapon::fireEnergyCost(weapon);
+        bool const has_energy = prev.live.vitals.energy - late_energy_spent >= energy_cost;
+        if (!authored.admit(late_fire,
+                            !held && fires_rounds && has_round && has_ammo && has_energy))
+            continue;
+        late_energy_spent += energy_cost;
+        new_energy = std::clamp(new_energy - energy_cost, 0, suit_row.energy);
         new_cooldowns[slot] = std::max<NanosecondI64>(
             new_cooldowns[slot],
             firingPropertiesForWeapon(weapon).fire_cooldown - authored.lagOf(late_fire));
@@ -1597,6 +1604,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
                                    : std::max<NanosecondI64>(spin_base - tick_dt, 0 * ns);
     }
     fire_gate.spun_up = new_spin >= spinup;
+    fire_gate.energy_covers =
+        prev.live.vitals.energy - late_energy_spent >= weapon::fireEnergyCost(new_current_weapon);
     AgentAction const* const in_time_fire = authored.takeInTime(ActionKind::k_fire);
     bool const fire_requested =
         authored.applying()
@@ -1610,6 +1619,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             firingPropertiesForWeapon(new_current_weapon).fire_cooldown;
         fired_weapon = new_current_weapon;
         if (new_current_weapon == weapon::WeaponType::k_railgun) ++railgun_rounds_spent;
+        new_energy =
+            std::clamp(new_energy - weapon::fireEnergyCost(new_current_weapon), 0, suit_row.energy);
     }
     std::array<std::uint8_t, k_inventory_slot_count> new_magazine_rounds{};
     std::array<NanosecondI64, k_inventory_slot_count> new_magazine_reload_remaining{};

@@ -190,7 +190,7 @@ std::vector<GunBox> gunBoxes(WeaponPartPoses const& parts) {
         double const x = part.pose.half_extents.x.numerical_value_in(mm);
         double const y = part.pose.half_extents.y.numerical_value_in(mm);
         double const z = part.pose.half_extents.z.numerical_value_in(mm);
-        if (part.shape == WeaponPartShape::k_box) {
+        if (checkedShape(part.shape) == WeaponPartShape::k_box) {
             boxes.push_back({part.pose, {x, y, z}});
         } else {
             double const radial = std::max(x, y);
@@ -533,7 +533,6 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
             if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
-            if (w == weapon::WeaponType::k_ball_launcher) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);
             appendCases(cases, standingSet(suit, weapons, slot), carrier, w);
         }
@@ -545,7 +544,6 @@ std::vector<HeldArmCase> heldCases(suit::SuitType suit, HeldCaseSet set,
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const own = weapon::category(w);
             if (!handHeld(own) || toUnderlying(own) > toUnderlying(carrier)) continue;
-            if (w == weapon::WeaponType::k_ball_launcher) continue;
             SteadyPitchInterval const interval = intervalIn(steady, suit, w);
             if (interval.min_deg > interval.max_deg) continue;
             auto const [weapons, slot] = placedOn(suit, w, carrier);

@@ -135,7 +135,7 @@ inline constexpr double k_arm_head_margin_mm = 20.0;
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);
 
 /// \brief The arm guns the promises cover on `side`: +1 `k_railgun`, `k_grapple` and every
-///   `k_small` weapon except `k_ball_launcher` (the arm-slot guns; side arms in the arm slot are
+///   `k_small` weapon (the arm-slot guns; side arms in the arm slot are
 ///   postponed); -1 (only when `describe(suit).capacity.large > 0`,
 ///   else empty) every `k_large` and every `k_medium` weapon (the large carrier's guns). In
 ///   `weapon::WeaponType` order, no duplicates. Never a side arm: a side arm in the arm slot hangs
@@ -220,22 +220,26 @@ struct ArmLayoutStow {
 
 /// \brief The stow obstacles of `suit` at rest: for the small carrier (when `capacity.small > 0`)
 ///   every `k_side_arm` and `k_small` weapon, then for the medium carrier (when `capacity.medium >
-///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order,
-///   except `k_ball_launcher`; each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
-///   tubeSwitchKeys(suit, slot)->stow)` (animation/tube_switch.hpp; folded envelope, pointing
-///   straight back from the pack, grip right) on the torso of `armLayoutState(suit, 0)` plus, as a
+///   0`) every `k_side_arm`, `k_small` and `k_medium` weapon, each in `weapon::WeaponType` order;
+///   each the tube stow box `tubeKeyPoseOn(suit, its torso, weapon,
+///   *tubeStowKey(suit, slot, weapon))` (animation/tube_switch.hpp; folded envelope, lying across
+///   the pack, barrel left, grip back) on the torso of `armLayoutState(suit, 0)` plus, as a
 ///   second solid, its trigger box posed in that box's frame. Each is taken alone (as if the only
-///   stowed gun). Reads only the tube rows, which the arm-layout search never moves. At view
+///   stowed gun). Reads the tube rows and, through the medium stow's height (`tubeStowKey`), the
+///   table's utility arm root `suitGeometry(suit).arm.root.up`; the stows do not follow a candidate
+///   `ArmLayout::root` during the arm-layout search (they are the table's, whatever layout is
+///   scored), so a search that moves the root must recheck the medium stow rule. At view
 ///   pitch `p` the predicates use the same stows carried by the chest of `armLayoutTorso(suit, p)`
 ///   (the stow key on that torso). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit);
 
-/// \brief `armLayoutStows(suit)` with every small-carrier stow's solids (`carrier == k_small`)
-///   translated by `(0, 0, stow_floor_up - suitGeometry(suit).stow_floor_up)` (mm, body frame):
-///   the small stows lifted with a moved stow floor, the way the thruster placement checks a
-///   candidate floor; every other stow unchanged; same order and count. So `armLayoutStowsAt(suit,
-///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)`. Pure.
+/// \brief `armLayoutStows(suit)` with every small-carrier stow (`carrier == k_small`) built from
+///   `tubeStowKeyAt(suit, k_small, weapon, stow_floor_up)` in place of `tubeStowKey` (the stow rule
+///   with the candidate floor, the way the thruster placement checks a candidate floor): a floor
+///   raised by `d` raises every small stow's solids by `d` in the body's `up`; every other stow
+///   unchanged; same order and count. So `armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)`
+///   equals `armLayoutStows(suit)`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit,
                                                           MilliMeterI32 stow_floor_up);
@@ -406,6 +410,10 @@ struct ArmLayoutHang {
 ///     L.head_reach` (the drawn helmet's top, `L = bodyLandmarks(row's body_proportions)`).
 ///   The arm-only kinds (`k_arm_body`, `k_arm_head`, `k_arm_orb`, `k_arm_stow`, `k_arm_other`,
 ///   arm `k_view`, `k_silhouette`) are recorded on every gun of the side's set.
+///   Accepted residual on the shipped rows (developer decision): on the heavy every gun of
+///   `armGunSet(k_heavy, -1)` (the large guns on the large arm) meets the medium tube stow of the
+///   medium chaingun (`k_gun_stow`, side -1); at level aim its box reaches at most 15 mm into that
+///   stow's box (asserted in arm_layout_test). No other side -1 `k_gun_stow` entry occurs.
 [[nodiscard]] std::vector<ArmViolation> armHangViolations(ArmLayout const& layout,
                                                           suit::SuitType suit);
 
@@ -488,7 +496,8 @@ struct ArmLayoutHang {
 /// \detail At each pitch `p` of `k_arm_layout_pitches`, with `T = armLayoutTorso(suit, p)` and `Q`
 ///   its chest bone, the arm from the posed root `R = restPointOn(suit, T, k_chest, layout.root)`
 ///   along `boneDirection(Q, (0, -sin φ, cos φ))`, `boneDirection(Q, (0, -1, 0))`,
-///   `boneDirection(Q, detail::idleHandDirection(suit))` (`φ = layout.idle_tilt_back`) with lengths
+///   `boneDirection(Q, (0, 0, -1))` (`φ = layout.idle_tilt_back`; the hand segment straight down)
+///   with lengths
 ///   `{l, l, k_utility_arm_hand_segment_length}`, each segment sampled at 41 points, `r =
 ///   k_utility_arm_segment_radius` and `L = bodyLandmarks(row's body_proportions)`:
 ///   - (a) a sample within `r + 20 mm` of a stow solid of `armLayoutStows` carried by `Q` (the

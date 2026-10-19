@@ -438,7 +438,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.out_dir = std::string(value);
             have_out = true;
         } else if (flag == "--map") {
-            script.map_name = value == "flat" ? std::string() : std::string(value);
+            script.map_name = std::string(value);
         } else if (flag == "--suit") {
             std::optional<suit::SuitType> const parsed = suit::suitFromName(value);
             if (!parsed) return "unknown --suit '" + std::string(value) + "'";

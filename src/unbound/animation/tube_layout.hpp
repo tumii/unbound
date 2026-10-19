@@ -27,7 +27,7 @@ inline constexpr double k_tube_sample_share = 2.0 / 150.0;
 /// \brief The guns `suit`'s `slot` can stow: for `k_small` every side-arm and small weapon, for
 ///   `k_medium` every side-arm, small and medium weapon (a carrier holds its class and every class
 ///   below it), each the weapon table's order; empty when the suit has no such slot
-///   (`tubeArm` nullopt). The ball launcher is left out (its 280 mm cone has no stow rule).
+///   (`tubeArm` nullopt).
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot);
 
@@ -62,13 +62,16 @@ struct TubeLayoutState {
 ///   on the incoming path. The samples: the incoming and the outgoing path of the gun at every
 ///   `k_tube_sample_share` of the switch, ends included, at pitch 0, zero motion.
 ///   `incoming_length_mm` (tube leg, hand leg) and `outgoing_length_mm` (right hand, left hand,
-///   tube leg): the anchor's path length per leg, from the same samples. `right_reach_mm`: the
-///   right wrist target's distance at the hand-over key (`gripTarget` on the hand-over box) beyond
-///   `k_hold_reach_fraction` of the right arm's reach from its shoulder (`readyArmPose`);
-///   `left_reach_mm` likewise for the left hand's `frontAttachTarget` on the take-over and the
-///   hand-back box, the larger; negative means within reach. `anchor_step_mm`: the largest move of
-///   the gun's anchor (its rear-face centre) between consecutive 1 ms samples of either path (the
-///   suit's switch duration), at view pitches -60, 0 and 60 degrees.
+///   tube leg): the driven point's path length per leg (see `held_step_mm`), from the same samples.
+///   `right_reach_mm`: the right wrist target's distance at the hand-over key (`gripTarget` on the
+///   hand-over box) beyond `k_hold_reach_fraction` of the right arm's reach from its shoulder
+///   (`readyArmPose`); `left_reach_mm` likewise for the left hand's `frontAttachTarget` on the
+///   take-over and the hand-back box, the larger; negative means within reach. `held_step_mm`: the
+///   largest move of the gun's driven point (its rear-face centre, on the outgoing tube leg its
+///   muzzle face centre; see `tubeSwitchPosesAt`) between consecutive 1 ms samples of either path
+///   (the suit's switch duration; both samples measured on the later sample's leg's point), at view
+///   pitches -60, 0 and 60 degrees. `body_mm`, `main_mm`, `waist_mm` (and their parts and times)
+///   are measurements: negative values are reported residuals, not contract violations.
 struct TubePathMeasure {
     double body_mm;
     std::size_t body_part;
@@ -84,7 +87,7 @@ struct TubePathMeasure {
     std::array<double, 3> outgoing_length_mm;
     double right_reach_mm;
     double left_reach_mm;
-    double anchor_step_mm;
+    double held_step_mm;
 };
 
 /// \brief The measure of `layout`'s gun on the paths of `keys` (see `TubePathMeasure`).
@@ -115,11 +118,36 @@ struct TubeClearance {
     std::array<double, 2> end_step_mm;
 };
 
+/// \brief The least clearance of the utility arm against a switching gun: `mm` the distance, `ms`
+///   the switch time (ms) and `lift` the lift weight of the sample where it occurs.
+struct LiftArmClearance {
+    double mm;
+    double ms;
+    double lift;
+};
+
+/// \brief The least distance (mm) between the utility arm's three segment axes, grown by the
+///   segment radius, and the folded gun box of `layout`'s gun on both switch paths of `keys`, at
+///   every 1 ms of the suit's switch duration (ends included), pitch 0, zero motion; negative means
+///   the arm enters the box (at most minus the segment radius: the depth inside is not measured).
+/// \detail At switch share `q` the arm is `blendArmJoints` of its `k_idle` and `k_switch_lift`
+///   forward kinematics from the utility root (`detail::weaponArmRootOn(state, torso, 1)`) by
+///   `min(1, q / k_switch_lift_blend, (1 - q) / k_switch_lift_blend)`, the weight `tubeLiftWeight`
+///   gives while a tube gun is switching, so the whole lift and lowering blend is covered. Pure.
+/// \pre `layout` from `tubeLayoutState`; `keys`' directions unit within 1/1000.
+[[nodiscard]] LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
+                                                       TubeSwitchKeys const& keys);
+
+/// \brief The stand-in large gun the tube checks place on the large carrier: the large-category
+///   weapon with the largest `weaponBoxHalfExtents(...).right` (the lowest `weapon::WeaponType` on
+///   a tie), so the broadest large gun is the one the tubes must clear. Pure.
+[[nodiscard]] weapon::WeaponType tubeStandInLargeGun();
+
 /// \brief The tube clearance (`TubeClearance`) over the switches of `layout`'s gun, with the suit's
 ///   other stowed guns present: the layout's loadout plus, in free numbered positions, a chaingun M
-///   on the other tube slot (a chaingun S when that is the small slot) and a mortar on the large
-///   carrier where the suit has them and adding them keeps `layout.slot` on its carrier. Measured,
-///   not promised. Reads the table's keys. Pure.
+///   on the other tube slot (a chaingun S when that is the small slot) and `tubeStandInLargeGun()`
+///   on the large carrier where the suit has them and adding them keeps `layout.slot` on its
+///   carrier. Measured, not promised. Reads the table's keys. Pure.
 /// \pre `layout` from `tubeLayoutState`.
 [[nodiscard]] TubeClearance measureTubeClearance(TubeLayoutState const& layout);
 

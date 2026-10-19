@@ -48,6 +48,7 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/ski_dish.hpp"
+#include "src/unbound/render/sky.hpp"
 #include "src/unbound/render/skybox_renderer.hpp"
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
@@ -1555,11 +1556,12 @@ class Renderer3d final : public Renderer {
         bool const want_screenshot = m_screenshot_requested;
         m_screenshot_requested = false;
         m_gpu->renderFrame(
-            SDL_FColor{20.0f / 255.0f, 20.0f / 255.0f, 30.0f / 255.0f, 1.0f},
-            render::glowStrength(s.glow_percent),
+            render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
-                if (m_skybox) m_skybox->render(cmd, pass, skybox_view, proj);
-                m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
+                if (render::drawsStarsAndSkybox(*m_map)) {
+                    if (m_skybox) m_skybox->render(cmd, pass, skybox_view, proj);
+                    m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
+                }
                 m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 if (map_select && s.show_spawn_zones) {
@@ -1670,7 +1672,10 @@ class Renderer3d final : public Renderer {
     ///   `k_disc_body_shade`) glows at `k_glow_disc_body` and gets a translucent
     ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
     ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
-    ///   `k_glow_projectile_head`.
+    ///   `k_glow_projectile_head`. A shockwave part is one ghost shell (`addGhostShell`: visible
+    ///   from inside, where a camera inside a growing part ends up) of `projectileRadius` at the
+    ///   interpolated head, alpha `k_shockwave_part_alpha * shockwaveFade * outOfMapFade`, no
+    ///   tracer.
     /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
     void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
                          Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
@@ -1689,6 +1694,18 @@ class Renderer3d final : public Renderer {
         for (ProjectileState const& p : s.projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             live_ids.insert(p.spawn.id);
+            if (projectileBody(p) == weapon::ProjectileType::k_shockwave) {
+                TickPoint const at = tickFromNanos(sim_now_ns);
+                SDL_FColor part_color =
+                    roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon);
+                part_color.a = k_shockwave_part_alpha * static_cast<float>(shockwaveFade(p, at)) *
+                               static_cast<float>(outOfMapFade(p, at));
+                // ISSUE 26-10-19-09 Boom blaster readability
+                m_entity->addGhostShell(ui::lerpVec3(toRenderVec3(p.live.prev_position),
+                                                     toRenderVec3(p.live.position), frac),
+                                        projectileRadius(p, at).numerical_value_in(mm), part_color);
+                continue;
+            }
             if (isBeamTrailProjectile(projectileBody(p))) {
                 if (auto const it = m_beam_trails.find(p.spawn.id); it != m_beam_trails.end()) {
                     drawBeamTrail(it->second, palette, sim_now_ns);
@@ -1758,6 +1775,11 @@ class Renderer3d final : public Renderer {
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
                 add_cylinder(head, axis, std::max(bolt.radius_mm, head_floor_mm),
                              bolt.half_length_mm, color, head_glow);
+            } else if (projectileBody(p) == weapon::ProjectileType::k_launcher_grenade) {
+                render::BoltPose const shell = render::launcherGrenadePose(p);
+                Vec3 const axis{shell.axis.x, shell.axis.y, shell.axis.z};
+                add_cylinder(head, axis, std::max(shell.radius_mm, head_floor_mm),
+                             shell.half_length_mm, color, head_glow);
             } else if (is_hover_mine) {
                 // A thrown k_mine-chassis grenade draws the SAME two-disc figure (same
                 // k_mine_radius_mm/half_thickness the settled deployable uses, not the grenade's

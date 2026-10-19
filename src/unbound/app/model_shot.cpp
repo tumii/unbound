@@ -1,10 +1,14 @@
 #include "src/unbound/app/model_shot.hpp"
 
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 
@@ -16,7 +20,8 @@
 #include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
-#include "src/unbound/world/flat_map.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/viewer_stage.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -39,6 +44,26 @@ constexpr std::int64_t k_ns_per_ms = 1'000'000;
 /// \brief Degrees to radians.
 double radiansOf(double degrees) { return degrees * std::numbers::pi / 180.0; }
 
+/// \brief The inventory slot `in_hand` names.
+/// \pre `in_hand` is not `ModelInHand::k_default`.
+InventorySlot inHandSlot(ModelInHand in_hand) {
+    return static_cast<InventorySlot>(static_cast<std::uint8_t>(in_hand) - 1);
+}
+
+/// \brief The spec's loadout: its tokens with every "default" taken from the suit default's
+///   tokens, the suit `spec.suit`, through loadoutFromTokens.
+Loadout resolvedLoadout(ModelShotSpec const& spec) {
+    LoadoutTokens tokens = loadoutTokens(defaultLoadout(spec.suit));
+    std::array<std::string*, 9> const fields{
+        &tokens.melee,           &tokens.weapon_1,        &tokens.weapon_2,
+        &tokens.weapon_3,        &tokens.weapon_4,        &tokens.arm_item,
+        &tokens.grenade_chassis, &tokens.grenade_payload, &tokens.arm_weapon};
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        if (spec.loadout_tokens[i] != "default") *fields[i] = spec.loadout_tokens[i];
+    }
+    return loadoutFromTokens(tokens);
+}
+
 /// \brief A spec channel triple as an opaque Color.
 Color colorOf(std::array<int, 3> const& rgb) {
     return Color{static_cast<U8>(rgb[0]), static_cast<U8>(rgb[1]), static_cast<U8>(rgb[2]), 255};
@@ -56,14 +81,18 @@ Vec3Point<ExactLength> modelShotAimTarget(PlayerState const& agent, std::uint16_
 }
 
 /// \brief The tick-0 world of a model shot; see the header.
-WorldState buildModelShotWorld(ModelShotSpec const& spec, GameConfig const& config) {
-    Loadout const loadout =
-        spec.loadout == 0 ? defaultLoadout(spec.suit) : loadoutFromConfig(config, spec.loadout);
-    PlayerState agent = makeSpawnStateOnSurface(0.0, 0.0, 0.0, loadout, 0 * ns);
+WorldState buildModelShotWorld(ModelShotSpec const& spec) {
+    GameMap const stage = viewerStageMap();
+    double const surface_mm = spawnSurfaceHeight(stage, 0.0 * mm, 0.0 * mm).numerical_value_in(mm);
+    PlayerState agent =
+        makeSpawnStateOnSurface(0.0, 0.0, surface_mm, resolvedLoadout(spec), 0 * ns);
     agent.spawn.agent_id = k_model_agent_id;
-    agent.spawn.team_id = 0;
-    agent.live.body.position.z = exactLengthFromMm(0);
+    agent.spawn.team_id = spec.team;
+    agent.live.body.position.z = exactLengthFromMm(std::llround(surface_mm));
     agent.live.vitals.spawn_hold_remaining_ns = 0 * ns;
+    if (spec.in_hand != ModelInHand::k_default) {
+        agent.live.slots.current = static_cast<std::uint8_t>(inHandSlot(spec.in_hand));
+    }
     agent.live.look.view_yaw = yawToQuantum(radiansOf(spec.look_yaw_deg));
     agent.live.look.view_pitch = pitchToQuantum(radiansOf(spec.look_pitch_deg));
     agent.live.look.aim_target =
@@ -85,6 +114,21 @@ WorldState buildModelShotWorld(ModelShotSpec const& spec, GameConfig const& conf
     }
     world.agents.push_back(agent);
     return world;
+}
+
+/// \brief The spec's in-hand conflicts; see the header.
+std::string modelShotSpecError(ModelShotSpec const& spec) {
+    Loadout const loadout = resolvedLoadout(spec);
+    if (spec.in_hand == ModelInHand::k_arm &&
+        (armItem(loadout) != ArmItem::k_weapon || spec.flag_team != 0)) {
+        return "in_hand arm needs an arm weapon and no flag";
+    }
+    if (spec.in_hand != ModelInHand::k_default &&
+        loadout.weapons[static_cast<std::size_t>(inHandSlot(spec.in_hand))] ==
+            weapon::WeaponType::k_none) {
+        return "in_hand names an empty slot";
+    }
+    return {};
 }
 
 /// \brief The look-holding input; see the header.
@@ -117,16 +161,20 @@ CameraPose modelShotCamera(ModelShotSpec const& spec, PlayerState const& agent) 
 }
 
 /// \brief Parses, steps, renders and writes one model shot; see the header.
-int runModelShot(std::vector<std::string> const& args, GameConfig const& config) {
+int runModelShot(std::vector<std::string> const& args) {
     auto const parsed = parseModelShotArgs(args);
     if (std::string const* error = std::get_if<std::string>(&parsed)) {
         std::fprintf(stderr, "model-shot: %s\n", error->c_str());
         return k_exit_bad_spec;
     }
     auto const& [spec, out_png] = std::get<std::pair<ModelShotSpec, std::string>>(parsed);
+    if (std::string const conflict = modelShotSpecError(spec); !conflict.empty()) {
+        std::fprintf(stderr, "model-shot: %s\n", conflict.c_str());
+        return k_exit_bad_spec;
+    }
 
-    GameMap const map = flatGroundMap();
-    WorldState world = buildModelShotWorld(spec, config);
+    GameMap const map = viewerStageMap();
+    WorldState world = buildModelShotWorld(spec);
     WorldPresentation presentation;
     std::int64_t const ticks =
         static_cast<std::int64_t>(spec.settle_ms) * k_ns_per_ms / k_physics_tick_ns;

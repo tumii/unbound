@@ -3272,10 +3272,9 @@ TEST(SpawnFiredProjectileTest, SetsWeaponFieldToTheCurrentlyEquippedWeapon) {
     EXPECT_EQ(fired.spawn.weapon, weapon::WeaponType::k_chaingun_s);
 }
 
-// spawnFiredProjectile's own doc comment: for a k_grenade-kind row, the thumper spawns
-// k_impact/k_impulse specifically -- unlike every other k_grenade-kind row (a grenade launcher),
-// which spawns k_bouncy/k_impulse (every fired grenade round is
-// kinetic).
+// spawnFiredProjectile's own doc comment: for a k_launcher_grenade-kind row, the thumper spawns
+// k_impact/k_impulse specifically -- unlike every other k_launcher_grenade-kind row (a grenade
+// launcher), which spawns k_bouncy/k_impulse (every fired grenade round is kinetic).
 TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     PlayerState state = freshAgent();
     state.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
@@ -3287,14 +3286,14 @@ TEST(SpawnFiredProjectileTest, ThumperSpawnsImpactKineticChassisAndPayload) {
     input.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
 
     ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
-    EXPECT_EQ(projectileBody(fired), weapon::ProjectileType::k_grenade);
+    EXPECT_EQ(projectileBody(fired), weapon::ProjectileType::k_launcher_grenade);
     EXPECT_EQ(fired.spawn.weapon, weapon::WeaponType::k_thumper);
     EXPECT_EQ(projectileBehavior(fired), weapon::ImpactBehavior::k_impact);
     EXPECT_EQ(projectilePayload(fired), weapon::PayloadType::k_impulse);
 }
 
-// Every OTHER k_grenade-kind row (a grenade launcher, S/M/L alike) spawns k_bouncy/k_impulse --
-// never configurable from the loadout screen, unlike the arm's own grenade.
+// Every OTHER k_launcher_grenade-kind row (a grenade launcher, S/M/L alike) spawns
+// k_bouncy/k_impulse -- never configurable from the loadout screen, unlike the arm's own grenade.
 TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassisAndPayload) {
     PlayerInputState input;
     input.controls.aim_target = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 5000 * mm};
@@ -3308,7 +3307,7 @@ TEST(SpawnFiredProjectileTest, EveryGrenadeLauncherSizeSpawnsBouncyKineticChassi
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
         ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
-        EXPECT_EQ(projectileBody(fired), weapon::ProjectileType::k_grenade)
+        EXPECT_EQ(projectileBody(fired), weapon::ProjectileType::k_launcher_grenade)
             << weapon::describe(w).display_name;
         EXPECT_EQ(fired.spawn.weapon, w) << weapon::describe(w).display_name;
         EXPECT_EQ(projectileBehavior(fired), weapon::ImpactBehavior::k_bouncy)
@@ -3620,6 +3619,14 @@ TEST(ResolveProjectileCollisionsTest, ADirectHitOnASpawnHeldTargetReportsNoBlock
         EXPECT_FALSE(d.shield_blocked);
         EXPECT_FALSE(d.source_yaw.has_value());
     }
+}
+
+// The protector's target rule picks large rounds (`!isSmall`): the launchers' shell is as eligible
+// as the thrown grenade.
+TEST(IsSmallTest, TheLauncherShellIsALargeRoundLikeTheGrenade) {
+    EXPECT_EQ(isSmall(weapon::ProjectileType::k_launcher_grenade),
+              isSmall(weapon::ProjectileType::k_grenade));
+    EXPECT_FALSE(isSmall(weapon::ProjectileType::k_launcher_grenade));
 }
 
 }  // namespace

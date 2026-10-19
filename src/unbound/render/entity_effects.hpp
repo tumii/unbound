@@ -17,6 +17,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -337,6 +338,24 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
+/// \brief The solids a posed `k_rounded_box` part is drawn from: two boxes and four cylinders
+///   whose union is the rounded box.
+struct RoundedBoxSolids {
+    /// Both in the part's frame and centre: half extents `(right - r, up, forward)` and `(right,
+    ///   up - r, forward)` (`WeaponBoxPose::half_extents` x, y, z), `r` the part's corner radius.
+    std::array<unbound::WeaponBoxPose, 2> boxes;
+    /// Cylinders along the part's `forward`, each as a pose with `half_extents = (r, r,
+    ///   forward)` (x the radius, z the half length), centred at `center + right * (sx * (right -
+    ///   r)) + up * (sy * (up - r))` for (sx, sy) = (-1, -1), (-1, +1), (+1, -1), (+1, +1) in that
+    ///   order.
+    std::array<unbound::WeaponBoxPose, 4> cylinders;
+};
+
+/// \brief `part`'s rounded-box decomposition (see `RoundedBoxSolids`), whatever its shape; the
+///   union's bounding box is the part's own box. Pure.
+/// \pre `0 <= part.corner_radius <= min(half_extents.x, half_extents.y)`.
+[[nodiscard]] RoundedBoxSolids roundedBoxSolids(unbound::WeaponPartPose const& part);
+
 /// \brief Every part of every entry of `animation/weapon_motion.hpp`'s `weaponBoxPoses(state,
 ///   aim, now)`: mount, swap blend and melee sweep are all `weaponBoxPoses`' own decision -- this
 ///   expands each returned pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state,
@@ -357,7 +376,9 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   same as `effect_color` above being a parameter rather than a lookup here; `weaponColor` is the
 ///   one every call site actually passes so the melee slot's own box reads cyan for the shock lance
 ///   -- it is identical to `weaponColor` for every other `weapon::WeaponType`, since only the melee
-///   slot can ever hold `k_shock_lance`). A slot holding `weapon::WeaponType::k_none` draws
+///   slot can ever hold `k_shock_lance`). Each part is drawn by its shape; a `k_rounded_box` part
+///   as `roundedBoxSolids` (two oriented boxes, four oriented cylinders). A slot holding
+///   `weapon::WeaponType::k_none` draws
 ///   nothing. `now` is the published world tick (the chaingun barrel spin reads it). `motion`: the
 ///   drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the
 ///   graphics setting `body_motion` off), passed to every pose call.

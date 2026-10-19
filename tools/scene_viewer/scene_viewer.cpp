@@ -41,7 +41,6 @@
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/shell/time_scale.hpp"
-#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -51,6 +50,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
@@ -86,27 +86,6 @@ constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 constexpr double k_scripted_fps = 120.0;
 constexpr double k_scripted_ping_ms = 25.0;
 
-// The map to render: the flat test-fixture plane (a single solid floor at
-// z = 0, no slab or shaft, so ground shots and the default spawn point never
-// land in a pit), a real
-// shipped map resolved the way the game resolves `config.map_path`, or --
-// when `--map` names a ".fpsmap" file directly -- that exact path, loaded
-// as-is (no maps/ prefix, no resolveRuntimePath): a scratch bake outside
-// maps/ entirely, e.g. from testing:gen_skybox_probe + map_compile, never
-// needs to sit under the checked-in maps/ tree just to be viewable.
-[[nodiscard]] unbound::GameMap resolveMap(SceneScript const& script) {
-    if (script.map_name.empty()) return unbound::flatFloor();
-    constexpr std::string_view k_fpsmap_suffix = ".fpsmap";
-    if (script.map_name.size() >= k_fpsmap_suffix.size() &&
-        script.map_name.compare(script.map_name.size() - k_fpsmap_suffix.size(),
-                                k_fpsmap_suffix.size(), k_fpsmap_suffix) == 0) {
-        return unbound::loadMap(script.map_name);
-    }
-    std::string const path =
-        unbound::platform::resolveRuntimePath("maps/" + script.map_name + ".fpsmap");
-    return unbound::loadMap(path);
-}
-
 // The config directory both the numeric `--loadout` load and every menu's own file listing
 // (config_menu's load/save-as combos, loadout_screen's saved file) read: `UNBOUND_CONFIG_DIR`
 // when set and non-empty, else the game's own runtime `configs/` -- the one rule `resolveLoadout`
@@ -126,13 +105,14 @@ constexpr double k_scripted_ping_ms = 25.0;
 [[nodiscard]] std::vector<unbound::render::SpectatorRow> spectatorRowsFixture(int per_team) {
     using unbound::mm;
     using unbound::s;
-    std::array<unbound::weapon::WeaponType, 6> const weapons = {
+    std::array<unbound::weapon::WeaponType, 7> const weapons = {
         unbound::weapon::WeaponType::k_disc_launcher_m,
         unbound::weapon::WeaponType::k_chaingun_l,
         unbound::weapon::WeaponType::k_pistol,
         unbound::weapon::WeaponType::k_shuriken_launcher_s,
         unbound::weapon::WeaponType::k_railgun,
-        unbound::weapon::WeaponType::k_mortar};
+        unbound::weapon::WeaponType::k_mortar,
+        unbound::weapon::WeaponType::k_boom_blaster};
     std::array<unbound::suit::SuitType, 3> const suits = {unbound::suit::SuitType::k_light,
                                                           unbound::suit::SuitType::k_medium,
                                                           unbound::suit::SuitType::k_heavy};
@@ -391,7 +371,7 @@ int main(int argc, char** argv) {
 
     unbound::GameMap map;
     try {
-        map = resolveMap(script);
+        map = unbound::tools::resolveSceneMap(script.map_name);
     } catch (std::exception const& e) {
         std::fprintf(stderr, "scene_viewer: failed to load map: %s\n", e.what());
         return 2;

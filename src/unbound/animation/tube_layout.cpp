@@ -11,10 +11,12 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -122,6 +124,22 @@ struct Sample {
     double ms;
 };
 
+/// \brief The distance (mm) from `p` (mm) to the box `box`, 0 inside.
+double liftBoxDistanceMm(WeaponBoxPose const& box, Vec3<double> const& p) {
+    Vec3<double> const c{box.center.x.numerical_value_in(mm), box.center.y.numerical_value_in(mm),
+                         box.center.z.numerical_value_in(mm)};
+    std::array<Vec3<double>, 3> const axes{box.right, box.up, box.forward};
+    std::array<double, 3> const half{box.half_extents.x.numerical_value_in(mm),
+                                     box.half_extents.y.numerical_value_in(mm),
+                                     box.half_extents.z.numerical_value_in(mm)};
+    double sum = 0.0;
+    for (std::size_t a = 0; a < 3; ++a) {
+        double const out = std::max(0.0, std::abs(dot(p - c, axes[a])) - half[a]);
+        sum += out * out;
+    }
+    return std::sqrt(sum);
+}
+
 }  // namespace
 
 std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot) {
@@ -129,7 +147,6 @@ std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot)
     if (!tubeArm(suit, slot, TubeSide::k_right).has_value()) return guns;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
-        if (type == weapon::WeaponType::k_ball_launcher) continue;
         Category const category = weapon::describe(type).category;
         bool const fits = category == Category::k_side_arm || category == Category::k_small ||
                           (slot == StowSlot::k_medium && category == Category::k_medium);
@@ -185,12 +202,15 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
                       .outgoing_length_mm = {0.0, 0.0, 0.0},
                       .right_reach_mm = 0.0,
                       .left_reach_mm = 0.0,
-                      .anchor_step_mm = 0.0};
+                      .held_step_mm = 0.0};
     auto const rear = [](WeaponBoxPose const& box) {
         return mmOf(box.center - box.forward * box.half_extents.z);
     };
+    auto const driven = [&](WeaponBoxPose const& box, bool by_muzzle) {
+        return by_muzzle ? mmOf(box.center + box.forward * box.half_extents.z) : rear(box);
+    };
     std::optional<V> previous_in;
-    std::optional<V> previous_out;
+    std::optional<WeaponBoxPose> previous_out;
     for (std::size_t k = 0; k <= steps; ++k) {
         double const p = static_cast<double>(k) / static_cast<double>(steps);
         SwitchGunPose const in = tubeIncomingPoseOn(state, aim, layout.slot, keys, p);
@@ -198,17 +218,18 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
         samples.push_back({foldedOn(in.box, gun), true, p * duration_ms});
         samples.push_back({foldedOn(out.box, gun), false, p * duration_ms});
         V const a_in = rear(in.box);
-        V const a_out = rear(out.box);
         if (previous_in.has_value()) {
             m.incoming_length_mm[in.holder == Holder::k_right_tube ? 0 : 1] +=
                 magnitude(a_in - *previous_in);
             std::size_t const leg = out.holder == Holder::k_right_hand  ? 0
                                     : out.holder == Holder::k_left_hand ? 1
                                                                         : 2;
-            m.outgoing_length_mm[leg] += magnitude(a_out - *previous_out);
+            bool const by_muzzle = out.holder == Holder::k_left_tube;
+            m.outgoing_length_mm[leg] +=
+                magnitude(driven(out.box, by_muzzle) - driven(*previous_out, by_muzzle));
         }
         previous_in = a_in;
-        previous_out = a_out;
+        previous_out = out.box;
     }
 
     std::span<BodyPart const> const body = suitCoreBody(suit);
@@ -275,21 +296,37 @@ TubePathMeasure measureTubePaths(TubeLayoutState const& layout, TubeSwitchKeys c
     for (double const pitch_deg : {-60.0, 0.0, 60.0}) {
         double const pitch = pitch_deg * std::numbers::pi / 180.0;
         WeaponAim const pitched{.frame = {0.0, std::cos(pitch), std::sin(pitch)}, .target = {}};
-        std::optional<V> last_in;
-        std::optional<V> last_out;
+        std::optional<WeaponBoxPose> last_in;
+        std::optional<SwitchGunPose> last_out;
         for (std::size_t k = 0; k <= ms_steps; ++k) {
             double const p = static_cast<double>(k) / static_cast<double>(ms_steps);
-            V const a_in = rear(tubeIncomingPoseOn(state, pitched, layout.slot, keys, p).box);
-            V const a_out = rear(tubeOutgoingPoseOn(state, pitched, layout.slot, keys, p).box);
+            WeaponBoxPose const in = tubeIncomingPoseOn(state, pitched, layout.slot, keys, p).box;
+            SwitchGunPose const out = tubeOutgoingPoseOn(state, pitched, layout.slot, keys, p);
             if (last_in.has_value()) {
-                m.anchor_step_mm = std::max(
-                    {m.anchor_step_mm, magnitude(a_in - *last_in), magnitude(a_out - *last_out)});
+                bool const by_muzzle = out.holder == Holder::k_left_tube;
+                m.held_step_mm = std::max(
+                    {m.held_step_mm, magnitude(rear(in) - rear(*last_in)),
+                     magnitude(driven(out.box, by_muzzle) - driven(last_out->box, by_muzzle))});
             }
-            last_in = a_in;
-            last_out = a_out;
+            last_in = in;
+            last_out = out;
         }
     }
     return m;
+}
+
+weapon::WeaponType tubeStandInLargeGun() {
+    weapon::WeaponType best = weapon::WeaponType::k_none;
+    MilliMeterI32 best_right = 0 * mm;
+    for (weapon::WeaponDescription const& d : weapon::k_weapons) {
+        if (d.category != weapon::WeaponCategoryType::k_large) continue;
+        MilliMeterI32 const right = weaponBoxHalfExtents(d.type).right;
+        if (best == weapon::WeaponType::k_none || right > best_right) {
+            best = d.type;
+            best_right = right;
+        }
+    }
+    return best;
 }
 
 TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
@@ -307,7 +344,7 @@ TubeClearance measureTubeClearance(TubeLayoutState const& layout) {
         extras.push_back(weapon::WeaponType::k_chaingun_m);
     if (own == StowSlot::k_medium && capacity.small > 0)
         extras.push_back(weapon::WeaponType::k_chaingun_s);
-    if (capacity.large > 0) extras.push_back(weapon::WeaponType::k_mortar);
+    if (capacity.large > 0) extras.push_back(tubeStandInLargeGun());
     for (weapon::WeaponType const extra : extras) {
         for (std::size_t i = static_cast<std::size_t>(InventorySlot::k_weapon_1);
              i <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++i) {
@@ -434,6 +471,51 @@ double tubeMaxStretch(TubeLayoutState const& layout) {
         }
     }
     return stretch;
+}
+
+LiftArmClearance measureLiftArmClearance(TubeLayoutState const& layout,
+                                         TubeSwitchKeys const& keys) {
+    PlayerState const& state = layout.state;
+    suit::SuitType const suit = state.spawn.suit_type;
+    WeaponAim const aim{.frame = {0.0, 1.0, 0.0}, .target = {}};
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
+    Vec3<Length> const root = detail::weaponArmRootOn(state, torso, 1.0);
+    std::array<Vec3<Length>, 4> const idle =
+        armForward(root, chest, armKeyframeDirections(ArmKeyframe::k_idle, suit, 1.0), lengths, 3);
+    std::array<Vec3<Length>, 4> const lifted = armForward(
+        root, chest, armKeyframeDirections(ArmKeyframe::k_switch_lift, suit, 1.0), lengths, 3);
+    double const radius =
+        static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
+    double const duration_ms =
+        static_cast<double>(toNanos(suit::describe(suit).slot_switch_duration)) / 1e6;
+    std::int64_t const steps = std::llround(duration_ms);
+    LiftArmClearance least{.mm = std::numeric_limits<double>::infinity(), .ms = 0.0, .lift = 0.0};
+    for (std::int64_t k = 0; k <= steps; ++k) {
+        double const p = static_cast<double>(k) / static_cast<double>(steps);
+        double const lift = std::clamp(
+            std::min({1.0, p / k_switch_lift_blend, (1.0 - p) / k_switch_lift_blend}), 0.0, 1.0);
+        std::array<Vec3<Length>, 4> const joints =
+            blendArmJoints(idle, lifted, lengths, 3, lift, chest);
+        std::vector<Vec3<double>> samples;
+        for (std::size_t s = 0; s < 3; ++s) {
+            for (int j = 0; j <= 40; ++j) {
+                Vec3<Length> const q = joints[s] + (joints[s + 1] - joints[s]) * (j / 40.0);
+                samples.push_back({q.x.numerical_value_in(mm), q.y.numerical_value_in(mm),
+                                   q.z.numerical_value_in(mm)});
+            }
+        }
+        for (WeaponBoxPose const& box :
+             {tubeIncomingPoseOn(state, aim, layout.slot, keys, p).box,
+              tubeOutgoingPoseOn(state, aim, layout.slot, keys, p).box}) {
+            for (Vec3<double> const& q : samples) {
+                double const d = liftBoxDistanceMm(box, q) - radius;
+                if (d < least.mm) least = {.mm = d, .ms = p * duration_ms, .lift = lift};
+            }
+        }
+    }
+    return least;
 }
 
 }  // namespace unbound

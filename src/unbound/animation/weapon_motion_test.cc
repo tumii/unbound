@@ -1391,7 +1391,7 @@ TEST(IdleWeaponPoseTest, BackRestsDoNotDependOnPitch) {
     }
 }
 
-TEST(IdleWeaponPoseTest, SmallAndMediumPointBackGripRightAndLargeHangsMuzzleUp) {
+TEST(IdleWeaponPoseTest, SmallAndMediumLieBarrelLeftGripBackAndLargeHangsMuzzleUp) {
     double const yaw = -0.6;
     Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
     Vec3<double> const heading_right{std::sin(yaw), -std::cos(yaw), 0.0};
@@ -1404,8 +1404,8 @@ TEST(IdleWeaponPoseTest, SmallAndMediumPointBackGripRightAndLargeHangsMuzzleUp) 
                 EXPECT_NEAR(pose.forward.z, 1.0, 1e-12);
                 EXPECT_NEAR(dot(pose.up, heading), -1.0, 1e-12);
             } else {
-                EXPECT_NEAR(dot(pose.forward, heading), -1.0, 1e-9) << "pointing back";
-                EXPECT_NEAR(dot(pose.up, heading_right), -1.0, 1e-9) << "grip to the right";
+                EXPECT_NEAR(dot(pose.forward, heading_right), -1.0, 1e-9) << "barrel left";
+                EXPECT_NEAR(dot(pose.up, heading), 1.0, 1e-9) << "top face to the pack, grip back";
             }
         }
     }
@@ -2462,7 +2462,7 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayIsItsReadyPathBackwards) {
 
 // --- side arm models ---
 
-TEST(WeaponPartPosesTest, BallLauncherIsOneFrustumWithItsHalfExtentsThenTheTriggerBoxLast) {
+TEST(WeaponPartPosesTest, BallLauncherIsOneCylinderWithItsHalfExtentsThenTheTriggerBoxLast) {
     weapon::WeaponType const w = weapon::WeaponType::k_ball_launcher;
     WeaponBoxPose const envelope{Vec3<Length>{100.0 * mm, 200.0 * mm, 300.0 * mm},
                                  Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0},
@@ -2471,13 +2471,13 @@ TEST(WeaponPartPosesTest, BallLauncherIsOneFrustumWithItsHalfExtentsThenTheTrigg
     WeaponPartPoses const posed =
         weaponPartPoses(envelope, w, 0.0, 0.0, 0.0, weapon::describe(w).category);
     ASSERT_EQ(posed.count, 2U);
-    WeaponPartPose const& cone = posed.parts[0];
-    EXPECT_EQ(cone.shape, WeaponPartShape::k_frustum);
+    WeaponPartPose const& body = posed.parts[0];
+    EXPECT_EQ(body.shape, WeaponPartShape::k_cylinder);
     Vec3<Length> const expected = weaponFrameVec(weaponParts(w)[0].half_extents);
-    EXPECT_QUANTITY_NEAR(cone.pose.half_extents.x, expected.x, k_tol);  // front radius
-    EXPECT_QUANTITY_NEAR(cone.pose.half_extents.y, expected.y, k_tol);  // rear radius
-    EXPECT_QUANTITY_NEAR(cone.pose.half_extents.z, expected.z, k_tol);  // half length
-    EXPECT_NEAR(dot(cone.pose.forward, envelope.forward), 1.0, 1e-9);
+    EXPECT_QUANTITY_NEAR(body.pose.half_extents.x, expected.x, k_tol);
+    EXPECT_QUANTITY_NEAR(body.pose.half_extents.y, expected.y, k_tol);
+    EXPECT_QUANTITY_NEAR(body.pose.half_extents.z, expected.z, k_tol);
+    EXPECT_NEAR(dot(body.pose.forward, envelope.forward), 1.0, 1e-9);
     WeaponPartPose const& trigger = posed.parts[1];
     EXPECT_EQ(trigger.shape, WeaponPartShape::k_box);
     Vec3<Length> const trigger_half = weaponFrameVec(k_weapon_trigger_half_extents);

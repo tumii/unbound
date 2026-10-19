@@ -25,8 +25,7 @@
 // The promises the constants below are bounded by (the body posed by `posedBodyPartPoses(state,
 // aim, now, bodyMotionTarget(state, aim))` of animation/body_pose.hpp, a settled hold, the target
 // on the view ray 10 m and 1 km out, `state.live.look.view_yaw` the view's yaw; "a gun" is every
-// side arm, small and medium gun but the ball launcher (a development tool, outside the hold rules
-// of modelling/suit/hold_table.hpp) on every carrier of that class or a larger one the suit has,
+// side arm, small and medium gun on every carrier of that class or a larger one the suit has,
 // held by `firingWeaponPose`; "clear": no point of a weapon part but the trigger box strictly
 // inside a body part other than the arm parts that hold it; "reaches" means the right wrist target
 // `humanArmPoses` derives for the gun's grip lies within `upper_arm_length + forearm_length` of the
@@ -50,7 +49,7 @@
 //      the light's pistol at -89), 242 mm skiing (B), 223 mm airborne (C) and 239 mm walking (E).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
-//      the right hand reaches the grip of every gun but the ball launcher.
+//      the right hand reaches the grip of every gun.
 //      A walker is also standing, so A and D cover it at every
 //      view pitch from -89 to +89 degrees; `walkLookScale` takes the
 //      stride and `walkDrop` away at steep looks for that.
@@ -104,8 +103,7 @@ inline constexpr double k_body_motion_degree = std::numbers::pi / 180.0;
 
 /// \brief The largest lean of the whole body into its flight, in radians (15 degrees).
 ///   Engineering; bounded by promise C (file comment), which holds with it (so does D, the
-///   right hand's reach, for every gun but the ball launcher; the light suit's ball launcher
-///   misses at +45 with full sideways velocity). No lower value was needed.
+///   right hand's reach). No lower value was needed.
 /// \todo ISSUE 26-10-01-12 Body motion and stride taste
 inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 
@@ -134,8 +132,7 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 ///   promises B and D (the ski field already
 ///   holds the skier `k_ski_layer` above the surface). Promises B and D (file comment: skiing at
 ///   view pitches -45 to +45 degrees every gun is clear of the posed body and the right hand
-///   reaches the grip of every gun but the ball launcher; under the drop the ball launcher's grip
-///   may be out of reach at upward looks on every suit) hold at these drops.
+///   reaches the grip of every gun) hold at these drops.
 /// \todo ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 [[nodiscard]] constexpr Length crouchDrop(suit::SuitType suit) {
     switch (suit) {
@@ -212,11 +209,9 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
 /// \brief The steepest downward look, in radians, at which a walker takes its full stride and
-///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search:
-///   the largest share of the full stride and drop that keeps promise A for every
-///   walker is 1 down to -84 degrees, 0.88 at -85, 0.5 at -86 and 0.12 at -87 (the stride's legs
-///   and the lowered body meet the heavy suit's chaingun M and the light's ball launcher); the
-///   taper from 83 to 87 stays under that.
+///   `walkDrop` (`walkLookScale`; 83 degrees). Chosen with `k_walk_zero_look_down`: at steeper
+///   looks the full stride's legs and the lowered body meet the heavy suit's chaingun M, and the
+///   taper from 83 to 87 keeps promise A for every walker.
 inline constexpr double k_walk_full_look_down = 83.0 * k_body_motion_degree;
 
 /// \brief The steepest upward look, in radians, at which a walker takes its full stride and

@@ -11,6 +11,7 @@
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -55,15 +56,34 @@ inline constexpr FrameOffsetMm k_weapon_grip_min_half_section{
 inline constexpr FrameOffsetMm k_weapon_side_arm_grip_min_half_section{
     .right = 24 * mm, .forward = 0 * mm, .up = 24 * mm};
 
-/// \brief The thumper's half length, kept shorter than the side arms' class length (see
-///   `weaponBoxHalfExtents`).
-inline constexpr MilliMeterI32 k_thumper_half_length = 130 * mm;
+/// \brief The thumper's half length: its shell's half length plus the bore wall,
+///   `weapon::k_launcher_grenade_half_length + k_weapon_bore_wall` (110 mm), so the box holds the
+///   shell end to end with the wall the bore keeps around it.
+inline constexpr MilliMeterI32 k_thumper_half_length =
+    weapon::k_launcher_grenade_half_length + k_weapon_bore_wall;
 
-/// \brief The ball launcher's cone: radius at the muzzle (10 mm under its ball's 150 mm, "almost
-///   fit the ball"), radius at the rear, and half length. Engineering choices.
-inline constexpr MilliMeterI32 k_ball_launcher_muzzle_radius = 140 * mm;
-inline constexpr MilliMeterI32 k_ball_launcher_rear_radius = 50 * mm;
-inline constexpr MilliMeterI32 k_ball_launcher_half_length = 100 * mm;
+/// \brief The grenade launchers' half cross-sections (right = up), S / M / L: 50 / 60 / 70 mm,
+///   each above the 45 mm bore of their shell and increasing with size.
+inline constexpr std::array<MilliMeterI32, 3> k_grenade_launcher_half_section{50 * mm, 60 * mm,
+                                                                              70 * mm};
+
+/// \brief The corner radius of a rounded box of `half_extents`: `min(right, up) / 3`, rounded
+///   down to a multiple of 5 mm (`forward` unread). So the mortar's (155, _, 155) gives 50, the
+///   thumper's (45, _, 45) 15 and the grenade launchers' 50 / 60 / 70 give 15 / 20 / 20. Greater
+///   than 0 for every section with `min(right, up) >= 15 mm`; 0 below that. Pure, constexpr.
+/// \pre `half_extents.right >= 0` and `half_extents.up >= 0`.
+[[nodiscard]] constexpr MilliMeterI32 roundedCornerRadius(FrameOffsetMm const& half_extents) {
+    MilliMeterI32 const third = std::min(half_extents.right, half_extents.up) / 3;
+    return (third / 5) * 5;
+}
+
+/// \todo ISSUE 26-10-19-09 Boom blaster readability
+/// \brief The boom blaster's half width (right), the largest multiple of 10 mm in [130, 400]
+///   that the large-gun hold, clearance, idle and tube gates admit.
+inline constexpr MilliMeterI32 k_boom_blaster_half_width = 180 * mm;
+
+/// \brief The boom blaster's half thickness (up): a flat slab, above the grip minimum.
+inline constexpr MilliMeterI32 k_boom_blaster_half_thickness = 40 * mm;
 
 /// \brief Barrels per cluster: chaingun s 3, m 5, l 4 (design data); 0 for every other weapon.
 ///   A chaingun's `weaponParts` holds this many `spins` parts per distinct `spin_axis_offset`
@@ -104,10 +124,11 @@ inline constexpr MilliMeterI32 k_ball_launcher_half_length = 100 * mm;
 ///   for every other category. Strictly increasing on every axis from side arm to large.
 /// \detail The lengths are per-class median lengths rounded to 10 mm; the cross-sections an
 ///   engineering choice. The side arm is 6/5 of (40, 130, 45) on every axis. It is a maximum:
-///   every gun's length is its class's `forward` except the thumper's and the ball
-///   launcher's (shorter, see `weaponBoxHalfExtents`), and its cross-section is what its bore and
+///   every gun's length is its class's `forward` except the thumper's (shorter, see
+///   `weaponBoxHalfExtents`), and its cross-section is what its bore and
 ///   grip need (`weaponBoxHalfExtents`), which stays within the class's `right`/`up` unless the
-///   bore itself is wider.
+///   bore itself is wider, except the grenade launchers s/m/l, whose sections are their own
+///   (`k_grenade_launcher_half_section`, 50 / 60 / 70 mm, within their classes).
 [[nodiscard]] constexpr FrameOffsetMm weaponClassTarget(weapon::WeaponCategoryType category) {
     switch (category) {
         case weapon::WeaponCategoryType::k_side_arm:
@@ -181,15 +202,15 @@ inline namespace modelling {
 }
 
 /// \brief The `(right, up)` half cross-section (`forward` is 0) of `type`'s bore: for every type
-/// but
-///   the ball launcher the smallest that holds its drawn round (`r = drawnRoundRadius(type)`) with
-///   `k_weapon_bore_wall` (`w`) around it; for the ball launcher its muzzle, narrower than its
+///   but the ball launcher the smallest that holds its drawn round (`r = drawnRoundRadius(type)`)
+///   with `k_weapon_bore_wall` (`w`) around it; for the ball launcher its muzzle, narrower than its
 ///   ball. By the constructions of this header:
 ///   - a single bore on the axis (pistol, thumper, grenade launchers s/m/l, mortar, railgun):
-///     `(r + w, r + w)`;
-///   - the ball launcher: its muzzle, `(k_ball_launcher_muzzle_radius, 0,
-///     k_ball_launcher_muzzle_radius)`, not its ball plus wall (the muzzle is 10 mm narrower than
-///     the ball);
+///     `(r + w, r + w)`; the thumper and grenade launchers fire the 40 mm launcher shell, so
+///     (45, 45);
+///   - the ball launcher: its muzzle, the side-arm grip floor's section
+///     `(k_weapon_side_arm_grip_min_half_section.right, 0,
+///     k_weapon_side_arm_grip_min_half_section.up)` = (24, 0, 24), not its 150 mm ball plus wall;
 ///   - the shotgun (two barrels side by side, `k_shotgun_barrel_gap` apart): `(2 (r + w) +
 ///     k_shotgun_barrel_gap, r + w)`;
 ///   - a disc or shuriken launcher (a flat slot): `(r + w, r * 12 / 100 + w)` (`12/100` =
@@ -197,14 +218,21 @@ inline namespace modelling {
 ///   - a chaingun: its barrel clusters' outer bound, `c = chaingunRingRadius(type) +
 ///     k_chaingun_barrel_draw_radius`: s and m `(c, c)`; l (two clusters side by side, axes at
 ///     `right = +-(c + k_chaingun_cluster_gap / 2)`) `(2c + k_chaingun_cluster_gap / 2, c)`;
-///   - an impaler or ex-tip impaler: its spine's bore `(r + w, r + w)`.
+///   - an impaler or ex-tip impaler: its spine's bore `(r + w, r + w)`;
+///   - the boom blaster (its parts are push spheres, not solid rounds): its whole box section,
+///     `(k_boom_blaster_half_width, k_boom_blaster_half_thickness)`.
 ///   Zero for every other type (`k_none`, melee, and every arm item but the railgun: none of
 ///   them fires through a bore).
 [[nodiscard]] constexpr FrameOffsetMm weaponBoreHalfExtents(weapon::WeaponType type) {
     if (type == weapon::WeaponType::k_ball_launcher) {
-        return {.right = k_ball_launcher_muzzle_radius,
+        return {.right = k_weapon_side_arm_grip_min_half_section.right,
                 .forward = 0 * mm,
-                .up = k_ball_launcher_muzzle_radius};
+                .up = k_weapon_side_arm_grip_min_half_section.up};
+    }
+    if (type == weapon::WeaponType::k_boom_blaster) {
+        return {.right = k_boom_blaster_half_width,
+                .forward = 0 * mm,
+                .up = k_boom_blaster_half_thickness};
     }
     MilliMeterI32 const bore = drawnRoundRadius(type) + k_weapon_bore_wall;
     if (chaingunBarrelCount(type) > 0) {
@@ -243,7 +271,8 @@ namespace detail {
 ///   `right`/`up` the larger of `weaponBoreHalfExtents(type)`'s and the grip floor's: the grip
 ///   floor is `k_weapon_side_arm_grip_min_half_section` for a side arm,
 ///   `k_weapon_grip_min_half_section` for small, medium and large. The envelope of every such gun
-///   except the impalers, the thumper (shorter) and the ball launcher, and the impalers' spine.
+///   except the impalers, the thumper (shorter) and the grenade launchers (their own sections), and
+///   the impalers' spine.
 [[nodiscard]] constexpr FrameOffsetMm classRuleHalfExtents(weapon::WeaponType type) {
     weapon::WeaponCategoryType const category = weapon::describe(type).category;
     FrameOffsetMm const target = weaponClassTarget(category);
@@ -302,33 +331,33 @@ inline namespace modelling {
 /// \brief The weapon's box envelope as half extents in the weapon frame (`right` = half width,
 ///   `up` = half height, `forward` = half length).
 /// \detail For every weapon of category side arm, small, medium or large except the impalers, the
-///   thumper and the ball launcher (`c = weapon::describe(type).category`): `forward ==
+///   thumper and the grenade launchers s/m/l (`c = weapon::describe(type).category`): `forward ==
 ///   weaponClassTarget(c).forward` (the class length) and per cross axis the larger of
 ///   `weaponBoreHalfExtents(type)` and the grip floor, `k_weapon_side_arm_grip_min_half_section`
 ///   for a side arm and `k_weapon_grip_min_half_section` for small, medium and large (just big
 ///   enough for the round with its walls and for a valid grip). So pistol (24, 156, 24),
-///   shotgun (36, 156, 24). The class target is a maximum: the cross-section stays within
-///   `weaponClassTarget(c)` wherever the bore does; the wider bores set their own
-///   (the thumper, mortar, chaingun L and the disc and shuriken launchers' width).
-///   So a disc or shuriken launcher is a flat slot around its disc's bore (`up` 20, 20, 24 mm for
-///   the disc launchers s/m/l and 20, 20, 21 mm for the shuriken launchers s/m/l).
-///   `k_thumper`: the class rule's cross-section with `forward = k_thumper_half_length` (130 mm),
-///   shorter than the side arms' 156 mm (at 156 mm its rest on the light suit's forearm cuts into
-///   the left hand), so (75, 130, 75). `k_ball_launcher`:
-///   `(k_ball_launcher_muzzle_radius, k_ball_launcher_half_length, k_ball_launcher_muzzle_radius)`
-///   = (140, 100, 140), shorter than its class length and narrower than its ball (a development
-///   tool, exempt from the class rule).
-///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
-///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
-///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 400, 60): 80 cm long.
-///   `k_melee`, `k_shock_lance` (15, 350, 50). Zero on every axis for `k_none` and every other
-///   `k_arm`-category weapon (throwables, grapple, protector, marker never occupy a drawn slot
-///   box). Strictly positive on every axis for every other weapon. Within each s/m/l family
-///   (chaingun, disc launcher, shuriken launcher, grenade launcher, impaler) `forward` strictly
-///   increases with size and `right` never decreases; `up` never decreases except from chaingun M
-///   to L (L's two clusters sit side by side, lower than M's single ring). Every weapon's
-///   cross-section holds its round (`right >= weaponBoreHalfExtents(type).right`, `up >=
-///   weaponBoreHalfExtents(type).up`).
+///   shotgun (36, 156, 24), ball launcher (24, 156, 24) (its bore is its muzzle, the grip floor).
+///   The class target is a maximum: the cross-section stays within `weaponClassTarget(c)` wherever
+///   the bore does; the wider bores set their own (the mortar, chaingun L and the disc and shuriken
+///   launchers' width). So a disc or shuriken launcher is a flat slot around its disc's bore (`up`
+///   20, 20, 24 mm for the disc launchers s/m/l and 20, 20, 21 mm for the shuriken launchers
+///   s/m/l). `k_thumper`: the class rule's cross-section (its bore, above the side-arm grip floor)
+///   with `forward = k_thumper_half_length` (its shell plus wall), so (45, 110, 45). Grenade
+///   launchers s/m/l: `right == up == k_grenade_launcher_half_section[0 / 1 / 2]` with the class
+///   length, so (50, 200, 50), (60, 250, 60), (70, 300, 70). `k_boom_blaster`: a flat slab
+///   `(k_boom_blaster_half_width, class length, k_boom_blaster_half_thickness)`, as broad as the
+///   heavy's large hold admits. Impalers and ex-tip impalers (one envelope per size): `forward` the
+///   class length, `right == up` the smallest integer mm bounding every crossbow half-limb at every
+///   roll around a spine of that rule (see `weaponParts`), never below the spine. `k_railgun` (60,
+///   400, 60): 80 cm long. `k_melee`, `k_shock_lance` (15, 350, 50). Zero on every axis for
+///   `k_none` and every other `k_arm`-category weapon (throwables, grapple, protector, marker never
+///   occupy a drawn slot box). Strictly positive on every axis for every other weapon. Within each
+///   s/m/l family (chaingun, disc launcher, shuriken launcher, grenade launcher, impaler) `forward`
+///   strictly increases with size and `right` never decreases; `up` never decreases except from
+///   chaingun M to L (L's two clusters sit side by side, lower than M's single ring). Every
+///   weapon's cross-section holds its bore (`right >= weaponBoreHalfExtents(type).right`, `up >=
+///   weaponBoreHalfExtents(type).up`), and so its round, except the boom blaster, whose
+///   shockwave parts are not solid rounds (its bore is its box section).
 /// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
@@ -337,10 +366,22 @@ inline namespace modelling {
             return {.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
         case weapon::WeaponType::k_railgun:
             return {.right = 60 * mm, .forward = 400 * mm, .up = 60 * mm};
-        case weapon::WeaponType::k_ball_launcher:
-            return {.right = k_ball_launcher_muzzle_radius,
-                    .forward = k_ball_launcher_half_length,
-                    .up = k_ball_launcher_muzzle_radius};
+        case weapon::WeaponType::k_grenade_launcher_s:
+            return {.right = k_grenade_launcher_half_section[0],
+                    .forward = weaponClassTarget(weapon::describe(type).category).forward,
+                    .up = k_grenade_launcher_half_section[0]};
+        case weapon::WeaponType::k_grenade_launcher_m:
+            return {.right = k_grenade_launcher_half_section[1],
+                    .forward = weaponClassTarget(weapon::describe(type).category).forward,
+                    .up = k_grenade_launcher_half_section[1]};
+        case weapon::WeaponType::k_grenade_launcher_l:
+            return {.right = k_grenade_launcher_half_section[2],
+                    .forward = weaponClassTarget(weapon::describe(type).category).forward,
+                    .up = k_grenade_launcher_half_section[2]};
+        case weapon::WeaponType::k_boom_blaster:
+            return {.right = k_boom_blaster_half_width,
+                    .forward = weaponClassTarget(weapon::WeaponCategoryType::k_large).forward,
+                    .up = k_boom_blaster_half_thickness};
         case weapon::WeaponType::k_thumper: {
             FrameOffsetMm envelope = detail::classRuleHalfExtents(type);
             envelope.forward = k_thumper_half_length;
@@ -386,12 +427,34 @@ namespace detail {
 inline constexpr std::array<WeaponPart, 2> k_shotgun_parts = shotgunParts();
 
 inline constexpr std::array<WeaponPart, 1> k_ball_launcher_parts{{
-    {.shape = WeaponPartShape::k_frustum,
+    {.shape = WeaponPartShape::k_cylinder,
      .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
-     .half_extents = {.right = k_ball_launcher_muzzle_radius,
-                      .forward = k_ball_launcher_half_length,
-                      .up = k_ball_launcher_rear_radius}},
+     .half_extents = weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher)},
 }};
+
+/// \brief The single part of a rounded-box launcher `type` (mortar, thumper, grenade launcher
+///   s/m/l): a `k_rounded_box` equal to its envelope with long edges rounded by
+///   `roundedCornerRadius` of it.
+[[nodiscard]] constexpr std::array<WeaponPart, 1> roundedLauncherParts(weapon::WeaponType type) {
+    FrameOffsetMm const envelope = weaponBoxHalfExtents(type);
+    return {{
+        {.shape = WeaponPartShape::k_rounded_box,
+         .offset = {.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm},
+         .half_extents = envelope,
+         .corner_radius = roundedCornerRadius(envelope)},
+    }};
+}
+
+inline constexpr std::array<WeaponPart, 1> k_mortar_parts =
+    roundedLauncherParts(weapon::WeaponType::k_mortar);
+inline constexpr std::array<WeaponPart, 1> k_thumper_parts =
+    roundedLauncherParts(weapon::WeaponType::k_thumper);
+inline constexpr std::array<WeaponPart, 1> k_grenade_launcher_s_parts =
+    roundedLauncherParts(weapon::WeaponType::k_grenade_launcher_s);
+inline constexpr std::array<WeaponPart, 1> k_grenade_launcher_m_parts =
+    roundedLauncherParts(weapon::WeaponType::k_grenade_launcher_m);
+inline constexpr std::array<WeaponPart, 1> k_grenade_launcher_l_parts =
+    roundedLauncherParts(weapon::WeaponType::k_grenade_launcher_l);
 
 inline constexpr std::array<WeaponPart, 1> k_railgun_parts{{
     {.shape = WeaponPartShape::k_cylinder,
@@ -579,9 +642,9 @@ inline namespace modelling {
 
 /// \brief The solids `type` is built from, around the envelope centre in the weapon frame;
 ///   empty means "one box equal to the envelope".
-/// \detail Non-empty for the shotgun, the chaingun s/m/l, the railgun, the ball launcher and the
-///   impaler / ex-tip impaler s/m/l, each built by a stated construction inside its envelope `E =
-///   weaponBoxHalfExtents(type)`:
+/// \detail Non-empty for the shotgun, the chaingun s/m/l, the railgun, the mortar, the thumper,
+///   the grenade launchers s/m/l, the ball launcher and the impaler / ex-tip impaler s/m/l, each
+///   built by a stated construction inside its envelope `E = weaponBoxHalfExtents(type)`:
 ///   - shotgun: 2 barrel boxes at `right = +-E.right / 2`, half extents `(E.right / 2 -
 ///     k_shotgun_barrel_gap / 2, E.forward, E.up)`;
 ///   - chaingun: 1 rear block, a box from `-E.forward` to the barrels' rear end (half extents
@@ -594,11 +657,11 @@ inline namespace modelling {
 ///     `+E.forward`, on a ring of `chaingunRingRadius(type)` about the cluster axis, barrel `k` at
 ///     `2 pi k / n` from `+up` toward `-right` (the first at the top), offsets rounded to whole mm;
 ///   - railgun: 1 cylinder filling the envelope;
-///   - ball launcher: 1 `k_frustum` part at offset 0 with `half_extents = {.right =
-///     k_ball_launcher_muzzle_radius, .forward = k_ball_launcher_half_length, .up =
-///     k_ball_launcher_rear_radius}` (front radius 140 > rear radius 50, half length 100); `spins`,
-///     `folds`, `breaks` false, roll 0. It lies inside the envelope (its larger radius is the
-///     envelope's `right` and `up`) and its front end is the envelope's front face;
+///   - mortar, thumper, grenade launcher s/m/l: 1 `k_rounded_box` filling the envelope,
+///     `corner_radius = roundedCornerRadius(E)` (mortar 50, thumper 15, grenade launchers
+///     15 / 20 / 20 mm);
+///   - ball launcher: 1 `k_cylinder` filling the envelope (24, 156, 24); its muzzle is the front
+///     face centre;
 ///   - impaler / ex-tip impaler (shared by both families of one size): 1 spine box at offset 0
 ///     whose half extents follow the class rule (`weaponGripHalfExtents`), then `2 *
 ///     crossbowLimbCount` spinning half-limbs with `folds == true`, consecutive pairs mirrored in
@@ -631,6 +694,16 @@ inline namespace modelling {
             return detail::k_chaingun_l_parts;
         case weapon::WeaponType::k_railgun:
             return detail::k_railgun_parts;
+        case weapon::WeaponType::k_mortar:
+            return detail::k_mortar_parts;
+        case weapon::WeaponType::k_thumper:
+            return detail::k_thumper_parts;
+        case weapon::WeaponType::k_grenade_launcher_s:
+            return detail::k_grenade_launcher_s_parts;
+        case weapon::WeaponType::k_grenade_launcher_m:
+            return detail::k_grenade_launcher_m_parts;
+        case weapon::WeaponType::k_grenade_launcher_l:
+            return detail::k_grenade_launcher_l_parts;
         case weapon::WeaponType::k_ball_launcher:
             return detail::k_ball_launcher_parts;
         case weapon::WeaponType::k_impaler_s:
@@ -688,20 +761,12 @@ inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
 
 /// \brief The box the hands hold on `type` (and the box a rail runs under, `weaponRail`), as half
 ///   extents centred on the envelope and sharing its axes: the impaler / ex-tip impaler spine (the
-///   first `weaponParts` entry, offset 0); `k_ball_launcher`: `(k_ball_launcher_rear_radius,
-///   k_ball_launcher_half_length, k_ball_launcher_rear_radius)`, the cone's rear, so
-///   `weaponTriggerBox` hangs under the rear (its top face at `up = -k_ball_launcher_rear_radius`)
-///   and its top overlaps the cone's slant by design; `k_grapple`: the launcher's own envelope
+///   first `weaponParts` entry, offset 0); `k_grapple`: the launcher's own envelope
 ///   `k_grapple_launcher_half_extents` (its `weaponBoxHalfExtents` is zero), so the launcher's
 ///   rail follows the same rule as every gun's; `weaponBoxHalfExtents(type)` for every other type.
 ///   Pure, constexpr.
 [[nodiscard]] constexpr FrameOffsetMm weaponGripHalfExtents(weapon::WeaponType type) {
     if (type == weapon::WeaponType::k_grapple) return k_grapple_launcher_half_extents;
-    if (type == weapon::WeaponType::k_ball_launcher) {
-        return {.right = k_ball_launcher_rear_radius,
-                .forward = k_ball_launcher_half_length,
-                .up = k_ball_launcher_rear_radius};
-    }
     if (crossbowLimbCount(type) > 0) return weaponParts(type)[0].half_extents;
     return weaponBoxHalfExtents(type);
 }
@@ -763,11 +828,10 @@ inline namespace modelling {
 ///   truncating toward zero; `4 g / 6 == 2 g / 3`). So its top face touches the grip box's bottom
 ///   face, centred under the grip box's rear third, or for the impalers half the spine's half
 ///   length behind its centre (the right arm holding the long spine less bent, inside the human
-///   joint ranges in every body motion). For every type but the impalers and the ball launcher the
+///   joint ranges in every body motion). For every type but the impalers the
 ///   grip box is the envelope and the trigger box lies outside `weaponBoxHalfExtents(type)`,
 ///   directly below it; for an impaler or ex-tip impaler it lies directly under the spine, inside
-///   the (taller) limb envelope; for the ball launcher it hangs under the cone's rear radius,
-///   inside the envelope, its top overlapping the cone's slant. `spins`, `folds`, `breaks` false
+///   the (taller) limb envelope. `spins`, `folds`, `breaks` false
 ///   and `roll` 0: it never spins or folds. Not part of `weaponParts`. Pure, constexpr.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(
     weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
@@ -856,6 +920,24 @@ namespace detail {
     return true;
 }
 static_assert(foldedEnvelopesFitTheBox());
+
+/// \brief Every `k_rounded_box` part has `0 < corner_radius <= min(right, up)` of its half
+///   extents; every other part has `corner_radius == 0`.
+[[nodiscard]] constexpr bool cornerRadiiFitTheirParts() {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        for (WeaponPart const& part : weaponParts(static_cast<weapon::WeaponType>(i))) {
+            bool const rounded = part.shape == WeaponPartShape::k_rounded_box;
+            if (!rounded && part.corner_radius != 0 * mm) return false;
+            if (rounded &&
+                (part.corner_radius <= 0 * mm ||
+                 part.corner_radius > std::min(part.half_extents.right, part.half_extents.up))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static_assert(cornerRadiiFitTheirParts());
 
 }  // namespace detail
 

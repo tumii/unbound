@@ -177,6 +177,11 @@ SynthRecipe fireRecipe(WeaponType w) {
                                 noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 300.0, 0.5)},
                                0.32,
                                120.0};
+        case WeaponType::k_boom_blaster:
+            return SynthRecipe{{tone(Waveform::k_sine, 60.0, 60.0, 350.0, 350.0, 1.0, 4.0),
+                                noise(FilterKind::k_lowpass, 300.0, 300.0, 0.0, 400.0, 0.6)},
+                               0.55,
+                               60.0};
         case WeaponType::k_railgun:
             return SynthRecipe{{filtered(tone(Waveform::k_saw, 1600.0, 1600.0, 0.0, 120.0, 0.4),
                                          FilterKind::k_bandpass, 1600.0, 2.0),
@@ -244,6 +249,7 @@ SynthRecipe bounceRecipe(WeaponType w, double intensity) {
     SynthRecipe recipe;
     switch (weapon::projectile(w)) {
         case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_launcher_grenade:
             recipe =
                 SynthRecipe{{tone(Waveform::k_sine, 420.0, 420.0, 0.0, 30.0, 0.8, 1.0),
                              noise(FilterKind::k_bandpass, 1200.0, 1200.0, 0.0, 50.0, 0.5, 1.5)},
@@ -499,6 +505,7 @@ bool hasFlyby(WeaponType weapon) {
         case weapon::ProjectileType::k_disc:
         case weapon::ProjectileType::k_bolt:
         case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_launcher_grenade:
         case weapon::ProjectileType::k_mortar_shell:
         case weapon::ProjectileType::k_ball:
             return true;

@@ -484,8 +484,8 @@ struct FlagReach {
 ///     otherwise exactly `FK(k_flag_carry)`.
 ///   - `k_idle`, any other item: the idle pose `I = blend(FK(k_idle), FK(k_switch_lift), L)` with
 ///     `L = tubeLiftWeight(state, now, presentation)` (animation/tube_switch.hpp: 0 unless a
-///     tube-stowed gun is on its switch path, then up over the first 20 % of the switch and down
-///     over the last 20 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
+///     tube-stowed gun is on its switch path, then up over the first 3 % of the switch and down
+///     over the last 3 %; exactly `FK(k_idle)` at `L == 0` and `FK(k_switch_lift)` at `L == 1`).
 ///     `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(I, reach(G, up), w)` with
 ///     `G = flagGripPoint(flagPoseAt(f.live.position))` of the reached flag `f` (exactly the reach
 ///     pose at `w == 1`). Every other idle case: exactly `I`. A windup, throw or return in progress

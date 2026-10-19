@@ -332,7 +332,9 @@ struct HudFit {
 /// \brief The selector groups that may draw for `weapon`, most specific first:
 ///   `weapon:<weapon::name>`, `family:<weapon::describe(t).family>`, `kind:<weapon::name of
 ///   weapon::projectile(w)>` (this one only when `weapon::describe(w).firing.pellets > 0` --
-///   melee fires nothing), then `default`. For `std::nullopt` (no body) or
+///   melee fires nothing; a `k_launcher_grenade` weapon -- thumper, grenade launcher s/m/l -- adds
+///   `kind:grenade` right after it, so the grenade group draws for the launchers too), then
+///   `default`. For `std::nullopt` (no body) or
 ///   `weapon::WeaponType::k_none` the list is just
 ///   {"default"}. Pure.
 [[nodiscard]] std::vector<std::string> crosshairCandidates(

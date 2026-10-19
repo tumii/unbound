@@ -126,6 +126,7 @@ cc_library(
     name = "projectile",
     hdrs = ["projectile.hpp"],
     deps = [
+        "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:projectile",
@@ -246,6 +247,19 @@ cc_test(
     srcs = ["projectile_test.cc"],
     deps = [
         ":projectile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "shockwave_test",
+    srcs = ["shockwave_test.cc"],
+    deps = [
+        ":projectile",
+        "//unbound/common:extension",
+        "//unbound/common:weapon",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

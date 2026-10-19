@@ -168,11 +168,13 @@ cc_library(
         "weapon/payload_description.hpp",
         "weapon/payload_type.hpp",
         "weapon/payloads.hpp",
+        "weapon/pellet_mix.hpp",
         "weapon/projectile_description.hpp",
         "weapon/projectile_properties.hpp",
         "weapon/projectile_type.hpp",
         "weapon/projectiles.hpp",
         "weapon/protector.hpp",
+        "weapon/shockwave.hpp",
         "weapon/slot.hpp",
         "weapon/spinup.hpp",
         "weapon/weapon_categories.hpp",
@@ -289,6 +291,19 @@ cc_test(
     deps = [
         ":extension",
         ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The Shockwave rows, the shockwave and shotgun pellet patterns, fireEnergyCost and pelletMix.
+cc_test(
+    name = "shockwave_test",
+    srcs = ["weapon/shockwave_test.cc"],
+    deps = [
+        ":extension",
+        ":weapon",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -57,6 +57,8 @@ inline constexpr double k_melee_extend_fraction = 0.2;
 struct WeaponPartPose {
     WeaponPartShape shape;
     WeaponBoxPose pose;
+    /// The part's `WeaponPart::corner_radius` (a `k_rounded_box`'s); 0 for every other shape.
+    Length corner_radius{};
 };
 
 /// \brief A fixed-capacity list of posed parts (no allocation in the pose path): room for
@@ -76,7 +78,7 @@ struct WeaponPartPoses {
 ///   pose's `right`/`up` basis is the envelope's rolled by that same `roll` (`right' =
 ///   right*cos(roll) + up*sin(roll)`, `up' = up*cos(roll) - right*sin(roll)`; a cylinder's shape is
 ///   unaffected, its `half_extents.x == .y`); `forward` is the envelope's; `half_extents` is the
-///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part (the ball launcher's cone) is
+///   part's own `weaponFrameVec(half_extents)`. A `k_frustum` part is
 ///   posed like a box part; its `half_extents` keep the frustum meaning (x front radius, y rear
 ///   radius, z half length).
 ///
@@ -201,7 +203,8 @@ struct WeaponPartPoses {
         Vec3<double> const right = to_world(rolled(local_right));
         Vec3<double> const up = to_world(rolled(local_up));
         result.parts[i] =
-            WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents}};
+            WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents},
+                           MilliMeterF64{part.corner_radius}};
     }
     result.count = n;
     append_underside();
@@ -480,14 +483,14 @@ namespace detail {
 ///   rest).gun` with `R = humanArmPoses(state, aim, now, motion, presentation).right` and `rest =
 ///   sidearmHarness(suit).rest_angle` in radians), `k_melee` along the outside of the left forearm,
 ///   `k_small`/`k_medium` on their tube stow
-///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: pointing straight back
-///   from the pack, grip to the right, the small gun on the lower pack, the medium gun on the upper
+///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: lying across the
+///   pack, barrel left, grip back, the small gun on the lower pack, the medium gun on the upper
 ///   pack), `k_large` hanging muzzle up from the large arm's claws
 ///   (`armReadyPose(state, aim, -1, weapon, 0, motion).gun`, the ready path's hang end: exactly
 ///   `hangingWeaponPose(state, aim.frame, -1, weapon, motion)`, the claw anchor on the hanging
 ///   arm's effector; the slot's weapon, medium guns included). Any other class
 ///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests on the small
-///   slot's stow key (`tubeKeyPose` of `tubeSwitchKeys(suit, k_small)->stow`).
+///   slot's stow key (`tubeKeyPose` of `*tubeStowKey(suit, k_small, weapon)`).
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
 ///   below reads them.
@@ -572,7 +575,9 @@ namespace detail {
         return tubeStowPose(state, aim, slot, motion);
     }
     return tubeKeyPose(state, aim, slot,
-                       tubeSwitchKeys(state.spawn.suit_type, StowSlot::k_small)->stow, motion);
+                       *tubeStowKey(state.spawn.suit_type, StowSlot::k_small,
+                                    state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]),
+                       motion);
 }
 
 /// \brief The slot of `state`'s side arm: the first numbered slot (`k_weapon_1` to `k_weapon_4`)

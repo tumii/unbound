@@ -869,7 +869,7 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
 }
 
 // Under the standing body motion, the view yaw set to the view's yaw: how far the grip's wrist
-// target of every hand-held gun but the ball launcher lies beyond the full reach of the right
+// target of every hand-held gun lies beyond the full reach of the right
 // shoulder at every whole-degree view pitch from -89 to +89 (measured; where it does, the right
 // arm stretches toward the grip). The worst shortfall per suit is logged.
 TEST(HumanArmReachTest,
@@ -889,7 +889,6 @@ TEST(HumanArmReachTest,
                     continue;
                 }
                 if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
-                if (w == weapon::WeaponType::k_ball_launcher) continue;
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
                 PlayerState state = holding(suit, hc.weapons, hc.slot);
@@ -949,7 +948,6 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
                     continue;
                 }
                 if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
-                if (w == weapon::WeaponType::k_ball_launcher) continue;
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
                 PlayerState state = holding(suit, hc.weapons, hc.slot);
@@ -1388,10 +1386,10 @@ std::optional<std::pair<SlotWeapons, InventorySlot>> placedOn(suit::SuitType sui
     return std::pair{weapons, slot};
 }
 
-// Every gun `carrierClass` can put on the small carrier (side arm and small, the ball launcher
-// included when it is one) has the right wrist of its grip at the hand-over key (the palm on
-// `gripPalmPoint`, the wrist `wrist_to_palm` behind it along the gun) within the right arm's reach
-// of the right shoulder joint, on every suit, at level aim and a turned heading.
+// Every gun `carrierClass` can put on the small carrier (side arm and small) has the right wrist of
+// its grip at the hand-over key (the palm on `gripPalmPoint`, the wrist `wrist_to_palm` behind it
+// along the gun) within the right arm's reach of the right shoulder joint, on every suit, at level
+// aim and a turned heading.
 TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1414,7 +1412,7 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
                 Hand const grip =
                     gripHand(suit,
                              tubeKeyPose(state, aim, placed->second,
-                                         tubeSwitchKeys(suit, StowSlot::k_small)->hand_over),
+                                         tubeSwitchKeys(suit, StowSlot::k_small, w)->hand_over),
                              w, BodySide::k_right);
                 Vec3<Length> const wrist = grip.palm - grip.forward * toPalm(suit);
                 EXPECT_LE(magnitude(wrist - shoulder).numerical_value_in(mm),

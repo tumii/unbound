@@ -80,6 +80,7 @@ cc_library(
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
+        "shockwave.cpp",
         "ski_field.cpp",
         "surface_contact.cpp",
         "volume_contact.cpp",
@@ -94,6 +95,7 @@ cc_library(
         "grapple.hpp",
         "grapple_step.hpp",
         "laser_ray.hpp",
+        "shockwave.hpp",
         "ski_field.hpp",
     ],
     visibility = ["//visibility:public"],
@@ -480,6 +482,73 @@ cc_test(
 )
 
 cc_test(
+    name = "boom_blaster_smoke_test",
+    srcs = ["boom_blaster_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:damage",
+        "//unbound/game:flag",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "shockwave_part_flight_test",
+    srcs = ["shockwave_part_flight_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "shockwave_test",
+    srcs = ["shockwave_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:damage",
+        "//unbound/game:flag",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:flag",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "projectile_pair_test",
     srcs = ["projectile_pair_test.cc"],
     deps = [
@@ -556,6 +625,32 @@ cc_test(
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Smoke: the thumper and grenade launcher L shells fly and explode, the ball launcher's ball
+# leaves the muzzle; deterministic across two runs.
+cc_test(
+    name = "launcher_shell_smoke_test",
+    srcs = ["launcher_shell_smoke_test.cc"],
+    deps = [
+        ":sim",
+        ":types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",

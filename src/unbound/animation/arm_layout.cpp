@@ -116,11 +116,11 @@ struct Part {
 /// \brief `pose` as a `Part` in untyped mm, with its bounding radius.
 Part partOf(WeaponPartPose const& pose) {
     P const h = mmOf(pose.pose.half_extents);
+    WeaponPartShape const shape = checkedShape(pose.shape);
     double const radial =
-        pose.shape == WeaponPartShape::k_box ? std::hypot(h.x, h.y) : std::max(h.x, h.y);
-    return Part{
-        pose.shape, mmOf(pose.pose.center), pose.pose.forward, pose.pose.right, pose.pose.up,
-        h,          std::hypot(radial, h.z)};
+        shape == WeaponPartShape::k_box ? std::hypot(h.x, h.y) : std::max(h.x, h.y);
+    return Part{shape, mmOf(pose.pose.center), pose.pose.forward, pose.pose.right, pose.pose.up,
+                h,     std::hypot(radial, h.z)};
 }
 
 /// \brief The signed distance (mm, negative inside) of `p` to `part`: a box's exact distance, a
@@ -550,19 +550,18 @@ std::vector<Gun> stowGuns(std::vector<ArmLayoutStow> const& stows) {
 }
 
 /// \brief The stows of `suit` (`armLayoutStows`' list) placed on the chest of `torso`, a pose of
-///   `state`.
+///   `state`, with the stow floor at `stow_floor_up`.
 std::vector<ArmLayoutStow> stowsOn(suit::SuitType suit, PlayerState const& state,
-                                   SkeletonPose const& torso) {
+                                   SkeletonPose const& torso, MilliMeterI32 stow_floor_up) {
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
     std::vector<ArmLayoutStow> stows;
     auto const add_carrier = [&](Category carrier, std::initializer_list<Category> classes) {
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (w == weapon::WeaponType::k_ball_launcher) continue;
             Category const c = weapon::category(w);
             if (std::find(classes.begin(), classes.end(), c) == classes.end()) continue;
-            WeaponBoxPose const box =
-                tubeKeyPoseOn(suit, torso, w, tubeSwitchKeys(suit, *tubeStowSlot(carrier))->stow);
+            WeaponBoxPose const box = tubeKeyPoseOn(
+                suit, torso, w, *tubeStowKeyAt(suit, *tubeStowSlot(carrier), w, stow_floor_up));
             ArmLayoutStow stow{
                 .weapon = w, .carrier = carrier, .solids = {box, box}, .solid_count = 1};
             if (std::optional<WeaponPart> const trigger = weaponTriggerBox(w, carrier)) {
@@ -609,7 +608,7 @@ Scene buildScene(suit::SuitType suit, double pitch_deg) {
         scene.orbs.push_back({mmOf(restPointOn(suit, scene.torso, thrusterBone(orb), orb.center)),
                               static_cast<double>(orb.radius.numerical_value_in(mm))});
     }
-    scene.stows = stowGuns(stowsOn(suit, state, scene.torso));
+    scene.stows = stowGuns(stowsOn(suit, state, scene.torso, suitGeometry(suit).stow_floor_up));
     scene.eye = mmOf(eyePointForLook(state, std::numbers::pi / 2.0, radiansOf(pitch_deg)));
     scene.head_center =
         mmOf(restPointOn(suit, scene.torso, Bone::k_head,
@@ -697,8 +696,7 @@ constexpr GunSets buildGunSets() {
             auto const w = static_cast<weapon::WeaponType>(i);
             Category const c = weapon::category(w);
             bool const plus = w == weapon::WeaponType::k_railgun ||
-                              w == weapon::WeaponType::k_grapple ||
-                              (c == Category::k_small && w != weapon::WeaponType::k_ball_launcher);
+                              w == weapon::WeaponType::k_grapple || c == Category::k_small;
             if (plus) sets.types[2 * s][sets.counts[2 * s]++] = w;
             bool const minus = large && (c == Category::k_large || c == Category::k_medium);
             if (minus) sets.types[(2 * s) + 1][sets.counts[(2 * s) + 1]++] = w;
@@ -809,7 +807,7 @@ std::array<Vec3<Length>, 4> idleOn(ArmLayout const& layout, suit::SuitType suit,
     j[0] = rootOn(layout, suit, 1.0, torso);
     j[1] = j[0] + boneDirection(chest, Vec3<double>{0.0, -std::sin(tilt), std::cos(tilt)}) * l;
     j[2] = j[1] + boneDirection(chest, Vec3<double>{0.0, -1.0, 0.0}) * l;
-    j[3] = j[2] + boneDirection(chest, detail::idleHandDirection(suit)) *
+    j[3] = j[2] + boneDirection(chest, Vec3<double>{0.0, 0.0, -1.0}) *
                       MilliMeterF64{k_utility_arm_hand_segment_length};
     return j;
 }
@@ -1203,18 +1201,12 @@ std::span<weapon::WeaponType const> armGunSet(suit::SuitType suit, double side) 
 }
 
 std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit) {
-    PlayerState const state = stateAt(suit, 0.0);
-    return stowsOn(suit, state, torsoSkeletonPose(state, viewAt(0.0), BodyMotion{}));
+    return armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
 }
 
 std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit, MilliMeterI32 stow_floor_up) {
-    std::vector<ArmLayoutStow> stows = armLayoutStows(suit);
-    Length const lift = MilliMeterF64{stow_floor_up - suitGeometry(suit).stow_floor_up};
-    for (ArmLayoutStow& stow : stows) {
-        if (stow.carrier != Category::k_small) continue;
-        for (WeaponBoxPose& solid : stow.solids) solid.center.z += lift;
-    }
-    return stows;
+    PlayerState const state = stateAt(suit, 0.0);
+    return stowsOn(suit, state, torsoSkeletonPose(state, viewAt(0.0), BodyMotion{}), stow_floor_up);
 }
 
 ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType w,

@@ -556,6 +556,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/modelling:weapon",
         "//unbound/state:projectile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -675,6 +676,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:deployable",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1152,6 +1154,31 @@ cc_test(
     ],
 )
 
+# The 3D sky rule (clear colour, whether stars and skybox draw) from the map. Pure; names
+# SDL_FColor only.
+cc_library(
+    name = "sky",
+    srcs = ["sky.cpp"],
+    hdrs = ["sky.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+        "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "sky_test",
+    srcs = ["sky_test.cc"],
+    deps = [
+        ":sky",
+        "//src/unbound/world",
+        "//unbound/structure:layer_style",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Death debris: a vanished suit's body parts as loose pieces against the static map, and the
 # per-renderer memory that notices the vanished suit. No SDL runtime; the SDL_FColor it names comes
 # with bodyPartTone (:entity_visual_tuning).
@@ -1620,6 +1647,7 @@ cc_library(
         ":mount_mesh",
         ":shield_flash",
         ":ski_dish",
+        ":sky",
         ":skybox_renderer",
         ":spawn_zone_renderer",
         ":star_renderer",

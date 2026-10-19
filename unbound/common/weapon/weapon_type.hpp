@@ -34,6 +34,7 @@ enum class WeaponType : U8 {
     k_grenade_launcher_m,
     k_grenade_launcher_l,
     k_mortar,
+    k_boom_blaster,
     k_railgun,
     k_grapple,
     k_protector,

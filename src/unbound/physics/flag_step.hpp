@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/shockwave.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/units.hpp"
@@ -138,6 +140,10 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   magnitude threshold is deducted; the lift threshold gates the raw sum's z component and is
 ///   neither deducted nor scaled. Every other flag, and a planted flag whose sum misses either
 ///   condition (`m == T` included), is untouched. No event is emitted.
+/// \detail Every `shockwave_pushes` element (physics/shockwave.hpp, this tick's shockwave parts'
+///   pushes) whose `flag_index` names a `k_dropped` flag adds its `velocity_delta` to that flag's
+///   sum after the blasts and counts as a contributing event (its `owner` the launch owner when no
+///   blast contributed).
 /// \pre `next->flags.size() < 2^30`.
 /// \detail The magnitude is the one `applyExplosionForce` gives a free `k_flag` body (same
 ///   nearest-point distance, falloff f, mass and `k_flag_impulse_scale`, no cap). The
@@ -161,7 +167,8 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   obstacle for flying rounds, see `resolveProjectileCollisions`).
 /// \todo ISSUE 26-09-20-21 Flag interaction decisions (carrier hit lines, protectors, unearth)
 /// \todo ISSUE 26-09-13-07 Flag physics header docs and include hygiene
-void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions);
+void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions,
+                         std::span<PlantedFlagPush const> shockwave_pushes = {});
 
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
 ///   != k_none` (see `FlagDropKind`, state/events.hpp): the carrier's arm is released (as a

@@ -113,10 +113,10 @@ TEST(ThrusterCapsulePokeTest, IsZeroInsideAndTheWholeMillimetresPokingOutRounded
     }
 }
 
-TEST(StowFitDeferredTest, IsTheMediumAndTheHeavy) {
+TEST(StowFitDeferredTest, IsTheMediumOnly) {
     EXPECT_FALSE(stowFitDeferred(suit::SuitType::k_light));
     EXPECT_TRUE(stowFitDeferred(suit::SuitType::k_medium));
-    EXPECT_TRUE(stowFitDeferred(suit::SuitType::k_heavy));
+    EXPECT_FALSE(stowFitDeferred(suit::SuitType::k_heavy));
 }
 
 // --- thrusterCheckPoses, thrusterCheckScene ---
