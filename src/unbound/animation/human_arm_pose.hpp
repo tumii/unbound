@@ -461,12 +461,13 @@ struct SidearmHarnessPose {
     Vec3<Length> hinge;
 };
 
-/// \brief The side arm `w` on `suit`'s harness on the right arm `arm` at harness angle `phi`
+/// \brief The side arm `w` on the harness `harness` (a row of `SidearmHarness`; the game passes
+///   `sidearmHarness(suit)`, the overload below) of `suit`'s right arm `arm` at harness angle `phi`
 ///   (radians).
 /// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
 ///   `suit` valid; the attach point not on the hinge line (true for every shipped row).
 /// \detail With `f = arm.hand_forward`, `a = arm.hand_up` (the hinge axis, the back-of-hand
-///   normal), `t = cross(a, f)` (the thumb side) and `h = sidearmHarness(suit)`:
+///   normal), `t = cross(a, f)` (the thumb side) and `h = harness`:
 ///   - the in-hand box `B`: axes `forward = f`, `right = a`, `up = cross(right, forward) = t`,
 ///     half extents `weaponFrameVec(weaponFoldedHalfExtents(w))`, its centre placed so that
 ///     `gripPalmPoint(B, w, suit, k_right) == palmCenter(suit, arm)` (the hand's own grip on it);
@@ -487,8 +488,8 @@ struct SidearmHarnessPose {
 ///   moves the result rigidly. Pure.
 [[nodiscard]] inline SidearmHarnessPose sidearmHarnessPose(suit::SuitType suit,
                                                            weapon::WeaponType w,
-                                                           HumanArmPose const& arm, double phi) {
-    SidearmHarness const harness = sidearmHarness(suit);
+                                                           HumanArmPose const& arm, double phi,
+                                                           SidearmHarness const& harness) {
     Vec3<double> const axis = arm.hand_up;
     Vec3<double> const thumb_side = cross(arm.hand_up, arm.hand_forward);
     WeaponBoxPose in_hand{.center = palmCenter(suit, arm),
@@ -529,6 +530,15 @@ struct SidearmHarnessPose {
                                      MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5,
                                      strap_half_length}};
     return SidearmHarnessPose{.gun = gun, .strap = strap, .hinge = hinge};
+}
+
+/// \brief `sidearmHarnessPose(suit, w, arm, phi, sidearmHarness(suit))`: the side arm on the
+///   suit's own harness row. Pure.
+/// \pre as the overload above.
+[[nodiscard]] inline SidearmHarnessPose sidearmHarnessPose(suit::SuitType suit,
+                                                           weapon::WeaponType w,
+                                                           HumanArmPose const& arm, double phi) {
+    return sidearmHarnessPose(suit, w, arm, phi, sidearmHarness(suit));
 }
 
 /// \brief The side-arm draw's progress at which the right hand reaches the grip and is fully
@@ -1323,7 +1333,8 @@ namespace detail {
 ///     the previous slot's `firingWeaponPose`) when a tube gun is outgoing and the ready target
 ///     `ready_T` otherwise; its `open_share` is `sidearmDrawOpenShare(t)` (opening while it
 ///     reaches, open while the gun flips in, closing over the last 3/20); its elbow hint the
-///     settled hold's (the side-arm pole) throughout. The outgoing tube rule's right-hand part
+///     settled hold's (the side-arm pole) throughout. Whenever the current slot is on the
+///     side-arm carrier (during the draw and after it) the outgoing tube rule's right-hand part
 ///     below is skipped (the right hand lets go of the outgoing gun at once; its left-hand part
 ///     stands).
 ///   - Outgoing tube gun (`P.outgoing` engaged, box `O`, its weapon `w'`; it overrides the rules
@@ -1331,7 +1342,8 @@ namespace detail {
 ///     k_take_over_end`; then it moves from `grip(O(k_take_over_end), w', right)` to its target
 ///     `T_right` of the rules above, `blend(that, T_right, share(t_out, k_take_over_end,
 ///     k_tube_in_end))`, holding `k_grip` while its own hold is `k_ready` (so with an incoming tube
-///     gun it is on the right hand-over grip at `k_tube_in_end`); not on a side-arm draw (above).
+///     gun it is on the right hand-over grip at `k_tube_in_end`); never with the side-arm carrier
+///     current (above).
 ///     The left hand (`k_grip`) moves
 ///     from its target `T_left` of the rules above onto the gun's front attach,
 ///     `blend(T_left, F(O), t_out / k_take_over_end)` for `t_out < k_take_over_end` with `F =
@@ -1351,7 +1363,12 @@ namespace detail {
 ///     ease((t_s - r) / (e - r)))` after, and `open_share` `sidearmPutAwayOpenShare(t_s, e)`
 ///     (opening on the grip, open on the way, closing over the last fifth of the blend); from `t_s
 ///     >= e` the rules above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal
-///     to `T_in` at `e`). Its elbow hint is the one the rules above give.
+///     to `T_in` at `e`). Its elbow hint turns by the same eased share from the side-arm hold's
+///     pole hint (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame,
+///     holdClassForSlot(suit, previous, weapons)), K.right - K.up)`) to the incoming one: the hint
+///     the incoming tube rule gives for an incoming tube gun, else
+///     `detail::readyElbowHint(ready right arm, K.right - K.up)` (the elbow toward the ready
+///     elbow's side, so the arm meets the ready pose).
 ///   Open share: every arm's `open_share` is 0 except the right arm in the two side-arm rules; it
 ///   is in [0, 1]. At `t == 1` (the side arm settled) the right arm is `settledHoldArms`' right
 ///   arm with `open_share` 0.
@@ -1561,10 +1578,10 @@ namespace detail {
             return tubeSwitchPosesAt(state, aim, 1.0, p, motion, presentation).outgoing->box;
         };
         WeaponBoxPose const& box = tube.outgoing->box;
-        if (!drawing_sidearm && outgoing_progress < k_take_over_end) {
+        if (carrier != Category::k_side_arm && outgoing_progress < k_take_over_end) {
             right_hold = HandHold::k_grip;
             right = grip_on(box, outgoing_weapon, BodySide::k_right);
-        } else if (!drawing_sidearm && outgoing_progress < k_tube_in_end) {
+        } else if (carrier != Category::k_side_arm && outgoing_progress < k_tube_in_end) {
             right = blend(grip_on(outgoing_at(k_take_over_end), outgoing_weapon, BodySide::k_right),
                           right, share_of(outgoing_progress, k_take_over_end, k_tube_in_end));
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
@@ -1595,12 +1612,23 @@ namespace detail {
                                                     .incoming->box,
                                                 held_weapon, BodySide::k_right)
                                       : ready_right_hand;
+            double const share = stow_progress < k_sidearm_open_end
+                                     ? 0.0
+                                     : armReadyEase((stow_progress - k_sidearm_open_end) /
+                                                    (end - k_sidearm_open_end));
+            Vec3<double> const sidearm_hint = poleBendHint(
+                ready_right.shoulder,
+                holdElbowPole(state, aim.frame,
+                              holdClassForSlot(suit, previous, state.spawn.loadout.weapons)),
+                detail::defaultElbowHint(chest, BodySide::k_right));
+            Vec3<double> const incoming_hint =
+                tube.incoming.has_value()
+                    ? targets.right_hint.value_or(right_default)
+                    : detail::readyElbowHint(ready_right,
+                                             detail::defaultElbowHint(chest, BodySide::k_right));
+            targets.right_hint = detail::blendedHint(sidearm_hint, incoming_hint, share);
             right_hold = HandHold::k_grip;
-            right = stow_progress < k_sidearm_open_end
-                        ? from
-                        : blend(from, to,
-                                armReadyEase((stow_progress - k_sidearm_open_end) /
-                                             (end - k_sidearm_open_end)));
+            right = share <= 0.0 ? from : blend(from, to, share);
             targets.right_open_share = sidearmPutAwayOpenShare(stow_progress, end);
         }
     }
