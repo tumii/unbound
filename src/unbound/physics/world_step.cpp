@@ -81,16 +81,31 @@ bool settledMine(ProjectileState const& p) {
 ///   `from` up to but not including `to` (each step with that tick as its clock, against `solids`,
 ///   no agent judged), so it enters `to` where an in-time spawn would; nullopt when it expires on
 ///   the way. Stops early once it despawns or a hover mine settles: the round enters `to` in that
-///   state, and its despawn, blast or conversion happens at `to`.
+///   state, and its despawn, blast or conversion happens at `to`. For a `k_shockwave` body that
+///   does not expire, appends to `sweeps_out` one `LateShockwaveSweep` per step after which it is
+///   `k_free`, not `should_despawn` and without `left_map_at` (in tick order); appends nothing
+///   otherwise.
 std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint from, TickPoint to,
                                                 GameMap const& map,
                                                 MovementConstraint const& constraint,
-                                                std::span<StructurePrimitive const> solids) {
+                                                std::span<StructurePrimitive const> solids,
+                                                std::vector<LateShockwaveSweep>& sweeps_out) {
+    bool const shockwave = projectileBody(round) == weapon::ProjectileType::k_shockwave;
+    std::vector<LateShockwaveSweep> sweeps;
     for (TickPoint tick = from; tick < to; tick += k_physics_tick_ns * ns) {
         round = stepProjectile(round, map, tick, constraint, solids);
         if (isProjectileExpired(round, tick)) return std::nullopt;
+        if (shockwave && round.live.motion == ProjectileMotion::k_free &&
+            !round.live.should_despawn && !round.live.left_map_at.has_value()) {
+            sweeps.push_back(LateShockwaveSweep{.round_id = round.spawn.id,
+                                                .tick = tick,
+                                                .from = round.live.prev_position,
+                                                .to = round.live.position,
+                                                .bounces = round.live.shockwave_hits.bounces});
+        }
         if (round.live.should_despawn || settledMine(round)) break;
     }
+    sweeps_out.insert(sweeps_out.end(), sweeps.begin(), sweeps.end());
     return round;
 }
 
@@ -104,34 +119,15 @@ std::optional<Vec3Point<ExactLength>> decidingAimTarget(WorldInput const& input,
     return effectiveAimTarget(agent, in.controls.aim_target);
 }
 
-/// \todo ISSUE 26-10-19-08 Boom jump lost on late shots
-/// \brief Gives every shockwave part of `projectiles` named in `late_origins` (id, muzzle point;
-///   a part whose shot was authored before this tick and caught up) a push sweep from its muzzle:
-///   while it has not bounced or left the map, its `prev_position` becomes the muzzle point, so
-///   this tick's `applyShockwavePushes` sweeps the whole straight path it flew during the
-///   catch-up (at this tick's radius and push) instead of only the last tick. A part that
-///   bounced during the catch-up keeps its last-tick sweep.
-void widenLatePartSweeps(
-    std::vector<ProjectileState>& projectiles,
-    std::vector<std::pair<std::uint64_t, Vec3Point<ExactLength>>> const& late_origins) {
-    for (auto const& [id, origin] : late_origins) {
-        for (ProjectileState& p : projectiles) {
-            if (p.spawn.id != id) continue;
-            if (p.live.shockwave_hits.bounces == 0 && !p.live.left_map_at.has_value()) {
-                p.live.prev_position = origin;
-            }
-        }
-    }
-}
-
 /// \brief Pushes `shooter` back by its weapon's `weapon::Shockwave::recoil_impulse` along the
 ///   launch direction of `centre_round` (its velocity minus `basis.shooter_velocity`), divided by
 ///   the shooter's suit mass and rounded to whole mm/s; no change for a weapon without a
-///   `Shockwave` row or a zero launch direction.
-void applyShotRecoil(PlayerState& shooter, ProjectileState const& centre_round,
-                     LaunchBasis const& basis) {
+///   `Shockwave` row or a zero launch direction. Returns the velocity change applied (zero when
+///   none).
+Vec3<ExactSpeed> applyShotRecoil(PlayerState& shooter, ProjectileState const& centre_round,
+                                 LaunchBasis const& basis) {
     weapon::Shockwave const* const wave = extension<weapon::Shockwave>(centre_round.spawn.weapon);
-    if (wave == nullptr) return;
+    if (wave == nullptr) return {};
     Vec3<ExactSpeed> const launch = centre_round.live.velocity - basis.shooter_velocity;
     Vec3d const launch_mm_s{static_cast<double>(launch.x.numerical_value_in(mm / s)),
                             static_cast<double>(launch.y.numerical_value_in(mm / s)),
@@ -139,10 +135,15 @@ void applyShotRecoil(PlayerState& shooter, ProjectileState const& centre_round,
     Vec3d const forward = normalized(launch_mm_s);
     double const delta = (wave->recoil_impulse / suit::describe(shooter.spawn.suit_type).mass)
                              .numerical_value_in(mm / s);
+    Vec3<ExactSpeed> const change{
+        -static_cast<Millimeters>(std::llround(forward.x * delta)) * (mm / s),
+        -static_cast<Millimeters>(std::llround(forward.y * delta)) * (mm / s),
+        -static_cast<Millimeters>(std::llround(forward.z * delta)) * (mm / s)};
     Vec3<ExactSpeed>& velocity = shooter.live.body.velocity;
-    velocity.x -= static_cast<Millimeters>(std::llround(forward.x * delta)) * (mm / s);
-    velocity.y -= static_cast<Millimeters>(std::llround(forward.y * delta)) * (mm / s);
-    velocity.z -= static_cast<Millimeters>(std::llround(forward.z * delta)) * (mm / s);
+    velocity.x += change.x;
+    velocity.y += change.y;
+    velocity.z += change.z;
+    return change;
 }
 
 }  // namespace
@@ -274,7 +275,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
 
     auto const projectiles_start = std::chrono::steady_clock::now();
-    std::vector<std::pair<std::uint64_t, Vec3Point<ExactLength>>> late_part_origins;
+    std::vector<LateShockwaveSweep> late_sweeps;
+    std::vector<ShotRecoil> shot_recoils;
     // Spawn any fired projectiles before stepping, so a just-fired round takes
     // its own first stepProjectile on the tick it was created.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
@@ -302,19 +304,19 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 weapon::describe(agent.spawn.loadout.weapons[fire->slot]).firing.pellets;
             for (std::uint8_t pellet = 0; pellet < pellets; ++pellet) {
                 ProjectileState const fired = spawnFromBasis(agent, *fire, pellet);
-                if (pellet == 0) applyShotRecoil(agent, fired, fire->basis);
+                if (pellet == 0) {
+                    shot_recoils.push_back(
+                        ShotRecoil{.agent_id = agent.spawn.agent_id,
+                                   .velocity_delta = applyShotRecoil(agent, fired, fire->basis)});
+                }
                 if (events_out != nullptr) {
                     events_out->fires.push_back(
                         FireEvent{fire->tick, fired.spawn.owner, fired.spawn.id, fired.spawn.weapon,
                                   fired.live.position, fired.live.velocity});
                 }
-                std::optional<ProjectileState> const caught_up =
-                    catchUpLateRound(fired, fire->tick, next.tick, map, constraint, solids);
+                std::optional<ProjectileState> const caught_up = catchUpLateRound(
+                    fired, fire->tick, next.tick, map, constraint, solids, late_sweeps);
                 if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
-                if (caught_up.has_value() && fire->tick < next.tick &&
-                    projectileBody(fired) == weapon::ProjectileType::k_shockwave) {
-                    late_part_origins.emplace_back(fired.spawn.id, fired.live.position);
-                }
             }
             agent.live.projectiles_spawned =
                 std::max<std::uint64_t>(agent.live.projectiles_spawned,
@@ -395,8 +397,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                       thrown.spawn.id, thrown.spawn.weapon,
                                                       thrown.live.position, thrown.live.velocity});
             }
-            std::optional<ProjectileState> const caught_up =
-                catchUpLateRound(thrown, thrown_action->tick, next.tick, map, constraint, solids);
+            std::optional<ProjectileState> const caught_up = catchUpLateRound(
+                thrown, thrown_action->tick, next.tick, map, constraint, solids, late_sweeps);
             if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
         }
     }
@@ -564,10 +566,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     resolveProjectileCollisions(
         &next.agents, next.tick, &next.projectiles, damage_out, next.rules.friendly_fire,
         events_out != nullptr ? &events_out->attaches : nullptr, next.flags);
-    widenLatePartSweeps(next.projectiles, late_part_origins);
     std::vector<PlantedFlagPush> shockwave_flag_pushes;
     applyShockwavePushes(next.projectiles, next.agents, next.flags, next.rules, next.tick,
-                         *damage_out, shockwave_flag_pushes);
+                         late_sweeps, shot_recoils, *damage_out, shockwave_flag_pushes);
     // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
                            next.rules.friendly_fire);

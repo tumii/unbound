@@ -73,15 +73,36 @@ std::vector<std::size_t> orderBy(std::vector<T> const& items, Key key) {
     return order;
 }
 
-/// \brief One part's pushes on the agents (see `applyShockwavePushes`).
-void pushAgents(ProjectileState& part, std::vector<PlayerState>& agents,
+/// \brief One sweep of a shockwave part: its swept segment, the radius and push it is judged
+///   with, the bounce count the owner rule reads, and how long before `now` (seconds) it
+///   happened; agents and free flag rounds are moved back by that time along their velocity as
+///   it was before this tick's shot recoil (`agent_velocities` by agent index,
+///   `round_velocities` by projectile index, mm/s).
+struct Sweep {
+    Vec3<Length> start;
+    Vec3<Length> end;
+    Length radius;
+    MomentumF64 impulse;
+    std::uint8_t bounces = 0;
+    SecondF64 back = 0.0 * s;
+    std::span<Vec3d const> agent_velocities;
+    std::span<Vec3d const> round_velocities;
+};
+
+/// \brief `point` moved back along `velocity` (mm/s) by `back`; `point` itself when `back` is 0.
+Vec3<Length> movedBack(Vec3<Length> const& point, Vec3d const& velocity, SecondF64 back) {
+    double const back_s = back.numerical_value_in(s);
+    if (back_s == 0.0) return point;
+    Vec3d const offset = velocity * back_s;
+    return point - Vec3<Length>{offset.x * mm, offset.y * mm, offset.z * mm};
+}
+
+/// \brief One sweep's pushes on the agents (see `applyShockwavePushes`).
+void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerState>& agents,
                 std::vector<std::size_t> const& agent_order, SessionRules const& rules,
-                TickPoint now, Length radius, MomentumF64 impulse,
-                std::vector<DamageEvent>& damage_out) {
+                TickPoint now, std::vector<DamageEvent>& damage_out) {
     ShockwaveHits& hits = part.live.shockwave_hits;
-    Vec3<Length> const start = toLengthVec(part.live.prev_position);
-    Vec3<Length> const end = toLengthVec(part.live.position);
-    Vec3d const centre = toVec3d(end);
+    Vec3d const centre = toVec3d(sweep.end);
     Vec3d const velocity = toVec3d(part.live.velocity);
     for (std::size_t const a : agent_order) {
         if (hits.agent_count >= hits.agents.size()) return;
@@ -90,28 +111,32 @@ void pushAgents(ProjectileState& part, std::vector<PlayerState>& agents,
         if (agent.live.vitals.armor <= 0) continue;
         if (agent.live.vitals.spawn_hold_remaining_ns > 0 * ns) continue;
         if (listed(hits.agents, hits.agent_count, id)) continue;
-        if (id == part.spawn.owner && hits.bounces < 1) continue;
+        if (id == part.spawn.owner && sweep.bounces < 1) continue;
         Capsule const volume = suitCapsule(agent.spawn.suit_type);
         Vec3<Length> const center_offset{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5};
+        Vec3d const& agent_velocity = sweep.agent_velocities[a];
         Vec3<Length> bottom_prev;
         Vec3<Length> top_prev;
         Vec3<Length> bottom_now;
         Vec3<Length> top_now;
-        capsuleAxisEndpoints(toLengthVec(agent.live.body.prev_position) + center_offset, volume,
-                             bottom_prev, top_prev);
-        Vec3<Length> const capsule_centre = toLengthVec(agent.live.body.position) + center_offset;
+        capsuleAxisEndpoints(movedBack(toLengthVec(agent.live.body.prev_position) + center_offset,
+                                       agent_velocity, sweep.back),
+                             volume, bottom_prev, top_prev);
+        Vec3<Length> const capsule_centre = movedBack(
+            toLengthVec(agent.live.body.position) + center_offset, agent_velocity, sweep.back);
         capsuleAxisEndpoints(capsule_centre, volume, bottom_now, top_now);
         double hit_t = 0.0;
         Vec3<double> normal{};
         Length penetration{};
-        if (!sweptSphereCapsuleOverlap(start, end, radius, bottom_prev, bottom_now, top_prev,
-                                       top_now, volume.radius_mm, &hit_t, &normal, &penetration)) {
+        if (!sweptSphereCapsuleOverlap(sweep.start, sweep.end, sweep.radius, bottom_prev,
+                                       bottom_now, top_prev, top_now, volume.radius_mm, &hit_t,
+                                       &normal, &penetration)) {
             continue;
         }
         hits.agents[hits.agent_count++] = id;
         KilogramF64 const mass = suit::describe(agent.spawn.suit_type).mass;
         Vec3d const direction = shockwavePushDirection(velocity, centre, toVec3d(capsule_centre));
-        double const delta = (impulse / mass).numerical_value_in(mm / s);
+        double const delta = (sweep.impulse / mass).numerical_value_in(mm / s);
         agent.live.body.velocity =
             toExactSpeedVec(toVec3d(agent.live.body.velocity) + direction * delta);
         if (rules.shockwave_damage_percent == 0) continue;
@@ -120,7 +145,7 @@ void pushAgents(ProjectileState& part, std::vector<PlayerState>& agents,
         }
         double const share = static_cast<double>(rules.shockwave_damage_percent) / 100.0;
         auto const demanded =
-            static_cast<std::int32_t>(std::llround(share * bluntHitpoints(impulse)));
+            static_cast<std::int32_t>(std::llround(share * bluntHitpoints(sweep.impulse)));
         std::int32_t const shield_before = agent.live.vitals.shield;
         std::int32_t const removed = applyDamage(agent, demanded, now);
         if (removed <= 0) continue;
@@ -133,12 +158,11 @@ void pushAgents(ProjectileState& part, std::vector<PlayerState>& agents,
     }
 }
 
-/// \brief One part's pushes on the free flag rounds (see `applyShockwavePushes`).
-void pushFlagRounds(ProjectileState& part, std::vector<ProjectileState>& projectiles,
-                    std::vector<std::size_t> const& order, Length radius, MomentumF64 impulse) {
+/// \brief One sweep's pushes on the free flag rounds (see `applyShockwavePushes`).
+void pushFlagRounds(ProjectileState& part, Sweep const& sweep,
+                    std::vector<ProjectileState>& projectiles,
+                    std::vector<std::size_t> const& order) {
     ShockwaveHits& hits = part.live.shockwave_hits;
-    Vec3<Length> const start = toLengthVec(part.live.prev_position);
-    Vec3<Length> const end = toLengthVec(part.live.position);
     Vec3d const velocity = toVec3d(part.live.velocity);
     for (std::size_t const i : order) {
         if (hits.flag_count >= hits.flags.size()) return;
@@ -146,23 +170,28 @@ void pushFlagRounds(ProjectileState& part, std::vector<ProjectileState>& project
         if (projectileBody(flag) != weapon::ProjectileType::k_flag) continue;
         if (flag.live.motion != ProjectileMotion::k_free || flag.live.should_despawn) continue;
         if (listed(hits.flags, hits.flag_count, flag.spawn.id)) continue;
-        Vec3<Length> const base_start = flagRoundBase(toLengthVec(flag.live.prev_position));
-        Vec3<Length> const base_end = flagRoundBase(toLengthVec(flag.live.position));
-        if (!sweptSphereFlagHit(start, end, radius, base_start, base_end).has_value()) continue;
+        Vec3d const& flag_velocity = sweep.round_velocities[i];
+        Vec3<Length> const base_start = movedBack(
+            flagRoundBase(toLengthVec(flag.live.prev_position)), flag_velocity, sweep.back);
+        Vec3<Length> const base_end =
+            movedBack(flagRoundBase(toLengthVec(flag.live.position)), flag_velocity, sweep.back);
+        if (!sweptSphereFlagHit(sweep.start, sweep.end, sweep.radius, base_start, base_end)
+                 .has_value()) {
+            continue;
+        }
         hits.flags[hits.flag_count++] = flag.spawn.id;
         Vec3d const direction =
-            shockwavePushDirection(velocity, toVec3d(end), flagCentreOfMass(base_end));
+            shockwavePushDirection(velocity, toVec3d(sweep.end), flagCentreOfMass(base_end));
         flag.live.velocity =
-            toExactSpeedVec(toVec3d(flag.live.velocity) + flagPushDelta(impulse, direction));
+            toExactSpeedVec(toVec3d(flag.live.velocity) + flagPushDelta(sweep.impulse, direction));
     }
 }
 
-/// \brief One part's pushes on the planted flags (see `applyShockwavePushes`).
-void pushPlantedFlags(ProjectileState& part, std::span<FlagState const> flags, Length radius,
-                      MomentumF64 impulse, std::vector<PlantedFlagPush>& planted_out) {
+/// \brief One sweep's pushes on the planted flags (see `applyShockwavePushes`); planted flags
+///   are tested where they are, never moved back.
+void pushPlantedFlags(ProjectileState& part, Sweep const& sweep, std::span<FlagState const> flags,
+                      std::vector<PlantedFlagPush>& planted_out) {
     ShockwaveHits& hits = part.live.shockwave_hits;
-    Vec3<Length> const start = toLengthVec(part.live.prev_position);
-    Vec3<Length> const end = toLengthVec(part.live.position);
     Vec3d const velocity = toVec3d(part.live.velocity);
     for (std::size_t i = 0; i < flags.size(); ++i) {
         if (hits.flag_count >= hits.flags.size()) return;
@@ -171,14 +200,30 @@ void pushPlantedFlags(ProjectileState& part, std::span<FlagState const> flags, L
         std::uint64_t const key = flagProjectileId(i, flag.live.launches);
         if (listed(hits.flags, hits.flag_count, key)) continue;
         Vec3<Length> const base = toLengthVec(flag.live.position);
-        if (!sweptSphereFlagHit(start, end, radius, base, base).has_value()) continue;
+        if (!sweptSphereFlagHit(sweep.start, sweep.end, sweep.radius, base, base).has_value()) {
+            continue;
+        }
         hits.flags[hits.flag_count++] = key;
         Vec3d const direction =
-            shockwavePushDirection(velocity, toVec3d(end), flagCentreOfMass(base));
-        planted_out.push_back(PlantedFlagPush{.flag_index = i,
-                                              .velocity_delta = flagPushDelta(impulse, direction),
-                                              .owner = part.spawn.owner});
+            shockwavePushDirection(velocity, toVec3d(sweep.end), flagCentreOfMass(base));
+        planted_out.push_back(
+            PlantedFlagPush{.flag_index = i,
+                            .velocity_delta = flagPushDelta(sweep.impulse, direction),
+                            .owner = part.spawn.owner});
     }
+}
+
+/// \brief Judges `sweep` of `part` against the agents, the free flag rounds and the planted
+///   flags, in that order (see `applyShockwavePushes`).
+void judgeSweep(ProjectileState& part, Sweep const& sweep,
+                std::vector<ProjectileState>& projectiles, std::vector<PlayerState>& agents,
+                std::span<FlagState const> flags, std::vector<std::size_t> const& round_order,
+                std::vector<std::size_t> const& agent_order, SessionRules const& rules,
+                TickPoint now, std::vector<DamageEvent>& damage_out,
+                std::vector<PlantedFlagPush>& planted_out) {
+    pushAgents(part, sweep, agents, agent_order, rules, now, damage_out);
+    pushFlagRounds(part, sweep, projectiles, round_order);
+    pushPlantedFlags(part, sweep, flags, planted_out);
 }
 
 }  // namespace
@@ -195,24 +240,64 @@ Vec3d shockwavePushDirection(Vec3d const& velocity, Vec3d const& centre, Vec3d c
 void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::vector<PlayerState>& agents, std::span<FlagState const> flags,
                           SessionRules const& rules, TickPoint now,
+                          std::span<LateShockwaveSweep const> late_sweeps,
+                          std::span<ShotRecoil const> shot_recoils,
                           std::vector<DamageEvent>& damage_out,
                           std::vector<PlantedFlagPush>& planted_out) {
     std::vector<std::size_t> const round_order =
         orderBy(projectiles, [](ProjectileState const& p) { return p.spawn.id; });
     std::vector<std::size_t> const agent_order =
         orderBy(agents, [](PlayerState const& a) { return a.spawn.agent_id; });
+    std::vector<Vec3d> agent_velocities;
+    agent_velocities.reserve(agents.size());
+    for (PlayerState const& agent : agents) {
+        Vec3<ExactSpeed> velocity = agent.live.body.velocity;
+        for (ShotRecoil const& recoil : shot_recoils) {
+            if (recoil.agent_id == agent.spawn.agent_id)
+                velocity = velocity - recoil.velocity_delta;
+        }
+        agent_velocities.push_back(toVec3d(velocity));
+    }
+    std::vector<Vec3d> round_velocities;
+    round_velocities.reserve(projectiles.size());
+    for (ProjectileState const& round : projectiles) {
+        round_velocities.push_back(toVec3d(round.live.velocity));
+    }
+    std::vector<LateShockwaveSweep> own_sweeps;
     for (std::size_t const i : round_order) {
         ProjectileState& part = projectiles[i];
         if (projectileBody(part) != weapon::ProjectileType::k_shockwave) continue;
+        own_sweeps.clear();
+        for (LateShockwaveSweep const& late : late_sweeps) {
+            if (late.round_id == part.spawn.id) own_sweeps.push_back(late);
+        }
+        std::ranges::stable_sort(own_sweeps, {}, &LateShockwaveSweep::tick);
+        for (LateShockwaveSweep const& late : own_sweeps) {
+            Sweep const sweep{.start = toLengthVec(late.from),
+                              .end = toLengthVec(late.to),
+                              .radius = projectileRadius(part, late.tick),
+                              .impulse = shockwavePush(part, late.tick),
+                              .bounces = late.bounces,
+                              .back = mp_units::value_cast<double>(now - late.tick),
+                              .agent_velocities = agent_velocities,
+                              .round_velocities = round_velocities};
+            judgeSweep(part, sweep, projectiles, agents, flags, round_order, agent_order, rules,
+                       now, damage_out, planted_out);
+        }
         if (part.live.motion != ProjectileMotion::k_free || part.live.should_despawn ||
             part.live.left_map_at.has_value()) {
             continue;
         }
-        Length const radius = projectileRadius(part, now);
-        MomentumF64 const impulse = shockwavePush(part, now);
-        pushAgents(part, agents, agent_order, rules, now, radius, impulse, damage_out);
-        pushFlagRounds(part, projectiles, round_order, radius, impulse);
-        pushPlantedFlags(part, flags, radius, impulse, planted_out);
+        Sweep const sweep{.start = toLengthVec(part.live.prev_position),
+                          .end = toLengthVec(part.live.position),
+                          .radius = projectileRadius(part, now),
+                          .impulse = shockwavePush(part, now),
+                          .bounces = part.live.shockwave_hits.bounces,
+                          .back = 0.0 * s,
+                          .agent_velocities = agent_velocities,
+                          .round_velocities = round_velocities};
+        judgeSweep(part, sweep, projectiles, agents, flags, round_order, agent_order, rules, now,
+                   damage_out, planted_out);
     }
 }
 
