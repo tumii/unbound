@@ -35,6 +35,7 @@ cc_library(
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:loadout_config",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",
         "//src/unbound/replay:playback",
@@ -106,6 +107,7 @@ cc_library(
         "//src/unbound/config:player_set",
         "//src/unbound/config:window_mode",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:loadout_config",
     ],
 )
 
@@ -117,6 +119,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/shell:loadout_config",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

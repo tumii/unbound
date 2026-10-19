@@ -124,7 +124,10 @@ struct ModelRenderResult {
 //                                 (unbound/common/weapon/weapon_table.hpp)
 //   GET  /loadout_tables           JSON {"suits":[{"token","name","hitpoints","shield","energy",
 //                                 "regen","mass_kg","thrusters","grenades","slots",
-//                                 "capacity":{"sidearm","small","medium","large"}}…],
+//                                 "capacity":{"sidearm","small","medium","large"},
+//                                 "default_loadout":{"melee","weapon_1".."weapon_4","arm_item",
+//                                 "grenade_chassis","grenade_payload","arm_weapon"} (the
+//                                 suit default's loadout tokens, app::loadoutTokens)}…],
 //                                 "weapons":[{"token","name","category","profile","dps",
 //                                 "shot_damage","knockback_ns","rate","speed_kph","splash_m",
 //                                 "magazine","reload_s","arm_only"}…],
@@ -290,7 +293,11 @@ struct ModelRenderResult {
 //                                 "no model view\n" before the first successful render or
 //                                 when the file cannot be read.
 //   GET  /                       (in addition) a "model" tab after "loadouts" that builds the
-//                                 spec text from its fields and posts it to /model_view.
+//                                 spec text from its fields and posts it to /model_view: the
+//                                 suit, the loadout card's own rows and option filters for that
+//                                 suit (reset to the suit's default_loadout on a suit change),
+//                                 an "in hand" radio per weapon row, team and flag
+//                                 (none / CORE / DEEP).
 //
 // Deliberately simple: binds the LOOPBACK interface only (a local control
 // panel, unlike the game transports), one blocking connection at a time,
