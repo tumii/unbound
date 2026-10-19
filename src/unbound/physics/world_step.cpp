@@ -104,6 +104,7 @@ std::optional<Vec3Point<ExactLength>> decidingAimTarget(WorldInput const& input,
     return effectiveAimTarget(agent, in.controls.aim_target);
 }
 
+/// \todo ISSUE 26-10-19-08 Boom jump lost on late shots
 /// \brief Gives every shockwave part of `projectiles` named in `late_origins` (id, muzzle point;
 ///   a part whose shot was authored before this tick and caught up) a push sweep from its muzzle:
 ///   while it has not bounced or left the map, its `prev_position` becomes the muzzle point, so

@@ -65,6 +65,7 @@ inline constexpr MilliMeterI32 k_ball_launcher_muzzle_radius = 140 * mm;
 inline constexpr MilliMeterI32 k_ball_launcher_rear_radius = 50 * mm;
 inline constexpr MilliMeterI32 k_ball_launcher_half_length = 100 * mm;
 
+/// \todo ISSUE 26-10-19-09 Boom blaster readability
 /// \brief The boom blaster's half width (right), the largest multiple of 10 mm in [130, 400]
 ///   that the large-gun hold, clearance, idle and tube gates admit.
 inline constexpr MilliMeterI32 k_boom_blaster_half_width = 180 * mm;
