@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <variant>
@@ -150,6 +151,88 @@ TEST(ParseModelShotTextTest, FlagTeamWords) {
     EXPECT_EQ(parsedOk("flag = deep").flag_team, 2);
     EXPECT_EQ(parseError("flag = 1"), "line 1: invalid flag '1'");
     EXPECT_EQ(parseError("flag = CORE"), "line 1: invalid flag 'CORE'");
+}
+
+TEST(ParseModelShotTextTest, TeamWords) {
+    EXPECT_EQ(parsedOk("team = none").team, 0);
+    EXPECT_EQ(parsedOk("team = core").team, 1);
+    EXPECT_EQ(parsedOk("team = deep").team, 2);
+    EXPECT_EQ(parseError("team = 2"), "line 1: invalid team '2'");
+    EXPECT_EQ(parseError("team = Deep"), "line 1: invalid team 'Deep'");
+}
+
+TEST(ParseModelShotTextTest, InHandWords) {
+    EXPECT_EQ(parsedOk("in_hand = default").in_hand, ModelInHand::k_default);
+    EXPECT_EQ(parsedOk("in_hand = melee").in_hand, ModelInHand::k_melee);
+    EXPECT_EQ(parsedOk("in_hand = weapon_1").in_hand, ModelInHand::k_weapon_1);
+    EXPECT_EQ(parsedOk("in_hand = weapon_2").in_hand, ModelInHand::k_weapon_2);
+    EXPECT_EQ(parsedOk("in_hand = weapon_3").in_hand, ModelInHand::k_weapon_3);
+    EXPECT_EQ(parsedOk("in_hand = weapon_4").in_hand, ModelInHand::k_weapon_4);
+    EXPECT_EQ(parsedOk("in_hand = arm").in_hand, ModelInHand::k_arm);
+    EXPECT_EQ(parseError("in_hand = weapon_5"), "line 1: invalid in_hand 'weapon_5'");
+    EXPECT_EQ(parseError("in_hand = weapon_0"), "line 1: invalid in_hand 'weapon_0'");
+    EXPECT_EQ(parseError("in_hand = Arm"), "line 1: invalid in_hand 'Arm'");
+}
+
+// Every loadout key takes any [a-z0-9_]+ token (its meaning is checked later) and "default".
+TEST(ParseModelShotTextTest, EveryLoadoutKeyChecksOnlyTheTokenSyntax) {
+    for (std::size_t i = 0; i < k_model_loadout_keys.size(); ++i) {
+        std::string const key{k_model_loadout_keys[i]};
+        EXPECT_EQ(parsedOk(key + " = default").loadout_tokens[i], "default") << key;
+        EXPECT_EQ(parsedOk(key + " = no_such_thing_9").loadout_tokens[i], "no_such_thing_9") << key;
+        EXPECT_EQ(parsedOk(key + " = 0").loadout_tokens[i], "0") << key;
+        EXPECT_EQ(parseError(key + " = Pistol"), "line 1: invalid " + key + " 'Pistol'");
+        EXPECT_EQ(parseError(key + " = a-b"), "line 1: invalid " + key + " 'a-b'");
+        EXPECT_EQ(parseError(key + " = a b"), "line 1: invalid " + key + " 'a b'");
+        EXPECT_EQ(parseError(key + " ="), "line 1: invalid " + key + " ''");
+    }
+}
+
+TEST(ParseModelShotTextTest, OneLoadoutKeyLeavesTheOthersDefault) {
+    ModelShotSpec const spec = parsedOk("weapon_4 = chaingun_l");
+    for (std::size_t i = 0; i < k_model_loadout_keys.size(); ++i) {
+        EXPECT_EQ(spec.loadout_tokens[i],
+                  k_model_loadout_keys[i] == "weapon_4" ? "chaingun_l" : "default");
+    }
+}
+
+TEST(ParseModelShotArgsTest, TheNewKeysParseFromFlags) {
+    auto const parsed = parseModelShotArgs({"--in_hand", "arm", "--team", "deep", "--flag", "core",
+                                            "--arm_weapon", "railgun", "--out", "x.png"});
+    ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed))) << std::get<std::string>(parsed);
+    ModelShotSpec const& spec = std::get<SpecAndOut>(parsed).first;
+    EXPECT_EQ(spec.in_hand, ModelInHand::k_arm);
+    EXPECT_EQ(spec.team, 2);
+    EXPECT_EQ(spec.flag_team, 1);
+    EXPECT_EQ(spec.loadout_tokens[8], "railgun");
+    auto const bad = parseModelShotArgs({"--team", "3", "--out", "x.png"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(bad));
+    EXPECT_EQ(std::get<std::string>(bad), "invalid team '3'");
+    auto const old = parseModelShotArgs({"--loadout", "3", "--out", "x.png"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(old));
+    EXPECT_EQ(std::get<std::string>(old), "unknown flag '--loadout'");
+}
+
+// Every in_hand and team value survives modelShotArgs -> parseModelShotArgs.
+TEST(ModelShotArgsTest, EveryInHandAndTeamRoundTrips) {
+    for (ModelInHand const h :
+         {ModelInHand::k_default, ModelInHand::k_melee, ModelInHand::k_weapon_1,
+          ModelInHand::k_weapon_2, ModelInHand::k_weapon_3, ModelInHand::k_weapon_4,
+          ModelInHand::k_arm}) {
+        for (U8 const team : {U8{0}, U8{1}, U8{2}}) {
+            ModelShotSpec spec;
+            spec.in_hand = h;
+            spec.team = team;
+            spec.flag_team = 2 - team;
+            std::vector<std::string> args = modelShotArgs(spec);
+            args.push_back("--out");
+            args.push_back("o.png");
+            auto const parsed = parseModelShotArgs(args);
+            ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed)))
+                << std::get<std::string>(parsed);
+            EXPECT_EQ(std::get<SpecAndOut>(parsed).first, spec);
+        }
+    }
 }
 
 TEST(ParseModelShotTextTest, BadValuesNameTheKeyAndTheTrimmedValue) {
