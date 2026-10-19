@@ -419,12 +419,42 @@ TEST(HasFlybyTest, FollowsTheProjectileType) {
         bool const expected =
             p == weapon::ProjectileType::k_bullet_light || p == weapon::ProjectileType::k_disc ||
             p == weapon::ProjectileType::k_bolt || p == weapon::ProjectileType::k_grenade ||
+            p == weapon::ProjectileType::k_launcher_grenade ||
             p == weapon::ProjectileType::k_mortar_shell || p == weapon::ProjectileType::k_ball;
         EXPECT_EQ(hasFlyby(w), expected) << static_cast<int>(w);
     }
     EXPECT_TRUE(hasFlyby(WeaponType::k_chaingun_l));
     EXPECT_FALSE(hasFlyby(WeaponType::k_railgun));
     EXPECT_FALSE(hasFlyby(WeaponType::k_none));
+}
+
+// The launchers' shell is a grenade to the bounce cue and the fly-by: every weapon firing
+// k_launcher_grenade gets what every weapon firing k_grenade gets.
+TEST(LauncherGrenadeAudioTest, BounceAndFlybyMatchTheThrownGrenade) {
+    std::vector<WeaponType> grenades;
+    std::vector<WeaponType> shells;
+    for (WeaponType const w : allWeapons()) {
+        if (weapon::projectile(w) == weapon::ProjectileType::k_grenade) grenades.push_back(w);
+        if (weapon::projectile(w) == weapon::ProjectileType::k_launcher_grenade) {
+            shells.push_back(w);
+        }
+    }
+    ASSERT_FALSE(grenades.empty());
+    ASSERT_FALSE(shells.empty());
+    for (WeaponType const shell : shells) {
+        for (WeaponType const grenade : grenades) {
+            EXPECT_EQ(hasFlyby(shell), hasFlyby(grenade))
+                << static_cast<int>(shell) << " vs " << static_cast<int>(grenade);
+            for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+                for (double const intensity : {0.0, 0.5, 1.0}) {
+                    EXPECT_EQ(cueRecipe(cue(SoundKind::k_bounce, shell, origin, intensity)),
+                              cueRecipe(cue(SoundKind::k_bounce, grenade, origin, intensity)))
+                        << static_cast<int>(shell) << " vs " << static_cast<int>(grenade) << " at "
+                        << intensity;
+                }
+            }
+        }
+    }
 }
 
 TEST(SpinRotorCountTest, OnlyChaingunsSpinAndTheLargeHasTwo) {

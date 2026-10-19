@@ -147,7 +147,6 @@ std::vector<weapon::WeaponType> tubeSlotGuns(suit::SuitType suit, StowSlot slot)
     if (!tubeArm(suit, slot, TubeSide::k_right).has_value()) return guns;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
-        if (type == weapon::WeaponType::k_ball_launcher) continue;
         Category const category = weapon::describe(type).category;
         bool const fits = category == Category::k_side_arm || category == Category::k_small ||
                           (slot == StowSlot::k_medium && category == Category::k_medium);

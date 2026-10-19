@@ -169,5 +169,20 @@ INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldContinuityTest,
                              return std::to_string(static_cast<int>(info.param));
                          });
 
+// The ball launcher is a side-arm: every suit's hand-held hold sets cover it.
+TEST(HoldGunSetTest, TheBallLauncherIsInEveryHandHeldSet) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_FALSE(holdGunSet(suit, HoldClass::k_side_arm).empty()) << suit::name(suit);
+        for (HoldClass const cls :
+             {HoldClass::k_side_arm, HoldClass::k_small, HoldClass::k_medium}) {
+            std::vector<weapon::WeaponType> const guns = holdGunSet(suit, cls);
+            if (guns.empty()) continue;
+            EXPECT_NE(std::find(guns.begin(), guns.end(), weapon::WeaponType::k_ball_launcher),
+                      guns.end())
+                << suit::name(suit) << " class " << static_cast<int>(cls);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::tools

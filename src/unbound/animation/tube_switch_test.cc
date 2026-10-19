@@ -861,7 +861,6 @@ TEST(TubeLayoutTest, EverySlotGunsSwitchPathsStayInReachAndLogTheirClearance) {
             EXPECT_EQ(guns.empty(), !tubeArm(suit, slot, TubeSide::k_right).has_value());
             for (weapon::WeaponType const gun : guns) {
                 SCOPED_TRACE(label(suit, slot, gun, 0.0));
-                EXPECT_NE(gun, weapon::WeaponType::k_ball_launcher);
                 std::optional<TubeLayoutState> const layout = tubeLayoutState(suit, slot, gun);
                 if (!layout) continue;
                 EXPECT_EQ(tubeSlotOf(layout->state, layout->slot), slot);

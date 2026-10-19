@@ -31,8 +31,8 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
 ///     and gain not lower.
 ///   - k_melee_swing, k_mine_armed, k_mine_alert: fixed; alert nominal_hz = 1.5 x armed.
-///   - k_bounce: by weapon::projectile(weapon): grenade, mine, ball, flag, other (all differ);
-///     gain non-decreasing in intensity.
+///   - k_bounce: by weapon::projectile(weapon): grenade (k_grenade and k_launcher_grenade, one
+///     recipe), mine, ball, flag, other (all differ); gain non-decreasing in intensity.
 ///   - k_hit_local, k_hit_confirmed: differ; confirmed nominal_hz = 32 x local nominal_hz (five
 ///     octaves, consonant when superimposed at zero offset); every k_hit_local layer's start_hz and
 ///     end_hz <= 8 x its nominal_hz, every k_hit_confirmed layer's >= its nominal_hz.
@@ -66,7 +66,8 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 [[nodiscard]] VoiceClass voiceClass(SoundKind kind);
 
 /// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is
-///   k_bullet_light, k_disc, k_bolt, k_grenade, k_mortar_shell or k_ball; false otherwise.
+///   k_bullet_light, k_disc, k_bolt, k_grenade, k_launcher_grenade (as k_grenade), k_mortar_shell
+///   or k_ball; false otherwise.
 [[nodiscard]] bool hasFlyby(weapon::WeaponType weapon);
 
 /// \brief Spin rotors: 1 for k_chaingun_s and k_chaingun_m, 2 for k_chaingun_l, 0 otherwise.

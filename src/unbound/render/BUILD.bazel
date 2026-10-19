@@ -556,6 +556,7 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/modelling:weapon",
         "//unbound/state:projectile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

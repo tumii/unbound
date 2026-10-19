@@ -1775,6 +1775,11 @@ class Renderer3d final : public Renderer {
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
                 add_cylinder(head, axis, std::max(bolt.radius_mm, head_floor_mm),
                              bolt.half_length_mm, color, head_glow);
+            } else if (projectileBody(p) == weapon::ProjectileType::k_launcher_grenade) {
+                render::BoltPose const shell = render::launcherGrenadePose(p);
+                Vec3 const axis{shell.axis.x, shell.axis.y, shell.axis.z};
+                add_cylinder(head, axis, std::max(shell.radius_mm, head_floor_mm),
+                             shell.half_length_mm, color, head_glow);
             } else if (is_hover_mine) {
                 // A thrown k_mine-chassis grenade draws the SAME two-disc figure (same
                 // k_mine_radius_mm/half_thickness the settled deployable uses, not the grenade's

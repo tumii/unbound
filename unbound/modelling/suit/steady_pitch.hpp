@@ -31,16 +31,17 @@ struct SteadyPitchEntry {
     SteadyPitchInterval interval;
 };
 
-/// \brief The searched steady intervals (`search --suit <suit> --steady`), every hand-held gun but
-///   the ball launcher of every suit; a gun not listed has `k_no_steady_pitch`. An entry holds for
+/// \brief The searched steady intervals (`search --suit <suit> --steady`), every hand-held gun of
+///   every suit; a gun not listed has `k_no_steady_pitch`. An entry holds for
 ///   every carrier that
 ///   holds the weapon (`k_small` and `k_medium` alike; a side-arm carrier never steadies), so the
 ///   search clears it on all of them. A non-empty interval contains level aim with
 ///   `k_steady_release_pitch_band` to spare on each side (`steadyPitchWeight(interval, 0) == 1`).
-inline constexpr std::array<SteadyPitchEntry, 39> k_steady_pitch_intervals{{
+inline constexpr std::array<SteadyPitchEntry, 42> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_pistol, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_light, weapon::WeaponType::k_shotgun, {.min_deg = 1, .max_deg = 0}},
-    {suit::SuitType::k_light, weapon::WeaponType::k_thumper, {.min_deg = -55, .max_deg = 89}},
+    {suit::SuitType::k_light, weapon::WeaponType::k_thumper, {.min_deg = -55, .max_deg = 85}},
+    {suit::SuitType::k_light, weapon::WeaponType::k_ball_launcher, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_light, weapon::WeaponType::k_chaingun_s, {.min_deg = -70, .max_deg = 70}},
     {suit::SuitType::k_light,
      weapon::WeaponType::k_disc_launcher_s,
@@ -52,10 +53,11 @@ inline constexpr std::array<SteadyPitchEntry, 39> k_steady_pitch_intervals{{
     {suit::SuitType::k_light, weapon::WeaponType::k_impaler_ex_s, {.min_deg = -55, .max_deg = 75}},
     {suit::SuitType::k_light,
      weapon::WeaponType::k_grenade_launcher_s,
-     {.min_deg = -89, .max_deg = 70}},
+     {.min_deg = -70, .max_deg = 70}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_pistol, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_shotgun, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_thumper, {.min_deg = -89, .max_deg = 50}},
+    {suit::SuitType::k_medium, weapon::WeaponType::k_ball_launcher, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_chaingun_s, {.min_deg = -89, .max_deg = 50}},
     {suit::SuitType::k_medium, weapon::WeaponType::k_chaingun_m, {.min_deg = -89, .max_deg = 50}},
     {suit::SuitType::k_medium,
@@ -82,7 +84,8 @@ inline constexpr std::array<SteadyPitchEntry, 39> k_steady_pitch_intervals{{
      {.min_deg = -89, .max_deg = 50}},
     {suit::SuitType::k_heavy, weapon::WeaponType::k_pistol, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_heavy, weapon::WeaponType::k_shotgun, {.min_deg = 1, .max_deg = 0}},
-    {suit::SuitType::k_heavy, weapon::WeaponType::k_thumper, {.min_deg = -75, .max_deg = 40}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_thumper, {.min_deg = 1, .max_deg = 0}},
+    {suit::SuitType::k_heavy, weapon::WeaponType::k_ball_launcher, {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_heavy, weapon::WeaponType::k_chaingun_s, {.min_deg = -75, .max_deg = 40}},
     {suit::SuitType::k_heavy, weapon::WeaponType::k_chaingun_m, {.min_deg = -80, .max_deg = 40}},
     {suit::SuitType::k_heavy,
@@ -103,7 +106,7 @@ inline constexpr std::array<SteadyPitchEntry, 39> k_steady_pitch_intervals{{
     {suit::SuitType::k_heavy, weapon::WeaponType::k_impaler_ex_m, {.min_deg = -80, .max_deg = 35}},
     {suit::SuitType::k_heavy,
      weapon::WeaponType::k_grenade_launcher_s,
-     {.min_deg = -75, .max_deg = 40}},
+     {.min_deg = 1, .max_deg = 0}},
     {suit::SuitType::k_heavy,
      weapon::WeaponType::k_grenade_launcher_m,
      {.min_deg = -80, .max_deg = 40}},
