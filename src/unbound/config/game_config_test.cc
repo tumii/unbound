@@ -1855,6 +1855,27 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
+// shockwave_damage_percent: 0..100, default 0 (push only); out of range keeps the default with a
+// warning; modeRulesFromConfig carries it into ModeRules.
+TEST(GameConfigTest, ShockwaveDamagePercentParsesWithinZeroToHundredAndReachesModeRules) {
+    EXPECT_EQ(GameConfig{}.shockwave_damage_percent, 0);
+    for (int const v : {0, 10, 100}) {
+        std::vector<std::string> warnings;
+        GameConfig const c =
+            parseGameConfig("shockwave_damage_percent = " + std::to_string(v) + "\n", &warnings);
+        EXPECT_EQ(c.shockwave_damage_percent, v);
+        EXPECT_TRUE(warnings.empty()) << v;
+        EXPECT_EQ(modeRulesFromConfig(c).shockwave_damage_percent, v);
+    }
+    for (int const v : {-1, 101}) {
+        std::vector<std::string> warnings;
+        GameConfig const c =
+            parseGameConfig("shockwave_damage_percent = " + std::to_string(v) + "\n", &warnings);
+        EXPECT_EQ(c.shockwave_damage_percent, 0) << v;
+        EXPECT_FALSE(warnings.empty()) << v;
+    }
+}
+
 // The new mode name is one more EnumField choice like any other, and
 // modeRulesFromConfig maps it to the new ModeKind -- every other known mode must keep parsing
 // too, so adding the choice never drops one of its neighbours.

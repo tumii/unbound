@@ -717,6 +717,27 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     EXPECT_TRUE(decoded.friendly_fire);
 }
 
+// SessionRules::shockwave_damage_percent is not serialized either: the sticky match override
+// carries it and applySnapshot re-applies it.
+TEST(NetSessionTest, ClientReappliesTheShockwaveDamagePercentAfterEverySnapshot) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 64);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    GameClient client(map, ego, server.state(), 64);
+
+    SimRulesData const announced =
+        decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, false, 10}));
+    client.setMatchOverride(announced.friendly_fire, announced.shockwave_damage_percent);
+    EXPECT_EQ(client.state().rules.shockwave_damage_percent, 10);
+
+    server.tick();
+    WorldState const snapshot = deserializeWorldState(server.snapshot());
+    ASSERT_EQ(snapshot.rules.shockwave_damage_percent, 0);
+    client.applySnapshot(snapshot);
+    EXPECT_EQ(client.state().rules.shockwave_damage_percent, 10);
+    EXPECT_FALSE(client.state().rules.friendly_fire);
+}
+
 // Smoke test: a client's agent spawns as
 // heavy with the suit's own default loadout, switches to its mortar slot
 // (index 4, the large slot), fires once, and the host's (server's)
