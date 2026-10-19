@@ -636,6 +636,42 @@ cc_library(
     ],
 )
 
+# The side arm's wrist-harness promise model (sidearmViolations): the rested, drawn and put-away
+# side arm and its strap against the core body, the arms, the right hand, the other guns and the
+# tubes. Read by tools/arm_layout --sidearm and the tests; never by the game.
+cc_library(
+    name = "sidearm_model",
+    srcs = ["sidearm_model.cpp"],
+    hdrs = ["sidearm_model.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":body",
+        ":hand",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        ":skeleton",
+        ":tube_switch",
+        ":weapon",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:sidearm_harness",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [

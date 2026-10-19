@@ -80,6 +80,24 @@ cc_library(
     ],
 )
 
+# The side-arm harness search: a descent on a suit's harness row against the side-arm promise
+# model. Tool only; nothing in the game links it.
+cc_library(
+    name = "sidearm_search",
+    srcs = ["sidearm_search.cpp"],
+    hdrs = ["sidearm_search.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:joint_limits",
+        "//src/unbound/animation:sidearm_model",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:sidearm_harness",
+        "//unbound/modelling:suit",
+    ],
+)
+
 cc_binary(
     name = "search",
     srcs = ["search_main.cpp"],
@@ -87,10 +105,12 @@ cc_binary(
     deps = [
         ":hold_search",
         ":layout_search",
+        ":sidearm_search",
         ":tube_search",
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:held_arm_model",
         "//src/unbound/animation:joint_limits",
+        "//src/unbound/animation:sidearm_model",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",

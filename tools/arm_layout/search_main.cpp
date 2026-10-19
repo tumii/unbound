@@ -1,4 +1,5 @@
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -13,8 +14,10 @@
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/held_arm_model.hpp"
 #include "src/unbound/animation/joint_limits.hpp"
+#include "src/unbound/animation/sidearm_model.hpp"
 #include "tools/arm_layout/hold_search.hpp"
 #include "tools/arm_layout/layout_search.hpp"
+#include "tools/arm_layout/sidearm_search.hpp"
 #include "tools/arm_layout/tube_search.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -42,13 +45,16 @@ int usage() {
                  "       search --hold [--suit light|medium|heavy] [--class side|small|medium|"
                  "large|arm] [--report] [--rows FILE]\n"
                  "       search --tubes [--suit light|medium|heavy] [--report]\n"
+                 "       search --sidearm [--suit light|medium|heavy] [--verbose]\n"
                  "Prints the searched arm fields of the row as C++ to paste\n"
                  "(the shortest arm that passes; with --l the stages at that segment length;\n"
                  "with --steady the left hand's steady intervals on the row's holds, read from\n"
                  "the suit's baked joint-limit table in the runfiles; with --hold the hold\n"
                  "curves refined from the table's rows (or the rows of FILE) within their budget,\n"
                  "with --report only their report; with --tubes the tube switch keys refined\n"
-                 "within their budget and their report, with --report only the report).\n");
+                 "within their budget and their report, with --report only the report;\n"
+                 "with --sidearm the side-arm harness rows searched, with --verbose every\n"
+                 "violation of the result).\n");
     return 2;
 }
 
@@ -509,9 +515,91 @@ int runTubes(std::optional<suit::SuitType> only_suit, bool report_only) {
     return 0;
 }
 
+/// \brief The enumerator name of `kind`.
+char const* sidearmKindName(SidearmViolationKind kind) {
+    switch (kind) {
+        case SidearmViolationKind::k_gun_body:
+            return "k_gun_body";
+        case SidearmViolationKind::k_gun_arm:
+            return "k_gun_arm";
+        case SidearmViolationKind::k_gun_hand:
+            return "k_gun_hand";
+        case SidearmViolationKind::k_gun_gun:
+            return "k_gun_gun";
+        case SidearmViolationKind::k_strap:
+            return "k_strap";
+        case SidearmViolationKind::k_limits:
+            return "k_limits";
+        case SidearmViolationKind::k_limb:
+            return "k_limb";
+        case SidearmViolationKind::k_reach:
+            return "k_reach";
+        case SidearmViolationKind::k_uneven:
+            return "k_uneven";
+        case SidearmViolationKind::k_long:
+            return "k_long";
+        case SidearmViolationKind::k_handover:
+            return "k_handover";
+        case SidearmViolationKind::k_gun_tube:
+            return "k_gun_tube";
+    }
+    return "?";
+}
+
+/// \brief The name of `kind`.
+char const* sidearmCaseName(SidearmCaseKind kind) {
+    switch (kind) {
+        case SidearmCaseKind::k_rest:
+            return "rest";
+        case SidearmCaseKind::k_draw:
+            return "draw";
+        case SidearmCaseKind::k_put_away:
+            return "put_away";
+    }
+    return "?";
+}
+
+/// \brief The side-arm stage: for every suit (or `only_suit`) `searchSidearmHarness` on the
+///   suit's baked joint-limit table; prints the row as C++, its asserted count and time, and with
+///   `verbose` every violation of the result as `case partner sidearm pitch t kind depth`
+///   (`[reported]` after a kind that is never asserted).
+int runSidearm(std::optional<suit::SuitType> only_suit, bool verbose) {
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        if (only_suit.has_value() && *only_suit != type) continue;
+        std::optional<JointLimitTable> const table = bakedTable(type);
+        if (!table.has_value()) {
+            std::fprintf(stderr, "cannot read the baked joint-limit table\n");
+            return 1;
+        }
+        std::string_view const name = suit::describe(type).name;
+        auto const started = std::chrono::steady_clock::now();
+        tools::SidearmSearchResult const result = tools::searchSidearmHarness(type, *table);
+        double const seconds =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        std::printf(
+            "%.*s: {.pivot_forward = %lld * mm, .pivot_up = %lld * mm, .rest_angle = %lld "
+            "* deg}, %zu asserted, %.1f s\n",
+            static_cast<int>(name.size()), name.data(), mmOf(result.harness.pivot_forward),
+            mmOf(result.harness.pivot_up), degOf(result.harness.rest_angle), result.violations,
+            seconds);
+        if (!verbose) continue;
+        for (SidearmViolation const& v : sidearmViolations(*table, result.harness, type)) {
+            std::string_view const partner = weapon::describe(v.partner).name;
+            std::string_view const sidearm = weapon::describe(v.sidearm).name;
+            std::printf("  %s %.*s %.*s %d %.3f %s %.2f%s\n", sidearmCaseName(v.case_kind),
+                        static_cast<int>(partner.size()), partner.data(),
+                        static_cast<int>(sidearm.size()), sidearm.data(), v.pitch_deg, v.progress,
+                        sidearmKindName(v.kind), v.depth,
+                        sidearmViolationAsserted(v) ? "" : " [reported]");
+        }
+    }
+    return 0;
+}
+
 /// \brief `search --suit light|medium|heavy [--l <mm> | --steady] [--verbose]`, `search --hold
 /// [--suit S] [--class C] [--report] [--rows FILE]`, or `search
-///   --tubes [--suit S] [--report]`.
+///   --tubes [--suit S] [--report]`, or `search --sidearm [--suit S] [--verbose]`.
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
@@ -520,6 +608,7 @@ int main(int argc, char** argv) {
     bool steady = false;
     bool hold = false;
     bool tubes = false;
+    bool sidearm = false;
     bool report = false;
     std::optional<HoldClass> hold_class;
     std::optional<std::string> rows;
@@ -530,6 +619,8 @@ int main(int argc, char** argv) {
             hold = true;
         } else if (args[i] == "--tubes") {
             tubes = true;
+        } else if (args[i] == "--sidearm") {
+            sidearm = true;
         } else if (args[i] == "--report") {
             report = true;
         } else if (args[i] == "--class" && i + 1 < args.size()) {
@@ -558,6 +649,13 @@ int main(int argc, char** argv) {
         } else {
             return usage();
         }
+    }
+    if (sidearm) {
+        if (tubes || hold || steady || report || length.has_value() || hold_class.has_value() ||
+            rows.has_value()) {
+            return usage();
+        }
+        return runSidearm(type, verbose);
     }
     if (tubes) {
         if (hold || steady || length.has_value() || verbose || hold_class.has_value() ||
