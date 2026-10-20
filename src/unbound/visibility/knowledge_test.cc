@@ -740,5 +740,66 @@ TEST(KnowledgeTrackerTest, ResetStartsOverAndKeepsTheStepCount) {
     EXPECT_EQ(entryOf(k, 1)->gathered, 0 * ns) << "started over with dt 0";
 }
 
+// --- KnowledgeTracker::due and held ---
+
+void expectDueAgreesWithUpdate(KnowledgeTracker* tracker, StepScene const& scene,
+                               KnowledgeSide side) {
+    bool const due = tracker->due(scene.world.tick, side);
+    std::uint64_t const before = tracker->steps();
+    (void)tracker->update(scene.world, scene.map, side);
+    EXPECT_EQ(due, tracker->steps() == before + 1);
+}
+
+TEST(KnowledgeTrackerTest, DueAgreesWithUpdateInEveryCase) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    SCOPED_TRACE("first use");
+    EXPECT_TRUE(tracker.due(scene.world.tick, k_side));
+    expectDueAgreesWithUpdate(&tracker, scene, k_side);
+
+    TickPoint const start = scene.world.tick;
+    scene.world.tick = start + (k_knowledge_period - std::int64_t{1} * ns);
+    EXPECT_FALSE(tracker.due(scene.world.tick, k_side)) << "within the period";
+    expectDueAgreesWithUpdate(&tracker, scene, k_side);
+
+    scene.world.tick = start + k_knowledge_period;
+    EXPECT_TRUE(tracker.due(scene.world.tick, k_side)) << "at the period";
+    expectDueAgreesWithUpdate(&tracker, scene, k_side);
+
+    KnowledgeSide const other{2, 1};
+    EXPECT_TRUE(tracker.due(scene.world.tick, other)) << "a different side";
+    expectDueAgreesWithUpdate(&tracker, scene, other);
+
+    scene.world.tick = start;
+    EXPECT_TRUE(tracker.due(scene.world.tick, other)) << "an earlier tick";
+    expectDueAgreesWithUpdate(&tracker, scene, other);
+
+    tracker.reset();
+    EXPECT_TRUE(tracker.due(scene.world.tick, other)) << "after reset";
+    expectDueAgreesWithUpdate(&tracker, scene, other);
+}
+
+TEST(KnowledgeTrackerTest, DueChangesNothing) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    TeamKnowledge const first = tracker.update(scene.world, scene.map, k_side);
+    (void)tracker.due(scene.world.tick + k_knowledge_period, KnowledgeSide{2, 1});
+    (void)tracker.due(scene.world.tick + k_knowledge_period, k_side);
+    EXPECT_EQ(tracker.steps(), 1u);
+    ASSERT_NE(tracker.held(), nullptr);
+    EXPECT_EQ(*tracker.held(), first);
+}
+
+TEST(KnowledgeTrackerTest, HeldIsWhatTheLastUpdateReturnedAndNothingBeforeOrAfterReset) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    EXPECT_EQ(tracker.held(), nullptr);
+    TeamKnowledge const& k = tracker.update(scene.world, scene.map, k_side);
+    ASSERT_NE(tracker.held(), nullptr);
+    EXPECT_EQ(*tracker.held(), k);
+    tracker.reset();
+    EXPECT_EQ(tracker.held(), nullptr);
+}
+
 }  // namespace
 }  // namespace unbound::visibility
