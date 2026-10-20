@@ -310,13 +310,14 @@ struct SuitPartMeshes {
 ///   its right twin's mirrored, as every left layer below; it equals the left part's own
 ///   `buildUndersuitPartMesh` only up to the surface nets' sampling) of the kinds `k_neck`,
 ///   `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`,
-///   the `k_chest` included (no pack is drawn in any layer), except that the `k_shin` base carries
-///   its ankle mounts (below); the joint sphere lofts, the ankle, jaw and hand stand-ins, the
-///   helmet shell, the boot and the pack slot's mounts as stated per kind below. Armour: the plates
-///   stated per kind below, in that order; empty (no vertices) exactly when the per-kind rule adds
-///   nothing: always for `k_head`, `k_jaw`, `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`,
-///   `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_neck`, `k_upper_arm`,
-///   `k_thigh` without scale mail; for `k_abdomen` without scale mail and with `A.abdomen_chevrons
+///   the `k_chest` included (its undersuit draws no pack; the `k_backpack` base does), except
+///   that the `k_shin` base carries its ankle mounts (below); the joint sphere lofts, the ankle,
+///   jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell and mounts as
+///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
+///   vertices) exactly when the per-kind rule adds nothing: always for `k_head`, `k_jaw`, `k_yoke`,
+///   `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`,
+///   `k_foot`; for `k_neck`, `k_upper_arm`, `k_thigh` without scale mail; for `k_abdomen` without
+///   scale mail and with `A.abdomen_chevrons
 ///   == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`. No base vertex is
 ///   `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
@@ -340,9 +341,9 @@ struct SuitPartMeshes {
 ///     mm), `k_forearm` (up to 18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and
 ///     `k_foot` (up to 10.4 mm): the limb lofts taper by `k_limb_taper` rather than to the conic
 ///     capsule's end radius, the boot ignores the box's rounding. `k_backpack` has no envelope: its
-///     slot holds the mounts, which stand off the pack;
+///     slot holds the pack shell and the mounts, which reach past the pack part;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot) is
-///     hard-edged; the joint spheres, the helmet dome and the mounts are smooth
+///     hard-edged; the joint spheres, the helmet dome, the pack shell and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
 ///   - the armour of a part with `undersuitRings` non-empty starts, when `A.scale_mail &&
 ///     scaleMailCovers(kind)`, with exactly `buildScaleMail(
@@ -372,12 +373,13 @@ struct SuitPartMeshes {
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
 ///     apply); armour empty, so no `k_head` vertex is `k_secondary`;
-///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame): base, for every pair
-///     `q` in table order whose orbs ride `k_chest`, the right orb's then the left orb's stalk
-///     `buildTubeMesh(from, to, radius_mm)` (no emissive vertices), then `buildArmSocketMesh` of
-///     every `armSockets(suit)` entry
-///     (render/mount_mesh.hpp); armour empty (the pack itself is not drawn; it stays the landmark
-///     the orbs, carrier roots and arm roots ride);
+///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame): base
+///     `buildPackShellMesh(suit, chest_joint)` (render/mount_mesh.hpp, the pack shell: spine,
+///     cowls, socket boss, shoulder brackets), then, for every pair `q` in table order whose orbs
+///     ride `k_chest` and whose role is not `k_shoulder` (the brackets carry those), the right
+///     orb's then the left orb's stalk `buildTubeMesh(from, to, radius_mm)` (no emissive
+///     vertices), then `buildArmSocketMesh` of every `armSockets(suit)` entry; armour empty (the
+///     pack part stays the landmark the orbs, carrier roots and arm roots ride);
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
 ///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
