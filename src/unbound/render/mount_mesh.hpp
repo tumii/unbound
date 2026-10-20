@@ -52,6 +52,7 @@ inline constexpr double k_pack_cell_mm = 6.0;
 ///   k_pack_cell_mm` at the vertex moved back to the body frame); unit normals; at most
 ///   `k_suit_mesh_vertex_max` vertices.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-20-06 Pack shell has sub-cell features that the grid-alignment search hides
 [[nodiscard]] EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
 
 }  // namespace unbound::render3d
