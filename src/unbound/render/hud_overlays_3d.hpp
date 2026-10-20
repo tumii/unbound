@@ -23,6 +23,7 @@ namespace unbound::render {
 ///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque. The
 ///   shield overlay over the bar is `effect_color`'s RGB (the agent's resolved effect colour) at
 ///   alpha `k_shield_bar_overlay_alpha`.
+/// \todo ISSUE 26-10-20-00 Shield overlay in the effect colour blends with the health fill
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      unbound::PlayerState const& state, char const* name, SDL_FColor name_color,
                      SDL_FColor effect_color);

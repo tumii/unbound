@@ -43,6 +43,7 @@ render:entity_effects -> modelling
 render:visuals -> modelling
 render:disc_pose -> modelling
 render:backend_2d -> modelling
+# ISSUE 26-10-20-01 Decide: dependency-graph check fails on three edges
 render:backend_3d -> modelling
 # The deployable model (addDeployableModel) lives in entity_effects, with the protector's numbers
 # (weapon::Protector) and the hover mine's disc pose it reads; the held grenade reads the same disc

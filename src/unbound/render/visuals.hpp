@@ -370,6 +370,7 @@ inline constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
 // other team comes up is map knowledge -- but sunk toward the dark overview
 // ground by this factor, so the zones that ARE yours read first.
+/// \todo ISSUE 26-10-18-01 Fixed presentation colours collide with the CORE/DEEP palette
 inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
 // The fill is drawn OPAQUE: a zone is a small landmark on a whole-map overview
 // and a wash at that scale reads as haze. Its outline is the same hue lifted

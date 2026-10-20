@@ -327,6 +327,7 @@ struct SceneScript {
     /// release restores the arm item of its own `arm_weapon`) -- off by default. With `--map
     /// dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
+    /// \todo ISSUE 26-10-20-02 Scene viewer: no teamless ego, no laser held on a moving target
     /// `--ego-team <1|2>`: the team `--flags` forces the agent onto (default 1, unconditionally --
     /// set regardless of `--flags`, so a bodiless-team-border shot needs no flags of its own). With
     /// `--flags`, ego team 2 owns the scene's own team-2 flags, so `flagHighlights` marks its
