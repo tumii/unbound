@@ -29,6 +29,9 @@ inline constexpr double k_vision_half_angle_rad = std::numbers::pi / 4.0;
 inline constexpr double k_vision_los_step_mm = 500.0;
 /// \brief The most vision rays one `stepKnowledge` call casts.
 inline constexpr int k_vision_ray_budget = 32;
+/// \brief The most candidate rays one enemy's vision verdict casts (D5: 32 = 8 enemies x 4
+///   candidate rays).
+inline constexpr int k_vision_rays_per_agent = 4;
 
 /// \brief The most quarters any sphere of `side` gives `target` in `world`.
 /// \pre every agent's `spawn.suit_type` valid.
@@ -82,19 +85,22 @@ inline constexpr int k_vision_ray_budget = 32;
 ///   2. tracked (`tracked_until > world.tick`) -> `gathered = k_info_gathered_max`;
 ///      else `seen` -> `min(max, gathered + dt)`; else `max(0, gathered - dt)`;
 ///   3. `gathered = max(gathered, floor)`.
-///   Vision (the `seen` verdict) is evaluated only for entries that are not tracked after step 1
-///   and whose floor is below `k_info_gathered_max`; the others keep their `seen` unchanged and
-///   it does not affect them. Those entries are visited in ascending id starting with the first id
-///   greater than `prev.vision_cursor`, wrapping once. For each, the candidate rays are the
-///   (sensor, point) pairs with sensor = a non-subject agent with `armor > 0`, point in order
+///   Vision (the `seen` verdict) is evaluated first, after step 1 and before step 2, and step 2
+///   uses this call's fresh verdict. It is evaluated only for entries that are not tracked after
+///   step 1 and whose floor is below `k_info_gathered_max`; the others keep their `seen` unchanged
+///   and it does not affect them. Those entries are visited in ascending id starting with the
+///   first id greater than `prev.vision_cursor`, wrapping once. For each, the candidate rays are
+///   the (sensor, point) pairs with sensor = a non-subject agent with `armor > 0`, point in order
 ///   (capsule centre, `eyePoint(target)`), `visionCandidate(sensor, point)` true; sensors in
 ///   ascending eye-to-capsule-centre distance, ties by lower agent id, both points of a sensor
-///   before the next sensor. Rays (`visionRayClear(map, eyePoint(sensor), point)`) are cast in
-///   that order until one is clear (`seen = true`) or the candidates run out (`seen = false`; no
-///   candidate at all: `seen = false` with no ray). At most `k_vision_ray_budget` rays are cast
-///   per call in total: an entry whose candidates were not all cast when the budget ran out, and
-///   every entry after it, keeps its previous `seen`. `vision_cursor` = the id of the last entry
-///   that got a fresh verdict, else `prev.vision_cursor`. Pure; deterministic for equal inputs.
+///   before the next sensor. Only the first `k_vision_rays_per_agent` candidates count. Rays
+///   (`visionRayClear(map, eyePoint(sensor), point)`) are cast in that order until one is clear
+///   (`seen = true`) or the counted candidates run out (`seen = false`; no candidate at all:
+///   `seen = false` with no ray). At most `k_vision_ray_budget` rays are cast per call in total:
+///   an entry is skipped only when fewer rays remain in the budget than its counted candidates;
+///   it and every entry after it keep their previous `seen`, and the next call starts from it.
+///   `vision_cursor` = the id of the last entry that got a fresh verdict, else
+///   `prev.vision_cursor`. Pure; deterministic for equal inputs.
 [[nodiscard]] TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
                                           GameMap const& map);
 
