@@ -743,6 +743,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "thruster_exhaust_test",
+    srcs = ["thruster_exhaust_test.cc"],
+    deps = [
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
 # exhaustClearsPack, buildThrusterClearance). On //unbound/common, modelling, :thruster_exhaust

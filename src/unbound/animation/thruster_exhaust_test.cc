@@ -1,0 +1,137 @@
+// thruster_exhaust.hpp: thrusterCellOpen and exhaustClearsSolid from the header's Doxygen.
+#include "src/unbound/animation/thruster_exhaust.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+#include "src/unbound/animation/thruster_clearance.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
+
+namespace unbound {
+namespace {
+
+using V = Vec3<double>;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+// The point of cell `cell`'s face at grid offsets `(i + a, j + b)`, as the header states it.
+V cellPoint(std::size_t cell, double a, double b) {
+    std::size_t const n = k_thruster_clearance_cells_per_edge;
+    std::size_t const f = cell / (n * n);
+    std::size_t const i = (cell / n) % n;
+    std::size_t const j = cell % n;
+    std::size_t const m = f / 2;
+    double const major = (f % 2) == 0 ? 1.0 : -1.0;
+    std::array<double, 3> d{};
+    d[m] = major;
+    std::size_t const u = m == 0 ? 1 : 0;
+    std::size_t const v = m == 2 ? 1 : 2;
+    d[u] = -1.0 + (2.0 * (static_cast<double>(i) + a) / static_cast<double>(n));
+    d[v] = -1.0 + (2.0 * (static_cast<double>(j) + b) / static_cast<double>(n));
+    return {d[0], d[1], d[2]};
+}
+
+// --- thrusterCellOpen ---
+
+TEST(ThrusterCellOpenTest, IsOpenExactlyWhenARepresentativeCentreOrBoundarySampleIsAllowed) {
+    std::array<double, 5> const q{0.0, 0.25, 0.5, 0.75, 1.0};
+    for (suit::SuitType const suit : k_suits) {
+        std::size_t open = 0;
+        std::size_t closed = 0;
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                std::vector<V> samples{thrusterClearanceCellRepresentative(c),
+                                       thrusterClearanceCellCenter(c)};
+                for (double const a : q) {
+                    for (double const b : q) {
+                        if (a == 0.0 || a == 1.0 || b == 0.0 || b == 1.0) {
+                            samples.push_back(cellPoint(c, a, b));
+                        }
+                    }
+                }
+                bool expected = false;
+                for (V const& d : samples) {
+                    if (!thrusterForbidden(suit, pod.role, pod.side, d)) expected = true;
+                }
+                bool const got = thrusterCellOpen(suit, pod.role, pod.side, c);
+                EXPECT_EQ(got, expected) << suit::name(suit) << " cell " << c;
+                (got ? open : closed) += 1;
+            }
+        }
+        EXPECT_GT(open, 0U) << suit::name(suit);
+        EXPECT_GT(closed, 0U) << suit::name(suit);
+    }
+}
+
+TEST(ThrusterCellOpenTest, EveryCellHoldingAnAllowedJetIsOpen) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pod.role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                std::size_t const c = thrusterClearanceCell(thrusterJetDirection(k, pod.side));
+                EXPECT_TRUE(thrusterCellOpen(suit, pod.role, pod.side, c))
+                    << suit::name(suit) << " jet " << k;
+            }
+        }
+    }
+}
+
+// --- exhaustClearsSolid ---
+
+// A sphere solid of centre `s`, radius `rho`, with its bounding box; outside that box grown by any
+// margin the exact distance is at least that margin, so the precondition holds.
+struct Sphere {
+    V s;
+    double rho;
+    std::array<double, 3> low() const { return {s.x - rho, s.y - rho, s.z - rho}; }
+    std::array<double, 3> high() const { return {s.x + rho, s.y + rho, s.z + rho}; }
+    double operator()(V const& p) const { return magnitude(p - s) - rho; }
+};
+
+constexpr MilliMeterI32 k_r = 40 * mm;
+V const k_center{0.0, 0.0, 0.0};
+V const k_up{0.0, 0.0, 1.0};
+
+double outletUp() { return k_pod_outlet_depth_share * 40.0; }
+double clearance() { return (k_pod_outlet_radius_share * 40.0) + k_thruster_clearance_margin_mm; }
+
+bool clears(Sphere const& sphere, double length) {
+    return exhaustClearsSolid(k_center, k_r, k_up, length * mm, sphere.low(), sphere.high(),
+                              [&](V const& p) { return sphere(p); });
+}
+
+TEST(ExhaustClearsSolidTest, ASphereOnTheAxisBlocksALongColumnButNotAShortOne) {
+    Sphere const sphere{{0.0, 0.0, outletUp() + 500.0}, 50.0};
+    EXPECT_FALSE(clears(sphere, 1000.0));
+    EXPECT_TRUE(clears(sphere, 100.0));
+    Sphere const behind{{0.0, 0.0, -500.0}, 50.0};
+    EXPECT_TRUE(clears(behind, 1000.0)) << "a sphere behind the orb is never sampled";
+}
+
+TEST(ExhaustClearsSolidTest, EqualityAtTheOutletClearsAndOneMillimetreCloserDoesNot) {
+    double const rho = 30.0;
+    Sphere const at{{rho + clearance(), 0.0, outletUp()}, rho};
+    EXPECT_TRUE(clears(at, 0.0));
+    Sphere const closer{{rho + clearance() - 1.0, 0.0, outletUp()}, rho};
+    EXPECT_FALSE(clears(closer, 0.0));
+}
+
+TEST(ExhaustClearsSolidTest, AZeroLengthSamplesOnlyTheOutlet) {
+    Sphere const sphere{{0.0, 0.0, outletUp() + 200.0}, 50.0};
+    EXPECT_TRUE(clears(sphere, 0.0));
+    EXPECT_FALSE(clears(sphere, 300.0));
+}
+
+}  // namespace
+}  // namespace unbound
