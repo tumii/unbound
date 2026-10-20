@@ -496,8 +496,8 @@ namespace detail {
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.live.slots.current <
 ///   k_inventory_slot_count`; every field of `motion` finite; for a `k_side_arm` slot, the right
-///   arm `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/4`: the hand
-///   bent no more than about 75 degrees off the forearm).
+///   arm `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/8`: the hand
+///   bent no more than about 83 degrees off the forearm).
 /// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
 ///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
 ///   Forearm (the melee weapon, left arm, `s = -1`) with shoulder
@@ -729,7 +729,7 @@ namespace detail {
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
 ///   `k_inventory_slot_count`; every field of `motion` finite; with a side-arm slot, the right arm
-///   `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/4`).
+///   `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/8`).
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
