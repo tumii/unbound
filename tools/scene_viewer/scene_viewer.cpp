@@ -763,6 +763,7 @@ int main(int argc, char** argv) {
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
             preview_inputs.presentation = &presentation;
+            preview_inputs.knowledge = knowledge;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);

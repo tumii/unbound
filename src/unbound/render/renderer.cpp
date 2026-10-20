@@ -500,13 +500,13 @@ constexpr double k_capsule_border_px = 3.0;
 // width formula itself is 2D-only (3D scales width by perspective depth instead).
 constexpr float k_status_bar_min_width_px = 44.0f;
 
-// The health(+shield) bar's own frame/backing/fill look, shared by drawCapsuleStatusBars (an
-// agent's armor/shield) and drawDeployableSlices (a deployable's hitpoints/shield): white border
-// frame (filled outset), dark backing, `fill_color` health fill sized by `health_frac`, and --
-// when `has_shield` -- a semi-transparent `shield_color` overlay covering the health bar AND its
-// border exactly, filled left-to-right by `shield_frac`. `anchor_x`/`inner_top_y` are the bar's own
-// (unbordered) top-left-of-center-column screen position; returns the outer (bordered) rect, so a
-// caller (drawCapsuleStatusBars' nameplate) can position further content off it.
+/// \brief Draws the health(+shield) bar shared by drawCapsuleStatusBars (an agent's armor/shield)
+///   and drawDeployableSlices (a deployable's hitpoints/shield) and returns its outer (bordered)
+///   rect, so a caller (drawCapsuleStatusBars' nameplate) can position further content off it.
+/// \detail White border frame (filled outset), dark backing, `fill_color` health fill sized by
+///   `health_frac`, and -- when `has_shield` -- a `shield_color` overlay covering the health bar
+///   AND its border exactly, filled left-to-right by `shield_frac`. `anchor_x`/`inner_top_y` are
+///   the bar's own (unbordered) top-left-of-center-column screen position.
 SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inner_top_y,
                               float bar_w, float health_frac, SDL_Color fill_color, bool has_shield,
                               float shield_frac, SDL_Color shield_color) {
@@ -538,9 +538,10 @@ SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inne
     return border_rect;
 }
 
-// Green health bar with a white border frame, and the shield bar as a semi-transparent overlay in
-// `effect_color`'s RGB at k_shield_bar_overlay_alpha, sized to cover the health bar AND its border
-// exactly, filled left-to-right by shield fraction.
+/// \brief Draws an agent's 2D status bars above its capsule: the green health bar with a white
+///   border frame, the shield overlay in `effect_color`'s RGB at k_shield_bar_overlay_alpha (sized
+///   to cover the health bar AND its border, filled left-to-right by shield fraction), and `name`
+///   (when non-empty) above it in `name_color`.
 void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
                            double capsule_top_z, double radius_mm, PlayerState const& state,
                            char const* name, SDL_FColor const& name_color,
