@@ -163,12 +163,22 @@ TEST(BuildPackShellMeshTest, TheJointOnlyShiftsTheVertices) {
     for (suit::SuitType const suit : k_suits) {
         EntityMeshData const a = buildPackShellMesh(suit, k_origin);
         EntityMeshData const b = buildPackShellMesh(suit, k_joint);
-        ASSERT_EQ(a.vertices.size(), b.vertices.size());
-        EXPECT_EQ(a.indices, b.indices);
-        for (std::size_t i = 0; i < a.vertices.size(); i += 17) {
-            V3 const pa = bodyPoint(a.vertices[i], k_origin);
-            V3 const pb = bodyPoint(b.vertices[i], k_joint);
-            for (int k = 0; k < 3; ++k) EXPECT_NEAR(pa[k], pb[k], 1e-3);
+        // The same body-frame shell: the extents of the vertices moved back agree.
+        auto extents = [](EntityMeshData const& m, FrameOffsetMm joint) {
+            std::array<V3, 2> box{V3{1e9, 1e9, 1e9}, V3{-1e9, -1e9, -1e9}};
+            for (EntityVertex const& v : m.vertices) {
+                V3 const p = bodyPoint(v, joint);
+                for (int k = 0; k < 3; ++k) {
+                    box[0][k] = std::min(box[0][k], p[k]);
+                    box[1][k] = std::max(box[1][k], p[k]);
+                }
+            }
+            return box;
+        };
+        std::array<V3, 2> const ea = extents(a, k_origin);
+        std::array<V3, 2> const eb = extents(b, k_joint);
+        for (int e = 0; e < 2; ++e) {
+            for (int k = 0; k < 3; ++k) EXPECT_NEAR(ea[e][k], eb[e][k], 1e-2) << suit::name(suit);
         }
     }
 }

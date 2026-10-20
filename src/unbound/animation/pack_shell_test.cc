@@ -302,27 +302,43 @@ TEST(PackShellOutsideTest, NoPointNearAStowSolidIsInsideTheShell) {
                 WeaponBoxPose const& box = stow.solids[s];
                 V const c{mmOf(box.center.x), mmOf(box.center.y), mmOf(box.center.z)};
                 std::array<V, 3> const axes{box.right, box.up, box.forward};
-                std::array<double, 3> const half{mmOf(box.half_extents.x) + gap,
-                                                 mmOf(box.half_extents.y) + gap,
-                                                 mmOf(box.half_extents.z) + gap};
-                // Every face of the box grown by `gap`, on a 9 x 9 grid.
+                std::array<double, 3> const half{mmOf(box.half_extents.x), mmOf(box.half_extents.y),
+                                                 mmOf(box.half_extents.z)};
+                // A 9 x 9 grid on every face of the box; each grid point `q` is moved `gap` out
+                // along every normal of its normal cone (the face normal inside a face, a sweep
+                // between the two face normals on an edge, over the octant at a corner), so each
+                // sample lies exactly `gap` from the box (its Euclidean offset surface).
                 for (int axis = 0; axis < 3; ++axis) {
                     int const u = (axis + 1) % 3;
                     int const v = (axis + 2) % 3;
                     for (double const side : {-1.0, 1.0}) {
                         for (int i = 0; i <= 8; ++i) {
                             for (int j = 0; j <= 8; ++j) {
-                                V const p = c + (axes[axis] * (side * half[axis])) +
-                                            (axes[u] * (half[u] * ((i / 4.0) - 1.0))) +
-                                            (axes[v] * (half[v] * ((j / 4.0) - 1.0)));
-                                ASSERT_GE(weaponBoxOutsideMm(box, p), gap - 1e-6)
-                                    << "the sample is on the grown box";
-                                ++checked;
-                                EXPECT_GE(packShellOutsideMm(suit, p.x, p.y, p.z), 0.0)
-                                    << suit::name(suit) << " stow solid " << s << " at " << p.x
-                                    << ", " << p.y << ", " << p.z << " body "
-                                    << packBodyOutsideMm(suit, p.x, p.y, p.z) << " brackets "
-                                    << packBracketsOutsideMm(suit, p.x, p.y, p.z);
+                                std::array<double, 3> local{};
+                                local[axis] = side;
+                                local[u] = (i / 4.0) - 1.0;
+                                local[v] = (j / 4.0) - 1.0;
+                                V q = c;
+                                for (int k = 0; k < 3; ++k)
+                                    q = q + (axes[k] * (local[k] * half[k]));
+                                // Weights 0, 0.5, 1 on each extreme axis, the face axis never 0.
+                                for (int wu = 0; wu <= 2; ++wu) {
+                                    for (int wv = 0; wv <= 2; ++wv) {
+                                        bool const eu = std::abs(local[u]) == 1.0;
+                                        bool const ev = std::abs(local[v]) == 1.0;
+                                        if ((!eu && wu > 0) || (!ev && wv > 0)) continue;
+                                        V n = axes[axis] * side;
+                                        n = n + (axes[u] * (local[u] * wu / 2.0));
+                                        n = n + (axes[v] * (local[v] * wv / 2.0));
+                                        V const p = q + (normalized(n) * gap);
+                                        ASSERT_NEAR(weaponBoxOutsideMm(box, p), gap, 1e-6)
+                                            << "the sample is on the Euclidean offset";
+                                        ++checked;
+                                        EXPECT_GE(packShellOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                                            << suit::name(suit) << " stow solid " << s << " at "
+                                            << p.x << ", " << p.y << ", " << p.z;
+                                    }
+                                }
                             }
                         }
                     }
