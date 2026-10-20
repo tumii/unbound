@@ -808,6 +808,26 @@ cc_library(
 )
 
 cc_test(
+    name = "pack_shell_test",
+    srcs = ["pack_shell_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":pack_shell",
+        ":thruster_layout_check",
+        ":thruster_mount",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "pack_shell_smoke_test",
     srcs = ["pack_shell_smoke_test.cc"],
     deps = [

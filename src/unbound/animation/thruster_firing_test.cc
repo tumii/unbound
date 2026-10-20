@@ -21,6 +21,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound {
 namespace {
@@ -200,6 +201,54 @@ TEST(ThrusterClearanceCellTest, NegatingXMapsEveryCellOntoACell) {
 }
 
 // --- buildThrusterClearance ---
+
+// --- exhaustClearsPack ---
+
+TEST(ExhaustClearsPackTest, EveryAllowedJetOfAChestOrbClearsAtTheOutletAndAtLength) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::size_t checked = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (thrusterBone(pods[i]) != Bone::k_chest) continue;
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                Vec3<double> const jet = thrusterJetDirection(k, pods[i].side);
+                EXPECT_TRUE(exhaustClearsPack(suit, i, jet, 0.0 * mm))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+                EXPECT_TRUE(exhaustClearsPack(suit, i, jet, k_long))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+                ++checked;
+            }
+        }
+        EXPECT_GT(checked, 0U) << suit::name(suit);
+    }
+}
+
+TEST(ExhaustClearsPackTest, AMainOrbFiringStraightForwardIntoTheSpineDoesNotClear) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role != ThrusterRole::k_main_lower) continue;
+            EXPECT_FALSE(exhaustClearsPack(suit, i, Vec3<double>{0.0, 1.0, 0.0}, k_long))
+                << suit::name(suit) << " pod " << i;
+        }
+    }
+}
+
+TEST(ExhaustClearsPackTest, AFootOrbFiringStraightDownClears) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role != ThrusterRole::k_foot_rear &&
+                pods[i].role != ThrusterRole::k_foot_outer) {
+                continue;
+            }
+            EXPECT_TRUE(exhaustClearsPack(suit, i, Vec3<double>{0.0, 0.0, -1.0}, k_long))
+                << suit::name(suit) << " pod " << i;
+        }
+    }
+}
 
 ThrusterClearance const& tableOf(suit::SuitType suit) {
     static std::array<ThrusterClearance, 3> const k_tables = {

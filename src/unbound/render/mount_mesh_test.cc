@@ -13,8 +13,10 @@
 #include <tuple>
 #include <vector>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -135,6 +137,52 @@ TEST(BuildArmSocketMeshTest, IsAClosedPrimaryCupOnTheSocketsProfile) {
                 EXPECT_LE(std::fabs(armSocketOutsideMm(s, p[0], p[1], p[2])), k_surface_tol)
                     << suit::name(suit);
             }
+        }
+    }
+}
+
+// --- buildPackShellMesh ---
+
+TEST(BuildPackShellMeshTest, IsAClosedPrimaryMeshOnTheShellsZeroSetWithinTheVertexMaximum) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        EntityMeshData const mesh = buildPackShellMesh(suit, k_joint);
+        expectWellFormed(mesh);
+        EXPECT_LE(mesh.vertices.size(), k_suit_mesh_vertex_max);
+        EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
+        for (EntityVertex const& v : mesh.vertices) {
+            V3 const p = bodyPoint(v, k_joint);
+            EXPECT_LE(std::fabs(packShellOutsideMm(suit, p[0], p[1], p[2])),
+                      k_pack_cell_mm + k_surface_tol);
+        }
+    }
+}
+
+TEST(BuildPackShellMeshTest, TheJointOnlyShiftsTheVertices) {
+    constexpr FrameOffsetMm k_origin{};
+    for (suit::SuitType const suit : k_suits) {
+        EntityMeshData const a = buildPackShellMesh(suit, k_origin);
+        EntityMeshData const b = buildPackShellMesh(suit, k_joint);
+        ASSERT_EQ(a.vertices.size(), b.vertices.size());
+        EXPECT_EQ(a.indices, b.indices);
+        for (std::size_t i = 0; i < a.vertices.size(); i += 17) {
+            V3 const pa = bodyPoint(a.vertices[i], k_origin);
+            V3 const pb = bodyPoint(b.vertices[i], k_joint);
+            for (int k = 0; k < 3; ++k) EXPECT_NEAR(pa[k], pb[k], 1e-3);
+        }
+    }
+}
+
+TEST(BuildPackShellMeshTest, IsDeterministic) {
+    for (suit::SuitType const suit : k_suits) {
+        EntityMeshData const a = buildPackShellMesh(suit, k_joint);
+        EntityMeshData const b = buildPackShellMesh(suit, k_joint);
+        ASSERT_EQ(a.vertices.size(), b.vertices.size());
+        EXPECT_EQ(a.indices, b.indices);
+        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
+            EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
+            EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
         }
     }
 }
