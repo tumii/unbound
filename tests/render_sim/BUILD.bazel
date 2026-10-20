@@ -200,6 +200,9 @@ cc_test(
     srcs = ["pack_shell_measure_test.cc"],
     deps = [
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:skeleton",
         "//src/unbound/animation:arm_ready",
         "//src/unbound/animation:large_arm",
         "//src/unbound/animation:pack_shell",
@@ -207,8 +210,43 @@ cc_test(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/render:suit_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Coder-written assertions on the mesh-mode pack shell with the render tuning and the arm poses:
+# chest jets at the backend's flame length, firing over the coverage poses, brackets against the
+# resting and hanging arms, tube bases above the cowls.
+cc_test(
+    name = "pack_shell_contract_test",
+    size = "medium",
+    srcs = ["pack_shell_contract_test.cc"],
+    deps = [
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:large_arm",
+        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:pose",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/render:entity_visual_tuning",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",

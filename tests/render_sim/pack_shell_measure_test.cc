@@ -15,13 +15,20 @@
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_ready_pose.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -34,6 +41,8 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/tube_arms.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/rules.hpp"
 
 // Measured, never asserted: what the mesh-mode pack shell (animation/pack_shell.hpp) costs and
 // how close the resting and moving arms, the hanging and readying arm guns and the free tubes come
@@ -295,6 +304,102 @@ TEST(PackShellMeasureTest, BuildTimes) {
             nameOf(suit).c_str(), std::chrono::duration<double, std::milli>(meshed - start).count(),
             pack_vertices, std::chrono::duration<double, std::milli>(cleared - meshed).count(),
             table.pods);
+    }
+    SUCCEED();
+}
+
+/// \brief The smallest `packShellOutsideMm` over the visible surface of the drawn thighs of
+///   `state`: rings of 16 points round each thigh's axis every 5 mm at the local radius, skipping
+///   points inside the drawn torso (chest, abdomen, pelvis), each moved into the rest body frame
+///   through the posed chest bone (the shell rides the chest). Negative: the shell covers that
+///   thigh surface.
+double thighClearance(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+    suit::SuitType const suit = state.spawn.suit_type;
+    BodyMotion const motion = bodyMotionTarget(state, aim);
+    SkeletonPose const skeleton = posedSkeleton(state, aim, now, motion);
+    BoneFrame const& chest = skeleton.bones[static_cast<std::size_t>(Bone::k_chest)];
+    BodyPartPoses const parts = bodyPartPosesOn(state, skeleton, BodyLayer::k_drawn);
+    auto const in_torso = [&](V const& q) {
+        for (std::size_t j = 0; j < parts.count; ++j) {
+            BodyPartKind const kind = parts.parts[j].kind;
+            if (kind != BodyPartKind::k_chest && kind != BodyPartKind::k_abdomen &&
+                kind != BodyPartKind::k_pelvis) {
+                continue;
+            }
+            if (posedBodyPartOutsideMm(state, BodyLayer::k_drawn, parts.parts[j],
+                                       Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}) < 0.0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < parts.count; ++i) {
+        BodyPartPose const& part = parts.parts[i];
+        if (part.kind != BodyPartKind::k_thigh) continue;
+        V const a = mmOf(part.a);
+        V const b = mmOf(part.b);
+        V const axis = normalized(b - a);
+        V const side =
+            normalized(cross(axis, std::fabs(axis.z) < 0.9 ? V{0.0, 0.0, 1.0} : V{1.0, 0.0, 0.0}));
+        V const other = cross(axis, side);
+        auto const steps = std::max(1, static_cast<int>(std::ceil(magnitude(b - a) / 5.0)));
+        for (int k = 0; k <= steps; ++k) {
+            double const t = static_cast<double>(k) / steps;
+            double const radius = (mmOf(part.radius) * (1.0 - t)) + (mmOf(part.end_radius) * t);
+            for (int ring = 0; ring < 16; ++ring) {
+                double const angle = 2.0 * std::numbers::pi * ring / 16.0;
+                V const q = a + ((b - a) * t) + (side * (radius * std::cos(angle))) +
+                            (other * (radius * std::sin(angle)));
+                if (in_torso(q)) continue;
+                V const p = restBodyPoint(suit, chest, q);
+                best = std::min(best, packShellOutsideMm(suit, p.x, p.y, p.z));
+            }
+        }
+    }
+    return best;
+}
+
+TEST(PackShellMeasureTest, ThighsAgainstTheShellWhileRunningAndSkiing) {
+    GameMap const map = flatFloor();
+    constexpr double k_deg = std::numbers::pi / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        WorldState world;
+        world.rules.constraint = freeHeading();
+        PlayerState agent;
+        agent.spawn.suit_type = suit;
+        agent.live.vitals.energy = suit::describe(suit).energy;
+        agent.live.vitals.armor = suit::describe(suit).armor;
+        agent.live.body.grounded = true;
+        world.agents.push_back(agent);
+        double run = std::numeric_limits<double>::infinity();
+        double ski = std::numeric_limits<double>::infinity();
+        for (int tick = 0; tick < 160; ++tick) {
+            PlayerInputState in;
+            in.controls.move_forward = true;
+            in.controls.ski_held = tick >= 80;
+            in.controls.view_yaw = yawToQuantum(90.0 * k_deg);
+            in.controls.view_pitch = pitchToQuantum(((tick % 40) - 20) * 2.0 * k_deg);
+            WorldInput input;
+            input.agent_inputs.push_back(in);
+            world = stepWorld(world, input, map);
+            ASSERT_EQ(world.agents.size(), 1u);
+            PlayerState const& state = world.agents.front();
+            Vec3<double> const aim_dir = aimDirFromViewAngles(state);
+            Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                                    state.live.body.position.z};
+            WeaponAim const aim{
+                .frame = aim_dir,
+                .target = feet + Vec3<Length>{aim_dir.x * 10'000.0 * mm, aim_dir.y * 10'000.0 * mm,
+                                              aim_dir.z * 10'000.0 * mm}};
+            double const value = thighClearance(state, aim, world.tick);
+            (state.live.body.skiing ? ski : run) =
+                std::min(state.live.body.skiing ? ski : run, value);
+        }
+        std::printf(
+            "[measured] %s visible thigh surface: %.2f mm clear of the shell running, %.2f "
+            "mm skiing\n",
+            nameOf(suit).c_str(), run, ski);
     }
     SUCCEED();
 }
