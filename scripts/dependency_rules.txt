@@ -441,6 +441,11 @@ shell -> render:suit_model
 shell -> render:camera3d
 shell -> render:view_cameras
 
+# tools/info_stats: build-time tool that prints the suit and weapon tables (and the kinematics
+# derived from them) as JSON for the info page; never linked into a shipped binary.
+tools/info_stats -> game
+tools/info_stats -> kinematics
+
 # tools/scene_viewer: the agent-facing dev tool that boots the 3D renderer on a scripted scene.
 # testonly (depends on testing:map_fixtures for its flat-map option); never linked into a shipped
 # binary, so this is its own package rather than folded into `app`.

@@ -1,0 +1,19 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
+# Prints the suit and weapon tables as JSON for the info page (//src/unbound/serve:info_page), so
+# the page shows the game's own numbers.
+cc_binary(
+    name = "info_stats",
+    srcs = ["info_stats.cpp"],
+    visibility = ["//src/unbound/serve:__pkg__"],
+    deps = [
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:shield",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+    ],
+)
