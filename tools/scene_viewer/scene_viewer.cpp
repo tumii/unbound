@@ -756,8 +756,6 @@ int main(int argc, char** argv) {
             preview_inputs.constraint = unbound::effectiveConstraint(world);
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
-            preview_inputs.viewer_id = scene_input.ego.spawn.agent_id;
-            preview_inputs.viewer_team = scene_input.ego.spawn.team_id;
             preview_inputs.presentation = &presentation;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =

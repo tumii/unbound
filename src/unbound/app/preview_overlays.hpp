@@ -14,6 +14,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -33,14 +34,13 @@ struct PreviewOverlayInputs {
     /// the scene viewer.
     std::optional<PlayerState> path_subject;
     bool show_path = false;
-    /// The viewing client's agent id and team (`k_spectator_team` for a spectator): whose marker
-    /// turrets' marks it sees (markerMarkVisibleTo).
-    std::uint64_t viewer_id = 0;
-    std::uint8_t viewer_team = 0;
     /// The published presentation of `world` (`SessionView::presentation`), or null for none;
     ///   every wrist laser start reads the beam owner's entry (`presentationOf`; a default
     ///   presentation when null).
     WorldPresentation const* presentation = nullptr;
+    /// The viewing side's knowledge of its enemies, or null for none (no tracked tubes).
+    /// Non-owning.
+    TeamKnowledge const* knowledge = nullptr;
 };
 
 /// \brief What the frame previews: tubes in draw order, the ego's wrist laser beam, the lasered
@@ -58,13 +58,6 @@ struct PreviewOverlays {
     /// `world->agents` order, for every viewer.
     std::vector<MarkerBeam> agent_beams;
 };
-
-/// \brief Whether the path of the agent `turret` marks is shown to a viewer: with
-///   `turret.spawn.team_id != 0`, iff `viewer_team == turret.spawn.team_id`; with team 0 (a
-///   teamless mode), iff `viewer_id == turret.spawn.owner`. A spectator (`k_spectator_team`) never
-///   matches a numbered team. Pure.
-[[nodiscard]] bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
-                                       std::uint64_t viewer_id);
 
 /// \brief The marker turret's beam colour: its owner's player colour,
 ///   `sceneAgentColors(scene, palette, turret.spawn.owner, turret.spawn.team_id).player` (the
@@ -122,17 +115,18 @@ struct PreviewOverlays {
 ///   is the snapshot state's wrist point, the fallback; the drawn beam starts at the interpolated
 ///   agent's wrist at the drawn pose time
 ///   (`render::wristAnchoredBeam`).
-///   Marker tubes, appended to `tubes` after (1) and (2): for each deployable with kind
-///   k_marker_turret and hitpoints > 0 (tracked_agent not required), in order, with marked_agent
-///   set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
-///   world->agents: that agent's predictTrajectory with inferHeldControls(agent, constraint)
-///   (same start tick, constraint, solids, ticks and sampling as tube (2)), in
-///   markerBeamColor(d, scene, palette)'s RGB at k_trajectory_tube_alpha, starting outside the
-///   agent's body: the leading centres closer than `suit::describe(agent.spawn.suit_type).height /
-///   2 + tube radius` to the first centre (the agent's current capsule centre) are dropped, and
-///   with fewer than 2 centres left there is no tube for that agent (e.g. a standing enemy). At
-///   most one tube per marked agent (the first turret in order wins), and none for the agent tube
-///   (2) shows (`lasered_agent`).
+///   Tracked tubes, appended to `tubes` after (1) and (2): with `knowledge` non-null, for each
+///   agent of world->agents in order with `infoFor(*knowledge, agent)->tracked`
+///   (kinematics/knowledge.hpp; a teammate or the viewer, nullopt, never), that agent's
+///   predictTrajectory with inferHeldControls(agent, constraint) (same start tick, constraint,
+///   solids, ticks and sampling as tube (2)), in `sceneAgentColors(scene, palette,
+///   agent.spawn.agent_id, agent.spawn.team_id).effect`'s RGB at k_trajectory_tube_alpha, starting
+///   outside the agent's body: the leading centres closer than
+///   `suit::describe(agent.spawn.suit_type).height / 2 + tube radius` to the first centre (the
+///   agent's current capsule centre) are dropped, and with fewer than 2 centres left there is no
+///   tube for that agent (e.g. a standing enemy). None for the agent tube (2) shows
+///   (`lasered_agent`). With null knowledge there are no tracked tubes. Marker turret marks give a
+///   tube only through the knowledge (a side's mark tracks its target).
 /// \todo ISSUE 26-09-30-31 Ground-target prediction jet inference and overlay test
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs,
                                                    FrameScene const& scene,
@@ -152,11 +146,10 @@ struct PreviewFrame {
     std::vector<FlagState> const* flags = nullptr;
     PlayerControls held;
     bool show_path = false;
-    /// See PreviewOverlayInputs::viewer_id / viewer_team.
-    std::uint64_t viewer_id = 0;
-    std::uint8_t viewer_team = 0;
     /// See PreviewOverlayInputs::presentation; non-owning, may be null.
     WorldPresentation const* presentation = nullptr;
+    /// See PreviewOverlayInputs::knowledge; non-owning, may be null.
+    TeamKnowledge const* knowledge = nullptr;
 };
 
 /// \brief The world a preview runs in, rebuilt from `frame`: `tick = frame.tick`, `agents` = the
@@ -170,7 +163,7 @@ struct PreviewFrame {
 ///   keys stay unchanged.
 /// \detail `update` answers what `buildPreviewOverlays` would for the inputs {world =
 ///   previewWorld(frame), map, constraint, ego_has_body, ego, held, path_subject = ego,
-///   show_path, viewer_id, viewer_team, presentation} with `scene` and `palette`, but from cached
+///   show_path, presentation, knowledge} with `scene` and `palette`, but from cached
 ///   parts. "The colours" below are the RGB of `scene.ego_colors.player` and
 ///   `scene.ego_colors.effect` together with `palette` (compared with `operator==` against the
 ///   copy the cache keeps of the palette it last built with). Rebuild rules:
@@ -184,12 +177,12 @@ struct PreviewFrame {
 ///     it was built; a change of the held keys alone never rebuilds it.
 ///   A part not shown this frame is not built and draws nothing; a cached part survives hidden
 ///   frames only within the same tick and colour. Everything else in `frame` (ego state, others,
-///   constraint, map) is assumed to change only with the tick. `pathBuilds()`/`laserBuilds()`
-///   count the rebuilds since construction.
-///   - the marker part (turret_beams, agent_beams and the marker tubes, always shown) is rebuilt
+///   constraint, map, knowledge) is assumed to change only with the tick.
+///   `pathBuilds()`/`laserBuilds()` count the rebuilds since construction.
+///   - the marker part (turret_beams, agent_beams and the tracked tubes, always shown) is rebuilt
 ///     when the tick or the palette changes or it has not been built yet; a change of anything
-///     else within a tick (the ego colours, keys, viewer, the scene's agent colours) never
-///     rebuilds it. Its tubes are built for every visible mark and the one for
+///     else within a tick (the ego colours, keys, knowledge, the scene's agent colours) never
+///     rebuilds it. Its tubes are built for every tracked agent and the one for
 ///     the agent the shown laser part tubes (`lasered_agent`) is dropped when the overlays are
 ///     assembled. `markerBuilds()` counts its rebuilds.
 ///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does

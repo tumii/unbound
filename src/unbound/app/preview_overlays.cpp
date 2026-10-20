@@ -19,6 +19,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
@@ -134,7 +135,13 @@ struct MarkerPart {
     std::vector<std::pair<std::uint64_t, TrajectoryTube>> tubes;
 };
 
-/// \brief buildPreviewOverlays' turret beams and marker tubes, before the tube of the lasered
+/// \brief Whether `knowledge` reads `agent` as tracked.
+bool isTracked(TeamKnowledge const& knowledge, PlayerState const& agent) {
+    std::optional<AgentInfo> const info = infoFor(knowledge, agent);
+    return info.has_value() && info->tracked;
+}
+
+/// \brief buildPreviewOverlays' turret beams and tracked tubes, before the tube of the lasered
 ///   agent is dropped.
 MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const& scene,
                            ColorPalette const& palette,
@@ -169,31 +176,23 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const&
                              markerAimDirection(turret), range_mm, k_marker_laser_solid_step_mm);
             part.beams.push_back(MarkerBeam{toRenderMm(emitter), toRenderMm(hit.end), color});
         }
-        if (!turret.live.marked_agent.has_value() ||
-            !markerMarkVisibleTo(turret, inputs.viewer_team, inputs.viewer_id)) {
-            continue;
-        }
-        std::uint64_t const marked = *turret.live.marked_agent;
-        bool const already_tubed =
-            std::ranges::any_of(part.tubes, [marked](auto const& t) { return t.first == marked; });
-        if (already_tubed) continue;
-        for (PlayerState const& agent : world.agents) {
-            if (agent.spawn.agent_id != marked) continue;
-            TrajectoryPreview path = predictTrajectory(
-                agent, inferHeldControls(agent, inputs.constraint), world.tick, *inputs.map,
-                inputs.constraint, solids, k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-            Length const clearance =
-                suit::describe(agent.spawn.suit_type).height * 0.5 + path.radius;
-            Vec3<Length> const start = path.centers.front();
-            auto const first_clear = std::ranges::find_if(
-                path.centers,
-                [&](Vec3<Length> const& center) { return magnitude(center - start) >= clearance; });
-            if (std::distance(first_clear, path.centers.end()) >= 2) {
-                path.centers.erase(path.centers.begin(), first_clear);
-                part.tubes.emplace_back(marked, toTube(path, color));
-            }
-            break;
-        }
+    }
+    if (inputs.knowledge == nullptr) return part;
+    for (PlayerState const& agent : world.agents) {
+        if (!isTracked(*inputs.knowledge, agent)) continue;
+        TrajectoryPreview path = predictTrajectory(
+            agent, inferHeldControls(agent, inputs.constraint), world.tick, *inputs.map,
+            inputs.constraint, solids, k_trajectory_preview_ticks, k_trajectory_sample_ticks);
+        Length const clearance = suit::describe(agent.spawn.suit_type).height * 0.5 + path.radius;
+        Vec3<Length> const start = path.centers.front();
+        auto const first_clear = std::ranges::find_if(
+            path.centers,
+            [&](Vec3<Length> const& center) { return magnitude(center - start) >= clearance; });
+        if (std::distance(first_clear, path.centers.end()) < 2) continue;
+        path.centers.erase(path.centers.begin(), first_clear);
+        RenderColor const color =
+            sceneAgentColors(scene, palette, agent.spawn.agent_id, agent.spawn.team_id).effect;
+        part.tubes.emplace_back(agent.spawn.agent_id, toTube(path, color));
     }
     return part;
 }
@@ -225,12 +224,6 @@ bool sameEgoColors(RenderAgentColors const& a, RenderAgentColors const& b) {
 }
 
 }  // namespace
-
-bool markerMarkVisibleTo(DeployableState const& turret, std::uint8_t viewer_team,
-                         std::uint64_t viewer_id) {
-    if (turret.spawn.team_id != 0) return viewer_team == turret.spawn.team_id;
-    return viewer_id == turret.spawn.owner;
-}
 
 bool anyLaserShown(WorldState const& world) {
     return std::ranges::any_of(world.agents,
@@ -303,14 +296,13 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
         inputs.held = frame.held;
         inputs.path_subject = frame.ego;
         inputs.show_path = true;
-        inputs.viewer_id = frame.viewer_id;
-        inputs.viewer_team = frame.viewer_team;
         inputs.presentation = frame.presentation;
+        inputs.knowledge = frame.knowledge;
         if (want_grapple_aim) grapple_aim = buildGrappleAimPart(inputs);
         bool const marker_tube_possible =
-            marker_stale && std::ranges::any_of(world.deployables, [](DeployableState const& d) {
-                return d.spawn.kind == DeployableKind::k_marker_turret && d.live.hitpoints > 0 &&
-                       d.live.marked_agent.has_value();
+            marker_stale && frame.knowledge != nullptr &&
+            std::ranges::any_of(world.agents, [&frame](PlayerState const& agent) {
+                return isTracked(*frame.knowledge, agent);
             });
         std::vector<StructurePrimitive> const solids =
             path_stale || laser_stale || marker_tube_possible

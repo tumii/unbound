@@ -29,6 +29,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
@@ -37,6 +38,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -355,8 +357,7 @@ PreviewOverlayInputs inputsFor(PreviewFrame const& f, WorldState const& world) {
     in.held = f.held;
     in.path_subject = f.ego;
     in.show_path = f.show_path;
-    in.viewer_id = f.viewer_id;
-    in.viewer_team = f.viewer_team;
+    in.knowledge = f.knowledge;
     return in;
 }
 
@@ -652,7 +653,7 @@ TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
         << "independent of show_path and laser_on, both off here";
 }
 
-// --- markerMarkVisibleTo / markerBeamColor ---
+// --- markerBeamColor ---
 
 DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
                              std::int64_t x_mm, std::int64_t y_mm) {
@@ -669,18 +670,23 @@ DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t 
     return d;
 }
 
-TEST(MarkerMarkVisibleToTest, ATeamTurretsMarkIsSeenByItsTeamOnly) {
-    DeployableState const turret = markerTurret(1, 1, 7, 0, 0);
-    EXPECT_TRUE(markerMarkVisibleTo(turret, 1, 99));
-    EXPECT_FALSE(markerMarkVisibleTo(turret, 2, 99));
-    EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, 99));
-    EXPECT_FALSE(markerMarkVisibleTo(turret, k_spectator_team, turret.spawn.owner));
+// The teamless side of the ego (agent 0) at `tick`, holding agent `id` tracked (`tracked` true) or
+// fully known but not tracked.
+TeamKnowledge knowledgeOf(TickPoint tick, std::uint64_t id, bool tracked = true) {
+    TeamKnowledge knowledge;
+    knowledge.side = KnowledgeSide{0, 0};
+    knowledge.updated_at = tick;
+    AgentKnowledge entry;
+    entry.agent_id = id;
+    entry.gathered = k_info_gathered_max;
+    if (tracked) entry.tracked_until = tick + k_laser_track_duration;
+    knowledge.agents.push_back(entry);
+    return knowledge;
 }
 
-TEST(MarkerMarkVisibleToTest, ATeamlessTurretsMarkIsSeenByItsOwnerOnly) {
-    DeployableState const turret = markerTurret(1, 0, 7, 0, 0);
-    EXPECT_TRUE(markerMarkVisibleTo(turret, 0, 7));
-    EXPECT_FALSE(markerMarkVisibleTo(turret, 0, 8));
+// The colour a tracked tube of agent `id` (team 0) takes in `egoColorScene()` under `palette`.
+RenderColor trackedTubeColor(std::uint64_t id, ColorPalette const& palette = k_palette) {
+    return sceneAgentColors(egoColorScene(), palette, id, 0).effect;
 }
 
 TEST(MarkerBeamColorTest, AnAbsentOwnersTurretTakesItsTeamsPalettePlayerColour) {
@@ -771,16 +777,16 @@ TrajectoryPreview withoutBodyCentres(TrajectoryPreview path, PlayerState const& 
     return path;
 }
 
-TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySeeTheMark) {
+TEST(BuildPreviewOverlaysMarkerTest, ATrackedAgentsTubeShowsInItsEffectColourOnlyWithKnowledge) {
     Scene scene;
     launch(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
+    TeamKnowledge const tracked = knowledgeOf(scene.world.tick, 1);
 
-    in.viewer_team = 1;
-    in.viewer_id = 0;
+    in.knowledge = &tracked;
     PreviewOverlays const own = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(own.tubes.size(), 1u);
     PlayerState const& target = scene.world.agents[1];
@@ -789,80 +795,48 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
             predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
             target),
         own.tubes[0]);
-    RenderColor const color = markerBeamColor(turret, egoColorScene(), k_palette);
+    RenderColor const color = trackedTubeColor(1);
     expectRgb(color.r, color.g, color.b, own.tubes[0].color);
     EXPECT_GT(own.tubes[0].color.a, 0.0f);
     EXPECT_LT(own.tubes[0].color.a, 1.0f);
 
-    in.viewer_team = 2;
-    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty()) << "enemy team";
-    in.viewer_team = k_spectator_team;
+    TeamKnowledge const untracked = knowledgeOf(scene.world.tick, 1, false);
+    in.knowledge = &untracked;
+    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty())
+        << "known but not tracked";
+    in.knowledge = nullptr;
     PreviewOverlays const spectator = buildPreviewOverlays(in, egoColorScene(), k_palette);
-    EXPECT_TRUE(spectator.tubes.empty()) << "spectator";
-    EXPECT_EQ(spectator.turret_beams.size(), 1u) << "a spectator still sees the beam";
+    EXPECT_TRUE(spectator.tubes.empty()) << "no knowledge";
+    EXPECT_EQ(spectator.turret_beams.size(), 1u) << "the beam shows without knowledge";
 }
 
-TEST(BuildPreviewOverlaysMarkerTest, AnUnmarkedTurretOrAMarkedAgentMissingFromTheWorldGivesNoTube) {
+TEST(BuildPreviewOverlaysMarkerTest, ATrackedIdMissingFromTheWorldGivesNoTube) {
     Scene scene;
-    DeployableState unmarked = markerTurret(1, 1, 7, -3000, 0);
-    DeployableState ghost = markerTurret(2, 1, 7, 0, 3000);
-    // Agent 42 is not in world.agents.
-    ghost.live.marked_agent = 42;
-    scene.world.deployables = {unmarked, ghost};
     PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
+    TeamKnowledge const ghost = knowledgeOf(scene.world.tick, 42);
+    in.knowledge = &ghost;
     EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
-TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretStillBeams) {
+TEST(BuildPreviewOverlaysMarkerTest, AStandingTrackedEnemyGetsNoTubeButATurretStillBeams) {
     Scene scene;
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     turret.live.marked_agent = 1;
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
+    TeamKnowledge const tracked = knowledgeOf(scene.world.tick, 1);
+    in.knowledge = &tracked;
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_EQ(out.turret_beams.size(), 1u);
 }
 
-// The marker tube needs only marked_agent, so an untracked marker
-// still tubes its marked agent (and draws no beam).
-TEST(BuildPreviewOverlaysMarkerTest, AnUntrackedMarkerStillTubesItsMarkedAgent) {
+TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoTrackedTube) {
     Scene scene;
     launch(scene.world.agents[1]);
-    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.live.tracked_agent = std::nullopt;
-    turret.live.marked_agent = 1;
-    scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
-    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
-    EXPECT_TRUE(out.turret_beams.empty());
-    EXPECT_EQ(out.tubes.size(), 1u);
-}
-
-TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
-    Scene scene;
-    launch(scene.world.agents[1]);
-    DeployableState a = markerTurret(1, 1, 7, -3000, 0);
-    DeployableState b = markerTurret(2, 1, 8, 0, 3000);
-    a.live.marked_agent = 1;
-    b.live.marked_agent = 1;
-    scene.world.deployables = {a, b};
-    PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
-    EXPECT_EQ(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.size(), 1u);
-}
-
-TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTube) {
-    Scene scene;
-    launch(scene.world.agents[1]);
-    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.live.marked_agent = 1;
-    scene.world.deployables = {turret};
-    PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
+    TeamKnowledge const tracked = knowledgeOf(scene.world.tick, 1);
+    in.knowledge = &tracked;
     setLaser(&in.ego, true);
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
@@ -876,10 +850,10 @@ TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChan
     CacheScene scene;
     launch(scene.others[0]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.live.marked_agent = 1;
     scene.deployables = {turret};
     PreviewFrame f = scene.frame();
-    f.viewer_team = 1;
+    TeamKnowledge const tracked = knowledgeOf(f.tick, 1);
+    f.knowledge = &tracked;
     PreviewOverlayCache cache;
     PreviewOverlays const& first = cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.markerBuilds(), 1u);
@@ -889,10 +863,10 @@ TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChan
     RenderColor effect = k_effect;
     effect.r = 0.1f;
     f.held.move_left = true;
-    f.viewer_team = 2;
-    f.viewer_id = 5;
+    TeamKnowledge const untracked = knowledgeOf(f.tick, 1, false);
+    f.knowledge = &untracked;
     (void)cache.update(f, egoColorScene(k_player, effect), k_palette);
-    EXPECT_EQ(cache.markerBuilds(), 1u) << "colour, keys and viewer within a tick";
+    EXPECT_EQ(cache.markerBuilds(), 1u) << "colour, keys and knowledge within a tick";
 
     f.tick = nextTick(f.tick);
     (void)cache.update(f, egoColorScene(), k_palette);
@@ -901,16 +875,16 @@ TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChan
     EXPECT_EQ(cache.markerBuilds(), 2u);
 }
 
-// An absent owner's team-2 turret marking a launched agent: a palette that recolours team 2
-// rebuilds the marker part (beam and tube) in the new owner colours.
+// An absent owner's team-2 turret and a tracked launched agent: a palette that recolours team 2
+// rebuilds the marker part (beam and tube) in the new colours.
 TEST(PreviewOverlayCacheTest, ADifferentPaletteRebuildsTheMarkerPartInTheNewOwnerColours) {
     CacheScene scene;
     launch(scene.others[0]);
     DeployableState turret = markerTurret(1, 2, 7, -3000, 0);
-    turret.live.marked_agent = 1;
     scene.deployables = {turret};
     PreviewFrame f = scene.frame();
-    f.viewer_team = 2;
+    TeamKnowledge const tracked = knowledgeOf(f.tick, 1);
+    f.knowledge = &tracked;
     PreviewOverlayCache cache;
     (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.markerBuilds(), 1u);
@@ -1175,15 +1149,13 @@ TEST(BuildPreviewOverlaysTest, ALaseredGroundedRunnerGetsATubeLongerThanItsSuit)
     }
 }
 
-void expectMarkedRunnerTube(suit::SuitType suit) {
+void expectTrackedRunnerTube(suit::SuitType suit) {
     Scene scene;
     scene.world.agents[1].spawn.suit_type = suit;
     run(scene.world.agents[1]);
-    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.live.marked_agent = 1;
-    scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
+    TeamKnowledge const tracked = knowledgeOf(scene.world.tick, 1);
+    in.knowledge = &tracked;
     PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 1u);
     EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
@@ -1194,39 +1166,35 @@ void expectMarkedRunnerTube(suit::SuitType suit) {
         out.tubes[0]);
 }
 
-TEST(BuildPreviewOverlaysMarkerTest, AMarkedGroundedRunnerGetsATube) {
+TEST(BuildPreviewOverlaysMarkerTest, ATrackedGroundedRunnerGetsATube) {
     for (suit::SuitType const suit : k_all_suits) {
         SCOPED_TRACE(suit::name(suit));
-        expectMarkedRunnerTube(suit);
+        expectTrackedRunnerTube(suit);
     }
 }
 
-TEST(BuildPreviewOverlaysMarkerTest, AMarkedSlowWalkerGetsNoTube) {
+TEST(BuildPreviewOverlaysMarkerTest, ATrackedSlowWalkerGetsNoTube) {
     Scene scene;
     scene.world.agents[1].live.body.velocity = Vec3<ExactSpeed>{
         0 * (mm / s), std::llround(0.2 * k_infer_run_min_speed_mm_s) * (mm / s), 0 * (mm / s)};
-    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.live.marked_agent = 1;
-    scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
-    in.viewer_team = 1;
+    TeamKnowledge const tracked = knowledgeOf(scene.world.tick, 1);
+    in.knowledge = &tracked;
     EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
-// Smoke: the app's entry point over a frame where a friendly marker turret marks a runner.
-TEST(PreviewOverlayCacheTest, AFriendlyMarkerOnARunnerGivesOneMarkerTube) {
+// Smoke: the app's entry point over a frame where the side tracks a runner.
+TEST(PreviewOverlayCacheTest, ATrackedRunnerGivesOneTrackedTube) {
     CacheScene scene;
     run(scene.others[0]);
-    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
-    turret.live.marked_agent = 1;
-    scene.deployables = {turret};
     PreviewFrame f = scene.frame();
-    f.viewer_team = 1;
+    TeamKnowledge const tracked = knowledgeOf(f.tick, 1);
+    f.knowledge = &tracked;
     PreviewOverlayCache cache;
     PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 1u);
     EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
-    RenderColor const color = markerBeamColor(turret, egoColorScene(), k_palette);
+    RenderColor const color = trackedTubeColor(1);
     expectRgb(color.r, color.g, color.b, out.tubes[0].color);
 }
 
