@@ -21,9 +21,10 @@
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 
-// The rest-pose check that a thruster orb's flame stays out of the suit, the per-orb table of clear
-// exhaust directions built from it, and the firing rule (`thrusterFiring`: which orbs fire along
-// the wanted exhaust, the dark ones following it, a split fallback) over the thruster table in
+// The rest-pose check that a thruster orb's flame stays out of the suit and out of the mesh-mode
+// pack body (animation/pack_shell.hpp), the per-orb table of clear exhaust directions built from
+// it, and the firing rule (`thrusterFiring`: which orbs fire along the wanted exhaust, the dark
+// ones following it, a split fallback) over the thruster table in
 // //unbound/modelling:suit (`suitThrusters`). Pure; never read by the
 // simulation.
 namespace unbound {
@@ -114,6 +115,21 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 
+/// \brief Whether the exhaust of pod `index` of `suitThrusters(suit)` at rest along `exhaust`, of
+///   length `length`, clears the pack body (`packBodyOutsideMm`, animation/pack_shell.hpp): true
+///   iff every sample `p_k` of `flameObstaclePart`'s rule (the same `a_k`, `p_k = c + exhaust *
+///   (k_pod_outlet_depth_share r + a_k)` with `c` the pod's centre and `r` its radius, `f_k =
+///   k_pod_outlet_radius_share r`) has `packBodyOutsideMm(suit, p_k) >= f_k +
+///   k_thruster_clearance_margin_mm` (equality clears). True for every allowed jet direction of
+///   every chest orb (`thrusterJetDirection(k, side)` with bit `k` clear in
+///   `thrusterForbiddenMask(suit, role)`; the pack body is cut clear of them), at any length.
+///   The implementation skips samples outside `packShellBounds(suit)` grown by `f_k +
+///   k_thruster_clearance_margin_mm`, which cannot change the result: the result is as if every
+///   sample were tested. Pure, deterministic.
+/// \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit; `length >= 0`.
+[[nodiscard]] bool exhaustClearsPack(suit::SuitType suit, std::size_t index,
+                                     Vec3<double> const& exhaust, MilliMeterF64 length);
+
 /// \brief What blocks a required exhaust: a body part, another orb, or a stowed gun's solid
 ///   (`k_stow`, reported by `suitThrusterStowViolations`, thruster_layout_check.hpp).
 enum class FieldObstacleKind : U8 { k_body_part, k_orb, k_stow };
@@ -142,13 +158,21 @@ struct FieldViolation {
 ///   into a neighbouring face's cell therefore still reads `g`'s exact clearance.
 [[nodiscard]] Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell);
 
-/// \brief The body table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set
-///   iff `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at
-///   or past `pods` have no bit set. So every cell whose closure contains a jet direction (each
-///   tied edge and corner cell included, `thrusterClearanceCellRepresentative`) holds that jet
-///   direction's exact clearance: a lookup `thrusterClearanceCell(b)` of any `b` in such a cell,
-///   e.g. a jet direction expressed in a leaning bone's axes with rounding on a face boundary,
-///   reads the jet direction's bit.
+/// \brief The table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff
+///   `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)` and
+///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at or
+///   past `pods` have no bit set. So the table is the span overload's on `suitBody(suit)` and
+///   `suitThrusters(suit)` with the pack body as one more obstacle: every bit set here is set
+///   there, and for every orb every cell whose representative is one of the orb's allowed jet
+///   directions (`thrusterJetDirection(k, side)` with bit `k` clear in
+///   `thrusterForbiddenMask(suit, role)`) has the span overload's bit exactly (by construction for
+///   the chest orbs, whose allowed jets the pack body is cut clear of; the foot orbs' allowed jets
+///   miss the pack body on every suit); only cells between jet directions can lose a bit to the
+///   pack. Every cell whose closure contains a jet direction
+///   (each tied edge and corner cell included, `thrusterClearanceCellRepresentative`) holds that
+///   jet direction's exact clearance: a lookup `thrusterClearanceCell(b)` of any `b` in such a
+///   cell, e.g. a jet direction expressed in a leaning bone's axes with rounding on a face
+///   boundary, reads the jet direction's bit.
 /// \pre `suit` valid; `length >= 0`.
 /// \detail Mirror symmetry: for a mirror pair (entries `2q`, `2q + 1`), bit `c` of `clear[2q]`
 ///   equals bit `c'` of `clear[2q + 1]` with `c' = thrusterClearanceCell` of cell `c`'s
@@ -160,8 +184,8 @@ struct FieldViolation {
 ///   candidate layout on a candidate body): `pods = pods.size()`; bit `c` of `clear[i]` set iff
 ///   `!flameObstaclePart(parts, pods[i].center, pods[i].radius,
 ///   thrusterClearanceCellRepresentative(c), length)` (centres in mm, the frame of `parts`);
-///   entries at or past `pods.size()` have no bit set. The suit overload equals this with
-///   `suitBody(suit)` and `suitThrusters(suit)`, bit for bit. Each pod's bits depend only on its
+///   entries at or past `pods.size()` have no bit set. The suit overload adds the pack body as
+///   an obstacle (see there). Each pod's bits depend only on its
 ///   own centre and radius, so moving one pod changes only that pod's bits. Pure, deterministic.
 /// \pre every radius > 0; `length >= 0`; `pods.size() <= k_max_thrusters`.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,

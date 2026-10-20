@@ -219,14 +219,15 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
     }
 }
 
-TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellsRepresentative) {
+TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepresentative) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
         for (std::size_t i = 0; i < t.pods; ++i) {
             for (std::size_t c = i % 7; c < k_thruster_clearance_cells; c += 9) {
-                EXPECT_EQ(
-                    t.clear[i].test(c),
-                    exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), k_long))
+                Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
+                EXPECT_EQ(t.clear[i].test(c),
+                          exhaustClearsBody(suit, i, representative, k_long) &&
+                              exhaustClearsPack(suit, i, representative, k_long))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
@@ -256,12 +257,48 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
 
 // --- buildThrusterClearance(parts, pods, length) ---
 
-TEST(BuildThrusterClearanceOverloadTest, EqualsTheSuitOverloadBitForBit) {
+ThrusterClearance const& spanTableOf(suit::SuitType suit) {
+    static std::array<ThrusterClearance, 3> const k_tables = {
+        buildThrusterClearance(suitBody(suit::SuitType::k_light),
+                               suitThrusters(suit::SuitType::k_light), k_long),
+        buildThrusterClearance(suitBody(suit::SuitType::k_medium),
+                               suitThrusters(suit::SuitType::k_medium), k_long),
+        buildThrusterClearance(suitBody(suit::SuitType::k_heavy),
+                               suitThrusters(suit::SuitType::k_heavy), k_long)};
+    return k_tables[static_cast<std::size_t>(suit)];
+}
+
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
     for (suit::SuitType const suit : k_suits) {
-        ThrusterClearance const t =
-            buildThrusterClearance(suitBody(suit), suitThrusters(suit), k_long);
+        ThrusterClearance const& t = spanTableOf(suit);
         EXPECT_EQ(t.pods, tableOf(suit).pods) << suit::name(suit);
-        EXPECT_EQ(t.clear, tableOf(suit).clear) << suit::name(suit);
+        for (std::size_t i = 0; i < k_max_thrusters; ++i) {
+            EXPECT_TRUE((tableOf(suit).clear[i] & ~t.clear[i]).none())
+                << suit::name(suit) << " pod " << i;
+        }
+    }
+}
+
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJetCell) {
+    std::array<Vec3<double>, k_thruster_clearance_cells> representatives{};
+    for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+        representatives[c] = thrusterClearanceCellRepresentative(c);
+    }
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                Vec3<double> const jet = thrusterJetDirection(k, pods[i].side);
+                for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                    Vec3<double> const& r = representatives[c];
+                    if (r.x != jet.x || r.y != jet.y || r.z != jet.z) continue;
+                    EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
+                        << suit::name(suit) << " pod " << i << " jet " << k << " cell " << c;
+                }
+            }
+        }
     }
 }
 
@@ -275,7 +312,7 @@ TEST(BuildThrusterClearanceOverloadTest, MovingOnePodChangesOnlyThatPodsBits) {
         ASSERT_EQ(t.pods, pods.size());
         for (std::size_t i = 0; i < k_max_thrusters; ++i) {
             if (i == moved) continue;
-            EXPECT_EQ(t.clear[i], tableOf(suit).clear[i]) << suit::name(suit) << " pod " << i;
+            EXPECT_EQ(t.clear[i], spanTableOf(suit).clear[i]) << suit::name(suit) << " pod " << i;
         }
         for (std::size_t c = 0; c < k_thruster_clearance_cells; c += 5) {
             Vec3<double> const centre{

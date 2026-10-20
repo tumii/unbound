@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
@@ -195,6 +196,35 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
                 .has_value();
 }
 
+bool exhaustClearsPack(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
+                       MilliMeterF64 length) {
+    ThrusterGeometry const& pod = suitThrusters(suit)[index];
+    double const reach = length.numerical_value_in(mm);
+    double const step = unbound::detail::k_exhaust_sample_step_mm;
+    double const start = k_pod_outlet_depth_share * mmOf(pod.radius);
+    double const need =
+        (k_pod_outlet_radius_share * mmOf(pod.radius)) + k_thruster_clearance_margin_mm;
+    auto const last = static_cast<std::int64_t>(std::ceil(reach / step));
+    Vec3<double> const outlet = pointOf(pod.center) + (exhaust * start);
+    PackBounds const shell = packShellBounds(suit);
+    Bounds const bounds{.low = Vec3<double>{shell.low[0], shell.low[1], shell.low[2]} -
+                               Vec3<double>{need, need, need},
+                        .high = Vec3<double>{shell.high[0], shell.high[1], shell.high[2]} +
+                                Vec3<double>{need, need, need}};
+    auto const [low, high] = rangeInside(bounds, outlet, exhaust, reach);
+    if (low > high) return true;
+    std::int64_t const first_sample =
+        std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor(low / step)) - 1);
+    std::int64_t const last_sample =
+        std::min(last, static_cast<std::int64_t>(std::ceil(high / step)) + 1);
+    for (std::int64_t k = first_sample; k <= last_sample; ++k) {
+        double const along = std::min(step * static_cast<double>(k), reach);
+        Vec3<double> const p = outlet + (exhaust * along);
+        if (packBodyOutsideMm(suit, p.x, p.y, p.z) < need) return false;
+    }
+    return true;
+}
+
 Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {
     for (JetDirection const& g : k_jet_directions) {
         if (!jetInCellClosure(g, cell)) continue;
@@ -205,7 +235,16 @@ Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {
 }
 
 ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length) {
-    return buildThrusterClearance(suitBody(suit), suitThrusters(suit), length);
+    ThrusterClearance table = buildThrusterClearance(suitBody(suit), suitThrusters(suit), length);
+    for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+        Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
+        for (std::size_t i = 0; i < table.pods; ++i) {
+            if (table.clear[i].test(c) && !exhaustClearsPack(suit, i, representative, length)) {
+                table.clear[i].reset(c);
+            }
+        }
+    }
+    return table;
 }
 
 ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,
