@@ -93,12 +93,14 @@ struct FieldViolation {
 ///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at or
 ///   past `pods` have no bit set. So the table is the span overload's on `suitBody(suit)` and
 ///   `suitThrusters(suit)` with the pack body as one more obstacle: every bit set here is set
-///   there, and for every orb every cell whose representative is one of the orb's allowed jet
-///   directions (`thrusterJetDirection(k, side)` with bit `k` clear in
-///   `thrusterForbiddenMask(suit, role)`) has the span overload's bit exactly (by construction for
-///   the chest orbs, whose allowed jets the pack body is cut clear of; the foot orbs' allowed jets
-///   miss the pack body on every suit); only cells between jet directions can lose a bit to the
-///   pack. Every cell whose closure contains a jet direction
+///   there; at every `length >= k_thruster_flame_length`, for every orb every cell open for its
+///   role (`thrusterCellOpen(suit, role, side, c)`, animation/thruster_exhaust.hpp; so every cell
+///   whose representative `thrusterForbidden` lets through) has the span overload's bit exactly:
+///   the pack body is cut clear along each such representative the body leaves clear
+///   (`packBodyOutsideMm`), and so are the allowed jet directions of every chest orb at any
+///   length. Only cells closed to the orb (every sample direction of `thrusterCellOpen` inside a
+///   forbidden cone) can lose a bit to the pack.
+///   Every cell whose closure contains a jet direction
 ///   (each tied edge and corner cell included, `thrusterClearanceCellRepresentative`) holds that
 ///   jet direction's exact clearance: a lookup `thrusterClearanceCell(b)` of any `b` in such a
 ///   cell, e.g. a jet direction expressed in a leaning bone's axes with rounding on a face

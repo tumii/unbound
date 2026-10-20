@@ -40,12 +40,14 @@ namespace unbound {
 [[nodiscard]] BodyPart packSpinePart(suit::SuitType suit);
 
 /// \brief The bracket that carries shoulder orb `pod`: a level arm from `orb` (the orb centre) to
-///   `elbow`, then a post from `elbow` to `foot`, both tubes of radius `radius_mm` (body frame,
-///   mm, `(right, forward, up)`).
+///   `elbow`, a drop straight down from `elbow` to `knee` (none when `knee == elbow`), then a post
+///   from `knee` to `foot`, all tubes of radius `radius_mm` (body frame, mm, `(right, forward,
+///   up)`).
 struct PackBracket {
     std::size_t pod = 0;
     std::array<double, 3> orb{};
     std::array<double, 3> elbow{};
+    std::array<double, 3> knee{};
     std::array<double, 3> foot{};
     double radius_mm = 0.0;
 };
@@ -58,11 +60,18 @@ struct PackBracket {
 ///   `σ root.right > 0` (`a` that arm's segment radius in mm: `suitGeometry(suit).arm.
 ///   segment_radius` for the first entry, `carriers.large_arm.segment_radius` for the second), 0
 ///   when there is none; `foot = (σ (P.backpack_top_half_right - r_s), L.backpack_rear + 2 r_s,
-///   L.backpack_top - r_s)`. So the level arm leaves the orb straight inward at its height (a
-///   forbidden direction of the `k_shoulder` field), the elbow stays `k_pack_clear_mm` beyond the
-///   orb's silhouette where no arm root lies on that side (light, medium: `|c.right| -
-///   |elbow.right| = R + r_s + k_pack_clear_mm`) and `a + r_s + k_pack_clear_mm` outboard of the
-///   arm root on that side where that is further out (heavy), and the foot lies inside
+///   L.backpack_top - r_s)`; `knee = elbow` where no arm root lies on that side, else `knee = (σ
+///   x_e, foot.forward, min(c.up, u_arm))` with `u_arm` the smallest `root.up - (a + r_s +
+///   k_pack_clear_mm)` over those roots. So the level arm leaves the orb straight inward at its
+///   height (a forbidden direction of the `k_shoulder` field), the elbow stays `k_pack_clear_mm`
+///   beyond the orb's silhouette where no arm root lies on that side (light, medium: `|c.right| -
+///   |elbow.right| = R + r_s + k_pack_clear_mm`, a straight post to the foot) and `a + r_s +
+///   k_pack_clear_mm` outboard of the arm root on that side where that is further out (heavy).
+///   There the drop stays in the vertical plane `right = σ x_e`, outboard of every arm that lies
+///   in the vertical plane through its root (the resting and hanging arms) by `k_pack_clear_mm`
+///   beyond both radii, and comes forward to the foot's depth (in front of the stows that lie
+///   behind the spine) below the root by `a + r_s + k_pack_clear_mm`, so the post from the knee
+///   to the foot passes under that arm's level first segment. The foot lies inside
 ///   `packSpinePart(suit)`. Mirror pairs give mirrored brackets (`right` negated, the rest equal).
 ///   Pure.
 /// \pre `suit` valid.
@@ -74,11 +83,18 @@ struct PackBracket {
 /// \detail Evaluated at `(|r|, f, u)` (so `value(r) == value(-r)` exactly), with `t =
 ///   k_pack_shell_mm`, `g = k_pack_orb_gap_mm`, `ρc_i = k_pod_outlet_radius_share R_i +
 ///   k_thruster_exhaust_margin + k_pack_carve_extra_mm` (the exhaust column one millimetre
-///   wider), `p` the point: `max(smax_t(U, H), max_{i,k} (ρc_i - dist(p, ray_ik)))` over the
-///   chest orbs `i` (both sides) and their allowed jets `k`, where `smax_t(a, b) = -smin_t(-a,
-///   -b)` (the cavities are cut with a rounded rim, so no knife edge thinner than a mesh cell is
-///   left where a cavity meets a cowl's top), `H = max_i (R_i + g - |p - c_i|)` over the chest
-///   orbs (the cavities), and `U` is the left fold `smin_t` of
+///   wider), `p` the point: `max(smax_{2t}(U, X), -t)` (so never below `-t`), where `smax_k(a, b)
+///   = -smin_k(-a, -b)` (every cut has a rounded rim, so no knife edge or fin thinner than a mesh
+///   cell is left), `X = max(-2t, H, max over the cut rays of (ρc_i - dist(p, ray)))`, `H = max_i
+///   (R_i + g - |p - c_i|)` over the chest orbs (the cavities). The cut rays are, for every chest
+///   orb `i` (both sides), the rays `(i, k)` of its allowed jets, and, for every orb `i` of
+///   `suitThrusters(suit)` (any bone), the ray from `c_i + e k_pod_outlet_depth_share R_i` along
+///   `e` for every grid cell `c` with `thrusterCellOpen(suit, role_i, side_i, c)`
+///   (animation/thruster_exhaust.hpp) whose representative `e =
+///   thrusterClearanceCellRepresentative(c)` is not already a jet of `i`, along which the orb
+///   clears the body (`!flameObstaclePart(suitBody(suit), c_i, R_i, e, k_thruster_flame_length)`)
+///   and the body built from the jets alone does not (`exhaustClearsSolid` over `packShellBounds`).
+///   `U` is the left fold `smin_t` of
 ///   - `bodyPartOutsideMm(packSpinePart(suit), p)`;
 ///   - the cowls, as one term: the plain `min` over the chest mains (both sides; omitted without
 ///     a cowl) of the cowl `rbox` (rounding `t / 2`; neighbouring cowls whose tops share the stow
@@ -86,9 +102,10 @@ struct PackBracket {
 ///     `[σ min(|c.r| - (R + g + t), w_b - t), σ (|c.r| + (R + g + t))]` (ends in either order;
 ///     `w_b` the spine's bottom half width, `taper_bottom_half_right` or `half_extents.right`
 ///     when that is 0: the cowl reaches at least `t` into the spine, so no slit is left between
-///     an outer orb's cowl and the spine), forward `[c.f, packSpinePart(suit).a.forward]`, up
-///     `[c.u, min(c.u + R + g + t, suitGeometry(suit).stow_floor_up)]`; none when that up interval
-///     is shorter than `t`;
+///     an outer orb's cowl and the spine), forward `[c.f + 2t, packSpinePart(suit).a.forward]`, up
+///     `[c.u + 2t, min(c.u + R + g + t, suitGeometry(suit).stow_floor_up)]` (its rear and bottom
+///     faces stand `2t` off the orb's centre planes, clear of the outlets); none when that up
+///     interval is shorter than `t`;
 ///   - per `armSockets(suit)` entry whose cup bottom `root + (0, k_socket_sink_mm,
 ///     -k_socket_depth_share[0] j)` (`j` its joint radius) lies neither strictly inside the drawn
 ///     `k_yoke` of `suitBody(suit)` nor strictly inside `integratedPackPart(suit)` (the light's
@@ -96,16 +113,16 @@ struct PackBracket {
 ///     of right `[root.r - w, root.r + w]` (`w = k_socket_radius_share[2] j +
 ///     k_socket_radius_extra_mm[2] + t`), forward `[root.f + k_socket_sink_mm -
 ///     k_socket_radius_share[0] j - t, Y + t]` (`Y = P.yoke_forward - P.yoke_half.forward -
-///     drawnInflation(k_yoke, P.inflation)`, the drawn yoke's back plane), up `[L.backpack_top,
-///     root.up - k_socket_depth_share[1] j]`, in socket order.
+///     drawnInflation(k_yoke, P.inflation)`, the drawn yoke's back plane), up `[L.backpack_top - t,
+///     root.up - k_socket_depth_share[1] j]` (sunk `t` into the spine's top), in socket order.
 ///
-///   Consequences: every point at least 2 mm inside the drawn `k_backpack` part of `suitBody(suit)`
-///   and at least `R_i + g + t` from every chest orb's centre is inside (an orb that sinks into
+///   Consequences: every point at least `t` inside the drawn `k_backpack` part of `suitBody(suit)`
+///   and at least `R_i + g + 2t` from every chest orb's centre is inside (an orb that sinks into
 ///   the drawn pack keeps its cavity there); every point closer than `R_i + g` to a chest orb's
-///   centre is outside; on every ray of an allowed jet of a chest orb (the outlet included) the
-///   value is at least `ρc_i`; no point within `k_stow_gap - 1 mm` (Euclidean) of a stow solid of
-///   `armLayoutStows(suit)` (animation/arm_layout.hpp) is inside the shell
-///   (`packShellOutsideMm`); the cup
+///   centre is outside; on every cut ray (the outlet included) the value is at least `ρc_i`, so
+///   the exhaust of orb `i` along every cut ray clears this body (`exhaustClearsPack`,
+///   animation/thruster_firing.hpp); every cowl lies at or below
+///   `suitGeometry(suit).stow_floor_up`; the cup
 ///   bottom of every socket lies inside the drawn `k_yoke`, `integratedPackPart(suit)` or this
 ///   body; no point outside `packShellBounds(suit)` is inside. Pure, deterministic.
 [[nodiscard]] double packBodyOutsideMm(suit::SuitType suit, double r, double f, double u);
@@ -113,8 +130,10 @@ struct PackBracket {
 /// \brief Signed value of the union of `packBrackets(suit)` at body-frame point `(r, f, u)` (mm):
 ///   negative inside, positive outside; a bound, not an exact distance.
 /// \pre `suit` valid.
-/// \detail Evaluated at `(|r|, f, u)`. Per bracket `b`: `max(smin_{b.radius_mm / 2}(capsule(b.orb,
-///   b.elbow, b.radius_mm), capsule(b.elbow, b.foot, b.radius_mm)), max_{i,k} (ρf_i -
+/// \detail Evaluated at `(|r|, f, u)`. Per bracket `b` its tubes `T_b`: `smin_{b.radius_mm / 2}` of
+///   `capsule(b.orb, b.elbow, b.radius_mm)` and `capsule(b.knee, b.foot, b.radius_mm)`, with
+///   `capsule(b.elbow, b.knee, b.radius_mm)` folded in between when `b.knee != b.elbow`;
+///   `max(T_b, max_{i,k} (ρf_i -
 ///   cyl(p, ray_ik)))` over every chest orb `i` (both sides) and its allowed jets `k`, with `ρf_i =
 ///   k_pod_outlet_radius_share R_i + k_pack_carve_extra_mm` (one millimetre wider than the drawn
 ///   flame's outlet) and `cyl(p, ray)` the distance from `p` to the ray's line where `p` lies at
@@ -122,8 +141,8 @@ struct PackBracket {
 ///   flame cut starts flat at the outlet, so it does not hollow the level arm inside the orb's
 ///   own ball); the value is the minimum over the brackets (`+infinity` without brackets).
 ///   So no drawn flame along an allowed jet of a chest orb enters a bracket: on every such ray
-///   the value is at least `ρf_i`. The elbow and the foot of every bracket are inside. Pure,
-///   deterministic.
+///   the value is at least `ρf_i`. The elbow, the knee and the foot of every bracket are inside.
+///   Pure, deterministic.
 [[nodiscard]] double packBracketsOutsideMm(suit::SuitType suit, double r, double f, double u);
 
 /// \brief The drawn pack shell at body-frame point `(r, f, u)` (mm): the pack body and the brackets
@@ -131,13 +150,15 @@ struct PackBracket {
 ///   exact distance. Pure, deterministic.
 /// \pre `suit` valid.
 /// \detail With `B = packBodyOutsideMm`, `K` the brackets before their flame cuts (the minimum over
-///   `packBrackets(suit)` of `smin_{radius_mm / 2}` of the two tubes) and the flame cuts of
+///   `packBrackets(suit)` of their tubes `T_b`) and the flame cuts of
 ///   `packBracketsOutsideMm`: `max(smin_t(B, K), max_{i,k} (ρf_i - cyl(p, ray_ik)))`, `t =
 ///   k_pack_shell_mm` (a post entering the spine near its rounded corner leaves no sliver). So
 ///   `min(B, packBracketsOutsideMm) - t / 4 <= value <= min(B, packBracketsOutsideMm)`, equal
 ///   wherever `|B - K| >= t`; the value is `B` wherever the brackets are far (`K >= B + t`); on
 ///   every ray of an allowed jet of a chest orb it is at least `ρf_i` (no drawn flame enters the
-///   shell; the heavy's straight-down shoulder flame runs through the post's groove).
+///   shell; the heavy's straight-down shoulder flame runs through the drop's groove). No point
+///   within `k_stow_gap - 1 mm` (Euclidean) of a stow solid of `armLayoutStows(suit)`
+///   (animation/arm_layout.hpp) is inside.
 [[nodiscard]] double packShellOutsideMm(suit::SuitType suit, double r, double f, double u);
 
 /// \brief An axis-aligned box in the body frame (mm): `low` <= `high` componentwise.
@@ -149,7 +170,7 @@ struct PackBounds {
 /// \brief Bounds of the shell of `suit`: the box around the uncut ingredients (the spine's box,
 ///   every cowl and boss, each grown by `(n - 1) k_pack_shell_mm / 4` with `n` the number of
 ///   terms of the pack body's smooth fold `U`, which is how far that fold can reach past its
-///   terms; every bracket's two tubes with their radius, grown by `radius_mm / 8` likewise), grown
+///   terms; every bracket's tubes with their radius, grown by `radius_mm / 4` likewise), grown
 ///   by `k_pack_shell_mm / 4` on every side for the fillet between body and brackets, made mirror
 ///   symmetric (`low[0] == -high[0]`). No point outside it is inside `packShellOutsideMm`,
 ///   `packBodyOutsideMm` or `packBracketsOutsideMm`. Pure.

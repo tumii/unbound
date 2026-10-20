@@ -816,6 +816,8 @@ cc_library(
     hdrs = ["pack_shell.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":thruster_clearance",
+        ":thruster_exhaust",
         ":thruster_mount",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
