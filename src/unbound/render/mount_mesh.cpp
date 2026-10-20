@@ -6,7 +6,9 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
+#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
@@ -66,6 +68,28 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
                                  .axis_b = meshDirection(V{0.0, radius, 0.0})});
     }
     return buildLoft(rings, k_socket_segments, MeshTone::k_primary);
+}
+
+EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
+    PackBounds const bounds = packShellBounds(suit);
+    std::array<double, 3> const joint{mmOf(chest_joint.right), mmOf(chest_joint.forward),
+                                      mmOf(chest_joint.up)};
+    std::array<std::size_t, 3> constexpr k_body_axis_of_local{0, 2, 1};
+    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = k_pack_cell_mm, .cells = {}};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        std::size_t const body_axis = k_body_axis_of_local[axis];
+        double const low = bounds.low[body_axis] - joint[body_axis];
+        double const high = bounds.high[body_axis] - joint[body_axis];
+        int const cells =
+            static_cast<int>(std::ceil((high - low + (4.0 * k_pack_cell_mm)) / k_pack_cell_mm));
+        grid.cells[axis] = cells;
+        grid.min_mm[axis] = ((low + high) * 0.5) - (0.5 * k_pack_cell_mm * cells);
+    }
+    auto const outside = [&](std::array<double, 3> const& local) {
+        return packShellOutsideMm(suit, local[0] + joint[0], local[2] + joint[1],
+                                  local[1] + joint[2]);
+    };
+    return buildSurfaceNets(outside, grid, MeshTone::k_primary);
 }
 
 }  // namespace unbound::render3d
