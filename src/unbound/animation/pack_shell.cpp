@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -63,6 +64,15 @@ double roundedBoxOutsideMm(Box const& box, double rounding, V const& p) {
     V const out{std::max(q.x, 0.0), std::max(q.y, 0.0), std::max(q.z, 0.0)};
     double const in = std::min(std::max({q.x, q.y, q.z}), 0.0);
     return std::sqrt(dot(out, out)) + in - rounding;
+}
+
+/// \brief The exact signed distance from `p` to the quarter space `{forward >= front, up <= top}`
+///   (in front of the plane `forward = front` and below `up = top`).
+double reliefOutsideMm(double front, double top, V const& p) {
+    double const behind = front - p.y;
+    double const above = p.z - top;
+    if (behind > 0.0 && above > 0.0) return std::sqrt((behind * behind) + (above * above));
+    return std::max(behind, above);
 }
 
 /// \brief The polynomial smooth minimum of `a` and `b` of width `k > 0`.
@@ -148,6 +158,8 @@ struct OrbCuts {
 /// \brief Everything the shell of one suit is evaluated from.
 struct PackModel {
     BodyPart spine{};
+    double relief_forward = 0.0;
+    double relief_up = 0.0;
     std::vector<Box> cowls;
     std::vector<Box> bosses;
     std::vector<Cavity> cavities;
@@ -352,6 +364,9 @@ std::vector<JetRay> blockedOpenRays(suit::SuitType suit, std::size_t index, Pack
 PackModel buildModel(suit::SuitType suit) {
     PackModel model;
     model.spine = packSpinePart(suit);
+    BodyProportions const& proportions = suitGeometry(suit).body_proportions;
+    model.relief_forward = mmOf(bodyLandmarks(proportions).waist_back);
+    model.relief_up = mmOf(proportions.abdomen_joint_up);
     model.cowls = buildCowls(suit, model.spine);
     model.bosses = buildBosses(suit);
     model.jets = buildRays(suit);
@@ -432,7 +447,8 @@ PackModel const& cachedModel(suit::SuitType suit) {
 /// \brief `packBodyOutsideMm` of `model` at `p` (`p.x >= 0`).
 double bodyOutsideMm(PackModel const& model, V const& p) {
     double const t = k_pack_shell_mm;
-    double united = bodyPartOutsideMm(model.spine, p.x, p.y, p.z);
+    double united = -smoothMin(-bodyPartOutsideMm(model.spine, p.x, p.y, p.z),
+                               reliefOutsideMm(model.relief_forward, model.relief_up, p), t);
     double cowls = std::numeric_limits<double>::infinity();
     for (Box const& cowl : model.cowls) {
         cowls = std::min(cowls, roundedBoxOutsideMm(cowl, t / 2.0, p));
@@ -486,13 +502,14 @@ double bracketsOutsideMm(PackModel const& model, V const& p) {
 
 BodyPart packSpinePart(suit::SuitType suit) {
     BodyLandmarks const landmarks = bodyLandmarks(suitGeometry(suit).body_proportions);
-    MilliMeterI32 bottom = landmarks.backpack_bottom;
+    std::optional<MilliMeterI32> bottom;
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != Bone::k_chest || !isMainRole(pod.role)) continue;
-        bottom = std::min(bottom, pod.center.up);
+        bottom = bottom.has_value() ? std::min(*bottom, pod.center.up) : pod.center.up;
     }
-    I32 lowered = (landmarks.backpack_bottom - bottom).numerical_value_in(mm);
-    lowered += lowered % 2;
+    I32 lowered = (landmarks.backpack_bottom - bottom.value_or(landmarks.backpack_bottom))
+                      .numerical_value_in(mm);
+    if (lowered % 2 != 0) lowered += 1;
     BodyPart spine = integratedPackPart(suit);
     spine.a.up -= (lowered / 2) * mm;
     spine.half_extents.up += (lowered / 2) * mm;
