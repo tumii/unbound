@@ -95,6 +95,17 @@ cc_library(
     deps = ["//unbound/common:units"],
 )
 
+cc_test(
+    name = "knowledge_test",
+    srcs = ["knowledge_test.cc"],
+    deps = [
+        ":knowledge",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "shock",
     hdrs = ["shock.hpp"],
