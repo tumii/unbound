@@ -17,8 +17,9 @@
 
 // The mesh-mode thruster mounts: every orb's stalk, the arm sockets and the chest-and-pack solid,
 // as exact solids in the body frame at rest (`(right, forward, up)`, mm, origin at the feet).
-// Mounts are drawn only in mesh mode and are never obstacles of the firing rule
-// (animation/thruster_firing.hpp) or of any layout check. Pure; presentation only.
+// Mounts are drawn only in mesh mode. Stalks and sockets are never obstacles of the firing rule
+// (animation/thruster_firing.hpp) or of any layout check; the pack body is an obstacle of the
+// firing rule (animation/pack_shell.hpp). Pure; presentation only.
 namespace unbound {
 
 /// \brief One orb's stalk at rest in the body frame (mm, `(right, forward, up)`): a tube of radius
@@ -61,15 +62,14 @@ struct ArmSocket {
 
 /// \brief How far body-frame point `(r, f, u)` lies outside the cup under `socket`: the solid of
 ///   revolution about the vertical line through `socket.root` moved `k_socket_sink_mm` forward
-///   (toward the body; on the heavy's row the cup's bottom, the deepest axis point below, lies
-///   strictly inside the drawn `k_yoke` or `integratedPackPart(suit)`; on the light's and the
-///   medium's it lies 7.1 and 12.5 mm outside the pack, measured) whose profile is the polygon
-///   through the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k = 0, 1,
-///   2`) `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
+///   (toward the body; on every suit the cup's bottom, the deepest axis point below, lies inside
+///   the drawn `k_yoke`, `integratedPackPart(suit)` or the pack body (`packBodyOutsideMm`,
+///   animation/pack_shell.hpp; the boss holds the light's and the medium's)) whose profile is the
+///   polygon through the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k
+///   = 0, 1, 2`) `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
 ///   k_socket_radius_extra_mm[k]`, and the axis point `k_socket_depth_share[2] j` below the root
 ///   (`j = socket.joint_radius_mm`): exact signed distance, negative inside. Pure.
 /// \pre `socket.joint_radius_mm > 0`.
-/// \todo ISSUE 26-10-11-03 Arm socket cup outside the yoke on the light and medium
 [[nodiscard]] double armSocketOutsideMm(ArmSocket const& socket, double r, double f, double u);
 
 /// \brief The integrated pack of proportions `body`: the pack part (`buildBody(body)`'s

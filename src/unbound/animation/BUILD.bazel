@@ -771,6 +771,7 @@ cc_test(
     name = "thruster_mount_test",
     srcs = ["thruster_mount_test.cc"],
     deps = [
+        ":pack_shell",
         ":thruster_firing",
         ":thruster_mount",
         ":weapon_parts",
