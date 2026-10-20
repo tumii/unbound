@@ -312,7 +312,7 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
         float const luma = render::k_overview_agent_fill_luma;
         drawScreenFilledCircle(renderer, center, disc_radius_px,
                                SDL_FColor{luma, luma, luma, 1.0f});
-        drawOverviewSuitGlyphSdl(renderer, center, glyph);
+        if (!agent.sparse) drawOverviewSuitGlyphSdl(renderer, center, glyph);
         drawScreenCircleOutline(renderer, center, disc_radius_px,
                                 opaqueSdlColor(paletteTeam(palette, agent.team_id).effect));
         if (agent.is_viewer) {
@@ -500,16 +500,16 @@ constexpr double k_capsule_border_px = 3.0;
 // width formula itself is 2D-only (3D scales width by perspective depth instead).
 constexpr float k_status_bar_min_width_px = 44.0f;
 
-// The health(+shield) bar's own frame/backing/fill look, shared by drawCapsuleStatusBars (an
-// agent's armor/shield) and drawDeployableSlices (a deployable's hitpoints/shield): white border
-// frame (filled outset), dark backing, `fill_color` health fill sized by `health_frac`, and --
-// when `has_shield` -- a semi-transparent blue overlay covering the health bar AND its border
-// exactly, filled left-to-right by `shield_frac`. `anchor_x`/`inner_top_y` are the bar's own
-// (unbordered) top-left-of-center-column screen position; returns the outer (bordered) rect, so a
-// caller (drawCapsuleStatusBars' nameplate) can position further content off it.
+/// \brief Draws the health(+shield) bar shared by drawCapsuleStatusBars (an agent's armor/shield)
+///   and drawDeployableSlices (a deployable's hitpoints/shield) and returns its outer (bordered)
+///   rect, so a caller (drawCapsuleStatusBars' nameplate) can position further content off it.
+/// \detail White border frame (filled outset), dark backing, `fill_color` health fill sized by
+///   `health_frac`, and -- when `has_shield` -- a `shield_color` overlay covering the health bar
+///   AND its border exactly, filled left-to-right by `shield_frac`. `anchor_x`/`inner_top_y` are
+///   the bar's own (unbordered) top-left-of-center-column screen position.
 SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inner_top_y,
                               float bar_w, float health_frac, SDL_Color fill_color, bool has_shield,
-                              float shield_frac) {
+                              float shield_frac, SDL_Color shield_color) {
     float const b = k_status_bar_border_px;
     float const inner_left = anchor_x - bar_w * 0.5f;
 
@@ -531,19 +531,21 @@ SDL_FRect drawHealthShieldBar(SDL_Renderer* renderer, float anchor_x, float inne
     if (has_shield) {
         SDL_FRect const shield_fill{border_rect.x, border_rect.y, border_rect.w * shield_frac,
                                     border_rect.h};
-        SDL_SetRenderDrawColor(renderer, k_shield_bar_color.r, k_shield_bar_color.g,
-                               k_shield_bar_color.b, k_shield_bar_color.a);
+        SDL_SetRenderDrawColor(renderer, shield_color.r, shield_color.g, shield_color.b,
+                               shield_color.a);
         SDL_RenderFillRect(renderer, &shield_fill);
     }
     return border_rect;
 }
 
-// Green health bar with a white border frame, and the shield bar as a
-// semi-transparent blue overlay sized to cover the health bar AND its border
-// exactly, filled left-to-right by shield fraction.
+/// \brief Draws an agent's 2D status bars above its capsule: the green health bar with a white
+///   border frame, the shield overlay in `effect_color`'s RGB at k_shield_bar_overlay_alpha (sized
+///   to cover the health bar AND its border, filled left-to-right by shield fraction), and `name`
+///   (when non-empty) above it in `name_color`.
 void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double center_s,
                            double capsule_top_z, double radius_mm, PlayerState const& state,
-                           char const* name, SDL_FColor const& name_color) {
+                           char const* name, SDL_FColor const& name_color,
+                           SDL_FColor const& effect_color) {
     double const armor_max = static_cast<double>(suit::describe(state.spawn.suit_type).armor);
     float const armor_frac =
         armor_max > 0.0
@@ -559,9 +561,12 @@ void drawCapsuleStatusBars(SDL_Renderer* renderer, Camera const& camera, double 
     // Stack upward from `gap` above the capsule: border (b) + bar (H) + border (b).
     float const inner_top = top.y - k_status_bar_gap_px - b - k_status_bar_height_px;
 
-    SDL_FRect const border_rect =
-        drawHealthShieldBar(renderer, top.x, inner_top, bar_w, armor_frac, k_health_fill_color,
-                            /*has_shield=*/true, shield_frac);
+    SDL_FRect const border_rect = drawHealthShieldBar(
+        renderer, top.x, inner_top, bar_w, armor_frac, k_health_fill_color,
+        /*has_shield=*/true, shield_frac,
+        SDL_Color{static_cast<Uint8>(effect_color.r * 255.0f),
+                  static_cast<Uint8>(effect_color.g * 255.0f),
+                  static_cast<Uint8>(effect_color.b * 255.0f), k_shield_bar_overlay_alpha});
 
     // Nameplate ABOVE the bar frame: players show their configured name, bots
     // "bot_<suit>". SDL's built-in 8px debug-text font is plenty for the
@@ -1170,8 +1175,8 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                       std::clamp(static_cast<double>(d.live.shield) / d.spawn.shield_max, 0.0, 1.0))
                 : 0.0f;
         drawHealthShieldBar(renderer, anchor.x, inner_top, bar_w, hitpoint_frac,
-                            k_health_fill_color, /*has_shield=*/d.spawn.shield_max > 0,
-                            shield_frac);
+                            k_health_fill_color, /*has_shield=*/d.spawn.shield_max > 0, shield_frac,
+                            k_shield_bar_color);
     }
 }
 
@@ -1685,7 +1690,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
             player_color, effect_color);
     drawGrappleLine(renderer, camera, slice, state, presentation, aim);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name,
-                          player_color);
+                          player_color, effect_color);
 }
 
 // Draws a chain of swept capsules connecting `trail`'s consecutive entries

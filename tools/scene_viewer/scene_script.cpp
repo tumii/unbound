@@ -423,6 +423,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.laser = true;
             continue;
         }
+        if (flag == "--knowledge") {
+            script.knowledge = true;
+            continue;
+        }
         if (flag == "--spectator-hud") {
             script.spectator_hud = true;
             continue;

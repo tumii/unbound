@@ -1,0 +1,78 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# What a side senses of its enemies and the knowledge update over it. Pure; reads physics only for
+# castLaserRay (the tracking lasers). render and overview never depend on it: they read
+# //unbound/kinematics:knowledge.
+cc_library(
+    name = "knowledge",
+    srcs = ["knowledge.cpp"],
+    hdrs = ["knowledge.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:sim",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:deployable",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "knowledge_test",
+    srcs = ["knowledge_test.cc"],
+    deps = [
+        ":knowledge",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:flag",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A wall-time probe of stepKnowledge's cost bound, run by //:smoke only.
+cc_test(
+    name = "knowledge_performance_test",
+    srcs = ["knowledge_performance_test.cc"],
+    tags = [
+        "manual",
+        "smoke",
+    ],
+    deps = [
+        ":knowledge",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

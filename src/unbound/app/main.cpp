@@ -40,6 +40,7 @@
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
+#include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_thread.hpp"
@@ -105,6 +106,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -1019,6 +1021,7 @@ int main(int argc, char** argv) {
     // The overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild
     // rules); they and the ballistic tilts need the physics tables, so they stay in the app.
     unbound::app::PreviewOverlayCache preview_cache;
+    unbound::visibility::KnowledgeTracker knowledge_tracker;
     unbound::app::BallisticTiltCache ballistic_tilt_cache;
     std::uint64_t ballistic_tilt_epoch = 0;
 
@@ -1357,6 +1360,9 @@ int main(int argc, char** argv) {
         frame.input_bindings = &bindings;
         frame.session = &shell_session;
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
+        if (map_changed) knowledge_tracker.reset();
+        frame.knowledge = unbound::app::updateLocalKnowledge(knowledge_tracker, *view, map,
+                                                             shell.funnel.local_agent_id);
 
         // 2. The shell's frame (shell/shell.hpp).
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
@@ -1860,10 +1866,9 @@ int main(int argc, char** argv) {
             preview_frame.deployables = &deployables;
             preview_frame.flags = &flags;
             preview_frame.presentation = view->presentation.get();
+            preview_frame.knowledge = frame.knowledge;
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
-            preview_frame.viewer_id = shell.funnel.local_agent_id;
-            preview_frame.viewer_team = local_view.server_team;
             unbound::app::PreviewOverlays const& previews =
                 preview_cache.update(preview_frame, scene, shell.palette);
             scene.trajectory_tubes = previews.tubes;

@@ -20,11 +20,6 @@
 // submission code in entity_effects.cpp / main.cpp.
 namespace unbound::render {
 
-// Shield bar overlay (ImU32 of the 2D path's shared k_shield_bar_color) and the
-// translucent capsule shell (the agent's effect colour at a 3D-only alpha).
-constexpr ImU32 k_shield_bar_color =
-    IM_COL32(unbound::k_shield_bar_color.r, unbound::k_shield_bar_color.g,
-             unbound::k_shield_bar_color.b, unbound::k_shield_bar_color.a);
 // The 3D shield shell's own translucency; its rgb is the agent's resolved effect colour. An agent's
 // shell/border is invisible except while flashing (render::shieldFlashAlpha) -- 2D draws the border
 // at the flash's own per-draw alpha; 3D instead scales THIS alpha (at full 0.3 while the flash is

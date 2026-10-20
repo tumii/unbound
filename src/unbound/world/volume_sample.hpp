@@ -130,6 +130,21 @@ struct SolidInterval {
 std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
                                           MilliMeterF64 y_mm);
 
+/// \brief Whether `z_mm` lies inside (bounds inclusive) one of `solidIntervals(map, x_mm, y_mm)`;
+///   a nullopt bound is unbounded, without building the result vector.
+/// \pre For exact agreement with `solidIntervals`, the map passes `validateLayerOrder`
+/// (map_compile_lib.cpp).
+/// \detail In a column without regions the answer comes from the layer parity intervals alone
+///   and allocates nothing. Under the precondition it agrees with `solidIntervals` except for a z
+///   strictly inside a gap of at most `k_touch_eps_mm` (1e-6 mm, volume_sample.cpp) between two
+///   layer parity intervals, which `solidIntervals`' merge reports as solid and this path does not.
+///   Out-of-order slabs (a map failing the precondition) can also differ, since the merge assumes
+///   sorted input. In a column with regions it runs the full interval build and tests its merged
+///   result, matching `solidIntervals` exactly; the layer-sample and interval scratch buffers are
+///   reused per thread, but the span subtraction and merge still allocate. Pure in its result.
+[[nodiscard]] bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                                      MilliMeterF64 z_mm);
+
 /// \brief A circular footprint plus a body's full vertical extent -- what
 /// nearestBoundaries needs to decide which regions the body's cylinder can
 /// possibly reach, both horizontally (via the region index) and vertically

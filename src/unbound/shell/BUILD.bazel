@@ -102,6 +102,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/game:loadout",
         "//unbound/state:agent",
+        "//unbound/state:knowledge",
     ],
 )
 
@@ -791,6 +792,7 @@ cc_library(
         "//unbound/common:interp",
         "//unbound/common:types",
         "//unbound/game:bot_name",
+        "//unbound/kinematics:knowledge",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
@@ -799,6 +801,7 @@ cc_library(
         "//unbound/state:debug",
         "//unbound/state:explosion",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
         "//unbound/state:projectile",
     ],
 )
@@ -821,11 +824,14 @@ cc_test(
         "//unbound/common:units",
         "//unbound/game:bot_name",
         "//unbound/game:flag",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:knowledge",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:explosion",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
         "//unbound/state:projectile",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",

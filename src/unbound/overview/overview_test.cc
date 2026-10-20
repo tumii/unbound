@@ -13,10 +13,12 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
@@ -353,6 +355,129 @@ TEST(BuildOverviewFrameTest, WorldStateOverloadMatchesTheSpanOverloadOnTheSameDa
     OverviewFrame const via_span = buildOverviewFrame(source, map);
 
     EXPECT_EQ(via_world, via_span);
+}
+
+// --- knowledge ---
+
+AgentKnowledge entryOf(std::uint64_t id, NanosecondI64 gathered,
+                       std::optional<TickPoint> until = std::nullopt) {
+    AgentKnowledge e;
+    e.agent_id = id;
+    e.gathered = gathered;
+    e.tracked_until = until;
+    return e;
+}
+
+// Team 1's knowledge as of `at`. Agents: 1 the viewer (team 1), 2 a teammate, 10..14 enemies
+// (team 2) with 0, 1, 2, 3 and 4 quarters, 15 an enemy tracked with nothing gathered.
+struct KnowledgeScene {
+    GameMap map = makeFlatMap();
+    TickPoint at = tickFromNanos(9'000'000'000);
+    std::vector<PlayerState> agents{
+        makePlayer(1, 0, 0, suit::SuitType::k_light, 1),
+        makePlayer(2, 1000, 0, suit::SuitType::k_light, 1),
+        makePlayer(10, 2000, 0, suit::SuitType::k_light, 2),
+        makePlayer(11, 3000, 0, suit::SuitType::k_light, 2),
+        makePlayer(12, 4000, 0, suit::SuitType::k_light, 2),
+        makePlayer(13, 5000, 0, suit::SuitType::k_light, 2),
+        makePlayer(14, 6000, 0, suit::SuitType::k_light, 2),
+        makePlayer(15, 7000, 0, suit::SuitType::k_light, 2),
+    };
+    TeamKnowledge knowledge;
+    KnowledgeScene() {
+        knowledge.side = KnowledgeSide{1, 1};
+        knowledge.updated_at = at;
+        knowledge.agents = {
+            entryOf(10, 0 * ns),
+            entryOf(11, k_info_quarter_duration),
+            entryOf(12, k_info_quarter_duration * 2),
+            entryOf(13, k_info_quarter_duration * 3),
+            entryOf(14, k_info_gathered_max),
+            entryOf(15, 0 * ns, at + k_laser_track_duration),
+        };
+    }
+    OverviewSource source(bool with_knowledge = true) const {
+        OverviewSource src;
+        src.agents = agents;
+        src.now = at;
+        src.viewer_agent_id = 1;
+        src.knowledge = with_knowledge ? &knowledge : nullptr;
+        return src;
+    }
+};
+
+OverviewAgent const* rowOf(OverviewFrame const& frame, std::uint64_t id) {
+    for (OverviewAgent const& a : frame.agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+TEST(BuildOverviewFrameKnowledgeTest, AnEnemyWithNoQuartersHasNoRow) {
+    KnowledgeScene const scene;
+    OverviewFrame const frame = buildOverviewFrame(scene.source(), scene.map);
+    EXPECT_EQ(rowOf(frame, 10), nullptr);
+    EXPECT_EQ(frame.agents.size(), scene.agents.size() - 1);
+}
+
+TEST(BuildOverviewFrameKnowledgeTest, AnEnemyWithOneToThreeQuartersIsSparse) {
+    KnowledgeScene const scene;
+    OverviewFrame const frame = buildOverviewFrame(scene.source(), scene.map);
+    for (std::uint64_t const id : {11u, 12u, 13u}) {
+        OverviewAgent const* row = rowOf(frame, id);
+        ASSERT_NE(row, nullptr) << id;
+        EXPECT_TRUE(row->sparse) << id;
+    }
+}
+
+TEST(BuildOverviewFrameKnowledgeTest, FullAndTrackedEnemiesAreNotSparse) {
+    KnowledgeScene const scene;
+    OverviewFrame const frame = buildOverviewFrame(scene.source(), scene.map);
+    for (std::uint64_t const id : {14u, 15u}) {
+        OverviewAgent const* row = rowOf(frame, id);
+        ASSERT_NE(row, nullptr) << id;
+        EXPECT_FALSE(row->sparse) << id;
+    }
+}
+
+TEST(BuildOverviewFrameKnowledgeTest, TheViewerAndATeammateAreUnaffected) {
+    KnowledgeScene const scene;
+    OverviewFrame const with = buildOverviewFrame(scene.source(), scene.map);
+    OverviewFrame const without = buildOverviewFrame(scene.source(false), scene.map);
+    for (std::uint64_t const id : {1u, 2u}) {
+        ASSERT_NE(rowOf(with, id), nullptr) << id;
+        ASSERT_NE(rowOf(without, id), nullptr) << id;
+        EXPECT_EQ(*rowOf(with, id), *rowOf(without, id)) << id;
+    }
+    EXPECT_TRUE(rowOf(with, 1)->is_viewer);
+}
+
+TEST(BuildOverviewFrameKnowledgeTest, NullKnowledgeShowsEveryAgentInFull) {
+    KnowledgeScene const scene;
+    OverviewSource plain;
+    plain.agents = scene.agents;
+    plain.now = scene.at;
+    plain.viewer_agent_id = 1;
+    OverviewFrame const frame = buildOverviewFrame(scene.source(false), scene.map);
+    EXPECT_EQ(frame, buildOverviewFrame(plain, scene.map));
+    ASSERT_EQ(frame.agents.size(), scene.agents.size());
+    for (OverviewAgent const& a : frame.agents) EXPECT_FALSE(a.sparse) << a.agent_id;
+}
+
+TEST(BuildOverviewFrameKnowledgeTest, LeftOutEnemiesDoNotCountTowardsTheCap) {
+    KnowledgeScene scene;
+    // One unknown enemy first, then a full cap of fully known ones.
+    std::vector<PlayerState> agents{makePlayer(10, 0, 0, suit::SuitType::k_light, 2)};
+    for (std::uint64_t i = 0; i < k_overview_agent_cap; ++i) {
+        agents.push_back(makePlayer(100 + i, 0, 0, suit::SuitType::k_light, 2));
+        scene.knowledge.agents.push_back(entryOf(100 + i, k_info_gathered_max));
+    }
+    OverviewSource src = scene.source();
+    src.agents = agents;
+    OverviewFrame const frame = buildOverviewFrame(src, scene.map);
+    ASSERT_EQ(frame.agents.size(), k_overview_agent_cap);
+    EXPECT_EQ(rowOf(frame, 10), nullptr);
+    EXPECT_NE(rowOf(frame, 100 + k_overview_agent_cap - 1), nullptr);
 }
 
 }  // namespace

@@ -25,6 +25,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
@@ -81,6 +82,10 @@ struct RenderAgent {
     /// The agent's resolved roles (`paletteAgent` of its roster identity, set by the shell).
     RenderAgentColors colors;
     std::string name;
+    /// What the viewing side knows of this agent (`infoFor`, kinematics/knowledge.hpp); nullopt =
+    /// unrestricted (a teammate, no knowledge, a spectator or a replay): name, bar and minimap
+    /// glyph as always, no corner marker.
+    std::optional<AgentInfo> info;
 };
 
 /// \brief A spawn-selection marker on the map-select screen: the point + facing overlay (own

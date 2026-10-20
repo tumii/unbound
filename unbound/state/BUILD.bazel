@@ -88,6 +88,12 @@ cc_library(
 )
 
 cc_library(
+    name = "knowledge",
+    hdrs = ["knowledge.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_library(
     name = "flag",
     hdrs = ["flag.hpp"],
     deps = [

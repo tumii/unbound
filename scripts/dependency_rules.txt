@@ -61,6 +61,7 @@ net -> world
 # minimap, a spawn map or a browser watch view draws -- its own package
 # rather than part of physics, on
 # the forward path to a standalone map-editor deliverable.
+overview -> game
 overview -> kinematics
 overview -> state
 overview -> world
@@ -75,6 +76,15 @@ preview -> physics
 preview -> world
 preview -> kinematics
 preview -> state
+
+# //src/unbound/visibility: what a side senses of its enemies and the knowledge update. It reaches
+# physics for castLaserRay, the tracking lasers' ray (the same ray the V preview draws). render and
+# overview never depend on it; they read //unbound/kinematics:knowledge.
+visibility -> physics
+visibility -> world
+visibility -> kinematics
+visibility -> state
+visibility -> game
 
 render:api -> game
 render:api -> state
@@ -259,10 +269,11 @@ render:hud_overlay_tuning -> kinematics
 render:hud_overlays_3d -> render:camera3d
 render:hud_overlays_3d -> state
 render:hud_overlays_3d -> render:entity_renderer
-render:hud_overlays_3d -> render:entity_visual_tuning
 render:hud_overlays_3d -> render:hud_common
 render:hud_overlays_3d -> render:hud_layout
 render:hud_overlays_3d -> render:hud_overlay_tuning
+# The flag and knowledge markers' box geometry (a pure leaf, no deps).
+render:hud_overlays_3d -> render:knowledge_marker
 render:hud_overlays_3d -> render:suit_render
 render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui
@@ -435,6 +446,7 @@ tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> shell
 tools/scene_viewer -> testing
 tools/scene_viewer -> ui
+tools/scene_viewer -> visibility
 tools/scene_viewer -> world
 
 # ui -> audio is a known exception to the rule that ui depends on common, world, state, kinematics,
