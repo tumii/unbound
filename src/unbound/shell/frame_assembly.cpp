@@ -316,7 +316,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             : (ego_in_world ? std::optional<std::uint64_t>(snapshot.spawn.agent_id) : std::nullopt);
     state.overview_frame = buildOverviewFrame(
         OverviewSource{state.overview_agents, *view.projectiles, *view.explosions, flags,
-                       tickFromNanos(snapshot_ns), overview_viewer_agent_id},
+                       tickFromNanos(snapshot_ns), overview_viewer_agent_id, in.knowledge},
         map);
     hud.overview = &state.overview_frame;
     hud.overview_terrain = context.overview_terrain;
@@ -382,6 +382,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.ego_name = config.player_name;
     scene.bots = bots;
     scene.roster = roster;
+    scene.knowledge = in.knowledge;
     if (cameras.debug_spectate && ego_in_world) {
         // ISSUE 26-10-18-02 Debug spectate: no aim HUD while driving your own body
         scene.ego_has_body = false;

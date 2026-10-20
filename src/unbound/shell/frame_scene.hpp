@@ -18,6 +18,7 @@
 #include "unbound/state/debug.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
 
 // The world-facing half of a FrameScene's assembly, factored out of
@@ -92,6 +93,10 @@ struct FrameSceneInput {
     /// `roster` may be empty (a scene with no other players).
     std::vector<PlayerState> bots;
     std::vector<AgentIdentity> roster;
+    /// The viewing side's knowledge, or null for none. Non-owning. With it, each
+    /// `RenderAgent::info` is `infoFor(*knowledge, bot)` of its (not interpolated) state; without,
+    /// nullopt.
+    TeamKnowledge const* knowledge = nullptr;
 
     std::vector<ProjectileState> projectiles;
     /// Every recently ended round (`SessionView::ended_rounds`), copied straight through (see

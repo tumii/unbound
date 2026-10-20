@@ -68,6 +68,15 @@ void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
                       unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
                       SDL_FColor color, char const* label);
 
+/// \brief Draws the knowledge corners (`knowledgeCorners(quarters)`, render/knowledge_marker.hpp)
+///   of `markerBox` around the projected segment `base_mm`..`top_mm` in `color`, each corner two
+///   `k_marker_corner_len_px`, `k_marker_corner_thickness_px` lines along the box edges from that
+///   box corner. Nothing when either point projects `behind` or `quarters <= 0`; above 4 draws
+///   all four.
+void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
+                           int viewport_h, unbound::render3d::Vec3 const& base_mm,
+                           unbound::render3d::Vec3 const& top_mm, SDL_FColor color, int quarters);
+
 }  // namespace unbound::render
 
 #endif  // UNBOUND_APP_HUD_OVERLAYS_HPP

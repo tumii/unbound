@@ -81,6 +81,7 @@ cc_library(
         "//unbound/state:deployable",
         "//unbound/state:explosion",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
         "//unbound/state:projectile",
     ],
 )
@@ -1669,6 +1670,7 @@ cc_library(
         "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world",
         "//unbound/game:game_mode",
+        "//unbound/game:knowledge",
         "//third_party/sdl3",
         "//unbound/common:angle",
         "//unbound/common:suit",

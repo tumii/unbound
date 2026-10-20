@@ -5,6 +5,7 @@
 #include "src/unbound/animation/sub_tick.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/state/agent_identity.hpp"
 
@@ -90,6 +91,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
         RenderAgent agent;
         agent.state = interpolate_agent(other);
         agent.presentation = presentationOf(input.presentation, other.spawn.agent_id);
+        if (input.knowledge != nullptr) agent.info = infoFor(*input.knowledge, other);
         if (AgentIdentity const* tag = findRosterTag(input.roster, other.spawn.agent_id);
             tag != nullptr) {
             agent.colors = renderAgentColorsOf(paletteAgent(
