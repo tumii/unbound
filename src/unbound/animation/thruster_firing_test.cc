@@ -225,6 +225,26 @@ TEST(ExhaustClearsPackTest, EveryAllowedJetOfAChestOrbClearsAtTheOutletAndAtLeng
     }
 }
 
+// At the flame length, every open cell's representative the body leaves clear also clears the pack.
+TEST(ExhaustClearsPackTest, EveryOpenRepresentativeTheBodyClearsAlsoClearsThePack) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::size_t checked = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
+                Vec3<double> const e = thrusterClearanceCellRepresentative(c);
+                if (!exhaustClearsBody(suit, i, e, length)) continue;
+                ++checked;
+                EXPECT_TRUE(exhaustClearsPack(suit, i, e, length))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+        EXPECT_GT(checked, 0U) << suit::name(suit);
+    }
+}
+
 TEST(ExhaustClearsPackTest, AMainOrbFiringStraightForwardIntoTheSpineDoesNotClear) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);

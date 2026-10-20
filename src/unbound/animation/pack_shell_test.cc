@@ -255,6 +255,33 @@ TEST(PackBracketsTest, TheFootSitsUnderThePackTopCornerInsideTheSpine) {
     }
 }
 
+TEST(PackBracketsTest, TheKneeIsTheElbowWithoutAnArmRootElseBelowItAtTheFootsDepth) {
+    std::size_t dropped = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SuitGeometry const& geo = suitGeometry(suit);
+        std::vector<ArmSocket> const sockets = armSockets(suit);
+        for (PackBracket const& b : packBrackets(suit)) {
+            double const sigma = b.orb[0] < 0.0 ? -1.0 : 1.0;
+            double u_arm = std::numeric_limits<double>::infinity();
+            for (std::size_t s = 0; s < sockets.size(); ++s) {
+                if (sigma * sockets[s].root[0] <= 0.0) continue;
+                double const a = s == 0 ? mmOf(geo.arm.segment_radius)
+                                        : mmOf(geo.carriers.large_arm.segment_radius);
+                u_arm = std::min(u_arm, sockets[s].root[2] - (a + b.radius_mm + k_pack_clear_mm));
+            }
+            if (std::isinf(u_arm)) {
+                EXPECT_EQ(b.knee, b.elbow) << suit::name(suit) << " pod " << b.pod;
+                continue;
+            }
+            ++dropped;
+            EXPECT_DOUBLE_EQ(b.knee[0], b.elbow[0]) << suit::name(suit);
+            EXPECT_DOUBLE_EQ(b.knee[1], b.foot[1]) << suit::name(suit);
+            EXPECT_NEAR(b.knee[2], std::min(b.orb[2], u_arm), 1e-9) << suit::name(suit);
+        }
+    }
+    EXPECT_GT(dropped, 0U) << "the arm-root knee is exercised";
+}
+
 // --- packBodyOutsideMm ---
 
 TEST(PackBodyOutsideTest, IsMirrorSymmetricExactly) {
@@ -263,6 +290,14 @@ TEST(PackBodyOutsideTest, IsMirrorSymmetricExactly) {
             EXPECT_EQ(packBodyOutsideMm(suit, p.x, p.y, p.z),
                       packBodyOutsideMm(suit, -p.x, p.y, p.z))
                 << suit::name(suit);
+        });
+    }
+}
+
+TEST(PackBodyOutsideTest, NeverFallsBelowMinusTheShellThickness) {
+    for (suit::SuitType const suit : k_suits) {
+        forGrid(packShellBounds(suit), 0.0, 20, [&](V const& p) {
+            EXPECT_GE(packBodyOutsideMm(suit, p.x, p.y, p.z), -k_pack_shell_mm) << suit::name(suit);
         });
     }
 }
