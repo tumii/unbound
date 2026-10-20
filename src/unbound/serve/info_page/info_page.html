@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>unbound</title>
-<meta name="description" content="unbound: a jetpack shooter in the Starsiege: Tribes lineage.">
+<title>Unbound</title>
+<meta name="description" content="Unbound: a jetpack shooter in the Starsiege: Tribes lineage.">
 <style>
 :root {
   --bg:#14141e; --panel:#1b1b28; --panel-2:#222232; --line:#2e2e42;
-  --text:#dde; --dim:#8a8aa0; --accent:#8fd6a0; --accent-dim:#2a5c3a;
+  --text:#dde; --dim:#8a8aa0; --accent:#8fd6a0; --accent-dim:#2a5c3a; --cyan:#38e6f0;
   --warn:#ffb454; --warn-bg:#3a2a12; --plan:#7fb3ff; --plan-bg:#16263f;
   --core-1:#16245a; --core-2:#b6e04a; --core-3:#38e6f0;
   --deep-1:#6e7073; --deep-2:#f2c230; --deep-3:#ff7a1a;
@@ -23,15 +23,19 @@ code { font-family:var(--mono); font-size:0.9em; background:var(--panel-2); padd
 
 header.top { position:sticky; top:0; z-index:5; background:rgba(20,20,30,0.94);
              backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
-header.top .bar { max-width:1100px; margin:0 auto; padding:0.6em 16px; display:flex;
+header.top .bar { max-width:1100px; margin:0 auto; padding:0.5em 16px; display:flex;
                   align-items:center; gap:1.2em; flex-wrap:wrap; }
-.wordmark { font-family:var(--mono); font-weight:700; letter-spacing:0.18em; color:var(--accent);
-            text-decoration:none; text-shadow:0 0 8px rgba(143,214,160,0.45); }
-nav.tabs { display:flex; gap:0.3em; flex-wrap:wrap; }
+.wordmark { font:italic 800 1.55em/1 var(--sans); letter-spacing:0.04em; text-decoration:none;
+            background:linear-gradient(100deg, var(--accent) 0%, var(--cyan) 55%, #e8fff0 100%);
+            -webkit-background-clip:text; background-clip:text; color:transparent;
+            filter:drop-shadow(0 0 6px rgba(56,230,240,0.35)); padding:0.1em 0.15em 0.15em 0; }
+.wordmark:hover { filter:drop-shadow(0 0 10px rgba(56,230,240,0.6)); }
+nav.tabs { display:flex; gap:0.3em; flex-wrap:wrap; flex:1; }
 nav.tabs a { font-family:var(--mono); color:var(--dim); text-decoration:none; padding:0.35em 0.8em;
              border:1px solid transparent; border-radius:4px; }
 nav.tabs a:hover { color:var(--text); border-color:var(--line); }
 nav.tabs a.active { color:#dfe; background:var(--accent-dim); }
+nav.tabs .push { margin-left:auto; }
 
 main { max-width:1100px; margin:0 auto; padding:2em 16px 4em; }
 .page { display:none; }
@@ -46,7 +50,13 @@ h2 + .lead { margin-top:0; }
          background:var(--panel-2); color:var(--dim); border:1px solid var(--line); }
 .badge.planned { background:var(--plan-bg); color:var(--plan); border-color:#2c4a78; }
 .badge.partial { background:#2c2c18; color:#e6dc7a; border-color:#5a5528; }
-.badge.deviated { background:var(--warn-bg); color:var(--warn); border-color:#6b4a1c; }
+
+/* picture stubs: the frame a screenshot or diagram will replace */
+.shot { aspect-ratio:16 / 9; border:1px dashed #3d3d58; border-radius:5px; display:flex;
+        align-items:center; justify-content:center; text-align:center; padding:0.5em;
+        background:repeating-linear-gradient(135deg, var(--panel-2) 0 10px, var(--panel) 10px 20px);
+        font:0.78em var(--mono); color:var(--dim); margin:0 0 0.8em; }
+.shot.small { aspect-ratio:5 / 1; }
 
 /* landing */
 .hero { display:grid; grid-template-columns:minmax(160px, 260px) 1fr; gap:2.5em; align-items:center;
@@ -69,6 +79,41 @@ h2 + .lead { margin-top:0; }
           padding:0.6em 1em; border-radius:4px; background:var(--panel); }
 .goto a:hover { border-color:var(--accent); }
 
+/* topic pages: gameplay, equipment, engine, visuals */
+.topic { margin:0 0 2.8em; scroll-margin-top:4.5em; }
+.topic > h3 { font-size:1.35em; margin:0 0 0.2em; color:var(--accent); font-family:var(--mono); }
+.topic > .pitch { color:var(--dim); margin:0 0 1em; max-width:70ch; }
+.parts { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1em; }
+.part { scroll-margin-top:4.5em; }
+.part h4 { margin:0 0 0.3em; font-size:1.05em; }
+.part p { margin:0 0 0.5em; color:#c6c6d6; }
+.part p:last-child { margin-bottom:0; }
+.part ul { margin:0.3em 0 0; padding-left:1.1em; color:#c6c6d6; }
+.part li { margin:0.3em 0; }
+.part li .badge { margin-right:0.4em; }
+.part p.note { font-size:0.9em; color:var(--warn); }
+.csv-quote { border-left:3px solid var(--accent-dim); margin:1em 0 0; padding:0.2em 0.9em;
+             color:var(--dim); font-style:italic; max-width:80ch; }
+
+/* equipment */
+table.stats { border-collapse:collapse; width:100%; font-size:0.92em; }
+table.stats th, table.stats td { text-align:left; vertical-align:top; padding:0.35em 0.6em;
+                                 border-bottom:1px solid var(--line); }
+table.stats thead th { color:var(--accent); font-family:var(--mono); font-weight:600; }
+table.stats tbody th { font-weight:600; white-space:nowrap; }
+table.stats tbody th a { color:var(--text); text-decoration:none; border-bottom:1px dotted var(--dim); }
+table.stats.compact { font-size:0.85em; }
+table.stats.compact th, table.stats.compact td { white-space:nowrap; padding:0.3em 0.5em; }
+table.stats.compact td { font-family:var(--mono); }
+.weapons { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 480px), 1fr));
+            gap:1em; }
+.weapon { scroll-margin-top:4.5em; }
+.weapon h4 { margin:0; font-size:1.05em; }
+.weapon .traits { font-size:0.85em; color:var(--dim); margin:0.1em 0 0.5em; }
+.suit .summary { font:0.85em var(--mono); color:var(--dim); margin:0.4em 0 0; }
+h4.group { font-family:var(--mono); color:var(--text); margin:1.8em 0 0.6em; font-size:1em;
+           scroll-margin-top:4.5em; }
+
 /* blog */
 h3.month { font-family:var(--mono); color:var(--dim); font-size:0.95em; text-transform:uppercase;
            letter-spacing:0.1em; margin:2em 0 0.6em; }
@@ -83,41 +128,44 @@ ol.timeline p { margin:0.3em 0; max-width:70ch; color:#c6c6d6; }
 .tag { display:inline-block; font:0.72em var(--mono); color:var(--dim); border:1px solid var(--line);
        border-radius:10px; padding:0.05em 0.6em; margin:0 0.3em 0.2em 0; }
 
-/* design docs */
-.design-layout { display:grid; grid-template-columns:210px minmax(0, 1fr); gap:2em; align-items:start; }
+/* original design */
+.design-layout { display:grid; grid-template-columns:230px minmax(0, 1fr); gap:2em; align-items:start; }
 .design-toc { position:sticky; top:4.2em; display:flex; flex-direction:column; gap:0.1em;
               max-height:calc(100vh - 5em); overflow:auto; font-family:var(--mono); font-size:0.88em; }
-.design-toc .toc-head { color:var(--dim); text-transform:uppercase; font-size:0.78em;
-                        letter-spacing:0.1em; margin:0.9em 0 0.3em; }
+.design-toc .toc-item { display:flex; align-items:center; gap:0.25em; }
 .design-toc a { color:var(--text); text-decoration:none; padding:0.2em 0.5em; border-radius:3px; }
+.design-toc a.sub { padding-left:1.5em; color:#b8b8cc; }
 .design-toc a:hover, .design-toc a.current { background:var(--panel-2); color:var(--accent); }
-.dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--warn);
-       margin-left:0.3em; vertical-align:middle; }
-.toolbar { display:flex; gap:1em; align-items:center; flex-wrap:wrap; margin:0 0 1em; }
-.toolbar label { color:var(--dim); font-size:0.9em; cursor:pointer; }
+.design-toc a.dev-dot { flex:none; width:10px; height:10px; padding:0; border-radius:50%;
+                        background:var(--warn); box-shadow:0 0 0 2px var(--warn-bg); }
+.design-toc a.dev-dot:hover { background:#ffd08a; }
 .sheet { margin:0 0 2.5em; scroll-margin-top:4.5em; }
 .sheet h3 { font-family:var(--mono); color:var(--accent); border-bottom:1px solid var(--line);
             padding-bottom:0.3em; }
+.sheet.sub { margin-top:-1em; }
+.sheet.sub h3 { font-size:1.05em; color:var(--text); }
 .sheet .sheet-title { margin:-0.6em 0 1em; color:var(--dim); font:0.85em var(--mono); }
 .sheet h4 { margin:1.2em 0 0.4em; font-family:var(--mono); color:var(--text); font-size:0.95em; }
-.sheet-note { color:#c6c6d6; max-width:80ch; }
+.sheet-note { color:#c6c6d6; max-width:80ch; overflow-wrap:break-word; }
 .table-wrap { overflow-x:auto; }
 .sheet table { border-collapse:collapse; width:100%; font-size:0.92em; }
 .sheet th, .sheet td { text-align:left; vertical-align:top; padding:0.35em 0.6em;
-                       border-bottom:1px solid var(--line); }
-.sheet th { color:var(--accent); font-weight:600; white-space:nowrap; font-family:var(--mono);
-            font-size:0.95em; width:1%; }
+                       border-bottom:1px solid var(--line); overflow-wrap:break-word; }
+.sheet th { color:var(--accent); font-weight:600; font-family:var(--mono); font-size:0.95em;
+            width:1%; min-width:9em; }
 .sheet td:empty { padding:0; }
 .margin-note { font:0.75em var(--mono); color:var(--warn); }
 tr.deviated > * { background:rgba(255,180,84,0.08); }
 tr.deviated > th { box-shadow:inset 3px 0 0 var(--warn); }
+.dev-mark { display:block; margin:0 0 0.3em; font:600 0.68em/1 var(--mono); text-transform:uppercase;
+            letter-spacing:0.06em; padding:0.35em 0.55em; border-radius:3px; cursor:pointer;
+            background:var(--warn-bg); color:var(--warn); border:1px solid #6b4a1c; }
+.dev-mark:hover, .dev-mark[aria-expanded="true"] { background:var(--warn); color:#1b1408; }
 tr.deviation-row td { background:var(--warn-bg); border-bottom:1px solid #6b4a1c; padding:0.6em 0.8em; }
-.dev-note { display:inline; margin-left:0.6em; color:#f0d8b0; font-size:0.92em; }
+.dev-note { color:#f0d8b0; font-size:0.92em; }
 .dev-field { color:var(--warn); font-family:var(--mono); font-size:0.88em; }
-body.hide-deviations tr.deviation-row { display:none; }
-body.hide-deviations tr.deviated > * { background:none; box-shadow:none; }
-.deviation-list { padding-left:1.2em; }
-.deviation-list li { margin:0 0 0.6em; }
+
+/* story */
 .factions { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1.2em; }
 .faction h4 { margin:0 0 0.2em; font-size:1.25em; }
 .faction .aka { color:var(--dim); font-family:var(--mono); font-size:0.85em; margin:0 0 0.8em; }
@@ -130,77 +178,50 @@ body.hide-deviations tr.deviated > * { background:none; box-shadow:none; }
 .stub { border-style:dashed; }
 .stub-note { font:0.78em var(--mono); color:var(--plan); }
 
-/* features */
-.features { display:flex; flex-direction:column; gap:1.4em; }
-.feature { scroll-margin-top:4.5em; }
-.feature > h3 { display:flex; align-items:center; gap:0.6em; flex-wrap:wrap; margin:0 0 0.2em;
-                font-size:1.25em; }
-.feature .pitch { color:var(--dim); margin:0 0 0.8em; max-width:70ch; }
-.feature ul { margin:0; padding-left:1.1em; }
-.feature li { margin:0.35em 0; max-width:78ch; }
-.feature li .badge { margin-right:0.4em; }
-.feature .csv-quote { border-left:3px solid var(--accent-dim); margin:0.8em 0 0; padding:0.2em 0.9em;
-                      color:var(--dim); font-style:italic; }
-
 footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); font-size:0.85em;
          border-top:1px solid var(--line); }
 
 @media (max-width:760px) {
   header.top { position:static; }
+  nav.tabs { flex-basis:100%; }
+  nav.tabs .push { margin-left:0; }
   .hero { grid-template-columns:1fr; gap:1em; }
   .hero .logo { max-width:180px; }
   .design-layout { grid-template-columns:minmax(0, 1fr); }
   .design-toc { position:static; flex-direction:row; flex-wrap:wrap; max-height:none; }
-  .design-toc .toc-head { width:100%; }
-  .sheet th { white-space:normal; }
+  .design-toc a.sub { padding-left:0.5em; }
+  .weapons { grid-template-columns:minmax(0, 1fr); }
 }
 </style></head>
 <body>
 <header class="top"><div class="bar">
-  <a class="wordmark" href="#home">UNBOUND</a>
+  <a class="wordmark" href="#home" aria-label="Unbound, home">Unbound</a>
   <nav class="tabs">
-    <a href="#home" data-page="home">home</a>
-    <a href="#blog" data-page="blog">developer blog</a>
-    <a href="#design" data-page="design">design docs</a>
-    <a href="#features" data-page="features">features</a>
+    <a href="#gameplay" data-page="gameplay">gameplay</a>
+    <a href="#equipment" data-page="equipment">equipment</a>
+    <a href="#engine" data-page="engine">engine</a>
+    <a href="#visuals" data-page="visuals">visuals</a>
+    <a href="#story" data-page="story">story</a>
+    <a href="#design" data-page="design">original design</a>
+    <a class="push" href="#blog" data-page="blog">blog</a>
   </nav>
 </div></header>
 
 <main>
 
-<!-- ================================================================ landing -->
+<!-- ================================================================ home -->
 <section class="page" id="page-home">
   <div class="hero">
     <div class="logo"><!--__LOGO_SVG__--></div>
     <div>
       <h1>A jetpack shooter with nothing holding you down.</h1>
-      <p><strong>unbound</strong> is a fast, skill-first shooter in the lineage of
+      <p><strong>Unbound</strong> is a fast, skill-first shooter in the lineage of
         <em>Starsiege: Tribes</em>. Ski down slopes, burn your jets over the ridge, grab the flag
         at 300&nbsp;km/h and lead your shots, because every round is a projectile that inherits
         your speed.</p>
       <p class="dim">It is a playable prototype: a 2D slice view and a 3D view on one shared
         simulation, local, hosted or dedicated servers, a browser-based configure panel.</p>
     </div>
-  </div>
-
-  <div class="tldr">
-    <div class="card"><h3>physics, not band-aids</h3>
-      <p>A deterministic fixed-point simulation. Momentum decides damage, energy pays for motion,
-        and the same few rules cover everything.</p></div>
-    <div class="card"><h3>feels like zero ping</h3>
-      <p>Your inputs apply at the tick you pressed them. Clients predict, the server confirms,
-        and events propagate on a reliable stream.</p></div>
-    <div class="card"><h3>movement is the game</h3>
-      <p>Jet and ski, plus dashing, wall-skiing, a shield you can spend to boost, and one arm
-        slot for the grapple and its friends.</p></div>
-    <div class="card"><h3>made to be watched</h3>
-      <p>Replays, live spectating with rewind, a kill-cam, and a minimap preview in the
-        browser.</p></div>
-    <div class="card"><h3>yours to configure</h3>
-      <p>Draw your HUD and crosshair, size your weapons, build your grenades, and share any
-        piece of your config.</p></div>
-    <div class="card"><h3>runs where you are</h3>
-      <p>Linux and Windows clients and a headless dedicated server.</p></div>
   </div>
 
   <div class="facts">
@@ -211,9 +232,468 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
   </div>
 
   <div class="goto">
-    <a href="#features">what makes it different &rarr;</a>
-    <a href="#blog">how it got here &rarr;</a>
+    <a href="#gameplay">how it plays &rarr;</a>
+    <a href="#equipment">suits and weapons &rarr;</a>
     <a href="#design">the original design &rarr;</a>
+    <a href="#blog">how it got here &rarr;</a>
+  </div>
+</section>
+
+<!-- ================================================================ gameplay -->
+<section class="page" id="page-gameplay">
+  <h2>Gameplay</h2>
+  <p class="lead">Movement is the game. Every suit jets, skis and carries a utility arm; what you do
+    with them decides the match.</p>
+
+  <section class="topic" id="gameplay-jetting">
+    <h3>Jetting</h3>
+    <p class="pitch">Thrust you aim yourself, paid in energy.</p>
+    <div class="parts">
+      <article class="card part" id="gameplay-jetpack">
+        <div class="shot"><span>screenshot: jetpack in flight</span></div>
+        <h4>Jetpack</h4>
+        <p>Every suit is equipped with <a href="#equipment/stat-thrust">thrusters</a>. These
+          convert <a href="#equipment/stat-energy">Energy</a> into directed force.</p>
+      </article>
+      <article class="card part" id="gameplay-thrust-vectoring">
+        <div class="shot"><span>diagram: thrust direction vs. flight path</span></div>
+        <h4>Thrust Vectoring</h4>
+        <p>You can freely choose the thrust direction, but there is no free air control: whatever
+          changes your course in the air is your thrusters.</p>
+      </article>
+      <article class="card part" id="gameplay-blast-back">
+        <div class="shot"><span>screenshot: backblast close to the ground</span></div>
+        <h4>Blast Back</h4>
+        <p>Jets are more powerful close to the ground (within
+          <!--__GROUND_EFFECT_RANGE__-->&nbsp;m), where the backblast gives additional push. This
+          holds sideways too, close to walls and other surfaces.</p>
+      </article>
+      <article class="card part" id="gameplay-dashing">
+        <div class="shot"><span>screenshot: dash burst</span></div>
+        <h4>Dashing</h4>
+        <p>Thrusters may also be <a href="#equipment/stat-energy">Overcharged</a> to give a short
+          burst of speed. The heavier the suit, the larger the share of its energy a dash takes,
+          and while overcharged the suit regenerates no energy, cannot use the
+          <a href="#gameplay/utility-arm">Utility Arm</a> and cannot grab the flag.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="topic" id="gameplay-skiing">
+    <h3>Skiing</h3>
+    <p class="pitch">Let gravity do the work.</p>
+    <div class="parts">
+      <article class="card part" id="gameplay-boots">
+        <div class="shot"><span>screenshot: boots hovering over the ground</span></div>
+        <h4>Boots</h4>
+        <p>Every suit is equipped with anti-gravity boots that allow hovering at a small distance
+          (<!--__SKI_LAYER__-->&nbsp;cm) above the ground.</p>
+      </article>
+      <article class="card part" id="gameplay-omni-ski">
+        <div class="shot"><span>trajectory: omni ski over a hill</span></div>
+        <h4>Omni Ski</h4>
+        <p>When no direction is given, the field follows the curvature of the ground with no
+          ground friction.</p>
+      </article>
+      <article class="card part" id="gameplay-directional-ski">
+        <div class="shot"><span>trajectory: directional ski turning, speed by attack angle</span></div>
+        <h4>Directional Ski</h4>
+        <p>If a direction is wanted, the anti-gravity field forms an edge to its side that lets you
+          steer, at the cost of speed depending on the attack angle.</p>
+      </article>
+      <article class="card part" id="gameplay-wall-riding">
+        <div class="shot"><span>trajectory: wall ride along a cliff</span></div>
+        <h4>Wall Riding</h4>
+        <p>The <a href="#gameplay/boots">Boots</a>, in combination with the
+          <a href="#gameplay/jetpack">Jetpack</a>, let you attach to steep surfaces and keep your
+          height. The jets push you towards the wall: the slower you go, the more compensation (at
+          the cost of <a href="#equipment/stat-energy">Energy</a>) is necessary. At high speeds the
+          energy cost is negligible.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="topic" id="gameplay-helping-hand">
+    <h3>A Helping Hand</h3>
+    <p class="pitch">One arm for the flag, the grenades and the gadgets, without putting the gun
+      down.</p>
+    <div class="parts">
+      <article class="card part" id="gameplay-utility-arm">
+        <div class="shot"><span>screenshot: utility arm and auxiliary arms</span></div>
+        <h4>Utility Arm + Auxiliary Arms</h4>
+        <p>Every suit is equipped with a multi-function utility arm and an array of smaller arms.
+          The latter handle the <a href="#equipment/stat-slots">Off-Hand Reload</a> and rapid
+          weapon switching.</p>
+      </article>
+      <article class="card part" id="gameplay-flag-handling">
+        <div class="shot"><span>screenshot: flag grab and pass</span></div>
+        <h4>Flag Handling</h4>
+        <p>Taking the event flag from its secure <a href="#design/gametypes">flag stand</a> and
+          tossing it to a team mate, or returning your own flag in the blink of an eye: both are
+          only possible with the <a href="#gameplay/utility-arm">Utility Arm</a>.</p>
+      </article>
+      <article class="card part" id="gameplay-explosives-deployables">
+        <div class="shot"><span>screenshot: grenade lob mid-fight</span></div>
+        <h4>Explosives and Deployables</h4>
+        <p>While the arm is not holding a flag, it lobs <a href="#equipment/grenades">grenades</a>,
+          places <a href="#equipment/grenades">mines</a> or
+          <a href="#equipment/deployables">turrets</a> without interrupting the usual gunplay. All
+          mobility-enhancing options in the form of special grenade payloads are here.</p>
+      </article>
+      <article class="card part" id="gameplay-special-weapon-slot">
+        <div class="shot"><span>screenshot: railgun and grappling hook on the arm</span></div>
+        <h4>Special Weapon Slot</h4>
+        <p>The hand attachment can be sacrificed for an additional
+          <a href="#equipment/stat-slots">Small Weapons Slot</a>, for special weapons like the
+          <a href="#equipment/weapon-railgun">Rail Gun</a>, or for mobility-enhancing options like
+          the <a href="#equipment/weapon-grapple">Grappling Hook</a>.</p>
+        <p class="note">This removes the flag-play possibilities!</p>
+      </article>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================ equipment -->
+<section class="page" id="page-equipment">
+  <h2>Equipment</h2>
+  <p class="lead">Three suits and what they carry. Every number on this tab is printed from the
+    game's own tables when the page is built.</p>
+
+  <section class="topic" id="equipment-stats">
+    <h3>Stats</h3>
+    <p class="pitch">What sets the suits apart.</p>
+    <div class="parts">
+      <article class="card part" id="equipment-stat-hitpoints">
+        <h4>Hitpoints</h4>
+        <p>The suit's armour. Hitpoints never regenerate, and every one of them comes from
+          momentum: bullets, blasts, falls and crashes all go through the same impact rule.</p>
+      </article>
+      <article class="card part" id="equipment-stat-shield">
+        <h4>Shield (+Regen)</h4>
+        <p>Weapons hit a small shield of <!--__SHIELD__--> points first, the same for every suit.
+          It starts to regenerate after <!--__SHIELD_REGEN_DELAY__-->&nbsp;s without damage.</p>
+      </article>
+      <article class="card part" id="equipment-stat-energy">
+        <h4>Energy (+Regen)</h4>
+        <p>Energy pays for motion: jetting drains <!--__JET_ENERGY__--> per second, wall riding
+          and dashing spend it too. A dash also <strong>overcharges</strong> the suit for as long as
+          its energy would take to regenerate: no regeneration, no utility arm, no flag grab.</p>
+      </article>
+      <article class="card part" id="equipment-stat-thrust">
+        <h4>Thrust</h4>
+        <p>Every thruster gives the same force, so the thrust-to-weight ratio decides how a suit
+          climbs. Close to a surface the <a href="#gameplay/blast-back">Blast Back</a> adds to
+          it.</p>
+      </article>
+      <article class="card part" id="equipment-stat-size">
+        <h4>Size, Weight, Drag</h4>
+        <p>A bigger suit is a bigger target, a heavier one is harder to push and hits harder in a
+          crash, and air drag caps its top speed.</p>
+      </article>
+      <article class="card part" id="equipment-stat-slots">
+        <h4>Slots</h4>
+        <p>Every suit carries a sidearm and a small weapon; larger suits add medium and large
+          slots, and a larger slot also takes a smaller weapon. The
+          <a href="#gameplay/utility-arm">Utility Arm</a> is a slot of its own. The auxiliary arms
+          reload the weapons you are not holding.</p>
+      </article>
+    </div>
+    <h4 class="group">The suits side by side</h4>
+    <!--__SUIT_TABLE__-->
+  </section>
+
+  <section class="topic" id="equipment-suits">
+    <h3>Suits</h3>
+    <p class="pitch">Light, medium, heavy: speed against staying power.</p>
+    <div class="parts">
+      <article class="card part suit" id="equipment-suit-light">
+        <div class="shot"><span>picture: light suit</span></div>
+        <h4>Light</h4>
+        <p>The fastest suit, with the best thrust-to-weight ratio and no additional slot.</p>
+        <p class="summary"><!--__SUIT_LIGHT__--></p>
+      </article>
+      <article class="card part suit" id="equipment-suit-medium">
+        <div class="shot"><span>picture: medium suit</span></div>
+        <h4>Medium</h4>
+        <p>The most versatile suit, with an additional medium slot.</p>
+        <p class="summary"><!--__SUIT_MEDIUM__--></p>
+      </article>
+      <article class="card part suit" id="equipment-suit-heavy">
+        <div class="shot"><span>picture: heavy suit</span></div>
+        <h4>Heavy</h4>
+        <p>The most durable suit with the most firepower, a medium and a large slot, but far
+          slower.</p>
+        <p class="summary"><!--__SUIT_HEAVY__--></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="topic" id="equipment-weapons">
+    <h3>Weapons</h3>
+    <p class="pitch">Every round is a projectile that inherits your velocity.</p>
+    <h4 class="group" id="equipment-sidearms">Sidearms</h4>
+    <!--__WEAPONS_SIDEARM__-->
+    <h4 class="group" id="equipment-sized">Small, medium and large weapons</h4>
+    <p class="dim">Most weapons come in three sizes; the size has to fit one of the suit's
+      <a href="#equipment/stat-slots">slots</a>. Magazines read rounds / reload time.</p>
+    <!--__WEAPONS_SIZED__-->
+    <h4 class="group" id="equipment-melee">Melee</h4>
+    <!--__WEAPONS_MELEE__-->
+    <h4 class="group" id="equipment-arm">Special weapons on the arm</h4>
+    <p class="dim">They replace the hand of the <a href="#gameplay/special-weapon-slot">Utility
+      Arm</a>, and with it the flag play.</p>
+    <!--__WEAPONS_ARM__-->
+    <h4 class="group" id="equipment-grenades">Grenades and mines</h4>
+    <p class="dim">A grenade is a chassis plus a payload, thrown by the
+      <a href="#gameplay/explosives-deployables">Utility Arm</a>.</p>
+    <!--__GRENADES__-->
+    <h4 class="group" id="equipment-deployables">Deployables</h4>
+    <!--__WEAPONS_DEPLOYABLE__-->
+  </section>
+</section>
+
+<!-- ================================================================ engine -->
+<section class="page" id="page-engine">
+  <h2>Engine</h2>
+  <p class="lead">Built to run anywhere, to compute the same match everywhere, and to feel like
+    zero ping. Everything here is in the game unless it is marked
+    <span class="badge partial">in progress</span> or <span class="badge planned">planned</span>.</p>
+
+  <section class="topic" id="engine-portability">
+    <h3>Portability</h3>
+    <p class="pitch">Toasters welcome.</p>
+    <div class="parts">
+      <article class="card part" id="engine-linux">
+        <div class="shot"><span>screenshot: client on Linux</span></div>
+        <h4>Linux</h4>
+        <p>Client and dedicated server from one hermetic Bazel build.</p>
+      </article>
+      <article class="card part" id="engine-windows">
+        <div class="shot"><span>screenshot: client on Windows</span></div>
+        <h4><span class="badge partial">in progress</span> Windows</h4>
+        <p>A portable zip with no installer, built with clang-cl. Verification on real machines is
+          ongoing.</p>
+      </article>
+      <article class="card part" id="engine-server">
+        <div class="shot"><span>screenshot: dedicated server console</span></div>
+        <h4>Headless dedicated server</h4>
+        <p>Links no graphics or windowing at all, with UPnP port mapping for hosting from home.</p>
+        <p><span class="badge planned">planned</span> A server on a Raspberry Pi.</p>
+      </article>
+      <article class="card part" id="engine-browser">
+        <div class="shot"><span>screenshot: browser client</span></div>
+        <h4><span class="badge partial">in progress</span> Browser client</h4>
+        <p>The WebSocket transport is already in place behind the same interface as UDP.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="topic" id="engine-physics">
+    <h3>Deterministic physics</h3>
+    <p class="pitch">No band-aids, simple rules, everything priced in energy.</p>
+    <div class="parts">
+      <article class="card part">
+        <div class="shot"><span>diagram: one tick of the simulation</span></div>
+        <h4>Fixed point</h4>
+        <p>Integer millimetres and mm/s, 100 ticks per second, time as a tick index, never the wall
+          clock. The same start and the same inputs give the same match, tick for tick.</p>
+      </article>
+      <article class="card part">
+        <div class="shot"><span>diagram: momentum to hitpoints</span></div>
+        <h4>Momentum decides damage</h4>
+        <p>Bullets, discs, blasts, falls, wall slams and suit-on-suit crashes all go through the
+          same impact rule. There is no table of special cases.</p>
+      </article>
+      <article class="card part">
+        <div class="shot"><span>trajectory: inherited velocity</span></div>
+        <h4>Inheritance</h4>
+        <p>Every projectile carries your velocity. A grenade thrown at 200&nbsp;km/h does not drop
+          behind you. Landings keep speed by angle: a grazing touchdown keeps nearly all of it.</p>
+      </article>
+    </div>
+    <p class="csv-quote">&ldquo;everything modeled in terms of forces, impulses, friction etc. no
+      bandaids/artificial limits, no &lsquo;unphysical&rsquo; transitions&rdquo; &mdash;
+      <a href="#design/movement">movement sheet</a></p>
+  </section>
+
+  <section class="topic" id="engine-netcode">
+    <h3>Zero-ping netcode</h3>
+    <p class="pitch">Your actions happen when you do them. The server makes them true.</p>
+    <div class="parts">
+      <article class="card part">
+        <div class="shot"><span>diagram: prediction and confirmation</span></div>
+        <h4>Server-authoritative prediction</h4>
+        <p>Every input carries the tick it belongs to, so a correct prediction matches the server
+          bit for bit and needs no correction.</p>
+      </article>
+      <article class="card part">
+        <div class="shot"><span>diagram: the reliable action stream</span></div>
+        <h4>Actions and events</h4>
+        <p>Fire, throw, dash, jump, grapple and melee travel on one reliable stream and apply at
+          exactly their tick; fire, attach, explosion and despawn events propagate immediately.</p>
+      </article>
+      <article class="card part">
+        <div class="shot"><span>diagram: snapshot rates</span></div>
+        <h4>Lean snapshots</h4>
+        <p>About 20 a second, full ones about 5 times, each delta-compressed against what the client
+          last acknowledged. Hit confirms and midairs are decided on the server.</p>
+      </article>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================ visuals -->
+<section class="page" id="page-visuals">
+  <h2>Visuals</h2>
+  <p class="lead">From HUD to suit colours, all in the player's hand, and made to be watched.</p>
+
+  <section class="topic" id="visuals-configurability">
+    <h3>Configurability</h3>
+    <p class="pitch">Every piece of what you see is yours to configure, and to share.</p>
+    <div class="parts">
+      <article class="card part" id="visuals-hud">
+        <div class="shot"><span>screenshot: HUD editor in the browser</span></div>
+        <h4>Draw your HUD</h4>
+        <p>Every element is layout data. Drag, scale and hide elements in the browser editor,
+          separately for playing and spectating.</p>
+      </article>
+      <article class="card part" id="visuals-crosshair">
+        <div class="shot"><span>screenshot: crosshair editor</span></div>
+        <h4>Draw your crosshair</h4>
+        <p>Per weapon, stored as its own small file.</p>
+      </article>
+      <article class="card part" id="visuals-colours">
+        <div class="shot"><span>screenshot: suit and effect colours</span></div>
+        <h4>Colours and view</h4>
+        <p>Your own suit and effect colours, FOV and units.</p>
+        <p><span class="badge planned">planned</span> Override enemy and own colours locally, down
+          to suit class or role.</p>
+      </article>
+      <article class="card part" id="visuals-sharing">
+        <div class="shot"><span>screenshot: configure panel</span></div>
+        <h4>Share sub-configs</h4>
+        <p>Settings are split into domains (player, settings, HUD, bindings, loadouts, &hellip;),
+          each a plain <code>key = value</code> file. Hand someone just your HUD or just your
+          bindings.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="topic" id="visuals-watchability">
+    <h3>Watchability</h3>
+    <p class="pitch">A spectator sport needs to be watchable live, afterwards and from anywhere.</p>
+    <div class="parts">
+      <article class="card part" id="visuals-killcam">
+        <div class="shot"><span>screenshot: kill-cam</span></div>
+        <h4>Instant replay</h4>
+        <p>A kill-cam replays your death from your killer's eyes, slowing into the fatal shot.</p>
+      </article>
+      <article class="card part" id="visuals-demos">
+        <div class="shot"><span>screenshot: demo transport bar</span></div>
+        <h4>Demos</h4>
+        <p>Matches record to replay files with keyframes for fast seeking, played back with a
+          transport bar.</p>
+      </article>
+      <article class="card part" id="visuals-spectator">
+        <div class="shot"><span>screenshot: spectator cameras</span></div>
+        <h4>Spectator</h4>
+        <p>Free-fly, follow and top-down cameras, a spectator HUD with its own layout, and live
+          spooling: pause, rewind and catch up while a match is running.</p>
+      </article>
+      <article class="card part" id="visuals-web-preview">
+        <div class="shot"><span>screenshot: minimap preview in the browser</span></div>
+        <h4>Web preview</h4>
+        <p>The configure panel lists replays with a minimap preview and can watch a running
+          server's overview in the browser.</p>
+      </article>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================ story -->
+<section class="page" id="page-story">
+  <h2>Story</h2>
+  <p class="lead">The edge of the galaxy, post-future meets wild west.</p>
+
+  <section class="topic" id="story-setting">
+    <div class="card stub">
+      <div class="shot"><span>picture: a mining world at the rim</span></div>
+      <h3>The setting</h3>
+      <p class="stub-note">stub &mdash; to be written</p>
+      <p>Miners dig for rare substances under brutal conditions far from the core worlds, and the
+        core worlds want what they dig. What was once a frontier war is now re-enacted as a sport:
+        drones and AI weapons are useless against jamming, so it comes down to people in fast power
+        armour with projectile weapons.</p>
+    </div>
+  </section>
+
+  <section class="topic" id="story-factions">
+    <h3>The Core vs. The Deep</h3>
+    <div class="factions">
+      <div class="card faction stub" id="story-core">
+        <div class="shot"><span>picture: Core suit</span></div>
+        <h4>The Core</h4>
+        <p class="aka">inner-system rulers &middot; the sheets' &ldquo;alliance (army)&rdquo;</p>
+        <p class="stub-note">stub &mdash; suits not yet designed</p>
+        <dl>
+          <dt>colour scheme</dt>
+          <dd><div class="swatches">
+            <span class="swatch"><i style="background:var(--core-1)"></i>dark blue &middot; primary</span>
+            <span class="swatch"><i style="background:var(--core-2)"></i>lime &middot; secondary</span>
+            <span class="swatch"><i style="background:var(--core-3)"></i>cyan &middot; emissive</span>
+          </div></dd>
+          <dt>background</dt>
+          <dd>The ruling force of the inner systems. To be written.</dd>
+          <dt>design elements</dt>
+          <dd>Sleek, flowing military design with a deep-sea, octopus and eldritch influence.
+            Slick, almost wet surfaces, hardly a sharp edge; armour merges seamlessly into the
+            suit; sleeved arms that read like tentacles; the helmet is the only place ornament
+            is allowed.</dd>
+        </dl>
+      </div>
+      <div class="card faction stub" id="story-deep">
+        <div class="shot"><span>picture: Deep suit</span></div>
+        <h4>The Deep</h4>
+        <p class="aka">outer-rim rebels &middot; the sheets' &ldquo;miners (rebels)&rdquo;</p>
+        <p class="stub-note">stub &mdash; medium suit approved, heavy in progress</p>
+        <dl>
+          <dt>colour scheme</dt>
+          <dd><div class="swatches">
+            <span class="swatch"><i style="background:var(--deep-1)"></i>matte grey &middot; primary</span>
+            <span class="swatch"><i style="background:var(--deep-2)"></i>industrial yellow &middot; secondary</span>
+            <span class="swatch"><i style="background:var(--deep-3)"></i>orange &middot; emissive</span>
+          </div></dd>
+          <dt>background</dt>
+          <dd>Their suits descend from heavy mining, construction and deep-space gear:
+            engineered and maintained, rugged and field-repairable, never scrap. To be
+            written.</dd>
+          <dt>design elements</dt>
+          <dd>Insect-like scale mail of overlapping angular plates; a cascade of chevron plates
+            down the chest as the key recognition feature; elongated hexagonal limb plates;
+            articulated joints that show the dark undersuit; sparse diagonal hazard stripes;
+            visible seams, fasteners and access panels.</dd>
+        </dl>
+      </div>
+    </div>
+    <p class="dim" style="margin-top:1em">The <a href="#design/fluff">sheets</a> also name a third
+      party, the <em>mercs</em> (basic geometric forms). They have no faction design yet.</p>
+  </section>
+</section>
+
+<!-- ================================================================ original design -->
+<section class="page" id="page-design">
+  <h2>Original design</h2>
+  <p class="lead">These are the original design sheets from 2013, rendered as written. Where the
+    game knowingly does something else, the sheet carries a
+    <span class="dev-mark" style="display:inline-block;margin:0">deviation</span> marker; click it
+    to read what the game does and why.</p>
+  <div class="design-layout">
+    <nav class="design-toc" aria-label="design sheets">
+      <!--__DESIGN_TOC__-->
+    </nav>
+    <div>
+      <!--__DESIGN_SHEETS__-->
+    </div>
   </div>
 </section>
 
@@ -224,248 +704,26 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
   <!--__TIMELINE__-->
 </section>
 
-<!-- ================================================================ design docs -->
-<section class="page" id="page-design">
-  <h2>Design docs</h2>
-  <p class="lead">The original design sheets, rendered as written. Where the game knowingly does
-    something else, the row is marked
-    <span class="badge deviated">deviated</span> with what the game does and why.</p>
-  <div class="design-layout">
-    <nav class="design-toc" aria-label="design sheets">
-      <div class="toc-head">world</div>
-      <a href="#design/story" data-target="sheet-story">story &amp; factions</a>
-      <a href="#design/deviations" data-target="sheet-deviations">all deviations
-        (<!--__DEVIATION_COUNT__-->)</a>
-      <div class="toc-head">sheets</div>
-      <!--__DESIGN_TOC__-->
-    </nav>
-    <div>
-      <div class="toolbar">
-        <label><input type="checkbox" id="show-deviations" checked> show deviations</label>
-      </div>
-
-      <section class="sheet" id="sheet-story">
-        <h3>story &amp; factions</h3>
-        <p class="sheet-note">The edge of the galaxy, post-future meets wild west. Miners dig for
-          rare substances under brutal conditions far from the core worlds, and the core worlds
-          want what they dig. What was once a frontier war is now re-enacted as a sport: drones and
-          AI weapons are useless against jamming, so it comes down to people in fast power armour
-          with projectile weapons.</p>
-        <div class="card stub" style="margin:0 0 1.2em">
-          <h3>story</h3>
-          <p class="stub-note">stub &mdash; to be written</p>
-          <p>Who fights, why it became a sport, what is at stake in a match.</p>
-        </div>
-        <div class="factions">
-          <div class="card faction stub">
-            <h4>The Core</h4>
-            <p class="aka">inner-system rulers &middot; the sheets' &ldquo;alliance (army)&rdquo;</p>
-            <p class="stub-note">stub &mdash; suits not yet designed</p>
-            <dl>
-              <dt>colour scheme</dt>
-              <dd><div class="swatches">
-                <span class="swatch"><i style="background:var(--core-1)"></i>dark blue &middot; primary</span>
-                <span class="swatch"><i style="background:var(--core-2)"></i>lime &middot; secondary</span>
-                <span class="swatch"><i style="background:var(--core-3)"></i>cyan &middot; emissive</span>
-              </div></dd>
-              <dt>background</dt>
-              <dd>The ruling force of the inner systems. To be written.</dd>
-              <dt>design elements</dt>
-              <dd>Sleek, flowing military design with a deep-sea, octopus and eldritch influence.
-                Slick, almost wet surfaces, hardly a sharp edge; armour merges seamlessly into the
-                suit; sleeved arms that read like tentacles; the helmet is the only place ornament
-                is allowed.</dd>
-            </dl>
-          </div>
-          <div class="card faction stub">
-            <h4>The Deep</h4>
-            <p class="aka">outer-rim rebels &middot; the sheets' &ldquo;miners (rebels)&rdquo;</p>
-            <p class="stub-note">stub &mdash; medium suit approved, heavy in progress</p>
-            <dl>
-              <dt>colour scheme</dt>
-              <dd><div class="swatches">
-                <span class="swatch"><i style="background:var(--deep-1)"></i>matte grey &middot; primary</span>
-                <span class="swatch"><i style="background:var(--deep-2)"></i>industrial yellow &middot; secondary</span>
-                <span class="swatch"><i style="background:var(--deep-3)"></i>orange &middot; emissive</span>
-              </div></dd>
-              <dt>background</dt>
-              <dd>Their suits descend from heavy mining, construction and deep-space gear:
-                engineered and maintained, rugged and field-repairable, never scrap. To be
-                written.</dd>
-              <dt>design elements</dt>
-              <dd>Insect-like scale mail of overlapping angular plates; a cascade of chevron plates
-                down the chest as the key recognition feature; elongated hexagonal limb plates;
-                articulated joints that show the dark undersuit; sparse diagonal hazard stripes;
-                visible seams, fasteners and access panels.</dd>
-            </dl>
-          </div>
-        </div>
-        <p class="dim" style="margin-top:1em">The sheets also name a third party, the
-          <em>mercs</em> (basic geometric forms). They have no faction design yet.</p>
-      </section>
-
-      <section class="sheet" id="sheet-deviations">
-        <h3>all deviations</h3>
-        <p class="sheet-note">Accepted differences between the game and the sheets, each confirmed
-          by the developer. Each one is also marked on its row below.</p>
-        <!--__DEVIATION_LIST__-->
-      </section>
-
-      <!--__DESIGN_SHEETS__-->
-    </div>
-  </div>
-</section>
-
-<!-- ================================================================ features -->
-<section class="page" id="page-features">
-  <h2>Features</h2>
-  <p class="lead">What sets unbound apart. Everything here is in the game unless it is marked
-    <span class="badge partial">in progress</span> or <span class="badge planned">planned</span>.</p>
-
-  <div class="features">
-
-  <article class="card feature" id="feature-physics">
-    <h3>Deterministic, &ldquo;correct&rdquo; physics</h3>
-    <p class="pitch">No band-aids, simple rules, everything priced in energy.</p>
-    <ul>
-      <li>The simulation is pure and fixed point: integer
-        millimetres and mm/s, 100 ticks per second, time as a tick index, never the wall clock.
-        The same start and the same inputs give the same match, tick for tick, and a hash over a
-        fixed scenario pins it.</li>
-      <li>Every hitpoint comes from momentum. Bullets, discs,
-        blasts, falls, wall slams and suit-on-suit crashes all go through the same impact rule.
-        There is no table of special cases.</li>
-      <li>Energy drives motion: jets, dashes and wall grip
-        all spend it, and nothing moves you for free. Air control is your thrusters, not a
-        hidden steering force.</li>
-      <li>Inheritance: every projectile carries your
-        velocity. A grenade thrown at 200&nbsp;km/h does not drop behind you.</li>
-      <li>Landings keep speed by angle. A grazing touchdown
-        keeps nearly all of it, a flat slam keeps little and costs armour.</li>
-    </ul>
-    <p class="csv-quote">&ldquo;everything modeled in terms of forces, impulses, friction etc. no
-      bandaids/artificial limits, no &lsquo;unphysical&rsquo; transitions&rdquo; &mdash; movement
-      sheet</p>
-  </article>
-
-  <article class="card feature" id="feature-netcode">
-    <h3>Zero-ping behaviour</h3>
-    <p class="pitch">Your actions happen when you do them. The server makes them true.</p>
-    <ul>
-      <li>Server-authoritative with client prediction. Every
-        input carries the tick it belongs to, so a correct prediction matches the server bit for
-        bit and needs no correction.</li>
-      <li>Discrete actions (fire, throw, dash, jump, grapple,
-        melee) are written by the client and travel on one reliable stream. The server applies
-        them at exactly that tick.</li>
-      <li>Events, not just state: fire, attach, explosion and
-        despawn events propagate immediately, so a remote shot appears when it was fired, not when
-        the next snapshot happens to carry it.</li>
-      <li>Lean snapshots about 20 times a second, full ones
-        about 5 times, each delta-compressed against what the client last acknowledged.
-        Correction smoothing and a lead that adapts to your round-trip time hide the rest.</li>
-      <li>Hit confirms and midairs are decided on the server
-        and fed back as cues.</li>
-    </ul>
-  </article>
-
-  <article class="card feature" id="feature-mobility">
-    <h3>Mobility</h3>
-    <p class="pitch">The Tribes staples, jet and ski, plus a few things of its own.</p>
-    <ul>
-      <li><strong>Jet and ski.</strong> One ski field for
-        floors, slopes and walls; steer at the cost of speed, or let gravity work for you.</li>
-      <li><strong>Shield versus hitpoints.</strong> Weapons
-        hit a small regenerating shield first, while armour hitpoints never regenerate. You can
-        afford a little self-damage to boost, but not a lot.</li>
-      <li><strong>Dashing.</strong> Double-tap jet for a
-        short, expensive burst in the direction you hold. The heavier the suit, the larger the share
-        of its energy a dash takes. It then overcharges the suit for as long as that energy would
-        take to regenerate: no regeneration, no utility arm, no flag grab.</li>
-      <li><strong>Wall-skiing.</strong> Ski into a steep wall
-        and lock on. Holding the line is thrust-funded and stops regeneration, so its cost limits
-        how far you get.</li>
-      <li><strong>Advanced mobility lives only in the arm
-        slot:</strong> the grappling hook, bouncy and kinetic grenades. Each is either not viable
-        on the way out, or it blocks grabbing and returning the flag, because only grenades and
-        deployables leave the arm free for it.</li>
-    </ul>
-  </article>
-
-  <article class="card feature" id="feature-watchability">
-    <h3>Watchability</h3>
-    <p class="pitch">A spectator e-sport needs to be watchable live, afterwards and from
-      anywhere.</p>
-    <ul>
-      <li><strong>Instant replay:</strong> a kill-cam replays
-        your death from your killer's eyes, slowing into the fatal shot.</li>
-      <li><strong>Demos:</strong> matches record to replay
-        files with keyframes for fast seeking, played back with a transport bar.</li>
-      <li><strong>Spectator:</strong> free-fly, follow and
-        top-down cameras, a spectator HUD with its own layout, and live spooling: pause, rewind
-        and catch up while a match is running.</li>
-      <li><strong>Web preview:</strong> the configure panel
-        lists replays with a minimap preview and can watch a running server's overview in the
-        browser.</li>
-    </ul>
-  </article>
-
-  <article class="card feature" id="feature-customizability">
-    <h3>Customizability</h3>
-    <p class="pitch">From weapons over HUD to avatar, all in the player's hand.</p>
-    <ul>
-      <li><strong>Draw your HUD:</strong> every element is
-        layout data. Drag, scale and hide elements in the browser editor, separately for playing
-        and spectating.</li>
-      <li><strong>Draw your crosshair,</strong> per weapon,
-        stored as its own small file.</li>
-      <li><strong>Easy sharing of sub-configs:</strong>
-        settings are split into domains (player, settings, HUD, bindings, loadouts, &hellip;),
-        each a plain <code>key = value</code> file. Hand someone just your HUD or just your
-        bindings.</li>
-      <li><strong>Loadouts</strong> with weapon sizes: most
-        weapons come small, medium and large, and each suit has its own slots.</li>
-      <li><strong>Build your grenade:</strong> a chassis
-        (impact, bouncy, sticky, mine) plus a payload (explosive, kinetic, shock).</li>
-      <li>Your own suit and effect colours, FOV, units and
-        key bindings.</li>
-      <li><span class="badge planned">planned</span><strong>Override enemy and own
-        colours</strong> locally, down to suit class or role.</li>
-    </ul>
-  </article>
-
-  <article class="card feature" id="feature-portability">
-    <h3>Portability</h3>
-    <p class="pitch">Toasters welcome.</p>
-    <ul>
-      <li><strong>Linux:</strong> client and dedicated server
-        from one hermetic Bazel build.</li>
-      <li><span class="badge partial">in progress</span><strong>Windows:</strong> a portable zip
-        with no installer, built with clang-cl. Verification on real machines is ongoing.</li>
-      <li><strong>Headless dedicated server</strong> that
-        links no graphics or windowing at all, with UPnP port mapping for hosting from home.</li>
-      <li><span class="badge planned">planned</span><strong>Server on a Raspberry Pi.</strong></li>
-      <li><span class="badge partial">in progress</span><strong>A browser client:</strong> the
-        WebSocket transport is already in place behind the same interface as UDP.</li>
-    </ul>
-  </article>
-
-  </div>
-</section>
-
 </main>
-<footer>unbound &middot; a prototype &middot; this page is built from the project's own design
-  sheets and history.</footer>
+<footer>Unbound &middot; a prototype &middot; this page is built from the project's own tables,
+  design sheets and history.</footer>
 
 <script>
 (function () {
-  var pages = ['home', 'blog', 'design', 'features'];
+  var pages = ['home', 'gameplay', 'equipment', 'engine', 'visuals', 'story', 'design', 'blog'];
   var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
                 'September', 'October', 'November', 'December'];
   document.querySelectorAll('h3.month').forEach(function (h) {
     var parts = h.getAttribute('data-month').split('-');
     h.textContent = months[parseInt(parts[1], 10) - 1] + ' ' + parts[0];
   });
+
+  function setNote(note, open) {
+    note.hidden = !open;
+    document.querySelectorAll('.dev-mark[data-note="' + note.id + '"]').forEach(function (b) {
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
 
   function route() {
     var hash = (location.hash || '#home').slice(1);
@@ -478,21 +736,32 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
       a.classList.toggle('active', a.getAttribute('data-page') === page);
     });
     var target = null;
-    if (parts[1]) {
+    var section = null;
+    if (page === 'design' && parts[1] === 'deviation' && parts[2]) {
+      var note = document.getElementById(parts[2]);
+      if (note) {
+        setNote(note, true);
+        target = note.previousElementSibling;
+        section = note.closest('.sheet');
+      }
+    } else if (parts[1]) {
       target = document.getElementById((page === 'design' ? 'sheet-' : page + '-') + parts[1]);
+      section = target;
     }
-    document.querySelectorAll('.design-toc a').forEach(function (a) {
-      a.classList.toggle('current', !!target && a.getAttribute('data-target') === target.id);
+    document.querySelectorAll('.design-toc a[data-target]').forEach(function (a) {
+      a.classList.toggle('current', !!section && a.getAttribute('data-target') === section.id);
     });
-    if (target) target.scrollIntoView({ block: 'start' });
+    if (target) target.scrollIntoView({ block: page === 'design' && section !== target ? 'center' : 'start' });
     else window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);
   route();
 
-  var toggle = document.getElementById('show-deviations');
-  toggle.addEventListener('change', function () {
-    document.body.classList.toggle('hide-deviations', !toggle.checked);
+  document.querySelectorAll('.dev-mark[data-note]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var note = document.getElementById(button.getAttribute('data-note'));
+      setNote(note, note.hidden);
+    });
   });
 })();
 </script>

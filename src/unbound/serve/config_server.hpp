@@ -65,9 +65,11 @@ struct ModelRenderResult {
 //                                 The logo carries a link with id `info-link` to /info that
 //                                 opens in a new tab (target="_blank").
 //   GET  /info                   the info page (embedded HTML, served as text/html;
-//                                 charset=utf-8): landing, developer blog, the design sheets
-//                                 with their accepted deviations marked, features. Static: the
-//                                 same bytes as the build's standalone info.html.
+//                                 charset=utf-8): landing, gameplay, equipment (suit and
+//                                 weapon stats from the game's tables), engine, visuals,
+//                                 story, the original design sheets with their accepted
+//                                 deviations marked, developer blog. Static: the same bytes as
+//                                 the build's standalone info.html.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one

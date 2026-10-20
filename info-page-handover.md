@@ -6,14 +6,26 @@ Read `CLAUDE.md`, then this file, then the files listed under "Where everything 
 
 ## What it is
 
-A static, self-contained web page about the game, with four tabs (hash-routed, no external resources):
+A static, self-contained web page about the game (hash-routed, no external resources). The
+stylized "Unbound" wordmark opens the landing (`#home`, not in the nav); the nav holds, left to
+right, gameplay, equipment, engine, visuals, story, original design, and the blog at the far right.
 
 | Tab | Content | Source |
 |---|---|---|
-| home (`#home`) | logo, one-line pitch, six one-line feature cards, key facts, links to the other tabs | template |
-| developer blog (`#blog`) | the major milestones, newest first, grouped by month | `timeline.json` |
-| design docs (`#design`, `#design/<sheet-slug>`) | every design CSV rendered as written; rows an accepted deviation pins are highlighted with the deviation's what/why/confirmation; a toggle hides the highlights; a list of all deviations; a story stub and Core/Deep faction stubs | the CSVs + `deviation-*.md` in the design-sheet directory, plus the template |
-| features (`#features`) | physics, zero-ping, mobility, watchability, customizability, portability; everything is "in the game" unless it carries an `in progress` or `planned` badge | template |
+| home (`#home`) | logo, pitch, key facts, links (to be reworked) | template |
+| gameplay (`#gameplay/<part>`) | Jetting, Skiing, A Helping Hand; one card per part with a picture stub | template; ground-effect range and ski layer from the stats |
+| equipment (`#equipment/<part>`) | stats explained, suit comparison table, suit cards, weapon cards per family, grenade chassis x payload matrix, deployables | template prose; every number from `info_stats.json` |
+| engine (`#engine`) | portability, deterministic physics, netcode | template |
+| visuals (`#visuals`) | configurability, watchability | template |
+| story (`#story`) | setting stub, The Core vs. The Deep | template |
+| original design (`#design/<sheet>`, `#design/deviation/<note id>`) | every design CSV as written; a pinned row carries a `deviation` button that opens the note under it; the sidebar shows one orange dot per deviation that jumps to and opens it | the CSVs + `deviation-*.md` |
+| blog (`#blog`) | the major milestones, newest first, grouped by month | `timeline.json` |
+
+The equipment numbers come from `//tools/info_stats` (a cc_binary over `//unbound/common:suit`,
+`:weapon`, `//unbound/game:shield` and `//unbound/kinematics`) run by the genrule
+`//src/unbound/serve:info_stats_json`; changing a table in the game changes the page on the next
+build. Sheets listed in `COLUMN_BANDS` (the generator) are split into side-by-side sections
+(numbers - weapons: grenades / arm slot, melee, pack).
 
 It is served two ways from one build product:
 - `GET /info` on the config server (the `--configure` browser panel). The panel's logo carries an `about unbound ↗` link (`id="info-link"`, `target="_blank"`) to it.

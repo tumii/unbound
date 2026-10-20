@@ -48,15 +48,25 @@ cc_library(
     ],
 )
 
-# The info page (GET /info, and standalone as info.html): landing, developer blog, the design
-# sheets with their accepted deviations marked, features. --strict fails the build when a
-# deviation note pins no sheet row.
+# The suit and weapon tables as the info page shows them, printed by the game's own code.
+genrule(
+    name = "info_stats_json",
+    outs = ["info_stats.json"],
+    cmd = "$(execpath //tools/info_stats) > $@",
+    tools = ["//tools/info_stats"],
+)
+
+# The info page (GET /info, and standalone as info.html): gameplay, equipment (from
+# :info_stats_json), engine, visuals, story, the original design sheets with their accepted
+# deviations marked, developer blog. --strict fails the build when a deviation note pins no sheet
+# row.
 genrule(
     name = "info_page",
     srcs = [
         "info_page/info_page.html",
         "info_page/timeline.json",
         "logo_svg.hpp",
+        ":info_stats_json",
         "//guidance:design_docs",
     ],
     outs = [
@@ -67,6 +77,7 @@ genrule(
           " --template $(location info_page/info_page.html)" +
           " --timeline $(location info_page/timeline.json)" +
           " --logo-hpp $(location logo_svg.hpp)" +
+          " --stats $(location :info_stats_json)" +
           " --design $(locations //guidance:design_docs)" +
           " --out-html $(location info.html)" +
           " --out-hpp $(location info_page_html.hpp)",

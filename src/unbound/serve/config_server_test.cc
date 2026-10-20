@@ -414,7 +414,7 @@ TEST(ConfigServerTest, PageLinksTheInfoPageInANewTab) {
     });
 }
 
-// GET /info serves the embedded info page with its four sections (config_server.hpp's
+// GET /info serves the embedded info page with its eight sections (config_server.hpp's
 // GET /info doc).
 TEST(ConfigServerTest, GetInfoServesTheInfoPage) {
     std::string const config_dir = tempConfigDir("config_server_test_info_page");
@@ -422,7 +422,8 @@ TEST(ConfigServerTest, GetInfoServesTheInfoPage) {
         auto const page = httpRequest(port, "GET", "/info");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("text/html; charset=utf-8"), std::string::npos);
-        for (char const* section : {"page-home", "page-blog", "page-design", "page-features"}) {
+        for (char const* section : {"page-home", "page-gameplay", "page-equipment", "page-engine",
+                                    "page-visuals", "page-story", "page-design", "page-blog"}) {
             EXPECT_NE(page->find(section), std::string::npos) << section;
         }
     });

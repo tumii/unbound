@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Builds the unbound info page: one self-contained HTML file (landing, developer blog, design
-sheets with their accepted deviations, features) and a C++ header that embeds it for the config
-server's GET /info.
+"""Builds the unbound info page: one self-contained HTML file (gameplay, equipment, engine, visuals,
+story, the original design sheets with their accepted deviations, developer blog) and a C++ header
+that embeds it for the config server's GET /info.
 
 Inputs:
   --template   info_page.html, the page with its <!--__NAME__--> markers
   --timeline   timeline.json, the developer blog: a list of {date, title, body, tags}
   --logo-hpp   logo_svg.hpp, whose raw SVG string becomes the landing logo
+  --stats      the JSON printed by //tools/info_stats: {global, suits, weapons} from the game's own
+               tables; the equipment tab and every number marker are filled from it
   --design     the design sheets (*.csv) and deviation notes (deviation-*.md), in any order
 Outputs:
   --out-html   the standalone page
@@ -15,6 +17,10 @@ Outputs:
 A deviation note names its sheet in backticks on its `CSV:` line and pins the row either by a
 quoted fragment of the row's text (optionally led by `key:` naming the row's first cell) or by
 `column \\`key\\``. `--strict` exits 1 when a note pins no row.
+
+A sheet listed in COLUMN_BANDS continues, from the row whose first cell is the listed text, as
+side-by-side sections: each non-empty cell of that row starts a band of columns that runs to the
+next one, and every band is rendered as a section of its own.
 """
 import argparse
 import csv
@@ -29,6 +35,8 @@ SHEET_ORDER = (
     'core features', 'fluff', 'gameplay', 'movement', 'gunplay', 'loadout', 'netcode', 'hud',
     'menus', 'spectating', 'gametypes', 'progression', 'armors - public summary',
     'weapons - public summary', 'numbers - armors', 'numbers - weapons')
+COLUMN_BANDS = {'numbers - weapons': 'grenades / the "arm-slot"'}
+SIZE_LABELS = {'small': 'S', 'medium': 'M', 'large': 'L'}
 
 
 def esc(text):
@@ -48,6 +56,14 @@ def sheet_name(path):
 def normalise(text):
     """Lower case, brackets dropped, whitespace collapsed: `2[s]` and `2s` compare equal."""
     return ' '.join(re.sub(r'[\[\]]', '', text).lower().split())
+
+
+def number(value, digits=2):
+    """`value` with at most `digits` decimals and no trailing zeros: 3.0 -> `3`, 1.7333 -> `1.73`."""
+    text = f'{value:.{digits}f}'
+    if '.' in text:
+        text = text.rstrip('0').rstrip('.')
+    return '0' if text == '-0' else text
 
 
 def read_sheet(path):
@@ -118,7 +134,7 @@ def classify(row):
 
 
 def cell_html(text):
-    return '<br>'.join(esc(line) for line in text.split('\n'))
+    return '<br>'.join(esc(line) for line in text.strip().split('\n'))
 
 
 def inline_html(text):
@@ -139,20 +155,49 @@ def deviation_html(deviation):
     return '<div class="dev-note">' + '<br>'.join(parts) + '</div>'
 
 
-def render_sheet(name, rows, deviations, matched):
-    """One sheet as a <section>: its title, then headings, notes and tables in file order."""
-    width = max((max((i for i, c in enumerate(r) if c), default=0) for r in rows), default=0) + 1
-    out = []
+def split_sheet(name, rows):
+    """The sheet as sections: [{key, label, title, rows, sub}], the whole sheet first.
+    Rows 1-3 are the banner (blank, "tumi's unbound", the sheet's own title); the title becomes
+    the first section's subtitle. A COLUMN_BANDS sheet ends its first section at the band row and
+    adds one `sub` section per band, each band's rows led by an empty margin cell."""
     title = name
-    body_rows = rows
-    # Rows 1-3 are the banner: blank, "tumi's unbound", the sheet's own title.
+    body = rows
     banner = [r for r in rows[:4] if any(r)]
     if len(banner) >= 2:
         title = next(c for c in banner[1] if c)
-        body_rows = rows[rows.index(banner[1]) + 1:]
-    sheet_devs = [d for d in deviations if name in d['sheets']]
+        body = rows[rows.index(banner[1]) + 1:]
+    sections = [{'key': slug(name), 'label': name, 'title': title, 'rows': body, 'sub': False}]
+    band_text = COLUMN_BANDS.get(name)
+    if band_text is None:
+        return sections
+    at = next((i for i, row in enumerate(body) if len(row) > 1 and row[1] == band_text), None)
+    if at is None:
+        sys.exit(f'{name}: no row starts with {band_text!r} (COLUMN_BANDS)')
+    starts = [i for i, cell in enumerate(body[at]) if cell]
+    sections[0]['rows'] = body[:at]
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < len(starts) else None
+        label = body[at][start]
+        sections.append({
+            'key': f'{slug(name)}-{slug(label)}',
+            'label': label,
+            'title': label,
+            'rows': [[''] + row[start:end] for row in body[at + 1:]],
+            'sub': True,
+        })
+    return sections
+
+
+def render_section(sheet, section, deviations, matched):
+    """One section as HTML: its title, then headings, notes and tables in file order. A row a
+    deviation pins carries a marker that opens the deviation's text below it. Returns the HTML and
+    the [(deviation, note id)] of every pinned row."""
+    rows = section['rows']
+    width = max((max((i for i, c in enumerate(r) if c), default=0) for r in rows), default=0) + 1
+    out = []
+    pinned = []
     table_open = False
-    for row in body_rows:
+    for row in rows:
         kind = classify(row)
         if kind != 'data' and table_open:
             out.append('</tbody></table></div>')
@@ -171,12 +216,8 @@ def render_sheet(name, rows, deviations, matched):
         if not table_open:
             out.append('<div class="table-wrap"><table><tbody>')
             table_open = True
-        hits = [d for d in sheet_devs if row_pinned(row, d['pin'])]
-        for hit in hits:
-            matched.setdefault(hit['id'], set()).add(name)
-        cls = ' class="deviated"' if hits else ''
+        hits = [d for d in deviations if sheet in d['sheets'] and row_pinned(row, d['pin'])]
         cells = (row + [''] * width)[:width]
-        # The first column holds only stray margin notes ("emp?"); show it only when it has one.
         lead = cells[0]
         tds = []
         for index, cell in enumerate(cells[1:], start=1):
@@ -184,21 +225,29 @@ def render_sheet(name, rows, deviations, matched):
             tds.append(f'<{tag}>{cell_html(cell)}</{tag}>')
         if lead:
             tds[0] = tds[0].replace('>', f'><span class="margin-note">{esc(lead)}</span> ', 1)
+        marks = []
+        for hit in hits:
+            matched.setdefault(hit['id'], set()).add(sheet)
+            note_id = f'dev-{hit["id"]}-{section["key"]}'
+            pinned.append((hit, note_id))
+            marks.append(f'<button type="button" class="dev-mark" data-note="{note_id}" '
+                         f'aria-expanded="false" title="{esc(hit["title"])}">deviation</button>')
+        if marks:
+            tds[0] = tds[0].replace('>', '>' + ''.join(marks), 1)
+        cls = ' class="deviated"' if hits else ''
         out.append(f'<tr{cls}>{"".join(tds)}</tr>')
-        if hits:
-            notes = ''.join(deviation_html(d) for d in hits)
-            out.append(f'<tr class="deviation-row"><td colspan="{width - 1}">'
-                       f'<span class="badge deviated">deviated</span>{notes}</td></tr>')
+        for hit in hits:
+            note_id = f'dev-{hit["id"]}-{section["key"]}'
+            out.append(f'<tr class="deviation-row" id="{note_id}" hidden>'
+                       f'<td colspan="{width - 1}">{deviation_html(hit)}</td></tr>')
     if table_open:
         out.append('</tbody></table></div>')
-    count = sum(1 for sheets in matched.values() if name in sheets)
-    badge = (f' <span class="badge deviated">{count} deviation{"s" if count != 1 else ""}</span>'
-             if count else '')
-    head = [f'<section class="sheet" id="sheet-{slug(name)}" data-sheet="{esc(name)}">',
-            f'<h3>{esc(name)}{badge}</h3>']
-    if title != name:
-        head.append(f'<p class="sheet-title">{esc(title)}</p>')
-    return '\n'.join(head + out + ['</section>'])
+    cls = 'sheet sub' if section['sub'] else 'sheet'
+    head = [f'<section class="{cls}" id="sheet-{section["key"]}">',
+            f'<h3>{esc(section["label"])}</h3>']
+    if section['title'] != section['label']:
+        head.append(f'<p class="sheet-title">{esc(section["title"])}</p>')
+    return '\n'.join(head + out + ['</section>']), pinned
 
 
 def render_design(sheet_paths, deviation_paths, strict):
@@ -206,36 +255,217 @@ def render_design(sheet_paths, deviation_paths, strict):
     sheets = {sheet_name(p): read_sheet(p) for p in sheet_paths}
     order = [n for n in SHEET_ORDER if n in sheets] + sorted(n for n in sheets
                                                              if n not in SHEET_ORDER)
-    matched = {}  # deviation id -> the sheets where it pinned a row
-    sections = [render_sheet(name, sheets[name], deviations, matched) for name in order]
+    matched = {}
+    sections = []
+    toc = []
+    for name in order:
+        for section in split_sheet(name, sheets[name]):
+            body, pinned = render_section(name, section, deviations, matched)
+            sections.append(body)
+            marks = ''.join(
+                f'<a class="dev-dot" href="#design/deviation/{note_id}" '
+                f'title="deviation: {esc(d["title"])}" aria-label="deviation: {esc(d["title"])}"></a>'
+                for d, note_id in pinned)
+            cls = ' class="sub"' if section['sub'] else ''
+            toc.append(f'<div class="toc-item"><a{cls} href="#design/{section["key"]}" '
+                       f'data-target="sheet-{section["key"]}">{esc(section["label"])}</a>'
+                       f'{marks}</div>')
     unmatched = [d for d in deviations if d['id'] not in matched]
     if unmatched and strict:
         for d in unmatched:
             print(f'{d["id"]}: pins no row of {", ".join(d["sheets"]) or "any sheet"}',
                   file=sys.stderr)
         sys.exit(1)
-    toc = []
-    for name in order:
-        count = sum(1 for sheets in matched.values() if name in sheets)
-        mark = f' <span class="dot" title="{count} deviation(s)"></span>' if count else ''
-        toc.append(f'<a href="#design/{slug(name)}" data-target="sheet-{slug(name)}">'
-                   f'{esc(name)}{mark}</a>')
-    summary = ['<ul class="deviation-list">']
-    for d in deviations:
-        where = ', '.join(f'<a href="#design/{slug(s)}" data-target="sheet-{slug(s)}">{esc(s)}</a>'
-                          for s in d['sheets'] if s in matched.get(d['id'], ())) or esc(
-                              ', '.join(d['sheets']))
-        flag = '' if d['id'] in matched else ' <span class="badge">not pinned to a row</span>'
-        summary.append(f'<li><strong>{esc(d["title"])}</strong> &mdash; {where}{flag}'
-                       f'<br><span class="dim">{inline_html(d["why"])}</span></li>')
-    summary.append('</ul>')
     return {
         'DESIGN_TOC': '\n'.join(toc),
         'DESIGN_SHEETS': '\n'.join(sections),
-        'DEVIATION_LIST': '\n'.join(summary),
-        'DEVIATION_COUNT': str(len(deviations)),
         'SHEET_COUNT': str(len(order)),
     }
+
+
+def stat_link(stat, label):
+    return f'<a href="#equipment/stat-{stat}">{label}</a>'
+
+
+def render_suit_table(suits, shield):
+    """The suit comparison: one row per stat, one column per suit; row heads link to the stat."""
+    def row(head, values):
+        return f'<tr><th>{head}</th>' + ''.join(f'<td>{v}</td>' for v in values) + '</tr>'
+
+    def slots(s):
+        sizes = [f'{s["slots"][k]}&times;{SIZE_LABELS[k]}' for k in ('small', 'medium', 'large')
+                 if s['slots'][k]]
+        return ' + '.join([f'{s["slots"]["sidearm"]}&times;sidearm'] + sizes)
+
+    rows = [
+        row(stat_link('hitpoints', 'Hitpoints'), [str(s['armor']) for s in suits]),
+        row(stat_link('shield', 'Shield'), [str(shield)] * len(suits)),
+        row(stat_link('energy', 'Energy'), [str(s['energy']) for s in suits]),
+        row(stat_link('energy', 'Energy regen'), [f'{s["energy_regen_per_s"]}/s' for s in suits]),
+        row(stat_link('energy', 'Dash cost'),
+            [f'{s["dash_energy"]} ({number(100 * s["dash_energy"] / s["energy"], 0)}&nbsp;%)'
+             for s in suits]),
+        row(stat_link('energy', 'Overcharge'),
+            [f'{number(s["dash_overcharge_s"])}&nbsp;s' for s in suits]),
+        row(stat_link('thrust', 'Thrusters'), [str(s['thrusters']) for s in suits]),
+        row(stat_link('thrust', 'Jet acceleration'),
+            [f'{number(s["thrust_m_s2"], 1)}&nbsp;m/s&sup2;' for s in suits]),
+        row(stat_link('thrust', 'Thrust / weight'),
+            [number(s['thrust_to_weight']) for s in suits]),
+        row(stat_link('thrust', 'Level dash'),
+            [f'{number(s["dash_kmh"], 0)}&nbsp;km/h' for s in suits]),
+        row(stat_link('size', 'Height'), [f'{number(s["height_m"])}&nbsp;m' for s in suits]),
+        row(stat_link('size', 'Width'), [f'{number(2 * s["radius_m"])}&nbsp;m' for s in suits]),
+        row(stat_link('size', 'Weight'), [f'{number(s["mass_kg"], 0)}&nbsp;kg' for s in suits]),
+        row(stat_link('size', 'Air drag'),
+            [f'{number(s["air_drag_relative"])}&times;' for s in suits]),
+        row(stat_link('slots', 'Weapon slots'), [slots(s) for s in suits]),
+        row(stat_link('slots', 'Grenades'), [str(s['grenades']) for s in suits]),
+    ]
+    head = '<tr><th></th>' + ''.join(
+        f'<th><a href="#equipment/suit-{s["name"]}">{esc(s["display_name"])}</a></th>'
+        for s in suits) + '</tr>'
+    return ('<div class="table-wrap"><table class="stats"><thead>' + head + '</thead><tbody>' +
+            ''.join(rows) + '</tbody></table></div>')
+
+
+def suit_summary(suit):
+    return (f'{number(suit["mass_kg"], 0)}&nbsp;kg &middot; {suit["armor"]}&nbsp;hitpoints &middot; '
+            f'{suit["energy"]}&nbsp;energy &middot; {suit["thrusters"]}&nbsp;thrusters &middot; '
+            f'{suit["grenades"]}&nbsp;grenades')
+
+
+def weapon_group(weapon):
+    """Which equipment group a weapon row belongs to; None for rows the page does not show."""
+    if weapon['family'] == 'flag':
+        return None
+    if weapon['category'] == 'melee':
+        return 'melee'
+    if weapon['category'] == 'sidearm':
+        return 'sidearm'
+    if weapon['category'] in SIZE_LABELS:
+        return 'sized'
+    if weapon['payload'] in ('protector', 'marker'):
+        return 'deployable'
+    if weapon['projectile'] in ('grenade', 'mine'):
+        return 'grenade'
+    return 'arm'
+
+
+WEAPON_COLUMNS = (
+    ('slot', lambda w: SIZE_LABELS.get(w['category'], w['category'])),
+    ('fire rate', lambda w: f'{number(1 / w["cooldown_s"], 1)}/s' if w['cooldown_s'] else ''),
+    ('velocity', lambda w: f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else ''),
+    ('magazine', lambda w: f'{w["magazine"]} / {number(w["reload_s"])}&nbsp;s'
+     if w['magazine'] else ''),
+    ('spin-up', lambda w: f'{number(w["spinup_s"])}&nbsp;s' if w['spinup_s'] else ''),
+    ('pellets', lambda w: str(w['pellets']) if w['pellets'] > 1 else ''),
+    ('blast', lambda w: f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''),
+    ('blast dmg', lambda w: number(w['blast_damage'], 0) if w['blast_damage'] else ''),
+    ('hit impulse', lambda w: f'{number(w["hit_impulse"], 0)}&nbsp;kg&middot;m/s'
+     if w['hit_impulse'] else ''),
+)
+
+
+def family_title(rows):
+    name = rows[0]['display_name']
+    return re.sub(r' [SML]$', '', name) if len(rows) > 1 else name
+
+
+def weapon_traits(weapon):
+    parts = []
+    if weapon['projectile'] != 'none':
+        parts.append(weapon['projectile_display'])
+    if weapon['behavior'] != 'none':
+        parts.append(weapon['behavior_display'].lower())
+    if weapon['payload'] != 'none':
+        parts.append(weapon['payload_display'].lower() + ' payload')
+    if weapon['automatic']:
+        parts.append('automatic')
+    return ' &middot; '.join(esc(p) for p in parts)
+
+
+def weapon_card(rows):
+    """One weapon family: picture stub, traits, and a size table with only the columns any of its
+    rows fills."""
+    columns = [(head, value) for head, value in WEAPON_COLUMNS
+               if any(value(w) for w in rows) and (head != 'slot' or len(rows) > 1)]
+    table = ''
+    if columns:
+        head = ''.join(f'<th>{h}</th>' for h, _ in columns)
+        body = ''.join('<tr>' + ''.join(f'<td>{value(w)}</td>' for _, value in columns) + '</tr>'
+                       for w in rows)
+        table = (f'<div class="table-wrap"><table class="stats compact"><thead><tr>{head}</tr>'
+                 f'</thead><tbody>{body}</tbody></table></div>')
+    title = family_title(rows)
+    return (f'<article class="card weapon" id="equipment-weapon-{slug(rows[0]["family"])}">'
+            f'<div class="shot stub small"><span>picture: {esc(title)}</span></div>'
+            f'<h4>{esc(title)}</h4><p class="traits">{weapon_traits(rows[0])}</p>{table}</article>')
+
+
+def render_weapon_group(weapons, group):
+    families = {}
+    for weapon in weapons:
+        if weapon_group(weapon) == group:
+            families.setdefault(weapon['family'], []).append(weapon)
+    return '<div class="weapons">' + ''.join(weapon_card(r) for r in families.values()) + '</div>'
+
+
+def render_grenades(weapons):
+    """The arm's throwables as a chassis x payload matrix, then their shared numbers."""
+    rows = [w for w in weapons if weapon_group(w) == 'grenade']
+    chassis = list(dict.fromkeys(w['behavior'] for w in rows))
+    payloads = list(dict.fromkeys(w['payload'] for w in rows))
+    by_key = {(w['behavior'], w['payload']): w for w in rows}
+    display = {w['behavior']: w['behavior_display'] for w in rows}
+    display.update({w['payload']: w['payload_display'] for w in rows})
+    head = '<tr><th>chassis \\ payload</th>' + ''.join(
+        f'<th>{esc(display[p])}</th>' for p in payloads) + '</tr>'
+    body = []
+    for c in chassis:
+        cells = []
+        for p in payloads:
+            w = by_key.get((c, p))
+            if w is None:
+                cells.append('<td class="dim">&ndash;</td>')
+                continue
+            blast = f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''
+            damage = f' &middot; {number(w["blast_damage"], 0)}&nbsp;dmg' if w['blast_damage'] else ''
+            cells.append(f'<td>{blast}{damage}</td>')
+        body.append(f'<tr><th>{esc(display[c])}</th>{"".join(cells)}</tr>')
+    thrown = [w for w in rows if w['speed_kmh']]
+    speed = (f'thrown at {number(thrown[0]["speed_kmh"], 0)}&nbsp;km/h on top of your own velocity, '
+             if thrown else '')
+    cooldown = f'one every {number(rows[0]["cooldown_s"])}&nbsp;s' if rows else ''
+    return (f'<div class="table-wrap"><table class="stats"><thead>{head}</thead><tbody>'
+            f'{"".join(body)}</tbody></table></div>'
+            f'<p class="dim">Every grenade is {speed}{cooldown}; the cells give blast radius and '
+            f'blast-centre damage.</p>')
+
+
+def render_stats(stats):
+    g = stats['global']
+    suits = stats['suits']
+    weapons = stats['weapons']
+    values = {
+        'SHIELD': str(g['shield']),
+        'SHIELD_REGEN_DELAY': number(g['shield_regen_delay_s']),
+        'JET_ENERGY': str(g['jet_energy_per_s']),
+        'GROUND_EFFECT_RANGE': number(g['jet_ground_effect_range_m']),
+        'SKI_LAYER': number(g['ski_layer_m'] * 100, 0),
+        'SKI_MIN_SPEED': number(g['ski_min_speed_kmh'], 0),
+        'RUN_TOP_SPEED': number(g['run_top_speed_kmh'], 0),
+        'SUIT_TABLE': render_suit_table(suits, g['shield']),
+        'WEAPONS_MELEE': render_weapon_group(weapons, 'melee'),
+        'WEAPONS_SIDEARM': render_weapon_group(weapons, 'sidearm'),
+        'WEAPONS_SIZED': render_weapon_group(weapons, 'sized'),
+        'WEAPONS_ARM': render_weapon_group(weapons, 'arm'),
+        'WEAPONS_DEPLOYABLE': render_weapon_group(weapons, 'deployable'),
+        'GRENADES': render_grenades(weapons),
+    }
+    for suit in suits:
+        values[f'SUIT_{suit["name"].upper()}'] = suit_summary(suit)
+    return values
 
 
 def render_timeline(entries):
@@ -285,8 +515,9 @@ def header(page):
     return ('// Generated by make_info_page.py at build time -- do not edit.\n'
             '#pragma once\n\n'
             'namespace unbound {\n\n'
-            '/// \\brief The info page (landing, developer blog, design sheets with their\n'
-            '///   accepted deviations, features) as one self-contained HTML document.\n'
+            '/// \\brief The info page (gameplay, equipment, engine, visuals, story, the original\n'
+            '///   design sheets with their accepted deviations, developer blog) as one\n'
+            '///   self-contained HTML document.\n'
             f'inline constexpr char const* k_info_page_html = R"{RAW_DELIMITER}({page}'
             f'){RAW_DELIMITER}";\n\n'
             '}  // namespace unbound\n')
@@ -295,9 +526,11 @@ def header(page):
 def build(args):
     template = pathlib.Path(args.template).read_text(encoding='utf-8')
     timeline = json.loads(pathlib.Path(args.timeline).read_text(encoding='utf-8'))
+    stats = json.loads(pathlib.Path(args.stats).read_text(encoding='utf-8'))
     sheets = [p for p in args.design if p.endswith('.csv')]
     notes = [p for p in args.design if pathlib.Path(p).name.startswith('deviation-')]
     values = {'LOGO_SVG': logo_svg(args.logo_hpp)}
+    values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))
     values.update(render_timeline(timeline))
     return fill(template, values)
@@ -308,6 +541,7 @@ def main(argv=None):
     parser.add_argument('--template', required=True)
     parser.add_argument('--timeline', required=True)
     parser.add_argument('--logo-hpp', required=True)
+    parser.add_argument('--stats', required=True)
     parser.add_argument('--design', nargs='+', required=True)
     parser.add_argument('--out-html')
     parser.add_argument('--out-hpp')
