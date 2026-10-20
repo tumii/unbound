@@ -76,6 +76,15 @@ preview -> world
 preview -> kinematics
 preview -> state
 
+# //src/unbound/visibility: what a side senses of its enemies and the knowledge update. It reaches
+# physics for castLaserRay, the tracking lasers' ray (the same ray the V preview draws). render and
+# overview never depend on it; they read //unbound/kinematics:knowledge.
+visibility -> physics
+visibility -> world
+visibility -> kinematics
+visibility -> state
+visibility -> game
+
 render:api -> game
 render:api -> state
 render:api -> overview
