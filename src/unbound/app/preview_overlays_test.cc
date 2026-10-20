@@ -818,6 +818,47 @@ TEST(BuildPreviewOverlaysMarkerTest, ATrackedIdMissingFromTheWorldGivesNoTube) {
     EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
 }
 
+// A teammate is never a subject of the side, so even an entry reading as tracked gives no tube.
+TEST(BuildPreviewOverlaysMarkerTest, ATeammateWithATrackedEntryGetsNoTube) {
+    Scene scene;
+    scene.world.agents[0].spawn.team_id = 1;
+    scene.world.agents[1].spawn.team_id = 1;
+    launch(scene.world.agents[1]);
+    PreviewOverlayInputs in = scene.inputs();
+    TeamKnowledge knowledge = knowledgeOf(scene.world.tick, 1);
+    knowledge.side = KnowledgeSide{1, 0};
+    in.knowledge = &knowledge;
+    EXPECT_TRUE(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.empty());
+
+    // The same agent on another team gets its tube: the teammate case is what removed it.
+    scene.world.agents[1].spawn.team_id = 2;
+    in = scene.inputs();
+    in.knowledge = &knowledge;
+    EXPECT_EQ(buildPreviewOverlays(in, egoColorScene(), k_palette).tubes.size(), 1u);
+}
+
+// Two tracked enemies give one tube each, in world order.
+TEST(BuildPreviewOverlaysMarkerTest, EachTrackedEnemyGetsItsOwnTubeInWorldOrder) {
+    Scene scene;
+    launch(scene.world.agents[1]);
+    PlayerState other = agentAt(2, -6000);
+    launch(other);
+    scene.world.agents.push_back(other);
+    PreviewOverlayInputs in = scene.inputs();
+    TeamKnowledge knowledge = knowledgeOf(scene.world.tick, 1);
+    knowledge.agents.push_back(knowledgeOf(scene.world.tick, 2).agents[0]);
+    in.knowledge = &knowledge;
+    PreviewOverlays const out = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    ASSERT_EQ(out.tubes.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        PlayerState const& target = scene.world.agents[i + 1];
+        expectTubeMatches(
+            withoutBodyCentres(predictFor(scene, target, inferHeldControls(target, in.constraint)),
+                               target),
+            out.tubes[i]);
+    }
+}
+
 TEST(BuildPreviewOverlaysMarkerTest, AStandingTrackedEnemyGetsNoTubeButATurretStillBeams) {
     Scene scene;
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
