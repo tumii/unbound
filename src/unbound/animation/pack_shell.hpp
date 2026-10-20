@@ -41,9 +41,9 @@ namespace unbound {
 [[nodiscard]] BodyPart packSpinePart(suit::SuitType suit);
 
 /// \brief The bracket that carries shoulder orb `pod`: a level arm from `orb` (the orb centre) to
-///   `elbow`, a drop straight down from `elbow` to `knee` (none when `knee == elbow`), then a post
-///   from `knee` to `foot`, all tubes of radius `radius_mm` (body frame, mm, `(right, forward,
-///   up)`).
+///   `elbow`, a drop from `elbow` to `knee` in the vertical plane `right = elbow.right` that comes
+///   down and forward to the foot's depth (none when `knee == elbow`), then a post from `knee` to
+///   `foot`, all tubes of radius `radius_mm` (body frame, mm, `(right, forward, up)`).
 struct PackBracket {
     std::size_t pod = 0;
     std::array<double, 3> orb{};
