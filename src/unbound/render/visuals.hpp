@@ -406,11 +406,14 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // drawShieldRegenPulse in hud.cpp, is the only place regeneration still shows). A DEPLOYABLE's
 // shield uses the solid-while-holding, blinking-while-regenerating rule (render::shieldDrawBorder,
 // suit_render.hpp), so its shell stays permanent and recognisable before the first hit.
-// Semi-transparent overlay filling the health-bar frame left-to-right by
-// shield / k_shield_max_hitpoints, drawn after the health fill so it
-// overlays it. Byte values (not SDL_FColor) since the 2D path sets this via
-// SDL_SetRenderDrawColor's Uint8 channels.
+/// \brief A DEPLOYABLE's shield overlay over its 2D health bar: semi-transparent, filling the bar
+///   frame left-to-right by its shield fraction, drawn after the health fill. Byte values (not
+///   SDL_FColor) since the 2D path sets this via SDL_SetRenderDrawColor's Uint8 channels. An
+///   agent's overlay uses its own effect colour instead (`k_shield_bar_overlay_alpha`).
 inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
+/// \brief Alpha of an agent's shield overlay over its health bar; the RGB is the agent's own
+///   effect colour (both backends).
+inline constexpr std::uint8_t k_shield_bar_overlay_alpha = k_shield_bar_color.a;
 // Still used for the HUD shield bar's own regen pulse (drawShieldRegenPulse, hud.cpp), the
 // overcharge indicator's complementary blink (overcharge_visual.hpp) and a DEPLOYABLE's own
 // shield-shell blink (suit_render.hpp's shieldDrawBorder) -- not by a suit's own world-space shield

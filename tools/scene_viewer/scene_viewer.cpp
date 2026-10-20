@@ -45,6 +45,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -61,10 +62,12 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 
 // tools/scene_viewer: boots the 3D renderer on a scripted scene (one suit on
 // a plane or a real map, a chosen camera), steps stepWorld through the
@@ -640,6 +643,8 @@ int main(int argc, char** argv) {
     // The presentation folded from every stepWorld so far (the dash flash, shield flash, swap,
     // barrel spin, ski and grapple-miss looks), drawn with the world like the game's.
     unbound::WorldPresentation presentation;
+    unbound::visibility::KnowledgeTracker knowledge_tracker;
+    unbound::TeamKnowledge const* knowledge = nullptr;
     bool free_camera_failed = false;
     auto const render_tick = [&](std::int64_t tick, unbound::PlayerInputState const& in,
                                  bool want_screenshot, std::int64_t shot_ms) {
@@ -705,6 +710,7 @@ int main(int argc, char** argv) {
             scene_input.bots.assign(world.agents.begin() + 1, world.agents.end());
         }
         scene_input.roster = sceneRoster(script, world, palette);
+        scene_input.knowledge = knowledge;
         // `--body-color`/`--effect-color`, defaulting to configs/default.player.cfg's own
         // player_color #FFFFFF and effect_color #00FFFF.
         scene_input.ego_player = colorOf(script.body_color);
@@ -756,9 +762,8 @@ int main(int argc, char** argv) {
             preview_inputs.constraint = unbound::effectiveConstraint(world);
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
-            preview_inputs.viewer_id = scene_input.ego.spawn.agent_id;
-            preview_inputs.viewer_team = scene_input.ego.spawn.team_id;
             preview_inputs.presentation = &presentation;
+            preview_inputs.knowledge = knowledge;
             if (!world.agents.empty()) {
                 unbound::WorldInput const scene_inputs =
                     unbound::tools::sceneInputsForTick(script, world, tick);
@@ -848,8 +853,11 @@ int main(int argc, char** argv) {
                                       script.menu == SceneMenu::k_connecting;
         if (hud.present) {
             if (!world.agents.empty()) {
-                overview_frame =
-                    unbound::buildOverviewFrame(world, map, world.agents.front().spawn.agent_id);
+                overview_frame = unbound::buildOverviewFrame(
+                    unbound::OverviewSource{world.agents, world.projectiles, world.explosions,
+                                            world.flags, world.tick,
+                                            world.agents.front().spawn.agent_id, knowledge},
+                    map);
             }
             shell_hud_inputs.layout = &hud.layout;
             shell_hud_inputs.crosshair = &crosshair_set;
@@ -968,6 +976,11 @@ int main(int argc, char** argv) {
         unbound::WorldState const before = world;
         world = unbound::stepWorld(world, world_input, map, nullptr, &events, &agent_debug);
         presentation = unbound::foldWorldPresentation(presentation, before, world, events);
+        if (script.knowledge && !world.agents.empty()) {
+            std::optional<unbound::KnowledgeSide> const side = unbound::knowledgeSideFor(
+                true, world.agents.front().spawn.agent_id, world.agents.front().spawn.team_id);
+            knowledge = side.has_value() ? &knowledge_tracker.update(world, map, *side) : nullptr;
+        }
         SDL_PumpEvents();
         for (std::int64_t const shot_ms : unbound::tools::sceneShotsInTick(script, tick)) {
             render_tick(tick, ego_input, /*want_screenshot=*/true, shot_ms);

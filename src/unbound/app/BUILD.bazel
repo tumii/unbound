@@ -376,6 +376,43 @@ cc_library(
     ],
 )
 
+# The play frame's local-side knowledge step over the published view (main.cpp calls it).
+cc_library(
+    name = "local_knowledge",
+    srcs = ["local_knowledge.cpp"],
+    hdrs = ["local_knowledge.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":preview_overlays",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/visibility:knowledge",
+        "//src/unbound/world",
+        "//unbound/kinematics:knowledge",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "local_knowledge_test",
+    srcs = ["local_knowledge_test.cc"],
+    deps = [
+        ":local_knowledge",
+        ":preview_overlays",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/visibility:knowledge",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The one place that decides what the frame previews (the own path tube,
 # the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
 # tools/scene_viewer both call it.
@@ -398,6 +435,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
+        "//unbound/kinematics:knowledge",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:weapon_pose",
         "//unbound/kinematics:wrist_laser",
@@ -406,6 +444,7 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
@@ -453,6 +492,7 @@ cc_test(
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
         "//unbound/game:game_mode",
+        "//unbound/game:knowledge",
         "//unbound/common:angle",
         "//unbound/common:color",
         "//unbound/common:extension",
@@ -470,6 +510,7 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
         "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
@@ -1171,6 +1212,7 @@ cc_binary(
         ":binding_resolve",
         ":cli_args",
         ":config_menu",
+        ":local_knowledge",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel_state",
         "//src/unbound/shell:follow_camera_pose",
@@ -1234,6 +1276,7 @@ cc_binary(
         "//src/unbound/shell:shell",
         "//src/unbound/shell:time_scale",
         "//src/unbound/sync",
+        "//src/unbound/visibility:knowledge",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",

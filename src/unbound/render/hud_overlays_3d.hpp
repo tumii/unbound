@@ -20,9 +20,12 @@
 namespace unbound::render {
 
 /// \brief Draws the nameplate + health/shield bar above an agent, anchored via worldToScreen; the
-///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque.
+///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque. The
+///   shield overlay over the bar is `effect_color`'s RGB (the agent's resolved effect colour) at
+///   alpha `k_shield_bar_overlay_alpha`.
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color);
+                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color,
+                     SDL_FColor effect_color);
 
 /// \brief World-space spawn-marker entry (3D map camera): projects `world_pos` and a point offset
 ///   by `radius_mm` to derive the on-screen radius, projects `world_dir` for the heading arrow,
@@ -64,6 +67,15 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
 void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                       unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
                       SDL_FColor color, char const* label);
+
+/// \brief Draws the knowledge corners (`knowledgeCorners(quarters)`, render/knowledge_marker.hpp)
+///   of `markerBox` around the projected segment `base_mm`..`top_mm` in `color`, each corner two
+///   `k_marker_corner_len_px`, `k_marker_corner_thickness_px` lines along the box edges from that
+///   box corner. Nothing when either point projects `behind` or `quarters <= 0`; above 4 draws
+///   all four.
+void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
+                           int viewport_h, unbound::render3d::Vec3 const& base_mm,
+                           unbound::render3d::Vec3 const& top_mm, SDL_FColor color, int quarters);
 
 }  // namespace unbound::render
 

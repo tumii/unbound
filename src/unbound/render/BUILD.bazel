@@ -81,6 +81,7 @@ cc_library(
         "//unbound/state:deployable",
         "//unbound/state:explosion",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
         "//unbound/state:projectile",
     ],
 )
@@ -1669,6 +1670,7 @@ cc_library(
         "//src/unbound/ui:projectile_tracer",
         "//src/unbound/world",
         "//unbound/game:game_mode",
+        "//unbound/game:knowledge",
         "//third_party/sdl3",
         "//unbound/common:angle",
         "//unbound/common:suit",
@@ -2290,10 +2292,10 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_renderer",
-        ":entity_visual_tuning",
         ":hud_common",
         ":hud_layout",
         ":hud_overlay_tuning",
+        ":knowledge_marker",
         ":suit_render",
         ":visuals",
         "//unbound/common:suit",
@@ -2301,6 +2303,24 @@ cc_library(
         "//unbound/state:agent",
         "//unbound/state:debug",
         "@imgui",
+    ],
+)
+
+# The box-corner marker's pure geometry (the flag and knowledge markers): no ImGui.
+cc_library(
+    name = "knowledge_marker",
+    srcs = ["knowledge_marker.cpp"],
+    hdrs = ["knowledge_marker.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "knowledge_marker_test",
+    srcs = ["knowledge_marker_test.cc"],
+    deps = [
+        ":knowledge_marker",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

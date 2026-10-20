@@ -26,6 +26,17 @@ LocalPoint toLocal(StructurePrimitive const& s, Vec3<double> const& point_mm) {
     return {cos_yaw * dx + sin_yaw * dy, -sin_yaw * dx + cos_yaw * dy, point_mm.z - s.center_z_mm};
 }
 
+/// \brief Whether `point_mm` is outside the untapered box `s` by a margin no rounding of
+///   `toLocal` can bridge: its z beyond the half height, or its horizontal distance from the
+///   centre beyond the box's half diagonal with a relative and an absolute slack. Needs no trig.
+bool boxClearlyOutside(StructurePrimitive const& s, Vec3<double> const& point_mm) {
+    if (std::abs(point_mm.z - s.center_z_mm) > s.half_z_mm) return true;
+    double const dx = point_mm.x - s.center_x_mm;
+    double const dy = point_mm.y - s.center_y_mm;
+    double const half_diagonal_sq = s.half_x_mm * s.half_x_mm + s.half_y_mm * s.half_y_mm;
+    return dx * dx + dy * dy > half_diagonal_sq * (1.0 + 1e-6) + 1.0;
+}
+
 bool boxContains(StructurePrimitive const& s, LocalPoint const& p) {
     if (!boxIsTapered(s)) {
         return std::abs(p.x) <= s.half_x_mm && std::abs(p.y) <= s.half_y_mm &&
@@ -134,6 +145,10 @@ bool sphereContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
 }  // namespace
 
 bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> const& point_mm) {
+    if (structure.kind == StructureKind::k_box && !boxIsTapered(structure) &&
+        boxClearlyOutside(structure, point_mm)) {
+        return false;
+    }
     LocalPoint const p = toLocal(structure, point_mm);
     switch (structure.kind) {
         case StructureKind::k_box:

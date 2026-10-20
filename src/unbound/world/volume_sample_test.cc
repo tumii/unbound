@@ -1239,5 +1239,47 @@ TEST(PlanShapeBoundary, PointInOrOnIsASupersetOfPointIn) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// pointInSolidColumn agrees with solidIntervals membership.
+// ---------------------------------------------------------------------------
+
+bool insideIntervals(std::vector<SolidInterval> const& intervals, MilliMeterF64 z) {
+    return std::ranges::any_of(intervals, [&](SolidInterval const& iv) {
+        return (!iv.lower || iv.lower->height_mm <= z) && (!iv.upper || z <= iv.upper->height_mm);
+    });
+}
+
+void expectColumnAgreement(GameMap const& map) {
+    for (double x = -9000.0; x <= 9000.0; x += 1500.0) {
+        for (double y = -9000.0; y <= 9000.0; y += 1700.0) {
+            std::vector<SolidInterval> const intervals = solidIntervals(map, x * mm, y * mm);
+            std::vector<MilliMeterF64> zs;
+            for (double z = -2000.0; z <= 45'000.0; z += 250.0) zs.push_back(z * mm);
+            for (SolidInterval const& iv : intervals) {
+                for (std::optional<IntervalBound> const& b : {iv.lower, iv.upper}) {
+                    if (!b) continue;
+                    zs.push_back(b->height_mm);
+                    zs.push_back(b->height_mm - 1.0 * mm);
+                    zs.push_back(b->height_mm + 1.0 * mm);
+                }
+            }
+            for (MilliMeterF64 const z : zs) {
+                EXPECT_EQ(pointInSolidColumn(map, x * mm, y * mm, z), insideIntervals(intervals, z))
+                    << "x " << x << " y " << y << " z " << z.numerical_value_in(mm);
+            }
+        }
+    }
+}
+
+TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsOnEveryFixtureBoundsInclusive) {
+    for (GameMap const& map :
+         {flatFloor(), flatSlabWithShaft(), thickSlabWithShaft(), hillyGroundWithRoundShaft(),
+          convergingGap(), halfHeightDivider(), twoStackedGaps(), verticalSideCavern(),
+          curvedFloorVerticalWall(), curvedFloorHalfHeightDivider(), tiltedSlabWithSolidGapWall(),
+          twoStackedGapsWithLegacyHole()}) {
+        expectColumnAgreement(map);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

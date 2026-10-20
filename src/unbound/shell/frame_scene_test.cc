@@ -22,11 +22,14 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/knowledge.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -674,6 +677,65 @@ TEST(BuildFrameSceneTest, BodilessWithoutAViewerIdResolvesTheEgoSpawnIdOnTheView
     EXPECT_TRUE(sameRoles(scene.ego_colors,
                           renderAgentColorsOf(paletteAgent(
                               palette, {k_ego_id, 2, input.ego_player, input.ego_effect}))));
+}
+
+// --- knowledge ---
+
+// Team 1's knowledge: bots 3 (a teammate), 4 (an enemy at two quarters), 5 (an enemy without an
+// entry) and 6 (a tracked enemy).
+struct KnowledgeInput {
+    FrameSceneInput input;
+    TeamKnowledge knowledge;
+    KnowledgeInput() {
+        TickPoint const at = tickFromNanos(4'000'000'000);
+        knowledge.side = KnowledgeSide{1, 1};
+        knowledge.updated_at = at;
+        AgentKnowledge partial;
+        partial.agent_id = 4;
+        partial.gathered = k_info_quarter_duration * 2;
+        AgentKnowledge tracked;
+        tracked.agent_id = 6;
+        tracked.tracked_until = at + k_laser_track_duration;
+        knowledge.agents = {partial, tracked};
+        for (std::uint64_t const id : {3u, 4u, 5u, 6u}) {
+            PlayerState bot = makeState(id, {}, {});
+            bot.spawn.team_id = id == 3 ? 1 : 2;
+            input.bots.push_back(bot);
+        }
+    }
+};
+
+TEST(BuildFrameSceneTest, EachAgentsInfoIsInfoForOfTheKnowledge) {
+    KnowledgeInput k;
+    k.input.knowledge = &k.knowledge;
+    FrameScene const scene = buildFrameScene(k.input, ColorPalette{});
+    ASSERT_EQ(scene.agents.size(), k.input.bots.size());
+    for (PlayerState const& bot : k.input.bots) {
+        auto const it = std::ranges::find_if(scene.agents, [&](RenderAgent const& a) {
+            return a.state.spawn.agent_id == bot.spawn.agent_id;
+        });
+        ASSERT_NE(it, scene.agents.end()) << bot.spawn.agent_id;
+        EXPECT_EQ(it->info, infoFor(k.knowledge, bot)) << bot.spawn.agent_id;
+    }
+    // The cases are distinct: a teammate unrestricted, partial, none, tracked.
+    auto const info_of = [&](std::uint64_t id) {
+        return std::ranges::find_if(
+                   scene.agents, [&](RenderAgent const& a) { return a.state.spawn.agent_id == id; })
+            ->info;
+    };
+    EXPECT_EQ(info_of(3), std::nullopt);
+    EXPECT_EQ(info_of(4), (std::optional<AgentInfo>{AgentInfo{2, false}}));
+    EXPECT_EQ(info_of(5), (std::optional<AgentInfo>{AgentInfo{0, false}}));
+    EXPECT_EQ(info_of(6), (std::optional<AgentInfo>{AgentInfo{k_info_quarters, true}}));
+}
+
+TEST(BuildFrameSceneTest, WithoutKnowledgeEveryAgentIsUnrestricted) {
+    KnowledgeInput const k;
+    FrameScene const scene = buildFrameScene(k.input, ColorPalette{});
+    ASSERT_EQ(scene.agents.size(), k.input.bots.size());
+    for (RenderAgent const& a : scene.agents) {
+        EXPECT_FALSE(a.info.has_value()) << a.state.spawn.agent_id;
+    }
 }
 
 }  // namespace

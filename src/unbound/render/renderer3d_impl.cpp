@@ -67,6 +67,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/explosion.hpp"
@@ -524,12 +525,29 @@ class Renderer3d final : public Renderer {
         if (!hud.modal_open && playing) {
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
-                render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str(),
-                                        toFColor(agent.colors.player));
+                int const quarters =
+                    agent.info.has_value() ? agent.info->quarters : k_info_quarters;
+                if (quarters >= k_info_quarters) {
+                    render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str(),
+                                            toFColor(agent.colors.player),
+                                            toFColor(agent.colors.effect));
+                }
+                if (agent.info.has_value() && quarters > 0) {
+                    render3d::EntityRenderer::CapsuleDims const dims =
+                        render::capsuleDimsForSuit(agent.state.spawn.suit_type);
+                    Vec3 const feet = toRenderVec3(agent.state.live.body.position);
+                    Vec3 const top{feet.x, feet.y,
+                                   feet.z + static_cast<double>(dims.cylinder_height_mm) +
+                                       2.0 * static_cast<double>(dims.radius_mm)};
+                    SDL_FColor effect = toFColor(agent.colors.effect);
+                    effect.a = 1.0f;
+                    render::drawKnowledgeMarker3d(cam, m_width, m_height, feet, top, effect,
+                                                  quarters);
+                }
             }
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str(),
-                                        player_color);
+                                        player_color, player_effect_color);
             }
             // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
             // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
@@ -1156,7 +1174,7 @@ class Renderer3d final : public Renderer {
             }
             drawOverviewAgentSymbol(draw_list, *p, radius_px, scale, agent.suit,
                                     paletteTeam(palette, agent.team_id).effect, agent.is_viewer,
-                                    heading_dx, heading_dy);
+                                    heading_dx, heading_dy, !agent.sparse);
         };
         OverviewAgent const* viewer = nullptr;
         for (OverviewAgent const& agent : frame.agents) {

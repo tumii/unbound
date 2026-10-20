@@ -21,5 +21,8 @@ platform(
 test_suite(
     name = "smoke",
     tags = ["manual"],
-    tests = ["//src/unbound/physics:collision_performance_test"],
+    tests = [
+        "//src/unbound/physics:collision_performance_test",
+        "//src/unbound/visibility:knowledge_performance_test",
+    ],
 )

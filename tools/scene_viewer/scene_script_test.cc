@@ -1329,6 +1329,19 @@ TEST(ParseSceneArgsTest, LaserSetsLaserAndLeavesPredictUnset) {
     EXPECT_FALSE(std::get<SceneScript>(result).predict_agent.has_value());
 }
 
+// -- --knowledge -------------------------------------------------
+
+TEST(ParseSceneArgsTest, KnowledgeDefaultsOffAndTheFlagTurnsItOn) {
+    std::variant<SceneScript, std::string> const plain = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(plain));
+    EXPECT_FALSE(std::get<SceneScript>(plain).knowledge);
+    std::variant<SceneScript, std::string> const on =
+        parseSceneArgs({"--out", "/tmp/s", "--knowledge", "--laser"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(on)) << std::get<std::string>(on);
+    EXPECT_TRUE(std::get<SceneScript>(on).knowledge);
+    EXPECT_TRUE(std::get<SceneScript>(on).laser) << "--knowledge takes no value";
+}
+
 // -- --spectator-hud / --spectator-rows / --playback* ------------------
 
 TEST(ParseSceneArgsTest, SpectatorAndPlaybackFlagsDefaultOff) {
