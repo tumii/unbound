@@ -1862,8 +1862,6 @@ int main(int argc, char** argv) {
             preview_frame.presentation = view->presentation.get();
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
-            preview_frame.viewer_id = shell.funnel.local_agent_id;
-            preview_frame.viewer_team = local_view.server_team;
             unbound::app::PreviewOverlays const& previews =
                 preview_cache.update(preview_frame, scene, shell.palette);
             scene.trajectory_tubes = previews.tubes;
