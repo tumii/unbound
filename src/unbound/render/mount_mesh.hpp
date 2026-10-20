@@ -39,7 +39,13 @@ inline constexpr double k_pack_cell_mm = 6.0;
 ///   local `(x, y, z) = (right, up, forward)` of the body-frame point minus `chest_joint`, mm.
 ///   Surface nets (`buildSurfaceNets`, render/surface_nets.hpp) of `packShellOutsideMm(suit, ·)`
 ///   (animation/pack_shell.hpp) over `packShellBounds(suit)` grown by two cells on every side
-///   (rounded up to whole cells, centred on the bounds), cell `k_pack_cell_mm`; every vertex
+///   (rounded up to whole cells, centred on the bounds), cell `k_pack_cell_mm`, with one more
+///   cell along local `y` and `z` and the grid's start moved back along them by one of nine
+///   shifts (`(0, 0)`, `(1/3, 0)`, `(0, 1/3)`, `(1/3, 1/3)`, `(2/3, 0)`, `(0, 2/3)`, `(2/3, 1/3)`,
+///   `(1/3, 2/3)`, `(2/3, 2/3)` cells, in that order): the first whose mesh has no folded triangle
+///   (one with a vertex normal at or past 90 degrees from its counter-clockwise face normal), else
+///   the one with the fewest (the shell's thin cuts fold the mesh at some alignments). The grid
+///   stays centred in `x`. Every vertex
 ///   `k_primary`, no `k_emissive` or `k_secondary` vertex. Closed (every boundary corner of the
 ///   grid is outside), non-empty, deterministic, counter-clockwise seen from outside; every
 ///   vertex lies within one cell of the shell's zero set (`|packShellOutsideMm| <=
