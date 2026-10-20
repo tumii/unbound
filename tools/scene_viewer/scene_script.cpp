@@ -575,7 +575,6 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.width = static_cast<int>(*w);
             script.height = static_cast<int>(*h);
         } else if (flag == "--at") {
-            // ISSUE 26-10-12-10 Scene viewer silently skips shots off the 10 ms tick
             for (std::string_view const part : splitOnChar(value, ',')) {
                 auto const ms = parseI64(std::string(part));
                 if (!ms) return "invalid --at value '" + std::string(part) + "'";

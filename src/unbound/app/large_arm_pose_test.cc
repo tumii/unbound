@@ -399,9 +399,9 @@ TEST(LargeArmPoseTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeasure
     EXPECT_GT(checked, 0);
 }
 
-// detail::forearmRestPose is exactly idleWeaponPose's rest: the right arm's side arm and the left
-// arm's melee weapon, on the arms humanArmPoses poses, across suits, headings and pitches.
-TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheSideArmAndTheMeleeWeapon) {
+// detail::forearmRestPose is exactly idleWeaponPose's melee rest: the left arm's melee weapon, on
+// the arms humanArmPoses poses, across suits, headings and pitches.
+TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheMeleeWeapon) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = fullestLoadout(suit).weapons;
@@ -418,12 +418,10 @@ TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheSideArmAndTheMeleeWeapon) {
                     weapon::WeaponType const w = weapons[i];
                     if (w == weapon::WeaponType::k_none) continue;
                     Category const c = carrierClass(suit, weapons, slot);
-                    if (c != Category::k_side_arm && c != Category::k_melee) continue;
-                    bool const right = c == Category::k_side_arm;
+                    if (c != Category::k_melee) continue;
                     WeaponBoxPose const want = idleWeaponPose(state, aim, k_now, slot);
                     WeaponBoxPose const got = detail::forearmRestPose(
-                        right ? arms.right : arms.left, h,
-                        weaponFrameVec(weaponFoldedHalfExtents(w)), right, body);
+                        arms.left, h, weaponFrameVec(weaponFoldedHalfExtents(w)), body);
                     SCOPED_TRACE(std::string(suit::name(suit)) + " slot " + std::to_string(i));
                     EXPECT_QUANTITY_NEAR(got.center.x, want.center.x, 1e-9 * mm);
                     EXPECT_QUANTITY_NEAR(got.center.y, want.center.y, 1e-9 * mm);

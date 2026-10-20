@@ -598,7 +598,39 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
                  SDL_FColor body_color);
 
-/// \brief The carrier arms of `state`: first its tubes (`addTubeArms(entity_renderer, state,
+/// \brief What `addSidearmHarness` draws: the link strap's box, the pin sphere's centre and radius,
+///   and their colour.
+struct SidearmHarnessDraw {
+    unbound::WeaponBoxPose strap;
+    unbound::Vec3<unbound::Length> hinge;
+    unbound::Length hinge_radius;
+    SDL_FColor color;
+};
+
+/// \brief The side arm's link: when `sidearmHarnessState(state, presentation, now)` is engaged
+///   (`hs`), with `p = sidearmHarnessPose(suit, w, humanArmPoses(state, aim, now, motion,
+///   presentation).right, hs)` (`w` the weapon in `sidearmSlot(state)`): `{p.strap, p.hinge,
+///   k_sidearm_hinge_radius, k_sidearm_harness_color}`; nullopt otherwise. From state alone, so a
+///   joined client draws the same. Pure.
+/// \pre `aim.frame` unit; as `humanArmPoses`; the right arm `humanArmPoses(..).right` meets
+///   `sidearmLink`'s preconditions (`det >= 1/8`) when a side-arm slot is occupied.
+[[nodiscard]] std::optional<SidearmHarnessDraw> sidearmHarnessDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
+
+/// \brief Emits `sidearmHarnessDraw(state, presentation, aim, now, motion)` when engaged: one
+///   `addOrientedBox` (the strap's centre, half extents, axes, colour) and one `addSphere` (hinge,
+///   radius, colour); nothing otherwise. The 2D renderer draws no link.
+/// \pre as `sidearmHarnessDraw`.
+void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::PlayerState const& state,
+                       unbound::AgentPresentation const& presentation,
+                       unbound::WeaponAim const& aim, unbound::TickPoint now,
+                       unbound::BodyMotion const& motion);
+
+/// \brief The carrier arms of `state`: first the side arm's link (`addSidearmHarness(
+///   entity_renderer, state, presentation, aim, now, motion)`, in every `model`), then
+///   its tubes (`addTubeArms(entity_renderer, state,
 ///   presentation, aim, now, motion, model, armor_color, body_color)`), then the heavy's large arm
 ///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper
 ///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of

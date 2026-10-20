@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -86,8 +87,26 @@ namespace detail {
 
 }  // namespace detail
 
+/// \brief The curl of `digit` for `grip` opened by `open_share` (`s`, clamped to [0, 1]): per
+///   angle `(1 - s) * digitCurl(grip, digit) + s * digitCurl(k_open, digit)`; exactly
+///   `digitCurl(grip, digit)` when `s == 0` (returned unchanged, without arithmetic), exactly
+///   `digitCurl(k_open, digit)` when `s == 1`. Pure.
+/// \pre `digit != Digit::k_count`.
+[[nodiscard]] constexpr DigitCurl blendedDigitCurl(HandGrip grip, double open_share, Digit digit) {
+    double const s = std::clamp(open_share, 0.0, 1.0);
+    DigitCurl const closed = digitCurl(grip, digit);
+    if (s <= 0.0) return closed;
+    DigitCurl const open = digitCurl(HandGrip::k_open, digit);
+    if (s >= 1.0) return open;
+    return DigitCurl{.proximal = ((1.0 - s) * closed.proximal) + (s * open.proximal),
+                     .distal = ((1.0 - s) * closed.distal) + (s * open.distal)};
+}
+
 /// \brief The seven boxes of the hand on `side` of a `suit`, placed on the hand bone `hand` (its
-///   `origin` the wrist joint, its axes the hand's) and closed as `grip`.
+///   `origin` the wrist joint, its axes the hand's) and closed as `grip`, opened by `open_share`
+///   (every digit curled by `blendedDigitCurl(grip, open_share, digit)` in place of
+///   `digitCurl(grip, digit)` below; so `open_share` 0, the default, gives exactly the `grip` hand
+///   and 1 exactly the `k_open` hand).
 /// \pre `suit` valid; `side` is `k_left` or `k_right`; `hand` orthonormal with `up ==
 ///   cross(right, forward)`.
 /// \detail With `g = suitHand(suit)`, `(a, b, c) = g.palm_half`, `P = hand.origin + hand.forward
@@ -121,7 +140,7 @@ namespace detail {
 ///   (each box's centre mirrored, its half extents equal). Pure.
 /// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
 [[nodiscard]] inline HandPose handPose(suit::SuitType suit, BodySide side, BoneFrame const& hand,
-                                       HandGrip grip) {
+                                       HandGrip grip, double open_share = 0.0) {
     HandGeometry const& g = suitHand(suit);
     double const s = side == BodySide::k_left ? -1.0 : 1.0;
     Vec3<Length> const palm = hand.origin + hand.forward * MilliMeterF64{g.wrist_to_palm};
@@ -143,7 +162,7 @@ namespace detail {
     DigitGeometry const& thumb = g.digits[toUnderlying(Digit::k_thumb)];
     std::array<WeaponBoxPose, 2> const thumb_boxes =
         detail::digitBoxes(knuckle_of(thumb), hand.right * -s, toward_palm, hand.forward, thumb,
-                           digitCurl(grip, Digit::k_thumb));
+                           blendedDigitCurl(grip, open_share, Digit::k_thumb));
     pose.parts[toUnderlying(HandPart::k_thumb_proximal)] = thumb_boxes[0];
     pose.parts[toUnderlying(HandPart::k_thumb_distal)] = thumb_boxes[1];
     for (auto const& [digit, first] : {std::pair{Digit::k_index, HandPart::k_index_proximal},
@@ -151,7 +170,7 @@ namespace detail {
         DigitGeometry const& finger = g.digits[toUnderlying(digit)];
         std::array<WeaponBoxPose, 2> const boxes =
             detail::digitBoxes(knuckle_of(finger), hand.forward, toward_palm, hand.right, finger,
-                               digitCurl(grip, digit));
+                               blendedDigitCurl(grip, open_share, digit));
         pose.parts[toUnderlying(first)] = boxes[0];
         pose.parts[toUnderlying(first) + 1] = boxes[1];
     }
@@ -160,7 +179,7 @@ namespace detail {
 
 /// \brief Both hands of `state` for `aim` at `now`: `handPose(state.spawn.suit_type, side,
 ///   posedSkeleton(state, aim, now, motion).bones[that side's hand bone], humanArmPoses(state, aim,
-///   now, motion).<side>.grip)`.
+///   now, motion).<side>.grip, humanArmPoses(state, aim, now, motion).<side>.open_share)`.
 /// \pre as `humanArmPoses`.
 /// \detail The hand bone is built from `humanArmPoses(state, aim, now, motion)` directly, exactly
 ///   as `posedSkeleton` builds it (origin the arm's wrist, axes `cross(hand_forward, hand_up)`,
@@ -181,9 +200,10 @@ namespace detail {
                          .up = arm.hand_up};
     };
     return HumanHandPoses{
-        .left = handPose(state.spawn.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip),
-        .right =
-            handPose(state.spawn.suit_type, BodySide::k_right, bone(arms.right), arms.right.grip)};
+        .left = handPose(state.spawn.suit_type, BodySide::k_left, bone(arms.left), arms.left.grip,
+                         arms.left.open_share),
+        .right = handPose(state.spawn.suit_type, BodySide::k_right, bone(arms.right),
+                          arms.right.grip, arms.right.open_share)};
 }
 
 }  // namespace unbound

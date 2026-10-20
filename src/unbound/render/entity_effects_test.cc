@@ -10,6 +10,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -32,6 +34,7 @@
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/sidearm_harness.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/state/agent.hpp"
@@ -1054,6 +1057,83 @@ TEST(RoundedBoxSolidsTest, TheUnionsBoundingBoxIsThePartsBox) {
     EXPECT_QUANTITY_NEAR(part.pose.half_extents.x, max_right, 1e-6 * mm);
     EXPECT_QUANTITY_NEAR(part.pose.half_extents.y, max_up, 1e-6 * mm);
     EXPECT_QUANTITY_NEAR(part.pose.half_extents.z, max_forward, 1e-6 * mm);
+}
+
+// --- the side arm's link ---
+
+void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
+    for (auto const& [w, g] :
+         {std::pair{want.center, got.center}, std::pair{want.half_extents, got.half_extents}}) {
+        EXPECT_NEAR(w.x.numerical_value_in(mm), g.x.numerical_value_in(mm), k_tol_mm);
+        EXPECT_NEAR(w.y.numerical_value_in(mm), g.y.numerical_value_in(mm), k_tol_mm);
+        EXPECT_NEAR(w.z.numerical_value_in(mm), g.z.numerical_value_in(mm), k_tol_mm);
+    }
+    for (auto const& [w, g] : {std::pair{want.forward, got.forward},
+                               std::pair{want.right, got.right}, std::pair{want.up, got.up}}) {
+        EXPECT_NEAR(w.x, g.x, 1e-12);
+        EXPECT_NEAR(w.y, g.y, 1e-12);
+        EXPECT_NEAR(w.z, g.z, 1e-12);
+    }
+}
+
+TEST(SidearmHarnessDrawTest, IsTheLinkOfTheHarnessStateOnTheDrawnRightArm) {
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    int checked = 0;
+    for (suit::SuitType const suit : k_mesh_suits) {
+        PlayerState state = meshAgent(suit);
+        std::optional<InventorySlot> const side = sidearmSlot(state);
+        if (!side.has_value()) continue;
+        weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(*side)];
+        for (InventorySlot const current : {*side, InventorySlot::k_melee}) {
+            state.live.slots.current = static_cast<std::uint8_t>(current);
+            AgentPresentation presentation;
+            presentation.previous_slot = state.live.slots.current;
+            WeaponAim const aim = egoAim(state);
+            for (BodyMotion const& motion : meshMotions()) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " current " +
+                             std::to_string(static_cast<int>(current)));
+                std::optional<SidearmHarnessState> const hs =
+                    sidearmHarnessState(state, presentation, now);
+                ASSERT_TRUE(hs.has_value());
+                std::optional<SidearmHarnessDraw> const draw =
+                    sidearmHarnessDraw(state, presentation, aim, now, motion);
+                ASSERT_TRUE(draw.has_value());
+                SidearmHarnessPose const p = sidearmHarnessPose(
+                    suit, w, humanArmPoses(state, aim, now, motion, presentation).right, *hs);
+                expectSameBox(p.strap, draw->strap);
+                EXPECT_NEAR(p.hinge.x.numerical_value_in(mm), draw->hinge.x.numerical_value_in(mm),
+                            k_tol_mm);
+                EXPECT_NEAR(p.hinge.y.numerical_value_in(mm), draw->hinge.y.numerical_value_in(mm),
+                            k_tol_mm);
+                EXPECT_NEAR(p.hinge.z.numerical_value_in(mm), draw->hinge.z.numerical_value_in(mm),
+                            k_tol_mm);
+                EXPECT_QUANTITY_NEAR(draw->hinge_radius, MilliMeterF64{k_sidearm_hinge_radius},
+                                     1e-12 * mm);
+                EXPECT_EQ(draw->color.r, k_sidearm_harness_color.r);
+                EXPECT_EQ(draw->color.g, k_sidearm_harness_color.g);
+                EXPECT_EQ(draw->color.b, k_sidearm_harness_color.b);
+                EXPECT_EQ(draw->color.a, k_sidearm_harness_color.a);
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(SidearmHarnessDrawTest, IsNulloptWithoutASideArm) {
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        PlayerState state = meshAgent(suit);
+        while (std::optional<InventorySlot> const side = sidearmSlot(state)) {
+            state.spawn.loadout.weapons[static_cast<std::size_t>(*side)] =
+                weapon::WeaponType::k_none;
+        }
+        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        EXPECT_FALSE(
+            sidearmHarnessDraw(state, AgentPresentation{}, egoAim(state), now, BodyMotion{})
+                .has_value())
+            << suit::name(suit);
+    }
 }
 
 }  // namespace
