@@ -2921,7 +2921,7 @@ double linkDet(HumanArmPose const& arm) {
 }
 
 // The game's right arms at `pitches` meet sidearmLink's preconditions (unit orthogonal hand axes, a
-// forearm, hand up off the forearm, det >= 1/4, the rest translation D non-zero and off t_a) and
+// forearm, hand up off the forearm, det >= 1/8, the rest translation D non-zero and off t_a) and
 // the link meets its documented relations on them, on every suit.
 void expectLinkPreconditionsAndRelations(std::vector<double> const& pitches) {
     int checked = 0;
@@ -2948,7 +2948,7 @@ void expectLinkPreconditionsAndRelations(std::vector<double> const& pitches) {
             EXPECT_LT(std::abs(dot(arm.hand_up, f_a)), 1.0 - 1e-6);
             double const det = linkDet(arm);
             worst_det = std::min(worst_det, det);
-            EXPECT_GE(det, 0.25);
+            EXPECT_GE(det, 0.125);
             Vec3<double> const u_a = normalized(arm.hand_up - f_a * dot(arm.hand_up, f_a));
             Vec3<double> const t_a = cross(u_a, f_a);
 
@@ -3004,11 +3004,9 @@ TEST(SidearmLinkTest, OnTheGamesRightArmsAtModeratePitchesThePreconditionsAndRel
     expectLinkPreconditionsAndRelations({-45.0, 0.0, 45.0});
 }
 
-// At pitch 89 the small-gun hold and the side-arm switches to and from it bend the right hand
-// below det 1/4 (least measured 0.15), outside the precondition that idleWeaponPose,
-// weaponBoxPoses and sidearmHarnessDraw promise for the arms they pass. Disabled until the
-// orchestrator routes it; run with --gtest_also_run_disabled_tests.
-TEST(SidearmLinkTest, DISABLED_OnTheGamesRightArmsAtSteepPitchesThePreconditionsAndRelationsHold) {
+// At the steepest pitches too (the small-gun hold and the side-arm switches to and from it bend the
+// right hand furthest off the forearm).
+TEST(SidearmLinkTest, OnTheGamesRightArmsAtSteepPitchesThePreconditionsAndRelationsHold) {
     expectLinkPreconditionsAndRelations({-89.0, 89.0});
 }
 

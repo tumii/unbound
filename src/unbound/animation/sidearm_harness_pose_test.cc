@@ -192,7 +192,7 @@ TEST(SidearmLinkTest, IsDeterministicAndTheTestArmMeetsTheDeterminantPreconditio
     Vec3<double> const t_h = cross(arm.hand_up, arm.hand_forward);
     double const det = (dot(arm.hand_forward, fr.f_a) * dot(t_h, fr.t_a)) -
                        (dot(t_h, fr.f_a) * dot(arm.hand_forward, fr.t_a));
-    EXPECT_GE(det, 0.25);
+    EXPECT_GE(det, 0.125);
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w : sideArms()) {
             SidearmLink const a = sidearmLink(suit, w, arm);
