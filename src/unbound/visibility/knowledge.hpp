@@ -118,6 +118,14 @@ class KnowledgeTracker {
     ///   next `update` or `reset`.
     /// \pre as `stepKnowledge`'s for `world`.
     TeamKnowledge const& update(WorldState const& world, GameMap const& map, KnowledgeSide side);
+    /// \brief Whether `update` with a world at `tick` and `side` would call `stepKnowledge`: true
+    ///   when there is no knowledge yet, after `reset()`, when `side` differs from the held side,
+    ///   when `tick` is earlier than the held `updated_at` (each a start-over), or when `tick -
+    ///   updated_at >= k_knowledge_period`; false otherwise. Changes nothing.
+    [[nodiscard]] bool due(TickPoint tick, KnowledgeSide side) const;
+    /// \brief The held knowledge (what the last `update` returned), or nullptr when there is none
+    ///   (never updated, or after `reset()`); valid until the next `update` or `reset`.
+    [[nodiscard]] TeamKnowledge const* held() const;
     /// \brief Forgets the held knowledge; the next `update` starts over. `steps()` is kept.
     void reset();
     /// \brief How many times `stepKnowledge` ran since construction.
