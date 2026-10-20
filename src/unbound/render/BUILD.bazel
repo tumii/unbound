@@ -2290,7 +2290,6 @@ cc_library(
     deps = [
         ":camera3d",
         ":entity_renderer",
-        ":entity_visual_tuning",
         ":hud_common",
         ":hud_layout",
         ":hud_overlay_tuning",

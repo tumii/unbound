@@ -525,11 +525,12 @@ class Renderer3d final : public Renderer {
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
                 render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str(),
-                                        toFColor(agent.colors.player));
+                                        toFColor(agent.colors.player),
+                                        toFColor(agent.colors.effect));
             }
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str(),
-                                        player_color);
+                                        player_color, player_effect_color);
             }
             // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
             // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
