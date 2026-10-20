@@ -2294,6 +2294,7 @@ cc_library(
         ":hud_common",
         ":hud_layout",
         ":hud_overlay_tuning",
+        ":knowledge_marker",
         ":suit_render",
         ":visuals",
         "//unbound/common:suit",
@@ -2302,6 +2303,14 @@ cc_library(
         "//unbound/state:debug",
         "@imgui",
     ],
+)
+
+# The box-corner marker's pure geometry (the flag and knowledge markers): no ImGui.
+cc_library(
+    name = "knowledge_marker",
+    srcs = ["knowledge_marker.cpp"],
+    hdrs = ["knowledge_marker.hpp"],
+    visibility = ["//visibility:public"],
 )
 
 # Star field shaders: a fixed point-list sky the vertex shader positions at

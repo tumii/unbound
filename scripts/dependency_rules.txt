@@ -272,6 +272,8 @@ render:hud_overlays_3d -> render:entity_visual_tuning
 render:hud_overlays_3d -> render:hud_common
 render:hud_overlays_3d -> render:hud_layout
 render:hud_overlays_3d -> render:hud_overlay_tuning
+# The flag and knowledge markers' box geometry (a pure leaf, no deps).
+render:hud_overlays_3d -> render:knowledge_marker
 render:hud_overlays_3d -> render:suit_render
 render:hud_overlays_3d -> render:visuals
 render:hud_overlays_3d -> ui

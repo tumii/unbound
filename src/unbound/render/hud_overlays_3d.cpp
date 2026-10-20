@@ -12,6 +12,7 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"  // k_shield_bar_color
 #include "src/unbound/render/hud_common.hpp"            // drawSpawnMarkerScreen
 #include "src/unbound/render/hud_overlay_tuning.hpp"
+#include "src/unbound/render/knowledge_marker.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -408,6 +409,46 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
     }
 }
 
+namespace {
+
+constexpr int k_box_corner_count = 4;
+
+/// \brief `color` as an ImGui colour, each channel scaled to 0..255 and truncated.
+ImU32 markerColor(SDL_FColor color) {
+    return IM_COL32(static_cast<int>(color.r * 255.0f), static_cast<int>(color.g * 255.0f),
+                    static_cast<int>(color.b * 255.0f), static_cast<int>(color.a * 255.0f));
+}
+
+/// \brief Draws each of `corners` of `box` as two `k_marker_corner_len_px` lines along the box
+///   edges from that box corner, `k_marker_corner_thickness_px` thick, in `col`.
+void drawMarkerCorners(ImDrawList* draw_list, MarkerBox const& box,
+                       std::vector<BoxCorner> const& corners, ImU32 col) {
+    auto const corner = [&](float x, float y, float dir_x, float dir_y) {
+        draw_list->AddLine(ImVec2(x, y), ImVec2(x + dir_x * k_marker_corner_len_px, y), col,
+                           k_marker_corner_thickness_px);
+        draw_list->AddLine(ImVec2(x, y), ImVec2(x, y + dir_y * k_marker_corner_len_px), col,
+                           k_marker_corner_thickness_px);
+    };
+    for (BoxCorner const which : corners) {
+        switch (which) {
+            case BoxCorner::k_top_left:
+                corner(box.min_x, box.min_y, 1.0f, 1.0f);
+                break;
+            case BoxCorner::k_bottom_left:
+                corner(box.min_x, box.max_y, 1.0f, -1.0f);
+                break;
+            case BoxCorner::k_bottom_right:
+                corner(box.max_x, box.max_y, -1.0f, -1.0f);
+                break;
+            case BoxCorner::k_top_right:
+                corner(box.max_x, box.min_y, -1.0f, 1.0f);
+                break;
+        }
+    }
+}
+
+}  // namespace
+
 void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                       unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
                       SDL_FColor color, char const* label) {
@@ -417,41 +458,16 @@ void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
         camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), top_mm);
     if (base_sp.behind || top_sp.behind) return;
 
-    constexpr float k_corner_len_px = 10.0f;
-    constexpr float k_corner_thickness_px = 2.0f;
     constexpr float k_label_font_px = 14.0f;
-    constexpr float k_half_width_min_px = 12.0f;
-    constexpr float k_half_width_frac = 0.35f;
 
-    float const base_x = static_cast<float>(base_sp.x);
-    float const base_y = static_cast<float>(base_sp.y);
-    float const top_x = static_cast<float>(top_sp.x);
-    float const top_y = static_cast<float>(top_sp.y);
-    float const dx = top_x - base_x;
-    float const dy = top_y - base_y;
-    float const projected_len = std::sqrt(dx * dx + dy * dy);
-    float const half_width = std::max(k_half_width_min_px, k_half_width_frac * projected_len);
+    MarkerBox const box = markerBox(static_cast<float>(base_sp.x), static_cast<float>(base_sp.y),
+                                    static_cast<float>(top_sp.x), static_cast<float>(top_sp.y));
+    float const min_y = box.min_y;
+    float const cx = (box.min_x + box.max_x) * 0.5f;
 
-    float const min_y = std::min(base_y, top_y);
-    float const max_y = std::max(base_y, top_y);
-    float const cx = (base_x + top_x) * 0.5f;
-    float const min_x = cx - half_width;
-    float const max_x = cx + half_width;
-
-    ImU32 const col =
-        IM_COL32(static_cast<int>(color.r * 255.0f), static_cast<int>(color.g * 255.0f),
-                 static_cast<int>(color.b * 255.0f), static_cast<int>(color.a * 255.0f));
+    ImU32 const col = markerColor(color);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
-    auto const corner = [&](float x, float y, float dir_x, float dir_y) {
-        draw_list->AddLine(ImVec2(x, y), ImVec2(x + dir_x * k_corner_len_px, y), col,
-                           k_corner_thickness_px);
-        draw_list->AddLine(ImVec2(x, y), ImVec2(x, y + dir_y * k_corner_len_px), col,
-                           k_corner_thickness_px);
-    };
-    corner(min_x, min_y, 1.0f, 1.0f);
-    corner(max_x, min_y, -1.0f, 1.0f);
-    corner(min_x, max_y, 1.0f, -1.0f);
-    corner(max_x, max_y, -1.0f, -1.0f);
+    drawMarkerCorners(draw_list, box, knowledgeCorners(k_box_corner_count), col);
 
     ImVec2 const text_size = ImGui::GetFont()->CalcTextSizeA(k_label_font_px, 1.0e9f, 0.0f, label);
     ImVec2 const text_pos(cx - text_size.x * 0.5f, min_y - text_size.y - 4.0f);
