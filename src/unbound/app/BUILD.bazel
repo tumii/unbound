@@ -376,9 +376,7 @@ cc_library(
     ],
 )
 
-# The one place that decides what the frame previews (the own path tube,
-# the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
-# tools/scene_viewer both call it.
+# The play frame's local-side knowledge step over the published view (main.cpp calls it).
 cc_library(
     name = "local_knowledge",
     srcs = ["local_knowledge.cpp"],
@@ -415,6 +413,9 @@ cc_test(
     ],
 )
 
+# The one place that decides what the frame previews (the own path tube,
+# the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
+# tools/scene_viewer both call it.
 cc_library(
     name = "preview_overlays",
     srcs = ["preview_overlays.cpp"],

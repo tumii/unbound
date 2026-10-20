@@ -132,6 +132,10 @@ class KnowledgeTracker {
     [[nodiscard]] std::uint64_t steps() const { return m_steps; }
 
    private:
+    /// \brief Whether `update` at `tick` for `side` starts over (no knowledge, another side or a
+    ///   tick earlier than the held `updated_at`).
+    [[nodiscard]] bool startsOver(TickPoint tick, KnowledgeSide side) const;
+
     std::optional<TeamKnowledge> m_knowledge;
     std::uint64_t m_steps = 0;
 };

@@ -232,22 +232,20 @@ TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
 
 TeamKnowledge const& KnowledgeTracker::update(WorldState const& world, GameMap const& map,
                                               KnowledgeSide side) {
-    bool const start_over = !m_knowledge.has_value() || m_knowledge->side != side ||
-                            world.tick < m_knowledge->updated_at;
-    if (start_over) {
-        m_knowledge = stepKnowledge(TeamKnowledge{side, world.tick, {}, 0}, world, map);
-        ++m_steps;
-    } else if (world.tick - m_knowledge->updated_at >= k_knowledge_period) {
-        m_knowledge = stepKnowledge(*m_knowledge, world, map);
-        ++m_steps;
-    }
+    if (!due(world.tick, side)) return *m_knowledge;
+    TeamKnowledge const prev =
+        startsOver(world.tick, side) ? TeamKnowledge{side, world.tick, {}, 0} : *m_knowledge;
+    m_knowledge = stepKnowledge(prev, world, map);
+    ++m_steps;
     return *m_knowledge;
 }
 
+bool KnowledgeTracker::startsOver(TickPoint tick, KnowledgeSide side) const {
+    return !m_knowledge.has_value() || m_knowledge->side != side || tick < m_knowledge->updated_at;
+}
+
 bool KnowledgeTracker::due(TickPoint tick, KnowledgeSide side) const {
-    if (!m_knowledge.has_value() || m_knowledge->side != side || tick < m_knowledge->updated_at) {
-        return true;
-    }
+    if (startsOver(tick, side)) return true;
     return tick - m_knowledge->updated_at >= k_knowledge_period;
 }
 
