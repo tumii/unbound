@@ -49,8 +49,8 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 /// \pre `cell < k_thruster_clearance_cells`.
 [[nodiscard]] Vec3<double> thrusterClearanceCellCenter(std::size_t cell);
 
-/// \brief False for `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand` (the arms are reworked
-///   in steps 3 and 5 of the player-model redesign); true for every other kind, `k_backpack`
+/// \brief False for `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand` (the arms move, so the
+///   rest-pose table does not treat them as obstacles); true for every other kind, `k_backpack`
 ///   included.
 [[nodiscard]] constexpr bool isThrusterObstacle(BodyPartKind kind) {
     return kind != BodyPartKind::k_upper_arm && kind != BodyPartKind::k_elbow_joint &&
