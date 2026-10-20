@@ -1,0 +1,638 @@
+#include "src/unbound/visibility/knowledge.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/game/deployable.hpp"
+#include "unbound/game/flag.hpp"
+#include "unbound/game/knowledge.hpp"
+#include "unbound/kinematics/knowledge.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
+#include "unbound/state/world.hpp"
+#include "unbound/structure/structure_primitive.hpp"
+
+namespace unbound::visibility {
+namespace {
+
+constexpr KnowledgeSide k_side{1, 0};
+constexpr NanosecondI64 k_period_step = std::int64_t{100'000'000} * ns;
+TickPoint const k_t0 = tickFromNanos(10'000'000'000);
+
+// A light-suited live agent with its feet at (x, y, 0) looking level along `yaw_rad`.
+PlayerState agentAt(std::uint64_t id, std::uint8_t team, double x_mm, double y_mm,
+                    double yaw_rad = 0.0) {
+    PlayerState agent;
+    agent.spawn.agent_id = id;
+    agent.spawn.team_id = team;
+    agent.spawn.suit_type = suit::SuitType::k_light;
+    agent.live.vitals.energy = suit::describe(agent.spawn.suit_type).energy;
+    agent.live.vitals.armor = suit::describe(agent.spawn.suit_type).armor;
+    agent.live.body.position =
+        Vec3Point<ExactLength>{std::llround(x_mm) * mm, std::llround(y_mm) * mm, 0 * mm};
+    agent.live.body.prev_position = agent.live.body.position;
+    agent.live.body.grounded = true;
+    agent.live.look.view_yaw = yawToQuantum(yaw_rad);
+    agent.live.look.view_pitch = 0;
+    return agent;
+}
+
+Vec3<double> toMm(Vec3<Length> const& v) {
+    return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+// The ring midpoints of `sphere`: index q gives the distance where the sphere gives q quarters
+// (0 beyond the sparse range).
+MilliMeterF64 distanceGiving(DetectionSphere sphere, int quarters) {
+    MilliMeterF64 const ring = (sphere.sparse_range - sphere.full_range) / k_detection_sparse_rings;
+    if (quarters >= k_info_quarters) return sphere.full_range / 2.0;
+    return sphere.full_range + ring * (static_cast<double>(k_info_quarters - quarters) - 0.5);
+}
+
+double mmOf(MilliMeterF64 d) { return d.numerical_value_in(mm); }
+
+FlagState flagOf(std::uint8_t team, double x_mm, double y_mm) {
+    FlagState flag;
+    flag.spawn.team_id = team;
+    flag.spawn.stand =
+        Vec3Point<ExactLength>{std::llround(x_mm) * mm, std::llround(y_mm) * mm, 0 * mm};
+    flag.live.position = flag.spawn.stand;
+    return flag;
+}
+
+DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t owner,
+                             std::optional<std::uint64_t> marked) {
+    DeployableState d;
+    d.spawn.id = id;
+    d.spawn.kind = DeployableKind::k_marker_turret;
+    d.spawn.team_id = team;
+    d.spawn.owner = owner;
+    d.spawn.center = Vec3Point<ExactLength>{-50'000 * mm, 0 * mm, 500 * mm};
+    d.spawn.hitpoints_max = 100;
+    d.live.hitpoints = 100;
+    d.live.marked_agent = marked;
+    return d;
+}
+
+// A box structure standing on the floor, centred at (x, y), `half_x` by `half_y` in plan and
+// `height` tall.
+StructurePrimitive boxAt(double x_mm, double y_mm, double half_x_mm, double half_y_mm,
+                         double height_mm) {
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = x_mm;
+    box.center_y_mm = y_mm;
+    box.center_z_mm = height_mm / 2.0;
+    box.half_x_mm = half_x_mm;
+    box.half_y_mm = half_y_mm;
+    box.half_z_mm = height_mm / 2.0;
+    return box;
+}
+
+void holdLaser(PlayerState* agent) {
+    agent->live.look.laser_on = true;
+    agent->live.look.laser_warmup_ns = k_laser_warmup_ns;
+}
+
+AgentKnowledge const* entryOf(TeamKnowledge const& knowledge, std::uint64_t id) {
+    auto const it = std::ranges::find(knowledge.agents, id, &AgentKnowledge::agent_id);
+    return it == knowledge.agents.end() ? nullptr : &*it;
+}
+
+// --- sphereQuarters ---
+
+TEST(SphereQuartersTest, TheSidesStandWithinItsFullRangeGivesFullInformation) {
+    WorldState world;
+    world.flags = {flagOf(1, 0, 0)};
+    world.agents = {
+        agentAt(5, 2, mmOf(distanceGiving(k_flag_stand_detection, k_info_quarters)), 0)};
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[0]), k_info_quarters);
+}
+
+TEST(SphereQuartersTest, AnotherTeamsStandGivesNothing) {
+    WorldState world;
+    world.flags = {flagOf(2, 0, 0)};
+    world.agents = {
+        agentAt(5, 2, mmOf(distanceGiving(k_flag_stand_detection, k_info_quarters)), 0)};
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[0]), 0);
+}
+
+TEST(SphereQuartersTest, TheStandFollowsTheRingsOutward) {
+    for (int q = k_info_quarters; q >= 0; --q) {
+        WorldState world;
+        world.flags = {flagOf(1, 0, 0)};
+        world.agents = {agentAt(5, 2, mmOf(distanceGiving(k_flag_stand_detection, q)), 0)};
+        EXPECT_EQ(sphereQuarters(world, k_side, world.agents[0]), q) << q;
+    }
+}
+
+TEST(SphereQuartersTest, TheStandCountsWhileItsFlagIsCarriedAway) {
+    WorldState world;
+    FlagState flag = flagOf(1, 0, 0);
+    flag.live.phase = FlagPhase::k_carried;
+    flag.live.holder = 9;
+    flag.live.position = Vec3Point<ExactLength>{900'000 * mm, 0 * mm, 0 * mm};
+    world.flags = {flag};
+    world.agents = {
+        agentAt(5, 2, mmOf(distanceGiving(k_flag_stand_detection, k_info_quarters)), 0)};
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[0]), k_info_quarters);
+}
+
+TEST(SphereQuartersTest, ALiveTeammatesSphereCountsADeadOnesDoesNot) {
+    WorldState world;
+    double const d = mmOf(distanceGiving(k_agent_detection, 2));
+    world.agents = {agentAt(3, 1, 0, 0), agentAt(5, 2, d, 0)};
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[1]), 2);
+    world.agents[0].live.vitals.armor = 0;
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[1]), 0);
+}
+
+TEST(SphereQuartersTest, AnEnemysSphereNeverCounts) {
+    WorldState world;
+    world.agents = {agentAt(4, 2, 0, 0), agentAt(5, 2, 1000, 0)};
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[1]), 0);
+}
+
+TEST(SphereQuartersTest, TakesTheMostOverEverySensor) {
+    WorldState world;
+    // The stand gives 2; a teammate gives 3 to the same target.
+    double const from_stand = mmOf(distanceGiving(k_flag_stand_detection, 2));
+    double const from_mate = mmOf(distanceGiving(k_agent_detection, 3));
+    world.flags = {flagOf(1, 0, 0)};
+    world.agents = {agentAt(3, 1, from_stand - from_mate, 0), agentAt(5, 2, from_stand, 0)};
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[1]), 3);
+    // And the other way round: a farther teammate (1) under the stand's 2.
+    world.agents[0] = agentAt(3, 1, from_stand - mmOf(distanceGiving(k_agent_detection, 1)), 0);
+    EXPECT_EQ(sphereQuarters(world, k_side, world.agents[1]), 2);
+}
+
+TEST(SphereQuartersTest, ATeamlessSideHasNoStandSphereButItsOwnBodySenses) {
+    KnowledgeSide const teamless{0, 3};
+    WorldState world;
+    world.flags = {flagOf(0, 0, 0)};
+    world.agents = {
+        agentAt(5, 0, mmOf(distanceGiving(k_flag_stand_detection, k_info_quarters)), 0)};
+    EXPECT_EQ(sphereQuarters(world, teamless, world.agents[0]), 0);
+
+    double const d = mmOf(distanceGiving(k_agent_detection, 3));
+    world.agents = {agentAt(3, 0, 0, 0), agentAt(5, 0, d, 0)};
+    EXPECT_EQ(sphereQuarters(world, teamless, world.agents[1]), 3);
+}
+
+// --- visionCandidate ---
+
+TEST(VisionCandidateTest, APointAheadWithinRangeIsACandidate) {
+    PlayerState const sensor = agentAt(1, 1, 0, 0);
+    Vec3<double> const eye = toMm(eyePoint(sensor));
+    EXPECT_TRUE(visionCandidate(sensor, eye + Vec3<double>{10'000.0, 0.0, 0.0}));
+    EXPECT_TRUE(visionCandidate(sensor, eye + Vec3<double>{k_vision_range_mm, 0.0, 0.0}))
+        << "the range is inclusive";
+}
+
+TEST(VisionCandidateTest, APointBehindIsNot) {
+    PlayerState const sensor = agentAt(1, 1, 0, 0);
+    Vec3<double> const eye = toMm(eyePoint(sensor));
+    EXPECT_FALSE(visionCandidate(sensor, eye + Vec3<double>{-10'000.0, 0.0, 0.0}));
+}
+
+TEST(VisionCandidateTest, ThePointExactlyAtTheHalfAngleIsACandidateJustOutsideIsNot) {
+    PlayerState const sensor = agentAt(1, 1, 0, 0);
+    Vec3<double> const eye = toMm(eyePoint(sensor));
+    double const d = 10'000.0;
+    double const a = k_vision_half_angle_rad;
+    EXPECT_TRUE(visionCandidate(sensor, eye + Vec3<double>{d * std::cos(a), d * std::sin(a), 0}));
+    double const out = a + 0.01;
+    EXPECT_FALSE(
+        visionCandidate(sensor, eye + Vec3<double>{d * std::cos(out), d * std::sin(out), 0}));
+}
+
+TEST(VisionCandidateTest, APointBeyondTheRangeIsNot) {
+    PlayerState const sensor = agentAt(1, 1, 0, 0);
+    Vec3<double> const eye = toMm(eyePoint(sensor));
+    EXPECT_FALSE(visionCandidate(sensor, eye + Vec3<double>{k_vision_range_mm + 1.0, 0.0, 0.0}));
+}
+
+TEST(VisionCandidateTest, ThePointAtTheEyeIsNot) {
+    PlayerState const sensor = agentAt(1, 1, 0, 0);
+    EXPECT_FALSE(visionCandidate(sensor, toMm(eyePoint(sensor))));
+}
+
+TEST(VisionCandidateTest, FollowsTheSensorsYaw) {
+    PlayerState const sensor = agentAt(1, 1, 0, 0, std::numbers::pi / 2.0);
+    Vec3<double> const eye = toMm(eyePoint(sensor));
+    EXPECT_TRUE(visionCandidate(sensor, eye + Vec3<double>{0.0, 10'000.0, 0.0}));
+    EXPECT_FALSE(visionCandidate(sensor, eye + Vec3<double>{10'000.0, 0.0, 0.0}));
+}
+
+// --- visionRayClear ---
+
+TEST(VisionRayClearTest, ALevelRayAboveTheFloorIsClear) {
+    GameMap const map = flatFloor();
+    EXPECT_TRUE(visionRayClear(map, {-5000.0, 0.0, 1500.0}, {5000.0, 0.0, 1500.0}));
+}
+
+TEST(VisionRayClearTest, ABoxBetweenThePointsBlocks) {
+    GameMap map = flatFloor();
+    map.structures.push_back(boxAt(0.0, 0.0, 1000.0, 3000.0, 4000.0));
+    EXPECT_FALSE(visionRayClear(map, {-5000.0, 0.0, 1500.0}, {5000.0, 0.0, 1500.0}));
+    EXPECT_TRUE(visionRayClear(map, {-5000.0, 0.0, 6000.0}, {5000.0, 0.0, 6000.0}))
+        << "over the box";
+}
+
+TEST(VisionRayClearTest, ASolidRegionBetweenThePointsBlocks) {
+    GameMap const map = halfHeightDivider();  // a wall along y = 0, floor to 2.5 m
+    EXPECT_FALSE(visionRayClear(map, {0.0, -5000.0, 1000.0}, {0.0, 5000.0, 1000.0}));
+}
+
+TEST(VisionRayClearTest, ASegmentDippingBelowTheFloorIsBlocked) {
+    GameMap const map = flatFloor();
+    EXPECT_FALSE(visionRayClear(map, {-5000.0, 0.0, 1000.0}, {5000.0, 0.0, -3000.0}));
+}
+
+// --- laserTrackedAgents ---
+
+// The side's agent 0 (team 1) at the origin looking along +x, and agent 1 standing 5 m ahead.
+struct LaserScene {
+    GameMap map = flatFloor();
+    WorldState world;
+    explicit LaserScene(std::uint8_t target_team) {
+        world.tick = k_t0;
+        world.agents = {agentAt(0, 1, 0, 0), agentAt(1, target_team, 5000, 0)};
+    }
+};
+
+TEST(LaserTrackedAgentsTest, ASideAgentsShownLaserOnAnEnemyTracksIt) {
+    LaserScene scene(2);
+    holdLaser(&scene.world.agents[0]);
+    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side), std::vector<std::uint64_t>{1});
+}
+
+TEST(LaserTrackedAgentsTest, TheSameRayOnATeammateTracksNothing) {
+    LaserScene scene(1);
+    holdLaser(&scene.world.agents[0]);
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, ALaserBeforeItsWarmUpTracksNothing) {
+    LaserScene scene(2);
+    holdLaser(&scene.world.agents[0]);
+    scene.world.agents[0].live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
+    ASSERT_FALSE(laserShown(scene.world.agents[0]));
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, AnEnemysLaserOnTheSideTracksNothing) {
+    LaserScene scene(2);
+    scene.world.agents[1].live.look.view_yaw = yawToQuantum(std::numbers::pi);
+    holdLaser(&scene.world.agents[1]);
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, ASideMarkerTurretsMarkTracksItsAgent) {
+    LaserScene scene(2);
+    scene.world.deployables = {markerTurret(1, 1, 99, 1)};
+    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side), std::vector<std::uint64_t>{1});
+}
+
+TEST(LaserTrackedAgentsTest, AnEnemyTurretsMarkTracksNothing) {
+    LaserScene scene(2);
+    scene.world.deployables = {markerTurret(1, 2, 99, 1)};
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, ADestroyedTurretTracksNothing) {
+    LaserScene scene(2);
+    DeployableState dead = markerTurret(1, 1, 99, 1);
+    dead.live.hitpoints = 0;
+    scene.world.deployables = {dead};
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, ATeamlessSideOwnsTheTurretsItPlaced) {
+    LaserScene scene(0);
+    KnowledgeSide const teamless{0, 0};
+    scene.world.agents[0].spawn.team_id = 0;
+    scene.world.deployables = {markerTurret(1, 0, 7, 1)};
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, teamless).empty()) << "someone else's";
+    scene.world.deployables = {markerTurret(1, 0, 0, 1)};
+    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, teamless), std::vector<std::uint64_t>{1});
+}
+
+TEST(LaserTrackedAgentsTest, AMarkOnADeadOrMissingAgentTracksNothing) {
+    LaserScene scene(2);
+    scene.world.deployables = {markerTurret(1, 1, 99, 42)};
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    scene.world.deployables = {markerTurret(1, 1, 99, 1)};
+    scene.world.agents[1].live.vitals.armor = 0;
+    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, TheIdsComeSortedWithoutDuplicates) {
+    LaserScene scene(2);
+    scene.world.agents.push_back(agentAt(3, 2, 0, 40'000));
+    holdLaser(&scene.world.agents[0]);  // on agent 1
+    scene.world.deployables = {markerTurret(1, 1, 99, 3), markerTurret(2, 1, 99, 1),
+                               markerTurret(3, 1, 99, 3)};
+    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side),
+              (std::vector<std::uint64_t>{1, 3}));
+}
+
+// --- stepKnowledge ---
+
+// The side's sensor (agent 0, team 1) at the origin and one enemy (agent 1, team 2) 60 m along
+// +x, far outside every sphere, on the flat floor.
+constexpr double k_far_mm = 60'000.0;
+
+struct StepScene {
+    GameMap map = flatFloor();
+    WorldState world;
+    TeamKnowledge knowledge;
+    StepScene(double sensor_yaw_rad = 0.0) {
+        world.tick = k_t0;
+        world.agents = {agentAt(0, 1, 0, 0, sensor_yaw_rad), agentAt(1, 2, k_far_mm, 0)};
+        knowledge.side = k_side;
+        knowledge.updated_at = k_t0;
+    }
+    // Steps once `dt` later and returns the new knowledge.
+    TeamKnowledge const& step(NanosecondI64 dt = k_period_step) {
+        world.tick = world.tick + dt;
+        knowledge = stepKnowledge(knowledge, world, map);
+        return knowledge;
+    }
+    std::optional<AgentInfo> info(std::size_t i = 1) const {
+        return infoFor(knowledge, world.agents[i]);
+    }
+    void startWith(AgentKnowledge entry) { knowledge.agents = {entry}; }
+};
+
+TEST(StepKnowledgeTest, AnEnemyInViewGainsOneQuarterPerQuarterDuration) {
+    StepScene scene;
+    scene.step(0 * ns);
+    ASSERT_NE(entryOf(scene.knowledge, 1), nullptr);
+    EXPECT_EQ(scene.info()->quarters, 0);
+    int const steps_per_quarter = static_cast<int>(k_info_quarter_duration / k_period_step);
+    ASSERT_GT(steps_per_quarter, 1);
+    for (int q = 1; q <= k_info_quarters; ++q) {
+        for (int s = 0; s < steps_per_quarter - 1; ++s) scene.step();
+        EXPECT_EQ(scene.info()->quarters, q - 1) << "just short of quarter " << q;
+        scene.step();
+        EXPECT_EQ(scene.info()->quarters, q) << "quarter " << q;
+    }
+    EXPECT_TRUE(entryOf(scene.knowledge, 1)->seen);
+    EXPECT_FALSE(scene.info()->tracked);
+    scene.step();
+    EXPECT_EQ(entryOf(scene.knowledge, 1)->gathered, k_info_gathered_max) << "capped";
+}
+
+TEST(StepKnowledgeTest, AnEnemyOutOfViewLosesOneQuarterPerQuarterDurationDownToNone) {
+    StepScene scene(std::numbers::pi);  // facing away
+    scene.startWith({.agent_id = 1, .gathered = k_info_gathered_max});
+    int const steps_per_quarter = static_cast<int>(k_info_quarter_duration / k_period_step);
+    for (int q = k_info_quarters - 1; q >= 0; --q) {
+        for (int s = 0; s < steps_per_quarter; ++s) scene.step();
+        EXPECT_EQ(scene.info()->quarters, q);
+        EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
+    }
+    scene.step();
+    EXPECT_EQ(entryOf(scene.knowledge, 1)->gathered, 0 * ns) << "never negative";
+}
+
+TEST(StepKnowledgeTest, AnEnemyBehindABoxNeverGains) {
+    StepScene scene;
+    scene.map.structures.push_back(boxAt(k_far_mm - 3000.0, 0.0, 500.0, 4000.0, 5000.0));
+    scene.step(0 * ns);
+    for (int s = 0; s < 40; ++s) scene.step();
+    EXPECT_EQ(entryOf(scene.knowledge, 1)->gathered, 0 * ns);
+    EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
+}
+
+TEST(StepKnowledgeTest, ASphereRingHoldsItsQuartersOutOfViewUntilTheEnemyLeavesIt) {
+    StepScene scene(std::numbers::pi);
+    int const ring_quarters = 2;
+    double const in_ring = mmOf(distanceGiving(k_agent_detection, ring_quarters));
+    scene.world.agents[1] = agentAt(1, 2, in_ring, 0);
+    scene.startWith({.agent_id = 1, .gathered = k_info_gathered_max});
+    for (int s = 0; s < 40; ++s) {
+        scene.step();
+        ASSERT_GE(scene.info()->quarters, ring_quarters) << "step " << s;
+    }
+    EXPECT_EQ(scene.info()->quarters, ring_quarters) << "decayed down to the ring";
+
+    scene.world.agents[1] = agentAt(1, 2, k_far_mm, 0);
+    for (int s = 0; s < 40; ++s) scene.step();
+    EXPECT_EQ(scene.info()->quarters, 0) << "outside the sphere it decays on";
+}
+
+TEST(StepKnowledgeTest, ATrackedEnemyHasFullInformationUntilTheTrackRunsOutThenDecays) {
+    StepScene scene(std::numbers::pi);  // the sensor looks away; only the mark informs
+    scene.world.deployables = {markerTurret(7, 1, 0, 1)};
+    scene.step(0 * ns);
+    EXPECT_EQ(scene.info(), (AgentInfo{k_info_quarters, true}));
+    TickPoint const last_mark = scene.world.tick;
+
+    scene.world.deployables[0].live.marked_agent = std::nullopt;
+    while (scene.world.tick + k_period_step < last_mark + k_laser_track_duration) {
+        scene.step();
+        ASSERT_EQ(scene.info(), (AgentInfo{k_info_quarters, true}))
+            << "within the track after the mark left";
+    }
+    scene.step();
+    ASSERT_GE(scene.world.tick, last_mark + k_laser_track_duration);
+    EXPECT_FALSE(scene.info()->tracked);
+    // From full, it then loses one step's time per step like any unseen enemy.
+    NanosecondI64 expected = k_info_gathered_max - k_period_step;
+    while (expected > 0 * ns) {
+        ASSERT_EQ(entryOf(scene.knowledge, 1)->gathered, expected);
+        EXPECT_EQ(scene.info()->quarters, quartersOfGathered(expected));
+        scene.step();
+        expected = expected - k_period_step;
+    }
+    EXPECT_EQ(scene.info(), (AgentInfo{0, false}));
+}
+
+TEST(StepKnowledgeTest, AnAgentLaserTracksThroughStepKnowledge) {
+    StepScene scene;
+    scene.world.agents[1] = agentAt(1, 2, 5000, 0);
+    holdLaser(&scene.world.agents[0]);
+    scene.step(0 * ns);
+    EXPECT_EQ(scene.info(), (AgentInfo{k_info_quarters, true}));
+    EXPECT_EQ(entryOf(scene.knowledge, 1)->tracked_until,
+              std::optional<TickPoint>{scene.world.tick + k_laser_track_duration});
+}
+
+TEST(StepKnowledgeTest, OneUpdateCreditsAtMostTheMaxStep) {
+    StepScene seen;
+    seen.startWith({.agent_id = 1, .gathered = 0 * ns, .seen = true});
+    seen.step(k_knowledge_max_step * 4);
+    EXPECT_EQ(entryOf(seen.knowledge, 1)->gathered, k_knowledge_max_step);
+
+    StepScene unseen(std::numbers::pi);
+    unseen.startWith({.agent_id = 1, .gathered = k_info_gathered_max});
+    unseen.step(k_knowledge_max_step * 4);
+    EXPECT_EQ(entryOf(unseen.knowledge, 1)->gathered, k_info_gathered_max - k_knowledge_max_step);
+}
+
+TEST(StepKnowledgeTest, AnAbsentOrDeadEnemyLosesItsEntryAndANewOneStartsFromNothing) {
+    StepScene scene(std::numbers::pi);
+    scene.startWith({.agent_id = 9, .gathered = k_info_gathered_max});
+    scene.world.agents.push_back(agentAt(4, 2, k_far_mm, 10'000));
+    scene.world.agents.back().live.vitals.armor = 0;
+    scene.step();
+    EXPECT_EQ(entryOf(scene.knowledge, 9), nullptr);
+    EXPECT_EQ(entryOf(scene.knowledge, 4), nullptr) << "a dead enemy has no entry";
+    AgentKnowledge const* fresh = entryOf(scene.knowledge, 1);
+    ASSERT_NE(fresh, nullptr);
+    EXPECT_EQ(fresh->gathered, 0 * ns);
+    EXPECT_FALSE(fresh->tracked_until.has_value());
+    EXPECT_FALSE(fresh->seen);
+}
+
+TEST(StepKnowledgeTest, OneEntryPerLiveSubjectInAscendingIdNoneForTeammates) {
+    StepScene scene;
+    scene.world.agents.push_back(agentAt(8, 2, k_far_mm, 30'000));
+    scene.world.agents.push_back(agentAt(5, 1, -30'000, 0));
+    scene.world.agents.push_back(agentAt(3, 0, k_far_mm, -30'000));
+    scene.step();
+    std::vector<std::uint64_t> ids;
+    for (AgentKnowledge const& e : scene.knowledge.agents) ids.push_back(e.agent_id);
+    EXPECT_EQ(ids, (std::vector<std::uint64_t>{1, 3, 8}));
+    EXPECT_EQ(scene.knowledge.side, k_side);
+    EXPECT_EQ(scene.knowledge.updated_at, scene.world.tick);
+}
+
+// Five side sensors at the origin facing +x and six enemies 60 m out behind one long wall: each
+// enemy has ten candidate rays, all blocked, sixty in all against the per-call budget.
+struct BudgetScene : StepScene {
+    BudgetScene() {
+        world.agents.clear();
+        for (std::uint64_t i = 0; i < 5; ++i) {
+            world.agents.push_back(agentAt(100 + i, 1, 0, static_cast<double>(i) * 1000.0));
+        }
+        for (std::uint64_t i = 0; i < 6; ++i) {
+            world.agents.push_back(
+                agentAt(1 + i, 2, k_far_mm, -15'000.0 + static_cast<double>(i) * 6000.0));
+            knowledge.agents.push_back({.agent_id = 1 + i, .gathered = 0 * ns, .seen = true});
+        }
+        map.structures.push_back(boxAt(k_far_mm - 5000.0, 0.0, 1000.0, 40'000.0, 8000.0));
+    }
+};
+
+TEST(StepKnowledgeTest, TheRayBudgetLeavesSomeVerdictsStaleAndTheCursorCyclesThroughAll) {
+    BudgetScene scene;
+    ASSERT_GT(5 * 2 * 6, k_vision_ray_budget);
+    scene.step();
+    std::size_t const stale = static_cast<std::size_t>(std::ranges::count_if(
+        scene.knowledge.agents, [](AgentKnowledge const& e) { return e.seen; }));
+    EXPECT_GT(stale, 0u) << "some entry kept its previous verdict";
+    EXPECT_LT(stale, scene.knowledge.agents.size()) << "some entry got a fresh verdict";
+    std::uint64_t const first_cursor = scene.knowledge.vision_cursor;
+    EXPECT_NE(first_cursor, 0u);
+
+    bool cursor_moved = false;
+    for (int s = 0; s < 4; ++s) {
+        scene.step();
+        cursor_moved = cursor_moved || scene.knowledge.vision_cursor != first_cursor;
+    }
+    EXPECT_TRUE(cursor_moved);
+    for (AgentKnowledge const& e : scene.knowledge.agents) {
+        EXPECT_FALSE(e.seen) << "entry " << e.agent_id << " never got a fresh verdict";
+    }
+}
+
+TEST(StepKnowledgeTest, EqualInputsGiveEqualOutputs) {
+    BudgetScene a;
+    BudgetScene b;
+    for (int s = 0; s < 5; ++s) {
+        a.step();
+        b.step();
+        EXPECT_EQ(a.knowledge, b.knowledge) << "step " << s;
+    }
+}
+
+// --- KnowledgeTracker ---
+
+TEST(KnowledgeTrackerTest, TheFirstUpdateStepsOnce) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    EXPECT_EQ(tracker.steps(), 0u);
+    TeamKnowledge const& k = tracker.update(scene.world, scene.map, k_side);
+    EXPECT_EQ(tracker.steps(), 1u);
+    EXPECT_EQ(k.side, k_side);
+    EXPECT_EQ(k.updated_at, scene.world.tick);
+    EXPECT_NE(entryOf(k, 1), nullptr);
+}
+
+TEST(KnowledgeTrackerTest, UpdatesWithinThePeriodDoNotStepReachingItDoes) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    TeamKnowledge const first = tracker.update(scene.world, scene.map, k_side);
+    scene.world.tick = scene.world.tick + (k_knowledge_period - std::int64_t{1} * ns);
+    EXPECT_EQ(tracker.update(scene.world, scene.map, k_side), first);
+    EXPECT_EQ(tracker.steps(), 1u);
+    scene.world.tick = first.updated_at + k_knowledge_period;
+    TeamKnowledge const& second = tracker.update(scene.world, scene.map, k_side);
+    EXPECT_EQ(tracker.steps(), 2u);
+    EXPECT_EQ(second.updated_at, scene.world.tick);
+}
+
+TEST(KnowledgeTrackerTest, ADifferentSideStartsOver) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    (void)tracker.update(scene.world, scene.map, k_side);
+    KnowledgeSide const other{2, 1};
+    TeamKnowledge const& k = tracker.update(scene.world, scene.map, other);
+    EXPECT_EQ(tracker.steps(), 2u);
+    EXPECT_EQ(k.side, other);
+    EXPECT_EQ(entryOf(k, 1), nullptr) << "agent 1 is on team 2";
+    EXPECT_NE(entryOf(k, 0), nullptr);
+}
+
+TEST(KnowledgeTrackerTest, AnEarlierTickStartsOver) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    for (int s = 0; s < 10; ++s) {
+        (void)tracker.update(scene.world, scene.map, k_side);
+        scene.world.tick = scene.world.tick + k_knowledge_period;
+    }
+    std::uint64_t const before = tracker.steps();
+    ASSERT_GT(entryOf(tracker.update(scene.world, scene.map, k_side), 1)->gathered, 0 * ns);
+    scene.world.tick = k_t0;
+    TeamKnowledge const& k = tracker.update(scene.world, scene.map, k_side);
+    EXPECT_EQ(tracker.steps(), before + 2);
+    EXPECT_EQ(k.updated_at, k_t0);
+    EXPECT_EQ(entryOf(k, 1)->gathered, 0 * ns) << "started over with dt 0";
+}
+
+TEST(KnowledgeTrackerTest, ResetStartsOverAndKeepsTheStepCount) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    for (int s = 0; s < 10; ++s) {
+        (void)tracker.update(scene.world, scene.map, k_side);
+        scene.world.tick = scene.world.tick + k_knowledge_period;
+    }
+    std::uint64_t const before = tracker.steps();
+    tracker.reset();
+    EXPECT_EQ(tracker.steps(), before);
+    TeamKnowledge const& k = tracker.update(scene.world, scene.map, k_side);
+    EXPECT_EQ(tracker.steps(), before + 1);
+    EXPECT_EQ(entryOf(k, 1)->gathered, 0 * ns) << "started over with dt 0";
+}
+
+}  // namespace
+}  // namespace unbound::visibility
