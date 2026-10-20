@@ -199,27 +199,19 @@ TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
     }
     if (start == count) start = 0;
     int rays_left = k_vision_ray_budget;
-    bool budget_spent = false;
-    for (std::size_t visited = 0; visited < count && !budget_spent; ++visited) {
+    for (std::size_t visited = 0; visited < count; ++visited) {
         std::size_t const index = (start + visited) % count;
         if (!vision_eligible[index]) continue;
         std::vector<VisionRay> const rays = visionRays(world, side, *subjects[index]);
-        std::optional<bool> verdict;
-        if (rays.empty()) verdict = false;
-        for (std::size_t r = 0; r < rays.size() && !verdict.has_value(); ++r) {
-            if (rays_left == 0) {
-                budget_spent = true;
-                break;
-            }
+        int const cast_count = std::min(static_cast<int>(rays.size()), k_vision_rays_per_agent);
+        if (cast_count > rays_left) break;
+        bool seen = false;
+        for (int r = 0; r < cast_count && !seen; ++r) {
             --rays_left;
-            if (visionRayClear(map, rays[r].from_mm, rays[r].to_mm)) {
-                verdict = true;
-            } else if (r + 1 == rays.size()) {
-                verdict = false;
-            }
+            seen = visionRayClear(map, rays[static_cast<std::size_t>(r)].from_mm,
+                                  rays[static_cast<std::size_t>(r)].to_mm);
         }
-        if (!verdict.has_value()) break;
-        next.agents[index].seen = *verdict;
+        next.agents[index].seen = seen;
         next.vision_cursor = next.agents[index].agent_id;
     }
 

@@ -516,17 +516,18 @@ TEST(StepKnowledgeTest, OneEntryPerLiveSubjectInAscendingIdNoneForTeammates) {
     EXPECT_EQ(scene.knowledge.updated_at, scene.world.tick);
 }
 
-// Five side sensors at the origin facing +x and six enemies 60 m out behind one long wall: each
-// enemy has ten candidate rays, all blocked, sixty in all against the per-call budget.
+// Five side sensors at the origin facing +x and ten enemies 60 m out behind one long wall: each
+// enemy casts its per-enemy cap of candidate rays, all blocked, more in all than the per-call
+// budget.
 struct BudgetScene : StepScene {
     BudgetScene() {
         world.agents.clear();
         for (std::uint64_t i = 0; i < 5; ++i) {
             world.agents.push_back(agentAt(100 + i, 1, 0, static_cast<double>(i) * 1000.0));
         }
-        for (std::uint64_t i = 0; i < 6; ++i) {
+        for (std::uint64_t i = 0; i < 10; ++i) {
             world.agents.push_back(
-                agentAt(1 + i, 2, k_far_mm, -15'000.0 + static_cast<double>(i) * 6000.0));
+                agentAt(1 + i, 2, k_far_mm, -15'000.0 + static_cast<double>(i) * 3000.0));
             knowledge.agents.push_back({.agent_id = 1 + i, .gathered = 0 * ns, .seen = true});
         }
         map.structures.push_back(boxAt(k_far_mm - 5000.0, 0.0, 1000.0, 40'000.0, 8000.0));
@@ -535,7 +536,7 @@ struct BudgetScene : StepScene {
 
 TEST(StepKnowledgeTest, TheRayBudgetLeavesSomeVerdictsStaleAndTheCursorCyclesThroughAll) {
     BudgetScene scene;
-    ASSERT_GT(5 * 2 * 6, k_vision_ray_budget);
+    ASSERT_GT(10 * k_vision_rays_per_agent, k_vision_ray_budget);
     scene.step();
     std::size_t const stale = static_cast<std::size_t>(std::ranges::count_if(
         scene.knowledge.agents, [](AgentKnowledge const& e) { return e.seen; }));
