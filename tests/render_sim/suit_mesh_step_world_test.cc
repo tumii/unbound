@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -13,11 +14,17 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -33,7 +40,11 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -321,6 +332,111 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
         EXPECT_GE(highest(body_mode[k_abdomen_index]), top - body_cell);
         EXPECT_GE(highest(mesh_mode[k_abdomen_index].base), top - mesh_cell);
     }
+}
+
+// One agent of each suit stepped at rest and posed as the renderer poses it: the `k_backpack` draw
+// of the mesh-mode suit (`suitMeshDraws` over the `buildSuitMeshes` table the 3D backend uploads)
+// carries the pack shell, more vertices than its stalks and sockets alone; and on the pack-aware
+// clearance table at the flame length the 3D backend uses, a straight-down wanted exhaust fires
+// every `k_main_lower` orb exactly along it in the rest check pose.
+class PackShellStepWorldTest : public ::testing::TestWithParam<suit::SuitType> {};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, PackShellStepWorldTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheShellAndStraightDownFiresEveryBottomMain) {
+    suit::SuitType const suit = GetParam();
+    GameMap const map = flatFloor();
+    WorldState world;
+    world.rules.constraint = freeHeading();
+    PlayerState agent;
+    agent.spawn.suit_type = suit;
+    agent.live.vitals.energy = suit::describe(suit).energy;
+    agent.live.vitals.armor = suit::describe(suit).armor;
+    agent.live.body.grounded = true;
+    world.agents.push_back(agent);
+    for (int tick = 0; tick < 30; ++tick) {
+        WorldInput input;
+        input.agent_inputs.push_back(PlayerInputState{});
+        world = stepWorld(world, input, map);
+    }
+    ASSERT_EQ(world.agents.size(), 1u);
+    PlayerState const& state = world.agents.front();
+    Vec3<double> const aim_dir = aimDirFromViewAngles(state);
+    Vec3<Length> const feet{state.live.body.position.x, state.live.body.position.y,
+                            state.live.body.position.z};
+    WeaponAim const aim{
+        .frame = aim_dir,
+        .target = feet + Vec3<Length>{aim_dir.x * 10'000.0 * mm, aim_dir.y * 10'000.0 * mm,
+                                      aim_dir.z * 10'000.0 * mm}};
+    BodyMotion const motion = bodyMotionTarget(state, aim);
+
+    std::array<render3d::SuitPartMeshes, k_body_part_max> const meshes =
+        render3d::buildSuitMeshes(suit);
+    std::vector<render3d::EntityMeshData> uploaded;
+    render::SuitMeshTable table;
+    auto const s = static_cast<std::size_t>(suit);
+    std::size_t backpack = k_body_part_max;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (suitCoreBody(suit)[i].kind == BodyPartKind::k_backpack) backpack = i;
+        table.base_mesh[s][i] = uploaded.size();
+        uploaded.push_back(meshes[i].base);
+        if (meshes[i].armor.vertices.empty()) continue;
+        table.armor_mesh[s][i] = uploaded.size();
+        uploaded.push_back(meshes[i].armor);
+    }
+    ASSERT_LT(backpack, k_body_part_max);
+    std::vector<render::SuitMeshDraw> const draws =
+        render::suitMeshDraws(state, AgentPresentation{}, aim, world.tick, motion, table,
+                              render::SuitMeshScope::k_whole, true);
+    std::size_t drawn = 0;
+    std::size_t pack_vertices = 0;
+    for (render::SuitMeshDraw const& draw : draws) {
+        if (draw.mesh != table.base_mesh[s][backpack]) continue;
+        ++drawn;
+        pack_vertices = uploaded[draw.mesh].vertices.size();
+    }
+    EXPECT_EQ(drawn, 1u);
+
+    FrameOffsetMm const chest_joint =
+        suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
+    std::size_t mounts = 0;
+    for (std::size_t m = 0; m < pods.size(); ++m) {
+        if (thrusterBone(pods[m]) != Bone::k_chest || pods[m].role == ThrusterRole::k_shoulder) {
+            continue;
+        }
+        mounts +=
+            render3d::buildTubeMesh(stalks[m].from, stalks[m].to, stalks[m].radius_mm, chest_joint)
+                .vertices.size();
+    }
+    for (ArmSocket const& socket : armSockets(suit)) {
+        mounts += render3d::buildArmSocketMesh(socket, chest_joint).vertices.size();
+    }
+    EXPECT_GT(pack_vertices, mounts);
+
+    MilliMeterF64 const flame = render::k_thruster_flame_length_mm * mm;
+    ThrusterClearance const clearance = buildThrusterClearance(suit, flame);
+    std::optional<std::size_t> down;
+    for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
+        JetDirection const g = k_jet_directions[e];
+        if (g.out == 0 && g.forward == 0 && g.up == -1) down = e;
+    }
+    ASSERT_TRUE(down.has_value());
+    ThrusterCheckScene const scene = thrusterCheckScene(suit, thrusterCheckPoses().front());
+    ThrusterCheckFiring const fired = thrusterCheckFiring(suit, clearance, scene, *down, flame);
+    ASSERT_EQ(fired.count, pods.size());
+    Vec3<double> const exhaust{0.0, 0.0, -1.0};
+    int mains = 0;
+    for (std::size_t i = 0; i < fired.count; ++i) {
+        if (pods[i].role != ThrusterRole::k_main_lower) continue;
+        ++mains;
+        EXPECT_TRUE(fired.fires[i].firing) << i;
+        EXPECT_LT(magnitude(fired.fires[i].axis - exhaust), 1e-9) << i;
+    }
+    EXPECT_EQ(mains, 2);
 }
 
 }  // namespace
