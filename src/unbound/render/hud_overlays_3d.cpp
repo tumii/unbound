@@ -477,4 +477,19 @@ void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
     draw_list->AddText(ImGui::GetFont(), k_label_font_px, text_pos, col, label);
 }
 
+void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
+                           int viewport_h, unbound::render3d::Vec3 const& base_mm,
+                           unbound::render3d::Vec3 const& top_mm, SDL_FColor color, int quarters) {
+    if (quarters <= 0) return;
+    unbound::render3d::ScreenPoint const base_sp = unbound::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), base_mm);
+    unbound::render3d::ScreenPoint const top_sp = unbound::render3d::worldToScreen(
+        camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), top_mm);
+    if (base_sp.behind || top_sp.behind) return;
+    MarkerBox const box = markerBox(static_cast<float>(base_sp.x), static_cast<float>(base_sp.y),
+                                    static_cast<float>(top_sp.x), static_cast<float>(top_sp.y));
+    drawMarkerCorners(ImGui::GetForegroundDrawList(), box, knowledgeCorners(quarters),
+                      markerColor(color));
+}
+
 }  // namespace unbound::render

@@ -25,6 +25,7 @@
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/knowledge.hpp"
 
 // What one frame of the app shell reads: the window events of the frame as SDL-free values, the
 // ImGui and panel state they were pumped under, and the session view. The app pumps SDL into these
@@ -221,8 +222,11 @@ struct FrameInputs {
     std::array<Loadout, 9> loadout_screen_rows{};
     ImGuiCapture imgui;
     PanelFlags panels;
-    PanelActions panel_actions;                     ///< the last frame's panel clicks
-    std::shared_ptr<SessionView const> view;        ///< the session view, read once per frame
+    PanelActions panel_actions;               ///< the last frame's panel clicks
+    std::shared_ptr<SessionView const> view;  ///< the session view, read once per frame
+    /// The local side's knowledge of its enemies this frame (app-owned, valid for the frame), or
+    /// null when there is no side (spectator, replay): everything draws unrestricted.
+    TeamKnowledge const* knowledge = nullptr;
     GameConfig const* config = nullptr;             ///< app-owned, never null
     ShellBindings const* bindings = nullptr;        ///< app-owned, never null
     InputBindings const* input_bindings = nullptr;  ///< app-owned, never null
