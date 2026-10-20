@@ -29,8 +29,8 @@ inline constexpr double k_vision_half_angle_rad = std::numbers::pi / 4.0;
 inline constexpr double k_vision_los_step_mm = 500.0;
 /// \brief The most vision rays one `stepKnowledge` call casts.
 inline constexpr int k_vision_ray_budget = 32;
-/// \brief The most candidate rays one enemy's vision verdict casts (D5: 32 = 8 enemies x 4
-///   candidate rays).
+/// \brief The most candidate rays one enemy's vision verdict casts; with
+///   `k_vision_ray_budget`, 8 enemies get a full set of candidate rays per update.
 inline constexpr int k_vision_rays_per_agent = 4;
 
 /// \brief The most quarters any sphere of `side` gives `target` in `world`.
