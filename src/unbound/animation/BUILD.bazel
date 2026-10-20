@@ -786,6 +786,41 @@ cc_test(
     ],
 )
 
+# The mesh-mode pack shell (spine, cowls, socket bosses, shoulder brackets) as exact solids at
+# rest; the pack body is a flame obstacle of :thruster_firing.
+cc_library(
+    name = "pack_shell",
+    srcs = ["pack_shell.cpp"],
+    hdrs = ["pack_shell.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_mount",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "pack_shell_smoke_test",
+    srcs = ["pack_shell_smoke_test.cc"],
+    deps = [
+        ":pack_shell",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The checks of a thruster layout (capsule, stow fit, the stow field of fire, the firing rule over
 # the 9-pose set).
 cc_library(
