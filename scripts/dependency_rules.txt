@@ -446,6 +446,7 @@ tools/scene_viewer -> render:view_tuning
 tools/scene_viewer -> shell
 tools/scene_viewer -> testing
 tools/scene_viewer -> ui
+tools/scene_viewer -> visibility
 tools/scene_viewer -> world
 
 # ui -> audio is a known exception to the rule that ui depends on common, world, state, kinematics,

@@ -234,6 +234,7 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:spectator_rows",
+        "//src/unbound/visibility:knowledge",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
         "//third_party/sdl3",
@@ -244,10 +245,12 @@ cc_binary(
         "//unbound/game:bot_name",
         "//unbound/game:flag",
         "//unbound/kinematics:constraint",
+        "//unbound/kinematics:knowledge",
         "//unbound/kinematics:presentation_fold",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
     ],
 )
 

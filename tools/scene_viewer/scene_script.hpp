@@ -405,6 +405,12 @@ struct SceneScript {
     ///   the 100 ms warm-up the beam is drawn, the left arm points, and the lasered agent's tube
     ///   shows when the beam ends on one. Off by default.
     bool laser = false;
+    /// `--knowledge`: the scene's HUD follows the knowledge of agents[0]'s side
+    ///   (`knowledgeSideFor(true, agents[0] id, agents[0] team)`), stepped every tick over the
+    ///   stepped world by a `visibility::KnowledgeTracker` and passed to the frame scene (corner
+    ///   markers, gated nameplates) and the overview (`--hud`'s minimap). Off by default: every
+    ///   agent draws unrestricted.
+    bool knowledge = false;
     /// `--spectator-hud`: draws the default spectator layout
     ///   (`app::spectatorHudLinesFromConfig(GameConfig{})`) instead of any `--hud` layout, with
     ///   player-list rows from `ui::buildSpectatorRows` -- over the scene's own agents (each its
@@ -443,14 +449,15 @@ struct SceneScript {
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see
 ///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
-///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:`
-///   prefix on a `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>`
-///   action. On success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is
-///   always present (built from `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade
-///   <chassis>:<payload>`/`--ego-team`/ `--spawn-xy`/`--spawn`), and every field `args` did not set
-///   keeps `SceneScript`'s own default. `--suit <v>` and `--agent suit=<v>` accept exactly a
-///   `suit::name` value (case-sensitive, via `suit::suitFromName`: `light`/`medium`/`heavy`); any
-///   other value, e.g. `Heavy`, fails with `"unknown --suit '<v>'"` or `"--agent: unknown suit
+///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value),
+///   `--knowledge` (no value), a `<i>:` prefix on a `--do` element (targets `agents[i]`; absent =
+///   `agents[0]`) and the `aim_at:<i>` action. On success, `shots_ms` comes back sorted ascending
+///   and deduplicated, `agents[0]` is always present (built from
+///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
+///   `--spawn-xy`/`--spawn`), and every field `args` did not set keeps `SceneScript`'s own default.
+///   `--suit <v>` and `--agent suit=<v>` accept exactly a `suit::name` value (case-sensitive, via
+///   `suit::suitFromName`: `light`/`medium`/`heavy`); any other value, e.g. `Heavy`, fails with
+///   `"unknown --suit '<v>'"` or `"--agent: unknown suit
 ///   '<v>'"` respectively. On failure, the returned string names what was wrong (e.g. `"--out is
 ///   required"`, `"unknown --camera 'sideways'"`, `"switch: slot 9 is out of range (0..4)"`, an
 ///   unknown `--agent` key, an out-of-range `--agent` `team`/`loadout`/`flag`, a `<i>:`/`aim_at`
