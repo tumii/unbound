@@ -19,7 +19,7 @@ namespace unbound::visibility {
 namespace {
 
 constexpr int k_pairs = 8;
-constexpr double k_distance_mm = 240'000.0;  // close to the vision range: rays run long
+constexpr double k_distance_mm = 0.96 * k_vision_range_mm;
 constexpr double k_spacing_mm = 5000.0;
 constexpr int k_steps = 100;
 constexpr double k_bound_ms = 2.0;
@@ -35,7 +35,7 @@ PlayerState agentAt(std::uint64_t id, std::uint8_t team, double x_mm, double y_m
         Vec3Point<ExactLength>{std::llround(x_mm) * mm, std::llround(y_mm) * mm, 0 * mm};
     agent.live.body.prev_position = agent.live.body.position;
     agent.live.body.grounded = true;
-    return agent;  // view yaw 0: looking along +x, at the enemies
+    return agent;
 }
 
 // A wall-clock probe, not a correctness test: the knowledge update's documented cost bound.

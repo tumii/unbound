@@ -32,7 +32,9 @@ namespace unbound::visibility {
 namespace {
 
 constexpr KnowledgeSide k_side{1, 0};
-constexpr NanosecondI64 k_period_step = std::int64_t{100'000'000} * ns;
+constexpr NanosecondI64 k_period_step = k_knowledge_period;
+constexpr int k_full_decay_steps =
+    static_cast<int>(toNanos(k_info_gathered_max) / toNanos(k_knowledge_period)) + 2;
 TickPoint const k_t0 = tickFromNanos(10'000'000'000);
 
 // A light-suited live agent with its feet at (x, y, 0) looking level along `yaw_rad`.
@@ -256,7 +258,7 @@ TEST(VisionRayClearTest, ABoxBetweenThePointsBlocks) {
 }
 
 TEST(VisionRayClearTest, ASolidRegionBetweenThePointsBlocks) {
-    GameMap const map = halfHeightDivider();  // a wall along y = 0, floor to 2.5 m
+    GameMap const map = halfHeightDivider();
     EXPECT_FALSE(visionRayClear(map, {0.0, -5000.0, 1000.0}, {0.0, 5000.0, 1000.0}));
 }
 
@@ -346,7 +348,7 @@ TEST(LaserTrackedAgentsTest, AMarkOnADeadOrMissingAgentTracksNothing) {
 TEST(LaserTrackedAgentsTest, TheIdsComeSortedWithoutDuplicates) {
     LaserScene scene(2);
     scene.world.agents.push_back(agentAt(3, 2, 0, 40'000));
-    holdLaser(&scene.world.agents[0]);  // on agent 1
+    holdLaser(&scene.world.agents[0]);
     scene.world.deployables = {markerTurret(1, 1, 99, 3), markerTurret(2, 1, 99, 1),
                                markerTurret(3, 1, 99, 3)};
     EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side),
@@ -357,7 +359,8 @@ TEST(LaserTrackedAgentsTest, TheIdsComeSortedWithoutDuplicates) {
 
 // The side's sensor (agent 0, team 1) at the origin and one enemy (agent 1, team 2) 60 m along
 // +x, far outside every sphere, on the flat floor.
-constexpr double k_far_mm = 60'000.0;
+double const k_far_mm =
+    (k_agent_detection.sparse_range.numerical_value_in(mm) + k_vision_range_mm) / 4.0;
 
 struct StepScene {
     GameMap map = flatFloor();
@@ -401,7 +404,7 @@ TEST(StepKnowledgeTest, AnEnemyInViewGainsOneQuarterPerQuarterDuration) {
 }
 
 TEST(StepKnowledgeTest, AnEnemyOutOfViewLosesOneQuarterPerQuarterDurationDownToNone) {
-    StepScene scene(std::numbers::pi);  // facing away
+    StepScene scene(std::numbers::pi);
     scene.startWith({.agent_id = 1, .gathered = k_info_gathered_max});
     int const steps_per_quarter = static_cast<int>(k_info_quarter_duration / k_period_step);
     for (int q = k_info_quarters - 1; q >= 0; --q) {
@@ -417,7 +420,7 @@ TEST(StepKnowledgeTest, AnEnemyBehindABoxNeverGains) {
     StepScene scene;
     scene.map.structures.push_back(boxAt(k_far_mm - 3000.0, 0.0, 500.0, 4000.0, 5000.0));
     scene.step(0 * ns);
-    for (int s = 0; s < 40; ++s) scene.step();
+    for (int s = 0; s < k_full_decay_steps; ++s) scene.step();
     EXPECT_EQ(entryOf(scene.knowledge, 1)->gathered, 0 * ns);
     EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
 }
@@ -428,19 +431,19 @@ TEST(StepKnowledgeTest, ASphereRingHoldsItsQuartersOutOfViewUntilTheEnemyLeavesI
     double const in_ring = mmOf(distanceGiving(k_agent_detection, ring_quarters));
     scene.world.agents[1] = agentAt(1, 2, in_ring, 0);
     scene.startWith({.agent_id = 1, .gathered = k_info_gathered_max});
-    for (int s = 0; s < 40; ++s) {
+    for (int s = 0; s < k_full_decay_steps; ++s) {
         scene.step();
         ASSERT_GE(scene.info()->quarters, ring_quarters) << "step " << s;
     }
     EXPECT_EQ(scene.info()->quarters, ring_quarters) << "decayed down to the ring";
 
     scene.world.agents[1] = agentAt(1, 2, k_far_mm, 0);
-    for (int s = 0; s < 40; ++s) scene.step();
+    for (int s = 0; s < k_full_decay_steps; ++s) scene.step();
     EXPECT_EQ(scene.info()->quarters, 0) << "outside the sphere it decays on";
 }
 
 TEST(StepKnowledgeTest, ATrackedEnemyHasFullInformationUntilTheTrackRunsOutThenDecays) {
-    StepScene scene(std::numbers::pi);  // the sensor looks away; only the mark informs
+    StepScene scene(std::numbers::pi);
     scene.world.deployables = {markerTurret(7, 1, 0, 1)};
     scene.step(0 * ns);
     EXPECT_EQ(scene.info(), (AgentInfo{k_info_quarters, true}));
@@ -536,6 +539,7 @@ struct BudgetScene : StepScene {
 
 TEST(StepKnowledgeTest, TheRayBudgetLeavesSomeVerdictsStaleAndTheCursorCyclesThroughAll) {
     BudgetScene scene;
+    ASSERT_GE(5 * 2, k_vision_rays_per_agent);
     ASSERT_GT(10 * k_vision_rays_per_agent, k_vision_ray_budget);
     scene.step();
     std::size_t const stale = static_cast<std::size_t>(std::ranges::count_if(
@@ -564,6 +568,107 @@ TEST(StepKnowledgeTest, EqualInputsGiveEqualOutputs) {
         b.step();
         EXPECT_EQ(a.knowledge, b.knowledge) << "step " << s;
     }
+}
+
+TEST(StepKnowledgeTest, ADeadSensorGivesNoVision) {
+    StepScene scene;
+    scene.world.agents[0].live.vitals.armor = 0;
+    scene.step(0 * ns);
+    for (int s = 0; s < k_full_decay_steps; ++s) scene.step();
+    EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
+    EXPECT_EQ(entryOf(scene.knowledge, 1)->gathered, 0 * ns);
+}
+
+TEST(StepKnowledgeTest, TheStepUsesThisCallsFreshVerdict) {
+    StepScene in_view;
+    in_view.startWith({.agent_id = 1, .gathered = 0 * ns, .seen = false});
+    in_view.step();
+    EXPECT_TRUE(entryOf(in_view.knowledge, 1)->seen);
+    EXPECT_EQ(entryOf(in_view.knowledge, 1)->gathered, k_period_step);
+
+    StepScene away(std::numbers::pi);
+    away.startWith({.agent_id = 1, .gathered = k_info_gathered_max, .seen = true});
+    away.step();
+    EXPECT_FALSE(entryOf(away.knowledge, 1)->seen);
+    EXPECT_EQ(entryOf(away.knowledge, 1)->gathered, k_info_gathered_max - k_period_step);
+}
+
+TEST(StepKnowledgeTest, VisionAddsOnTopOfARingsFloor) {
+    StepScene scene;
+    int const ring_quarters = 2;
+    scene.world.agents[1] =
+        agentAt(1, 2, mmOf(distanceGiving(k_agent_detection, ring_quarters)), 0);
+    scene.startWith(
+        {.agent_id = 1, .gathered = k_info_quarter_duration * ring_quarters, .seen = true});
+    int const steps_per_quarter = static_cast<int>(k_info_quarter_duration / k_period_step);
+    for (int s = 0; s < steps_per_quarter; ++s) scene.step();
+    EXPECT_EQ(scene.info()->quarters, ring_quarters + 1);
+}
+
+TEST(StepKnowledgeTest, ATrackedEntryKeepsItsSeenUnchanged) {
+    StepScene scene;
+    scene.world.deployables = {markerTurret(7, 1, 0, 1)};
+    scene.startWith({.agent_id = 1, .gathered = 0 * ns, .seen = false});
+    scene.step();
+    ASSERT_TRUE(scene.info()->tracked);
+    EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen) << "in the open and in view, yet unchanged";
+}
+
+TEST(StepKnowledgeTest, AnEntryWithAFullFloorKeepsItsSeenUnchanged) {
+    StepScene scene;
+    scene.world.agents[1] =
+        agentAt(1, 2, mmOf(distanceGiving(k_agent_detection, k_info_quarters)), 0);
+    scene.startWith({.agent_id = 1, .gathered = 0 * ns, .seen = false});
+    scene.step();
+    EXPECT_EQ(scene.info()->quarters, k_info_quarters);
+    EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
+
+    StepScene behind(std::numbers::pi);
+    behind.world.agents[1] =
+        agentAt(1, 2, -mmOf(distanceGiving(k_agent_detection, k_info_quarters)), 0);
+    behind.world.agents[0].live.look.view_yaw = yawToQuantum(0.0);
+    behind.startWith({.agent_id = 1, .gathered = 0 * ns, .seen = true});
+    behind.step();
+    EXPECT_TRUE(entryOf(behind.knowledge, 1)->seen) << "behind the sensor, yet unchanged";
+}
+
+// More in-cone sensors on one walled enemy (1) than one call's budget could cast for it, and open
+// enemies beside it.
+struct CapScene : StepScene {
+    int sensors = k_vision_ray_budget / 2 + 1;
+    CapScene() {
+        world.agents.clear();
+        for (int i = 0; i < sensors; ++i) {
+            world.agents.push_back(
+                agentAt(100 + static_cast<std::uint64_t>(i), 1, 0, static_cast<double>(i) * 500.0));
+        }
+        world.agents.push_back(agentAt(1, 2, k_far_mm, 0));
+        knowledge.agents.push_back({.agent_id = 1, .gathered = 0 * ns, .seen = true});
+        for (std::uint64_t i = 0; i < 6; ++i) {
+            double const y =
+                (i % 2 == 0 ? 1.0 : -1.0) * (15'000.0 + static_cast<double>(i) * 2000.0);
+            world.agents.push_back(agentAt(2 + i, 2, k_far_mm, y));
+            knowledge.agents.push_back({.agent_id = 2 + i, .gathered = 0 * ns, .seen = false});
+        }
+        map.structures.push_back(boxAt(k_far_mm - 3000.0, 0.0, 500.0, 6000.0, 8000.0));
+    }
+};
+
+TEST(StepKnowledgeTest, AWalledEnemyWithManyCandidatesGetsAFreshVerdictInOneCall) {
+    CapScene scene;
+    ASSERT_GT(scene.sensors * 2, k_vision_rays_per_agent);
+    ASSERT_GT(scene.sensors * 2, k_vision_ray_budget);
+    scene.step();
+    EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
+}
+
+TEST(StepKnowledgeTest, AWalledEnemyWithManyCandidatesDoesNotStallTheOthers) {
+    CapScene scene;
+    for (int s = 0; s < 3; ++s) scene.step();
+    for (std::uint64_t id = 2; id < 8; ++id) {
+        EXPECT_TRUE(entryOf(scene.knowledge, id)->seen) << id;
+    }
+    EXPECT_FALSE(entryOf(scene.knowledge, 1)->seen);
 }
 
 // --- KnowledgeTracker ---
