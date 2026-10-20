@@ -2314,6 +2314,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+cc_test(
+    name = "knowledge_marker_test",
+    srcs = ["knowledge_marker_test.cc"],
+    deps = [
+        ":knowledge_marker",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Star field shaders: a fixed point-list sky the vertex shader positions at
 # camera_position + direction * k_star_distance_mm each frame (see
 # shaders/star.vert) -- a relative-speed cue against the terrain/entities.
