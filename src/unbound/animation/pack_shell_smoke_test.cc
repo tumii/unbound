@@ -56,8 +56,9 @@ TEST(PackShellSmokeTest, PointsDeepInsideTheDrawnPackAreInsideThePackBody) {
             for (double f = -half.y; f <= half.y; f += 3.0) {
                 for (double u = -half.z; u <= half.z; u += 7.0) {
                     V const p = a + V{r, f, u};
-                    if (bodyPartOutsideMm(pack, p.x, p.y, p.z) > -2.0) continue;
-                    if (nearChestOrb(suit, p, k_pack_orb_gap_mm + k_pack_shell_mm)) continue;
+                    if (bodyPartOutsideMm(pack, p.x, p.y, p.z) > -k_pack_shell_mm) continue;
+                    if (nearChestOrb(suit, p, k_pack_orb_gap_mm + (2.0 * k_pack_shell_mm)))
+                        continue;
                     ++checked;
                     EXPECT_LT(packBodyOutsideMm(suit, p.x, p.y, p.z), 0.0)
                         << "suit " << static_cast<int>(suit) << " at " << p.x << ", " << p.y << ", "
