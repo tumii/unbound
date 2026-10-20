@@ -74,6 +74,21 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "knowledge_test",
+    srcs = ["knowledge_test.cc"],
+    deps = [
+        ":knowledge",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "flag",
     hdrs = ["flag.hpp"],
