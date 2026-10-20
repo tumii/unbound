@@ -236,7 +236,7 @@ TEST(ExhaustClearsPackTest, AMainOrbFiringStraightForwardIntoTheSpineDoesNotClea
     }
 }
 
-TEST(ExhaustClearsPackTest, AFootOrbFiringStraightDownClears) {
+TEST(ExhaustClearsPackTest, EveryAllowedJetOfAFootOrbClears) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
@@ -244,8 +244,13 @@ TEST(ExhaustClearsPackTest, AFootOrbFiringStraightDownClears) {
                 pods[i].role != ThrusterRole::k_foot_outer) {
                 continue;
             }
-            EXPECT_TRUE(exhaustClearsPack(suit, i, Vec3<double>{0.0, 0.0, -1.0}, k_long))
-                << suit::name(suit) << " pod " << i;
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                EXPECT_TRUE(
+                    exhaustClearsPack(suit, i, thrusterJetDirection(k, pods[i].side), k_long))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+            }
         }
     }
 }
