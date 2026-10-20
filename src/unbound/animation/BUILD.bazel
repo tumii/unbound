@@ -724,17 +724,53 @@ cc_library(
     deps = ["//unbound/modelling:suit"],
 )
 
+# The rest-pose exhaust geometry shared by the clearance table and the pack shell: the direction
+# grid and its representatives, jet directions, forbidden cones, the sampled column check.
+cc_library(
+    name = "thruster_exhaust",
+    srcs = ["thruster_exhaust.cpp"],
+    hdrs = ["thruster_exhaust.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_clearance",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "thruster_exhaust_test",
+    srcs = ["thruster_exhaust_test.cc"],
+    deps = [
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
-# buildThrusterClearance). On //unbound/common and modelling only, so render:suit_mesh
-# reads the idle axis without pulling in :pose.
+# exhaustClearsPack, buildThrusterClearance). On //unbound/common, modelling, :thruster_exhaust
+# and :pack_shell only, so render:suit_mesh reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
     srcs = ["thruster_firing.cpp"],
     hdrs = ["thruster_firing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":pack_shell",
         ":thruster_clearance",
+        ":thruster_exhaust",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -770,6 +806,7 @@ cc_test(
     name = "thruster_mount_test",
     srcs = ["thruster_mount_test.cc"],
     deps = [
+        ":pack_shell",
         ":thruster_firing",
         ":thruster_mount",
         ":weapon_parts",
@@ -780,6 +817,63 @@ cc_test(
         "//unbound/modelling:anatomy",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The mesh-mode pack shell (spine, cowls, socket bosses, shoulder brackets) as exact solids at
+# rest; the pack body is a flame obstacle of :thruster_firing.
+cc_library(
+    name = "pack_shell",
+    srcs = ["pack_shell.cpp"],
+    hdrs = ["pack_shell.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        ":thruster_mount",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "pack_shell_test",
+    srcs = ["pack_shell_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":pack_shell",
+        ":thruster_layout_check",
+        ":thruster_mount",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "pack_shell_smoke_test",
+    srcs = ["pack_shell_smoke_test.cc"],
+    deps = [
+        ":pack_shell",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

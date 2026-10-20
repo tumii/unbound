@@ -2,11 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 #include <numbers>
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/pack_shell.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
+#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
@@ -33,6 +37,39 @@ std::array<float, 3> meshPoint(V const& p, FrameOffsetMm joint) {
 /// \brief Body-frame direction `d` in mesh axes.
 std::array<float, 3> meshDirection(V const& d) {
     return {static_cast<float>(d.x), static_cast<float>(d.z), static_cast<float>(d.y)};
+}
+
+/// \brief The grid shifts `buildPackShellMesh` tries, in order: thirds of a cell along local `y`
+///   and `z` (the grid stays centred in `x`).
+constexpr std::array<std::array<double, 2>, 9> k_pack_grid_shifts{{{0.0, 0.0},
+                                                                   {1.0 / 3.0, 0.0},
+                                                                   {0.0, 1.0 / 3.0},
+                                                                   {1.0 / 3.0, 1.0 / 3.0},
+                                                                   {2.0 / 3.0, 0.0},
+                                                                   {0.0, 2.0 / 3.0},
+                                                                   {2.0 / 3.0, 1.0 / 3.0},
+                                                                   {1.0 / 3.0, 2.0 / 3.0},
+                                                                   {2.0 / 3.0, 2.0 / 3.0}}};
+
+/// \brief How many triangles of `mesh` have a vertex whose normal does not point to the triangle's
+///   counter-clockwise side (`dot(face normal, vertex normal) <= 0`).
+std::size_t foldedTriangles(EntityMeshData const& mesh) {
+    std::size_t folded = 0;
+    for (std::size_t t = 0; t + 2 < mesh.indices.size(); t += 3) {
+        auto const at = [&](std::size_t k) {
+            std::array<float, 3> const& p = mesh.vertices[mesh.indices[t + k]].position;
+            return V{p[0], p[1], p[2]};
+        };
+        V const face = cross(at(1) - at(0), at(2) - at(0));
+        for (std::size_t k = 0; k < 3; ++k) {
+            std::array<float, 3> const& n = mesh.vertices[mesh.indices[t + k]].normal;
+            if (dot(face, V{n[0], n[1], n[2]}) <= 0.0) {
+                ++folded;
+                break;
+            }
+        }
+    }
+    return folded;
 }
 
 }  // namespace
@@ -66,6 +103,44 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
                                  .axis_b = meshDirection(V{0.0, radius, 0.0})});
     }
     return buildLoft(rings, k_socket_segments, MeshTone::k_primary);
+}
+
+EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint) {
+    PackBounds const bounds = packShellBounds(suit);
+    std::array<double, 3> const joint{mmOf(chest_joint.right), mmOf(chest_joint.forward),
+                                      mmOf(chest_joint.up)};
+    std::array<std::size_t, 3> constexpr k_body_axis_of_local{0, 2, 1};
+    SurfaceNetsGrid centred{.min_mm = {}, .cell_mm = k_pack_cell_mm, .cells = {}};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        std::size_t const body_axis = k_body_axis_of_local[axis];
+        double const low = bounds.low[body_axis] - joint[body_axis];
+        double const high = bounds.high[body_axis] - joint[body_axis];
+        int const cells =
+            static_cast<int>(std::ceil((high - low + (4.0 * k_pack_cell_mm)) / k_pack_cell_mm));
+        centred.cells[axis] = cells;
+        centred.min_mm[axis] = ((low + high) * 0.5) - (0.5 * k_pack_cell_mm * cells);
+    }
+    auto const outside = [&](std::array<double, 3> const& local) {
+        return packShellOutsideMm(suit, local[0] + joint[0], local[2] + joint[1],
+                                  local[1] + joint[2]);
+    };
+    EntityMeshData best;
+    std::size_t best_folded = std::numeric_limits<std::size_t>::max();
+    for (std::array<double, 2> const& shift : k_pack_grid_shifts) {
+        SurfaceNetsGrid grid = centred;
+        for (std::size_t axis = 1; axis < 3; ++axis) {
+            grid.min_mm[axis] -= shift[axis - 1] * k_pack_cell_mm;
+            grid.cells[axis] += 1;
+        }
+        EntityMeshData mesh = buildSurfaceNets(outside, grid, MeshTone::k_primary);
+        std::size_t const folded = foldedTriangles(mesh);
+        if (folded < best_folded) {
+            best_folded = folded;
+            best = std::move(mesh);
+        }
+        if (best_folded == 0) break;
+    }
+    return best;
 }
 
 }  // namespace unbound::render3d

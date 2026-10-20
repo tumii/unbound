@@ -1283,7 +1283,7 @@ cc_library(
     ],
 )
 
-# The thruster mounts as meshes (stalk tubes, arm sockets).
+# The thruster mounts as meshes (stalk tubes, arm sockets, the pack shell).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],
@@ -1292,7 +1292,10 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
+        ":surface_nets",
+        "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_mount",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:frame_offset",
@@ -1306,6 +1309,8 @@ cc_test(
     deps = [
         ":entity_vertex",
         ":mount_mesh",
+        ":suit_mesh",
+        "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1354,6 +1359,7 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_mount",

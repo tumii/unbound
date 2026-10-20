@@ -21,6 +21,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound {
 namespace {
@@ -201,6 +202,79 @@ TEST(ThrusterClearanceCellTest, NegatingXMapsEveryCellOntoACell) {
 
 // --- buildThrusterClearance ---
 
+// --- exhaustClearsPack ---
+
+TEST(ExhaustClearsPackTest, EveryAllowedJetOfAChestOrbClearsAtTheOutletAndAtLength) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::size_t checked = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (thrusterBone(pods[i]) != Bone::k_chest) continue;
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                Vec3<double> const jet = thrusterJetDirection(k, pods[i].side);
+                EXPECT_TRUE(exhaustClearsPack(suit, i, jet, 0.0 * mm))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+                EXPECT_TRUE(exhaustClearsPack(suit, i, jet, k_long))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+                ++checked;
+            }
+        }
+        EXPECT_GT(checked, 0U) << suit::name(suit);
+    }
+}
+
+// At the flame length, every open cell's representative the body leaves clear also clears the pack.
+TEST(ExhaustClearsPackTest, EveryOpenRepresentativeTheBodyClearsAlsoClearsThePack) {
+    MilliMeterF64 const length = MilliMeterF64{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::size_t checked = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
+                Vec3<double> const e = thrusterClearanceCellRepresentative(c);
+                if (!exhaustClearsBody(suit, i, e, length)) continue;
+                ++checked;
+                EXPECT_TRUE(exhaustClearsPack(suit, i, e, length))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+        EXPECT_GT(checked, 0U) << suit::name(suit);
+    }
+}
+
+TEST(ExhaustClearsPackTest, AMainOrbFiringStraightForwardIntoTheSpineDoesNotClear) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role != ThrusterRole::k_main_lower) continue;
+            EXPECT_FALSE(exhaustClearsPack(suit, i, Vec3<double>{0.0, 1.0, 0.0}, k_long))
+                << suit::name(suit) << " pod " << i;
+        }
+    }
+}
+
+TEST(ExhaustClearsPackTest, EveryAllowedJetOfAFootOrbClears) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role != ThrusterRole::k_foot_rear &&
+                pods[i].role != ThrusterRole::k_foot_outer) {
+                continue;
+            }
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                EXPECT_TRUE(
+                    exhaustClearsPack(suit, i, thrusterJetDirection(k, pods[i].side), k_long))
+                    << suit::name(suit) << " pod " << i << " jet " << k;
+            }
+        }
+    }
+}
+
 ThrusterClearance const& tableOf(suit::SuitType suit) {
     static std::array<ThrusterClearance, 3> const k_tables = {
         buildThrusterClearance(suit::SuitType::k_light, k_long),
@@ -219,14 +293,15 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
     }
 }
 
-TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellsRepresentative) {
+TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAndPackAtTheCellsRepresentative) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
         for (std::size_t i = 0; i < t.pods; ++i) {
             for (std::size_t c = i % 7; c < k_thruster_clearance_cells; c += 9) {
-                EXPECT_EQ(
-                    t.clear[i].test(c),
-                    exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), k_long))
+                Vec3<double> const representative = thrusterClearanceCellRepresentative(c);
+                EXPECT_EQ(t.clear[i].test(c),
+                          exhaustClearsBody(suit, i, representative, k_long) &&
+                              exhaustClearsPack(suit, i, representative, k_long))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
@@ -256,12 +331,71 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
 
 // --- buildThrusterClearance(parts, pods, length) ---
 
-TEST(BuildThrusterClearanceOverloadTest, EqualsTheSuitOverloadBitForBit) {
+ThrusterClearance const& spanTableOf(suit::SuitType suit) {
+    static std::array<ThrusterClearance, 3> const k_tables = {
+        buildThrusterClearance(suitBody(suit::SuitType::k_light),
+                               suitThrusters(suit::SuitType::k_light), k_long),
+        buildThrusterClearance(suitBody(suit::SuitType::k_medium),
+                               suitThrusters(suit::SuitType::k_medium), k_long),
+        buildThrusterClearance(suitBody(suit::SuitType::k_heavy),
+                               suitThrusters(suit::SuitType::k_heavy), k_long)};
+    return k_tables[static_cast<std::size_t>(suit)];
+}
+
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadIsASubsetOfIt) {
     for (suit::SuitType const suit : k_suits) {
-        ThrusterClearance const t =
-            buildThrusterClearance(suitBody(suit), suitThrusters(suit), k_long);
+        ThrusterClearance const& t = spanTableOf(suit);
         EXPECT_EQ(t.pods, tableOf(suit).pods) << suit::name(suit);
-        EXPECT_EQ(t.clear, tableOf(suit).clear) << suit::name(suit);
+        for (std::size_t i = 0; i < k_max_thrusters; ++i) {
+            EXPECT_TRUE((tableOf(suit).clear[i] & ~t.clear[i]).none())
+                << suit::name(suit) << " pod " << i;
+        }
+    }
+}
+
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJetCell) {
+    std::array<Vec3<double>, k_thruster_clearance_cells> representatives{};
+    for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+        representatives[c] = thrusterClearanceCellRepresentative(c);
+    }
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            std::uint32_t const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (std::uint32_t{1} << k)) != 0) continue;
+                Vec3<double> const jet = thrusterJetDirection(k, pods[i].side);
+                for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                    Vec3<double> const& r = representatives[c];
+                    if (r.x != jet.x || r.y != jet.y || r.z != jet.z) continue;
+                    EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
+                        << suit::name(suit) << " pod " << i << " jet " << k << " cell " << c;
+                }
+            }
+        }
+    }
+}
+
+// Coder-written: the pack keeps every flame the body allows. At `k_thruster_flame_length` (here
+// `k_long`), for every pod and every cell open for its role (so every cell whose representative is
+// not forbidden), the pack-aware bit equals the body table's.
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        int open = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                bool const representative_allowed = !thrusterForbidden(
+                    suit, pods[i].role, pods[i].side, thrusterClearanceCellRepresentative(c));
+                bool const cell_open = thrusterCellOpen(suit, pods[i].role, pods[i].side, c);
+                EXPECT_TRUE(cell_open || !representative_allowed) << i << " cell " << c;
+                if (!cell_open) continue;
+                ++open;
+                EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+        EXPECT_GT(open, 0) << suit::name(suit);
     }
 }
 
@@ -275,7 +409,7 @@ TEST(BuildThrusterClearanceOverloadTest, MovingOnePodChangesOnlyThatPodsBits) {
         ASSERT_EQ(t.pods, pods.size());
         for (std::size_t i = 0; i < k_max_thrusters; ++i) {
             if (i == moved) continue;
-            EXPECT_EQ(t.clear[i], tableOf(suit).clear[i]) << suit::name(suit) << " pod " << i;
+            EXPECT_EQ(t.clear[i], spanTableOf(suit).clear[i]) << suit::name(suit) << " pod " << i;
         }
         for (std::size_t c = 0; c < k_thruster_clearance_cells; c += 5) {
             Vec3<double> const centre{
