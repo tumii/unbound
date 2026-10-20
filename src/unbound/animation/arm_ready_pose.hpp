@@ -161,6 +161,7 @@ namespace detail {
 ///   animation/arm_layout.hpp's `armReadyViolations`; on the shipped rows they are measured, not
 ///   promised (see there).
 ///   Pure.
+/// \todo ISSUE 26-10-13-02 Ready-arm segment lengths
 [[nodiscard]] ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double side,
                                         weapon::WeaponType type, double tau,
                                         BodyMotion const& motion = {});

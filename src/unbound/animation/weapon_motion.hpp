@@ -432,24 +432,23 @@ struct WeaponPartPoses {
     return 0.0;
 }
 
-/// \brief The gap between a strapped sidearm or sword box and the forearm's radius at the elbow
+/// \brief The gap between the strapped sword box and the forearm's radius at the elbow
 ///   grown by the full inflation (`forearm_radius.start + inflation`, the forearm capsule's widest
 ///   end; a clearance envelope at or outside the drawn forearm, which grows by half of it).
 inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 
 namespace detail {
 
-/// \brief The forearm rest of `idleWeaponPose` on the arm `arm` (the right arm's sidearm when
-///   `right_arm`, else the left arm's melee weapon) for the heading `heading`, a weapon of half
-///   extents `half_extents` and body proportions `proportions`: exactly the box `idleWeaponPose`
-///   documents with `S`, `E`, `W` the arm's shoulder, elbow and wrist. Pure.
+/// \brief The melee rest of `idleWeaponPose` on the left arm `arm` for the heading `heading`, a
+///   weapon of half extents `half_extents` and body proportions `proportions`: exactly the box
+///   `idleWeaponPose` documents with `S`, `E`, `W` the arm's shoulder, elbow and wrist. Pure.
 /// \pre `arm`'s segments non-degenerate.
 [[nodiscard]] inline WeaponBoxPose forearmRestPose(HumanArmPose const& arm,
                                                    HeadingBasis const& heading,
-                                                   Vec3<Length> const& half_extents, bool right_arm,
+                                                   Vec3<Length> const& half_extents,
                                                    BodyProportions const& proportions) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
-    double const side = right_arm ? 1.0 : -1.0;
+    double const side = -1.0;
     Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
     Vec3<double> const upper = normalized(arm.shoulder - arm.elbow);
     Vec3<double> const outward = heading.right * side;
@@ -465,13 +464,12 @@ namespace detail {
         n = normalized(bend_normal);
         if (dot(n, outward) < 0.0) n = n * -1.0;
     }
-    Vec3<double> const forward = right_arm ? axis : axis * -1.0;
+    Vec3<double> const forward = axis * -1.0;
     Vec3<double> const right = n * side;
     Vec3<double> const up = cross(right, forward);
     Length const offset = MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
                           half_extents.x + k_forearm_rest_gap_mm;
-    Vec3<Length> const along_forearm = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
-                                                 : arm.wrist + forward * half_extents.z;
+    Vec3<Length> const along_forearm = arm.wrist + forward * half_extents.z;
     Vec3<Length> const center = along_forearm + n * offset;
     return WeaponBoxPose{center, forward, right, up, half_extents};
 }
@@ -479,9 +477,11 @@ namespace detail {
 }  // namespace detail
 
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
-///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` along
-///   the outside of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along
-///   the outside of the left forearm, `k_small`/`k_medium` on their tube stow
+///   carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot)`): `k_side_arm` on its
+///   link at rest, under the right forearm, muzzle forward (`sidearmHarnessPose(suit, weapon, R,
+///   {1, 0}).gun` with `R = humanArmPoses(state, aim, now, motion, presentation).right`: front
+///   just behind the wrist, top just under the forearm, `k_sidearm_rest`), `k_melee` along the
+///   outside of the left forearm, `k_small`/`k_medium` on their tube stow
 ///   (`tubeStowPose(state, aim, slot, motion)`, animation/tube_switch.hpp: lying across the
 ///   pack, barrel left, grip back, the small gun on the lower pack, the medium gun on the upper
 ///   pack), `k_large` hanging muzzle up from the large arm's claws
@@ -495,10 +495,12 @@ namespace detail {
 ///   below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.live.slots.current <
-///   k_inventory_slot_count`; every field of `motion` finite.
+///   k_inventory_slot_count`; every field of `motion` finite; for a `k_side_arm` slot, the right
+///   arm `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/8`: the hand
+///   bent no more than about 83 degrees off the forearm).
 /// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
 ///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
-///   Forearm (sidearm: right arm, `s = +1`; melee: left arm, `s = -1`) with shoulder
+///   Forearm (the melee weapon, left arm, `s = -1`) with shoulder
 ///   `S`, elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim, now, motion)`, forearm
 ///   axis `a = unit(W - E)` and upper-arm axis `u = unit(S - E)`: with `m` = `s*h.right` minus
 ///   its `a` component, normalised, and `d = max(0, -m.z)` (how far `m` points down; 0 when `m`
@@ -509,18 +511,15 @@ namespace detail {
 ///   `dot(n, u) > 0` (the outward normal leans toward the upper arm) and `|cross(a, u)| >= 1e-6`,
 ///   `n` is replaced by `normalize(cross(a, u))`, negated when its dot with `s*h.right`
 ///   is negative (the elbow's bend-plane normal on the arm's outer side). So `dot(n, u) <= 0`
-///   always. `forward = a` for the sidearm (muzzle toward the hand) and `forward = -a` for the
-///   melee weapon (the blade points back along the forearm, its tip past the elbow, so the strapped
-///   sword stays out of the chest, the face and the
-///   first-person view), `right = s*n`, `up = cross(right, forward)`, `center = C +
-///   n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f = forearm_radius.start + inflation` of the
-///   suit's body proportions) with `C = (E + W)/2` for the sidearm and `C = W +
-///   forward*z` for the melee weapon (its hilt, the rear face, level with the wrist, so the blade
-///   runs from the wrist back past the elbow and never reaches forward past the hand toward the
-///   other arm): the box's inner face is 5 mm beyond `r_f`
-///   from the forearm's axis along `n`, and because `dot(n, u) <= 0` every point of the upper
-///   arm's axis lies on the far side of the forearm axis along `n`, so the box clears the own
-///   upper arm and elbow.
+///   always. `forward = -a` (the blade points back along the forearm, its tip past the elbow, so
+///   the strapped sword stays out of the chest, the face and the first-person view), `right = s*n`,
+///   `up = cross(right, forward)`, `center = C + n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f =
+///   forearm_radius.start + inflation` of the suit's body proportions) with `C = W + forward*z`
+///   (its hilt, the rear face, level with the wrist, so the blade runs from the wrist back past the
+///   elbow and never reaches forward past the hand toward the other arm): the box's inner face is 5
+///   mm beyond `r_f` from the forearm's axis along `n`, and because `dot(n, u) <= 0` every point of
+///   the upper arm's axis lies on the far side of the forearm axis along `n`, so the box clears the
+///   own upper arm and elbow.
 ///
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
@@ -528,18 +527,22 @@ namespace detail {
 ///   every reach and clearance statement above is for the zero
 ///   motion. For a settled state (no switch in progress) the small, medium and large rests are `C`
 ///   of their zero-motion boxes (centre and axes), `C` the rigid map that takes the rest chest
-///   frame onto the posed one; the forearm rests follow the forearms of `humanArmPoses` with
-///   `motion`.
+///   frame onto the posed one; the melee rest follows the left forearm and the side-arm rest the
+///   right hand of `humanArmPoses` with `motion`.
 ///
-///   Clearance contract of the forearm rests: at view pitches
-///   -45..+45 deg a sidearm or melee rest box has no point strictly inside any part of
+///   Clearance contract of the melee rest: at view pitches
+///   -45..+45 deg the melee rest box has no point strictly inside any part of
 ///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and hand, and
 ///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
-///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
-///   `presentation` is passed to `humanArmPoses` for the forearm rests (default: an agent that
-///   never switched).
+///   heading; the melee and side-arm rests follow the posed arm (a switch that moves the arm moves
+///   them). The side-arm rest's clearance is measured by the side-arm model
+///   (animation/sidearm_model.hpp), not met: entries remain against the body at downward pitches,
+///   the held impaler S and M, with the strap, and with the right hand (none against the arms).
+///   `presentation` is passed to `humanArmPoses` for the melee and side-arm rests (default: an
+///   agent that never switched).
 /// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
+/// \todo ISSUE 26-10-19-07 Side-arm harness clearance not met
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot,
                                                   BodyMotion const& motion = {},
@@ -553,12 +556,14 @@ namespace detail {
 
     switch (carrier) {
         case Category::k_side_arm:
-        case Category::k_melee: {
-            HumanArmPoses const arms = humanArmPoses(state, aim, now, motion, presentation);
-            bool const right_arm = carrier == Category::k_side_arm;
-            return detail::forearmRestPose(right_arm ? arms.right : arms.left, heading,
-                                           half_extents, right_arm, geometry.body_proportions);
-        }
+            return sidearmHarnessPose(state.spawn.suit_type, weapon,
+                                      humanArmPoses(state, aim, now, motion, presentation).right,
+                                      SidearmHarnessState{.swing = 1.0, .seat = 0.0})
+                .gun;
+        case Category::k_melee:
+            return detail::forearmRestPose(
+                humanArmPoses(state, aim, now, motion, presentation).left, heading, half_extents,
+                geometry.body_proportions);
         case Category::k_large:
             return armReadyPose(state, aim, -1.0, weapon, 0.0, motion).gun;
         case Category::k_small:
@@ -575,6 +580,47 @@ namespace detail {
                        *tubeStowKey(state.spawn.suit_type, StowSlot::k_small,
                                     state.spawn.loadout.weapons[static_cast<std::size_t>(slot)]),
                        motion);
+}
+
+/// \brief The slot of `state`'s side arm: the first numbered slot (`k_weapon_1` to `k_weapon_4`)
+///   that is occupied and carried by the side-arm carrier (`carrierClass` `k_side_arm`); nullopt
+///   when there is none. Pure.
+[[nodiscard]] inline std::optional<InventorySlot> sidearmSlot(PlayerState const& state) {
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (state.spawn.loadout.weapons[static_cast<std::size_t>(slot)] ==
+            weapon::WeaponType::k_none) {
+            continue;
+        }
+        if (carrierClass(state.spawn.suit_type, state.spawn.loadout.weapons, slot) ==
+            weapon::WeaponCategoryType::k_side_arm) {
+            return slot;
+        }
+    }
+    return std::nullopt;
+}
+
+/// \brief The link state of `state`'s side arm (`sidearmSlot`): nullopt without one; for that slot,
+///   current with `t = slotSwitchProgress(state, now) < 1` -> `sidearmDrawHarness(t)`;
+///   current and settled -> `{0, 1}`; the just-left previous slot (`presentation.previous_slot`,
+///   differing from the current slot) with `t_out = slotStowProgress(state, presentation, now) < 1`
+///   -> `sidearmPutAwayHarness(t_out)`; otherwise `{1, 0}`. Pure.
+/// \pre as `weaponBoxPoses`.
+[[nodiscard]] inline std::optional<SidearmHarnessState> sidearmHarnessState(
+    PlayerState const& state, AgentPresentation const& presentation, TickPoint now) {
+    std::optional<InventorySlot> const slot = sidearmSlot(state);
+    if (!slot.has_value()) return std::nullopt;
+    auto const i = static_cast<std::size_t>(*slot);
+    if (i == state.live.slots.current) {
+        double const t = slotSwitchProgress(state, now);
+        return t < 1.0 ? sidearmDrawHarness(t) : SidearmHarnessState{.swing = 0.0, .seat = 1.0};
+    }
+    double const t_out = slotStowProgress(state, presentation, now);
+    if (i == presentation.previous_slot && presentation.previous_slot != state.live.slots.current &&
+        t_out < 1.0) {
+        return sidearmPutAwayHarness(t_out);
+    }
+    return SidearmHarnessState{.swing = 1.0, .seat = 0.0};
 }
 
 /// \brief The sword at swing `progress` in [0, 1] at full length: from the left hand to the
@@ -663,7 +709,13 @@ namespace detail {
 ///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
 ///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
 ///   hang) otherwise; the path's clearance is promised as `armReadyViolationAsserted` states; see
-///   `armReadyViolations` of animation/arm_layout.hpp. A tube-stowed slot (`tubeSlotOf(state,
+///   `armReadyViolations` of animation/arm_layout.hpp. The side-arm carrier's slot (`carrierClass`
+///   `k_side_arm`) instead rides its link: with `R = humanArmPoses(state, aim, now,
+///   motion, presentation).right`, as the current slot
+///   `sidearmHarnessPose(suit, w, R, sidearmDrawHarness(t)).gun` while `t < 1` and exactly
+///   `heldWeaponPose(state, aim)` from `t = 1`; as the just-left previous slot (`t_out < 1`)
+///   `sidearmHarnessPose(suit, w, R, sidearmPutAwayHarness(t_out)).gun`; otherwise its idle
+///   pose (the link at `{1, 0}`). A tube-stowed slot (`tubeSlotOf(state,
 ///   slot)` engaged: a `k_small` or `k_medium` carrier; the same rule for both) runs its tube
 ///   switch path instead (`tubeSwitchPoses(state, aim, now, motion, presentation)`,
 ///   animation/tube_switch.hpp): as the current slot its `incoming` box while that is engaged (`t <
@@ -676,7 +728,8 @@ namespace detail {
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
-///   `k_inventory_slot_count`; every field of `motion` finite.
+///   `k_inventory_slot_count`; every field of `motion` finite; with a side-arm slot, the right arm
+///   `humanArmPoses(..).right` meets `sidearmLink`'s preconditions (`det >= 1/8`).
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
@@ -735,6 +788,23 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                                              : 0.0;
             result[i] =
                 armReadyPose(state, aim, -1.0, state.spawn.loadout.weapons[i], tau, motion).gun;
+            continue;
+        }
+
+        if (carrier == weapon::WeaponCategoryType::k_side_arm) {
+            bool const drawing = i == state.live.slots.current && progress < 1.0;
+            if (i == state.live.slots.current && !drawing) {
+                result[i] = heldWeaponPose(state, aim);
+            } else if (drawing || leaving) {
+                result[i] =
+                    sidearmHarnessPose(state.spawn.suit_type, state.spawn.loadout.weapons[i],
+                                       humanArmPoses(state, aim, now, motion, presentation).right,
+                                       drawing ? sidearmDrawHarness(progress)
+                                               : sidearmPutAwayHarness(stow_progress))
+                        .gun;
+            } else {
+                result[i] = idleWeaponPose(state, aim, now, slot, motion, presentation);
+            }
             continue;
         }
 

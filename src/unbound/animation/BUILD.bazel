@@ -409,6 +409,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
+        ":arm_ready",
         ":body_motion",
         ":skeleton_frame",
         ":tube_switch",
@@ -423,6 +424,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:weapon_pose",
         "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:sidearm_harness",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
@@ -633,6 +635,42 @@ cc_library(
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
+    ],
+)
+
+# The side arm's wrist-harness promise model (sidearmViolations): the rested, drawn and put-away
+# side arm and its strap against the core body, the arms, the right hand, the other guns and the
+# tubes. Read by tools/arm_layout --sidearm and the tests; never by the game.
+cc_library(
+    name = "sidearm_model",
+    srcs = ["sidearm_model.cpp"],
+    hdrs = ["sidearm_model.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":body",
+        ":hand",
+        ":held_arm_model",
+        ":human_arm",
+        ":joint_limits",
+        ":skeleton",
+        ":tube_switch",
+        ":weapon",
+        "//unbound/common:angle",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:sidearm_harness",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
     ],
 )
 
@@ -1142,6 +1180,46 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The side arm's link: the seat offset, sidearmLink, sidearmHarnessPose, the draw and put-away link
+# schedules and the right hand's open shares.
+cc_test(
+    name = "sidearm_harness_pose_test",
+    srcs = ["sidearm_harness_pose_test.cc"],
+    deps = [
+        ":human_arm",
+        ":tube_switch",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:sidearm_harness",
+        "//unbound/modelling:suit",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The side-arm promise model from its header: the asserted kinds, order and determinism, and two
+# hand-made broken rest rules. Every sidearmViolations call takes seconds.
+cc_test(
+    name = "sidearm_model_test",
+    size = "large",
+    srcs = ["sidearm_model_test.cc"],
+    # The model evaluates its cases on every core; run alone so it does not starve the others.
+    tags = ["exclusive"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":held_arm_model",
+        ":joint_limits",
+        ":sidearm_model",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:sidearm_harness",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

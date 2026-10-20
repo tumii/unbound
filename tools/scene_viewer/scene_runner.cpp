@@ -524,6 +524,15 @@ std::optional<std::int64_t> firstDivergingTick(SceneScript const& script, GameMa
     return firstDivergingSignature(run(), run());
 }
 
+std::vector<std::int64_t> sceneShotsInTick(SceneScript const& script, std::int64_t tick) {
+    std::vector<std::int64_t> shots;
+    for (std::int64_t const m : script.shots_ms) {
+        if (m >= 0 && m / k_tick_ms == tick) shots.push_back(m);
+    }
+    std::sort(shots.begin(), shots.end());
+    return shots;
+}
+
 std::int64_t lastSceneTick(SceneScript const& script) {
     std::int64_t last_ms = script.shots_ms.empty() ? 0 : script.shots_ms.back();
     last_ms = std::max(last_ms, script.until_ms);

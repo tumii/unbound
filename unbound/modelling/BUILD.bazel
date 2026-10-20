@@ -92,6 +92,16 @@ cc_library(
     ],
 )
 
+# The side arm's link: the rest rule, the seat gap, the strap section and the hinge radius, read by
+# animation's side-arm pose and model.
+cc_library(
+    name = "sidearm_harness",
+    hdrs = ["suit/sidearm_harness.hpp"],
+    deps = [
+        "//unbound/common:units",
+    ],
+)
+
 # The one solid definition of a body part (bodyPartOutsideMm), read by
 # the mannequin meshes, the thruster clearance and the no-clip check.
 cc_library(

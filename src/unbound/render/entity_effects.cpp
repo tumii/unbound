@@ -40,6 +40,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/sidearm_harness.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
@@ -803,12 +804,48 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+std::optional<SidearmHarnessDraw> sidearmHarnessDraw(unbound::PlayerState const& state,
+                                                     unbound::AgentPresentation const& presentation,
+                                                     unbound::WeaponAim const& aim,
+                                                     unbound::TickPoint now,
+                                                     unbound::BodyMotion const& motion) {
+    std::optional<unbound::SidearmHarnessState> const hs =
+        unbound::sidearmHarnessState(state, presentation, now);
+    if (!hs.has_value()) return std::nullopt;
+    std::optional<unbound::InventorySlot> const slot = unbound::sidearmSlot(state);
+    unbound::SidearmHarnessPose const pose = unbound::sidearmHarnessPose(
+        state.spawn.suit_type, state.spawn.loadout.weapons[static_cast<std::size_t>(*slot)],
+        unbound::humanArmPoses(state, aim, now, motion, presentation).right, *hs);
+    return SidearmHarnessDraw{
+        .strap = pose.strap,
+        .hinge = pose.hinge,
+        .hinge_radius = unbound::MilliMeterF64{unbound::k_sidearm_hinge_radius},
+        .color = k_sidearm_harness_color};
+}
+
+void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
+                       unbound::PlayerState const& state,
+                       unbound::AgentPresentation const& presentation,
+                       unbound::WeaponAim const& aim, unbound::TickPoint now,
+                       unbound::BodyMotion const& motion) {
+    std::optional<SidearmHarnessDraw> const draw =
+        sidearmHarnessDraw(state, presentation, aim, now, motion);
+    if (!draw.has_value()) return;
+    unbound::WeaponBoxPose const& strap = draw->strap;
+    entity_renderer.addOrientedBox(toRenderVec3(strap.center), toRenderVec3(strap.half_extents),
+                                   toRenderDir(strap.forward), toRenderDir(strap.right),
+                                   toRenderDir(strap.up), draw->color);
+    entity_renderer.addSphere(toRenderVec3(draw->hinge),
+                              draw->hinge_radius.numerical_value_in(unbound::mm), draw->color);
+}
+
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color) {
+    addSidearmHarness(entity_renderer, state, presentation, aim, now, motion);
     addTubeArms(entity_renderer, state, presentation, aim, now, motion, model, armor_color,
                 body_color);
     std::optional<unbound::LargeArmPose> const arm =
