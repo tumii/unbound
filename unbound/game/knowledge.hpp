@@ -40,7 +40,9 @@ inline constexpr DetectionSphere k_agent_detection{10'000.0 * mm, 25'000.0 * mm}
 /// \detail `distance <= full_range` -> `k_info_quarters`. `full_range < distance <= sparse_range`
 ///   -> `k_info_quarters - ceil((distance - full_range) / ring)` with `ring = (sparse_range -
 ///   full_range) / k_detection_sparse_rings`, i.e. 3, 2, 1 from the inner ring outward, each
-///   ring's outer edge inclusive. `distance > sparse_range` -> 0. Pure.
+///   ring's outer edge inclusive. `distance > sparse_range` -> 0. Inside the sparse range the
+///   result is clamped to at least 1, so a rounding of the ring division just below
+///   `sparse_range` can never give 0 there. Pure.
 [[nodiscard]] constexpr int detectionQuarters(DetectionSphere sphere, MilliMeterF64 distance) {
     if (distance <= sphere.full_range) return k_info_quarters;
     if (distance > sphere.sparse_range) return 0;

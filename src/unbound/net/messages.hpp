@@ -458,7 +458,9 @@ std::vector<std::byte> encodeOverviewRequest();
 ///   `Explosion::source_weapon`, set by `buildOverviewFrame`); `at_home` is 0/1 and decode
 ///   rejects any other byte (std::runtime_error) like a truncated payload.
 /// \detail Each vector is truncated to its `k_overview_*_cap` (first entries kept) so the
-///   datagram always fits one send.
+///   datagram always fits one send. `OverviewAgent::sparse` is not encoded and decodes as false:
+///   the frames this codec carries (browser watch view, replays) are built without knowledge, so
+///   it is always false there.
 std::vector<std::byte> encodeOverview(OverviewFrame const& frame);
 /// \brief Out-of-band terrain-shading query, answered like k_server_info_request.
 std::vector<std::byte> encodeOverviewTerrainRequest();
