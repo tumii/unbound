@@ -76,6 +76,8 @@ struct PackBracket {
 ///   `packSpinePart(suit)`. Mirror pairs give mirrored brackets (`right` negated, the rest equal).
 ///   Pure.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-20-03 Light utility arm's ready path passes through its shoulder bracket
+/// \todo ISSUE 26-10-20-05 Ready paths graze the shoulder brackets on medium and heavy
 [[nodiscard]] std::vector<PackBracket> packBrackets(suit::SuitType suit);
 
 /// \brief Signed value of the pack body of `suit` at body-frame point `(r, f, u)` (mm): negative
@@ -131,6 +133,8 @@ struct PackBracket {
 ///   `suitGeometry(suit).stow_floor_up`; the cup
 ///   bottom of every socket lies inside the drawn `k_yoke`, `integratedPackPart(suit)` or this
 ///   body; no point outside `packShellBounds(suit)` is inside. Pure, deterministic.
+/// \todo ISSUE 26-10-20-04 Heavy guns 18/21 ready path passes through the pack body
+/// \todo ISSUE 26-10-20-07 Pack shell look: no C-lip, shading streaks, dark on dark
 [[nodiscard]] double packBodyOutsideMm(suit::SuitType suit, double r, double f, double u);
 
 /// \brief Signed value of the union of `packBrackets(suit)` at body-frame point `(r, f, u)` (mm):
