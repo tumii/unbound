@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -125,40 +126,42 @@ TEST(PackSpinePartTest, KeepsTheIntegratedPacksTopRearFrontAndWidths) {
     }
 }
 
-TEST(PackSpinePartTest, TheBottomReachesEveryChestMainAndThePackBottomButNotTwoMillimetresPast) {
+TEST(PackSpinePartTest, TheBottomSitsOnTheLowestChestMainWithinTwoMillimetres) {
     for (suit::SuitType const suit : k_suits) {
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
-        double lowest = mmOf(land.backpack_bottom);
+        std::optional<double> lowest;
         for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-            if (isChestMain(pod)) lowest = std::min(lowest, centerOf(pod).z);
+            if (!isChestMain(pod)) continue;
+            lowest = lowest.has_value() ? std::min(*lowest, centerOf(pod).z) : centerOf(pod).z;
         }
+        double const target = lowest.value_or(mmOf(land.backpack_bottom));
         double const bottom = bottomOf(packSpinePart(suit));
-        EXPECT_LE(bottom, mmOf(land.backpack_bottom)) << suit::name(suit);
-        EXPECT_LE(bottom, lowest) << suit::name(suit);
-        EXPECT_GT(bottom, lowest - 2.0) << suit::name(suit);
+        EXPECT_LE(bottom, target) << suit::name(suit);
+        EXPECT_GT(bottom, target - 2.0) << suit::name(suit);
     }
 }
 
-TEST(PackSpinePartTest, WithNoChestMainBelowThePackBottomItIsTheIntegratedPack) {
+TEST(PackSpinePartTest, ThePackIsLoweredToOrRaisedToItsLowestChestMain) {
     std::size_t lowered = 0;
-    std::size_t unchanged = 0;
+    std::size_t raised = 0;
     for (suit::SuitType const suit : k_suits) {
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
-        bool below = false;
+        double lowest = std::numeric_limits<double>::infinity();
         for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-            if (isChestMain(pod) && centerOf(pod).z < mmOf(land.backpack_bottom)) below = true;
+            if (isChestMain(pod)) lowest = std::min(lowest, centerOf(pod).z);
         }
-        if (below) {
+        double const pack_bottom = mmOf(land.backpack_bottom);
+        double const bottom = bottomOf(packSpinePart(suit));
+        if (lowest < pack_bottom) {
             ++lowered;
-            EXPECT_LT(bottomOf(packSpinePart(suit)), mmOf(land.backpack_bottom))
-                << suit::name(suit);
-        } else {
-            ++unchanged;
-            EXPECT_EQ(packSpinePart(suit), integratedPackPart(suit)) << suit::name(suit);
+            EXPECT_LT(bottom, pack_bottom) << suit::name(suit);
+        } else if (lowest > pack_bottom + 2.0) {
+            ++raised;
+            EXPECT_GT(bottom, pack_bottom) << suit::name(suit);
         }
     }
-    if (unchanged == 0) GTEST_SKIP() << "no suit has every chest main at or above the pack bottom";
-    (void)lowered;
+    EXPECT_GT(lowered, 0U) << "a pack lowered to its mains is exercised";
+    EXPECT_GT(raised, 0U) << "a pack raised to its mains is exercised";
 }
 
 // --- packBrackets ---
@@ -194,8 +197,9 @@ TEST(PackBracketsTest, MirrorPairsGiveMirroredBrackets) {
         for (PackBracket const& a : brackets) {
             for (PackBracket const& b : brackets) {
                 if (b.pod != (a.pod ^ std::size_t{1})) continue;
-                for (auto const& [pa, pb] : {std::pair{a.orb, b.orb}, std::pair{a.elbow, b.elbow},
-                                             std::pair{a.foot, b.foot}}) {
+                for (auto const& [pa, pb] :
+                     {std::pair{a.orb, b.orb}, std::pair{a.elbow, b.elbow},
+                      std::pair{a.knee, b.knee}, std::pair{a.foot, b.foot}}) {
                     EXPECT_DOUBLE_EQ(pa[0], -pb[0]) << suit::name(suit);
                     EXPECT_DOUBLE_EQ(pa[1], pb[1]) << suit::name(suit);
                     EXPECT_DOUBLE_EQ(pa[2], pb[2]) << suit::name(suit);
@@ -356,6 +360,8 @@ TEST(PackBracketsOutsideTest, TheElbowAndFootOfEveryBracketAreInside) {
         for (PackBracket const& b : packBrackets(suit)) {
             EXPECT_LT(packBracketsOutsideMm(suit, b.elbow[0], b.elbow[1], b.elbow[2]), 0.0)
                 << suit::name(suit);
+            EXPECT_LT(packBracketsOutsideMm(suit, b.knee[0], b.knee[1], b.knee[2]), 0.0)
+                << suit::name(suit);
             EXPECT_LT(packBracketsOutsideMm(suit, b.foot[0], b.foot[1], b.foot[2]), 0.0)
                 << suit::name(suit);
         }
@@ -394,7 +400,10 @@ TEST(PackBracketsOutsideTest, AFlameRunningPastAnUncutPostStaysClearThroughItsGr
             for (double along = 0.0; along <= 3000.0; along += 5.0) {
                 V const p = ray.outlet + (ray.dir * along);
                 for (PackBracket const& b : brackets) {
-                    if (capsuleMm(p, vecOf(b.elbow), vecOf(b.foot), b.radius_mm) >= cut) continue;
+                    double const post =
+                        std::min(capsuleMm(p, vecOf(b.elbow), vecOf(b.knee), b.radius_mm),
+                                 capsuleMm(p, vecOf(b.knee), vecOf(b.foot), b.radius_mm));
+                    if (post >= cut) continue;
                     ++grooved;
                     EXPECT_GE(packBracketsOutsideMm(suit, p.x, p.y, p.z), cut - 1e-9)
                         << suit::name(suit) << " along " << along;
@@ -459,6 +468,7 @@ TEST(PackShellBoundsTest, ContainsTheSpineBoxAndEveryBracketsElbowAndFoot) {
         EXPECT_TRUE(contains(a + h)) << suit::name(suit);
         for (PackBracket const& br : packBrackets(suit)) {
             EXPECT_TRUE(contains(vecOf(br.elbow))) << suit::name(suit);
+            EXPECT_TRUE(contains(vecOf(br.knee))) << suit::name(suit);
             EXPECT_TRUE(contains(vecOf(br.foot))) << suit::name(suit);
         }
     }

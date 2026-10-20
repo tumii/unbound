@@ -27,15 +27,16 @@
 // r)` the distance to segment `ab` minus `r`.
 namespace unbound {
 
-/// \brief The pack spine of `suit`: `integratedPackPart(suit)` with its bottom face lowered to
-///   `u_b = min(L.backpack_bottom, min over the chest mains of c_i.up)`: with `Δ =
-///   L.backpack_bottom - u_b` rounded up to an even whole millimetre, `a.up -= Δ / 2` and
-///   `half_extents.up += Δ / 2`; every other field equal to `integratedPackPart(suit)`'s. So its
-///   top face, depth, rear face (`L.backpack_rear`), front face, top half width
-///   (`half_extents.right`) and bottom half width (`taper_bottom_half_right`) are the integrated
-///   pack's, and its bottom face lies at or below `L.backpack_bottom` and every chest main's
-///   centre, less than 2 mm below the lower of the two. With no chest main below the pack's
-///   bottom (`Δ = 0`) it equals `integratedPackPart(suit)`. Pure.
+/// \brief The pack spine of `suit`: `integratedPackPart(suit)` with its bottom face moved to `u_b =
+///   min over the chest mains of c_i.up` (`L.backpack_bottom` without a chest main): with `Δ =
+///   L.backpack_bottom - u_b` (negative when the pack reaches below its mains), plus 1 when odd,
+///   `a.up -= Δ / 2` and `half_extents.up += Δ / 2`; every other field equal to
+///   `integratedPackPart(suit)`'s. So its top face, depth, rear face (`L.backpack_rear`), front
+///   face, top half width (`half_extents.right`) and bottom half width (`taper_bottom_half_right`)
+///   are the integrated pack's, and its bottom face lies at or below every chest main's centre,
+///   less than 2 mm below the lowest: lowered where the mains hang below the pack (light, heavy),
+///   raised where the pack reaches below them (medium: a spine ending at the lowest main leaves the
+///   swinging thighs room). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] BodyPart packSpinePart(suit::SuitType suit);
 
@@ -95,7 +96,11 @@ struct PackBracket {
 ///   clears the body (`!flameObstaclePart(suitBody(suit), c_i, R_i, e, k_thruster_flame_length)`)
 ///   and the body built from the jets alone does not (`exhaustClearsSolid` over `packShellBounds`).
 ///   `U` is the left fold `smin_t` of
-///   - `bodyPartOutsideMm(packSpinePart(suit), p)`;
+///   - the spine with its lower front relieved: `smax_t(bodyPartOutsideMm(packSpinePart(suit), p),
+///     -Q(p))`, `Q` the exact signed distance to the quarter space `{forward >= L.waist_back, up
+///     <= P.abdomen_joint_up}` (below the abdomen joint the spine's front stays at the pack's
+///     landmark front, behind the drawn back, so a thigh swinging back clears it; above it the
+///     integrated front stays buried in the chest);
 ///   - the cowls, as one term: the plain `min` over the chest mains (both sides; omitted without
 ///     a cowl) of the cowl `rbox` (rounding `t / 2`; neighbouring cowls whose tops share the stow
 ///     floor join without a bulge above it) of right
@@ -116,8 +121,9 @@ struct PackBracket {
 ///     drawnInflation(k_yoke, P.inflation)`, the drawn yoke's back plane), up `[L.backpack_top - t,
 ///     root.up - k_socket_depth_share[1] j]` (sunk `t` into the spine's top), in socket order.
 ///
-///   Consequences: every point at least `t` inside the drawn `k_backpack` part of `suitBody(suit)`
-///   and at least `R_i + g + 2t` from every chest orb's centre is inside (an orb that sinks into
+///   Consequences: every point at least `t` inside the drawn `k_backpack` part of `suitBody(suit)`,
+///   at least `t` above the bottom face of `packSpinePart(suit)` and at least `R_i + g + 2t` from
+///   every chest orb's centre is inside (an orb that sinks into
 ///   the drawn pack keeps its cavity there); every point closer than `R_i + g` to a chest orb's
 ///   centre is outside; on every cut ray (the outlet included) the value is at least `ρc_i`, so
 ///   the exhaust of orb `i` along every cut ray clears this body (`exhaustClearsPack`,

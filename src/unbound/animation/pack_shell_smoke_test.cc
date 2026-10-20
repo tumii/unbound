@@ -49,6 +49,8 @@ TEST(PackShellSmokeTest, PointsDeepInsideTheDrawnPackAreInsideThePackBody) {
             if (part.kind == BodyPartKind::k_backpack) pack = part;
         }
         V const a{mmOf(pack.a.right), mmOf(pack.a.forward), mmOf(pack.a.up)};
+        BodyPart const spine = packSpinePart(suit);
+        double const spine_bottom = mmOf(spine.a.up) - mmOf(spine.half_extents.up);
         V const half{std::max(mmOf(pack.half_extents.right), mmOf(pack.taper_bottom_half_right)),
                      mmOf(pack.half_extents.forward), mmOf(pack.half_extents.up)};
         std::size_t checked = 0;
@@ -59,6 +61,7 @@ TEST(PackShellSmokeTest, PointsDeepInsideTheDrawnPackAreInsideThePackBody) {
                     if (bodyPartOutsideMm(pack, p.x, p.y, p.z) > -k_pack_shell_mm) continue;
                     if (nearChestOrb(suit, p, k_pack_orb_gap_mm + (2.0 * k_pack_shell_mm)))
                         continue;
+                    if (p.z < spine_bottom + k_pack_shell_mm) continue;
                     ++checked;
                     EXPECT_LT(packBodyOutsideMm(suit, p.x, p.y, p.z), 0.0)
                         << "suit " << static_cast<int>(suit) << " at " << p.x << ", " << p.y << ", "
