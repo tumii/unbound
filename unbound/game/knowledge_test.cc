@@ -45,6 +45,18 @@ TEST(DetectionQuartersTest, ExactlyTheSparseRangeGivesOneAndBeyondItNone) {
     EXPECT_EQ(detectionQuarters(k_sphere, k_sphere.sparse_range * 10.0), 0);
 }
 
+TEST(DetectionQuartersTest, InsideTheSparseRangeNeverGivesNone) {
+    for (DetectionSphere const sphere :
+         {DetectionSphere{0.1 * mm, 1.0 * mm}, DetectionSphere{7.0 * mm, 1000.3 * mm},
+          k_flag_stand_detection, k_agent_detection}) {
+        for (double const below : {0.0, 1e-9, 1e-6, 1e-3}) {
+            MilliMeterF64 const d = sphere.sparse_range - below * mm;
+            if (d <= sphere.full_range) continue;
+            EXPECT_GE(detectionQuarters(sphere, d), 1) << d.numerical_value_in(mm);
+        }
+    }
+}
+
 TEST(DetectionQuartersTest, BothShippedSpheresGiveEveryCountAtTheirRingMidpoints) {
     for (DetectionSphere const sphere : {k_flag_stand_detection, k_agent_detection}) {
         ASSERT_LT(sphere.full_range, sphere.sparse_range);

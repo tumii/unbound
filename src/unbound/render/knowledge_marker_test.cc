@@ -60,7 +60,7 @@ TEST(MarkerBoxTest, ABaseAboveTheTopOnScreenStillSpansMinToMaxY) {
 }
 
 TEST(MarkerBoxTest, ASlantedSegmentIsCentredOnItsMidpointXAndSizedByItsEuclideanLength) {
-    MarkerBox const box = markerBox(0.0f, 0.0f, 300.0f, 400.0f);  // length 500
+    MarkerBox const box = markerBox(0.0f, 0.0f, 300.0f, 400.0f);
     EXPECT_FLOAT_EQ((box.min_x + box.max_x) / 2.0f, 150.0f);
     float const half = std::max(k_marker_half_width_min_px, k_marker_half_width_frac * 500.0f);
     EXPECT_FLOAT_EQ(box.max_x - box.min_x, 2.0f * half);
