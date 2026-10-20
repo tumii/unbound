@@ -1,0 +1,123 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+#include <span>
+
+#include "src/unbound/animation/pack_shell.hpp"
+#include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
+
+namespace unbound {
+namespace {
+
+using V = Vec3<double>;
+
+constexpr std::array<suit::SuitType, 3> k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                                                suit::SuitType::k_heavy};
+
+double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
+
+V centerOf(ThrusterGeometry const& pod) {
+    return {mmOf(pod.center.right), mmOf(pod.center.forward), mmOf(pod.center.up)};
+}
+
+bool nearChestOrb(suit::SuitType suit, V const& p, double extra) {
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != Bone::k_chest) continue;
+        if (magnitude(p - centerOf(pod)) < mmOf(pod.radius) + extra) return true;
+    }
+    return false;
+}
+
+TEST(PackShellSmokeTest, PointsDeepInsideTheDrawnPackAreInsideThePackBody) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyPart pack{};
+        for (BodyPart const& part : suitBody(suit)) {
+            if (part.kind == BodyPartKind::k_backpack) pack = part;
+        }
+        V const a{mmOf(pack.a.right), mmOf(pack.a.forward), mmOf(pack.a.up)};
+        BodyPart const spine = packSpinePart(suit);
+        double const spine_bottom = mmOf(spine.a.up) - mmOf(spine.half_extents.up);
+        V const half{std::max(mmOf(pack.half_extents.right), mmOf(pack.taper_bottom_half_right)),
+                     mmOf(pack.half_extents.forward), mmOf(pack.half_extents.up)};
+        std::size_t checked = 0;
+        for (double r = -half.x; r <= half.x; r += 7.0) {
+            for (double f = -half.y; f <= half.y; f += 3.0) {
+                for (double u = -half.z; u <= half.z; u += 7.0) {
+                    V const p = a + V{r, f, u};
+                    if (bodyPartOutsideMm(pack, p.x, p.y, p.z) > -k_pack_shell_mm) continue;
+                    if (nearChestOrb(suit, p, k_pack_orb_gap_mm + (2.0 * k_pack_shell_mm)))
+                        continue;
+                    if (p.z < spine_bottom + k_pack_shell_mm) continue;
+                    ++checked;
+                    EXPECT_LT(packBodyOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                        << "suit " << static_cast<int>(suit) << " at " << p.x << ", " << p.y << ", "
+                        << p.z;
+                }
+            }
+        }
+        EXPECT_GT(checked, 0U);
+    }
+}
+
+TEST(PackShellSmokeTest, EveryChestOrbSitsInAnOpenCavity) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            if (thrusterBone(pod) != Bone::k_chest) continue;
+            V const c = centerOf(pod);
+            double const reach = mmOf(pod.radius) + k_pack_orb_gap_mm - 0.5;
+            for (int i = 0; i <= 12; ++i) {
+                double const theta = std::numbers::pi * i / 12.0;
+                for (int j = 0; j < 24; ++j) {
+                    double const phi = 2.0 * std::numbers::pi * j / 24.0;
+                    V const p = c + (V{std::sin(theta) * std::cos(phi),
+                                       std::sin(theta) * std::sin(phi), std::cos(theta)} *
+                                     reach);
+                    EXPECT_GT(packBodyOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                        << "suit " << static_cast<int>(suit);
+                }
+            }
+        }
+    }
+}
+
+TEST(PackShellSmokeTest, EveryAllowedJetOfAChestOrbRunsThroughACut) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            if (thrusterBone(pod) != Bone::k_chest) continue;
+            U32 const forbidden = thrusterForbiddenMask(suit, pod.role);
+            double const radius = mmOf(pod.radius);
+            double const sigma = pod.side == ThrusterSide::k_left ? -1.0 : 1.0;
+            double const column = (k_pod_outlet_radius_share * radius) +
+                                  mmOf(k_thruster_exhaust_margin) + k_pack_carve_extra_mm;
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                if ((forbidden & (U32{1} << k)) != 0) continue;
+                JetDirection const& g = k_jet_directions[k];
+                V const d = normalized(
+                    V{sigma * g.out, static_cast<double>(g.forward), static_cast<double>(g.up)});
+                V const outlet = centerOf(pod) + (d * (k_pod_outlet_depth_share * radius));
+                for (double along = 0.0; along <= 3000.0; along += 10.0) {
+                    V const p = outlet + (d * along);
+                    EXPECT_GE(packBodyOutsideMm(suit, p.x, p.y, p.z), column - 1e-9)
+                        << "suit " << static_cast<int>(suit) << " jet " << k;
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound

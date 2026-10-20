@@ -1422,9 +1422,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
         if (part.kind == BodyPartKind::k_backpack) {
-            EntityMeshData slot;
+            EntityMeshData slot = buildPackShellMesh(suit, chest_joint);
             for (std::size_t q = 0; (2 * q) + 1 < pods.size(); ++q) {
                 if (thrusterBone(pods[(2 * q) + 1]) != Bone::k_chest) continue;
+                if (pods[(2 * q) + 1].role == ThrusterRole::k_shoulder) continue;
                 appendMesh(slot, stalk_mesh(stalks[(2 * q) + 1], chest_joint));
                 appendMesh(slot, stalk_mesh(stalks[2 * q], chest_joint));
             }
