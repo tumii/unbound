@@ -80,7 +80,9 @@ struct PackBracket {
 ///   left where a cavity meets a cowl's top), `H = max_i (R_i + g - |p - c_i|)` over the chest
 ///   orbs (the cavities), and `U` is the left fold `smin_t` of
 ///   - `bodyPartOutsideMm(packSpinePart(suit), p)`;
-///   - per chest main in pod order (both sides) its cowl `rbox` (rounding `t / 2`) of right
+///   - the cowls, as one term: the plain `min` over the chest mains (both sides; omitted without
+///     a cowl) of the cowl `rbox` (rounding `t / 2`; neighbouring cowls whose tops share the stow
+///     floor join without a bulge above it) of right
 ///     `[σ min(|c.r| - (R + g + t), w_b - t), σ (|c.r| + (R + g + t))]` (ends in either order;
 ///     `w_b` the spine's bottom half width, `taper_bottom_half_right` or `half_extents.right`
 ///     when that is 0: the cowl reaches at least `t` into the spine, so no slit is left between
@@ -101,7 +103,9 @@ struct PackBracket {
 ///   and at least `R_i + g + t` from every chest orb's centre is inside (an orb that sinks into
 ///   the drawn pack keeps its cavity there); every point closer than `R_i + g` to a chest orb's
 ///   centre is outside; on every ray of an allowed jet of a chest orb (the outlet included) the
-///   value is at least `ρc_i`; the cup
+///   value is at least `ρc_i`; no point within `k_stow_gap - 1 mm` (Euclidean) of a stow solid of
+///   `armLayoutStows(suit)` (animation/arm_layout.hpp) is inside the shell
+///   (`packShellOutsideMm`); the cup
 ///   bottom of every socket lies inside the drawn `k_yoke`, `integratedPackPart(suit)` or this
 ///   body; no point outside `packShellBounds(suit)` is inside. Pure, deterministic.
 [[nodiscard]] double packBodyOutsideMm(suit::SuitType suit, double r, double f, double u);
@@ -122,9 +126,18 @@ struct PackBracket {
 ///   deterministic.
 [[nodiscard]] double packBracketsOutsideMm(suit::SuitType suit, double r, double f, double u);
 
-/// \brief The drawn pack shell: `min(packBodyOutsideMm, packBracketsOutsideMm)` at `(r, f, u)`.
-///   Pure.
+/// \brief The drawn pack shell at body-frame point `(r, f, u)` (mm): the pack body and the brackets
+///   joined with a fillet, then cut by every allowed jet's flame. Negative inside; a bound, not an
+///   exact distance. Pure, deterministic.
 /// \pre `suit` valid.
+/// \detail With `B = packBodyOutsideMm`, `K` the brackets before their flame cuts (the minimum over
+///   `packBrackets(suit)` of `smin_{radius_mm / 2}` of the two tubes) and the flame cuts of
+///   `packBracketsOutsideMm`: `max(smin_t(B, K), max_{i,k} (ρf_i - cyl(p, ray_ik)))`, `t =
+///   k_pack_shell_mm` (a post entering the spine near its rounded corner leaves no sliver). So
+///   `min(B, packBracketsOutsideMm) - t / 4 <= value <= min(B, packBracketsOutsideMm)`, equal
+///   wherever `|B - K| >= t`; the value is `B` wherever the brackets are far (`K >= B + t`); on
+///   every ray of an allowed jet of a chest orb it is at least `ρf_i` (no drawn flame enters the
+///   shell; the heavy's straight-down shoulder flame runs through the post's groove).
 [[nodiscard]] double packShellOutsideMm(suit::SuitType suit, double r, double f, double u);
 
 /// \brief An axis-aligned box in the body frame (mm): `low` <= `high` componentwise.
@@ -135,9 +148,11 @@ struct PackBounds {
 
 /// \brief Bounds of the shell of `suit`: the box around the uncut ingredients (the spine's box,
 ///   every cowl and boss, each grown by `(n - 1) k_pack_shell_mm / 4` with `n` the number of
-///   terms of the pack body's smooth fold, which is how far that fold can reach past its terms;
-///   every bracket's two tubes with their radius, grown by `radius_mm / 8` likewise), made mirror
-///   symmetric (`low[0] == -high[0]`). No point outside it is inside `packShellOutsideMm`. Pure.
+///   terms of the pack body's smooth fold `U`, which is how far that fold can reach past its
+///   terms; every bracket's two tubes with their radius, grown by `radius_mm / 8` likewise), grown
+///   by `k_pack_shell_mm / 4` on every side for the fillet between body and brackets, made mirror
+///   symmetric (`low[0] == -high[0]`). No point outside it is inside `packShellOutsideMm`,
+///   `packBodyOutsideMm` or `packBracketsOutsideMm`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] PackBounds packShellBounds(suit::SuitType suit);
 
