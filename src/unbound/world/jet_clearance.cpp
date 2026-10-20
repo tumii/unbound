@@ -12,14 +12,9 @@ namespace unbound {
 namespace {
 
 bool isSolidSample(GameMap const& map, Vec3<double> const& point_mm) {
-    std::vector<SolidInterval> const intervals =
-        solidIntervals(map, milliMetersF64(point_mm.x), milliMetersF64(point_mm.y));
-    for (SolidInterval const& interval : intervals) {
-        bool const above_lower = !interval.lower.has_value() ||
-                                 point_mm.z >= toMillimetersF64(interval.lower->height_mm);
-        bool const below_upper = !interval.upper.has_value() ||
-                                 point_mm.z <= toMillimetersF64(interval.upper->height_mm);
-        if (above_lower && below_upper) return true;
+    if (pointInSolidColumn(map, milliMetersF64(point_mm.x), milliMetersF64(point_mm.y),
+                           milliMetersF64(point_mm.z))) {
+        return true;
     }
     for (StructurePrimitive const& structure : map.structures) {
         if (structureContainsPoint(structure, point_mm)) return true;

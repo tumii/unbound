@@ -130,6 +130,13 @@ struct SolidInterval {
 std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
                                           MilliMeterF64 y_mm);
 
+/// \brief Whether `z_mm` lies inside (bounds inclusive) one of `solidIntervals(map, x_mm, y_mm)`;
+///   a nullopt bound is unbounded. Exactly that membership test, without building the result
+///   vector: per-thread scratch buffers are reused, so the hot per-sample path (clearanceAlong)
+///   does not allocate once they have grown. Pure in its result.
+[[nodiscard]] bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                                      MilliMeterF64 z_mm);
+
 /// \brief A circular footprint plus a body's full vertical extent -- what
 /// nearestBoundaries needs to decide which regions the body's cylinder can
 /// possibly reach, both horizontally (via the region index) and vertically
