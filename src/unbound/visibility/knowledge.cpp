@@ -244,6 +244,17 @@ TeamKnowledge const& KnowledgeTracker::update(WorldState const& world, GameMap c
     return *m_knowledge;
 }
 
+bool KnowledgeTracker::due(TickPoint tick, KnowledgeSide side) const {
+    if (!m_knowledge.has_value() || m_knowledge->side != side || tick < m_knowledge->updated_at) {
+        return true;
+    }
+    return tick - m_knowledge->updated_at >= k_knowledge_period;
+}
+
+TeamKnowledge const* KnowledgeTracker::held() const {
+    return m_knowledge.has_value() ? &*m_knowledge : nullptr;
+}
+
 void KnowledgeTracker::reset() { m_knowledge.reset(); }
 
 }  // namespace unbound::visibility

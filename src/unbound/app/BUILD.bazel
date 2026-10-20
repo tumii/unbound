@@ -380,6 +380,22 @@ cc_library(
 # the marker beam and the lasered agent's tube) and converts it to render doubles. main.cpp and
 # tools/scene_viewer both call it.
 cc_library(
+    name = "local_knowledge",
+    srcs = ["local_knowledge.cpp"],
+    hdrs = ["local_knowledge.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":preview_overlays",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/visibility:knowledge",
+        "//src/unbound/world",
+        "//unbound/kinematics:knowledge",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+    ],
+)
+
+cc_library(
     name = "preview_overlays",
     srcs = ["preview_overlays.cpp"],
     hdrs = ["preview_overlays.hpp"],
@@ -1175,6 +1191,7 @@ cc_binary(
         ":binding_resolve",
         ":cli_args",
         ":config_menu",
+        ":local_knowledge",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel_state",
         "//src/unbound/shell:follow_camera_pose",
@@ -1253,13 +1270,11 @@ cc_binary(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/game:bot_name",
-        "//unbound/kinematics:knowledge",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
-        "//unbound/state:knowledge",
         "//unbound/state:controls",
         "//unbound/state:rules",
         "@imgui",
