@@ -21,6 +21,7 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mount_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -29,8 +30,10 @@
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // buildLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's documented relations
 // (closed, outward, unit normals, the envelope of each part's primitive, the mirror of the left
@@ -735,6 +738,42 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
         }
     }
     EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
+}
+
+// The k_backpack base: the pack shell, then the stalks of the non-shoulder chest pairs (right orb
+// first), then the arm sockets, all in the chest bone's frame; armour empty.
+TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestStalksThenTheSockets) {
+    suit::SuitType const suit = GetParam();
+    FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    EntityMeshData expected = buildPackShellMesh(suit, chest);
+    std::size_t const shell_vertices = expected.vertices.size();
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (std::size_t q = 0; q + 1 < pods.size(); q += 2) {
+        if (thrusterBone(pods[q]) != Bone::k_chest || pods[q].role == ThrusterRole::k_shoulder) {
+            continue;
+        }
+        std::size_t const right = pods[q].side == ThrusterSide::k_right ? q : q + 1;
+        for (std::size_t const i : {right, right == q ? q + 1 : q}) {
+            ThrusterStalk const& st = m_stalks[i];
+            appendMesh(expected, buildTubeMesh(st.from, st.to, st.radius_mm, chest));
+        }
+    }
+    for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_backpack) continue;
+        SuitPartMeshes const& got = m_layers[i];
+        EXPECT_TRUE(got.armor.vertices.empty());
+        EXPECT_GT(shell_vertices, 0U);
+        EXPECT_LE(got.base.vertices.size(), k_suit_mesh_vertex_max);
+        ASSERT_EQ(got.base.vertices.size(), expected.vertices.size());
+        for (std::size_t v = 0; v < expected.vertices.size(); ++v) {
+            EXPECT_EQ(got.base.vertices[v].position, expected.vertices[v].position) << v;
+            EXPECT_EQ(got.base.vertices[v].normal, expected.vertices[v].normal) << v;
+            EXPECT_EQ(got.base.vertices[v].tone, expected.vertices[v].tone) << v;
+            EXPECT_NE(got.base.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
+        }
+        EXPECT_EQ(got.base.indices, expected.indices);
+    }
 }
 
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {

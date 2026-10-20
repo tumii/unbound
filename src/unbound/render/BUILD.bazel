@@ -1309,6 +1309,8 @@ cc_test(
     deps = [
         ":entity_vertex",
         ":mount_mesh",
+        ":suit_mesh",
+        "//src/unbound/animation:pack_shell",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1357,6 +1359,7 @@ cc_test(
     deps = [
         ":anatomy_mesh",
         ":entity_vertex",
+        ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_mount",
