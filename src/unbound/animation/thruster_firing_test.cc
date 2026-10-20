@@ -356,6 +356,29 @@ TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryAllowedJe
     }
 }
 
+// Coder-written: the pack keeps every flame the body allows. At `k_thruster_flame_length` (here
+// `k_long`), for every pod and every cell open for its role (so every cell whose representative is
+// not forbidden), the pack-aware bit equals the body table's.
+TEST(BuildThrusterClearanceOverloadTest, TheSuitOverloadEqualsItOnEveryOpenCell) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        int open = 0;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                bool const representative_allowed = !thrusterForbidden(
+                    suit, pods[i].role, pods[i].side, thrusterClearanceCellRepresentative(c));
+                bool const cell_open = thrusterCellOpen(suit, pods[i].role, pods[i].side, c);
+                EXPECT_TRUE(cell_open || !representative_allowed) << i << " cell " << c;
+                if (!cell_open) continue;
+                ++open;
+                EXPECT_EQ(tableOf(suit).clear[i].test(c), spanTableOf(suit).clear[i].test(c))
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+        EXPECT_GT(open, 0) << suit::name(suit);
+    }
+}
+
 TEST(BuildThrusterClearanceOverloadTest, MovingOnePodChangesOnlyThatPodsBits) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ThrusterGeometry> pods(suitThrusters(suit).begin(), suitThrusters(suit).end());
