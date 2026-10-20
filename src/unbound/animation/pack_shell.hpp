@@ -74,12 +74,17 @@ struct PackBracket {
 /// \detail Evaluated at `(|r|, f, u)` (so `value(r) == value(-r)` exactly), with `t =
 ///   k_pack_shell_mm`, `g = k_pack_orb_gap_mm`, `ρc_i = k_pod_outlet_radius_share R_i +
 ///   k_thruster_exhaust_margin + k_pack_carve_extra_mm` (the exhaust column one millimetre
-///   wider), `p` the point: `max(U, max_i (R_i + g - |p - c_i|), max_{i,k} (ρc_i - dist(p,
-///   ray_ik)))` over the chest orbs `i` (both sides) and their allowed jets `k`, where `U` is the
-///   left fold `smin_t` of
+///   wider), `p` the point: `max(smax_t(U, H), max_{i,k} (ρc_i - dist(p, ray_ik)))` over the
+///   chest orbs `i` (both sides) and their allowed jets `k`, where `smax_t(a, b) = -smin_t(-a,
+///   -b)` (the cavities are cut with a rounded rim, so no knife edge thinner than a mesh cell is
+///   left where a cavity meets a cowl's top), `H = max_i (R_i + g - |p - c_i|)` over the chest
+///   orbs (the cavities), and `U` is the left fold `smin_t` of
 ///   - `bodyPartOutsideMm(packSpinePart(suit), p)`;
-///   - per chest main in pod order (both sides) its cowl `rbox` (rounding `t / 2`) of right `[c.r
-///     - (R + g + t), c.r + (R + g + t)]`, forward `[c.f, packSpinePart(suit).a.forward]`, up
+///   - per chest main in pod order (both sides) its cowl `rbox` (rounding `t / 2`) of right
+///     `[σ min(|c.r| - (R + g + t), w_b - t), σ (|c.r| + (R + g + t))]` (ends in either order;
+///     `w_b` the spine's bottom half width, `taper_bottom_half_right` or `half_extents.right`
+///     when that is 0: the cowl reaches at least `t` into the spine, so no slit is left between
+///     an outer orb's cowl and the spine), forward `[c.f, packSpinePart(suit).a.forward]`, up
 ///     `[c.u, min(c.u + R + g + t, suitGeometry(suit).stow_floor_up)]`; none when that up interval
 ///     is shorter than `t`;
 ///   - per `armSockets(suit)` entry whose cup bottom `root + (0, k_socket_sink_mm,
@@ -93,10 +98,10 @@ struct PackBracket {
 ///     root.up - k_socket_depth_share[1] j]`, in socket order.
 ///
 ///   Consequences: every point at least 2 mm inside the drawn `k_backpack` part of `suitBody(suit)`
-///   and at least `R_i + g + 2` from every chest orb's centre is inside (an orb that sinks into the
-///   drawn pack keeps its cavity there); every point closer
-///   than `R_i + g` to a chest orb's centre is outside; on every ray
-///   of an allowed jet of a chest orb (the outlet included) the value is at least `ρc_i`; the cup
+///   and at least `R_i + g + t` from every chest orb's centre is inside (an orb that sinks into
+///   the drawn pack keeps its cavity there); every point closer than `R_i + g` to a chest orb's
+///   centre is outside; on every ray of an allowed jet of a chest orb (the outlet included) the
+///   value is at least `ρc_i`; the cup
 ///   bottom of every socket lies inside the drawn `k_yoke`, `integratedPackPart(suit)` or this
 ///   body; no point outside `packShellBounds(suit)` is inside. Pure, deterministic.
 [[nodiscard]] double packBodyOutsideMm(suit::SuitType suit, double r, double f, double u);
@@ -105,10 +110,13 @@ struct PackBracket {
 ///   negative inside, positive outside; a bound, not an exact distance.
 /// \pre `suit` valid.
 /// \detail Evaluated at `(|r|, f, u)`. Per bracket `b`: `max(smin_{b.radius_mm / 2}(capsule(b.orb,
-///   b.elbow, b.radius_mm), capsule(b.elbow, b.foot, b.radius_mm)), max_{i,k} (ρf_i - dist(p,
-///   ray_ik)))` over every chest orb `i` (both sides) and its allowed jets `k`, with `ρf_i =
+///   b.elbow, b.radius_mm), capsule(b.elbow, b.foot, b.radius_mm)), max_{i,k} (ρf_i -
+///   cyl(p, ray_ik)))` over every chest orb `i` (both sides) and its allowed jets `k`, with `ρf_i =
 ///   k_pod_outlet_radius_share R_i + k_pack_carve_extra_mm` (one millimetre wider than the drawn
-///   flame's outlet); the value is the minimum over the brackets (`+infinity` without brackets).
+///   flame's outlet) and `cyl(p, ray)` the distance from `p` to the ray's line where `p` lies at
+///   or past the plane through the outlet `o_ik` normal to `d_ik`, `+infinity` behind it (the
+///   flame cut starts flat at the outlet, so it does not hollow the level arm inside the orb's
+///   own ball); the value is the minimum over the brackets (`+infinity` without brackets).
 ///   So no drawn flame along an allowed jet of a chest orb enters a bracket: on every such ray
 ///   the value is at least `ρf_i`. The elbow and the foot of every bracket are inside. Pure,
 ///   deterministic.

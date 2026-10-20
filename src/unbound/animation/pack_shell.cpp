@@ -83,23 +83,30 @@ struct JetRay {
     double flame_mm = 0.0;
 };
 
-/// \brief The squared distance from `p` to `ray`.
-double rayDistanceSquared(JetRay const& ray, V const& p) {
+/// \brief The squared distance from `p` to `ray`; with `open_behind` `+infinity` for every `p`
+///   behind the plane through the ray's origin normal to it (the cut is a cylinder that starts
+///   flat at the outlet).
+double rayDistanceSquared(JetRay const& ray, V const& p, bool open_behind) {
     V const w = p - ray.origin;
+    if (open_behind && dot(w, ray.direction) < 0.0) {
+        return std::numeric_limits<double>::infinity();
+    }
     double const along = std::max(dot(w, ray.direction), 0.0);
     V const rest = w - (ray.direction * along);
     return dot(rest, rest);
 }
 
-/// \brief `max(floor, max over rays of (radius(ray) - dist(p, ray)))`, skipping the square root
-///   for every ray that cannot raise the running maximum.
+/// \brief `max(floor, max over rays of (radius(ray) - dist(p, ray)))` (`dist` as
+///   `rayDistanceSquared` with `open_behind`), skipping the square root for every ray that cannot
+///   raise the running maximum.
 template <typename Radius>
-double carvedMm(double floor, std::span<JetRay const> rays, V const& p, Radius radius) {
+double carvedMm(double floor, std::span<JetRay const> rays, V const& p, Radius radius,
+                bool open_behind) {
     double value = floor;
     for (JetRay const& ray : rays) {
         double const reach = radius(ray) - value;
         if (reach <= 0.0) continue;
-        double const squared = rayDistanceSquared(ray, p);
+        double const squared = rayDistanceSquared(ray, p, open_behind);
         if (squared < reach * reach) value = radius(ray) - std::sqrt(squared);
     }
     return value;
@@ -136,6 +143,9 @@ std::size_t partIndex(std::span<BodyPart const> parts, BodyPartKind kind, BodySi
 std::vector<Box> buildCowls(suit::SuitType suit, BodyPart const& spine) {
     double const t = k_pack_shell_mm;
     double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+    double const spine_bottom_half = spine.taper_bottom_half_right > 0 * mm
+                                         ? mmOf(spine.taper_bottom_half_right)
+                                         : mmOf(spine.half_extents.right);
     std::vector<Box> cowls;
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != Bone::k_chest || !isMainRole(pod.role)) continue;
@@ -143,8 +153,11 @@ std::vector<Box> buildCowls(suit::SuitType suit, BodyPart const& spine) {
         double const reach = mmOf(pod.radius) + k_pack_orb_gap_mm + t;
         double const top = std::min(c.z + reach, floor);
         if (top - c.z < t) continue;
-        cowls.push_back(
-            Box{.low = {c.x - reach, c.y, c.z}, .high = {c.x + reach, mmOf(spine.a.forward), top}});
+        double const sigma = c.x < 0.0 ? -1.0 : 1.0;
+        double const inner = std::min(std::fabs(c.x) - reach, spine_bottom_half - t);
+        double const outer = std::fabs(c.x) + reach;
+        cowls.push_back(Box{.low = {sigma > 0.0 ? inner : -outer, c.y, c.z},
+                            .high = {sigma > 0.0 ? outer : -inner, mmOf(spine.a.forward), top}});
     }
     return cowls;
 }
@@ -277,13 +290,14 @@ double bodyOutsideMm(PackModel const& model, V const& p) {
     for (Box const& boss : model.bosses) {
         united = smoothMin(united, roundedBoxOutsideMm(boss, t / 2.0, p), t);
     }
-    if (united >= model.body_cut_max) return united;
-    double value = united;
+    if (united >= model.body_cut_max + t) return united;
+    double hollow = -std::numeric_limits<double>::infinity();
     for (Cavity const& cavity : model.cavities) {
         V const offset = p - cavity.center;
-        value = std::max(value, cavity.radius_mm - std::sqrt(dot(offset, offset)));
+        hollow = std::max(hollow, cavity.radius_mm - std::sqrt(dot(offset, offset)));
     }
-    return carvedMm(value, model.rays, p, [](JetRay const& ray) { return ray.column_mm; });
+    double const value = -smoothMin(-united, -hollow, t);
+    return carvedMm(value, model.rays, p, [](JetRay const& ray) { return ray.column_mm; }, false);
 }
 
 /// \brief `packBracketsOutsideMm` of `model` at `p` (`p.x >= 0`).
@@ -298,7 +312,7 @@ double bracketsOutsideMm(PackModel const& model, V const& p) {
                                             capsuleOutsideMm(p, elbow, foot, r), r / 2.0));
     }
     if (united >= model.bracket_cut_max) return united;
-    return carvedMm(united, model.rays, p, [](JetRay const& ray) { return ray.flame_mm; });
+    return carvedMm(united, model.rays, p, [](JetRay const& ray) { return ray.flame_mm; }, true);
 }
 
 }  // namespace
