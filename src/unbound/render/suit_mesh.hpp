@@ -373,8 +373,9 @@ struct SuitPartMeshes {
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
 ///     apply); armour empty, so no `k_head` vertex is `k_secondary`;
-///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame): base
-///     `buildPackShellMesh(suit, chest_joint)` (render/mount_mesh.hpp, the pack shell: spine,
+///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame, `chest_joint =
+///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackShellMesh(suit, chest_joint)`
+///     (render/mount_mesh.hpp, the pack shell: spine,
 ///     cowls, socket boss, shoulder brackets), then, for every pair `q` in table order whose orbs
 ///     ride `k_chest` and whose role is not `k_shoulder` (the brackets carry those), the right
 ///     orb's then the left orb's stalk `buildTubeMesh(from, to, radius_mm)` (no emissive
