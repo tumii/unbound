@@ -20,9 +20,12 @@
 namespace unbound::render {
 
 /// \brief Draws the nameplate + health/shield bar above an agent, anchored via worldToScreen; the
-///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque.
+///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque. The
+///   shield overlay over the bar is `effect_color`'s RGB (the agent's resolved effect colour) at
+///   alpha `k_shield_bar_overlay_alpha`.
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color);
+                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color,
+                     SDL_FColor effect_color);
 
 /// \brief World-space spawn-marker entry (3D map camera): projects `world_pos` and a point offset
 ///   by `radius_mm` to derive the on-screen radius, projects `world_dir` for the heading arrow,

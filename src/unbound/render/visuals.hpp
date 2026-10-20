@@ -411,6 +411,9 @@ inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 // overlays it. Byte values (not SDL_FColor) since the 2D path sets this via
 // SDL_SetRenderDrawColor's Uint8 channels.
 inline constexpr SDL_Color k_shield_bar_color{70, 140, 255, 130};
+/// \brief Alpha of an agent's shield overlay over its health bar; the RGB is the agent's own
+///   effect colour (both backends).
+inline constexpr std::uint8_t k_shield_bar_overlay_alpha = 130;
 // Still used for the HUD shield bar's own regen pulse (drawShieldRegenPulse, hud.cpp), the
 // overcharge indicator's complementary blink (overcharge_visual.hpp) and a DEPLOYABLE's own
 // shield-shell blink (suit_render.hpp's shieldDrawBorder) -- not by a suit's own world-space shield

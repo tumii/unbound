@@ -9,8 +9,7 @@
 #include <vector>
 
 #include "src/unbound/render/entity_renderer.hpp"
-#include "src/unbound/render/entity_visual_tuning.hpp"  // k_shield_bar_color
-#include "src/unbound/render/hud_common.hpp"            // drawSpawnMarkerScreen
+#include "src/unbound/render/hud_common.hpp"  // drawSpawnMarkerScreen
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/knowledge_marker.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -21,7 +20,8 @@ namespace unbound::render {
 
 // ISSUE 26-10-18-04 Nameplates: dark colours illegible, drawn through bodies
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
-                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color) {
+                     unbound::PlayerState const& state, char const* name, SDL_FColor name_color,
+                     SDL_FColor effect_color) {
     unbound::render3d::EntityRenderer::CapsuleDims const dims =
         capsuleDimsForSuit(state.spawn.suit_type);
     double const total_height_mm =
@@ -64,16 +64,14 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
                              ImVec2(inner_left + bar_w * health_frac, bar_bottom_y),
                              im_color(unbound::k_health_fill_color));
 
-    // Shield overlay: semi-transparent blue over the bar frame (same rect as
-    // the white frame above), filled left-to-right by shield fraction, drawn
-    // AFTER the health fill so it overlays it -- mirrors renderer.cpp's
-    // drawCapsuleStatusBars layering.
-    // ISSUE 26-10-18-01 Fixed presentation colours collide with the CORE/DEEP palette
     float const shield_frac = shieldFraction(state);
+    ImU32 const shield_overlay = IM_COL32(
+        static_cast<int>(effect_color.r * 255.0f), static_cast<int>(effect_color.g * 255.0f),
+        static_cast<int>(effect_color.b * 255.0f), unbound::k_shield_bar_overlay_alpha);
     draw_list->AddRectFilled(
         ImVec2(inner_left - b, bar_top_y - b),
         ImVec2(inner_left - b + (bar_w + 2.0f * b) * shield_frac, bar_bottom_y + b),
-        render::k_shield_bar_color);
+        shield_overlay);
 
     if (name != nullptr && name[0] != '\0') {
         ImVec2 const text_size = ImGui::CalcTextSize(name);
