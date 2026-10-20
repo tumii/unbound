@@ -64,6 +64,17 @@ cc_library(
 )
 
 cc_library(
+    name = "knowledge",
+    hdrs = ["knowledge.hpp"],
+    deps = [
+        "//unbound/game:game_mode",
+        "//unbound/game:knowledge",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+    ],
+)
+
+cc_library(
     name = "flag",
     hdrs = ["flag.hpp"],
     deps = [
