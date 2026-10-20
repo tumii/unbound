@@ -248,8 +248,9 @@ PackModel buildModel(suit::SuitType suit) {
     double constexpr k_infinity = std::numeric_limits<double>::infinity();
     model.bounds = PackBounds{.low = {k_infinity, k_infinity, k_infinity},
                               .high = {-k_infinity, -k_infinity, -k_infinity}};
+    std::size_t const cowl_terms = model.cowls.empty() ? 0 : 1;
     double const fold_reach =
-        static_cast<double>(model.cowls.size() + model.bosses.size()) * k_pack_shell_mm / 4.0;
+        static_cast<double>(cowl_terms + model.bosses.size()) * k_pack_shell_mm / 4.0;
     V const spine_center = pointOf(model.spine.a);
     V const spine_half{
         std::max(mmOf(model.spine.half_extents.right), mmOf(model.spine.taper_bottom_half_right)),
@@ -265,6 +266,10 @@ PackModel buildModel(suit::SuitType suit) {
         for (std::array<double, 3> const& point : {bracket.orb, bracket.elbow, bracket.foot}) {
             include(model.bounds, Box{.low = fromArray(point), .high = fromArray(point)}, grow);
         }
+    }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        model.bounds.low[axis] -= k_pack_shell_mm / 4.0;
+        model.bounds.high[axis] += k_pack_shell_mm / 4.0;
     }
     double const half_right = std::max(std::fabs(model.bounds.low[0]), model.bounds.high[0]);
     model.bounds.low[0] = -half_right;
@@ -284,9 +289,11 @@ PackModel const& cachedModel(suit::SuitType suit) {
 double bodyOutsideMm(PackModel const& model, V const& p) {
     double const t = k_pack_shell_mm;
     double united = bodyPartOutsideMm(model.spine, p.x, p.y, p.z);
+    double cowls = std::numeric_limits<double>::infinity();
     for (Box const& cowl : model.cowls) {
-        united = smoothMin(united, roundedBoxOutsideMm(cowl, t / 2.0, p), t);
+        cowls = std::min(cowls, roundedBoxOutsideMm(cowl, t / 2.0, p));
     }
+    if (!model.cowls.empty()) united = smoothMin(united, cowls, t);
     for (Box const& boss : model.bosses) {
         united = smoothMin(united, roundedBoxOutsideMm(boss, t / 2.0, p), t);
     }
@@ -300,8 +307,8 @@ double bodyOutsideMm(PackModel const& model, V const& p) {
     return carvedMm(value, model.rays, p, [](JetRay const& ray) { return ray.column_mm; }, false);
 }
 
-/// \brief `packBracketsOutsideMm` of `model` at `p` (`p.x >= 0`).
-double bracketsOutsideMm(PackModel const& model, V const& p) {
+/// \brief The brackets of `model` at `p` before the flame cuts.
+double uncutBracketsMm(PackModel const& model, V const& p) {
     double united = std::numeric_limits<double>::infinity();
     for (PackBracket const& bracket : model.brackets) {
         V const orb = fromArray(bracket.orb);
@@ -311,8 +318,18 @@ double bracketsOutsideMm(PackModel const& model, V const& p) {
         united = std::min(united, smoothMin(capsuleOutsideMm(p, orb, elbow, r),
                                             capsuleOutsideMm(p, elbow, foot, r), r / 2.0));
     }
-    if (united >= model.bracket_cut_max) return united;
-    return carvedMm(united, model.rays, p, [](JetRay const& ray) { return ray.flame_mm; }, true);
+    return united;
+}
+
+/// \brief `value` with every allowed jet's flame cut of `model` (the brackets' cuts).
+double flameCutMm(PackModel const& model, V const& p, double value) {
+    if (value >= model.bracket_cut_max) return value;
+    return carvedMm(value, model.rays, p, [](JetRay const& ray) { return ray.flame_mm; }, true);
+}
+
+/// \brief `packBracketsOutsideMm` of `model` at `p` (`p.x >= 0`).
+double bracketsOutsideMm(PackModel const& model, V const& p) {
+    return flameCutMm(model, p, uncutBracketsMm(model, p));
 }
 
 }  // namespace
@@ -376,7 +393,8 @@ double packBracketsOutsideMm(suit::SuitType suit, double r, double f, double u) 
 double packShellOutsideMm(suit::SuitType suit, double r, double f, double u) {
     PackModel const& model = cachedModel(suit);
     V const p{std::fabs(r), f, u};
-    return std::min(bodyOutsideMm(model, p), bracketsOutsideMm(model, p));
+    return flameCutMm(
+        model, p, smoothMin(bodyOutsideMm(model, p), uncutBracketsMm(model, p), k_pack_shell_mm));
 }
 
 PackBounds packShellBounds(suit::SuitType suit) { return cachedModel(suit).bounds; }
