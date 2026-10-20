@@ -203,12 +203,22 @@ ResolvedSpan resolveRegionSpan(GameMap const& map, Region const& r, double x_mm,
 
 // Forward-declared: layerSurfaceAt is the public entry point below, but
 // resolveRegionSpan (an internal helper) needs it too.
-LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, double x_mm,
-                                double y_mm) {
-    LayerSurface out;
-    if (layer_index >= map.layers.size()) return out;
+// The square of `layer_index` under (x_mm, y_mm): its four corner indices and the triangle
+// weights layerSurfaceAt blends them with; `valid` false for a missing or empty layer.
+struct LayerSquare {
+    bool valid = false;
+    std::size_t i00 = 0;
+    std::size_t i10 = 0;
+    std::size_t i01 = 0;
+    std::size_t i11 = 0;
+    TerrainSquareWeights weights{};
+};
+
+LayerSquare layerSquareAt(GameMap const& map, std::size_t layer_index, double x_mm, double y_mm) {
+    LayerSquare square;
+    if (layer_index >= map.layers.size()) return square;
     MapLayer const& layer = map.layers[layer_index];
-    if (layer.grid_width == 0 || layer.grid_height == 0) return out;
+    if (layer.grid_width == 0 || layer.grid_height == 0) return square;
 
     double const x_grid_mm = x_mm + map.width_m * 1000.0 / 2.0;
     double const y_grid_mm = y_mm + map.depth_m * 1000.0 / 2.0;
@@ -233,9 +243,34 @@ LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, dou
     // layerSurfaceAt's contract).
     bool const split45 = terrainSquareSplit45(layer.heights_m[i00], layer.heights_m[i10],
                                               layer.heights_m[i01], layer.heights_m[i11]);
-    TerrainSquareWeights const weights = terrainSquareWeights(split45, fx, fy);
-    double const height_m = terrainSquareBlend(weights, layer.heights_m[i00], layer.heights_m[i10],
-                                               layer.heights_m[i01], layer.heights_m[i11]);
+    square.valid = true;
+    square.i00 = i00;
+    square.i10 = i10;
+    square.i01 = i01;
+    square.i11 = i11;
+    square.weights = terrainSquareWeights(split45, fx, fy);
+    return square;
+}
+
+// The height in mm layerSurfaceAt reports for `square` of `layer`.
+double layerSquareHeightMm(MapLayer const& layer, LayerSquare const& square) {
+    double const height_m =
+        terrainSquareBlend(square.weights, layer.heights_m[square.i00], layer.heights_m[square.i10],
+                           layer.heights_m[square.i01], layer.heights_m[square.i11]);
+    return height_m * 1000.0;
+}
+
+LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, double x_mm,
+                                double y_mm) {
+    LayerSurface out;
+    LayerSquare const square = layerSquareAt(map, layer_index, x_mm, y_mm);
+    if (!square.valid) return out;
+    MapLayer const& layer = map.layers[layer_index];
+    std::size_t const i00 = square.i00;
+    std::size_t const i10 = square.i10;
+    std::size_t const i01 = square.i01;
+    std::size_t const i11 = square.i11;
+    TerrainSquareWeights const& weights = square.weights;
     double normal[3] = {0.0, 0.0, 1.0};
     for (int c = 0; c < 3; ++c) {
         double const n00 = layer.normals_xyz_m[i00 * 3 + c];
@@ -245,7 +280,7 @@ LayerSurface layerSurfaceAtImpl(GameMap const& map, std::size_t layer_index, dou
         normal[c] = terrainSquareBlend(weights, n00, n10, n01, n11);
     }
 
-    out.height_mm = height_m * 1000.0 * mm;
+    out.height_mm = layerSquareHeightMm(layer, square) * mm;
     UnitNormal const n = normalizeOrUp(normal);
     out.normal_x = n.x;
     out.normal_y = n.y;
@@ -344,19 +379,20 @@ WorkBound layerBound(std::size_t layer_index, LayerSample const& s, bool upward)
     return b;
 }
 
-std::vector<WorkInterval> buildBaseParity(GameMap const& map, double x_mm, double y_mm) {
+void buildBaseParity(GameMap const& map, double x_mm, double y_mm,
+                     std::vector<LayerSample>& samples, std::vector<WorkInterval>& intervals) {
     std::size_t const n = map.layers.size();
-    std::vector<LayerSample> samples(n);
+    samples.resize(n);
+    intervals.clear();
     for (std::size_t li = 0; li < n; ++li) {
         LayerSurface const s = layerSurfaceAtImpl(map, li, x_mm, y_mm);
         double const h = s.height_mm.numerical_value_in(mm);
         samples[li] = {h, s.normal_x, s.normal_y, s.normal_z, std::isfinite(h)};
     }
 
-    std::vector<WorkInterval> intervals;
     // Layer 0 is all-surface by the format's guarantee (see layerSurfaceAt),
     // never the hole sentinel -- always finite on a valid map.
-    if (n == 0 || !samples[0].finite) return intervals;
+    if (n == 0 || !samples[0].finite) return;
 
     intervals.reserve(n / 2 + 1);
     // (-inf, h[0]]: bedrock, standable top is layer 0's own baked normal.
@@ -395,7 +431,6 @@ std::vector<WorkInterval> buildBaseParity(GameMap const& map, double x_mm, doubl
         }
         i += 2;
     }
-    return intervals;
 }
 
 // Subtracts [z0, z1] from `intervals` (sorted ascending, disjoint). The two
@@ -530,16 +565,20 @@ LayerSurface layerSurfaceAt(GameMap const& map, std::size_t layer_index, MilliMe
                               y_mm.numerical_value_in(mm));
 }
 
-std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
-                                          MilliMeterF64 y_mm) {
-    double const x = x_mm.numerical_value_in(mm);
-    double const y = y_mm.numerical_value_in(mm);
+namespace {
 
-    std::vector<WorkInterval> intervals = buildBaseParity(map, x, y);
+// The merged work intervals of solidIntervals at (x, y), written into `intervals` (cleared
+// first); `samples` is scratch. Allocates only when a scratch vector must grow.
+void solidWorkIntervals(GameMap const& map, double x, double y, std::vector<LayerSample>& samples,
+                        std::vector<WorkInterval>& intervals) {
+    buildBaseParity(map, x, y, samples, intervals);
 
     std::optional<std::size_t> const cell = columnCellIndex(map, x, y);
-    if (cell.has_value()) {
-        for (std::uint32_t const region_id : cellRegionIds(map, *cell)) {
+    if (cell.has_value() && map.region_index_offsets.size() > *cell + 1) {
+        std::uint32_t const begin = map.region_index_offsets[*cell];
+        std::uint32_t const end = map.region_index_offsets[*cell + 1];
+        for (std::uint32_t index = begin; index < end; ++index) {
+            std::uint32_t const region_id = map.region_index_ids[index];
             Region const& r = map.regions[region_id];
             if (!pointInRegionShape(map, r, x, y)) continue;
             ResolvedSpan const span = resolveRegionSpan(map, r, x, y);
@@ -565,6 +604,65 @@ std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm
     }
 
     mergeTouching(&intervals);
+}
+
+// Whether `z` lies in one of buildBaseParity's intervals at (x, y), from the layer heights alone
+// (the same heights layerSurfaceAt reports; no normals, no allocation). Membership in the union
+// is what solidIntervals' merge preserves, so this equals pointInSolidColumn for a column without
+// regions.
+bool pointInLayerParity(GameMap const& map, double x, double y, double z) {
+    std::size_t const n = map.layers.size();
+    if (n == 0) return false;
+    auto const height_at = [&](std::size_t li) {
+        LayerSquare const square = layerSquareAt(map, li, x, y);
+        return square.valid ? layerSquareHeightMm(map.layers[li], square) : 0.0;
+    };
+    double const ground = height_at(0);
+    if (!std::isfinite(ground)) return false;
+    if (z <= ground) return true;
+    for (std::size_t i = 1; i < n; i += 2) {
+        double const lo = height_at(i);
+        if (i + 1 < n) {
+            double const hi = height_at(i + 1);
+            if (std::isfinite(lo) && std::isfinite(hi) && lo < hi && z >= lo && z <= hi) {
+                return true;
+            }
+        } else if (std::isfinite(lo) && z >= lo) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+bool pointInSolidColumn(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                        MilliMeterF64 z_mm) {
+    double const x = x_mm.numerical_value_in(mm);
+    double const y = y_mm.numerical_value_in(mm);
+    std::optional<std::size_t> const cell = columnCellIndex(map, x, y);
+    bool const has_regions = cell.has_value() && map.region_index_offsets.size() > *cell + 1 &&
+                             map.region_index_offsets[*cell] < map.region_index_offsets[*cell + 1];
+    if (!has_regions) return pointInLayerParity(map, x, y, z_mm.numerical_value_in(mm));
+    thread_local std::vector<LayerSample> samples;
+    thread_local std::vector<WorkInterval> intervals;
+    solidWorkIntervals(map, x_mm.numerical_value_in(mm), y_mm.numerical_value_in(mm), samples,
+                       intervals);
+    double const z = z_mm.numerical_value_in(mm);
+    for (WorkInterval const& iv : intervals) {
+        bool const above_lower = !iv.lower.has_value() || z >= iv.lower->height_mm;
+        bool const below_upper = !iv.upper.has_value() || z <= iv.upper->height_mm;
+        if (above_lower && below_upper) return true;
+    }
+    return false;
+}
+
+std::vector<SolidInterval> solidIntervals(GameMap const& map, MilliMeterF64 x_mm,
+                                          MilliMeterF64 y_mm) {
+    std::vector<LayerSample> samples;
+    std::vector<WorkInterval> intervals;
+    solidWorkIntervals(map, x_mm.numerical_value_in(mm), y_mm.numerical_value_in(mm), samples,
+                       intervals);
 
     std::vector<SolidInterval> out;
     out.reserve(intervals.size());
