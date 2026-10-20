@@ -528,7 +528,8 @@ namespace detail {
 ///   `rule` describes.
 /// \pre `arm`'s hand axes unit and orthogonal; `arm.wrist != arm.elbow`; `arm.hand_up` not
 ///   parallel to `wrist - elbow`; `weapon::describe(w).category == k_side_arm`; `suit` valid;
-///   `det >= 1/4` (below: the hand bent more than about 75 degrees off the forearm; undefined);
+///   `det >= 1/8` (below: the hand bent more than about 83 degrees off the forearm; undefined;
+///   the game's right arms reach about 0.15 at view pitch +89, on the small-gun hold);
 ///   the rest translation `D` (below) non-zero and not parallel to `t_a`, which holds whenever the
 ///   in-hand box does not already meet both rest equalities of `rule` and `rule.behind_wrist` puts
 ///   the rest behind the in-hand front (true for `k_sidearm_rest` on every pose the game makes;
