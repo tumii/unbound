@@ -61,6 +61,7 @@ net -> world
 # minimap, a spawn map or a browser watch view draws -- its own package
 # rather than part of physics, on
 # the forward path to a standalone map-editor deliverable.
+overview -> game
 overview -> kinematics
 overview -> state
 overview -> world

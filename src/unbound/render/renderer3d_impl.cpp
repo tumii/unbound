@@ -1157,7 +1157,7 @@ class Renderer3d final : public Renderer {
             }
             drawOverviewAgentSymbol(draw_list, *p, radius_px, scale, agent.suit,
                                     paletteTeam(palette, agent.team_id).effect, agent.is_viewer,
-                                    heading_dx, heading_dy);
+                                    heading_dx, heading_dy, !agent.sparse);
         };
         OverviewAgent const* viewer = nullptr;
         for (OverviewAgent const& agent : frame.agents) {

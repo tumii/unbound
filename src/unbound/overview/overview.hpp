@@ -13,6 +13,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/world.hpp"
 
@@ -44,6 +45,9 @@ struct OverviewAgent {
     suit::SuitType suit = suit::SuitType::k_light;
     /// True for exactly the agent whose id equals the source's `viewer_agent_id` (at most one).
     bool is_viewer = false;
+    /// True when the source's knowledge holds only sparse information on this agent (1 to 3
+    /// quarters): drawn as the disc and team ring without the suit glyph.
+    bool sparse = false;
     friend bool operator==(OverviewAgent const&, OverviewAgent const&) = default;
 };
 
@@ -108,6 +112,9 @@ struct OverviewSource {
     /// The agent whose row gets `is_viewer` (the ego, or a spectator's follow target); nullopt =
     /// nobody (the browser view).
     std::optional<std::uint64_t> viewer_agent_id;
+    /// The viewing side's knowledge of its enemies, or null for none (every agent shown in full).
+    /// Non-owning.
+    TeamKnowledge const* knowledge = nullptr;
 };
 
 /// \brief Builds the overview of `source` for `map`. Pure.
@@ -124,11 +131,14 @@ struct OverviewSource {
 ///   `stand_x_mm`/ `stand_y_mm` from `stand` x/y likewise, `team_id` copied, `at_home = (phase ==
 ///   FlagPhase::k_home)`. Each vector is truncated to its cap (`k_overview_*_cap`) keeping the
 ///   FIRST entries. Dead or spectating players have no PlayerState in any agents vector, so they
-///   never appear -- the caller does not filter.
+///   never appear -- the caller does not filter. With `knowledge` non-null, an agent with
+///   `infoFor(*knowledge, agent)` = `{0, *}` is left out (it gets no row and does not count
+///   towards the cap), and one with quarters 1..3 gets `sparse = true`. Agents with nullopt info,
+///   flags, shots and blasts are unaffected; `sparse` is false with null knowledge.
 [[nodiscard]] OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& map);
 
 /// \brief Convenience over a whole authoritative world: `agents`/`projectiles`/`explosions` from
-///   `world`, `now = world.tick`, the given viewer. Same result as the span form.
+///   `world`, `now = world.tick`, the given viewer, no knowledge. Same result as the span form.
 [[nodiscard]] OverviewFrame buildOverviewFrame(WorldState const& world, GameMap const& map,
                                                std::optional<std::uint64_t> viewer_agent_id);
 
