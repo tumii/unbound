@@ -4,7 +4,9 @@
 #include <cmath>
 #include <utility>
 
+#include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/projectile.hpp"
 
 namespace unbound {
@@ -32,7 +34,11 @@ OverviewFrame buildOverviewFrame(OverviewSource const& source, GameMap const& ma
 
     frame.agents.reserve(std::min(source.agents.size(), k_overview_agent_cap));
     for (PlayerState const& agent : source.agents) {
+        std::optional<AgentInfo> const info =
+            source.knowledge != nullptr ? infoFor(*source.knowledge, agent) : std::nullopt;
+        if (info.has_value() && info->quarters == 0) continue;
         OverviewAgent out;
+        out.sparse = info.has_value() && info->quarters < k_info_quarters;
         out.agent_id = agent.spawn.agent_id;
         out.x_mm = static_cast<std::int32_t>(toMillimeters(agent.live.body.position.x));
         out.y_mm = static_cast<std::int32_t>(toMillimeters(agent.live.body.position.y));

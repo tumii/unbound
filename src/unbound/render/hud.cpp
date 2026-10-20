@@ -1332,7 +1332,7 @@ void drawMinimapAgent(ImDrawList* draw_list, ColorPalette const& palette,
     }
     drawOverviewAgentSymbol(draw_list, ImVec2(center.x, center.y), radius, scale, agent.suit,
                             paletteTeam(palette, agent.team_id).effect, agent.is_viewer, heading_dx,
-                            heading_dy);
+                            heading_dy, !agent.sparse);
 }
 
 // ISSUE 26-09-05-02 Fix minimap terrain, aspect, structure contrast and heading
@@ -2093,28 +2093,28 @@ bool groupHasVisibleMember(HudState const& hud_state, render::HudLayout const& l
 
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, Color team_effect, bool is_viewer,
-                             float heading_dx, float heading_dy) {
-    render::OverviewSuitGlyph const glyph = render::overviewSuitGlyph(suit, radius_px, scale);
-    float const disc_radius_px = glyph.disc_radius_px;
+                             float heading_dx, float heading_dy, bool glyph) {
+    render::OverviewSuitGlyph const shape = render::overviewSuitGlyph(suit, radius_px, scale);
+    float const disc_radius_px = shape.disc_radius_px;
     int const grey = static_cast<int>(render::k_overview_agent_fill_luma * 255.0f + 0.5f);
     draw_list->AddCircleFilled(center, disc_radius_px, IM_COL32(grey, grey, grey, 255));
     ImU32 const glyph_color = IM_COL32(255, 255, 255, 255);
-    if (glyph.has_dot) {
-        draw_list->AddCircleFilled(center, glyph.dot_radius_px, glyph_color);
+    if (glyph && shape.has_dot) {
+        draw_list->AddCircleFilled(center, shape.dot_radius_px, glyph_color);
     }
-    for (int i = 0; i < glyph.segment_count; ++i) {
-        render::OverviewGlyphSegment const& segment = glyph.segments[i];
+    for (int i = 0; glyph && i < shape.segment_count; ++i) {
+        render::OverviewGlyphSegment const& segment = shape.segments[i];
         draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
                            ImVec2(center.x + segment.to.x, center.y + segment.to.y), glyph_color,
                            segment.thickness_px);
     }
     draw_list->AddCircle(
         center, disc_radius_px, colorU32FromPalette(team_effect, 1.0f), 0,
-        render::overviewGlyphRingPx(glyph, render::k_overview_team_ring_px, scale));
+        render::overviewGlyphRingPx(shape, render::k_overview_team_ring_px, scale));
     if (is_viewer) {
         draw_list->AddCircle(
             center, disc_radius_px + 1.5f * scale, IM_COL32(255, 255, 255, 255), 0,
-            render::overviewGlyphRingPx(glyph, render::k_overview_viewer_ring_px, scale));
+            render::overviewGlyphRingPx(shape, render::k_overview_viewer_ring_px, scale));
         if (heading_dx != 0.0f || heading_dy != 0.0f) {
             draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);

@@ -170,11 +170,13 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, int w
 ///   override set (the 2D backend, the 3D side view, the fly camera) it passes the tick from the
 ///   ego's own facing, and with neither the OverviewAgent's velocity-derived heading (a followed
 ///   remote, which has no view yaw on the wire) -- the map-select screen has no override and always
-///   uses the velocity-derived heading.
+///   uses the velocity-derived heading. With `glyph` false the suit glyph (dot and segments) is
+///   left out: the disc, the team ring and the viewer ring and tick draw as with it (every caller
+///   passes `!agent.sparse`).
 /// \todo ISSUE 26-09-13-04 Fix minimap glyph, symbol and shot rendering
 void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px, float scale,
                              suit::SuitType suit, Color team_effect, bool is_viewer,
-                             float heading_dx, float heading_dy);
+                             float heading_dx, float heading_dy, bool glyph);
 
 /// \brief Draws a skull glyph centred at `center`, `size_px` across, in `color`: a round cranium
 ///   with two black eye holes and a jaw bar below (the spectator HUD's dead status).

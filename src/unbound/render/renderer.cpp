@@ -312,7 +312,7 @@ void drawOverviewSymbolsBirdsEye(SDL_Renderer* renderer, render::OverviewView co
         float const luma = render::k_overview_agent_fill_luma;
         drawScreenFilledCircle(renderer, center, disc_radius_px,
                                SDL_FColor{luma, luma, luma, 1.0f});
-        drawOverviewSuitGlyphSdl(renderer, center, glyph);
+        if (!agent.sparse) drawOverviewSuitGlyphSdl(renderer, center, glyph);
         drawScreenCircleOutline(renderer, center, disc_radius_px,
                                 opaqueSdlColor(paletteTeam(palette, agent.team_id).effect));
         if (agent.is_viewer) {
