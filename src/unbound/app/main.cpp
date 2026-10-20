@@ -105,6 +105,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
+#include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -115,12 +116,14 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/knowledge.hpp"
 #include "unbound/state/rules.hpp"
 
 // The app shell: SDL/ImGui window, input sampling, the event loop, and the
@@ -1019,6 +1022,7 @@ int main(int argc, char** argv) {
     // The overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild
     // rules); they and the ballistic tilts need the physics tables, so they stay in the app.
     unbound::app::PreviewOverlayCache preview_cache;
+    unbound::visibility::KnowledgeTracker knowledge_tracker;
     unbound::app::BallisticTiltCache ballistic_tilt_cache;
     std::uint64_t ballistic_tilt_epoch = 0;
 
@@ -1357,6 +1361,25 @@ int main(int argc, char** argv) {
         frame.input_bindings = &bindings;
         frame.session = &shell_session;
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
+        if (map_changed) knowledge_tracker.reset();
+        std::optional<unbound::KnowledgeSide> const knowledge_side =
+            view->replay_playback.active
+                ? std::nullopt
+                : unbound::knowledgeSideFor(view->local.has_body, shell.funnel.local_agent_id,
+                                            view->local.server_team);
+        if (knowledge_side.has_value()) {
+            unbound::app::PreviewFrame knowledge_frame;
+            knowledge_frame.tick = view->world_tick;
+            knowledge_frame.ego_has_body = view->local.has_body;
+            knowledge_frame.ego = view->local.state;
+            knowledge_frame.others = view->others.get();
+            knowledge_frame.deployables = view->deployables.get();
+            knowledge_frame.flags = view->flags.get();
+            unbound::WorldState const knowledge_world = unbound::app::previewWorld(knowledge_frame);
+            frame.knowledge = &knowledge_tracker.update(knowledge_world, map, *knowledge_side);
+        } else {
+            frame.knowledge = nullptr;
+        }
 
         // 2. The shell's frame (shell/shell.hpp).
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
@@ -1860,6 +1883,7 @@ int main(int argc, char** argv) {
             preview_frame.deployables = &deployables;
             preview_frame.flags = &flags;
             preview_frame.presentation = view->presentation.get();
+            preview_frame.knowledge = frame.knowledge;
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
             unbound::app::PreviewOverlays const& previews =
