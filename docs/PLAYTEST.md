@@ -357,6 +357,12 @@ Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand 
 - P-VIS-05 Teamless: `game_mode = roam`, two bots: bots within 10/25 m or looked at show corners and bars, others nothing. F8 spectating: every bot shows a bar as before. Not photographed (viewer has no team-0 ego).
 - P-VIS-06 Shield overlay: CTF with a CORE and a DEEP agent shielded: each bar's overlay is tinted in its owner's effect colour (CORE teal, DEEP gold), no DEEP bar reads teal; check 3D and the 2D slice view. Judge whether shield vs health still reads at a glance, also with partial shield (issue 26-10-20-00).
 - P-VIS-07 Many teammates: with 3+ teammates facing one enemy, the two nearest blocked by a structure and a farther one with clear sight, the enemy gains nothing (only the two nearest teammates' rays are tried). Acceptable, or should any clear teammate count?
+- P-VIS-08 No information flash.
+  - Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2`, `bots = 4`, `bot_team = 2`, you on team 1, 3D, 1280x720.
+  - Spawn while an enemy bot is in sight about 150 m away. Switch team with the funnel. Change map with `/map`.
+  - Correct: in every case enemies first show no name and no bar, then gain corners as in P-VIS-01 to 04.
+  - Wrong: a full name and bar on every enemy for a frame or more at spawn, team switch or map change.
+  - Over-corrected: knowledge that never updates after a map change.
 
 ## COLOR Colour roles and schemes (team, player, effect)
 Settings: `./play --host`, `game_mode = ctf`, `team_count = 2`, `bots = 3`, your `player_color = #FF00FF`, `effect_color = #00FF00`, `suit_model = mesh`, at 1920x1080 and 1280x720. Join CORE as heavy; Z for third person. Palette: CORE plates #303E55, thrusters/shield/flag teal #35B6A4, emissives ice cyan #55CDEB; DEEP #383B40, gold #F2C14E, forge orange #F0783C.
@@ -641,13 +647,13 @@ Build first: `bazel build //...`.
 
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
-  - Correct: a "Profile" window top-right, fully on screen, with "main" and "session" headers, two moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`). Holding V raises `main.previews`. Standing near enemies makes `main.knowledge` show about 10 % "in %" with its max well above its mean.
-  - Wrong: the window off-screen or over Player Debug; frozen numbers; "session: no data" after a second; missing `sim.*`.
-  - Over-corrected: the window open without F3, or in the scene viewer.
-  - Player Debug "Timing" tab (not photographable in the scene viewer): fps, ping and projectiles, then one header line per thread (main, then session; the same header as the Profile window). Wrong: "<thread>: no data" while playing, the old phase lines or the 50 % warning.
+  - Correct: a "Profile" window top-right, fully on screen, with "main", "session" and "knowledge" headers, three moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
+  - Wrong: the window off-screen or over Player Debug; frozen numbers; "session: no data" after a second; missing `sim.*`; no knowledge section while playing, or `main.knowledge` max spiking every 100 ms.
+  - Over-corrected: the window open without F3, or in the scene viewer; knowledge frames at frame rate instead of every 100 ms.
+  - Player Debug "Timing" tab (not photographable in the scene viewer): fps, ping and projectiles, then one header line per thread (main, session, then knowledge; the same header as the Profile window). Wrong: "<thread>: no data" while playing, the old phase lines or the 50 % warning.
 - P-PERF-02 Capture.
   - Run `./play --play --profile-out generated/profile/live --profile-seconds 40` on skatepark with 8 bots. Jet around, hold V for 10 s, fire the chaingun.
-  - Correct: the game quits by itself after 40 s and prints `[profile] wrote ...`. `generated/profile/live/trace.json` opens at https://ui.perfetto.dev with tracks "main" and "session" and nested slices; `main.knowledge` spikes about every 100 ms. `python3 -m json.tool generated/profile/live/summary.json` prints both threads.
+  - Correct: the game quits by itself after 40 s and prints `[profile] wrote ...`. `generated/profile/live/trace.json` opens at https://ui.perfetto.dev with tracks "main", "session" and "knowledge" and nested slices; `knowledge.step` lands about every 100 ms on the knowledge track, and `main.knowledge` stays flat. `python3 -m json.tool generated/profile/live/summary.json` prints all three threads.
   - Wrong: no files, a 0-frame thread, slices not nested, the first 2 s present.
 - P-PERF-03 Reproducible replay runs.
   - Terminal 1: `./play --serve` with server cfg `map_path = maps/skatepark.fpsmap`, `record_replays = 1`, `replay_fidelity = high`, `bots = 8`. Terminal 2: `./play --connect 127.0.0.1` with player cfg `client_record_replays = true`, `client_replay_fidelity = high`. Play 60 s with laser and fire, then quit both.

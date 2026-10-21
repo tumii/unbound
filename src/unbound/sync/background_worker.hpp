@@ -39,6 +39,7 @@ class BackgroundWorker {
         : m_work(std::move(work)), m_thread([this](std::stop_token stop) { run(stop); }) {}
 
     /// \brief Stops the thread: a running job finishes, a queued job never runs, then it joins.
+    /// \todo ISSUE 26-10-21-10 BackgroundWorker: dropping a queued job on destruction is unpinned
     ~BackgroundWorker() {
         m_thread.request_stop();
         m_thread.join();
