@@ -206,8 +206,9 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
 ///     k_shoulder_thruster_setback` with `s0 = -min(chest.half_forward + inflation / 2, q)` and `q`
 ///     the largest multiple of 5 such that `q² + right² <= (describe(type).radius - R)²`.
 ///   - `k_foot_rear = (hip_half_width, ⌊min(-(shin_radius.end + inflation / 2 + R), foot_forward -
-///     foot_half.forward - inflation - c)⌋₅, ankle_up + R)`.
-///   - `k_foot_outer = (x, f, ankle_up + R)` with `x = hip_half_width + ⌈max(shin_radius.end +
+///     foot_half.forward - inflation - c)⌋₅, ankle_up)` (the orb's centre at the ankle joint's
+///     height).
+///   - `k_foot_outer = (x, f, ankle_up)` with `x = hip_half_width + ⌈max(shin_radius.end +
 ///     inflation / 2 + R, foot_half.right + inflation + c)⌉₅` and `f` the largest multiple of 5
 ///     that is `<= 0` with `(w.right - x)² + (f - w.forward)² >= K²`, `w` the `k_waist` twin (`f =
 ///     0` on a suit without one): back just far enough that the waist's straight-down column
@@ -313,7 +314,7 @@ static_assert(k_thruster_pod_radius + (k_thruster_pod_radius / 2) + k_thruster_e
     waist.forward = static_cast<I32>(capsule_forward) * mm;
 
     I64 const shin = wholeMm(p.shin_radius.end) + half_inflation + r;
-    I64 const foot_up = wholeMm(p.ankle_up) + r;
+    I64 const foot_up = wholeMm(p.ankle_up);
     I64 const heel =
         wholeMm(p.foot_forward) - wholeMm(p.foot_half.forward) - wholeMm(p.inflation) - c;
     FrameOffsetMm const foot_rear =
