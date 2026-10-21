@@ -38,7 +38,7 @@ Format and rubric in `docs/ORCHESTRATION.md`.
 
 ## The agent loop
 
-Seven roles, defined in `.claude/agents/`:
+Seven roles (plus the low and high coder/reviewer variants), defined in `.claude/agents/`:
 * `planner` (with the developer, drafts to plans),
 * `orchestrator` (runs the loop as the main session, owns the docs),
 * `coder` (implements a plan in its own worktree),
@@ -47,7 +47,8 @@ Seven roles, defined in `.claude/agents/`:
 * `art-critic` (judges screenshots after the reviewer),
 * `debt-critic` (periodic audit of overdue work, implicit decisions and findings that should become a backlog item).
 
-Every role runs on Opus 5.5 at a per-role effort.
-Two higher-effort stand-ins, `coder_high` (medium) and `reviewer_high` (high), run only when a plan asks for them or as the tie-breaker after two review rounds reach an impasse.
+Every role runs on Opus 5.5 at a per-role effort, except `coder_low` (Sonnet 5.5).
+A plan's `Pair:` line swaps coder and reviewer for a variant: `low` runs `coder_low` and `reviewer_low` (low effort) on small, fully specified plans; `high` runs `coder_high` (medium) and `reviewer_high` (high), which are also the tie-breaker after two review rounds reach an impasse.
+The variants share their rules through the preloaded skills `.claude/skills/coder-contract/` and `.claude/skills/reviewer-contract/`.
 Start a session with `claude --agent orchestrator` or `claude --agent planner`.
 Details in `docs/ORCHESTRATION.md`.

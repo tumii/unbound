@@ -1,7 +1,7 @@
 # PLAN-fix-weapon-stow: stowed guns lie across the pack, barrel left, grip back; the utility arm hangs down again
 
 Status: ready (re-planned 2026-10-19 after the idle-tilt stop). Steps 1-2 are done on branch `worktree-agent-a0713169b59e02d9b` (worktree `.claude/worktrees/agent-a0713169b59e02d9b`, commit 42270b1, green). Commit 9f77e7b is red WIP for steps 3-4; keep what still fits the Design below. Merge main in first.
-High pair: no
+Pair: normal
 Backlog source: none; the developer's correction of PLAN-core-tube-arms (2026-10-19), quoted under Decisions.
 Concept sources: `guidance/unbound - loadout.csv` (stow slots per suit). Deviations touching these rows: none.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
