@@ -1,19 +1,30 @@
 #include "tools/bench/client_frame_work.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/knowledge.hpp"
 
 namespace unbound::bench {
+
+ClientFrameWork::ClientFrameWork()
+    : m_knowledge(profile::ThreadProfileSettings{"knowledge", std::nullopt, 0,
+                                                 toNanos(visibility::k_knowledge_period)}) {}
+
+void ClientFrameWork::settle() { m_knowledge.waitIdle(); }
+
+profile::ThreadCapture ClientFrameWork::knowledgeCapture() { return m_knowledge.capture(); }
 
 app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
                                                  WorldPresentation const* presentation,
@@ -40,7 +51,15 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         profile::Scope const knowledge_scope("main.knowledge");
         std::optional<KnowledgeSide> const side =
             knowledgeSideFor(true, viewer_id, ego.spawn.team_id);
-        if (side.has_value()) knowledge = &m_knowledge.update(world, map, *side);
+        if (side.has_value()) {
+            m_knowledge.collect();
+            if (m_knowledge.wants(world.tick, *side)) {
+                m_knowledge.submit(
+                    world, std::shared_ptr<GameMap const>(std::shared_ptr<GameMap const>{}, &map),
+                    *side);
+            }
+            knowledge = &m_knowledge.knowledgeFor(*side, world.tick);
+        }
     }
 
     app::PreviewOverlays const* overlays = nullptr;

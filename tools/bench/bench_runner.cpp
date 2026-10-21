@@ -39,13 +39,16 @@ WorldState simFrame(BenchProfiles& profiles, WorldState const& before, WorldInpu
     return next;
 }
 
-/// \brief One "main" frame of `work` on `profiles.main`.
+/// \brief One "main" frame of `work` on `profiles.main`, then `work.settle()` outside the frame.
 void mainFrame(BenchProfiles& profiles, ClientFrameWork& work, WorldState const& world,
                WorldPresentation const* presentation, std::uint64_t viewer,
                PlayerControls const& held, GameMap const& map) {
-    app::ProfileInstall const install(&profiles.main);
-    profile::FrameScope const frame;
-    static_cast<void>(work.run(world, presentation, viewer, held, map));
+    {
+        app::ProfileInstall const install(&profiles.main);
+        profile::FrameScope const frame;
+        static_cast<void>(work.run(world, presentation, viewer, held, map));
+    }
+    work.settle();
 }
 
 /// \brief Whether `world` holds an agent with `agent_id`.
@@ -65,12 +68,13 @@ std::uint64_t viewerOf(std::vector<std::byte> const& payload) {
     return agent_id;
 }
 
-/// \brief The result of `profiles` with the given counts.
-BenchResult resultOf(BenchProfiles const& profiles, std::size_t agents_first,
+/// \brief The result of `profiles` and `work`'s knowledge thread with the given counts.
+BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::size_t agents_first,
                      std::size_t agents_last) {
     BenchResult result;
     result.threads.push_back(profiles.sim.capture());
     result.threads.push_back(profiles.main.capture());
+    result.threads.push_back(work.knowledgeCapture());
     result.agents_first = agents_first;
     result.agents_last = agents_last;
     result.ticks = static_cast<std::int64_t>(result.threads.front().frames.size());
@@ -98,7 +102,7 @@ BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_
             mainFrame(profiles, work, world, nullptr, 0, ego_controls, setup.map);
         }
     }
-    return resultOf(profiles, agents_first, world.agents.size());
+    return resultOf(profiles, work, agents_first, world.agents.size());
 }
 
 BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& map,
@@ -166,7 +170,7 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
         static_cast<void>(simFrame(profiles, stepped_from, input, map));
     }
     flush_pending();
-    return resultOf(profiles, agents_first.value_or(0), agents_last);
+    return resultOf(profiles, work, agents_first.value_or(0), agents_last);
 }
 
 }  // namespace unbound::bench

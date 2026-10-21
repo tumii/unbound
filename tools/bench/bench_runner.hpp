@@ -15,8 +15,9 @@
 namespace unbound::bench {
 
 /// \brief What a bench run measured: threads[0] "sim" (budget k_physics_tick_ns), threads[1]
-///   "main" (budget k_main_frame_budget_ns), every frame kept, no warm-up; agent counts of the
-///   first and last world; ticks = sim frames.
+///   "main" (budget k_main_frame_budget_ns), threads[2] "knowledge" (budget k_knowledge_period;
+///   one frame per knowledge step, each holding one depth-0 "knowledge.step"), every frame kept,
+///   no warm-up; agent counts of the first and last world; ticks = sim frames.
 struct BenchResult {
     std::vector<profile::ThreadCapture> threads;
     std::size_t agents_first = 0;
@@ -30,9 +31,11 @@ struct BenchResult {
 ///   sceneInputsForTick(script, world, tick), map, &timing), with recordStepTiming(timing)
 ///   called while it is open (the nine sim.* at depth 1). Then, when the stepped world holds
 ///   agent 0, a "main" frame: ClientFrameWork::run(stepped, nullptr, 0, that tick's agent-0
-///   controls, map). agents_first = the setup world's agent count, agents_last = the last stepped
-///   world's. The scope names and counts are the same on every run of the same script; only
-///   durations differ. The calling thread's installed profile is restored on return.
+///   controls, map), after which, outside the frame, the knowledge step it submitted (if any) is
+///   waited for (ClientFrameWork::settle). agents_first = the setup world's agent count,
+///   agents_last = the last stepped world's. The scope names and counts are the same on every run
+///   of the same script; only durations differ. The calling thread's installed profile is restored
+///   on return.
 /// \pre `script` came from parseSceneArgs.
 [[nodiscard]] BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
                                         GameConfig const& config);
@@ -54,7 +57,8 @@ struct ReplayBenchOptions {
 ///   record at or before t counted from the latest k_world_key at or before t -- a k_viewer written
 ///   after a key at the key's own time counts for that key's world; a k_viewer payload that is not
 ///   8 bytes is ignored) names an agent of that world yields one "main" frame:
-///   ClientFrameWork::run(world, its presentation, viewer, PlayerControls{}, map), run once the
+///   ClientFrameWork::run(world, its presentation, viewer, PlayerControls{}, map), then settle
+///   outside the frame (as in runSceneBench), run once the
 ///   records after it up to the next world or input record (or the end) have been read. Other
 ///   records are skipped. A server-high file of N ticks gives N - 1 sim frames; a client file gives
 ///   no sim frames; no viewer gives no main frames. agents_first/last = agent counts of the first

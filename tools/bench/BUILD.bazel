@@ -20,6 +20,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/app:ballistic_tilt",
+        "//src/unbound/app:knowledge_worker",
         "//src/unbound/app:preview_overlays",
         "//src/unbound/physics:sim",
         "//src/unbound/render:api",
