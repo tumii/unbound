@@ -67,6 +67,7 @@ cc_test(
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_layout_check",
         "//src/unbound/animation:thruster_mount",
         "//src/unbound/physics:sim",

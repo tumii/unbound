@@ -230,7 +230,7 @@ struct SuitPartMeshes {
 ///   `buildUndersuitPartMesh` only up to the surface nets' sampling) of the kinds `k_neck`,
 ///   `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`,
 ///   the `k_chest` included (its undersuit draws no pack; the `k_backpack` base does), except
-///   that the `k_shin` base carries its ankle mounts (below); the joint sphere lofts, the ankle,
+///   that the `k_shin` base carries its ankle housings (below); the joint sphere lofts, the ankle,
 ///   jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell and mounts as
 ///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
 ///   vertices) exactly when the per-kind rule adds nothing: always for `k_head`, `k_jaw`, `k_neck`,
@@ -238,7 +238,7 @@ struct SuitPartMeshes {
 ///   `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_abdomen` with `A.abdomen_chevrons == 0`
 ///   (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`. Scale mail: with
 ///   `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy undersuit (the
-///   `buildUndersuitPartMesh` vertices; the shin's stalks keep their tones) has tone
+///   `buildUndersuitPartMesh` vertices; the shin's housings and stalks keep their tones) has tone
 ///   `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`,
 ///   `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model
 ///   axis nearest the part's rest direction `b - a` in its bone frame (ties: `y` before `z` before
@@ -265,10 +265,10 @@ struct SuitPartMeshes {
 ///     unit direction `a -> b`). On the mannequin core layer this envelope is measured, not
 ///     promised for `k_chest` (up to 9.8 mm, heavy: its rings keep the untapered depth while the
 ///     chest thins toward its bottom face), `k_forearm` (up to 18.3 mm), `k_shin` (up to 9.5 mm)
-///     and `k_foot` (up to 10.4 mm): the forearm hull and the shin plates keep the part's full
-///     radius where the conic capsule tapers to its end radius, the boot ignores the box's
-///     rounding. `k_backpack` has no envelope: its
-///     slot holds the pack shell and the mounts, which reach past the pack part;
+///     and `k_foot` (up to 52.8 mm, heavy): the forearm hull and the shin plates keep the part's
+///     full radius where the conic capsule tapers to its end radius, the boot is grown by `γ`
+///     (`k_foot` below) past the core box and ignores the box's rounding. `k_backpack` has no
+///     envelope: its slot holds the pack shell and the mounts, which reach past the pack part;
 ///   - every plate (chevron, surface chevron, hull, tube facet, boot) is
 ///     hard-edged; the joint spheres, the helmet dome, the pack shell and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
@@ -369,12 +369,19 @@ struct SuitPartMeshes {
 ///     shin bone))`, `rear` the frame's `-z` made orthogonal to `u`; no shin plate (chevron or
 ///     tube) vertex inside a `podKeepOuts` sphere (the anatomy base is not
 ///     held out of them); no `k_secondary` vertex; base the
-///     undersuit followed by, for each pod riding this shin's bone, its stalk's `buildTubeMesh`
-///     (`M` as for `k_backpack`);
+///     undersuit followed by, for each pod riding this shin's bone, in suit order,
+///     `buildThrusterHousingMesh(suit, pod, shin_joint)` when its role is `k_foot_rear` or
+///     `k_foot_outer`, else its stalk's `buildTubeMesh` (`M` as for `k_backpack`); so no foot-role
+///     stalk tube is drawn;
 ///   - `k_foot` (every suit): base only, `k_primary` vertices, a closed `buildFacetedLoft` boot
-///   shell (8
-///     points per ring) through rings running along local `forward` from the box's rear face to
-///     its front face, its lowest vertices on the box's bottom face (the flat sole);
+///     shell (8 points per ring) through rings inscribed in the core foot box with half sizes
+///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
+///     (centre kept; `inflation` the suit row's, `ρ` the drawn foot's `rounding`: the second term
+///     keeps the rings' points on the grown box's edges inside the drawn foot's rounded edges),
+///     running along local `forward` from its rear face to its front face, its lowest vertices on
+///     its bottom face (the flat sole); every vertex inside the drawn foot part of `suitBody(suit)`
+///     (`bodyPartOutsideMm <= 0`), so the boot's half sizes grow from the light to the medium to
+///     the heavy;
 ///   - each layer of a left part is its right twin's (the same kind on `k_right`) mirrored in
 ///     `x`: the same vertices in the same order with `position.x` and `normal.x` negated, a mail
 ///     tone's axis mirrored (`k_pos_x` and `k_neg_x` swap; every other tone kept), and every
