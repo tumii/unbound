@@ -10,9 +10,9 @@ Next: D4, O4
 
 ## Open points for the developer
 
-- O1: `docs/art/deep-core-armor-design-language.md` §3.6 still lists the mount frame and the hazard stripes, which the planning settled as obsolete. The file has no agent owner, so the orchestrator left it alone: edit it, or say the word and it gets rewritten.
-- O2: `CLAUDE.md` says 248 test targets; the suite has 450.
-- O3: Sandboxed bazelisk downloads Bazel 9.3.0 again on every new server because `~/.cache/bazelisk` is not readable in the sandbox; `sandbox.filesystem.allowRead` on it would avoid the download.
+- O1: `docs/art/deep-core-armor-design-language.md` §3.6 still lists the mount frame and the hazard stripes, which the planning settled as obsolete. The file has no agent owner, so the orchestrator left it alone: edit it, or say the word and it gets rewritten. Answer: the developer reworks it separately.
+- O2: `CLAUDE.md` says 248 test targets; the suite has 450. Answer: no exact number; the count was dropped from `CLAUDE.md`.
+- O3: Sandboxed bazelisk downloads Bazel 9.3.0 again on every new server because `~/.cache/bazelisk` is not readable in the sandbox. Answer: `~/.cache/bazelisk` added to `sandbox.filesystem.allowRead`.
 
 ## Plans
 
