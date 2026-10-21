@@ -39,6 +39,7 @@
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
+#include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/model_shot.hpp"
@@ -120,6 +121,8 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/profile/profile_data.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -922,6 +925,8 @@ int main(int argc, char** argv) {
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
+    unbound::profile::ThreadProfile session_profile(unbound::profile::ThreadProfileSettings{
+        "session", unbound::profile::k_live_window_ns, 0, unbound::k_physics_tick_ns});
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
@@ -931,7 +936,7 @@ int main(int argc, char** argv) {
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
                 effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
-                &spawn_release_buffer);
+                &spawn_release_buffer, &session_profile);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -944,7 +949,7 @@ int main(int argc, char** argv) {
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -955,7 +960,7 @@ int main(int argc, char** argv) {
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                 &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
                 &replay_buffer, client_replay_settings, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:
@@ -964,7 +969,7 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runReplayThread, std::move(*replay_reader),
                 std::filesystem::path(net.replay_path).filename().string(), &session_view_buffer,
-                &playback_command_buffer, &sound_queue, &scene_queue);
+                &playback_command_buffer, &sound_queue, &scene_queue, &session_profile);
             break;
     }
 

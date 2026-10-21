@@ -95,6 +95,8 @@ render:api -> render:speed_unit
 render:api -> render:suit_model
 render:api -> kinematics
 render:api -> world
+# HudState carries the main and session threads' live profiles (//unbound/profile:data).
+render:api -> profile
 
 render:backend_2d -> overview
 render:backend_2d -> kinematics
@@ -240,6 +242,12 @@ render:hud -> render:view_tuning
 render:hud -> render:visuals
 render:hud -> render:weapon_pips
 render:hud -> world
+# The Profile window and the Timing tab read the live profiles through render:profile_rows.
+render:hud -> profile
+render:hud -> render:profile_rows
+
+# The Profile window's pure rows, header and default rectangle over a profile summary.
+render:profile_rows -> profile
 
 render:hud_bar_values -> kinematics
 render:hud_bar_values -> state
@@ -397,6 +405,8 @@ testing -> world
 # :format.
 # shell:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
 # never reaches app or render.
+# SessionView and HudStateInput carry the session thread's live profile (//unbound/profile:data).
+shell -> profile
 shell -> animation
 shell -> audio
 shell -> config

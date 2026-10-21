@@ -6,6 +6,7 @@
 #include <array>
 #include <cassert>
 #include <cctype>
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,7 @@
 #include "src/unbound/render/keycaps.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
+#include "src/unbound/render/profile_rows.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/score_clock.hpp"
 #include "src/unbound/render/shield_regen.hpp"
@@ -47,6 +49,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
@@ -168,6 +171,66 @@ std::array<float, 5> grenadePipFills(PlayerState const& state) {
 constexpr float k_player_debug_default_x = 16.0f;
 constexpr float k_player_debug_default_y = 468.0f;
 
+namespace {
+
+/// \brief One thread's section of the Profile window: header, frame plot and scope table, or
+///   "<thread>: no data" for a null `live`.
+void drawProfileSection(char const* thread_name, profile::LiveProfile const* live) {
+    if (live == nullptr) {
+        ImGui::Text("%s: no data", thread_name);
+        return;
+    }
+    ImGui::TextUnformatted(render::profileHeader(live->summary).c_str());
+    double const budget_ms = live->summary.budget_ns.has_value()
+                                 ? static_cast<double>(*live->summary.budget_ns) / 1'000'000.0
+                                 : 0.0;
+    float const plot_max_ms = budget_ms > 0.0 ? static_cast<float>(2.0 * budget_ms) : FLT_MAX;
+    ImGui::PushID(thread_name);
+    ImGui::PlotLines("##frames", live->recent_frame_ms.data(),
+                     static_cast<int>(live->recent_frame_ms.size()), 0, nullptr, 0.0f, plot_max_ms,
+                     ImVec2(440.0f, 48.0f));
+    if (ImGui::BeginTable("##scopes", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("scope", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("mean");
+        ImGui::TableSetupColumn("p99");
+        ImGui::TableSetupColumn("max");
+        ImGui::TableSetupColumn("in %");
+        ImGui::TableHeadersRow();
+        for (render::ProfileRow const& row : render::profileRows(live->summary)) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(row.label.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", row.mean_ms);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", row.p99_ms);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", row.max_ms);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.0f", row.in_percent);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::PopID();
+}
+
+}  // namespace
+
+void drawProfilePanel(HudState const& hud_state, int display_w, int display_h) {
+    if (!hud_state.show_debug_panel ||
+        (hud_state.main_profile == nullptr && hud_state.session_profile == nullptr)) {
+        return;
+    }
+    render::ProfileWindowRect const rect = render::profileWindowRect(display_w, display_h);
+    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Profile", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
+    drawProfileSection("main", hud_state.main_profile.get());
+    ImGui::Separator();
+    drawProfileSection("session", hud_state.session_profile.get());
+    ImGui::End();
+}
+
 void drawPlayerDebugPanel(HudState const& hud_state) {
     PlayerState const& snapshot = hud_state.snapshot;
 
@@ -225,25 +288,14 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                 ImGui::Text("ping: local");
             }
             ImGui::Text("projectiles: %d", hud_state.projectile_count);
-            // Fixed-width label + fixed-width right-justified value: the
-            // "us" suffix stays at the same column regardless of how many
-            // digits the value grows to (up to 6 -- 999999us is far
-            // beyond any tick time worth still aligning for).
-            ImGui::Text("%-18s%6lld us",
-                        "ego step:", static_cast<long long>(hud_state.timing.ego_step_us));
-            ImGui::Text("%-18s%6lld us", "projectiles step:",
-                        static_cast<long long>(hud_state.timing.projectiles_step_us));
-            ImGui::Text("%-18s%6lld us", "collisions:",
-                        static_cast<long long>(hud_state.timing.collision_resolve_us));
-            ImGui::Text("%-18s%6lld us",
-                        "total:", static_cast<long long>(hud_state.timing.total_us));
-            constexpr double k_tick_budget_warn_fraction = 0.5;
-            constexpr std::int64_t k_tick_budget_warn_us = static_cast<std::int64_t>(
-                k_physics_tick.numerical_value_in(s) * 1'000'000.0 * k_tick_budget_warn_fraction);
-            if (hud_state.timing.total_us > k_tick_budget_warn_us) {
-                ImGui::TextColored(ImVec4(1, 0.4f, 0.2f, 1),
-                                   "warning: over %.0f%% of the 10ms tick budget",
-                                   k_tick_budget_warn_fraction * 100.0);
+            for (auto const& [thread_name, live] :
+                 {std::pair{"main", hud_state.main_profile.get()},
+                  std::pair{"session", hud_state.session_profile.get()}}) {
+                if (live == nullptr) {
+                    ImGui::Text("%s: no data", thread_name);
+                } else {
+                    ImGui::TextUnformatted(render::profileHeader(live->summary).c_str());
+                }
             }
             ImGui::EndTabItem();
         }

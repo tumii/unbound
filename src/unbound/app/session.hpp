@@ -13,7 +13,7 @@
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
-#include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/rules/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/server/bot_roster.hpp"
@@ -32,6 +32,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -341,6 +342,16 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   counts one more `SessionView::local_death` with that cause; a suicide request whose
 ///   `GameServer::killAgent` returned true is pending until the next such kill or the ego's next
 ///   fresh body.
+///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
+///   iteration is one frame ending before the pacing sleep, holding the scopes `session.requests`
+///   (iteration start to the input consume), with a simulated ping `session.client_reconcile` (the
+///   snapshot receive loop) and `session.client_predict` (the predict loop), `session.server_tick`
+///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.publish`
+///   (the tick-budget warning through the view publish); a paused iteration holds only
+///   `session.requests`. Its live(k_live_window_ns, k_live_history_frames) goes to
+///   SessionView::session_profile after the first frame and then whenever k_live_publish_period_ns
+///   of wall time have passed since the last publish. Null: no profiling, session_profile stays
+///   null.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -354,7 +365,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
                       int bots, int bot_team, app::TutorialChannels tutorial = {},
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer = nullptr,
-                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr);
+                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
+                      profile::ThreadProfile* profile = nullptr);
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).
@@ -403,8 +415,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   recording keep running, but the live view is not published and its sounds and loops are
 ///   dropped; instead a copy of the live view taken on entering is filled by a SpoolPublisher
 ///   from the live reader at the clock's position (live, not at live), keeps the live forced
-///   team moves, mode changes, replay status, ping, connect progress, timing, session info and
-///   team count, and is published. Returning to live republishes the live view the same
+///   team moves, mode changes, replay status, ping, connect progress, session profile, session info
+///   and team count, and is published. Returning to live republishes the live view the same
 ///   iteration and resets its rounds (to a round_epoch above the spooled view's).
 ///   Kill-cam: each new `spawn_release_buffer` request (nullable; request_id 0 and
 ///   repeats ignored) calls `GameHost::releaseLocalSpawnHold` and leaves a running kill-cam.
@@ -424,6 +436,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   over the replayed world. `SessionView::killcam` is active exactly while a kill-cam is
 ///   spooled (with the viewer and the cause), and its `ends` counts the kill-cams that ended on
 ///   their own.
+///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
+///   iteration is one frame ending before the pacing sleep, holding the scopes `session.requests`
+///   (iteration start to the input consume), `session.poll` (`GameHost::poll` and the pending
+///   commands), `session.server_tick` (`GameHost::tick`, with the nine `sim.*` children from
+///   recordStepTiming), `session.record` (the recording session's server tick), `session.publish`
+///   (from there through the view publish). Its live(k_live_window_ns, k_live_history_frames) goes
+///   to SessionView::session_profile after the first frame and then whenever
+///   k_live_publish_period_ns of wall time have passed since the last publish. Null: no profiling,
+///   session_profile stays null.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -440,7 +461,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<ReplayRequest>* replay_buffer,
                    SnapshotBuffer<PlaybackCommand> const* playback_commands,
                    SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
-                   SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam);
+                   SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
+                   profile::ThreadProfile* profile = nullptr);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
@@ -512,8 +534,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   recording keep running, but the live view is not published and its sounds and loops are
 ///   dropped; instead a copy of the live view taken on entering is filled by a SpoolPublisher
 ///   from the live reader at the clock's position (live, not at live), keeps the live forced
-///   team moves, mode changes, replay status, ping, connect progress, timing, session info and
-///   team count, and is published. Returning to live republishes the live view the same
+///   team moves, mode changes, replay status, ping, connect progress, session profile, session info
+///   and team count, and is published. Returning to live republishes the live view the same
 ///   iteration and resets its rounds (to a round_epoch above the spooled view's). A k_session_info
 ///   received while spooled updates the live view without publishing it.
 ///   Kill-cam as on the host, with these differences: a new `spawn_release_buffer`
@@ -524,6 +546,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   `SessionInfo::respawn_delay_s`, starting at the buffer's head when it arrives; a suicide is
 ///   pending from the moment its k_suicide_request is sent; the viewer is shown as this client's
 ///   snapshots had it.
+///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
+///   iteration is one frame ending before the pacing sleep, holding the scopes `session.receive`
+///   (the receive loop with its snapshot applies), `session.client_predict` (the predict step),
+///   `session.publish` (from there through the view publish). Its live(k_live_window_ns,
+///   k_live_history_frames) goes to SessionView::session_profile after the first frame and then
+///   whenever k_live_publish_period_ns of wall time have passed since the last publish. Null: no
+///   profiling, session_profile stays null.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -536,6 +565,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
-                     SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam);
+                     SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
+                     profile::ThreadProfile* profile = nullptr);
 
 }  // namespace unbound

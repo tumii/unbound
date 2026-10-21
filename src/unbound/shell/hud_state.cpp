@@ -103,7 +103,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.pending_suit_type = input.pending_suit_type;
     hud_state.fps = input.fps;
     hud_state.max_fps = input.max_fps;
-    hud_state.timing = input.timing;
+    hud_state.session_profile = input.session_profile;
     hud_state.projectile_count = input.projectile_count;
     hud_state.ping = input.ping;
     hud_state.layout = input.layout;
@@ -150,7 +150,7 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.pending_suit_type = shell.pending_suit_type;
     input.fps = shell.fps;
     input.max_fps = shell.max_fps;
-    input.timing = view.timing;
+    input.session_profile = view.session_profile;
     input.projectile_count = static_cast<int>(view.projectiles->size());
     input.ping = view.ping;
     input.layout = shell.layout;

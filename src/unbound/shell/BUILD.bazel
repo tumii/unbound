@@ -69,6 +69,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",
+        "//unbound/profile:data",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
@@ -164,6 +165,7 @@ cc_library(
     hdrs = ["hud_state.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/profile:data",
         ":session_datums",
         "//src/unbound/config",
         "//src/unbound/input:keymap",
@@ -196,6 +198,7 @@ cc_test(
         "//src/unbound/ui:tutorial_view",
         "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/profile:data",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
