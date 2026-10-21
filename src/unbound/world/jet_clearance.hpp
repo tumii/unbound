@@ -23,6 +23,8 @@ struct ClearanceHit {
 ///   is NOT air: solidIntervals clamps (x, y) to the nearest edge column and reports that
 ///   column's solidity, so a cast marching past the map edge keeps reading the edge column, not
 ///   empty space. Pure -- a function of (map, start, direction) only.
+///   Structures whose `structureBounds` the sampled segment cannot reach are skipped without
+///   changing the result. Safe to call from several threads at once.
 [[nodiscard]] ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
                                           Vec3<double> const& direction, double range_mm,
                                           double step_mm, double probe_mm);
