@@ -1,14 +1,16 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// The mesh-mode thruster mounts: stalk tubes, the arm sockets and the pack shell as meshes, from
-// the exact solids of animation/thruster_mount.hpp and animation/pack_shell.hpp. Mesh convention as
+// The mesh-mode thruster mounts: stalk tubes, the arm sockets, the pack shell and the orb housings
+// as meshes, from the exact solids of animation/thruster_mount.hpp, animation/pack_shell.hpp and
+// animation/thruster_housing.hpp. Mesh convention as
 // render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static mount in its bone's
 // frame (the body-frame point less the bone's rest joint). Pure; built at start-up.
 namespace unbound::render3d {
@@ -54,5 +56,29 @@ inline constexpr double k_pack_cell_mm = 6.0;
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-20-06 Pack shell has sub-cell features that the grid-alignment search hides
 [[nodiscard]] EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
+
+/// \brief The surface-nets cell edge (mm) of a thruster housing mesh (engineering: half the
+///   shell wall `k_pack_shell_mm`).
+inline constexpr double k_housing_cell_mm = 4.0;
+
+/// \brief The housing of orb `pod` of `suit` (`thrusterHousing`, animation/thruster_housing.hpp)
+///   in the frame of the bone whose rest joint is `bone_joint`: local `(x, y, z) = (right, up,
+///   forward)` of the body-frame point minus `bone_joint`, mm. Surface nets (`buildSurfaceNets`)
+///   of `thrusterHousingOutsideMm(thrusterHousing(suit, pod), rays, ·)`, `rays` the entries of
+///   `suitExhaustRays(suit)` that can reach the grid (a ray whose segment misses the grid's box
+///   grown by its `radius_mm` is skipped, which cannot change the value), over the bounds box of
+///   the ball `R + k_pack_orb_gap_mm + k_pack_shell_mm` about the centre and the bridge capsule,
+///   grown by `k_pack_shell_mm / 4` and two cells on every side (rounded up to whole cells, plus
+///   one), cell `k_housing_cell_mm`, the grid's start moved back by one of 27 shifts (thirds of a
+///   cell along local `x`, `y` and `z`, `x` fastest, the unshifted grid first): the first whose
+///   mesh has no folded triangle (one with a vertex normal at or past 90 degrees from its
+///   counter-clockwise face normal), else the one with the fewest. Every vertex `k_primary`. Closed
+///   (every boundary corner of the grid is outside), non-empty, counter-clockwise seen from
+///   outside, unit normals, deterministic; every vertex within one cell of the solid's zero set; no
+///   vertex within `R + k_pack_orb_gap_mm - k_housing_cell_mm` of the orb's centre; no vertex where
+///   `exhaustCarveMm(rays, v) > k_housing_cell_mm` (`v` moved back to the body frame).
+/// \pre `suit` valid; `pod < suitThrusters(suit).size()`.
+[[nodiscard]] EntityMeshData buildThrusterHousingMesh(suit::SuitType suit, std::size_t pod,
+                                                      FrameOffsetMm bone_joint);
 
 }  // namespace unbound::render3d
