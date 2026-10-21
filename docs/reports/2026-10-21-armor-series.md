@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D9, O10
+Next: D10, O10
 
 ## Decisions taken without the developer
 
@@ -12,6 +12,7 @@ Next: D9, O10
 - D6: armor-2 merged with the art critic's two should-fix items (ribs at 5 m; mail visible on the chest plate's top face) filed as issue 26-10-21-16 rather than a further round; issue 26-10-10-04 (dark leg patches) closed on the critic's back, side and look-89 shots; issue 26-10-11-00 reworded (its "chest rings" are gone, the chest overshoot remains for the chest plan).
 - D7: armor-3 merged although the art critic found the foot housings read as thin rings rather than cups (and the heavy's outer orb as a ball on a stalk): no blocker, nothing broken, and armor-4 and armor-5 reuse the housing; filed as issue 26-10-21-17 rather than a counted fix round. Foot-flame clearance could not be photographed (ground-effect domes, short jet) and became a P-REN-24 in-game step.
 - D8: armor-4 round 1 makes the thruster firing rule refuse the dropped foot-orb directions too (the reviewer found a foot orb could still fire along a dropped column, through the heavy's shin shell): read as part of the developer's "drop those rays" decision; the coder stops if it reaches the simulation.
+- D9: armor-4 merged with the art critic's should-fix items (the heavy shin plate's posts and double layer do not read, the plate is not tapered, a dark cuff at the light's ankle) filed as issue 26-10-21-19 for the chest plan, which reuses `buildShellPlate`; the light-ankle fix needs a plan decision (the greave and stack end at the ankle joint, 2 mm below the light's boot top).
 
 ## Open points for the developer
 
@@ -51,3 +52,8 @@ Checklist: STATUS touched: `suit_model` bullet (mail), Tests bullet condensed (g
 Foot orbs sit at ankle height in housings carved around their exhaust columns (`animation:thruster_housing`, `buildThrusterHousingMesh`, bridged into the ankle); boots grow 8 / 20 / 30 mm. The reviewer accepted all four coder deviations (light boot growth, rounded carve, grid-shift search, mirrored ray order) as the plan being wrong; round 1 (a test dependency failing the unused-deps gate, criterion 6's missing test, Doxygen and test nits, two header clauses the new tests rely on) changed no behaviour and did not count; art critic no blockers after two extra batches (D7).
 MERGED 4f9276d, 453 tests + smoke 2/2, gates green.
 Checklist: STATUS touched: `suit_model` bullet (feet), profiling, bench and scene-viewer bullets condensed to stay under 45 KB; issues touched: 26-10-05-00 (b) first half closed, 26-10-21-17 (housing look) and 26-10-21-18 (fold fallback, build time) filed with links; PLAYTEST touched: P-REN-24 new with an in-game flame sub-step; KEYS unchanged (no bindings); MAP touched: animation thrusters (`thruster_housing.hpp`), render mesh builders (`mount_mesh` housings); plan deleted; worktree and branch removed; journals none.
+
+### PLAN-armor-4-shins
+Every suit's shin now has a closed conic greave with the chevrons seated at their own height; the heavy adds two-layer shin and boot plates on posts (`buildShellPlate`); the tube-shell keep-out machinery is gone. The coder stopped on a plan defect (the heavy shell crossed two diagonal exhaust columns of the outer foot orb); the developer chose to drop those directions (O8), and round 1 made the firing rule refuse them too, from the same clearance table (presentation only, kernel hash unchanged), plus Doxygen fixes and the missing chevron-seat test (one counted round). Reviewer mergeable; art critic no blockers after an extra batch, three should-fix filed (D9).
+MERGED 95ebeae, 454 tests + smoke 2/2, gates green.
+Checklist: STATUS touched: `suit_model` bullet (armour block rewritten: optics, mail, feet, shins); issues touched: 26-10-01-03 items (b)-(e) closed on the branch, 26-10-01-01 (b) trimmed, 26-10-21-17 note, 26-10-21-19 filed with a link at `buildShellPlate`; PLAYTEST touched: P-REN-25 new, P-REN-05 shin parts moved there; KEYS unchanged (no bindings); MAP touched: `plate_mesh.hpp` (shell plates); plan deleted; worktree and branch removed; journals: the coder's `.handover/armor-4-shins.md` deleted in its worktree.
