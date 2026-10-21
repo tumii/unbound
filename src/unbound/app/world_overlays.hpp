@@ -27,7 +27,6 @@ struct OverlayBeamGeometry {
     Vec3d end_mm;
     std::uint64_t owner_id = 0;
     std::uint8_t team_id = 0;
-    friend bool operator==(OverlayBeamGeometry const&, OverlayBeamGeometry const&) = default;
 };
 
 /// \brief An uncoloured path tube of agent `agent_id` (team `team_id`): centres and radius in mm.
@@ -36,7 +35,6 @@ struct OverlayTubeGeometry {
     std::uint8_t team_id = 0;
     std::vector<Vec3d> centers_mm;
     double radius_mm = 0.0;
-    friend bool operator==(OverlayTubeGeometry const&, OverlayTubeGeometry const&) = default;
 };
 
 /// \brief What `buildWorldOverlayParts` reads. Non-owning pointers.
