@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <numbers>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -255,23 +256,21 @@ TEST(ModelShotAimTargetTest, IsTheEffectiveAimTargetOfThatLook) {
     EXPECT_QUANTITY_EQ(expected.z, got.z);
 }
 
-// ISSUE 26-10-21-15 model_shot_test aborts in the Claude sandbox: googletest captures stderr
-// through /tmp
 TEST(RunModelShotTest, ABadSpecExitsTwoWithTheParserMessage) {
     std::vector<std::string> const args = {"--suit", "huge", "--out", "unused.png"};
     auto const parsed = parseModelShotArgs(args);
     ASSERT_TRUE(std::holds_alternative<std::string>(parsed));
-    ::testing::internal::CaptureStderr();
-    int const code = runModelShot(args);
-    std::string const err = ::testing::internal::GetCapturedStderr();
+    std::ostringstream stream;
+    int const code = runModelShot(args, stream);
+    std::string const err = stream.str();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: " + std::get<std::string>(parsed)), std::string::npos) << err;
 }
 
 TEST(RunModelShotTest, AMissingOutExitsTwo) {
-    ::testing::internal::CaptureStderr();
-    int const code = runModelShot({"--suit", "heavy"});
-    std::string const err = ::testing::internal::GetCapturedStderr();
+    std::ostringstream stream;
+    int const code = runModelShot({"--suit", "heavy"}, stream);
+    std::string const err = stream.str();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: --out is required"), std::string::npos) << err;
 }
@@ -293,10 +292,11 @@ TEST(RunModelShotTest, CameraPointsThatCoincideOnceMappedExitTwo) {
     if (!degenerate_deg) GTEST_SKIP() << "no quantised yaw rounds a 1 mm pair below 1 mm";
     char yaw_text[64];
     std::snprintf(yaw_text, sizeof(yaw_text), "%.17g", *degenerate_deg);
-    ::testing::internal::CaptureStderr();
+    std::ostringstream stream;
     int const code = runModelShot({"--look_yaw", yaw_text, "--camera_at", "1,0,1000", "--look_at",
-                                   "0,0,1000", "--settle_ms", "0", "--out", "unused.png"});
-    std::string const err = ::testing::internal::GetCapturedStderr();
+                                   "0,0,1000", "--settle_ms", "0", "--out", "unused.png"},
+                                  stream);
+    std::string const err = stream.str();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: camera_at and look_at coincide"), std::string::npos) << err;
 }
@@ -469,10 +469,11 @@ TEST(ModelShotSpecErrorTest, InHandDefaultIsNeverAConflict) {
 }
 
 TEST(RunModelShotTest, ASpecConflictExitsTwoWithItsMessage) {
-    ::testing::internal::CaptureStderr();
+    std::ostringstream stream;
     int const code = runModelShot(
-        {"--suit", "light", "--in_hand", "weapon_3", "--settle_ms", "0", "--out", "unused.png"});
-    std::string const err = ::testing::internal::GetCapturedStderr();
+        {"--suit", "light", "--in_hand", "weapon_3", "--settle_ms", "0", "--out", "unused.png"},
+        stream);
+    std::string const err = stream.str();
     EXPECT_EQ(code, 2);
     EXPECT_NE(err.find("model-shot: in_hand names an empty slot"), std::string::npos) << err;
 }
@@ -494,7 +495,8 @@ TEST(ModelShotSmokeTest, AHeavyWithAChaingunLInHandWritesAPng) {
     std::vector<std::string> args = modelShotArgs(spec);
     args.push_back("--out");
     args.push_back(out);
-    int const code = runModelShot(args);
+    std::ostringstream stream;
+    int const code = runModelShot(args, stream);
     if (code == 3) GTEST_SKIP() << "no renderer here";
     ASSERT_EQ(code, 0);
     std::FILE* f = std::fopen(out.c_str(), "rb");

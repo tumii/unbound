@@ -1131,7 +1131,7 @@ namespace {
 // piece followed by its reflected copies across the active seams.
 // ISSUE 26-07-31-04 Map compiler: layer-0 placement, zone mirror, z rounding, polygon rule
 std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec const& spec,
-                                                MirrorAxes const& axes) {
+                                                MirrorAxes const& axes, std::ostream& warnings) {
     constexpr double k_seam_eps_mm = 1.0;
     std::vector<StructurePrimitive> out;
     for (std::size_t i = 0; i < spec.structures.size(); ++i) {
@@ -1164,9 +1164,9 @@ std::vector<StructurePrimitive> placeStructures(GameMap const& map, ManifestSpec
         bool const on_x_seam = std::abs(s.center_x_mm) < k_seam_eps_mm;
         bool const on_y_seam = std::abs(s.center_y_mm) < k_seam_eps_mm;
         if ((axes.x && on_x_seam) || (axes.y && on_y_seam)) {
-            std::cerr << "map_compile: warning: structure " << i
-                      << " lies on a mirror seam; its reflected copy coincides with it "
-                         "(set \"mirror\": false to suppress)\n";
+            warnings << "map_compile: warning: structure " << i
+                     << " lies on a mirror seam; its reflected copy coincides with it "
+                        "(set \"mirror\": false to suppress)\n";
         }
         for (StructurePrimitive const& piece : pieces) {
             out.push_back(piece);
@@ -1243,7 +1243,7 @@ Region reflectRegionY(Region r, std::vector<RegionPoint>* points) {
 // (for a circle, the one shape with a single natural seam-distance point) the
 // same on-seam warning structures get.
 std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axes,
-                                 std::vector<RegionPoint>* points) {
+                                 std::vector<RegionPoint>* points, std::ostream& warnings) {
     constexpr double k_seam_eps_mm = 1.0;
     std::vector<Region> out;
     for (std::size_t i = 0; i < spec.regions.size(); ++i) {
@@ -1256,9 +1256,9 @@ std::vector<Region> placeRegions(ManifestSpec const& spec, MirrorAxes const& axe
             bool const on_x_seam = std::abs(r.center_x_mm) < k_seam_eps_mm;
             bool const on_y_seam = std::abs(r.center_y_mm) < k_seam_eps_mm;
             if ((axes.x && on_x_seam) || (axes.y && on_y_seam)) {
-                std::cerr << "map_compile: warning: region " << i
-                          << " lies on a mirror seam; its reflected copy coincides with it "
-                             "(set \"mirror\": false to suppress)\n";
+                warnings << "map_compile: warning: region " << i
+                         << " lies on a mirror seam; its reflected copy coincides with it "
+                            "(set \"mirror\": false to suppress)\n";
             }
         }
 
@@ -1429,7 +1429,7 @@ void validatePlanShape(GameMap const& map, PlanShape const& s, std::string const
 // base_layer/z-span/shape validity, plus a redundant-void-authoring warning.
 // Regions are additive this phase -- nothing here touches kind_mask parsing,
 // the pixel-0 sentinel, or the hole-mask-pair validation.
-void validateRegions(GameMap const& map) {
+void validateRegions(GameMap const& map, std::ostream& warnings) {
     std::size_t const layer_count = map.layers.size();
 
     for (std::size_t i = 0; i < map.regions.size(); ++i) {
@@ -1457,9 +1457,9 @@ void validateRegions(GameMap const& map) {
             if (i == j || map.regions[j].sign != RegionSign::k_void) continue;
             if (!sameInterval(map.regions[i], map.regions[j])) continue;
             if (regionContains(map.regions[j], map.regions[i], map.region_points)) {
-                std::cerr << "map_compile: warning: region " << i
-                          << " (void) lies entirely inside region " << j
-                          << " (void) of the same interval; redundant\n";
+                warnings << "map_compile: warning: region " << i
+                         << " (void) lies entirely inside region " << j
+                         << " (void) of the same interval; redundant\n";
             }
         }
     }
@@ -2403,7 +2403,7 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
 
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks,
-                std::optional<SkyboxImage> const& skybox_image) {
+                std::optional<SkyboxImage> const& skybox_image, std::ostream& warnings) {
     if (images.size() != spec.layers.size()) fail("bake: image count does not match layer count");
     if (images.empty()) fail("bake: no layers");
     if (spec.skybox.has_value() != skybox_image.has_value()) {
@@ -2576,12 +2576,12 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
 
     validateLayerOrder(map);
-    map.structures = placeStructures(map, spec, axes);
+    map.structures = placeStructures(map, spec, axes, warnings);
     markJoinedPipeEnds(&map.structures);
 
     map.region_points = spec.region_points;
-    map.regions = placeRegions(spec, axes, &map.region_points);
-    validateRegions(map);
+    map.regions = placeRegions(spec, axes, &map.region_points, warnings);
+    validateRegions(map, warnings);
     map.zones = spec.zones;
     map.spawn_zones = placeSpawnZones(spec, axes, &map.region_points);
     map.objectives = spec.objectives;

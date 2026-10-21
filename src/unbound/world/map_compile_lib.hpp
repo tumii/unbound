@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -383,11 +384,14 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// in the authored (pre-flip/rotate) frame. `map.structure_style` is copied from
 /// `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
 /// `spec.structure_style` with each present placement optional (`fill_color`, `grid_color`,
-/// `outline_color`) overlaid on top. Pure -- no file I/O.
+/// `outline_color`) overlaid on top. Non-fatal authoring warnings ("map_compile: warning: ..."
+/// lines: a structure or circle region on a mirror seam, a void region entirely inside another
+/// of the same interval) are written to `warnings`, which defaults to std::cerr. No file I/O.
 /// \throws std::runtime_error on any validation failure.
 GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
                 std::vector<std::vector<std::uint8_t>> const& kind_masks = {},
-                std::optional<SkyboxImage> const& skybox_image = std::nullopt);
+                std::optional<SkyboxImage> const& skybox_image = std::nullopt,
+                std::ostream& warnings = std::cerr);
 
 /// \brief `host` minus `cuts`, as boxes that tile exactly the remaining solid.
 /// \detail All coordinates are host-local: x, y in the host's yaw frame and z, each relative to
