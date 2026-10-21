@@ -46,18 +46,25 @@ inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.3
 
 /// \brief Mirrors `shaders/entity.frag`'s fragment uniform block byte-for-byte (std140: a
 ///   `vec4[4]` and five `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
-///   vertex tone, `EntityVertex::tone` clamped to 0..3), `glow` (x: emissive peak before alpha,
-///   the value `glowForAlpha` returns; yzw: the rim falloff, the unit camera-to-object direction
-///   times the rim exponent, or zero for a uniform emissive), `tone_glow` (the emissive weight of
-///   each tone), `light` (`EntityLighting`'s ambient_ground, ambient_sky, diffuse, shininess),
-///   `tone_specular` (`EntityLighting::tone_specular`) and `view` (xyz: the unit direction from
-///   the draw's centre to the camera, zero when unknown; w unused).
+///   vertex tone's palette index, `paletteToneOf(EntityVertex::tone)`), `glow` (x: emissive peak
+///   before alpha, the value `glowForAlpha` returns; yzw: the rim falloff, the unit
+///   camera-to-object direction times the rim exponent, or zero for a uniform emissive),
+///   `tone_glow` (the emissive weight of each tone), `light` (`EntityLighting`'s ambient_ground,
+///   ambient_sky, diffuse, shininess), `tone_specular` (`EntityLighting::tone_specular`) and `view`
+///   (xyz: the unit direction from the draw's centre to the camera, zero when unknown; w: 1 to draw
+///   the scale-mail pattern on mail-toned vertices (`mailTone`), 0 to draw them as their palette
+///   tone).
 /// \detail The fragment colour is `entityLitColor(lighting, palette[tone].rgb, tone, n,
 ///   light_dir, view.xyz) + hue(palette[tone]) * glow.x * tone_glow[tone] * rim_weight`
 ///   (render/entity_lighting.hpp; `hue(c)` is `c.rgb / max(c.r, c.g, c.b)`, zero for a black
 ///   colour), alpha `palette[tone].a`. With four equal palette entries, `tone_glow == (1, 1, 1,
 ///   1)` and `k_flat_entity_lighting` the output equals the one-colour shader's for every colour
 ///   within [0, 1]; with `glow[0] == 0` it equals the unlit-plus-key-light colour.
+///   A mail fragment of a draw with `view.w == 1` takes `palette[k_primary].rgb *
+///   k_mail_primary_shade * shade`, its normal leaned by `k_mail_tilt * tilt` along the mail
+///   axis, the `k_primary` highlight and no emissive term, with `{shade, tilt} =
+///   mailPatternAt(model position, axis, footprint)` (render/mail_pattern.hpp; the footprint is
+///   `max(fwidth(t / P), fwidth(arc / W))`).
 struct EntityFragUniforms {
     float palette[16];
     float glow[4];
