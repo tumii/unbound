@@ -121,6 +121,7 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/profile/capture_json.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
@@ -692,6 +693,9 @@ int main(int argc, char** argv) {
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until the process is terminated.
     if (net.mode == NetMode::k_serve) {
+        if (!net.profile_out.empty() || net.profile_seconds.has_value()) {
+            std::printf("[profile] --profile-out is ignored for --serve\n");
+        }
         unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
@@ -925,8 +929,13 @@ int main(int argc, char** argv) {
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
+    bool const profile_capture = !net.profile_out.empty();
+    std::int64_t const profile_retain_ns = profile_capture ? unbound::profile::k_capture_retain_ns
+                                                           : unbound::profile::k_live_window_ns;
+    std::int64_t const profile_warmup_ns =
+        profile_capture ? unbound::profile::k_capture_warmup_ns : 0;
     unbound::profile::ThreadProfile session_profile(unbound::profile::ThreadProfileSettings{
-        "session", unbound::profile::k_live_window_ns, 0, unbound::k_physics_tick_ns});
+        "session", profile_retain_ns, profile_warmup_ns, unbound::k_physics_tick_ns});
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
@@ -1094,7 +1103,8 @@ int main(int argc, char** argv) {
     }
 
     unbound::profile::ThreadProfile main_profile(unbound::profile::ThreadProfileSettings{
-        "main", unbound::profile::k_live_window_ns, 0, unbound::profile::k_main_frame_budget_ns});
+        "main", profile_retain_ns, profile_warmup_ns, unbound::profile::k_main_frame_budget_ns});
+    auto const profile_start = std::chrono::steady_clock::now();
     unbound::app::ProfileInstall const main_profile_install(&main_profile);
     unbound::app::LiveProfilePublisher main_profile_publisher;
     bool running = true;
@@ -1103,6 +1113,11 @@ int main(int argc, char** argv) {
         std::optional<unbound::profile::Scope> phase;
         phase.emplace("main.top");
         auto const frame_start = std::chrono::steady_clock::now();
+        if (net.profile_seconds.has_value() &&
+            frame_start - profile_start >= std::chrono::seconds(*net.profile_seconds)) {
+            running = false;
+            continue;
+        }
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
 
@@ -1969,6 +1984,16 @@ int main(int argc, char** argv) {
 
     physics_thread.request_stop();
     physics_thread.join();
+    if (profile_capture) {
+        std::string profile_source = "play";
+        for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
+        std::array<unbound::profile::ThreadCapture, 2> const captures = {main_profile.capture(),
+                                                                         session_profile.capture()};
+        if (unbound::profile::writeCapture(net.profile_out, profile_source, captures)) {
+            std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
+                        net.profile_out.c_str(), net.profile_out.c_str());
+        }
+    }
     sound_thread.request_stop();
     sound_thread.join();
 
