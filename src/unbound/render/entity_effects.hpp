@@ -113,12 +113,15 @@ struct SuitMeshTable {
 
 /// \brief One rigid mesh draw of a mesh-mode suit: uploaded mesh `mesh` on the world frame
 ///   `origin`, `right`, `up`, `forward` (axes unit, orthogonal, `up == cross(right, forward)`).
+///   `mail_pattern`: true for a part's base draw when the armour layer is drawn, false for armour
+///   draws, hand draws and when it is not (the scale mail is part of the armour look).
 struct SuitMeshDraw {
     std::size_t mesh = 0;
     unbound::Vec3<unbound::Length> origin{};
     unbound::Vec3<double> right{};
     unbound::Vec3<double> up{};
     unbound::Vec3<double> forward{};
+    bool mail_pattern = false;
 };
 
 /// \brief Which draws `suitMeshDraws` makes: the whole suit, or the first-person arms.
@@ -127,12 +130,13 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
 /// \brief The mesh-mode draws of `state`'s suit, in draw order. `k_whole`: for every part `i` of
 ///   `posedBodyPartPoses(state, aim, now, motion)` in part order except the two `k_hand` parts,
 ///   `base_mesh[s][i]` on the part's posed bone frame (`frame_origin`, `frame_right`, `frame_up`,
-///   `frame_forward`), then, when `armor` and `armor_mesh[s][i]` has a value, that mesh on the same
-///   frame; then the left hand's seven boxes in `HandPart` order, then the right hand's, each
-///   `hand_mesh[s][p]` on its box of `humanHandPoses(state, aim, now, motion)` (origin the box
-///   centre, axes the box's `right`, `up`, `forward`). `k_first_person_arms`: the same rule
-///   restricted to the `k_elbow_joint` and `k_forearm` parts (both sides), then the two hands. `s`
-///   is `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
+///   `frame_forward`) with `mail_pattern = armor`, then, when `armor` and `armor_mesh[s][i]` has a
+///   value, that mesh on the same frame (`mail_pattern` false); then the left hand's seven boxes in
+///   `HandPart` order, then the right hand's, each `hand_mesh[s][p]` on its box of
+///   `humanHandPoses(state, aim, now, motion)` (origin the box centre, axes the box's `right`,
+///   `up`, `forward`; `mail_pattern` false). `k_first_person_arms`: the same rule restricted to the
+///   `k_elbow_joint` and `k_forearm` parts (both sides), then the two hands. `s` is
+///   `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
 /// \pre as `posedBodyPartPoses`; `meshes` filled for `state.spawn.suit_type`.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
@@ -771,7 +775,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
-///   glowForAlpha(k_glow_suit_seam, 1))`. `k_body`: per part `i` except the
+///   glowForAlpha(k_glow_suit_seam, 1), draw.mail_pattern)`. `k_body`: per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
