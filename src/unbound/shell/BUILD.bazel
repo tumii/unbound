@@ -1025,23 +1025,6 @@ cc_test(
     ],
 )
 
-# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a physics
-# dependency, so this is the first module on both edges. Shared by both binaries (the
-# dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
-cc_library(
-    name = "loadout_config",
-    srcs = ["loadout_config.cpp"],
-    hdrs = ["loadout_config.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/game:loadout",
-        "//unbound/game:arm_item",
-        "//unbound/common:weapon",
-        "//src/unbound/config",
-        "//unbound/common:suit",
-    ],
-)
-
 # The spectator camera's destination poses: the follow camera's exact pose
 # on an agent and the map's terrain top, so main.cpp need not name render:view_cameras.
 cc_library(
@@ -1106,7 +1089,7 @@ cc_library(
         ":hud_weapon_keys",
         ":keys",
         ":killcam",
-        ":loadout_config",
+        "//src/unbound/config:loadout_config",
         ":loadout_notice",
         ":mouse_mode",
         ":mouse_sensitivity",

@@ -8,8 +8,8 @@
 #include <variant>
 
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/render/view_tuning.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"

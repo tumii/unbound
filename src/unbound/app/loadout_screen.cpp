@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "src/unbound/app/loadout_panel_model.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
