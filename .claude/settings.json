@@ -4,7 +4,7 @@
       "allowRead": [".", "~/.cache/bazelisk"]
     },
     "network": {
-      "allowedDomains": ["releases.bazel.build"]
+      "allowedDomains": ["releases.bazel.build", "bcr.bazel.build", "github.com", "codeload.github.com", "*.githubusercontent.com"]
     }
   },
   "permissions": {

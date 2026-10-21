@@ -17,7 +17,7 @@ Next: D7, O7
 - O2: `CLAUDE.md` says 248 test targets; the suite has 450. Answer: no exact number; the count was dropped from `CLAUDE.md`.
 - O3: Sandboxed bazelisk downloads Bazel 9.3.0 again on every new server because `~/.cache/bazelisk` is not readable in the sandbox. Answer: `~/.cache/bazelisk` added to `sandbox.filesystem.allowRead`.
 - O4: Look at `generated/sv/armor-1-eyes/heavy-mesh-front-1m2/100.png` (issue 26-10-21-14): do the optics read as insect eyes or as a grin? Best judged again after armor-9 puts the mandible chin plates below them. The backlog draft `consolidate-armor-chapter.md` still says "6 on the light, 8 on the me..." (stale; backlog is yours).
-- O5: A fresh worktree's first Bazel call fetches the module registry from `bcr.bazel.build` (and GitHub); the coder allowed them per command. Add them to the sandbox's network allowlist?
+- O5: A fresh worktree's first Bazel call fetches the module registry from `bcr.bazel.build` (and GitHub); the coder allowed them per command. Add them to the sandbox's network allowlist? Answer: yes; `bcr.bazel.build`, `github.com`, `codeload.github.com` and `*.githubusercontent.com` added to `sandbox.network.allowedDomains`.
 - O6: Taste on the scale mail (art critic, `generated/sv/armor-2-mail/`): each scale gets its own round highlight, so the mail reads as domed honeycomb or sequins rather than angular carapace (a "string of pearls" down each thigh in motion); mail and plates are about equally bright at 1.5 m, so the plates no longer stand out and the mailed pelvis loses the dark hip gap; the mail cannot be switched off without the plates (`--mesh-armor off`).
 
 ## Plans
