@@ -244,6 +244,8 @@ cc_test(
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/test_support:quantity_matchers",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1946,6 +1948,18 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "live_profile_test",
+    srcs = ["live_profile_test.cc"],
+    deps = [
+        ":live_profile",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

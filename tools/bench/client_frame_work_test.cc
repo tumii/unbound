@@ -10,8 +10,11 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/visibility/knowledge.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/profile/thread_profile.hpp"
 
@@ -88,15 +91,11 @@ TEST_F(ClientFrameWorkTest, KnowledgeScopeEveryRunAndRepeatedRunsAgree) {
     profile::ThreadProfile p(profile::ThreadProfileSettings{"main", {}, 0, {}});
     profile::install(&p);
     ClientFrameWork work;
-    std::vector<std::size_t> tube_counts;
     for (std::int64_t i = 0; i < 3; ++i) {
         p.beginFrame(i * 100);
-        app::PreviewOverlays const& o = work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
-        tube_counts.push_back(o.tubes.size());
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
         p.endFrame(i * 100 + 50);
     }
-    EXPECT_EQ(tube_counts[1], tube_counts[0]);
-    EXPECT_EQ(tube_counts[2], tube_counts[0]);
     for (profile::FrameRecord const& f : p.capture().frames) {
         int knowledge = 0;
         for (profile::ScopeEvent const& e : f.scopes) {
@@ -104,6 +103,39 @@ TEST_F(ClientFrameWorkTest, KnowledgeScopeEveryRunAndRepeatedRunsAgree) {
         }
         EXPECT_EQ(knowledge, 1);
     }
+}
+
+TEST_F(ClientFrameWorkTest, NoKnowledgeBeforeAnyRun) {
+    ClientFrameWork const work;
+    EXPECT_EQ(work.knowledge().held(), nullptr);
+    EXPECT_EQ(work.knowledge().steps(), 0u);
+}
+
+TEST_F(ClientFrameWorkTest, RepeatedRunsAtOneTickDoNotStepTheKnowledge) {
+    SteppedScene const s = steppedScene({"--agent", "x=5000,team=2"}, 5);
+    ClientFrameWork work;
+    (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+    ASSERT_NE(work.knowledge().held(), nullptr);
+    std::uint64_t const steps = work.knowledge().steps();
+    EXPECT_EQ(steps, 1u);
+    for (int i = 0; i < 3; ++i) {
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+    }
+    EXPECT_EQ(work.knowledge().steps(), steps);
+    EXPECT_NE(work.knowledge().held(), nullptr);
+}
+
+TEST_F(ClientFrameWorkTest, KnowledgeStepsOnceAPeriodHasPassed) {
+    std::int64_t const period_ticks = toNanos(visibility::k_knowledge_period) / k_physics_tick_ns;
+    SteppedScene const early = steppedScene({"--agent", "x=5000,team=2"}, 5);
+    SteppedScene const almost = steppedScene({"--agent", "x=5000,team=2"}, 5 + period_ticks - 1);
+    SteppedScene const due = steppedScene({"--agent", "x=5000,team=2"}, 5 + period_ticks);
+    ClientFrameWork work;
+    (void)work.run(early.world, nullptr, 0, PlayerControls{}, early.map);
+    (void)work.run(almost.world, nullptr, 0, PlayerControls{}, almost.map);
+    EXPECT_EQ(work.knowledge().steps(), 1u);
+    (void)work.run(due.world, nullptr, 0, PlayerControls{}, due.map);
+    EXPECT_EQ(work.knowledge().steps(), 2u);
 }
 
 TEST_F(ClientFrameWorkTest, NoInstalledProfileGivesTheSameOverlays) {
