@@ -2,6 +2,9 @@
   "sandbox": {
     "filesystem": {
       "allowRead": ["."]
+    },
+    "network": {
+      "allowedDomains": ["releases.bazel.build"]
     }
   },
   "permissions": {
