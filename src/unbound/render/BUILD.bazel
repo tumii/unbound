@@ -1581,6 +1581,7 @@ cc_library(
         ":bloom_renderer",
         ":glow_tuning",
         "//third_party/sdl3",
+        "//unbound/profile:thread_profile",
         "@imgui",
         "@imgui//:imgui_sdl3",
         "@imgui//:imgui_sdlgpu3",
@@ -1707,6 +1708,7 @@ cc_library(
         "//unbound/state:projectile",
         "@imgui",
         "@imgui//:imgui_sdl3",
+        "//unbound/profile:thread_profile",
     ],
 )
 

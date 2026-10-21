@@ -77,6 +77,7 @@
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/projectile.hpp"
@@ -376,6 +377,8 @@ class Renderer3d final : public Renderer {
     }
 
     void drawFrame(FrameScene const& s, HudState const& hud, ColorPalette const& palette) override {
+        std::optional<profile::Scope> phase;
+        phase.emplace("render.cameras");
         // Re-derived every frame from the whole-map fit and the current zoom/pan state, so both
         // this frame's drawing and the NEXT call to pickSpawnWorld agree on the exact same camera
         // (render/renderer_api.hpp's one-frame-lag contract).
@@ -446,8 +449,11 @@ class Renderer3d final : public Renderer {
                                                                  : m_chase;
         m_active = cam;
 
+        phase.emplace("render.trails");
         updateTrails(s);
+        phase.emplace("render.body_motion");
         resolveBodyMotions(s);
+        phase.reset();
         m_first.roll = render::firstPersonTiltRad(
             heldBodyMotion(m_body_motion_hold, s.ego.spawn.agent_id).board_roll,
             s.first_person_tilt_percent);
@@ -456,6 +462,7 @@ class Renderer3d final : public Renderer {
         if (ego_first_person) m_active.roll = m_first.roll;
 
         // --- ImGui HUD overlays (composited over the world below) ---
+        phase.emplace("render.hud");
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         drawProfilePanel(hud, m_width, m_height);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
@@ -591,11 +598,14 @@ class Renderer3d final : public Renderer {
         if (!playing) drawSpawnMarkerRings(s, cam);
         if (!playing) drawMapSelectPreviewOverlay(s, cam);
 
+        phase.emplace("render.imgui");
         ImGui::Render();
 
         // --- World submission + GPU pass ---
+        phase.emplace("render.world");
         drawWorld(s, palette, cam, playing, map_select, ego_pos, player_color, player_armor_color,
                   player_effect_color);
+        phase.reset();
         pruneBodyMotionHold(m_body_motion_hold);
     }
 
@@ -1270,7 +1280,9 @@ class Renderer3d final : public Renderer {
         float const bounds_focus_z = static_cast<float>(bounds_focus.z);
 
         m_entity->begin(mvp, cam.position, render3d::cameraBasis(cam).forward, s.glow_percent > 0);
+        std::optional<profile::Scope> phase;
         if (playing) {
+            phase.emplace("render.deployables_flags");
             TickPoint const deployable_now = tickFromNanos(s.pose_ns);
             for (DeployableState const& deployable : s.deployables) {
                 double const yaw_rad = yawFromQuantum(deployable.spawn.yaw);
@@ -1399,6 +1411,7 @@ class Renderer3d final : public Renderer {
                                                     world_forward, world_right, world_up,
                                                     marker_color);
             }
+            phase.emplace("render.agents");
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
                 SDL_FColor const color = toFColor(agent.colors.player);
@@ -1466,6 +1479,7 @@ class Renderer3d final : public Renderer {
             // A spectator (or a dead/unspawned ego) has no capsule to draw. A held ego is still a
             // live body (the body exists in the world from the moment of confirm) -- it draws
             // exactly like any other, plus the materialising overlay below.
+            phase.emplace("render.ego");
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
@@ -1505,7 +1519,9 @@ class Renderer3d final : public Renderer {
                 }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
+            phase.emplace("render.debris");
             updateDebris(s, ego_aim, player_color, player_armor_color, player_effect_color);
+            phase.emplace("render.ego");
             // ISSUE 26-09-28-03 Reduce first-person viewmodel and overlay clutter
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction) -- unlike the capsule body
@@ -1554,6 +1570,7 @@ class Renderer3d final : public Renderer {
                 }
             }
 
+            phase.emplace("render.overlays");
             for (TrajectoryTube const& tube : s.trajectory_tubes) {
                 render::addTrajectoryTube(*m_entity, tube);
             }
@@ -1564,8 +1581,11 @@ class Renderer3d final : public Renderer {
             }
             if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 
+            phase.emplace("render.projectiles");
             drawProjectiles(s, palette, cam.position, grapple_line_viewport_px_per_radian);
+            phase.emplace("render.explosions");
             drawExplosions(s);
+            phase.reset();
         }
         // Map-select's own live-pick preview is screen-space (drawn earlier by
         // drawMapSelectPreviewOverlay, alongside the other spawn markers) -- see that function's
@@ -1574,6 +1594,7 @@ class Renderer3d final : public Renderer {
         std::vector<std::uint8_t> screenshot_buf;
         bool const want_screenshot = m_screenshot_requested;
         m_screenshot_requested = false;
+        phase.emplace("render.gpu");
         m_gpu->renderFrame(
             render::skyClearColor(*m_map), render::glowStrength(s.glow_percent),
             [&](SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {

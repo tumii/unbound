@@ -157,6 +157,8 @@ render:backend_3d -> render:terrain_renderer
 render:backend_3d -> render:view_cameras
 render:backend_3d -> render:view_tuning
 render:backend_3d -> render:visuals
+# The render.* scopes of drawFrame and drawWorld on the main thread's profile.
+render:backend_3d -> profile
 render:backend_3d -> ui
 render:backend_3d -> world
 
@@ -222,6 +224,8 @@ render:bloom_renderer -> render:bloom_upsample_frag
 render:bloom_renderer -> render:fullscreen_vert
 render:gpu_context -> render:bloom_renderer
 render:gpu_context -> render:glow_tuning
+# The render.acquire, render.passes and render.submit scopes of renderFrame.
+render:gpu_context -> profile
 
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
