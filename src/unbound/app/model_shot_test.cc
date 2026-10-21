@@ -255,6 +255,8 @@ TEST(ModelShotAimTargetTest, IsTheEffectiveAimTargetOfThatLook) {
     EXPECT_QUANTITY_EQ(expected.z, got.z);
 }
 
+// ISSUE 26-10-21-15 model_shot_test aborts in the Claude sandbox: googletest captures stderr
+// through /tmp
 TEST(RunModelShotTest, ABadSpecExitsTwoWithTheParserMessage) {
     std::vector<std::string> const args = {"--suit", "huge", "--out", "unused.png"};
     auto const parsed = parseModelShotArgs(args);
