@@ -145,44 +145,4 @@ EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
     return mesh;
 }
 
-EntityMeshData buildDrapedChevron(DrapedChevron const& chevron) {
-    std::size_t const columns = chevron.leading.size();
-    if (columns < 3 || columns % 2 == 0 || chevron.trailing.size() != columns ||
-        chevron.leading_normal.size() != columns || chevron.trailing_normal.size() != columns ||
-        !(chevron.thickness > 0.0f)) {
-        return {};
-    }
-    double const thickness = chevron.thickness;
-    auto const corner_at = [&](std::size_t column, bool trailing, bool outer) {
-        P3 const inner = toP3(trailing ? chevron.trailing[column] : chevron.leading[column]);
-        if (!outer) return inner;
-        P3 const normal =
-            toP3(trailing ? chevron.trailing_normal[column] : chevron.leading_normal[column]);
-        return inner + (normal * thickness);
-    };
-    EntityMeshData mesh;
-    for (std::size_t m = 0; m + 1 < columns; ++m) {
-        std::array<P3, 8> corner{};
-        for (std::size_t bits = 0; bits < corner.size(); ++bits) {
-            corner[bits] = corner_at(m + (bits & 1U), (bits & 2U) != 0U, (bits & 4U) != 0U);
-        }
-        P3 centroid{};
-        for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
-        std::array<FacetedFace, 12> faces{};
-        for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
-            std::array<std::size_t, 4> const q =
-                outwardQuad(corner, k_hexahedron_faces[f], centroid);
-            MeshTone const tone = f == k_hexahedron_top_face ? chevron.lip_tone : chevron.tone;
-            faces[2 * f].corners = {toFloat3(corner[q[0]]), toFloat3(corner[q[1]]),
-                                    toFloat3(corner[q[2]])};
-            faces[(2 * f) + 1].corners = {toFloat3(corner[q[0]]), toFloat3(corner[q[2]]),
-                                          toFloat3(corner[q[3]])};
-            faces[2 * f].tone = tone;
-            faces[(2 * f) + 1].tone = tone;
-        }
-        appendInto(mesh, buildFacetedSolid(faces));
-    }
-    return mesh;
-}
-
 }  // namespace unbound::render3d
