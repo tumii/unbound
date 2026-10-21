@@ -97,6 +97,8 @@ TEST(UpdateLocalKnowledgeTest, NoSideGivesNothingAndLeavesTheWorkerUntouched) {
     view.world_tick = k_t0 + visibility::k_knowledge_period;
     EXPECT_EQ(updateLocalKnowledge(worker, view, map, k_local_id), nullptr);
     worker.waitIdle();
+    // Collecting here would pick up any step the call submitted; there is none.
+    worker.collect();
     EXPECT_EQ(worker.steps(), steps);
     ASSERT_NE(worker.held(), nullptr);
     EXPECT_EQ(*worker.held(), held);
