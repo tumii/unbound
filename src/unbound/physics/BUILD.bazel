@@ -1189,7 +1189,10 @@ cc_test(
     deps = [
         ":sim",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:jet_clearance",
         "//unbound/common:suit",
+        "//unbound/kinematics:suit",
+        "//unbound/structure:structure_primitive",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/state:agent",
