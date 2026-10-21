@@ -18,7 +18,8 @@ KnowledgeResult KnowledgeWorker::StepWork::operator()(KnowledgeJob&& job) {
     }
     std::shared_ptr<profile::LiveProfile const> live =
         m_publisher.refresh(m_profile, profile::nowNs());
-    return KnowledgeResult{std::move(knowledge), job.epoch, m_tracker.steps(), std::move(live)};
+    return KnowledgeResult{std::move(knowledge), job.epoch, job.serial, m_tracker.steps(),
+                           std::move(live)};
 }
 
 KnowledgeWorker::KnowledgeWorker(profile::ThreadProfileSettings profile_settings)
@@ -29,6 +30,7 @@ KnowledgeWorker::~KnowledgeWorker() = default;
 void KnowledgeWorker::collect() {
     std::shared_ptr<KnowledgeResult const> latest = m_worker.latest();
     if (latest == nullptr || latest->epoch != m_epoch) return;
+    if (latest->serial == m_submitted) m_awaiting = false;
     m_steps = latest->steps;
     m_live_profile = latest->live_profile;
     m_collected = std::move(latest);
@@ -48,17 +50,20 @@ TeamKnowledge const& KnowledgeWorker::knowledgeFor(KnowledgeSide side, TickPoint
 }
 
 bool KnowledgeWorker::wants(TickPoint tick, KnowledgeSide side) const {
-    return m_worker.idle() && visibility::knowledgeDue(held(), tick, side);
+    return !m_awaiting && visibility::knowledgeDue(held(), tick, side);
 }
 
 void KnowledgeWorker::submit(WorldState world, std::shared_ptr<GameMap const> map,
                              KnowledgeSide side) {
-    m_worker.submit(KnowledgeJob{std::move(world), std::move(map), side, m_epoch});
+    ++m_submitted;
+    m_awaiting = true;
+    m_worker.submit(KnowledgeJob{std::move(world), std::move(map), side, m_epoch, m_submitted});
 }
 
 void KnowledgeWorker::reset() {
     ++m_epoch;
     m_collected.reset();
+    m_awaiting = false;
 }
 
 void KnowledgeWorker::waitIdle() { m_worker.waitIdle(); }
