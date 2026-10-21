@@ -40,7 +40,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as the tests are green and the review verdict is mergeable, and fixes the rest on the way (open should-fix items become issue files with code links, or go to the next coder round on `main`).
    That is the throughput rule: merge early, minimize interaction.
    It will not merge while `main` has uncommitted changes of yours.
-   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
+   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
   Report findings to the orchestrator in chat, by `PLAYTEST.md` step ID (`P-<AREA>-<NN>`) where one exists.
@@ -157,7 +157,7 @@ The discipline rests on the agent files.
 
 Code comments and the knowledge docs (STATUS, MAP, KEYS, PLAYTEST, issues) describe the project as it is and the work ahead, never how it got here; git holds history.
 No plan names, dates, run-log ids, commit hashes, reviewer/developer attributions or references to the design CSVs in code comments.
-`python3 scripts/check_docs_refs.py --check` enforces it and is part of the merge gate beside `tools/run_tests.sh` and `python3 scripts/unused_deps.py --check`; `--orphans` lists issues no code links to.
+`python3 scripts/check_docs_refs.py --check` enforces it and is part of the merge gate beside `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `scripts/dependency-graph.sh --check` (a new edge needs a rule line with a comment saying why, in the same branch); `--orphans` lists issues no code links to.
 Plans and `docs/reports/` may still name things by plan; code may not.
 
 **Issues**: one file per open issue, `docs/issues/<sev>-<YY-MM-DD>-<NN>-<slug>.md`.
