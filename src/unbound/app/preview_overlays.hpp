@@ -66,6 +66,12 @@ struct PreviewOverlays {
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret, FrameScene const& scene,
                                           ColorPalette const& palette);
 
+/// \brief The beam colour of a marker turret owned by `owner` in team `team_id`:
+///   `sceneAgentColors(scene, palette, owner, team_id).player` at alpha 1. The `DeployableState`
+///   form is this with `turret.spawn.owner` and `turret.spawn.team_id`. Pure.
+[[nodiscard]] RenderColor markerBeamColor(std::uint64_t owner, std::uint8_t team_id,
+                                          FrameScene const& scene, ColorPalette const& palette);
+
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
 ///   kinematics/wrist_laser.hpp); false for a world without agents. Pure.
 /// \pre every agent's `slots.current < k_inventory_slot_count`.

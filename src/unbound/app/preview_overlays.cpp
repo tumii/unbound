@@ -230,11 +230,15 @@ bool anyLaserShown(WorldState const& world) {
                                [](PlayerState const& agent) { return laserShown(agent); });
 }
 
+RenderColor markerBeamColor(std::uint64_t owner, std::uint8_t team_id, FrameScene const& scene,
+                            ColorPalette const& palette) {
+    RenderColor const color = sceneAgentColors(scene, palette, owner, team_id).player;
+    return RenderColor{color.r, color.g, color.b, 1.0f};
+}
+
 RenderColor markerBeamColor(DeployableState const& turret, FrameScene const& scene,
                             ColorPalette const& palette) {
-    RenderColor const color =
-        sceneAgentColors(scene, palette, turret.spawn.owner, turret.spawn.team_id).player;
-    return RenderColor{color.r, color.g, color.b, 1.0f};
+    return markerBeamColor(turret.spawn.owner, turret.spawn.team_id, scene, palette);
 }
 
 PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs, FrameScene const& scene,
