@@ -61,4 +61,9 @@ build:windows --enable_runfiles
 # make go away by dropping this line.
 build:windows --features=static_link_msvcrt
 
+# --config=quiet is how agents call Bazel: only errors, the logs of failing tests and a terse
+# summary of what failed reach the output, so a run of the whole tree costs a few lines of context.
+common:quiet --noshow_progress --ui_event_filters=-info --curses=no --color=no
+test:quiet --test_output=errors --test_summary=terse
+
 try-import %workspace%/.bazelrc.local

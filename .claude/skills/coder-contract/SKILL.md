@@ -50,9 +50,18 @@ Your agent file says which coder variant you are and what it adds to this contra
 
 ## Build
 
-`bazel build //...` and `tools/run_tests.sh` from the worktree root.
+`bazel build --config=quiet //...` and `tools/run_tests.sh --config=quiet` from the worktree root.
 The first build in a fresh worktree is a full build; later ones hit the shared disk cache.
-Test one package while iterating (`bazel test //src/unbound/physics/...`), the whole tree before you report.
+Test one package while iterating (`bazel test --config=quiet //src/unbound/physics/...`), the whole tree before you report.
+
+## Keeping the context small
+
+Everything a tool returns stays in your context for the rest of the run and is paid for again on every later turn, so keep what comes back to what you act on.
+- Always pass `--config=quiet` to `bazel` and `tools/run_tests.sh`; it prints errors, failing tests' logs and a terse summary, nothing per passing target.
+- Find before you read: `grep -n` or Grep for the symbol, then Read the file with `offset` and `limit` around it.
+  Read a whole file only when you are about to edit large parts of it or it is short.
+- Output that can be long (a script that searches or sweeps parameters, a table, a dump, a log) goes to a file under `.handover/`, and you print only its size and the rows you need (`wc -l`, `head`, `grep`, `sort | head`).
+  A script you write prints a summary by default and the full table only on request.
 
 ## Report
 

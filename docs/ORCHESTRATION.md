@@ -119,6 +119,8 @@ Sessions are shared between the two, so`claude --resume` picks up either.
 - Bazel in worktrees: each worktree has its own output base, so the first build there is a full build.
   `.bazelrc` sets `--disk_cache` to a shared directory  under `~/.cache/bazel`, so later worktrees reuse compiled objects.
   Baked maps are build products and come with `bazel build`.
+- Agent output: every agent calls Bazel and `tools/run_tests.sh` with `--config=quiet` (`.bazelrc`: no progress, errors and failing tests' logs only, terse summary), reads files by range after a `grep -n`, and sends long script output (searches, sweeps, tables) to a file under `.handover/` and reads only the rows it needs.
+  A tool result stays in an agent's context for the rest of its run and is paid for on every later turn; these rules are in the coder and reviewer contracts.
 - Spend: `scripts/usage_gauge.py` (the `PostToolUse` hook in `.claude/settings.local.json`) prints an advisory figure from local  transcripts.
   It is a proxy, not a gate.
 

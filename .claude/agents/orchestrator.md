@@ -61,7 +61,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   Nits go into the merge summary, not into a third round.
 6. **Merge.** `ExitWorktree`.
   Check `git status` on `main`: if the developer has uncommitted changes there, say so and wait; their playtesting has priority over your merge.
-  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check` and `python3 scripts/check_docs_refs.py --check`.
+  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check` and `python3 scripts/check_docs_refs.py --check`.
   Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
@@ -125,7 +125,7 @@ Your final message after a long stretch of tool calls is the developer's first l
 
 # Repo facts that matter here
 
-- Build and test: `bazel build //...`, `tools/run_tests.sh`.
+- Build and test: `bazel build --config=quiet //...`, `tools/run_tests.sh --config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the session).
   A worktree has its own Bazel output base, so its first build is a full build; `.bazelrc` points every checkout at one shared disk cache, so repeated worktrees are much faster.
 - Lint and format run in the pre-commit hook (`tools/format_and_tidy.sh`), never by hand.
 - Worktrees live under `.claude/worktrees/<name>` on branch `worktree-<name>`, branched from the current local `HEAD` of `main`.
