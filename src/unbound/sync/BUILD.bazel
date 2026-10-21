@@ -150,3 +150,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "background_worker_test",
+    srcs = ["background_worker_test.cc"],
+    deps = [
+        ":background_worker",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
