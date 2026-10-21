@@ -372,7 +372,9 @@ struct SuitPartMeshes {
 ///     undersuit followed by, for each pod riding this shin's bone, in suit order,
 ///     `buildThrusterHousingMesh(suit, pod, shin_joint)` when its role is `k_foot_rear` or
 ///     `k_foot_outer`, else its stalk's `buildTubeMesh` (`M` as for `k_backpack`); so no foot-role
-///     stalk tube is drawn;
+///     stalk tube is drawn; on every shipped suit each foot-role housing touches the leg (some
+///     of its vertices lie inside the drawn `k_shin`, `k_ankle_joint` or `k_foot` part of
+///     `suitBody(suit)`; measured, not implied by the housing's construction alone);
 ///   - `k_foot` (every suit): base only, `k_primary` vertices, a closed `buildFacetedLoft` boot
 ///     shell (8 points per ring) through rings inscribed in the core foot box with half sizes
 ///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
