@@ -161,10 +161,8 @@ replay::DecodedReplay recordedReplay(replay::Role role, std::optional<std::uint6
             recorder.recordServerTick(world, &input, {}, memory);
         } else {
             recorder.beginClientTick();
+            // The viewer reaches the file only through each key's group (memory.viewer()).
             recorder.recordPresentedWorld(world, memory);
-            if (file_viewer.has_value()) {
-                recorder.recordViewer(*file_viewer);
-            }
         }
     }
     std::vector<std::byte> bytes =
@@ -215,7 +213,36 @@ TEST(RunReplayBenchTest, ClientFileWithViewerGivesMainFramesOnly) {
     replay::DecodedReplay const file = recordedReplay(replay::Role::k_client, 0);
     BenchResult const r = runReplayBench(file, flatFloor(), ReplayBenchOptions{});
     EXPECT_EQ(simFrames(r), 0u);
-    EXPECT_GT(mainFrames(r), 0u);
+    // The key's own k_viewer, written after it at the same time, counts for it and every delta
+    // after it: one main frame per world record.
+    EXPECT_EQ(mainFrames(r), static_cast<std::size_t>(k_replay_ticks));
+}
+
+TEST(RunReplayBenchTest, ViewerPayloadThatIsNotEightBytesIsIgnored) {
+    replay::DecodedReplay file = recordedReplay(replay::Role::k_client, 0);
+    std::size_t viewers = 0;
+    for (replay::Record& record : file.records) {
+        if (record.kind == replay::RecordKind::k_viewer) {
+            record.payload.resize(4);
+            ++viewers;
+        }
+    }
+    ASSERT_GT(viewers, 0u);
+    BenchResult const r = runReplayBench(file, flatFloor(), ReplayBenchOptions{});
+    EXPECT_EQ(mainFrames(r), 0u);
+}
+
+TEST(RunReplayBenchTest, EightByteViewerPayloadNamesTheAgent) {
+    replay::DecodedReplay file = recordedReplay(replay::Role::k_client, 0);
+    for (replay::Record& record : file.records) {
+        if (record.kind == replay::RecordKind::k_viewer) {
+            // Little-endian u64 agent id 1, an agent of every world.
+            record.payload.assign(8, std::byte{0});
+            record.payload[0] = std::byte{1};
+        }
+    }
+    BenchResult const r = runReplayBench(file, flatFloor(), ReplayBenchOptions{});
+    EXPECT_EQ(mainFrames(r), static_cast<std::size_t>(k_replay_ticks));
 }
 
 TEST(RunReplayBenchTest, CorruptedDeltaThrows) {

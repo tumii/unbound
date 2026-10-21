@@ -578,7 +578,7 @@ TEST(HudStateInputFromTest, TutorialPresentCopiesItsHideMeleeAndHideArmFlags) {
     EXPECT_FALSE(input.hide_arm_slot);
 }
 
-TEST(HudStateInputFromTest, SnapshotTimingPingProjectileCountAndFlagsComeFromTheView) {
+TEST(HudStateInputFromTest, SnapshotProfilePingProjectileCountAndFlagsComeFromTheView) {
     SessionView view = bodiedView();
     view.local.state = makeSnapshot(7, 1234);
     view.session_profile = std::make_shared<profile::LiveProfile const>();
