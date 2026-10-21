@@ -86,6 +86,31 @@ TEST(KnowledgeWorkerTest, WantsAStepAtFirstAndNotAgainWithinThePeriod) {
     EXPECT_TRUE(worker.wants(k_t0, k_team_two));
 }
 
+TEST(KnowledgeWorkerTest, WantsStaysFalseFromSubmitUntilTheStepIsCollected) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(settings());
+    TickPoint const due = k_t0 + visibility::k_knowledge_period;
+    worker.submit(worldAt(k_t0), map, k_team_one);
+    EXPECT_FALSE(worker.wants(k_t0, k_team_one));
+    EXPECT_FALSE(worker.wants(due, k_team_one));
+    worker.waitIdle();
+    EXPECT_FALSE(worker.wants(k_t0, k_team_one)) << "finished but not collected";
+    EXPECT_FALSE(worker.wants(due, k_team_two)) << "finished but not collected";
+    worker.collect();
+    EXPECT_FALSE(worker.wants(k_t0, k_team_one)) << "collected, not due";
+    EXPECT_TRUE(worker.wants(due, k_team_one)) << "collected and due";
+}
+
+TEST(KnowledgeWorkerTest, AResetReenablesWants) {
+    std::shared_ptr<GameMap const> const map = flatMap();
+    KnowledgeWorker worker(settings());
+    worker.submit(worldAt(k_t0), map, k_team_one);
+    worker.waitIdle();
+    ASSERT_FALSE(worker.wants(k_t0, k_team_one));
+    worker.reset();
+    EXPECT_TRUE(worker.wants(k_t0, k_team_one));
+}
+
 TEST(KnowledgeWorkerTest, CollectedKnowledgeEqualsATrackerFedTheSameWorlds) {
     std::shared_ptr<GameMap const> const map = flatMap();
     KnowledgeWorker worker(settings());

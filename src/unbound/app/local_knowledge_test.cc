@@ -138,6 +138,9 @@ TEST(UpdateLocalKnowledgeTest, NothingDueMeansNoStep) {
     worker.waitIdle();
     worker.collect();
     std::uint64_t const steps = worker.steps();
+    // Every submitted step is one worker profile frame, due or not: the frame count tells a
+    // skipped submit apart from a submit that stepped nothing.
+    std::size_t const frames = worker.capture().frames.size();
     SessionView const later =
         playView(k_t0 + (visibility::k_knowledge_period - std::int64_t{1} * ns));
     ASSERT_FALSE(worker.wants(later.world_tick, KnowledgeSide{1, k_local_id}));
@@ -145,6 +148,7 @@ TEST(UpdateLocalKnowledgeTest, NothingDueMeansNoStep) {
     worker.waitIdle();
     worker.collect();
     EXPECT_EQ(worker.steps(), steps);
+    EXPECT_EQ(worker.capture().frames.size(), frames);
     EXPECT_EQ(got, worker.held());
 }
 
