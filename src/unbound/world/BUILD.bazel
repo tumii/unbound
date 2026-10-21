@@ -699,3 +699,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "structure_bounds_test",
+    srcs = ["structure_bounds_test.cc"],
+    deps = [
+        ":structure_bounds",
+        ":structure_contains",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
