@@ -166,5 +166,25 @@ TEST_F(ClientFrameWorkTest, NoInstalledProfileGivesTheSameOverlays) {
     EXPECT_EQ(plain.grapple_aim.has_value(), recorded.grapple_aim.has_value());
 }
 
+TEST_F(ClientFrameWorkTest, OverlaysCaptureHoldsOneFrameOfPartsThenTiltsPerJob) {
+    SteppedScene const early = steppedScene({"--laser", "--agent", "x=5000,team=2"}, 30);
+    SteppedScene const later = steppedScene({"--laser", "--agent", "x=5000,team=2"}, 31);
+    ClientFrameWork work;
+    (void)work.run(early.world, nullptr, 0, PlayerControls{}, early.map);
+    work.settle();
+    (void)work.run(later.world, nullptr, 0, PlayerControls{}, later.map);
+    work.settle();
+    profile::ThreadCapture const c = work.overlaysCapture();
+    EXPECT_EQ(c.thread_name, "overlays");
+    ASSERT_FALSE(c.frames.empty());
+    for (profile::FrameRecord const& f : c.frames) {
+        std::vector<std::string_view> depth_zero;
+        for (profile::ScopeEvent const& e : f.scopes) {
+            if (e.depth == 0) depth_zero.push_back(e.name);
+        }
+        EXPECT_EQ(depth_zero, (std::vector<std::string_view>{"overlays.parts", "overlays.tilts"}));
+    }
+}
+
 }  // namespace
 }  // namespace unbound::bench
