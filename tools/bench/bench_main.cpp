@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tools/bench/bench_args.hpp"
 #include "tools/bench/bench_runner.hpp"

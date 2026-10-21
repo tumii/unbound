@@ -25,6 +25,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -37,7 +38,6 @@
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/info_page_html.hpp"
 #include "src/unbound/serve/logo_svg.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"

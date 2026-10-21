@@ -43,7 +43,6 @@ render:entity_effects -> modelling
 render:visuals -> modelling
 render:disc_pose -> modelling
 render:backend_2d -> modelling
-# ISSUE 26-10-20-01 Decide: dependency-graph check fails on three edges
 render:backend_3d -> modelling
 # The deployable model (addDeployableModel) lives in entity_effects, with the protector's numbers
 # (weapon::Protector) and the hover mine's disc pose it reads; the held grenade reads the same disc
@@ -328,6 +327,10 @@ render:skybox_renderer -> render:camera3d
 render:skybox_renderer -> render:skybox_frag
 render:skybox_renderer -> render:skybox_vert
 render:skybox_renderer -> world
+
+# The sky rule reads the map's sky_color (like skybox_renderer -> world); backend_3d draws the sky.
+render:sky -> world
+render:backend_3d -> render:sky
 
 render:star_renderer -> render:camera3d
 render:star_renderer -> render:star_frag

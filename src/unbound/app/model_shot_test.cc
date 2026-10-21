@@ -15,9 +15,9 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 #include "unbound/common/angle.hpp"
