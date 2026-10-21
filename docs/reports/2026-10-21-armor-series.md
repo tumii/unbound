@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D8, O9
+Next: D9, O10
 
 ## Decisions taken without the developer
 
@@ -11,6 +11,7 @@ Next: D8, O9
 - D5: Issue 26-10-21-15 (googletest's CaptureStderr hardcodes /tmp, unwritable in the agents' sandbox; Bazel there only has processwrapper-sandbox, so no flag can remap /tmp) fixed on the developer's word by a coder_low outside the plan series, reviewed by reviewer_low without a tester pass (only the capture mechanism changed).
 - D6: armor-2 merged with the art critic's two should-fix items (ribs at 5 m; mail visible on the chest plate's top face) filed as issue 26-10-21-16 rather than a further round; issue 26-10-10-04 (dark leg patches) closed on the critic's back, side and look-89 shots; issue 26-10-11-00 reworded (its "chest rings" are gone, the chest overshoot remains for the chest plan).
 - D7: armor-3 merged although the art critic found the foot housings read as thin rings rather than cups (and the heavy's outer orb as a ball on a stalk): no blocker, nothing broken, and armor-4 and armor-5 reuse the housing; filed as issue 26-10-21-17 rather than a counted fix round. Foot-flame clearance could not be photographed (ground-effect domes, short jet) and became a P-REN-24 in-game step.
+- D8: armor-4 round 1 makes the thruster firing rule refuse the dropped foot-orb directions too (the reviewer found a foot orb could still fire along a dropped column, through the heavy's shin shell): read as part of the developer's "drop those rays" decision; the coder stops if it reaches the simulation.
 
 ## Open points for the developer
 
@@ -22,6 +23,7 @@ Next: D8, O9
 - O6: Taste on the scale mail (art critic, `generated/sv/armor-2-mail/`): each scale gets its own round highlight, so the mail reads as domed honeycomb or sequins rather than angular carapace (a "string of pearls" down each thigh in motion); mail and plates are about equally bright at 1.5 m, so the plates no longer stand out and the mailed pelvis loses the dark hip gap; the mail cannot be switched off without the plates (`--mesh-armor off`).
 - O7: For the planner: PLAN-armor-3's test-contract line "no ray of an orb points in a direction `thrusterForbidden` forbids" contradicted its own ray rule (an open cell's representative may lie in a forbidden cone); the header now documents that such rays are kept. Also: should the foot cups (issue 26-10-21-17) get a fix before armor-5 builds on the housing?
 - O8: armor-4 stopped on a plan defect: the heavy's shin shell cut up to 10.6 mm into two diagonal exhaust columns of the outer foot orb (`k_foot_outer`, rays climbing inward/forward/up past the shin). Answer: drop those rays from the rest exhaust set (developer's choice over shifting or narrowing the shell arc, or re-planning); the coder states the rule in `suitExhaustRays`' contract and reports the knock-on on the armor-3 housing carve and flames.
+- O9: For the planner (armor-4 review): the greave's cone is offset from the shin's (wider by up to ~3 mm at its top on the medium, its front corner poking ~1 mm into the lowest chevrons); the boot's base guarantee was loosened from "inside the drawn foot" to within 0.5 mm though the base did not change; the two-layer shell plates' outer layer floats `layer_gap` above the inner with nothing joining them.
 
 ## Plans
 
