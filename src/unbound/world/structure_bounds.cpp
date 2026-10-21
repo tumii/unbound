@@ -1,0 +1,53 @@
+#include "src/unbound/world/structure_bounds.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "src/unbound/world/structure_footprint.hpp"
+
+namespace unbound {
+
+namespace {
+
+/// \brief Half the vertical extent of `s` about `center_z_mm`, before the slack.
+/// \detail The rule per kind is the one `structureBounds` documents.
+double halfHeightMm(StructurePrimitive const& s) {
+    double const r_out = s.radius_mm + (s.arc_concave ? s.thickness_mm : 0.0);
+    switch (s.kind) {
+        case StructureKind::k_box:
+        case StructureKind::k_wedge:
+        case StructureKind::k_frustum:
+            return s.half_z_mm;
+        case StructureKind::k_arc:
+            return r_out + (std::abs(s.slope) * s.length_mm / 2.0);
+        case StructureKind::k_sphere:
+            return s.radius_mm;
+        case StructureKind::k_bend:
+            return r_out;
+    }
+    return s.half_z_mm;
+}
+
+}  // namespace
+
+StructureBounds structureBounds(StructurePrimitive const& s) {
+    StructureFootprint const footprint = structureFootprint(s);
+    double min_x = footprint.corners[0].x_mm;
+    double max_x = min_x;
+    double min_y = footprint.corners[0].y_mm;
+    double max_y = min_y;
+    for (FootprintPoint const& corner : footprint.corners) {
+        min_x = std::min(min_x, corner.x_mm);
+        max_x = std::max(max_x, corner.x_mm);
+        min_y = std::min(min_y, corner.y_mm);
+        max_y = std::max(max_y, corner.y_mm);
+    }
+    double const half_z = halfHeightMm(s);
+    double const slack = k_structure_bounds_slack_mm;
+    StructureBounds bounds;
+    bounds.min_mm = Vec3<double>{min_x - slack, min_y - slack, s.center_z_mm - half_z - slack};
+    bounds.max_mm = Vec3<double>{max_x + slack, max_y + slack, s.center_z_mm + half_z + slack};
+    return bounds;
+}
+
+}  // namespace unbound
