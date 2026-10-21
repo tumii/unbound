@@ -176,15 +176,15 @@ TEST(SuitAttachmentTest, ShoulderOrbsAreTheOutermostChestTwinsBehindAndAboveTheJ
     }
 }
 
-// The foot orbs: each ball's bottom within 5 mm of the ankle; the heavy's outer one level with the
-// rear one and outward of it.
+// The foot orbs: each centre within 5 mm of the ankle's height; the heavy's outer one level with
+// the rear one and outward of it.
 TEST(SuitAttachmentTest, FootOrbsSitAtTheAnkleTheOuterLevelWithAndOutwardOfTheRear) {
     for (suit::SuitType const t : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
         std::size_t const rear_index = rightTwinOf(t, ThrusterRole::k_foot_rear);
         ASSERT_LT(rear_index, k_max_thrusters) << suit::name(t);
         ThrusterGeometry const& rear = suitThrusters(t)[rear_index];
-        EXPECT_LE(absMm(rear.center.up - rear.radius - p.ankle_up), 5 * mm) << suit::name(t);
+        EXPECT_LE(absMm(rear.center.up - p.ankle_up), 5 * mm) << suit::name(t);
         EXPECT_LT(rear.center.forward, 0 * mm) << suit::name(t);
         std::size_t const outer_index = rightTwinOf(t, ThrusterRole::k_foot_outer);
         if (outer_index == k_max_thrusters) continue;

@@ -15,6 +15,7 @@
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_mount.hpp"
 
 namespace unbound {
 
@@ -57,6 +58,54 @@ ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 leng
         }
     }
     return table;
+}
+
+std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    ThrusterClearance const table = buildThrusterClearance(suit, k_thruster_flame_length);
+    std::vector<ExhaustRay> rays;
+    std::size_t pair_start = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (i % 2 == 1) {
+            std::size_t const end = rays.size();
+            for (std::size_t r = pair_start; r < end; ++r) {
+                ExhaustRay mirrored = rays[r];
+                mirrored.origin.x = -mirrored.origin.x;
+                mirrored.direction.x = -mirrored.direction.x;
+                mirrored.pod = i;
+                rays.push_back(mirrored);
+            }
+            continue;
+        }
+        pair_start = rays.size();
+        ThrusterGeometry const& pod = pods[i];
+        Vec3<double> const center = pointOf(pod.center);
+        double const radius = mmOf(pod.radius);
+        U32 const mask = thrusterForbiddenMask(suit, pod.role);
+        std::vector<Vec3<double>> directions;
+        for (std::size_t k = 0; k < k_jet_directions.size(); ++k) {
+            if (((mask >> k) & 1U) == 0U) directions.push_back(thrusterJetDirection(k, pod.side));
+        }
+        for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+            if (!table.clear[i].test(c) || !thrusterCellOpen(suit, pod.role, pod.side, c)) continue;
+            Vec3<double> const e = thrusterClearanceCellRepresentative(c);
+            bool const seen = std::ranges::any_of(directions, [&e](Vec3<double> const& d) {
+                return d.x == e.x && d.y == e.y && d.z == e.z;
+            });
+            if (!seen) directions.push_back(e);
+        }
+        for (Vec3<double> const& d : directions) {
+            rays.push_back(ExhaustRay{
+                .origin = center + (d * (k_pod_outlet_depth_share * radius)),
+                .direction = d,
+                .length = mmOf(k_thruster_flame_length),
+                .radius_mm = (k_pod_outlet_radius_share * radius) +
+                             mmOf(k_thruster_exhaust_margin) + k_pack_carve_extra_mm,
+                .pod = i,
+            });
+        }
+    }
+    return rays;
 }
 
 ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,

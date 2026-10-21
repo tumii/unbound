@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "src/unbound/animation/pack_shell.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
@@ -21,6 +23,10 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
 namespace unbound::render3d {
@@ -187,6 +193,99 @@ TEST(BuildPackShellMeshTest, IsDeterministic) {
     for (suit::SuitType const suit : k_suits) {
         EntityMeshData const a = buildPackShellMesh(suit, k_joint);
         EntityMeshData const b = buildPackShellMesh(suit, k_joint);
+        ASSERT_EQ(a.vertices.size(), b.vertices.size());
+        EXPECT_EQ(a.indices, b.indices);
+        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
+            EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal);
+            EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone);
+        }
+    }
+}
+
+// --- buildThrusterHousingMesh ---
+
+std::vector<std::array<std::size_t, 2>> footOrbs() {
+    std::vector<std::array<std::size_t, 2>> out;
+    for (std::size_t s = 0; s < k_suits.size(); ++s) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(k_suits[s]);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (pods[i].role == ThrusterRole::k_foot_rear ||
+                pods[i].role == ThrusterRole::k_foot_outer) {
+                out.push_back({s, i});
+            }
+        }
+    }
+    return out;
+}
+
+TEST(BuildThrusterHousingMeshTest, IsAClosedPrimaryMeshOnTheHousingClearOfOrbAndColumns) {
+    std::vector<std::array<std::size_t, 2>> const orbs = footOrbs();
+    ASSERT_FALSE(orbs.empty());
+    for (auto const& [s, pod] : orbs) {
+        suit::SuitType const suit = k_suits[s];
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterHousing const h = thrusterHousing(suit, pod);
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        EntityMeshData const mesh = buildThrusterHousingMesh(suit, pod, k_joint);
+        expectWellFormed(mesh);
+        EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
+        double const keep = h.ball_radius_mm + k_pack_orb_gap_mm - k_housing_cell_mm;
+        for (EntityVertex const& v : mesh.vertices) {
+            V3 const p = bodyPoint(v, k_joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            EXPECT_LE(std::fabs(thrusterHousingOutsideMm(h, rays, q)),
+                      k_housing_cell_mm + k_surface_tol)
+                << "pod " << pod;
+            V3 const c{h.center.x, h.center.y, h.center.z};
+            EXPECT_GE(norm(sub(p, c)), keep - k_surface_tol) << "pod " << pod;
+            EXPECT_LE(exhaustCarveMm(rays, q), k_housing_cell_mm + k_surface_tol) << "pod " << pod;
+        }
+    }
+}
+
+TEST(BuildThrusterHousingMeshTest, TheJointOnlyShiftsTheVertices) {
+    constexpr FrameOffsetMm k_origin{};
+    for (auto const& [s, pod] : footOrbs()) {
+        EntityMeshData const a = buildThrusterHousingMesh(k_suits[s], pod, k_origin);
+        EntityMeshData const b = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
+        ASSERT_FALSE(a.vertices.empty());
+        // The same body-frame mesh: equal topology, every vertex moved back to the body frame
+        // at the same point.
+        ASSERT_EQ(a.vertices.size(), b.vertices.size()) << "pod " << pod;
+        EXPECT_EQ(a.indices, b.indices) << "pod " << pod;
+        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+            V3 const pa = bodyPoint(a.vertices[i], k_origin);
+            V3 const pb = bodyPoint(b.vertices[i], k_joint);
+            EXPECT_LE(norm(sub(pa, pb)), 1e-2) << "pod " << pod << " vertex " << i;
+        }
+    }
+}
+
+// The housing meets the leg: some vertex lies inside the drawn shin, ankle or foot part.
+TEST(BuildThrusterHousingMeshTest, SomeVertexLiesInsideTheDrawnShinAnkleOrFoot) {
+    for (auto const& [s, pod] : footOrbs()) {
+        suit::SuitType const suit = k_suits[s];
+        EntityMeshData const mesh = buildThrusterHousingMesh(suit, pod, k_joint);
+        bool touches = false;
+        for (EntityVertex const& v : mesh.vertices) {
+            V3 const p = bodyPoint(v, k_joint);
+            for (BodyPart const& part : suitBody(suit)) {
+                if (part.kind != BodyPartKind::k_shin && part.kind != BodyPartKind::k_ankle_joint &&
+                    part.kind != BodyPartKind::k_foot) {
+                    continue;
+                }
+                if (bodyPartOutsideMm(part, p[0], p[1], p[2]) <= 0.0) touches = true;
+            }
+        }
+        EXPECT_TRUE(touches) << suit::name(suit) << " pod " << pod;
+    }
+}
+
+TEST(BuildThrusterHousingMeshTest, IsDeterministic) {
+    for (auto const& [s, pod] : footOrbs()) {
+        EntityMeshData const a = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
+        EntityMeshData const b = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
         ASSERT_EQ(a.vertices.size(), b.vertices.size());
         EXPECT_EQ(a.indices, b.indices);
         for (std::size_t i = 0; i < a.vertices.size(); ++i) {
