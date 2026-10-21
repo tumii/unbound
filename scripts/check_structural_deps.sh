@@ -211,5 +211,34 @@ if [ -n "$out" ]; then
     fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync or platform label, and of replay only :status and :format" "$out"
 fi
 
+# 15. the simulation never times itself through the recorder: no target in the sim-side packages
+# depends, directly or transitively, on //unbound/profile. Fails (never passes vacuously) when the
+# query errors, //unbound/profile/... or the sim-side set matches no target.
+sim_side='//src/unbound/physics/... + //src/unbound/sync/... + //src/unbound/net/... + //src/unbound/server/... + //src/unbound/client/... + //src/unbound/rules/... + //src/unbound/visibility/... + //src/unbound/preview/... + //src/unbound/animation/... + //unbound/kinematics/... + //unbound/state/... + //unbound/common/... + //unbound/game/... + //unbound/modelling/... + //unbound/structure/...'
+if ! targets=$(bazel query "//unbound/profile/... + $sim_side" 2>&1); then
+    fail "bazel query '//unbound/profile/... + sim-side packages' succeeds" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//unbound/profile' || true)" ]; then
+    fail "//unbound/profile/... matches at least one target" "$targets"
+fi
+if [ -z "$(printf '%s\n' "$targets" | grep '^//src/unbound/physics' || true)" ]; then
+    fail "the sim-side packages match at least one target" "$targets"
+fi
+if ! out=$(bazel query "deps($sim_side) intersect //unbound/profile/..." 2>/dev/null); then
+    fail "bazel query 'deps(sim-side packages) intersect //unbound/profile/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(physics, sync, net, server, client, rules, visibility, preview, animation, kinematics, state, common, game, modelling, structure) contains no //unbound/profile label" "$out"
+fi
+
+# 16. //unbound/profile is std only: it depends on nothing first-party outside itself. Fails (never
+# passes vacuously) when the query errors or //unbound/profile/... matches no target.
+if ! out=$(bazel query 'deps(//unbound/profile/...) intersect (//src/... + //unbound/... + //tools/... + //third_party/...) except //unbound/profile/...' 2>/dev/null); then
+    fail "bazel query 'deps(//unbound/profile/...) intersect first-party except //unbound/profile/...' succeeds" "$out"
+fi
+if [ -n "$out" ]; then
+    fail "deps(//unbound/profile/...) contains no first-party label outside //unbound/profile" "$out"
+fi
+
 echo "check_structural_deps.sh: all structural assertions pass"
 exit 0
