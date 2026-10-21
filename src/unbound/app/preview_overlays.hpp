@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "src/unbound/render/renderer_api.hpp"
@@ -164,51 +163,49 @@ struct PreviewFrame {
 /// \pre `frame.others`, `frame.deployables` and `frame.flags` are non-null.
 [[nodiscard]] WorldState previewWorld(PreviewFrame const& frame);
 
-/// \brief main.cpp's per-frame preview state: rebuilds each preview part only when its inputs
-///   change, so predictTrajectory runs at most once per shown path per world tick while the held
-///   keys stay unchanged.
-/// \detail `update` answers what `buildPreviewOverlays` would for the inputs {world =
-///   previewWorld(frame), map, constraint, ego_has_body, ego, held, path_subject = ego,
-///   show_path, presentation, knowledge} with `scene` and `palette`, but from cached
-///   parts. "The colours" below are the RGB of `scene.ego_colors.player` and
-///   `scene.ego_colors.effect` together with `palette` (compared with `operator==` against the
-///   copy the cache keeps of the palette it last built with). Rebuild rules:
-///   - the own path (tube 1, shown when show_path and ego_has_body) is rebuilt when it is shown
-///     and there is no cached path, or the tick, the colours or the held movement keys
+/// \brief main.cpp's per-frame previews: the own path tube, the own wrist-laser beam on the live
+///   look, and the grapple aim help. The world's overlays (other agents' beams, turret beams,
+///   tracked tubes, the lasered agent's tube) come from `OverlaysWorker`.
+/// \detail `update(frame, scene, palette)` returns:
+///   - Own path (tube 1, shown when `show_path` and `ego_has_body`): `buildPreviewOverlays`' tube
+///     (1) for {world = previewWorld(frame), path_subject = ego, held}. It is rebuilt when shown
+///     and there is no cached path, or when the tick, the colours (the RGB of
+///     `scene.ego_colors.player` and `scene.ego_colors.effect` together with `palette`, compared
+///     with `operator==` against the copy the cache keeps) or the held movement keys
 ///     (move_left/right/forward/back, jet_held, thrust_z, ski_held, attach_held; view angles, aim
-///     point and tick of `held` are ignored) differ from those it was built with;
-///   - the laser part (beam, lasered agent and its tube, shown when `laserShown(ego)` and
-///     ego_has_body) is
-///     rebuilt when it is shown and there is none cached, or the tick or the colours changed since
-///     it was built; a change of the held keys alone never rebuilds it.
-///   A part not shown this frame is not built and draws nothing; a cached part survives hidden
-///   frames only within the same tick and colour. Everything else in `frame` (ego state, others,
-///   constraint, map, knowledge) is assumed to change only with the tick.
-///   `pathBuilds()`/`laserBuilds()` count the rebuilds since construction.
-///   - the marker part (turret_beams, agent_beams and the tracked tubes, always shown) is rebuilt
-///     when the tick or the palette changes or it has not been built yet; a change of anything
-///     else within a tick (the ego colours, keys, knowledge, the scene's agent colours) never
-///     rebuilds it. Its tubes are built for every tracked agent and the one for
-///     the agent the shown laser part tubes (`lasered_agent`) is dropped when the overlays are
-///     assembled. `markerBuilds()` counts its rebuilds.
-///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does
-///   (shown iff ego_has_body and the ego charges a grapple).
-/// \todo ISSUE 26-10-21-03 Laser previews and ballistic tilt cost ~140 ms per frame with many
-/// lasers
+///     point and tick of `held` are ignored) differ from those it was built with. A path not
+///     shown this frame draws nothing; a cached path survives hidden frames only within the same
+///     tick and colours. `pathBuilds()` counts the rebuilds.
+///   - Own beam (shown when `laserShown(frame.ego)` and `ego_has_body`), computed on every call:
+///     with `yaw = yawFromQuantum(frame.held.view_yaw)` and `pitch =
+///     pitchFromQuantum(frame.held.view_pitch)`, the hit is `castMarkerLaser(previewWorld(frame),
+///     *frame.map, ego id, eyePointForLook(frame.ego, yaw, pitch), aimDirFromYawPitch(yaw,
+///     pitch), k_marker_laser_range_mm)`. The beam goes from `wristLaserPoint(frame.ego,
+///     weaponAimOf(frame.ego), frame.tick, {}, its presentation)` to the hit's `end` (mm
+///     doubles), in `scene.ego_colors.player`'s RGB at alpha 1, with `wrist_agent` = ego id.
+///     `lasered_agent` = the hit's agent when it names an agent of the world, else empty. With
+///     the beam hidden (below the warm-up, laser off, or no body): no beam, `lasered_agent`
+///     empty, whatever the held look. `laserCasts()` counts the casts (one per call with the beam
+///     shown).
+///   - `grapple_aim`: as `buildPreviewOverlays` computes it, every call (shown iff ego_has_body
+///     and the ego charges a grapple).
+///   - `turret_beams` and `agent_beams` are empty, and `tubes` holds at most the own path.
+///   So a held look that changes between two calls of one tick moves the beam's end, and a held
+///   look equal to the ego's committed look gives `buildPreviewOverlays`' beam and
+///   `lasered_agent`. Everything else in `frame` (ego state, others, constraint, map) is assumed
+///   to change only with the tick.
 class PreviewOverlayCache {
    public:
     /// \brief The overlays for `frame` (see the class \detail); valid until the next call.
     /// \pre `frame.map`, `frame.others`, `frame.deployables` and `frame.flags` are non-null.
     PreviewOverlays const& update(PreviewFrame const& frame, FrameScene const& scene,
                                   ColorPalette const& palette);
-    /// \brief Forgets every cached part (the next shown part is rebuilt); counters are kept.
+    /// \brief Forgets the cached path (the next shown path is rebuilt); counters are kept.
     void reset();
     /// \brief How many times the own path was rebuilt.
     [[nodiscard]] std::uint64_t pathBuilds() const { return m_path_builds; }
-    /// \brief How many times the laser part was rebuilt.
-    [[nodiscard]] std::uint64_t laserBuilds() const { return m_laser_builds; }
-    /// \brief How many times the marker part was rebuilt.
-    [[nodiscard]] std::uint64_t markerBuilds() const { return m_marker_builds; }
+    /// \brief How many times the own beam was cast.
+    [[nodiscard]] std::uint64_t laserCasts() const { return m_laser_casts; }
 
    private:
     bool m_valid = false;
@@ -217,19 +214,9 @@ class PreviewOverlayCache {
     ColorPalette m_palette;
     PlayerControls m_held;
     std::optional<TrajectoryTube> m_path;
-    bool m_laser_built = false;
-    std::optional<MarkerBeam> m_beam;
-    std::optional<TrajectoryTube> m_laser_tube;
-    std::optional<std::uint64_t> m_lasered_agent;
-    bool m_marker_built = false;
-    TickPoint m_marker_tick = tickFromNanos(0);
-    std::vector<MarkerBeam> m_turret_beams;
-    std::vector<MarkerBeam> m_agent_beams;
-    std::vector<std::pair<std::uint64_t, TrajectoryTube>> m_marker_tubes;
     PreviewOverlays m_overlays;
     std::uint64_t m_path_builds = 0;
-    std::uint64_t m_laser_builds = 0;
-    std::uint64_t m_marker_builds = 0;
+    std::uint64_t m_laser_casts = 0;
 };
 
 }  // namespace unbound::app

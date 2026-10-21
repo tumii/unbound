@@ -44,6 +44,7 @@
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/model_shot.hpp"
+#include "src/unbound/app/overlays_worker.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/app/replay_thread.hpp"
 #include "src/unbound/app/screenshot_writer.hpp"
@@ -55,6 +56,7 @@
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
+#include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/audio/sound_player.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/config/game_config.hpp"
@@ -1038,14 +1040,17 @@ int main(int argc, char** argv) {
     auto const cursor_ray = [&](float px, float py) -> std::optional<unbound::Ray3d> {
         return renderer->cursorRay(px, py);
     };
-    // The overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild
-    // rules); they and the ballistic tilts need the physics tables, so they stay in the app.
+    // The frame's own previews come from app/preview_overlays.hpp's PreviewOverlayCache; the
+    // world's overlays and the ballistic tilts from app/overlays_worker.hpp's OverlaysWorker on
+    // its own thread, merged by app/world_overlays.hpp's assembleOverlays.
     unbound::app::PreviewOverlayCache preview_cache;
     unbound::app::KnowledgeWorker knowledge_worker(unbound::profile::ThreadProfileSettings{
         "knowledge", profile_retain_ns, profile_warmup_ns,
         unbound::toNanos(unbound::visibility::k_knowledge_period)});
-    unbound::app::BallisticTiltCache ballistic_tilt_cache;
-    std::uint64_t ballistic_tilt_epoch = 0;
+    unbound::app::OverlaysWorker overlays(
+        unbound::profile::ThreadProfileSettings{"overlays", profile_retain_ns, profile_warmup_ns,
+                                                unbound::profile::k_main_frame_budget_ns});
+    std::uint64_t overlays_epoch = 0;
 
     unbound::shell::ShellSession shell_session;
     shell_session.local_play = net.mode == NetMode::k_local;
@@ -1898,13 +1903,18 @@ int main(int argc, char** argv) {
                 knowledge_worker.liveProfile()) {
             hud_state.worker_profiles.push_back(std::move(knowledge_profile));
         }
+        if (std::shared_ptr<unbound::profile::LiveProfile const> overlays_profile =
+                overlays.liveProfile()) {
+            hud_state.worker_profiles.push_back(std::move(overlays_profile));
+        }
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;
         phase.reset();
 
-        // The own path tube (C) and the marker laser (V) with the lasered agent's path, from the
-        // published world through the cache; the grapple aim help and every marker turret's beam.
+        // The own path tube (C), the own laser beam (V) on the live look and the grapple aim help
+        // every frame; the other agents' and turrets' beams, the tracked tubes, the lasered
+        // agent's path and the tilts from the overlays worker, which may trail a few ticks.
         if (playing) {
             unbound::app::PreviewFrame preview_frame;
             preview_frame.tick = view->world_tick;
@@ -1920,8 +1930,22 @@ int main(int argc, char** argv) {
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
             phase.emplace("main.previews");
-            unbound::app::PreviewOverlays const& previews =
+            if (view->round_epoch != overlays_epoch || map_changed) {
+                overlays.reset();
+                overlays_epoch = view->round_epoch;
+            }
+            unbound::app::PreviewOverlays const& frame_part =
                 preview_cache.update(preview_frame, scene, shell.palette);
+            overlays.collect();
+            if (overlays.wants(view->world_tick)) {
+                std::optional<unbound::TeamKnowledge> knowledge;
+                if (frame.knowledge != nullptr) knowledge = *frame.knowledge;
+                overlays.submit(unbound::app::previewWorld(preview_frame), shared_map,
+                                view->constraint, ego_in_world, snapshot.spawn.agent_id,
+                                view->presentation, std::move(knowledge), frame_part.lasered_agent);
+            }
+            unbound::app::PreviewOverlays const previews =
+                unbound::app::assembleOverlays(frame_part, overlays.held(), scene, shell.palette);
             scene.trajectory_tubes = previews.tubes;
             if (previews.beam.has_value()) scene.marker_beams.push_back(*previews.beam);
             scene.marker_beams.insert(scene.marker_beams.end(), previews.turret_beams.begin(),
@@ -1930,24 +1954,15 @@ int main(int argc, char** argv) {
                                       previews.agent_beams.end());
             scene.grapple_aim = previews.grapple_aim;
             phase.emplace("main.ballistic_tilt");
-            if (view->round_epoch != ballistic_tilt_epoch) {
-                ballistic_tilt_cache.reset();
-                ballistic_tilt_epoch = view->round_epoch;
-            }
-            if (!ballistic_tilt_cache.current(view->world_tick)) {
-                std::vector<unbound::PlayerState> tilt_agents;
-                if (ego_in_world) tilt_agents.push_back(snapshot);
-                tilt_agents.insert(tilt_agents.end(), bots.begin(), bots.end());
-                static_cast<void>(ballistic_tilt_cache.update(view->world_tick, tilt_agents, map,
-                                                              view->constraint));
-            }
-            scene.ballistic_tilts = ballistic_tilt_cache.tilts();
+            unbound::app::WorldOverlayParts const* const held_parts = overlays.held();
+            scene.ballistic_tilts =
+                held_parts != nullptr ? held_parts->tilts : std::vector<unbound::BallisticTilt>{};
             scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
                 scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
             phase.reset();
         } else {
             preview_cache.reset();
-            ballistic_tilt_cache.reset();
+            overlays.reset();
         }
 
         // Hit-confirmation marker: drawn (by the backend, at the aim point) for
@@ -2000,8 +2015,9 @@ int main(int argc, char** argv) {
     if (profile_capture) {
         std::string profile_source = "play";
         for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
-        std::array<unbound::profile::ThreadCapture, 3> const captures = {
-            main_profile.capture(), session_profile.capture(), knowledge_worker.capture()};
+        std::array<unbound::profile::ThreadCapture, 4> const captures = {
+            main_profile.capture(), session_profile.capture(), knowledge_worker.capture(),
+            overlays.capture()};
         if (unbound::profile::writeCapture(net.profile_out, profile_source, captures)) {
             std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
                         net.profile_out.c_str(), net.profile_out.c_str());
