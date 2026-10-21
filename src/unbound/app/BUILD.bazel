@@ -1997,3 +1997,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "knowledge_worker_test",
+    srcs = ["knowledge_worker_test.cc"],
+    deps = [
+        ":knowledge_worker",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/visibility:knowledge",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
