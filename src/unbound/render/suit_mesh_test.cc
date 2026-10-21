@@ -718,6 +718,83 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
     EXPECT_EQ(feet, 2);
 }
 
+// The shin's base: the undersuit, then for each orb riding the shin's bone in suit order its
+// housing mesh (foot roles) or its stalk tube; so the foot orbs carry no stalk tube.
+TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitThenItsFootOrbHousingsInSuitOrder) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shin || part.side == BodySide::k_left) continue;
+        SCOPED_TRACE(i);
+        std::vector<std::size_t> riding;
+        for (std::size_t m = 0; m < pods.size(); ++m) {
+            if (thrusterBone(pods[m]) == bodyPartBones(part.kind, part.side).bone) {
+                riding.push_back(m);
+            }
+        }
+        bool const only_feet = std::all_of(riding.begin(), riding.end(), [&](std::size_t m) {
+            return pods[m].role == ThrusterRole::k_foot_rear ||
+                   pods[m].role == ThrusterRole::k_foot_outer;
+        });
+        if (!only_feet) continue;  // a stalk tube's mesh is checked elsewhere
+        EntityMeshData const& base = m_layers[i].base;
+        std::size_t offset = buildUndersuitPartMesh(GetParam(), i).vertices.size();
+        for (std::size_t const m : riding) {
+            EntityMeshData const housing = buildThrusterHousingMesh(GetParam(), m, jointOf(part));
+            ASSERT_LE(offset + housing.vertices.size(), base.vertices.size()) << "pod " << m;
+            for (std::size_t v = 0; v < housing.vertices.size(); ++v) {
+                EXPECT_EQ(base.vertices[offset + v].position, housing.vertices[v].position)
+                    << "pod " << m << " vertex " << v;
+                EXPECT_EQ(base.vertices[offset + v].tone, housing.vertices[v].tone);
+            }
+            offset += housing.vertices.size();
+        }
+        EXPECT_EQ(offset, base.vertices.size()) << "nothing but the housings follow";
+    }
+}
+
+// Every boot vertex lies inside the drawn foot part.
+TEST_P(BuildSuitMeshesTest, TheBootLiesInsideTheDrawnFoot) {
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        BodyPart const& drawn = suitBody(GetParam())[i];
+        FrameOffsetMm const joint = jointOf(part);
+        for (EntityVertex const& v : m_layers[i].base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]), 1e-6) << i;
+        }
+    }
+    EXPECT_EQ(feet, 2);
+}
+
+// The boot's half sizes grow from the light to the medium to the heavy: so does the right boot's
+// half width past the core box.
+TEST(BuildSuitMeshesBootTest, TheBootGrowsPastTheCoreBoxFromTheLightToTheHeavy) {
+    std::array<double, 3> growth{};
+    std::array const suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                           suit::SuitType::k_heavy};
+    for (std::size_t s = 0; s < suits.size(); ++s) {
+        std::array<SuitPartMeshes, k_body_part_max> const layers = buildSuitMeshes(suits[s]);
+        std::span<BodyPart const> const core = suitCoreBody(suits[s]);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            BodyPart const& part = core[i];
+            if (part.kind != BodyPartKind::k_foot || part.side != BodySide::k_right) continue;
+            double low = 1e9;
+            double high = -1e9;
+            for (EntityVertex const& v : layers[i].base.vertices) {
+                low = std::min(low, static_cast<double>(v.position[0]));
+                high = std::max(high, static_cast<double>(v.position[0]));
+            }
+            growth[s] = ((high - low) / 2.0) - rfu(part.half_extents)[0];
+        }
+    }
+    EXPECT_LT(growth[0], growth[1]);
+    EXPECT_LT(growth[1], growth[2]);
+}
+
 // A tone mirrored in x: a mail tone's `k_pos_x` and `k_neg_x` swap, every other tone is kept.
 std::uint32_t mirroredTone(std::uint32_t tone) {
     std::optional<MeshAxis> const axis = mailAxisOf(tone);
