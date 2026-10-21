@@ -32,7 +32,6 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 /// \pre as `undersuitCellMm`.
 /// \todo ISSUE 26-09-28-06 Give visor and undersuit colours their own roles
 /// \todo ISSUE 26-10-06-01 Decide and fix anatomy proportions and readability
-/// \todo ISSUE 26-10-10-04 Dark humanoid-shaped patches on the back of mesh-mode legs
 [[nodiscard]] EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index);
 
 /// \brief The helmet shell in the head bone's rest frame (local `(x, y, z) = (right, up, forward)`
