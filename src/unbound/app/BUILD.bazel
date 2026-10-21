@@ -504,6 +504,38 @@ cc_library(
     ],
 )
 
+# The world's per-tick overlays as uncoloured geometry, and their colouring and merge with the
+# frame's own previews.
+cc_library(
+    name = "world_overlays",
+    srcs = ["world_overlays.cpp"],
+    hdrs = ["world_overlays.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":preview_overlays",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/physics:sim",
+        "//src/unbound/preview",
+        "//src/unbound/render:api",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 cc_test(
     name = "ballistic_tilt_test",
     srcs = ["ballistic_tilt_test.cc"],
