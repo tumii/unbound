@@ -81,6 +81,9 @@ inline constexpr double k_housing_cell_mm = 4.0;
 ///   outside, unit normals, deterministic; every vertex within one cell of the solid's zero set; no
 ///   vertex within `R + k_pack_orb_gap_mm - k_housing_cell_mm` of the orb's centre; no vertex where
 ///   `exhaustCarveMm(rays, v) > k_housing_cell_mm` (`v` moved back to the body frame).
+///   The grid is laid in the body frame: moving `bone_joint` only translates the mesh (the same
+///   grid, grid-shift choice, topology and normals, positions offset by the move), up to
+///   floating-point rounding of the corner samples.
 /// \pre `suit` valid; `pod < suitThrusters(suit).size()`.
 [[nodiscard]] EntityMeshData buildThrusterHousingMesh(suit::SuitType suit, std::size_t pod,
                                                       FrameOffsetMm bone_joint);
