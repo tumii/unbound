@@ -143,6 +143,7 @@ struct ShellPlateShape {
 ///   `standoff + standoff_half` inside and `2 thickness + layer_gap` (double layer) or `thickness`
 ///   (single) outside of the inner grid along the normals (on a grid whose normals are those of
 ///   a smooth surface). Deterministic.
+/// \todo ISSUE 26-10-21-19 Heavy shin plates read as one slab; light ankle cuff
 [[nodiscard]] EntityMeshData buildShellPlate(ShellPlateShape const& shape);
 
 }  // namespace unbound::render3d
