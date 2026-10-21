@@ -11,9 +11,8 @@
 namespace unbound::profile {
 
 /// \brief Mean and nearest-rank percentiles of `durations_ns`, in microseconds (ns / 1000.0).
-/// \detail Sorted ascending as v[0..n-1]: p-th percentile (p = 50, 95, 99) = v[ceil(p * n / 100) -
-/// 1],
-///   max = v[n-1], mean = sum / n. An empty set gives all zeros. Pure.
+/// \detail Sorted ascending as v[0..n-1]: p-th percentile (p = 50, 95, 99) =
+///   v[ceil(p * n / 100) - 1], max = v[n-1], mean = sum / n. An empty set gives all zeros. Pure.
 [[nodiscard]] DurationStats durationStats(std::vector<std::int64_t> durations_ns);
 
 /// \brief The cost of `frames` for one thread.
