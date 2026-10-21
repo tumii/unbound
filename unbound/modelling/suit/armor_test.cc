@@ -187,9 +187,14 @@ TEST(ScaleMailCoversTest, IsTrueForExactlyTheNineNeckTorsoAndLimbKinds) {
 
 // The documented formula, rebuilt from the layout's fields.
 MilliMeterI32 expectedReach(ArmorLayout const& a, BodyPartKind k) {
-    MilliMeterI32 const scale = a.scale_mail && isScaleKind(k) ? 4 * a.scale_thickness : 0 * mm;
+    MilliMeterI32 const scale = a.scale_mail && isScaleKind(k) && k != BodyPartKind::k_shin
+                                    ? 4 * a.scale_thickness
+                                    : 0 * mm;
     MilliMeterI32 plate = 0 * mm;
-    if (k == BodyPartKind::k_shin) plate = 4 * a.plate_thickness;
+    if (k == BodyPartKind::k_shin) {
+        plate = 4 * a.plate_thickness;
+        if (a.shin_shell) plate += (2 * a.plate_thickness) + k_shell_gap + k_shell_layer_gap;
+    }
     if (k == BodyPartKind::k_chest) plate = 5 * a.plate_thickness;
     if (k == BodyPartKind::k_abdomen && a.abdomen_chevrons > 0) plate = 5 * a.plate_thickness;
     if (k == BodyPartKind::k_shoulder_joint && a.shoulder_chevrons > 0) {
@@ -214,7 +219,8 @@ TEST(ArmorReachTest, TheScaleLayerAddsOnlyOnCoveredKindsWithScaleMail) {
     with.scale_mail = true;
     without.scale_mail = false;
     for (BodyPartKind const k : k_all_kinds) {
-        MilliMeterI32 const extra = isScaleKind(k) ? 4 * with.scale_thickness : 0 * mm;
+        MilliMeterI32 const extra =
+            isScaleKind(k) && k != BodyPartKind::k_shin ? 4 * with.scale_thickness : 0 * mm;
         EXPECT_EQ(armorReach(with, k), armorReach(without, k) + extra) << static_cast<int>(k);
     }
 }
@@ -240,11 +246,49 @@ TEST(ArmorReachTest, ShinAndChestAlwaysCarryALappedPlateAndTheForearmOnePlate) {
     for (suit::SuitType const s : k_suits) {
         ArmorLayout a = armorLayout(s);
         a.scale_mail = false;
+        a.shin_shell = false;
         EXPECT_EQ(armorReach(a, BodyPartKind::k_shin), 4 * a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_chest), 5 * a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_forearm), a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_head), 0 * mm);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_foot), 0 * mm);
+    }
+}
+
+TEST(ArmorLayoutExtendsTest, FailsWhenTheHeavierDropsAShellPlateTheLighterHas) {
+    ArmorLayout lighter = armorLayout(suit::SuitType::k_medium);
+    lighter.shin_shell = true;
+    lighter.boot_shell = true;
+    ArmorLayout heavier = lighter;
+    ASSERT_TRUE(detail::armorLayoutExtends(lighter, heavier));
+    heavier.shin_shell = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.boot_shell = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    // A shell the lighter lacks is no requirement on the heavier.
+    lighter.shin_shell = false;
+    lighter.boot_shell = false;
+    heavier = lighter;
+    heavier.shin_shell = true;
+    heavier.boot_shell = true;
+    EXPECT_TRUE(detail::armorLayoutExtends(lighter, heavier));
+}
+
+TEST(ArmorReachTest, TheShinShellAddsTwoPlatesAndBothShellGapsToTheShinOnly) {
+    for (suit::SuitType const s : k_suits) {
+        SCOPED_TRACE(static_cast<int>(s));
+        ArmorLayout without = armorLayout(s);
+        without.shin_shell = false;
+        ArmorLayout with = without;
+        with.shin_shell = true;
+        EXPECT_EQ(
+            armorReach(with, BodyPartKind::k_shin) - armorReach(without, BodyPartKind::k_shin),
+            (2 * without.plate_thickness) + k_shell_gap + k_shell_layer_gap);
+        for (BodyPartKind const k : {BodyPartKind::k_thigh, BodyPartKind::k_foot,
+                                     BodyPartKind::k_forearm, BodyPartKind::k_chest}) {
+            EXPECT_EQ(armorReach(with, k), armorReach(without, k));
+        }
     }
 }
 

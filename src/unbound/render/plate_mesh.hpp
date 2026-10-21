@@ -7,8 +7,9 @@
 #include "src/unbound/render/entity_vertex.hpp"
 
 // The hard-edged plate builders every suit layer's armour is made of: a solid from planar faces
-// and a small chevron laid flat on a surface (the harness's strap runs and breast band). Pure, no
-// suit data; mesh convention as render/suit_mesh.hpp.
+// a small chevron laid flat on a surface (the harness's strap runs and breast band) and a
+// double-layer appliqué shell plate draped on a grid. Pure, no suit data; mesh convention as
+// render/suit_mesh.hpp.
 namespace unbound::render3d {
 
 /// \brief Facets per wing of every chevron of a suit mesh (`ChevronShape::facets`): enough that a
@@ -81,5 +82,67 @@ struct SurfaceChevron {
 ///   plane through the tip spanned by `T` and `N`. Each wing is closed and wound counter-clockwise
 ///   seen from outside.
 [[nodiscard]] EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron);
+
+/// \brief How far the outer layer of a shell plate is inset from the inner layer's edges, as a
+///   share of the grid's parameter range at every edge (engineering).
+inline constexpr float k_shell_outer_inset = 0.15f;
+/// \brief A standoff's half section as a share of the shell layer thickness (engineering).
+inline constexpr float k_shell_standoff_half_share = 0.4f;
+
+/// \brief A double-layer appliqué plate draped on a grid: `inner` holds `rows * cols` points of
+///   the inner layer's inner face (mm), row-major (row `i`, column `j` at `i * cols + j`),
+///   `normal` the unit outward normal at each. `double_layer` false: the inner layer alone (a
+///   single draped plate). `lip_tone`: the row-0 edge strip's tone (a chevron's lip);
+///   `lip_share`: how much of the row-0 edge face, from its inner edge, is the lip.
+struct ShellPlateShape {
+    std::vector<std::array<float, 3>> inner;
+    std::vector<std::array<float, 3>> normal;
+    int rows = 0;
+    int cols = 0;
+    float thickness = 0.0f;
+    float layer_gap = 0.0f;
+    float inset = k_shell_outer_inset;
+    float standoff = 0.0f;
+    float standoff_half = 0.0f;
+    MeshTone tone = MeshTone::k_primary;
+    MeshTone standoff_tone = MeshTone::k_undersuit;
+    bool double_layer = true;
+    MeshTone lip_tone = MeshTone::k_primary;
+    float lip_share = 1.0f;
+};
+
+/// \brief The two layers and four standoffs of `shape`, each a closed hard-edged piece.
+/// \pre `rows >= 2`, `cols >= 2`, `inner.size() == normal.size() == rows * cols`, normals unit;
+///   `thickness > 0`, `layer_gap >= 0`, `0 <= inset < 0.5`, `standoff >= 0`, `standoff_half > 0`,
+///   `0 < lip_share <= 1`. Returns an empty mesh when a size, `thickness`, `standoff_half` or
+///   `lip_share` condition is violated; a violated `layer_gap`, `inset`, `standoff` or normal
+///   condition gives an unspecified mesh.
+/// \detail Inner layer: `(rows - 1)(cols - 1)` hexahedra, cell `(i, j)` with inner corners
+///   `p_ij, p_i(j+1), p_(i+1)j, p_(i+1)(j+1)` and outer corners each plus `thickness` times its
+///   normal; each of its six sides two triangles of their own vertices with flat normals, wound
+///   so the normal points away from the cell's corner centroid; 36 vertices per cell, `tone`.
+///   Outer layer: the grid re-sampled bilinearly at `u = inset + (1 - 2 inset) i / (rows - 1)`
+///   (along the rows), `v = inset + (1 - 2 inset) j / (cols - 1)` (along the columns), points and
+///   normals (normals renormalised), moved `thickness + layer_gap` along the normal, then
+///   hexahedra as the inner layer's; `tone`. Standoffs: four boxes at the inner grid's bilinear
+///   points of parameters `(u, v)` = `(inset, inset)`, `(inset, 1 - inset)`, `(1 - inset,
+///   inset)`, `(1 - inset, 1 - inset)` in that order, each from that point to `standoff` along
+///   minus its (interpolated, renormalised) normal, square section of half size `standoff_half`
+///   about that line (its sides along the row direction there, the bilinear grid's chord at
+///   that `u` from `v - 1/2` to `v + 1/2` clamped to `[0, 1]`, made orthogonal to the normal and
+///   unit, and the normal's cross product with it), 36 vertices
+///   each, `standoff_tone`; none when `standoff == 0`. Order: inner layer cells row by row, outer
+///   layer cells row by row, standoffs. With `double_layer == false` there is no outer layer.
+///   Lip: in every inner-layer cell of row 0, the side face through the row-0 edge (its inner
+///   corners `p_0j`, `p_0(j+1)` and their outer corners) is split along the thickness at
+///   `lip_share` from its inner edge: the inner strip has `lip_tone`, the outer strip `tone`
+///   (each two triangles). With `lip_share == 1` the whole face is `lip_tone` and it is not
+///   split; with `lip_tone == tone` nothing is split. `vertices = 36 (rows - 1)(cols - 1) L + 6
+///   (cols - 1) [split] + 144 [standoff > 0]`, `L = 2` for a double layer and 1 otherwise; three
+///   indices per three vertices (every triangle has its own vertices). Every vertex lies within
+///   `standoff + standoff_half` inside and `2 thickness + layer_gap` (double layer) or `thickness`
+///   (single) outside of the inner grid along the normals (on a grid whose normals are those of
+///   a smooth surface). Deterministic.
+[[nodiscard]] EntityMeshData buildShellPlate(ShellPlateShape const& shape);
 
 }  // namespace unbound::render3d
