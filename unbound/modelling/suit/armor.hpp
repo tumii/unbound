@@ -22,8 +22,8 @@ inline namespace modelling {
 ///   `strap_band_rows`: rows of the breast band the straps run into (0: no band). Spans are the
 ///   percentage of a torso part's half width at which a chevron's wing ends.
 ///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
-///   percentage of its pitch. `helmet_optics`: the number of helmet optics in both modes
-///   (`buildEyeOrbs`).
+///   percentage of its pitch. `eyes_per_side`: helmet optics on each side (`buildEyeOrbs`); the
+///   suit has twice as many.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     MilliMeterI32 scale_thickness;
@@ -41,7 +41,7 @@ struct ArmorLayout {
     U8 abdomen_bottom_span_percent;
     U8 shoulder_chevrons;
     U8 shin_chevrons;
-    U8 helmet_optics;
+    U8 eyes_per_side;
     constexpr bool operator==(ArmorLayout const&) const = default;
 };
 
@@ -64,7 +64,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 2,
                     .shin_chevrons = 3,
-                    .helmet_optics = 6},
+                    .eyes_per_side = 3},
         ArmorLayout{.plate_thickness = 9 * mm,
                     .scale_thickness = 3 * mm,
                     .scale_width = 50 * mm,
@@ -81,7 +81,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
                     .shin_chevrons = 4,
-                    .helmet_optics = 8},
+                    .eyes_per_side = 4},
         ArmorLayout{.plate_thickness = 10 * mm,
                     .scale_thickness = 3 * mm,
                     .scale_width = 50 * mm,
@@ -98,7 +98,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
                     .shin_chevrons = 4,
-                    .helmet_optics = 8},
+                    .eyes_per_side = 5},
     }};
 
 /// \brief The Deep armour layout of `suit`: `k_armor_layouts[suit]`.
@@ -109,11 +109,11 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span; the breast
 ///   is covered exactly one way (`strap_band_rows > 0` exactly when `chest_chevrons == 0`);
 ///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
-///   `shin_chevrons >= 1`; `helmet_optics` even and in [6, 8]. Across
+///   `shin_chevrons >= 1`; `eyes_per_side` in [3, 5]. Across
 ///   suits: the light has no `scale_mail`, no chest or abdomen chevrons and fewer shoulder chevrons
-///   than the medium; the medium has `scale_mail` and more shin chevrons and more optics than the
-///   light; the heavy's layout equals the medium's in every field but `plate_thickness`, which is
-///   not smaller.
+///   than the medium; the medium has `scale_mail`, more shin chevrons and more eyes per side than
+///   the light; every heavier suit's layout extends every lighter one's
+///   (`detail::armorLayoutExtends`).
 [[nodiscard]] constexpr ArmorLayout armorLayout(suit::SuitType suit) {
     return k_armor_layouts[static_cast<std::size_t>(suit)];
 }
@@ -220,14 +220,22 @@ namespace detail {
            (layout.strap_band_rows > 0) == (layout.chest_chevrons == 0) &&
            (layout.abdomen_chevrons == 0 || layout.chest_chevrons > 0) &&
            layout.shoulder_chevrons >= 1 && layout.shin_chevrons >= 1 &&
-           layout.helmet_optics % 2 == 0 && layout.helmet_optics >= 6 && layout.helmet_optics <= 8;
+           layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
 }
 
-/// \brief `layout` with `plate_thickness` replaced by `thickness`.
-[[nodiscard]] constexpr ArmorLayout withPlateThickness(ArmorLayout layout,
-                                                       MilliMeterI32 thickness) {
-    layout.plate_thickness = thickness;
-    return layout;
+/// \brief Whether `heavier` extends `lighter`: `heavier` is at least as thick
+///   (`plate_thickness`), has scale mail when `lighter` has, and at least as many chest, abdomen,
+///   shoulder and shin chevrons and eyes per side. `strap_band_rows`, spans and overlaps are not
+///   compared. Pure.
+[[nodiscard]] constexpr bool armorLayoutExtends(ArmorLayout const& lighter,
+                                                ArmorLayout const& heavier) {
+    return heavier.plate_thickness >= lighter.plate_thickness &&
+           (!lighter.scale_mail || heavier.scale_mail) &&
+           heavier.chest_chevrons >= lighter.chest_chevrons &&
+           heavier.abdomen_chevrons >= lighter.abdomen_chevrons &&
+           heavier.shoulder_chevrons >= lighter.shoulder_chevrons &&
+           heavier.shin_chevrons >= lighter.shin_chevrons &&
+           heavier.eyes_per_side >= lighter.eyes_per_side;
 }
 
 }  // namespace detail
@@ -245,13 +253,12 @@ static_assert(!armorLayout(suit::SuitType::k_light).scale_mail &&
 static_assert(armorLayout(suit::SuitType::k_medium).scale_mail &&
               armorLayout(suit::SuitType::k_medium).shin_chevrons >
                   armorLayout(suit::SuitType::k_light).shin_chevrons &&
-              armorLayout(suit::SuitType::k_medium).helmet_optics >
-                  armorLayout(suit::SuitType::k_light).helmet_optics);
-static_assert(detail::withPlateThickness(armorLayout(suit::SuitType::k_heavy),
-                                         armorLayout(suit::SuitType::k_medium).plate_thickness) ==
-              armorLayout(suit::SuitType::k_medium));
-static_assert(armorLayout(suit::SuitType::k_heavy).plate_thickness >=
-              armorLayout(suit::SuitType::k_medium).plate_thickness);
+              armorLayout(suit::SuitType::k_medium).eyes_per_side >
+                  armorLayout(suit::SuitType::k_light).eyes_per_side);
+static_assert(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_light),
+                                         armorLayout(suit::SuitType::k_medium)));
+static_assert(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_medium),
+                                         armorLayout(suit::SuitType::k_heavy)));
 
 }  // namespace modelling
 }  // namespace unbound
