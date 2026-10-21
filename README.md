@@ -54,6 +54,24 @@ bazel build //src/unbound/world:map_compile
 
 The `gen_rolling_hills` generator is **deprecated** and no longer part of the map pipeline (the source was exported from it once via `map_export`).
 
+## Docker (Linux dev environment)
+
+`tools/docker/Dockerfile` is a portable Linux environment with everything the build, the tests,
+the merge gates, the pre-commit hook, the scene viewer and the Claude Code agent loop need
+(Ubuntu 26.04 LTS, clang-21, Bazelisk running the Bazel in `.bazelversion`). The only host
+requirement is Docker.
+
+```sh
+tools/docker/run.sh                       # shell in the checkout
+tools/docker/run.sh tools/run_tests.sh    # the test suite
+tools/docker/run.sh claude --agent orchestrator
+tools/docker/run.sh --x11 --gpu ./play    # play on the host's display
+```
+
+The scene viewer renders without a display or GPU (SDL's offscreen driver on Mesa's lavapipe);
+`--gpu` passes the host's `/dev/dri` in for speed. `.devcontainer/` wraps the same image for
+VS Code and Codespaces. The Windows build is unaffected: it stays native, see below.
+
 ## Windows
 
 Never used a compiler before and just want to build and play `unbound` on a
