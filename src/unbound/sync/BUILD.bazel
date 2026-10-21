@@ -7,6 +7,13 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# One background thread running the latest submitted job (std only, no deps).
+cc_library(
+    name = "background_worker",
+    hdrs = ["background_worker.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The render->sim input hand-off: like snapshot_buffer but button presses
 # latch until consumed, so a sub-tick click is never lost. Knows about
 # PlayerInputState, hence the state dep (same reason as state_history).
@@ -139,6 +146,16 @@ cc_test(
         "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "background_worker_test",
+    srcs = ["background_worker_test.cc"],
+    deps = [
+        ":background_worker",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

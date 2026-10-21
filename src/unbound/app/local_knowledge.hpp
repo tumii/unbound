@@ -1,31 +1,32 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
+#include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/shell/session_datums.hpp"
-#include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/knowledge.hpp"
 
-// The play frame's local-side knowledge: which side the local viewer gathers for and the tracker
-// step over the published view, kept out of main.cpp.
+// The play frame's local-side knowledge: which side the local viewer gathers for and the knowledge
+// worker's step over the published view, kept out of main.cpp.
 namespace unbound::app {
 
-/// \brief Steps `tracker` for the local side of `view` and returns its knowledge, or nullptr when
-///   there is none.
+/// \brief The local side's knowledge for this frame, stepped on `worker`.
+/// \pre `view.others`, `view.deployables`, `view.flags` and `map` are non-null; `map` is the map
+///   `view` plays on.
 /// \detail The side is nullopt during a replay (`view.replay_playback.active`), else
-///   `knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team)`; no side
-///   returns nullptr and leaves `tracker` untouched. With a side: when
-///   `tracker.due(view.world_tick, side)`, the world `previewWorld` builds from {tick =
-///   view.world_tick, ego_has_body = view.local.has_body, ego = view.local.state, others,
-///   deployables and flags of `view`} is passed to `tracker.update(world, map, side)` and its
-///   result returned; otherwise the held knowledge
-///   (`tracker.held()`) is returned without building a world. Same result as calling `update`
-///   every frame.
-/// \pre `view.others`, `view.deployables` and `view.flags` are non-null.
-/// \todo ISSUE 26-10-21-04 Knowledge step spikes the main thread every 100 ms
-[[nodiscard]] TeamKnowledge const* updateLocalKnowledge(visibility::KnowledgeTracker& tracker,
-                                                        SessionView const& view, GameMap const& map,
+///   `knowledgeSideFor(view.local.has_body, local_agent_id, view.local.server_team)`. No side:
+///   returns nullptr and leaves `worker` untouched (no collect, no submit). With a side:
+///   `worker.collect()`; when `worker.wants(view.world_tick, side)`, submits the world
+///   `previewWorld` builds from {tick = view.world_tick, ego_has_body = view.local.has_body, ego =
+///   view.local.state, others, deployables and flags of `view`} (built only then); returns
+///   `&worker.knowledgeFor(side, view.world_tick)`, which is never null. Never blocks on a running
+///   step. A caller that waits idle after every call sees, from the second call on, the knowledge
+///   a `KnowledgeTracker` updated with the same worlds returned one call earlier.
+[[nodiscard]] TeamKnowledge const* updateLocalKnowledge(KnowledgeWorker& worker,
+                                                        SessionView const& view,
+                                                        std::shared_ptr<GameMap const> const& map,
                                                         std::uint64_t local_agent_id);
 
 }  // namespace unbound::app

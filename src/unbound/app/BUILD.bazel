@@ -409,6 +409,25 @@ cc_library(
     ],
 )
 
+# A side's knowledge stepped on its own thread (the knowledge worker).
+cc_library(
+    name = "knowledge_worker",
+    srcs = ["knowledge_worker.cpp"],
+    hdrs = ["knowledge_worker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":live_profile",
+        "//src/unbound/sync:background_worker",
+        "//src/unbound/visibility:knowledge",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+    ],
+)
+
 # The play frame's local-side knowledge step over the published view (main.cpp calls it).
 cc_library(
     name = "local_knowledge",
@@ -416,9 +435,9 @@ cc_library(
     hdrs = ["local_knowledge.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":knowledge_worker",
         ":preview_overlays",
         "//src/unbound/shell:session_datums",
-        "//src/unbound/visibility:knowledge",
         "//src/unbound/world",
         "//unbound/kinematics:knowledge",
         "//unbound/state:knowledge",
@@ -430,8 +449,10 @@ cc_test(
     name = "local_knowledge_test",
     srcs = ["local_knowledge_test.cc"],
     deps = [
+        ":knowledge_worker",
         ":local_knowledge",
         ":preview_overlays",
+        "//unbound/profile:thread_profile",
         "//src/unbound/shell:session_datums",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/visibility:knowledge",
@@ -1245,6 +1266,7 @@ cc_binary(
         ":binding_resolve",
         ":cli_args",
         ":config_menu",
+        ":knowledge_worker",
         ":local_knowledge",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel_state",
@@ -1971,6 +1993,25 @@ cc_test(
     deps = [
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "knowledge_worker_test",
+    srcs = ["knowledge_worker_test.cc"],
+    deps = [
+        ":knowledge_worker",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/visibility:knowledge",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

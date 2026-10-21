@@ -97,8 +97,12 @@ LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map
             agent_id = agent.spawn.agent_id;
         }
     }
+    if (agent_t.has_value() && *agent_t <= solid_step_mm) {
+        return LaserRayHit{origin + dir * (*agent_t * mm), agent_id, false};
+    }
+    double const march_mm = agent_t.has_value() ? std::min(range_mm, *agent_t) : range_mm;
     ClearanceHit const solid =
-        clearanceAlong(map, origin_mm, dir, range_mm, solid_step_mm, solid_step_mm);
+        clearanceAlong(map, origin_mm, dir, march_mm, solid_step_mm, solid_step_mm);
     std::optional<double> solid_t;
     if (solid.hit) solid_t = std::max(solid.distance_mm, solid_step_mm);
     if (agent_t.has_value() && (!solid_t.has_value() || *agent_t <= *solid_t)) {

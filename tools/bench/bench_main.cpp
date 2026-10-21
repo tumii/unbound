@@ -25,9 +25,9 @@
 
 // tools/bench/bench: the headless, deterministic bench. Runs a scene script or a recorded replay
 // through the sim and the client's per-tick CPU work and writes DIR/trace.json and
-// DIR/summary.json (threads "sim" and "main", summary source = the label). Exit 0 on success, 2
-// on a bad argument, 5 when the map, config or replay cannot be loaded or decoded, 6 when writing
-// fails.
+// DIR/summary.json (threads "sim", "main" and "knowledge", summary source = the label). Exit 0 on
+// success, 2 on a bad argument, 5 when the map, config or replay cannot be loaded or decoded, 6
+// when writing fails.
 
 namespace {
 

@@ -218,7 +218,8 @@ void drawProfileSection(char const* thread_name, profile::LiveProfile const* liv
 
 void drawProfilePanel(HudState const& hud_state, int display_w, int display_h) {
     if (!hud_state.show_debug_panel ||
-        (hud_state.main_profile == nullptr && hud_state.session_profile == nullptr)) {
+        (hud_state.main_profile == nullptr && hud_state.session_profile == nullptr &&
+         hud_state.worker_profiles.empty())) {
         return;
     }
     render::ProfileWindowRect const rect = render::profileWindowRect(display_w, display_h);
@@ -228,6 +229,10 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h) {
     drawProfileSection("main", hud_state.main_profile.get());
     ImGui::Separator();
     drawProfileSection("session", hud_state.session_profile.get());
+    for (std::shared_ptr<profile::LiveProfile const> const& worker : hud_state.worker_profiles) {
+        ImGui::Separator();
+        drawProfileSection(worker->summary.thread_name.c_str(), worker.get());
+    }
     ImGui::End();
 }
 
@@ -296,6 +301,10 @@ void drawPlayerDebugPanel(HudState const& hud_state) {
                 } else {
                     ImGui::TextUnformatted(render::profileHeader(live->summary).c_str());
                 }
+            }
+            for (std::shared_ptr<profile::LiveProfile const> const& worker :
+                 hud_state.worker_profiles) {
+                ImGui::TextUnformatted(render::profileHeader(worker->summary).c_str());
             }
             ImGui::EndTabItem();
         }
