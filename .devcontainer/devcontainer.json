@@ -1,0 +1,19 @@
+{
+  // The same image as tools/docker/run.sh, for VS Code Dev Containers and Codespaces.
+  "name": "unbound",
+  "build": {
+    "dockerfile": "../tools/docker/Dockerfile",
+    "context": "../tools/docker"
+  },
+  "remoteUser": "dev",
+  "updateRemoteUserUID": true,
+  "mounts": [
+    "source=unbound-bazel-cache,target=/home/dev/.cache/bazel,type=volume"
+  ],
+  "postCreateCommand": "tools/install_git_hooks.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["llvm-vs-code-extensions.vscode-clangd"]
+    }
+  }
+}
