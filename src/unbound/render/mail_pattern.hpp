@@ -57,7 +57,9 @@ inline constexpr float k_mail_fade_end = 0.25f;
 ///   - `k_mail_seam_shade * k_mail_side_seam_shade <= shade <= 1` and `-1 <= tilt <= 1`;
 ///   - with `footprint >= k_mail_fade_end` the sample is `{1, 0}`;
 ///   - with `footprint <= k_mail_fade_start` the full pattern;
-///   - the pattern repeats with period `2 W` of arc (at a fixed radius) and `2 P` along `a`;
+///   - away from the cell edges, the pattern repeats with period `2 P` along `a`, and (also away
+///     from the branch cut) with period `2 W` of arc at a fixed radius; at a cell edge float
+///     rounding in `fract` may put the shifted point in the neighbouring row or column;
 ///   - a point just past a V edge is darker than a point mid-scale;
 ///   - mirroring `point_mm` in the plane through the axis that holds `e2` (negating `e1`) gives
 ///     the same sample, away from the branch cut (`e1 = 0`, `e2 < 0`) and the cell edges.
