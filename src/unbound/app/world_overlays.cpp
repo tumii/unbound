@@ -127,6 +127,7 @@ std::vector<OverlayTubeGeometry> buildTrackedTubes(WorldOverlayInputs const& inp
 
 }  // namespace
 
+// ISSUE 26-10-21-12 World overlay geometry exists twice
 WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs) {
     WorldOverlayParts parts;
     WorldState const& world = *inputs.world;

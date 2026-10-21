@@ -84,7 +84,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-13 Laser ballistics (heavy, laser on open ground): mortar at 200 m+ flies longest low arc; into sky above a hill leaves along crosshair; skiing toward/away still lands near mark along bearing; GL L, impaler L like mortar (GL L near 200 m may burst short); side view shots go to cursor.
   - Joiner's shells land on marks; several bot heavies lobbing at far marks: smooth frame time. Judge arm-slot lob mix.
   - Chaingun L on `rolling_hills_1600x1600`, laser level at terrain 600-900 m, 2 s burst: beam reaches it, tracers converge on dot (Wrong: beam ends in air at 500 m).
-- P-WPN-14 Laser tilt, dumb fire: mortar laser at 20/60/100 m: barrel pitches up more the farther the mark, steady moving, no jitter.
+- P-WPN-14 Laser tilt, dumb fire: mortar laser at 20/60/100 m: barrel pitches up more the farther the mark, steady moving, no jitter. The barrel's pitch and the crosshair's elevation mark settle within a few ticks of a new mark (they come from the overlays thread), and mortar shots still land on the mark (the round is solved in the sim). Wrong: a mark that lags long enough to mislead aiming.
   - First person: crosshair ladder above centre by barrel elevation, centre when laser hits nothing; want a mark at landing point?
   - Tap V with mortar out: beam gone for everyone, left arm down, barrel level, crosshair centred, panel row "Mortar (dumb fire)", shots along crosshair; V restores; latched across weapon switches; respawn: laser on again.
 - P-WPN-15 Spin-up (light chaingun S, medium M, heavy L; hold fire at wall; repeat in 2D): barrels turn at once, first tracer after ~1/4, 1/2, 3/4 s, weapon-row bar fills over that time (Wrong: instant first shot; Over: L too sluggish).
@@ -184,7 +184,7 @@ Settings: local or `--host`, `suit_model = body` or `mesh`, third person (Z), si
   - Arm railgun aimed level then 45 deg down: below 0 (medium/heavy) / -30 (light) the hand leaves the gun: broken-looking?
   - Heavy chaingun S, disc M, mortar from the side: one class one length, each gun holds its round, mortar a fat tube; chaingun M/L first person: tight barrel cluster joined to the rear block (Over: barrels thinner than tracers); fist right under the gun's rear, nothing pink on or through it; held protector/marker/mine hangs from the hand at full size.
   - Side arms (pistol then ball launcher in the side-arm slot, first person 720p and third person): pistol reads as a gun in the fist; every side arm fires from its muzzle.
-- P-ARM-13 Wrist laser (two clients): A holds V and runs/jets: on B's screen A's left arm points where A aims, a small box on A's left wrist, beam leaves the box and stays on it (Wrong: none, starts at the chest, runs ahead of the wrist).
+- P-ARM-13 Wrist laser (two clients): A holds V and runs/jets: on B's screen A's left arm points where A aims, a small box on A's left wrist, beam leaves the box and stays on it (Wrong: none, starts at the chest, runs ahead of the wrist). Own beam: hold V and swing the mouse fast in first person, third person and the 2D side view; the beam's end stays on the crosshair while turning (Wrong: it trails the crosshair). The lasered enemy's path tube may appear a few ticks after the beam lands.
   - Heavy with the large weapon: beam on without V while drawn, off when switched away.
   - Small/medium gun: right hand keeps the gun, left arm points; release V and the left hand returns; reload/melee with V held takes the left hand.
   - Box on every suit's left wrist in 3D and 2D (no beams in 2D); light and heavy third person, V held, side shot: box smaller than the hand, does not meet the stowed sword.
@@ -647,13 +647,13 @@ Build first: `bazel build //...`.
 
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
-  - Correct: a "Profile" window top-right, fully on screen, with "main", "session" and "knowledge" headers, three moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
+  - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
   - Wrong: the window off-screen or over Player Debug; frozen numbers; "session: no data" after a second; missing `sim.*`; no knowledge section while playing, or `main.knowledge` max spiking every 100 ms.
   - Over-corrected: the window open without F3, or in the scene viewer; knowledge frames at frame rate instead of every 100 ms.
-  - Player Debug "Timing" tab (not photographable in the scene viewer): fps, ping and projectiles, then one header line per thread (main, session, then knowledge; the same header as the Profile window). Wrong: "<thread>: no data" while playing, the old phase lines or the 50 % warning.
+  - Player Debug "Timing" tab (not photographable in the scene viewer): fps, ping and projectiles, then one header line per thread (main, session, knowledge, then overlays; the same header as the Profile window). Wrong: "<thread>: no data" while playing, the old phase lines or the 50 % warning.
 - P-PERF-02 Capture.
   - Run `./play --play --profile-out generated/profile/live --profile-seconds 40` on skatepark with 8 bots. Jet around, hold V for 10 s, fire the chaingun.
-  - Correct: the game quits by itself after 40 s and prints `[profile] wrote ...`. `generated/profile/live/trace.json` opens at https://ui.perfetto.dev with tracks "main", "session" and "knowledge" and nested slices; `knowledge.step` lands about every 100 ms on the knowledge track, and `main.knowledge` stays flat. `python3 -m json.tool generated/profile/live/summary.json` prints all three threads.
+  - Correct: the game quits by itself after 40 s and prints `[profile] wrote ...`. `generated/profile/live/trace.json` opens at https://ui.perfetto.dev with tracks "main", "session", "knowledge" and "overlays" and nested slices; `knowledge.step` lands about every 100 ms on the knowledge track, and `main.knowledge` stays flat. `python3 -m json.tool generated/profile/live/summary.json` prints all four threads.
   - Wrong: no files, a 0-frame thread, slices not nested, the first 2 s present.
 - P-PERF-03 Reproducible replay runs.
   - Terminal 1: `./play --serve` with server cfg `map_path = maps/skatepark.fpsmap`, `record_replays = 1`, `replay_fidelity = high`, `bots = 8`. Terminal 2: `./play --connect 127.0.0.1` with player cfg `client_record_replays = true`, `client_replay_fidelity = high`. Play 60 s with laser and fire, then quit both.
@@ -669,6 +669,11 @@ Build first: `bazel build //...`.
   - `sudo pacman -S valgrind kcachegrind`, then `UNTIL_MS=2000 tools/profile.sh callgrind generated/profile/cg_laser skatepark_laser` twice.
   - Correct: `callgrind_report.txt` lists functions by Ir, `kcachegrind .../callgrind.out` opens, and the two runs' total Ir agree within 1 %.
   - Wrong: a crash under valgrind, or totals far apart (the bench is not deterministic).
+- P-PERF-06 Laser load.
+  - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`, 1280x720, `./play --play`, F3. Play heavy with the mortar on the large carrier, then medium holding V.
+  - Correct: the frame rate stays smooth while bots laser you and each other; the "overlays" plot runs and `main.previews` stays a few ms; other agents' beams trail their wrists by at most a few ticks; tracked tubes appear within a few ticks of a lock.
+  - Wrong: the old frame drop with many lasers; beams jumping visibly between positions; tubes that never appear.
+  - Over-corrected: beams or tubes drawn for agents that no longer laser, for more than a few ticks.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
