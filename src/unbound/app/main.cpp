@@ -1248,6 +1248,7 @@ int main(int argc, char** argv) {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
                     unbound::GameMap loaded = unbound::loadMap(new_path);
+                    // ISSUE 26-10-21-13 Map change: a throw after the renderer reset leaves it null
                     renderer.reset();
                     map = std::move(loaded);
                     shared_map = std::make_shared<unbound::GameMap const>(map);
