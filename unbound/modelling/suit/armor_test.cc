@@ -255,6 +255,43 @@ TEST(ArmorReachTest, ShinAndChestAlwaysCarryALappedPlateAndTheForearmOnePlate) {
     }
 }
 
+TEST(ArmorLayoutExtendsTest, FailsWhenTheHeavierDropsAShellPlateTheLighterHas) {
+    ArmorLayout lighter = armorLayout(suit::SuitType::k_medium);
+    lighter.shin_shell = true;
+    lighter.boot_shell = true;
+    ArmorLayout heavier = lighter;
+    ASSERT_TRUE(detail::armorLayoutExtends(lighter, heavier));
+    heavier.shin_shell = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.boot_shell = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    // A shell the lighter lacks is no requirement on the heavier.
+    lighter.shin_shell = false;
+    lighter.boot_shell = false;
+    heavier = lighter;
+    heavier.shin_shell = true;
+    heavier.boot_shell = true;
+    EXPECT_TRUE(detail::armorLayoutExtends(lighter, heavier));
+}
+
+TEST(ArmorReachTest, TheShinShellAddsTwoPlatesAndBothShellGapsToTheShinOnly) {
+    for (suit::SuitType const s : k_suits) {
+        SCOPED_TRACE(static_cast<int>(s));
+        ArmorLayout without = armorLayout(s);
+        without.shin_shell = false;
+        ArmorLayout with = without;
+        with.shin_shell = true;
+        EXPECT_EQ(
+            armorReach(with, BodyPartKind::k_shin) - armorReach(without, BodyPartKind::k_shin),
+            (2 * without.plate_thickness) + k_shell_gap + k_shell_layer_gap);
+        for (BodyPartKind const k : {BodyPartKind::k_thigh, BodyPartKind::k_foot,
+                                     BodyPartKind::k_forearm, BodyPartKind::k_chest}) {
+            EXPECT_EQ(armorReach(with, k), armorReach(without, k));
+        }
+    }
+}
+
 // Constant-expression use.
 static_assert(armorReach(armorLayout(suit::SuitType::k_heavy), BodyPartKind::k_shin) > 0 * mm);
 
