@@ -145,7 +145,7 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
             for (EyeSeat const seat : {EyeSeat::k_drawn, EyeSeat::k_mesh}) {
                 EyeOrbPoses const orbs =
                     eyeOrbPosesOn(state, posedSkeleton(state, aim, world.tick, motion), seat);
-                EXPECT_EQ(orbs.count, armorLayout(state.spawn.suit_type).helmet_optics);
+                EXPECT_EQ(orbs.count, 2 * armorLayout(state.spawn.suit_type).eyes_per_side);
                 for (std::size_t o = 0; o < orbs.count; ++o) {
                     EXPECT_TRUE(finite(orbs.orbs[o].center));
                     EXPECT_TRUE(std::isfinite(orbs.orbs[o].radius.numerical_value_in(mm)));
