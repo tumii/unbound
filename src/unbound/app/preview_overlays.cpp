@@ -177,6 +177,7 @@ bool isTracked(TeamKnowledge const& knowledge, PlayerState const& agent) {
 
 /// \brief buildPreviewOverlays' turret beams and tracked tubes, before the tube of the lasered
 ///   agent is dropped.
+// ISSUE 26-10-21-12 World overlay geometry exists twice
 MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs, FrameScene const& scene,
                            ColorPalette const& palette,
                            std::span<StructurePrimitive const> solids) {

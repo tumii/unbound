@@ -48,6 +48,7 @@ void mainFrame(BenchProfiles& profiles, ClientFrameWork& work, WorldState const&
         profile::FrameScope const frame;
         static_cast<void>(work.run(world, presentation, viewer, held, map));
     }
+    // ISSUE 26-10-21-11 Bench: sim rows flag regressions after the main frame idles in settle
     work.settle();
 }
 
