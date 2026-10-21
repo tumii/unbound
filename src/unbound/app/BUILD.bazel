@@ -409,6 +409,25 @@ cc_library(
     ],
 )
 
+# A side's knowledge stepped on its own thread (the knowledge worker).
+cc_library(
+    name = "knowledge_worker",
+    srcs = ["knowledge_worker.cpp"],
+    hdrs = ["knowledge_worker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":live_profile",
+        "//src/unbound/sync:background_worker",
+        "//src/unbound/visibility:knowledge",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:knowledge",
+        "//unbound/state:world",
+    ],
+)
+
 # The play frame's local-side knowledge step over the published view (main.cpp calls it).
 cc_library(
     name = "local_knowledge",
