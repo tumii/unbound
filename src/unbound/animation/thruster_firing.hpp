@@ -11,6 +11,7 @@
 
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_exhaust.hpp"
+#include "src/unbound/animation/thruster_housing.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -111,6 +112,24 @@ struct FieldViolation {
 ///   representative with `x` negated. Built once per suit at start-up (the 3D backend);
 ///   deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
+
+/// \brief Every rest exhaust column of `suit` the firing rule can fire: with `T =
+///   buildThrusterClearance(suit, k_thruster_flame_length)`, per orb `i` of `suitThrusters(suit)`
+///   in order, one ray per allowed jet direction (`thrusterJetDirection(k, side_i)`, bit `k` clear
+///   in `thrusterForbiddenMask(suit, role_i)`), in `k` order, then one per cell `c` in index order
+///   with `thrusterCellOpen(suit, role_i, side_i, c)` and bit `c` of `T.clear[i]` set, along `e =
+///   thrusterClearanceCellRepresentative(c)`, skipping an `e` equal to one of the orb's jets or to
+///   an earlier cell's `e`. For direction `d`: `origin = c_i + d k_pod_outlet_depth_share R_i`
+///   (`c_i`, `R_i` the orb's centre and radius, body frame, mm), `direction = d`, `length =
+///   k_thruster_flame_length`, `radius_mm = k_pod_outlet_radius_share R_i +
+///   k_thruster_exhaust_margin + k_pack_carve_extra_mm`, `pod = i`. A mirror pair's rays are
+///   mirrored (`right` negated) in the same order: the second orb of each pair (entry `2q + 1`)
+///   gets the first's rays mirrored, which are the set the rule above gives it, in the first's
+///   order (the table, `thrusterCellOpen` and the jets are mirror-symmetric). A cell's
+///   representative may lie inside a forbidden cone (`thrusterForbidden`) while the cell is open;
+///   its ray is kept, so the column covers the cell's allowed directions next to it. Deterministic.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit);
 
 /// \brief As `buildThrusterClearance(suit, length)` for arbitrary orbs (a
 ///   candidate layout on a candidate body): `pods = pods.size()`; bit `c` of `clear[i]` set iff
