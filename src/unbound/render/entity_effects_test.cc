@@ -808,6 +808,33 @@ TEST(SuitMeshDrawsTest, WithoutArmourNoArmourMeshIsDrawn) {
     }
 }
 
+// With the armour layer drawn, exactly the parts' base draws carry the mail pattern; without it
+// no draw does (the table's base, armour and hand indices are disjoint).
+TEST(SuitMeshDrawsTest, OnlyBaseDrawsCarryTheMailPatternAndOnlyWithArmour) {
+    SuitMeshTable const table = madeUpSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        auto const s = static_cast<std::size_t>(suit);
+        PlayerState const state = meshAgent(suit);
+        for (SuitMeshScope const scope :
+             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms}) {
+            for (bool const armor : {false, true}) {
+                std::vector<SuitMeshDraw> const draws =
+                    suitMeshDraws(state, AgentPresentation{}, egoAim(state),
+                                  tickFromNanos(k_pose_ns), BodyMotion{}, table, scope, armor);
+                std::size_t mailed = 0;
+                for (SuitMeshDraw const& draw : draws) {
+                    bool const base = std::ranges::find(table.base_mesh[s], draw.mesh) !=
+                                      table.base_mesh[s].end();
+                    EXPECT_EQ(draw.mail_pattern, armor && base) << draw.mesh;
+                    if (draw.mail_pattern) ++mailed;
+                }
+                EXPECT_EQ(mailed > 0, armor);
+            }
+        }
+    }
+}
+
 TEST(SuitMeshDrawsTest, NoDrawUsesAHandsBaseMesh) {
     SuitMeshTable const table = madeUpSuitMeshTable();
     for (suit::SuitType const suit : k_mesh_suits) {
