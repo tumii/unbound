@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
@@ -361,6 +362,25 @@ PreviewOverlayInputs inputsFor(PreviewFrame const& f, WorldState const& world) {
     return in;
 }
 
+// The cache's frame part for `f` completed with buildWorldOverlayParts over the same world, as
+// main.cpp assembles them.
+PreviewOverlays assembledFor(PreviewOverlayCache& cache, PreviewFrame const& f,
+                             FrameScene const& scene, ColorPalette const& palette) {
+    PreviewOverlays const frame_part = cache.update(f, scene, palette);
+    WorldState const world = previewWorld(f);
+    WorldOverlayInputs in;
+    in.world = &world;
+    in.map = f.map;
+    in.constraint = f.constraint;
+    in.ego_has_body = f.ego_has_body;
+    in.ego_id = f.ego.spawn.agent_id;
+    in.presentation = f.presentation;
+    in.knowledge = f.knowledge;
+    in.lasered_agent = frame_part.lasered_agent;
+    WorldOverlayParts const parts = buildWorldOverlayParts(in);
+    return assembleOverlays(frame_part, &parts, scene, palette);
+}
+
 TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFrame) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
@@ -379,12 +399,12 @@ TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFram
     in.path_subject = f.ego;
     in.show_path = f.show_path;
     PreviewOverlayCache cache;
-    PreviewOverlays const& cached = cache.update(f, egoColorScene(), k_palette);
+    PreviewOverlays const cached = assembledFor(cache, f, egoColorScene(), k_palette);
     ASSERT_EQ(cached.tubes.size(), 2u);
     expectOverlaysEqual(buildPreviewOverlays(in, egoColorScene(), k_palette), cached);
 }
 
-TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildEachPartOnce) {
+TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildThePathOnceAndCastTheBeamEachTime) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
@@ -392,10 +412,10 @@ TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildEachPartOnce) {
     PreviewOverlayCache cache;
     for (int i = 0; i < 5; ++i) (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 1u);
-    EXPECT_EQ(cache.laserBuilds(), 1u);
+    EXPECT_EQ(cache.laserCasts(), 5u);
 }
 
-TEST(PreviewOverlayCacheTest, ANewTickRebuildsBothParts) {
+TEST(PreviewOverlayCacheTest, ANewTickRebuildsThePath) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
@@ -405,10 +425,10 @@ TEST(PreviewOverlayCacheTest, ANewTickRebuildsBothParts) {
     f.tick = nextTick(f.tick);
     (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 2u);
-    EXPECT_EQ(cache.laserBuilds(), 2u);
+    EXPECT_EQ(cache.laserCasts(), 2u);
 }
 
-TEST(PreviewOverlayCacheTest, AnEffectRgbChangeRebuildsBothPartsButAnAlphaChangeDoesNot) {
+TEST(PreviewOverlayCacheTest, AnEffectRgbChangeRebuildsThePathButAnAlphaChangeDoesNot) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
@@ -419,16 +439,14 @@ TEST(PreviewOverlayCacheTest, AnEffectRgbChangeRebuildsBothPartsButAnAlphaChange
     effect.a = 0.5f;
     (void)cache.update(f, egoColorScene(k_player, effect), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 1u);
-    EXPECT_EQ(cache.laserBuilds(), 1u);
     effect.r = 0.7f;
     PreviewOverlays const& out = cache.update(f, egoColorScene(k_player, effect), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 2u);
-    EXPECT_EQ(cache.laserBuilds(), 2u);
     ASSERT_FALSE(out.tubes.empty());
     EXPECT_EQ(out.tubes[0].color.r, 0.7f);
 }
 
-TEST(PreviewOverlayCacheTest, TheSameFrameWithADifferentPaletteRebuildsBothParts) {
+TEST(PreviewOverlayCacheTest, TheSameFrameWithADifferentPaletteRebuildsThePath) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
@@ -437,20 +455,18 @@ TEST(PreviewOverlayCacheTest, TheSameFrameWithADifferentPaletteRebuildsBothParts
     (void)cache.update(f, egoColorScene(), k_palette);
     (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 1u);
-    EXPECT_EQ(cache.laserBuilds(), 1u);
     ColorSettings changed;
     changed.scheme = ColorScheme::k_override;
     changed.enemy.player = ColorOverride{Color{255, 0, 255, 255}, 100};
     ColorPalette const other = buildColorPalette(changed, ColorViewer{0, 1});
     ASSERT_NE(other, k_palette);
-    PreviewOverlays const& out = cache.update(f, egoColorScene(), other);
+    PreviewOverlays const out = assembledFor(cache, f, egoColorScene(), other);
     EXPECT_EQ(cache.pathBuilds(), 2u);
-    EXPECT_EQ(cache.laserBuilds(), 2u);
     WorldState const world = previewWorld(f);
     expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world), egoColorScene(), other), out);
 }
 
-TEST(PreviewOverlayCacheTest, EachHeldMovementKeyRebuildsThePathButNeverTheLaser) {
+TEST(PreviewOverlayCacheTest, EachHeldMovementKeyRebuildsThePath) {
     CacheScene const scene;
     PreviewFrame const base = [&] {
         PreviewFrame f = scene.frame();
@@ -475,7 +491,6 @@ TEST(PreviewOverlayCacheTest, EachHeldMovementKeyRebuildsThePathButNeverTheLaser
         changes[i](&changed.held);
         (void)cache.update(changed, egoColorScene(), k_palette);
         EXPECT_EQ(cache.pathBuilds(), 2u) << "change " << i;
-        EXPECT_EQ(cache.laserBuilds(), 1u) << "change " << i;
     }
 }
 
@@ -502,7 +517,7 @@ TEST(PreviewOverlayCacheTest, AHiddenPartIsNeitherBuiltNorDrawn) {
     EXPECT_FALSE(out.beam.has_value());
     EXPECT_FALSE(out.lasered_agent.has_value());
     EXPECT_EQ(cache.pathBuilds(), 0u);
-    EXPECT_EQ(cache.laserBuilds(), 0u);
+    EXPECT_EQ(cache.laserCasts(), 0u);
 }
 
 TEST(PreviewOverlayCacheTest, HidingOnePartDropsItFromTheOutputAndKeepsTheOther) {
@@ -521,7 +536,7 @@ TEST(PreviewOverlayCacheTest, HidingOnePartDropsItFromTheOutputAndKeepsTheOther)
     f.show_path = false;
     PreviewOverlays const& laser_only = cache.update(f, egoColorScene(), k_palette);
     EXPECT_TRUE(laser_only.beam.has_value());
-    EXPECT_EQ(laser_only.tubes.size(), 1u);
+    EXPECT_TRUE(laser_only.tubes.empty());
     EXPECT_EQ(laser_only.lasered_agent, std::optional<std::uint64_t>{1u});
 }
 
@@ -536,7 +551,7 @@ TEST(PreviewOverlayCacheTest, WithoutABodyNothingIsBuiltOrDrawn) {
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_FALSE(out.beam.has_value());
     EXPECT_EQ(cache.pathBuilds(), 0u);
-    EXPECT_EQ(cache.laserBuilds(), 0u);
+    EXPECT_EQ(cache.laserCasts(), 0u);
 }
 
 TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
@@ -548,10 +563,10 @@ TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
     (void)cache.update(f, egoColorScene(), k_palette);
     cache.reset();
     EXPECT_EQ(cache.pathBuilds(), 1u);
-    EXPECT_EQ(cache.laserBuilds(), 1u);
+    EXPECT_EQ(cache.laserCasts(), 1u);
     (void)cache.update(f, egoColorScene(), k_palette);
     EXPECT_EQ(cache.pathBuilds(), 2u);
-    EXPECT_EQ(cache.laserBuilds(), 2u);
+    EXPECT_EQ(cache.laserCasts(), 2u);
 }
 
 // --- the grapple aim part ---
@@ -885,40 +900,30 @@ TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoTrackedT
     expectRgb(k_effect.r, k_effect.g, k_effect.b, out.tubes[0].color);
 }
 
-// --- the cache's marker part ---
+// --- the world's overlays leave the cache ---
 
-TEST(PreviewOverlayCacheTest, TheMarkerPartBuildsOncePerTickAndIgnoresInTickChanges) {
+TEST(PreviewOverlayCacheTest, TheCacheDrawsNoTurretBeamsAgentBeamsOrTrackedTubes) {
     CacheScene scene;
     launch(scene.others[0]);
+    setLaser(&scene.others[0], true);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     scene.deployables = {turret};
     PreviewFrame f = scene.frame();
     TeamKnowledge const tracked = knowledgeOf(f.tick, 1);
     f.knowledge = &tracked;
     PreviewOverlayCache cache;
-    PreviewOverlays const& first = cache.update(f, egoColorScene(), k_palette);
-    EXPECT_EQ(cache.markerBuilds(), 1u);
-    EXPECT_EQ(first.turret_beams.size(), 1u);
-    EXPECT_EQ(first.tubes.size(), 1u);
-
-    RenderColor effect = k_effect;
-    effect.r = 0.1f;
-    f.held.move_left = true;
-    TeamKnowledge const untracked = knowledgeOf(f.tick, 1, false);
-    f.knowledge = &untracked;
-    (void)cache.update(f, egoColorScene(k_player, effect), k_palette);
-    EXPECT_EQ(cache.markerBuilds(), 1u) << "colour, keys and knowledge within a tick";
-
-    f.tick = nextTick(f.tick);
-    (void)cache.update(f, egoColorScene(), k_palette);
-    EXPECT_EQ(cache.markerBuilds(), 2u);
-    (void)cache.update(f, egoColorScene(), k_palette);
-    EXPECT_EQ(cache.markerBuilds(), 2u);
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+    EXPECT_TRUE(out.turret_beams.empty());
+    EXPECT_TRUE(out.agent_beams.empty());
+    EXPECT_TRUE(out.tubes.empty());
+    PreviewOverlays const assembled = assembledFor(cache, f, egoColorScene(), k_palette);
+    EXPECT_EQ(assembled.turret_beams.size(), 1u);
+    EXPECT_EQ(assembled.tubes.size(), 1u);
 }
 
 // An absent owner's team-2 turret and a tracked launched agent: a palette that recolours team 2
-// rebuilds the marker part (beam and tube) in the new colours.
-TEST(PreviewOverlayCacheTest, ADifferentPaletteRebuildsTheMarkerPartInTheNewOwnerColours) {
+// recolours the assembled world overlays (beam and tube).
+TEST(PreviewOverlayCacheTest, ADifferentPaletteRecoloursTheWorldOverlaysInTheNewOwnerColours) {
     CacheScene scene;
     launch(scene.others[0]);
     DeployableState turret = markerTurret(1, 2, 7, -3000, 0);
@@ -927,16 +932,14 @@ TEST(PreviewOverlayCacheTest, ADifferentPaletteRebuildsTheMarkerPartInTheNewOwne
     TeamKnowledge const tracked = knowledgeOf(f.tick, 1);
     f.knowledge = &tracked;
     PreviewOverlayCache cache;
-    (void)cache.update(f, egoColorScene(), k_palette);
-    EXPECT_EQ(cache.markerBuilds(), 1u);
+    (void)assembledFor(cache, f, egoColorScene(), k_palette);
     ColorSettings changed;
     changed.scheme = ColorScheme::k_override;
     changed.enemy.player = ColorOverride{Color{255, 0, 255, 255}, 100};
     changed.enemy.effect = ColorOverride{Color{0, 255, 0, 255}, 100};
     ColorPalette const other = buildColorPalette(changed, ColorViewer{0, 1});
     ASSERT_NE(paletteTeam(other, 2).player, paletteTeam(k_palette, 2).player);
-    PreviewOverlays const& out = cache.update(f, egoColorScene(), other);
-    EXPECT_EQ(cache.markerBuilds(), 2u);
+    PreviewOverlays const out = assembledFor(cache, f, egoColorScene(), other);
     ASSERT_EQ(out.turret_beams.size(), 1u);
     RenderColor const expected = markerBeamColor(turret, egoColorScene(), other);
     expectRgb(expected.r, expected.g, expected.b, out.turret_beams[0].color);
@@ -1101,7 +1104,7 @@ TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays)
     setLaser(&f.ego, true);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
-    PreviewOverlays const& cached = cache.update(f, egoColorScene(), k_palette);
+    PreviewOverlays const cached = assembledFor(cache, f, egoColorScene(), k_palette);
     ASSERT_EQ(cached.agent_beams.size(), 2u);
     ASSERT_TRUE(cached.beam.has_value());
     EXPECT_EQ(cached.beam->wrist_agent, std::optional<std::uint64_t>{f.ego.spawn.agent_id});
@@ -1115,13 +1118,15 @@ TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewO
     scene.others[0].spawn.suit_type = suit::SuitType::k_heavy;
     PreviewFrame f = scene.frame();
     f.ego = heavyOnItsLargeWeapon(f.ego);
+    f.held.view_yaw = f.ego.live.look.view_yaw;
+    f.held.view_pitch = f.ego.live.look.view_pitch;
     ASSERT_GE(f.ego.live.look.laser_warmup_ns, k_laser_warmup_ns);
     ASSERT_FALSE(f.ego.live.look.laser_on);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
-    PreviewOverlays const& cached = cache.update(f, egoColorScene(), k_palette);
+    PreviewOverlays const cached = assembledFor(cache, f, egoColorScene(), k_palette);
     ASSERT_TRUE(cached.beam.has_value());
-    EXPECT_EQ(cache.laserBuilds(), 1u);
+    EXPECT_EQ(cache.laserCasts(), 1u);
     expectOverlaysEqual(buildPreviewOverlays(inputsFor(f, world), egoColorScene(), k_palette),
                         cached);
 }
@@ -1232,11 +1237,124 @@ TEST(PreviewOverlayCacheTest, ATrackedRunnerGivesOneTrackedTube) {
     TeamKnowledge const tracked = knowledgeOf(f.tick, 1);
     f.knowledge = &tracked;
     PreviewOverlayCache cache;
-    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+    PreviewOverlays const out = assembledFor(cache, f, egoColorScene(), k_palette);
     ASSERT_EQ(out.tubes.size(), 1u);
     EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
     RenderColor const color = trackedTubeColor(1);
     expectRgb(color.r, color.g, color.b, out.tubes[0].color);
+}
+
+// --- the cache's own beam on the live look ---
+
+// The hit the cache documents for `f`'s held look.
+MarkerLaserHit liveLookHit(PreviewFrame const& f) {
+    double const yaw = yawFromQuantum(f.held.view_yaw);
+    double const pitch = pitchFromQuantum(f.held.view_pitch);
+    return castMarkerLaser(previewWorld(f), *f.map, f.ego.spawn.agent_id,
+                           eyePointForLook(f.ego, yaw, pitch), aimDirFromYawPitch(yaw, pitch),
+                           k_marker_laser_range_mm);
+}
+
+TEST(PreviewOverlayCacheTest, AHeldLookEqualToTheCommittedLookGivesBuildPreviewOverlaysBeam) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    setLaser(&f.ego, true);
+    f.ego.live.look.view_yaw = yawToQuantum(0.05);
+    f.ego.live.look.view_pitch = pitchToQuantum(-0.02);
+    f.held.view_yaw = f.ego.live.look.view_yaw;
+    f.held.view_pitch = f.ego.live.look.view_pitch;
+    WorldState const world = previewWorld(f);
+    PreviewOverlays const expected =
+        buildPreviewOverlays(inputsFor(f, world), egoColorScene(), k_palette);
+    PreviewOverlayCache cache;
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+    ASSERT_TRUE(expected.beam.has_value());
+    ASSERT_TRUE(out.beam.has_value());
+    expectBeamEqual(*expected.beam, *out.beam);
+    EXPECT_EQ(out.lasered_agent, expected.lasered_agent);
+    EXPECT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
+}
+
+TEST(PreviewOverlayCacheTest, ADifferentHeldYawMovesTheBeamEndWithinOneTick) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    setLaser(&f.ego, true);
+    PreviewOverlayCache cache;
+    MarkerBeam const first = *cache.update(f, egoColorScene(), k_palette).beam;
+    EXPECT_EQ(cache.update(f, egoColorScene(), k_palette).lasered_agent,
+              std::optional<std::uint64_t>{1u});
+
+    f.held.view_yaw = yawToQuantum(1.0);  // away from agent 1, same tick, same committed look
+    PreviewOverlays const& turned = cache.update(f, egoColorScene(), k_palette);
+    ASSERT_TRUE(turned.beam.has_value());
+    EXPECT_GT(distanceMm(first.end_mm, turned.beam->end_mm), 1.0);
+    MarkerLaserHit const hit = liveLookHit(f);
+    EXPECT_NEAR(hit.end.x.numerical_value_in(mm), turned.beam->end_mm.x, k_tol_mm);
+    EXPECT_NEAR(hit.end.y.numerical_value_in(mm), turned.beam->end_mm.y, k_tol_mm);
+    EXPECT_NEAR(hit.end.z.numerical_value_in(mm), turned.beam->end_mm.z, k_tol_mm);
+    EXPECT_FALSE(turned.lasered_agent.has_value()) << "the live look misses agent 1";
+    // The start stays the committed wrist laser point.
+    EXPECT_NEAR(first.start_mm.x, turned.beam->start_mm.x, k_tol_mm);
+    EXPECT_NEAR(first.start_mm.y, turned.beam->start_mm.y, k_tol_mm);
+    EXPECT_NEAR(first.start_mm.z, turned.beam->start_mm.z, k_tol_mm);
+    EXPECT_EQ(turned.beam->wrist_agent, std::optional<std::uint64_t>{f.ego.spawn.agent_id});
+}
+
+TEST(PreviewOverlayCacheTest, TheBeamIsInTheEgoPlayerRgbAtFullAlpha) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    setLaser(&f.ego, true);
+    PreviewOverlayCache cache;
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+    ASSERT_TRUE(out.beam.has_value());
+    expectRgb(k_player.r, k_player.g, k_player.b, out.beam->color);
+    EXPECT_EQ(out.beam->color.a, 1.0f);
+}
+
+TEST(PreviewOverlayCacheTest, LaserCastsCountOnlyCallsWithTheBeamShown) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    setLaser(&f.ego, true);
+    PreviewOverlayCache cache;
+    (void)cache.update(f, egoColorScene(), k_palette);
+    (void)cache.update(f, egoColorScene(), k_palette);
+    EXPECT_EQ(cache.laserCasts(), 2u);
+    setLaser(&f.ego, false);
+    (void)cache.update(f, egoColorScene(), k_palette);
+    (void)cache.update(f, egoColorScene(), k_palette);
+    EXPECT_EQ(cache.laserCasts(), 2u);
+}
+
+TEST(PreviewOverlayCacheTest, BelowTheWarmupThereIsNoBeamWhateverTheHeldLook) {
+    CacheScene const scene;
+    PreviewFrame f = scene.frame();
+    f.ego.live.look.laser_on = true;
+    f.ego.live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
+    PreviewOverlayCache cache;
+    for (double const yaw : {0.0, 0.5, -1.0}) {
+        f.held.view_yaw = yawToQuantum(yaw);
+        PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+        EXPECT_FALSE(out.beam.has_value()) << yaw;
+        EXPECT_FALSE(out.lasered_agent.has_value()) << yaw;
+    }
+    EXPECT_EQ(cache.laserCasts(), 0u);
+}
+
+TEST(PreviewOverlayCacheTest, OtherAgentsLasersAndTurretsNeverReachTheCacheOutput) {
+    CacheScene scene;
+    PlayerState lasering = agentAt(2, -4000);
+    setLaser(&lasering, true);
+    scene.others.push_back(lasering);
+    scene.deployables = {markerTurret(1, 1, 7, -3000, 0)};
+    PreviewFrame f = scene.frame();
+    f.show_path = true;
+    setLaser(&f.ego, true);
+    PreviewOverlayCache cache;
+    PreviewOverlays const& out = cache.update(f, egoColorScene(), k_palette);
+    EXPECT_TRUE(out.agent_beams.empty());
+    EXPECT_TRUE(out.turret_beams.empty());
+    EXPECT_EQ(out.tubes.size(), 1u) << "only the own path, no lasered tube";
+    EXPECT_TRUE(out.beam.has_value());
 }
 
 }  // namespace

@@ -428,6 +428,28 @@ cc_library(
     ],
 )
 
+# The world's overlays and ballistic tilts built on their own thread (the overlays worker).
+cc_library(
+    name = "overlays_worker",
+    srcs = ["overlays_worker.cpp"],
+    hdrs = ["overlays_worker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ballistic_tilt",
+        ":live_profile",
+        ":world_overlays",
+        "//src/unbound/sync:background_worker",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 # The play frame's local-side knowledge step over the published view (main.cpp calls it).
 cc_library(
     name = "local_knowledge",
@@ -484,6 +506,7 @@ cc_library(
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/render:visuals",
         "//src/unbound/world",
+        "//unbound/common:angle",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -498,6 +521,38 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:deployable",
         "//unbound/state:flag",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
+# The world's per-tick overlays as uncoloured geometry, and their colouring and merge with the
+# frame's own previews.
+cc_library(
+    name = "world_overlays",
+    srcs = ["world_overlays.cpp"],
+    hdrs = ["world_overlays.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":preview_overlays",
+        "//src/unbound/animation:human_arm",
+        "//src/unbound/physics:sim",
+        "//src/unbound/preview",
+        "//src/unbound/render:api",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:knowledge",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent_presentation",
         "//unbound/state:knowledge",
         "//unbound/state:rules",
         "//unbound/state:world",
@@ -535,6 +590,7 @@ cc_test(
     srcs = ["preview_overlays_test.cc"],
     deps = [
         ":preview_overlays",
+        ":world_overlays",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
         "//src/unbound/preview",
@@ -1267,6 +1323,8 @@ cc_binary(
         ":cli_args",
         ":config_menu",
         ":knowledge_worker",
+        ":overlays_worker",
+        ":world_overlays",
         ":local_knowledge",
         "//src/unbound/shell:cameras",
         "//src/unbound/shell:funnel_state",
@@ -1993,6 +2051,62 @@ cc_test(
     deps = [
         ":step_timing_scopes",
         "//unbound/profile:thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "world_overlays_test",
+    srcs = ["world_overlays_test.cc"],
+    deps = [
+        ":preview_overlays",
+        ":world_overlays",
+        "//src/unbound/render:api",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:angle",
+        "//unbound/common:color",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "overlays_worker_test",
+    srcs = ["overlays_worker_test.cc"],
+    deps = [
+        ":ballistic_tilt",
+        ":overlays_worker",
+        ":world_overlays",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

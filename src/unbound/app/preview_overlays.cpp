@@ -14,6 +14,7 @@
 #include "src/unbound/preview/trajectory.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -99,6 +100,39 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs, FrameScene const& s
         break;
     }
     return part;
+}
+
+/// \brief The own beam along the held look and the agent it ends on.
+struct LiveBeam {
+    std::optional<MarkerBeam> beam;
+    std::optional<std::uint64_t> lasered_agent;
+};
+
+/// \brief `PreviewOverlayCache`'s own beam: cast from the ego's eye along `inputs.held`'s view
+///   angles instead of the committed look.
+/// \pre the beam is shown (`laserShown(inputs.ego)` and `inputs.ego_has_body`).
+LiveBeam buildLiveBeam(PreviewOverlayInputs const& inputs, FrameScene const& scene) {
+    WorldState const& world = *inputs.world;
+    double const yaw = yawFromQuantum(inputs.held.view_yaw);
+    double const pitch = pitchFromQuantum(inputs.held.view_pitch);
+    MarkerLaserHit const hit = castMarkerLaser(
+        world, *inputs.map, inputs.ego.spawn.agent_id, eyePointForLook(inputs.ego, yaw, pitch),
+        aimDirFromYawPitch(yaw, pitch), k_marker_laser_range_mm);
+    LiveBeam out;
+    out.beam = MarkerBeam{
+        toRenderMm(wristLaserPoint(inputs.ego, weaponAimOf(inputs.ego), world.tick, BodyMotion{},
+                                   presentationIn(inputs, inputs.ego.spawn.agent_id))),
+        toRenderMm(hit.end),
+        RenderColor{scene.ego_colors.player.r, scene.ego_colors.player.g, scene.ego_colors.player.b,
+                    1.0f},
+        inputs.ego.spawn.agent_id};
+    if (hit.agent_id.has_value() &&
+        std::ranges::any_of(world.agents, [&hit](PlayerState const& agent) {
+            return agent.spawn.agent_id == *hit.agent_id;
+        })) {
+        out.lasered_agent = hit.agent_id;
+    }
+    return out;
 }
 
 /// \brief buildPreviewOverlays' grapple aim help, or nullopt when it is not shown.
@@ -230,11 +264,15 @@ bool anyLaserShown(WorldState const& world) {
                                [](PlayerState const& agent) { return laserShown(agent); });
 }
 
+RenderColor markerBeamColor(std::uint64_t owner, std::uint8_t team_id, FrameScene const& scene,
+                            ColorPalette const& palette) {
+    RenderColor const color = sceneAgentColors(scene, palette, owner, team_id).player;
+    return RenderColor{color.r, color.g, color.b, 1.0f};
+}
+
 RenderColor markerBeamColor(DeployableState const& turret, FrameScene const& scene,
                             ColorPalette const& palette) {
-    RenderColor const color =
-        sceneAgentColors(scene, palette, turret.spawn.owner, turret.spawn.team_id).player;
-    return RenderColor{color.r, color.g, color.b, 1.0f};
+    return markerBeamColor(turret.spawn.owner, turret.spawn.team_id, scene, palette);
 }
 
 PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs, FrameScene const& scene,
@@ -279,13 +317,11 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
         m_valid && same_palette && sameEgoColors(m_ego_colors, scene.ego_colors);
     bool const path_stale = want_path && !(same_tick && same_color && m_path.has_value() &&
                                            sameMovementKeys(m_held, frame.held));
-    bool const laser_stale = want_laser && !(same_tick && same_color && m_laser_built);
     bool const want_grapple_aim = frame.ego_has_body &&
                                   frame.ego.live.arm.item == ArmItem::k_grapple &&
                                   frame.ego.live.arm.charge_ns > 0 * ns;
-    bool const marker_stale = !m_marker_built || m_marker_tick != frame.tick || !same_palette;
-    std::optional<GrappleAimOverlay> grapple_aim;
-    if (path_stale || laser_stale || want_grapple_aim || marker_stale) {
+    m_overlays = PreviewOverlays{};
+    if (path_stale || want_laser || want_grapple_aim) {
         WorldState const world = previewWorld(frame);
         PreviewOverlayInputs inputs;
         inputs.world = &world;
@@ -297,67 +333,31 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame,
         inputs.path_subject = frame.ego;
         inputs.show_path = true;
         inputs.presentation = frame.presentation;
-        inputs.knowledge = frame.knowledge;
-        if (want_grapple_aim) grapple_aim = buildGrappleAimPart(inputs);
-        bool const marker_tube_possible =
-            marker_stale && frame.knowledge != nullptr &&
-            std::ranges::any_of(world.agents, [&frame](PlayerState const& agent) {
-                return isTracked(*frame.knowledge, agent);
-            });
-        std::vector<StructurePrimitive> const solids =
-            path_stale || laser_stale || marker_tube_possible
-                ? worldSolids(*frame.map, world.deployables)
-                : std::vector<StructurePrimitive>{};
+        if (want_grapple_aim) m_overlays.grapple_aim = buildGrappleAimPart(inputs);
         if (path_stale) {
-            m_path = buildPathPart(inputs, scene, solids);
+            m_path = buildPathPart(inputs, scene, worldSolids(*frame.map, world.deployables));
             ++m_path_builds;
         }
-        if (laser_stale) {
-            LaserPart laser = buildLaserPart(inputs, scene, solids);
-            m_beam = laser.beam;
-            m_laser_tube = std::move(laser.tube);
-            m_lasered_agent = laser.lasered_agent;
-            m_laser_built = true;
-            ++m_laser_builds;
-        }
-        if (marker_stale) {
-            MarkerPart marker = buildMarkerPart(inputs, scene, palette, solids);
-            m_turret_beams = std::move(marker.beams);
-            m_agent_beams = std::move(marker.agent_beams);
-            m_marker_tubes = std::move(marker.tubes);
-            m_marker_built = true;
-            m_marker_tick = frame.tick;
-            ++m_marker_builds;
+        if (want_laser) {
+            LiveBeam beam = buildLiveBeam(inputs, scene);
+            m_overlays.beam = beam.beam;
+            m_overlays.lasered_agent = beam.lasered_agent;
+            ++m_laser_casts;
         }
     }
-    if (!same_tick || !same_color) {
-        if (!path_stale) m_path.reset();
-        if (!laser_stale) m_laser_built = false;
-    }
+    if ((!same_tick || !same_color) && !path_stale) m_path.reset();
     m_valid = true;
     m_tick = frame.tick;
     m_ego_colors = scene.ego_colors;
     if (!same_palette) m_palette = palette;
     if (path_stale) m_held = frame.held;
-    m_overlays = PreviewOverlays{};
-    m_overlays.grapple_aim = grapple_aim;
     if (want_path && m_path.has_value()) m_overlays.tubes.push_back(*m_path);
-    if (want_laser && m_laser_built) {
-        m_overlays.beam = m_beam;
-        if (m_laser_tube.has_value()) m_overlays.tubes.push_back(*m_laser_tube);
-        m_overlays.lasered_agent = m_lasered_agent;
-    }
-    m_overlays.turret_beams = m_turret_beams;
-    m_overlays.agent_beams = m_agent_beams;
-    appendMarkerTubes(m_overlays.tubes, m_marker_tubes, m_overlays.lasered_agent);
     return m_overlays;
 }
 
 void PreviewOverlayCache::reset() {
     m_valid = false;
     m_path.reset();
-    m_laser_built = false;
-    m_marker_built = false;
     m_overlays = PreviewOverlays{};
 }
 
