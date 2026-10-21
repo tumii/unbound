@@ -708,6 +708,7 @@ tools/bench -> platform
 tools/bench -> profile
 tools/bench -> render:api
 tools/bench -> render:debris
+tools/bench -> render:debris_worker
 tools/bench -> replay
 tools/bench -> shell
 tools/bench -> state
