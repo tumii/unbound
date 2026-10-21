@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
+#include "src/unbound/app/ballistic_tilt.hpp"
+#include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -20,11 +23,18 @@ namespace unbound::bench {
 
 ClientFrameWork::ClientFrameWork()
     : m_knowledge(profile::ThreadProfileSettings{"knowledge", std::nullopt, 0,
-                                                 toNanos(visibility::k_knowledge_period)}) {}
+                                                 toNanos(visibility::k_knowledge_period)}),
+      m_overlays(profile::ThreadProfileSettings{"overlays", std::nullopt, 0,
+                                                profile::k_main_frame_budget_ns}) {}
 
-void ClientFrameWork::settle() { m_knowledge.waitIdle(); }
+void ClientFrameWork::settle() {
+    m_knowledge.waitIdle();
+    m_overlays.waitIdle();
+}
 
 profile::ThreadCapture ClientFrameWork::knowledgeCapture() { return m_knowledge.capture(); }
+
+profile::ThreadCapture ClientFrameWork::overlaysCapture() { return m_overlays.capture(); }
 
 app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
                                                  WorldPresentation const* presentation,
@@ -62,7 +72,9 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         }
     }
 
-    app::PreviewOverlays const* overlays = nullptr;
+    FrameScene scene;
+    scene.ego = ego;
+    scene.ego_has_body = true;
     {
         profile::Scope const previews_scope("main.previews");
         app::PreviewFrame frame;
@@ -80,20 +92,30 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         frame.knowledge = knowledge;
         ColorPalette const palette =
             buildColorPalette(ColorSettings{}, ColorViewer{viewer_id, ego.spawn.team_id});
-        overlays = &m_previews.update(frame, FrameScene{}, palette);
+        app::PreviewOverlays const& frame_part = m_previews.update(frame, FrameScene{}, palette);
+        m_overlays.collect();
+        if (m_overlays.wants(world.tick)) {
+            std::optional<TeamKnowledge> knowledge_copy;
+            if (knowledge != nullptr) knowledge_copy = *knowledge;
+            m_overlays.submit(
+                app::previewWorld(frame),
+                std::shared_ptr<GameMap const>(std::shared_ptr<GameMap const>{}, &map), constraint,
+                true, viewer_id,
+                std::shared_ptr<WorldPresentation const>(std::shared_ptr<WorldPresentation const>{},
+                                                         presentation),
+                std::move(knowledge_copy), frame_part.lasered_agent);
+        }
+        m_assembled = app::assembleOverlays(frame_part, m_overlays.held(), FrameScene{}, palette);
     }
 
     {
         profile::Scope const ballistic_tilt_scope("main.ballistic_tilt");
-        if (!m_tilts.current(world.tick)) {
-            std::vector<PlayerState> tilt_agents;
-            tilt_agents.reserve(world.agents.size());
-            tilt_agents.push_back(ego);
-            tilt_agents.insert(tilt_agents.end(), others.begin(), others.end());
-            static_cast<void>(m_tilts.update(world.tick, tilt_agents, map, constraint));
-        }
+        app::WorldOverlayParts const* const parts = m_overlays.held();
+        scene.ballistic_tilts = parts != nullptr ? parts->tilts : std::vector<BallisticTilt>{};
+        scene.crosshair_launch_elevation_rad =
+            app::crosshairLaunchElevation(scene.ballistic_tilts, app::crosshairOwner(scene));
     }
-    return *overlays;
+    return m_assembled;
 }
 
 }  // namespace unbound::bench
