@@ -19,7 +19,7 @@ hooks:
     - matcher: "Write|Edit|NotebookEdit"
       hooks:
         - type: command
-          command: "GUARD_LABEL=tester GUARD_ALLOW_RE='(_test\\.cc|BUILD\\.bazel|\\.handover/[^/]+\\.md)$' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
+          command: "GUARD_LABEL=tester GUARD_ALLOW_RE='(_test\\.cc|_test\\.py|BUILD\\.bazel|\\.handover/[^/]+\\.md)$' bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-paths.sh\""
     - matcher: "Bash"
       hooks:
         - type: command
@@ -66,6 +66,7 @@ A rewritten test that mirrors the implementation is replaced, not kept because i
 
 - New tests go into the package's existing `*_test.cc` where a matching one exists, otherwise a new `<topic>_test.cc` with a `cc_test` in that package's `BUILD.bazel` declaring `@googletest//:gtest` directly.
   Follow the neighboring targets exactly.
+- A Python tool (`tools/**/*.py`, `scripts/*.py`) is tested from its module docstring and `--help` usage, which are its contract, by a `<name>_test.py` beside it with a `py_test` in that package's `BUILD.bazel` (pattern: `maps/tools/BUILD.bazel`), running the tool as a subprocess.
 - Run the package's tests while iterating and `tools/run_tests.sh` before reporting, both with `--config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the whole run).
   Do not run clang-format or clang-tidy by hand; the pre-commit hook does it.
   Commit your tests on the current branch with a plain message, staging explicit paths only (never `git add -A` or `git add .`), and commit each finished test file as you go so an interrupted run loses little; never push, never touch other branches.
