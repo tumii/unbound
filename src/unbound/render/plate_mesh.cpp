@@ -51,23 +51,11 @@ constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
 
 /// \brief The bottom (`-y`) quad's index in `k_hexahedron_faces`.
 constexpr std::size_t k_hexahedron_bottom_face = 2;
-/// \brief The top (`+y`) quad's index in `k_hexahedron_faces`.
-constexpr std::size_t k_hexahedron_top_face = 3;
 
 void appendInto(EntityMeshData& into, EntityMeshData const& mesh) {
     auto const offset = static_cast<std::uint32_t>(into.vertices.size());
     into.vertices.insert(into.vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
     for (std::uint32_t const index : mesh.indices) into.indices.push_back(index + offset);
-}
-
-/// \brief Quad `q` of `corner` reordered so that its diagonals' cross product points away from
-///   `centroid`.
-std::array<std::size_t, 4> outwardQuad(std::array<P3, 8> const& corner,
-                                       std::array<std::size_t, 4> q, P3 const& centroid) {
-    P3 const face_normal = crossP(corner[q[2]] - corner[q[0]], corner[q[3]] - corner[q[1]]);
-    P3 const face_center = (corner[q[0]] + corner[q[1]] + corner[q[2]] + corner[q[3]]) * 0.25;
-    if (dotP(face_normal, face_center - centroid) < 0.0) std::reverse(q.begin(), q.end());
-    return q;
 }
 
 /// \brief The quad `q` (four points of a planar or near-planar face) as two triangle faces of
