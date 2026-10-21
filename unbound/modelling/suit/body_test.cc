@@ -904,6 +904,16 @@ TEST(BuildEyeOrbsTest, ACountOutsideThreeToFiveGivesNoOptics) {
     }
 }
 
+TEST(BuildEyeOrbsTest, ANegativeSeatInflationGivesNoOptics) {
+    BodyProportions const p = handMadeProportions();
+    for (std::size_t const per_side : {std::size_t{3}, std::size_t{4}, std::size_t{5}}) {
+        EyeOrbs const eyes = buildEyeOrbs(p, per_side, -1 * mm);
+        EXPECT_EQ(eyes.count, 0u) << per_side;
+        for (EyeOrb const& orb : eyes.orbs) EXPECT_EQ(orb, EyeOrb{}) << per_side;
+        EXPECT_EQ(buildEyeOrbs(p, per_side, 0 * mm).count, 2 * per_side) << per_side;
+    }
+}
+
 TEST(BuildEyeOrbsTest, EveryCentreLiesInsideTheDrawnHeadsBoundingBox) {
     for (NamedProportions const& row : everyProportions()) {
         BodyPart const head = buildBody(row.p)[toUnderlying(BodyPartKind::k_head)];
