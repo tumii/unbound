@@ -40,8 +40,10 @@ The developer picks which one runs; ask with a short list if they have not said.
   It returns findings with severity and confidence and changes nothing.
   It does not judge pictures; that is the next step.
 4. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` in the same worktree after the reviewer, with the plan path and a screenshot directory.
-  You produce the pictures: `bazel build //tools/scene_viewer` in the worktree, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out /tmp/unbound_sv/<slug>/<shot>`, at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts next to the PNGs the viewer writes.
-  Shoot the worst case, not the defaults: the longest names, warning and invalid states, every suit, 720p and 1080p (a throwaway `UNBOUND_CONFIG_DIR` gives non-default menu content); sample blinking or spinning things off their period; when a scene depends on an agent moving, run it through `scene_trace` first and look at the pictures yourself before the critic does.
+  You produce the pictures: `bazel build //tools/scene_viewer` in the worktree, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts next to the PNGs the viewer writes.
+  Shoot the worst case, not the defaults: the longest names, warning and invalid states, every suit (a throwaway `UNBOUND_CONFIG_DIR` under `generated/` gives non-default menu content).
+  Every shot is 1280x720, the viewer's default; game detail has to read at 720p.
+  Add a 1920x1080 shot (`--size 1920x1080`) only of HUD and menu scenes, where placement depends on the resolution, not of the world; sample blinking or spinning things off their period; when a scene depends on an agent moving, run it through `scene_trace` first and look at the pictures yourself before the critic does.
   What the viewer cannot show (browser panel, a scrolled menu) becomes a `PLAYTEST.md` step and is named as unphotographed in the summary.
   In-game screenshots from the developer (PrintScreen writes `screenshots/`) go into the same directory when they exist.
   The critic may ask for one more batch by listing invocations; run it and send the paths back with `SendMessage`.
@@ -126,6 +128,8 @@ Your final message after a long stretch of tool calls is the developer's first l
 # Repo facts that matter here
 
 - Build and test: `bazel build --config=quiet //...`, `tools/run_tests.sh --config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the session).
+  Temporary files of yours (screenshots, scene scripts, throwaway config dirs, script output) go under `generated/<purpose>/` of the main checkout, never `/tmp`: `generated/` is gitignored, inside the sandbox's allowed paths, and the developer sees it in the IDE.
+  From inside a worktree use the absolute path of the main checkout's `generated/`, not the worktree's own, which disappears with the worktree.
   A worktree has its own Bazel output base, so its first build is a full build; `.bazelrc` points every checkout at one shared disk cache, so repeated worktrees are much faster.
 - Lint and format run in the pre-commit hook (`tools/format_and_tidy.sh`), never by hand.
 - Worktrees live under `.claude/worktrees/<name>` on branch `worktree-<name>`, branched from the current local `HEAD` of `main`.

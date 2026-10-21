@@ -61,6 +61,6 @@ Keep the plan dense: paths, signatures, numbers, and the concept rows they come 
 Do not add scope the draft did not ask for; put ideas you notice under "Out of scope / follow-ups" instead.
 
 A ready plan meets the template's checklist and `GUIDELINES.md` "Simulation invariants" and "Architecture".
-Every acceptance criterion holds for every variant it quantifies over (each suit, each weapon size, each arm item, 720p and 1080p): a criterion that cannot hold for the heavy suit costs two fix rounds later.
+Every acceptance criterion holds for every variant it quantifies over (each suit, each weapon size, each arm item; 720p and 1080p for HUD and menu placement, 720p alone for the world): a criterion that cannot hold for the heavy suit costs two fix rounds later.
 Example invocations obey the grammar the plan defines, and each sequencing step builds on its own, or the plan says that it does not.
 When you hand the plan over, say which of these you could not establish.

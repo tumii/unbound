@@ -95,7 +95,8 @@ Its knowledge base is `guidance/` (the artwork prompt, fluff, hud, menus), the c
 cinematic/competitive vision is carried in the agent file as an interim you write it into `guidance/` or `TARGET.md`, then the agent file should there instead.
 
 Pictures come from the orchestrator: it builds `//tools/scene_viewer` in the, runs it outside the sandbox (no display inside) and hands over one of PNGs with the scene scripts; the script switches the HUD or a on when the plan touches them.
-Shots are 1280x720; HUD and menu elements are also shot at 1920x1080.
+Shots are 1280x720, where game detail has to read; only HUD and menu scenes are also shot at 1920x1080, because their placement depends on the resolution.
+The orchestrator writes shots, scene scripts and its other temporary files under `generated/` (gitignored, inside the sandbox, visible in the IDE), never `/tmp`; screenshots land in `generated/sv/<slug>/` of the main checkout, also when they are shot from a worktree.
 Your own in-game screenshots (PrintScreen `screenshots/`) join the batch when you have some.
 The critic may one extra batch.
 (PNG output and HUD/menus in the viewer are the items `add-png-screenshots` and `add-hud-and-menus-to-scene-viewer`)
