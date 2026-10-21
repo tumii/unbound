@@ -761,7 +761,8 @@ cc_test(
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
 # exhaustClearsPack, buildThrusterClearance, suitExhaustRays). On //unbound/common, modelling,
-# :thruster_exhaust, :thruster_housing and :pack_shell only, so render:suit_mesh reads the idle axis without pulling in :pose.
+# :thruster_exhaust, :thruster_housing and :pack_shell only, so render:suit_mesh reads the idle
+# axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
     srcs = ["thruster_firing.cpp"],

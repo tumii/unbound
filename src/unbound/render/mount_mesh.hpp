@@ -10,9 +10,9 @@
 
 // The mesh-mode thruster mounts: stalk tubes, the arm sockets, the pack shell and the orb housings
 // as meshes, from the exact solids of animation/thruster_mount.hpp, animation/pack_shell.hpp and
-// animation/thruster_housing.hpp. Mesh convention as
-// render/suit_mesh.hpp: local `(x, y, z) = (right, up, forward)`, mm, a static mount in its bone's
-// frame (the body-frame point less the bone's rest joint). Pure; built at start-up.
+// animation/thruster_housing.hpp. Mesh convention as render/suit_mesh.hpp: local `(x, y, z) =
+// (right, up, forward)`, mm, a static mount in its bone's frame (the body-frame point less the
+// bone's rest joint). Pure; built at start-up.
 namespace unbound::render3d {
 
 /// \brief A closed `k_primary` tube of `radius_mm` from body-frame point `from` to `to` (mm,
@@ -66,7 +66,11 @@ inline constexpr double k_housing_cell_mm = 4.0;
 ///   forward)` of the body-frame point minus `bone_joint`, mm. Surface nets (`buildSurfaceNets`)
 ///   of `thrusterHousingOutsideMm(thrusterHousing(suit, pod), rays, ·)`, `rays` the entries of
 ///   `suitExhaustRays(suit)` that can reach the grid (a ray whose segment misses the grid's box
-///   grown by its `radius_mm` is skipped, which cannot change the value), over the bounds box of
+///   grown by its `radius_mm` is skipped; through the carve's rounding such a column can raise
+///   the value by at most `k_housing_carve_round_mm / 4` within that rounding of the grid's
+///   boundary, but every surface point lies at least `k_pack_shell_mm / 4` and two cells inside
+///   the boundary, beyond the rounding, so the zero set and the vertices are unaffected), over
+///   the bounds box of
 ///   the ball `R + k_pack_orb_gap_mm + k_pack_shell_mm` about the centre and the bridge capsule,
 ///   grown by `k_pack_shell_mm / 4` and two cells on every side (rounded up to whole cells, plus
 ///   one), cell `k_housing_cell_mm`, the grid's start moved back by one of 27 shifts (thirds of a
