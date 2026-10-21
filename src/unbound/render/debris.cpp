@@ -121,6 +121,15 @@ double castStepMm(double contact_radius_mm) {
     return contact_radius_mm > 0.0 ? std::min(step, contact_radius_mm) : step;
 }
 
+/// \brief Moves `piece`, whose centre is `center`, by `velocity * dt` and turns it by
+///   `spin_rate * dt` about `spin_axis` through its moved centre.
+void flyPiece(DebrisPiece& piece, Vec3<double> const& center, double dt) {
+    translatePiece(piece, piece.velocity * dt);
+    if (piece.spin_rate != 0.0) {
+        rotatePiece(piece, center + piece.velocity * dt, piece.spin_axis, piece.spin_rate * dt);
+    }
+}
+
 void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
     double const gravity_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
     piece.velocity.z -= gravity_mm_s2 * dt;
@@ -140,10 +149,7 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
         }
     }
     if (!hit.hit) {
-        translatePiece(piece, piece.velocity * dt);
-        if (piece.spin_rate != 0.0) {
-            rotatePiece(piece, center + piece.velocity * dt, piece.spin_axis, piece.spin_rate * dt);
-        }
+        flyPiece(piece, center, dt);
         return;
     }
     Vec3<double> const u = piece.velocity / speed;
@@ -265,6 +271,21 @@ void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64
         }
         remaining -= step_ns;
     }
+}
+
+DebrisPiece debrisAt(DebrisPiece const& piece, std::int64_t elapsed_ns) {
+    DebrisPiece result = piece;
+    if (result.resting) return result;
+    double const gravity_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
+    std::int64_t remaining = std::clamp<std::int64_t>(elapsed_ns, 0, k_debris_extrapolate_max_ns);
+    while (remaining > 0) {
+        std::int64_t const step_ns = std::min(remaining, k_debris_max_step_ns);
+        double const dt = static_cast<double>(step_ns) / k_ns_per_second;
+        result.velocity.z -= gravity_mm_s2 * dt;
+        flyPiece(result, toMm(debrisCenter(result.part)), dt);
+        remaining -= step_ns;
+    }
+    return result;
 }
 
 float debrisAlpha(std::int64_t age_ns) {

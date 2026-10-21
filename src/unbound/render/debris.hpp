@@ -50,6 +50,8 @@ inline constexpr std::int64_t k_debris_max_step_ns = 20'000'000;
 inline constexpr std::int64_t k_debris_snap_ns = 1'000'000'000;
 /// \brief The most pieces a `DebrisField` keeps.
 inline constexpr std::size_t k_debris_max_pieces = 448;
+/// \brief The most pose time `debrisAt` carries a piece forward.
+inline constexpr std::int64_t k_debris_extrapolate_max_ns = 50'000'000;
 
 /// \brief One loose body part: its shape in world space as drawn now, its motion, the sphere it
 ///   collides as, the pose time it was spawned at, whether it has come to rest, and
@@ -150,6 +152,17 @@ struct DebrisSuit {
 ///   points), so the part's centre expressed in the frame stays constant and the axes stay
 ///   orthonormal (within rounding). Pieces do not affect each other. Pure in its arguments.
 void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64_t elapsed_ns);
+
+/// \brief `piece` carried `elapsed_ns` of pose time forward in free flight, for drawing between
+///   steps.
+/// \detail Exactly what `stepDebris` does to a copy of `piece` over `e = clamp(elapsed_ns, 0,
+///   k_debris_extrapolate_max_ns)` on a map with no solid anywhere near its path: the same
+///   sub-steps of `k_debris_max_step_ns` and a remainder, each applying gravity, then moving by
+///   `velocity * dt` and turning by `spin_rate * dt` about `spin_axis` through the centre. No
+///   collision is checked, so the result may lie inside a solid. A resting piece, or `e == 0`
+///   (every `elapsed_ns <= 0`), is returned unchanged. Rigidity and frame rules as `stepDebris`.
+///   Pure; reads no map.
+[[nodiscard]] DebrisPiece debrisAt(DebrisPiece const& piece, std::int64_t elapsed_ns);
 
 /// \brief A piece's opacity `age_ns` after it was spawned: 1 for `age_ns <= k_debris_hold_ns`
 ///   (negative ages included), linear down to 0 at `k_debris_life_ns`, 0 from there on.
