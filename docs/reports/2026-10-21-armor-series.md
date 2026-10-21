@@ -14,7 +14,6 @@ Next: D5, O5
 - O1: `docs/art/deep-core-armor-design-language.md` §3.6 still lists the mount frame and the hazard stripes, which the planning settled as obsolete. The file has no agent owner, so the orchestrator left it alone: edit it, or say the word and it gets rewritten. Answer: the developer reworks it separately.
 - O2: `CLAUDE.md` says 248 test targets; the suite has 450. Answer: no exact number; the count was dropped from `CLAUDE.md`.
 - O3: Sandboxed bazelisk downloads Bazel 9.3.0 again on every new server because `~/.cache/bazelisk` is not readable in the sandbox. Answer: `~/.cache/bazelisk` added to `sandbox.filesystem.allowRead`.
-
 - O4: Look at `generated/sv/armor-1-eyes/heavy-mesh-front-1m2/100.png` (issue 26-10-21-14): do the optics read as insect eyes or as a grin? Best judged again after armor-9 puts the mandible chin plates below them. The backlog draft `consolidate-armor-chapter.md` still says "6 on the light, 8 on the me..." (stale; backlog is yours).
 
 ## Plans
@@ -27,4 +26,4 @@ Checklist: STATUS unchanged (never named armor_fit); issues touched: 26-10-03-00
 ### PLAN-armor-1-eyes
 The helmet optics are two falling lines per side, 3 / 4 / 5 for light / medium / heavy; `armorLayoutExtends` replaces the heavy-equals-medium assert. Round 1 closed one contract gap (`buildEyeOrbs` now returns no optics for a negative seat inflation, pinned by the tester) and did not count against the budget; reviewer_low mergeable, art critic no blockers, two should-fix items filed (D4).
 MERGED c657161, 450 tests + smoke 2/2 (model_shot_test outside the sandbox, issue 26-10-21-15), gates green.
-Checklist: STATUS touched: `suit_model` bullet (optics, `armorLayoutExtends`); issues touched: 26-10-21-14 (optics look), 26-10-21-15 (model_shot_test /tmp) filed with code links; PLAYTEST touched: P-REN-04 eye sub-step; KEYS unchanged (no bindings); MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; journals none.
+Checklist: STATUS touched: `suit_model` bullet (optics, `armorLayoutExtends`), and the scene viewer, profiling and bench bullets condensed to stay under 45 KB; issues touched: 26-10-21-14 (optics look), 26-10-21-15 (model_shot_test /tmp) filed with code links; PLAYTEST touched: P-REN-04 eye sub-step; KEYS unchanged (no bindings); MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; journals none.
