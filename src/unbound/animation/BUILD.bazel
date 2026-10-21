@@ -760,8 +760,8 @@ cc_test(
 
 # Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
-# exhaustClearsPack, buildThrusterClearance). On //unbound/common, modelling, :thruster_exhaust
-# and :pack_shell only, so render:suit_mesh reads the idle axis without pulling in :pose.
+# exhaustClearsPack, buildThrusterClearance, suitExhaustRays). On //unbound/common, modelling,
+# :thruster_exhaust, :thruster_housing and :pack_shell only, so render:suit_mesh reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
     srcs = ["thruster_firing.cpp"],
@@ -771,12 +771,32 @@ cc_library(
         ":pack_shell",
         ":thruster_clearance",
         ":thruster_exhaust",
+        ":thruster_housing",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# Rest exhaust columns, their carve, and the housing that joins an orb to the armour it rides
+# (ExhaustRay, exhaustCarveMm, thrusterHousing, thrusterHousingOutsideMm). A leaf below
+# :thruster_firing and :pack_shell.
+cc_library(
+    name = "thruster_housing",
+    srcs = ["thruster_housing.cpp"],
+    hdrs = ["thruster_housing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_exhaust",
+        ":thruster_mount",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
         "//unbound/modelling:suit",
     ],
 )
