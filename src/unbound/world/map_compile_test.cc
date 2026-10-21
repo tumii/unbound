@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1188,9 +1189,9 @@ TEST(MapCompileRegionBake, WarnsOnRedundantVoidInsideVoidSameInterval) {
     addRegion(&spec, makeCircleRegion(0.0, 0.0, 3000.0));  // outer
     addRegion(&spec, makeCircleRegion(0.0, 0.0, 1000.0));  // fully inside, same interval
 
-    ::testing::internal::CaptureStderr();
-    bakeMap(spec, flatSlabImages());
-    std::string const err = ::testing::internal::GetCapturedStderr();
+    std::ostringstream warnings;
+    bakeMap(spec, flatSlabImages(), {}, std::nullopt, warnings);
+    std::string const err = warnings.str();
     EXPECT_NE(err.find("redundant"), std::string::npos);
 }
 
@@ -1201,9 +1202,9 @@ TEST(MapCompileRegionBake, NoWarningForVoidsInDifferentIntervals) {
     addRegion(&spec,
               makeCircleRegion(0.0, 0.0, 1000.0, RegionSign::k_void, RegionExtent::k_layer_gap, 0));
 
-    ::testing::internal::CaptureStderr();
-    bakeMap(spec, flatSlabImages());
-    std::string const err = ::testing::internal::GetCapturedStderr();
+    std::ostringstream warnings;
+    bakeMap(spec, flatSlabImages(), {}, std::nullopt, warnings);
+    std::string const err = warnings.str();
     EXPECT_EQ(err.find("redundant"), std::string::npos);
 }
 

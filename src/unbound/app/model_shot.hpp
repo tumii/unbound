@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <vector>
@@ -76,13 +77,14 @@ inline constexpr int k_model_shot_height_px = 720;
 ///   suit model, mesh armour and colours, no HUD, no debug panel, no nameplate or health bar, no
 ///   flag CAPTURE/RETURN markers (the HUD state is drawn as `modal_open`, which hides every world
 ///   overlay).
-/// \detail Returns 0 on success; 2 for a bad spec, after printing "model-shot: <parser message>"
-///   to stderr (no window is opened), likewise for a non-empty modelShotSpecError ("model-shot:
+/// \detail Every diagnostic line is written to `err` (the caller passes std::cerr for the real
+///   mode). Returns 0 on success; 2 for a bad spec, after writing "model-shot: <parser message>"
+///   to `err` (no window is opened), likewise for a non-empty modelShotSpecError ("model-shot:
 ///   <that message>", no window), and also when the two camera points, mapped into the
 ///   settled body frame, come out less than 1 mm apart (points the parser accepted at about 1 mm
 ///   can shrink under the yaw rotation's rounding; "model-shot: camera_at and look_at coincide",
 ///   no window); 3 when the renderer cannot start (no display, no GPU) or the
 ///   PNG cannot be written.
-[[nodiscard]] int runModelShot(std::vector<std::string> const& args);
+[[nodiscard]] int runModelShot(std::vector<std::string> const& args, std::ostream& err);
 
 }  // namespace unbound::app
