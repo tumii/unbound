@@ -21,7 +21,9 @@ cc_library(
     deps = [
         "//src/unbound/app:ballistic_tilt",
         "//src/unbound/app:knowledge_worker",
+        "//src/unbound/app:overlays_worker",
         "//src/unbound/app:preview_overlays",
+        "//src/unbound/app:world_overlays",
         "//src/unbound/physics:sim",
         "//src/unbound/render:api",
         "//src/unbound/visibility:knowledge",
