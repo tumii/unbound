@@ -592,6 +592,13 @@ render:debris -> render:api
 render:entity_effects -> render:debris
 render:backend_2d -> render:debris
 render:backend_3d -> render:debris
+# The debris field stepped on its own thread (sync:background_worker has no deps).
+render:debris_worker -> render:debris
+render:debris_worker -> sync
+render:debris_worker -> world
+render:debris_worker -> state
+render:debris_worker -> profile
+render:backend_3d -> render:debris_worker
 # The generated suit meshes (loft and faceted builders over the modelling body), built once by the
 # 3D backend and uploaded through the entity vertex.
 render:suit_mesh -> modelling
