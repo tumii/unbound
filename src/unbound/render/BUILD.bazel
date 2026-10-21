@@ -1334,7 +1334,6 @@ cc_library(
         ":mount_mesh",
         ":plate_mesh",
         ":surface_nets",
-        "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:enum",
         "//unbound/common:suit",

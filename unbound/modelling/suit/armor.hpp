@@ -17,8 +17,10 @@ namespace unbound {
 inline namespace modelling {
 
 /// \brief The armour a suit's body meshes carry. Counts of 0 and `false` mean "none".
-///   `scale_mail`: chevron scales of `scale_width` x `scale_length`, `scale_thickness` thick, on
-///   every part `scaleMailCovers` names; rows lap by `scale_overlap_percent` of a scale's length.
+///   `scale_mail`: the suit's undersuit wears the scale-mail pattern (render/mail_pattern.hpp) on
+///   every part `scaleMailCovers` names; `scale_thickness`: how far (`4 * scale_thickness`) the
+///   plates of a mailed suit sit off the undersuit; `scale_width` x `scale_length` lapping by
+///   `scale_overlap_percent`: the chevrons of the strap runs and the breast band.
 ///   `strap_band_rows`: rows of the breast band the straps run into (0: no band). Spans are the
 ///   percentage of a torso part's half width at which a chevron's wing ends.
 ///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
@@ -119,15 +121,15 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 }
 
 /// \brief Whether a part of `kind` wears scale mail on a suit whose layout has `scale_mail`: true
-///   for `k_neck`, `k_chest`, `k_abdomen`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`; false
-///   for every other kind (head, jaw, yoke, pelvis, pack, joints, hands, feet: armour goes
-///   everywhere except the hands, feet and helmet; joints stay bare undersuit; the kinds jaw,
-///   yoke, pelvis, hand and ankle joint carry no armour).
+///   for `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`,
+///   `k_thigh`, `k_shin`; false for every other kind (head, jaw, backpack, joints, hands, feet).
 [[nodiscard]] constexpr bool scaleMailCovers(BodyPartKind kind) {
     switch (kind) {
         case BodyPartKind::k_neck:
+        case BodyPartKind::k_yoke:
         case BodyPartKind::k_chest:
         case BodyPartKind::k_abdomen:
+        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_forearm:
         case BodyPartKind::k_thigh:
@@ -135,8 +137,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
             return true;
         case BodyPartKind::k_head:
         case BodyPartKind::k_jaw:
-        case BodyPartKind::k_yoke:
-        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_shoulder_joint:
         case BodyPartKind::k_elbow_joint:
@@ -156,13 +156,13 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   and for `k_abdomen` when `abdomen_chevrons > 0`; `4 * plate_thickness` for `k_shin` and for
 ///   `k_shoulder_joint` when `shoulder_chevrons > 0`; `plate_thickness` for `k_forearm`; 0 for
 ///   every other kind.
-/// \detail A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
-///   further out than its lower), so the lower piece's inner face clears the upper piece's outer
-///   face wherever they lap by at most half a piece; with the seat over a curved surface (at most
-///   `t`) a layer reaches at most `4 t`. The torso's chevron cascade sits one plate thickness
-///   further off its scale mail (flat scales on the torso's oval rings stand a few millimetres past
-///   their `4 * scale_thickness`), and its faceted wings clear the curve by a little more, hence
-///   `5 t`. The forearm hull is one unlapped plate. Pure integer arithmetic.
+/// \detail The scale layer is the plates' seat offset over the mail pattern (the mail itself has
+///   no thickness). A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper
+///   edge further out than its lower), so the lower piece's inner face clears the upper piece's
+///   outer face wherever they lap by at most half a piece; with the seat over a curved surface (at
+///   most `t`) a layer reaches at most `4 t`. The torso's chevron cascade sits one plate thickness
+///   further off its seat, and its faceted wings clear the curve by a little more, hence `5 t`. The
+///   forearm hull is one unlapped plate. Pure integer arithmetic.
 [[nodiscard]] constexpr MilliMeterI32 armorReach(ArmorLayout const& layout, BodyPartKind kind) {
     MilliMeterI32 const scale_layer =
         layout.scale_mail && scaleMailCovers(kind) ? 4 * layout.scale_thickness : 0 * mm;
