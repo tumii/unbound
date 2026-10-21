@@ -1516,6 +1516,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     bool loops_silenced_for_pause = false;
     app::ProfileInstall const profile_install(profile);
     app::LiveProfilePublisher profile_publisher;
+    std::shared_ptr<profile::LiveProfile const> paused_published_profile;
     while (!stop_token.stop_requested()) {
         std::optional<profile::FrameScope> frame_scope;
         frame_scope.emplace();
@@ -1534,8 +1535,13 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
             requests_scope.reset();
             frame_scope.reset();
-            session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
-            session_view.publish(session_view_buffer);
+            std::shared_ptr<profile::LiveProfile const> paused_profile =
+                profile_publisher.refresh(profile, profile::nowNs());
+            if (paused_profile != paused_published_profile) {
+                paused_published_profile = paused_profile;
+                session_view.setSessionProfile(std::move(paused_profile));
+                session_view.publish(session_view_buffer);
+            }
             next_tick += std::chrono::nanoseconds(k_tick_ns);
             std::this_thread::sleep_until(next_tick);
             continue;

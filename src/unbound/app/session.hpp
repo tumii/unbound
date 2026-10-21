@@ -325,11 +325,12 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   replies (status, usage, "not recording", "already recording") are shown unchanged.
 ///   `time_scale_buffer` (nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
-///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
-///   command, chat or tutorial handling, no input consume, no `SessionView` publish; on entering
-///   the pause one SoundScene {tape {0, the thread's sound epoch}, now, no loops} is published:
-///   every loop releases at once and playing one-shots hold silent until the next tick's scene
-///   resumes them) and the loop polls every 10 ms of wall time; otherwise one tick runs per
+///   the top. While `paused`, no tick runs, nothing is consumed and only a new live profile is
+///   published (no respawn, command, chat or tutorial handling, no input consume, and the
+///   `SessionView` is republished only to carry a newly taken live profile -- see `profile` below;
+///   on entering the pause one SoundScene {tape {0, the thread's sound epoch}, now, no loops} is
+///   published: every loop releases at once and playing one-shots hold silent until the next tick's
+///   scene resumes them) and the loop polls every 10 ms of wall time; otherwise one tick runs per
 ///   `tickWallPeriodNs(scale, 10 ms)` of wall time. A change of scale (`percent` or `paused`)
 ///   restarts the pacing from now (no catch-up burst). The simulation itself (`stepWorld`, tick
 ///   length) is unaffected. The thread's sound epoch is the steady_clock ns taken once at thread
@@ -348,7 +349,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   snapshot receive loop) and `session.client_predict` (the predict loop), `session.server_tick`
 ///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.publish`
 ///   (the tick-budget warning through the view publish); a paused iteration holds only
-///   `session.requests` and still republishes the view with the live profile. Its
+///   `session.requests` and republishes the view only when it takes a new live profile. Its
 ///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
 ///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
 ///   publish. Null: no profiling, session_profile stays null.

@@ -38,9 +38,10 @@ class ClientFrameWork {
                                     std::uint64_t viewer_id, PlayerControls const& held,
                                     GameMap const& map);
 
-    /// \brief The knowledge tracker `run` steps: its `held()` is the knowledge the last run passed
-    ///   to the previews (nullptr before any run, or when that run's team had no side) and its
-    ///   `steps()` counts the stepKnowledge calls since construction.
+    /// \brief The knowledge tracker `run` steps: its `held()` is the knowledge of the latest run
+    ///   whose team had a side (nullptr before any such run) -- a run whose team has no side leaves
+    ///   the tracker untouched and passes no knowledge to the previews -- and its `steps()` counts
+    ///   the stepKnowledge calls since construction.
     [[nodiscard]] visibility::KnowledgeTracker const& knowledge() const { return m_knowledge; }
 
    private:
