@@ -47,6 +47,7 @@ The sections that decide whether the coder and the tester can work without you a
   Every shape the tester must pin (JSON keys, text formats, event gates) has to be in the API sketch's Doxygen, because the tester may not take it from the Design section.
 - **Sequencing.** Buildable steps in order (declarations and BUILD deps before their uses), so a coder killed mid-way leaves a green tree.
 - **Playtest steps.** What only a human can confirm, with exact settings.
+- **Pair.** Recommend one and let the developer decide: `low` only when the plan is small and every decision is written down (few files, no sim, wire or threading change, a sequencing a cold coder can follow literally); `high` when the developer asks for it or the change is a hard rewrite; `normal` otherwise.
 
 Decide, do not list options.
 Where the draft is ambiguous, resolve it with the developer now (use `AskUserQuestion`); the coder gets decisions, not choices.
@@ -60,6 +61,6 @@ Keep the plan dense: paths, signatures, numbers, and the concept rows they come 
 Do not add scope the draft did not ask for; put ideas you notice under "Out of scope / follow-ups" instead.
 
 A ready plan meets the template's checklist and `GUIDELINES.md` "Simulation invariants" and "Architecture".
-Every acceptance criterion holds for every variant it quantifies over (each suit, each weapon size, each arm item, 720p and 1080p): a criterion that cannot hold for the heavy suit costs two fix rounds later.
+Every acceptance criterion holds for every variant it quantifies over (each suit, each weapon size, each arm item; 720p and 1080p for HUD and menu placement, 720p alone for the world): a criterion that cannot hold for the heavy suit costs two fix rounds later.
 Example invocations obey the grammar the plan defines, and each sequencing step builds on its own, or the plan says that it does not.
 When you hand the plan over, say which of these you could not establish.

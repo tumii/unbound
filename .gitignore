@@ -110,8 +110,9 @@ configs/*.cfg
 /.handover/
 
 # Claude Code: agent worktrees, per-user settings, local agent memory etc.
-/.claude/
+/.claude/*
 !.claude/agents/
+!.claude/skills/
 /.mcp.json
 
 # Other Claude framework files

@@ -13,6 +13,8 @@ this page is the human-facing description and the place to change the setup deli
 | coder | Opus 5.5, low | subagent, own worktree and branch, `acceptEdits` | code, BUILD files, existing tests only to follow an API change, `.handover/` | worktree isolation, path guard (no `docs/`, `guidance/`, `configs/active.cfg`, map sources; `configs/default.*.cfg` allowed since 2026-09-03) |
 | tester | Opus 5.5, low | subagent in the coder's worktree, `acceptEdits` | `*_test.cc`, `*_test.py`, `BUILD.bazel`, `.handover/` | path guard; Read/Grep/Bash guards keep `.cpp` files out of view |
 | reviewer | Opus 5.5, medium | subagent in the coder's worktree | nothing | Write/Edit disallowed, read-only Bash guard |
+| coder_low | Sonnet 5.5, medium | as coder, but only when the plan says `Pair: low` | as coder | same guards as coder |
+| reviewer_low | Opus 5.5, low | as reviewer, but only when the plan says `Pair: low` | nothing | same guards as reviewer |
 | coder_high | Opus 5.5, medium | as coder, but only on request or as tie-breaker (since 2026-09-15); the orchestrator passes `isolation: worktree` for a fresh run, none for a tie-breaker on an existing branch | as coder | same guards as coder |
 | reviewer_high | Opus 5.5, high | as reviewer, but only on request or as tie-breaker; writes the brief coder_high works from | nothing | same guards as reviewer |
 | art-critic | Opus 5.5, medium | subagent in the coder's worktree, after the reviewer, only when the plan changes what a player sees | nothing in the repo; reference images under `screenshots/reference/` (gitignored) | Write/Edit disallowed, Bash guard against mutating git and deleting source directories |
@@ -23,6 +25,7 @@ The orchestrator alone writes `guidance/deviation-*.md` (below).
 Nobody pushes to main; denied in `.claude/settings.json`.
 
 The guards are `.claude/hooks/guard-paths.sh` and `guard-bash.sh`, wired as `PreToolUse` hooks in each agent's frontmatter.
+The three coders share one contract and the three reviewers another, written once as the skills `.claude/skills/coder-contract/SKILL.md` and `.claude/skills/reviewer-contract/SKILL.md` and preloaded through each agent's `skills:` frontmatter; the agent files carry only what differs.
 They block the ordinary ways of doing the wrong thing and tell the agent why; they are not a security boundary.
 
 ## Lifecycle of one feature
@@ -31,7 +34,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 2. `claude --agent planner`: together you refine it into `docs/plans/PLAN-<slug>.md` following `PLAN-TEMPLATE.md`, until `Status: ready` with no open questions.
    The plan carries the public API sketch with Doxygen and the test contract; that is what makes the coder and
    the tester independent of the conversation.
-3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from your current local `main`), then enters that
+3. `claude --agent orchestrator`: it asks which ready plan to run, spawns the coder of the plan's pair (below) into a fresh worktree (`.claude/worktrees/<name>`, branch `worktree-<name>`, branched from your current local `main`), then enters that
    worktree to run the tester, the reviewer and, when the plan changes what a
    player sees, the art critic on a screenshot batch.
    Must-fix findings go back to the same coder, at most two rounds.
@@ -49,29 +52,37 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 Two coders can run in parallel on plans with disjoint file sets; the orchestrator says so in each brief.
 More than two is not worth the Bazel cost.
 
-## The high pair
+## The three pairs
 
-Added 2026-09-15. `coder_high` (Opus 5.5, medium effort) and `reviewer_high` (Opus 5.5, high effort) have exactly the tasks, tools, guards and outputs of `coder` and `reviewer`;
-since 2026-09-22 all roles run on Opus 5.5, so the pair differs from the normal pair in effort (one level up each), in a few lines of prompt, and in when they run.
-They are the expensive pair and run in exactly two cases:
+A pair is a coder and a reviewer; the plan's `Pair:` header line picks one, `normal` when the line is missing.
+Tester and art critic are the same for every pair.
+All six share the same tasks, tools, guards and outputs: the coder contract and the reviewer contract in `.claude/skills/` hold the common rules, and each agent file adds only its own lines.
 
-1. **You ask for it.**
-    A plan whose header says `High pair: yes` runs with `coder_high` and `reviewer_high` in place of `coder` and `reviewer` from the start;
-    tester and art critic are unchanged.
-    Say so in chat instead if the plan is already in flight.
-2. **Tie-breaker.**
-   When the two normal fix rounds end in an impasse (the branch is still not mergeable and coder and reviewer disagree on what is wrong:
-   findings answered with reasons instead of fixes, or the same finding returning reworded), the orchestrator does not start a third normal round.
-   It spawns `reviewer_high` in the worktree with the plan, the merge base and both rounds' findings and replies.
-   That review ends with a "Brief for coder_high":
-   what the branch has to do and does not, what is sound and stays, whether the changed code is patched or rewritten and why, and the acceptance criteria the result is judged by.
-   A complete rewrite of the plan's code is an ordinary outcome here.
-   `coder_high` then continues the same branch from that brief (new commits; no reset or rebase), and the tester and `reviewer_high` run once more.
-   If that is still not mergeable the orchestrator stops and puts it to you.
-   The tie-breaker is one run, not a new budget of rounds, and the merge summary says it was used.
+| Pair | Coder | Reviewer | Runs when |
+|---|---|---|---|
+| low | `coder_low`, Sonnet 5.5, medium | `reviewer_low`, Opus 5.5, low | the plan says `Pair: low`: small, fully specified, no sim, wire or threading change |
+| normal | `coder`, Opus 5.5, low | `reviewer`, Opus 5.5, medium | default |
+| high | `coder_high`, Opus 5.5, medium | `reviewer_high`, Opus 5.5, high | the plan says `Pair: high`, or as the tie-breaker below |
 
-The prompt differences that remain: `coder_high` carries an explicit "only the plan or the brief calls for" line against over-engineering and states rewrite permission as scope rather than as a step list.
-`reviewer_high` goal and boundaries up front instead of a checklist, puts the verdict, grounds every finding in the diff and command output of this session than in the earlier rounds' descriptions, and ends with a fixed-shape so the coder can act on it without the review conversation.
+The planner recommends the pair and the developer decides; say so in chat instead if the plan is already in flight.
+
+**The low pair** is the cheap pair.
+`coder_low` is the only role not on Opus; its file is written for Sonnet 5.5: a fixed work order, an explicit "nobody answers questions mid-run, finish and record assumptions", a literal scope line, and a rule that a change is done only when a real build or test exercised it (Sonnet at moderate effort otherwise tends to report a change done on a syntax check).
+`reviewer_low` is the normal reviewer one effort level down; it reads the whole diff and runs the suite itself, and saves effort on how far it ranges around the diff.
+
+**The high pair** is the expensive pair, one effort level above the normal pair.
+`coder_high` may rewrite instead of patch when its brief says so; `reviewer_high` grounds every finding in this session's diff and command output rather than in earlier rounds' descriptions, and in the tie-breaker writes a fixed-shape brief so the coder can act on it without the review conversation.
+
+**Tie-breaker.**
+When the two fix rounds of any pair end in an impasse (the branch is still not mergeable and coder and reviewer disagree on what is wrong:
+findings answered with reasons instead of fixes, or the same finding returning reworded), the orchestrator does not start a third round.
+It spawns `reviewer_high` in the worktree with the plan, the merge base and both rounds' findings and replies.
+That review ends with a "Brief for coder_high":
+what the branch has to do and does not, what is sound and stays, whether the changed code is patched or rewritten and why, and the acceptance criteria the result is judged by.
+A complete rewrite of the plan's code is an ordinary outcome here.
+`coder_high` then continues the same branch from that brief (new commits; no reset or rebase), and the tester and `reviewer_high` run once more.
+If that is still not mergeable the orchestrator stops and puts it to you.
+The tie-breaker is one run, not a new budget of rounds, and the merge summary says it was used.
 
 ## The two critics
 
@@ -84,7 +95,8 @@ Its knowledge base is `guidance/` (the artwork prompt, fluff, hud, menus), the c
 cinematic/competitive vision is carried in the agent file as an interim you write it into `guidance/` or `TARGET.md`, then the agent file should there instead.
 
 Pictures come from the orchestrator: it builds `//tools/scene_viewer` in the, runs it outside the sandbox (no display inside) and hands over one of PNGs with the scene scripts; the script switches the HUD or a on when the plan touches them.
-Shots are 1280x720; HUD and menu elements are also shot at 1920x1080.
+Shots are 1280x720, where game detail has to read; only HUD and menu scenes are also shot at 1920x1080, because their placement depends on the resolution.
+The orchestrator writes shots, scene scripts and its other temporary files under `generated/` (gitignored, inside the sandbox, visible in the IDE), never `/tmp`; screenshots land in `generated/sv/<slug>/` of the main checkout, also when they are shot from a worktree.
 Your own in-game screenshots (PrintScreen `screenshots/`) join the batch when you have some.
 The critic may one extra batch.
 (PNG output and HUD/menus in the viewer are the items `add-png-screenshots` and `add-hud-and-menus-to-scene-viewer`)
@@ -108,6 +120,8 @@ Sessions are shared between the two, so`claude --resume` picks up either.
 - Bazel in worktrees: each worktree has its own output base, so the first build there is a full build.
   `.bazelrc` sets `--disk_cache` to a shared directory  under `~/.cache/bazel`, so later worktrees reuse compiled objects.
   Baked maps are build products and come with `bazel build`.
+- Agent output: every agent calls Bazel and `tools/run_tests.sh` with `--config=quiet` (`.bazelrc`: no progress, errors and failing tests' logs only, terse summary), reads files by range after a `grep -n`, and sends long script output (searches, sweeps, tables) to a file under `.handover/` and reads only the rows it needs.
+  A tool result stays in an agent's context for the rest of its run and is paid for on every later turn; these rules are in the coder and reviewer contracts.
 - Spend: `scripts/usage_gauge.py` (the `PostToolUse` hook in `.claude/settings.local.json`) prints an advisory figure from local  transcripts.
   It is a proxy, not a gate.
 
@@ -132,11 +146,12 @@ A locked worktree needs `git worktree unlock <path>` first.
 ## Changing models
 
 Edit the `model:` and `effort:` lines in `.claude/agents/<role>.md`.
-Since-09-22 every role runs on Opus 5.5 (`claude-opus-5-5`); effort is the lever roles: high for orchestrator, planner and reviewer_high; medium for, coder_high and the two critics; low for coder and tester.
-Opus 5.5 always and its API default effort is medium, so each file sets effort.
-The bodies follow Anthropic's prompting guidance for Opus 5.5: plain at normal volume with the reason beside each constraint, goals and rather than step scripts, an explicit scope line (deliver what the plan, report the rest as follow-ups), no extra verification passes or"summarize every few tool calls" scaffolding (reports still claim only what a result showed; the orchestrator is told when to write a line for you tool calls), and review prompts that ask for every finding with and confidence so the orchestrator filters (a severity filter in the depresses recall).
+Every role runs on Opus 5.5 (`claude-opus-5-5`) except `coder_low`, which runs on Sonnet 5.5 (`claude-sonnet-5-5`); effort is the lever between roles: high for orchestrator, planner and reviewer_high; medium for reviewer, coder_high, coder_low and the two critics; low for coder, reviewer_low and tester.
+Opus 5.5 defaults to medium effort and Sonnet 5.5 to high, so each file sets effort.
+The Opus bodies follow Anthropic's prompting guidance for Opus 5.5: plain language at normal volume with the reason beside each constraint, goals and scope rather than step scripts, an explicit scope line (deliver what the plan asks, report the rest as follow-ups), no extra verification passes or "summarize every few tool calls" scaffolding (reports still claim only what a result showed), and review prompts that ask for every finding with severity and confidence so the orchestrator filters (a severity filter in the prompt depresses recall).
+The `coder_low` body follows the Sonnet 5.5 notes instead: a work order, the instruction to finish without checking in, and the real-check rule for reporting a change as done.
 Lower effort before adding "be brief" or "think less".
-The high pair keeps the normal pair's tasks and guards; when you change`coder` or `reviewer`, mirror the change in `coder_high` and `reviewer_high`.
+Rules every coder or every reviewer needs go into `.claude/skills/coder-contract/SKILL.md` or `.claude/skills/reviewer-contract/SKILL.md`, not into one agent file, so the three variants cannot drift apart; an agent file holds only what is specific to that variant.
 When you move a role to a different model, re-read that model's "behavioral" notes in the `claude-api` skill's `shared/model-migration.md` and`shared/prompt-audit.md`, and adjust the body.
 
 ## The Doxygen round trip (by design)

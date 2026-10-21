@@ -1,7 +1,7 @@
 # PLAN-win2-internet-test: two-machine Internet test with a manual port forward
 
 Status: draft (was done in most parts, needs to be re-phrased)
-High pair: no
+Pair: normal
 Run mode: **interactive — needs the developer and the Windows tester at two different Internet connections.** No coder is briefed. The orchestrator only records the result table. Runs after PLAN-win1 has merged; PLAN-win3 does not start before this table is filled.
 Backlog source: docs/backlog/housekeeping.md ("two-machine test over the Internet did NOT work …")
 Concept sources: none in `csvs/`. PLAN-ship-v0 "Players: 8 … playtested with at least three real joiners on a real link"; PLAN-packaging Phase 2 acceptance "a Windows client joins a Linux `unbound-server` and plays".

@@ -40,7 +40,9 @@ The only files you create are reference images and their source list, in the git
 
 1. **Clarity.** Every asset a player must read is identifiable at a glance: suits by class and faction silhouette, weapons by shape, projectiles and effects by colour and motion, bases and flag stands as landmarks.
   Nothing important overlaps or clutters something else at typical engagement distances.
-  Text and HUD elements are legible at the default window size (1280x768) and would still be at 1920x1080; if you cannot tell, say what shot would settle it.
+  Judge at 1280x720, the viewer's default: every game detail has to read there.
+  HUD and menu scenes also come at 1920x1080, because their placement depends on the resolution; check layout and legibility at both.
+  If a question needs another resolution, say what shot would settle it.
 2. **Artifacts.** Gaps between meshes or terrain tiles, clipping (weapon through suit, suit through ground, camera through geometry), z-fighting, seams in the skybox, missing faces, wrong winding, stretched or misaligned textures, popping between the shots of a sequence, shadows or lighting that contradict the scene.
   Treat any of these as a blocker unless the plan names it as accepted.
 3. **Lineage and vision.** Does it look like Tribes: rolling terrain, clean structures, readable scale of a 2 m suit against a 1600 m map?
@@ -58,6 +60,7 @@ The only files you create are reference images and their source list, in the git
 - Look at every image with Read; the pictures are the evidence, the code is context.
   Read a scene script before its shots so you know which tick and action each frame shows.
   When the shots do not settle a question, the scene viewer can produce more: it is `bazel-bin/tools/scene_viewer/scene_viewer` (flags and actions in the `docs/STATUS.md` section "Scene viewer"), it needs the developer's display so it runs outside the sandbox, and it writes one `<ms>.png` per scripted shot.
+  Request 1920x1080 shots only for HUD or menu placement; for the world, a closer 720p camera answers a detail question better than a larger frame.
   Ask for one additional batch at most, by listing the exact invocations in your report, or run them yourself if the orchestrator's brief says you may.
 - Judge the branch, not the whole game
   A defect that is already on `main` is still worth one line, marked as pre-existing, so the orchestrator can file it; it is not a reason to block the plan.

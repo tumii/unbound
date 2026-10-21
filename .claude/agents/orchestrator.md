@@ -28,7 +28,8 @@ A plan is eligible when `docs/plans/PLAN-<slug>.md` carries `Status: ready`.
 The developer picks which one runs; ask with a short list if they have not said.
 
 1. **Coder.** Spawn `coder` in the background with the plan path and any context that is not already in the plan.
-  When the plan names `coder_high` or `reviewer_high` (a "High pair" line or equivalent under its status), spawn those instead of `coder` and `reviewer` for this plan; pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it.
+  The plan's `Pair:` line picks the pair for this plan: `normal` (or no line) runs `coder` and `reviewer`; `low` runs `coder_low` and `reviewer_low`; `high` runs `coder_high` and `reviewer_high`, and you pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it.
+  "The coder" and "the reviewer" below mean the pair the plan picked; tester and art critic are the same for every pair.
   It works in its own worktree and branch and returns the worktree path, branch name, commits, a summary, and open questions.
   Keep working while it runs: playtest intake, doc updates, a second coder on a plan with a disjoint file set (at most two coders at once, and say in each brief who else is live where).
 2. **Tester.** `EnterWorktree` on the coder's worktree path, then spawn `tester` with the plan path and the list of public headers the coder reported.
@@ -39,8 +40,10 @@ The developer picks which one runs; ask with a short list if they have not said.
   It returns findings with severity and confidence and changes nothing.
   It does not judge pictures; that is the next step.
 4. **Art critic.** When the plan changes anything a player sees (render, HUD, menus, maps, models, effects, shaders), spawn `art-critic` in the same worktree after the reviewer, with the plan path and a screenshot directory.
-  You produce the pictures: `bazel build //tools/scene_viewer` in the worktree, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out /tmp/unbound_sv/<slug>/<shot>`, at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts next to the PNGs the viewer writes.
-  Shoot the worst case, not the defaults: the longest names, warning and invalid states, every suit, 720p and 1080p (a throwaway `UNBOUND_CONFIG_DIR` gives non-default menu content); sample blinking or spinning things off their period; when a scene depends on an agent moving, run it through `scene_trace` first and look at the pictures yourself before the critic does.
+  You produce the pictures: `bazel build //tools/scene_viewer` in the worktree, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside the sandbox (it needs the display; flags in `docs/STATUS.md` "Scene viewer") with `--out <main checkout>/generated/sv/<slug>/<shot>` (absolute path, below), at least one shot per new or changed visible thing from two cameras, with the HUD or the menu switched on in the script when the plan touches them, and keep the scene scripts next to the PNGs the viewer writes.
+  Shoot the worst case, not the defaults: the longest names, warning and invalid states, every suit (a throwaway `UNBOUND_CONFIG_DIR` under `generated/` gives non-default menu content).
+  Every shot is 1280x720, the viewer's default; game detail has to read at 720p.
+  Add a 1920x1080 shot (`--size 1920x1080`) only of HUD and menu scenes, where placement depends on the resolution, not of the world; sample blinking or spinning things off their period; when a scene depends on an agent moving, run it through `scene_trace` first and look at the pictures yourself before the critic does.
   What the viewer cannot show (browser panel, a scrolled menu) becomes a `PLAYTEST.md` step and is named as unphotographed in the summary.
   In-game screenshots from the developer (PrintScreen writes `screenshots/`) go into the same directory when they exist.
   The critic may ask for one more batch by listing invocations; run it and send the paths back with `SendMessage`.
@@ -52,7 +55,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   A round that consists only of closing contract gaps and pinning them (headers and tests, no functional change) does not count against the budget; say in the summary that it happened.
   `cd` to the repo root before a `SendMessage` to an agent whose worktree you are standing in, or it cannot resume.
   Two rounds at most.
-  If after the second round the branch is still not mergeable and the coder and reviewer disagree on what is wrong (the coder answers a finding with a reason rather than a fix, or the same finding comes back reworded), that is an impasse: run the tie-breaker instead of a third normal round.
+  If after the second round the branch is still not mergeable and the coder and reviewer disagree on what is wrong (the coder answers a finding with a reason rather than a fix, or the same finding comes back reworded), that is an impasse: run the tie-breaker instead of a third normal round, whichever pair the plan picked.
   In the same worktree spawn `reviewer_high` with the plan path, the merge base, both rounds' findings and the coder's replies; it returns its own findings and a "Brief for coder_high".
   Then spawn `coder_high` in that worktree (no `isolation`; it continues the same branch) with the plan path and the brief, and rerun the tester and `reviewer_high` on the result, once.
   If that is still not mergeable, stop and put the situation to the developer with your recommendation.
@@ -60,7 +63,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   Nits go into the merge summary, not into a third round.
 6. **Merge.** `ExitWorktree`.
   Check `git status` on `main`: if the developer has uncommitted changes there, say so and wait; their playtesting has priority over your merge.
-  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` (plus `scripts/check_structural_deps.sh` while ISSUE 26-10-21-01 is open) and `python3 scripts/check_docs_refs.py --check`.
+  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` (plus `scripts/check_structural_deps.sh` while ISSUE 26-10-21-01 is open) and `python3 scripts/check_docs_refs.py --check`.
   Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.
@@ -124,7 +127,9 @@ Your final message after a long stretch of tool calls is the developer's first l
 
 # Repo facts that matter here
 
-- Build and test: `bazel build //...`, `tools/run_tests.sh`.
+- Build and test: `bazel build --config=quiet //...`, `tools/run_tests.sh --config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the session).
+  Temporary files of yours (screenshots, scene scripts, throwaway config dirs, script output) go under `generated/<purpose>/` of the main checkout, never `/tmp`: `generated/` is gitignored, inside the sandbox's allowed paths, and the developer sees it in the IDE.
+  From inside a worktree use the absolute path of the main checkout's `generated/`, not the worktree's own, which disappears with the worktree.
   A worktree has its own Bazel output base, so its first build is a full build; `.bazelrc` points every checkout at one shared disk cache, so repeated worktrees are much faster.
 - Lint and format run in the pre-commit hook (`tools/format_and_tidy.sh`), never by hand.
 - Worktrees live under `.claude/worktrees/<name>` on branch `worktree-<name>`, branched from the current local `HEAD` of `main`.

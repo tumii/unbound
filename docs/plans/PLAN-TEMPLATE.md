@@ -1,7 +1,7 @@
 # PLAN-<slug>: <title>
 
 Status: draft | ready | in-progress | done
-High pair: no | yes (optional; `yes` runs coder_high and reviewer_high instead of coder and reviewer, see docs/ORCHESTRATION.md)
+Pair: normal | low | high (optional, default normal; `low` runs coder_low and reviewer_low for a small, fully specified plan, `high` runs coder_high and reviewer_high, see docs/ORCHESTRATION.md)
 Backlog source: docs/backlog/<file>.md
 Concept sources: guidance/<file>.csv rows "<quoted row>", ... (and any guidance/deviation-*.md touching them)
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.
