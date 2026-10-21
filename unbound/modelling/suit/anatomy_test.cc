@@ -253,7 +253,7 @@ TEST(HelmetShellOutsideMmTest, EveryMeshOpticIsSeatedOnTheShell) {
     double const r = mmOf(k_eye_orb_radius);
     for (suit::SuitType const suit : k_suit_types) {
         std::span<EyeOrb const> const optics = suitHelmetOptics(suit);
-        ASSERT_EQ(optics.size(), armorLayout(suit).helmet_optics) << suit::name(suit);
+        ASSERT_EQ(optics.size(), 2 * armorLayout(suit).eyes_per_side) << suit::name(suit);
         for (std::size_t i = 0; i < optics.size(); ++i) {
             P3 const c = rfu(optics[i].center);
             double const v = helmetShellOutsideMm(suit, c[0], c[1], c[2]);
