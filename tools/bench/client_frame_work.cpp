@@ -64,6 +64,15 @@ ClientFrameWork::ClientFrameWork(DebrisBenchOptions debris)
 void ClientFrameWork::settle() {
     m_knowledge.waitIdle();
     m_overlays.waitIdle();
+    if (m_debris_worker.has_value()) m_debris_worker->waitIdle();
+}
+
+std::optional<profile::ThreadCapture> ClientFrameWork::debrisCapture() {
+    if (!m_debris_options.enabled) return std::nullopt;
+    if (!m_debris_worker.has_value())
+        return profile::ThreadCapture{
+            .thread_name = "debris", .budget_ns = profile::k_main_frame_budget_ns, .frames = {}};
+    return m_debris_worker->capture();
 }
 
 profile::ThreadCapture ClientFrameWork::knowledgeCapture() { return m_knowledge.capture(); }
@@ -154,7 +163,12 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         profile::Scope const debris_scope("main.debris");
         std::vector<render::DebrisSuit> const suits =
             debrisSuitsOf(world, presentation, viewer_id, m_debris_options);
-        render::updateDebrisField(m_debris, suits, world.explosions, map, toNanos(world.tick), 0);
+        if (!m_debris_worker.has_value()) {
+            m_debris_worker.emplace(
+                map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
+                                                    profile::k_main_frame_budget_ns});
+        }
+        m_debris_pieces = m_debris_worker->update(suits, world.explosions, toNanos(world.tick), 0);
     }
     return m_assembled;
 }

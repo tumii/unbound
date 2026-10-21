@@ -27,6 +27,7 @@ cc_library(
         "//src/unbound/physics:sim",
         "//src/unbound/render:api",
         "//src/unbound/render:debris",
+        "//src/unbound/render:debris_worker",
         "//src/unbound/visibility:knowledge",
         "//src/unbound/world",
         "//src/unbound/world:color_palette",

@@ -19,8 +19,10 @@ namespace unbound::bench {
 ///   "main" (budget k_main_frame_budget_ns), threads[2] "knowledge" (budget k_knowledge_period;
 ///   one frame per knowledge step, each holding one depth-0 "knowledge.step"), threads[3]
 ///   "overlays" (budget k_main_frame_budget_ns; one frame per overlays job, each holding the
-///   depth-0 "overlays.parts" then "overlays.tilts"), every frame kept,
-///   no warm-up; agent counts of the first and last world; ticks = sim frames.
+///   depth-0 "overlays.parts" then "overlays.tilts"), and with debris enabled threads[4] "debris"
+///   (budget k_main_frame_budget_ns; one frame per debris job, each holding one depth-0
+///   "debris.step"), every frame kept, no warm-up; agent counts of the first and last world; ticks
+///   = sim frames.
 struct BenchResult {
     std::vector<profile::ThreadCapture> threads;
     std::size_t agents_first = 0;

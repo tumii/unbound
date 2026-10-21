@@ -8,6 +8,7 @@
 #include "src/unbound/app/overlays_worker.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/render/debris.hpp"
+#include "src/unbound/render/debris_worker.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -49,7 +50,9 @@ struct DebrisBenchOptions {
 ///   with aim = weaponAimOf(agent), motion = BodyMotion{}, presentation =
 ///   presentationOf(*presentation, id) (the default when `presentation` is null), colours player
 ///   {0.8, 0.8, 0.8, 1}, armour {0.4, 0.4, 0.4, 1}, effect {0.2, 0.6, 1.0, 1}; then
-///   updateDebrisField(the field, suits, world.explosions, map, toNanos(world.tick), 0). Without an
+///   DebrisWorker::update(suits, world.explosions, toNanos(world.tick), 0) on a debris worker
+///   over `map`, created by the first such run with settings {"debris", no retention limit, no
+///   warm-up, budget k_main_frame_budget_ns}. Without an
 ///   installed profile the same work runs unrecorded. The knowledge step and the overlays job run
 ///   on their workers' own threads, so their results reach the previews one run after they were
 ///   submitted (`settle` between runs). A team for which knowledgeSideFor gives nullopt (a
@@ -67,12 +70,14 @@ class ClientFrameWork {
     /// \pre `world.agents` holds an agent with agent_id `viewer_id`; every agent's suit_type is
     ///   valid and `live.slots.current < k_inventory_slot_count`; `presentation` may be null;
     ///   `map` and `presentation` stay alive until the next `settle` (or the destructor)
-    ///   returns.
+    ///   returns; with `debris.enabled`, every run passes the same `map` and it outlives this
+    ///   object.
     app::PreviewOverlays const& run(WorldState const& world, WorldPresentation const* presentation,
                                     std::uint64_t viewer_id, PlayerControls const& held,
                                     GameMap const& map);
 
-    /// \brief Blocks until neither worker has a job queued or running.
+    /// \brief Blocks until no worker (knowledge, overlays, and debris once created) has a job
+    ///   queued or running.
     void settle();
 
     /// \brief The knowledge worker `run` drives: its `held()` is the knowledge picked up by the
@@ -86,18 +91,24 @@ class ClientFrameWork {
     /// \brief Waits idle, then the overlays worker's profile capture (thread "overlays").
     [[nodiscard]] profile::ThreadCapture overlaysCapture();
 
-    /// \brief The debris pieces after the latest run (empty without `debris.enabled`).
+    /// \brief The debris pieces the latest run's DebrisWorker::update returned (empty before a
+    ///   run with `debris.enabled`).
     [[nodiscard]] std::vector<render::DebrisPiece> const& debrisPieces() const {
-        return m_debris.pieces;
+        return m_debris_pieces;
     }
+
+    /// \brief With `debris.enabled`: waits idle, then the debris worker's profile capture (thread
+    ///   "debris", empty frames when no run created it yet). Without: nullopt.
+    [[nodiscard]] std::optional<profile::ThreadCapture> debrisCapture();
 
    private:
     DebrisBenchOptions m_debris_options;
-    render::DebrisField m_debris;
+    std::vector<render::DebrisPiece> m_debris_pieces;
     app::KnowledgeWorker m_knowledge;
     app::OverlaysWorker m_overlays;
     app::PreviewOverlayCache m_previews;
     app::PreviewOverlays m_assembled;
+    std::optional<render::DebrisWorker> m_debris_worker;
 };
 
 }  // namespace unbound::bench
