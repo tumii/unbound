@@ -608,7 +608,7 @@ inline namespace modelling {
 [[nodiscard]] constexpr EyeOrbs buildEyeOrbs(BodyProportions const& p, std::size_t eyes_per_side,
                                              MilliMeterI32 seat_inflation) {
     EyeOrbs row{};
-    if (eyes_per_side < 3 || eyes_per_side > 5) return row;
+    if (eyes_per_side < 3 || eyes_per_side > 5 || seat_inflation < 0 * mm) return row;
     I64 const a = (p.helmet_half.right + seat_inflation).numerical_value_in(mm);
     I64 const b = (p.helmet_half.forward + seat_inflation).numerical_value_in(mm);
     I64 const c = (p.helmet_half.up + seat_inflation).numerical_value_in(mm);
