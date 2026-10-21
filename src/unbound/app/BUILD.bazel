@@ -428,6 +428,28 @@ cc_library(
     ],
 )
 
+# The world's overlays and ballistic tilts built on their own thread (the overlays worker).
+cc_library(
+    name = "overlays_worker",
+    srcs = ["overlays_worker.cpp"],
+    hdrs = ["overlays_worker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ballistic_tilt",
+        ":live_profile",
+        ":world_overlays",
+        "//src/unbound/sync:background_worker",
+        "//src/unbound/world",
+        "//unbound/common:units",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent_presentation",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+    ],
+)
+
 # The play frame's local-side knowledge step over the published view (main.cpp calls it).
 cc_library(
     name = "local_knowledge",
