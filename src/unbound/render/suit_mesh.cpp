@@ -566,6 +566,7 @@ struct PartContext {
     double thigh_radius;
     double strap_x;
     double shin_overshoot;
+    double foot_growth;
     std::vector<KeepOutSphere> shin_keep_out;
     std::function<bool(P3 const&)> pack_buried;
 };
@@ -741,7 +742,10 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
                     .armor = shinPlates(a, b, radius, context.shin_overshoot, surface,
                                         context.shin_keep_out, layout)};
         case BodyPartKind::k_foot:
-            return {.base = footMesh(a, half), .armor = {}};
+            return {
+                .base = footMesh(a, P3{half.x + context.foot_growth, half.y + context.foot_growth,
+                                       half.z + context.foot_growth}),
+                .armor = {}};
     }
     return {};
 }
@@ -1108,6 +1112,25 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
     for (std::uint32_t const index : mesh.indices) into.indices.push_back(index + offset);
 }
 
+namespace {
+
+/// \brief How far the boot's half sizes exceed the core foot box's on `suit`: `min(drawnInflation(
+///   k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) rounding⌋)`, `rounding` the drawn foot's
+///   edge rounding. The second term keeps a point on an edge of the grown box (inset `inflation -
+///   growth` from both faces of the drawn box) inside the drawn foot's rounded edge.
+double bootGrowth(suit::SuitType suit) {
+    double const inflation = mmD(suitGeometry(suit).body_proportions.inflation);
+    double rounding = 0.0;
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_foot) rounding = mmD(part.rounding);
+    }
+    return std::min(
+        mmD(drawnInflation(BodyPartKind::k_shin, suitGeometry(suit).body_proportions.inflation)),
+        std::floor(inflation - ((1.0 - (1.0 / std::numbers::sqrt2)) * rounding)));
+}
+
+}  // namespace
+
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
@@ -1130,6 +1153,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         .thigh_radius = thigh_radius,
         .strap_x = (neck_radius + shoulder_x) / 2.0,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
+        .foot_growth = bootGrowth(suit),
         .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
         .pack_buried = [pack = integratedPackPart(suit),
                         chest = skeleton.joint[toUnderlying(Bone::k_chest)]](P3 const& local) {
@@ -1179,7 +1203,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             FrameOffsetMm const shin_joint = skeleton.joint[toUnderlying(Bone::k_right_shin)];
             for (std::size_t m = 1; m < pods.size(); m += 2) {
                 if (thrusterBone(pods[m]) != Bone::k_right_shin) continue;
-                appendMesh(meshes[i].base, stalk_mesh(stalks[m], shin_joint));
+                bool const foot = pods[m].role == ThrusterRole::k_foot_rear ||
+                                  pods[m].role == ThrusterRole::k_foot_outer;
+                appendMesh(meshes[i].base, foot ? buildThrusterHousingMesh(suit, m, shin_joint)
+                                                : stalk_mesh(stalks[m], shin_joint));
             }
         }
     }
