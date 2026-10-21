@@ -113,7 +113,10 @@ void SessionViewBuilder::setSession(SessionInfo info, std::uint8_t team_count) {
 
 void SessionViewBuilder::setPing(NetworkPing ping) { m_view.ping = ping; }
 
-void SessionViewBuilder::setTiming(PhysicsTickTiming timing) { m_view.timing = timing; }
+void SessionViewBuilder::setSessionProfile(
+    std::shared_ptr<profile::LiveProfile const> session_profile) {
+    m_view.session_profile = std::move(session_profile);
+}
 
 void SessionViewBuilder::setHit(HitConfirmation hit) { m_view.hit = hit; }
 

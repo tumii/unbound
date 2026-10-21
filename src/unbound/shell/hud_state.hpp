@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -75,7 +77,9 @@ struct HudStateInput {
     suit::SuitType pending_suit_type = suit::SuitType::k_light;
     double fps = 0.0;
     double max_fps = 240.0;
-    PhysicsTickTiming timing;
+    /// The session thread's live profile (`SessionView::session_profile`); copied to
+    /// `HudState::session_profile`.
+    std::shared_ptr<profile::LiveProfile const> session_profile;
     int projectile_count = 0;
     NetworkPing ping;
     render::HudLayout const* layout = nullptr;
@@ -145,13 +149,14 @@ struct HudStateInput {
 ///   `HudState` field is the same-named `input` field, pointers copied as-is (null stays null).
 ///   `gameplay_hud`, `aim_hud`, `crosshair_hud`, `world_hud`, `slice_view` and
 ///   `viewer_heading_yaw_override` are left at their defaults -- each backend's `drawFrame` fills
-///   them from the `FrameScene`, not the caller. `modal_open` is copied straight from
-///   `input.modal_open` (it is the caller's own decision, not derived from anything else here).
-///   `compass_yaw_rad = has_player_state ? yawFromQuantum(snapshot.view_yaw) : nullopt` (with
-///   `snapshot` the followed agent's state when following, per the rule above) -- the one derived
-///   field besides `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`, `fov_deg`,
-///   `announcements`, `event_log`, `follow_announcement` are copied through like every other
-///   field. Pure.
+///   them from the `FrameScene`, not the caller. `main_profile` is left null (main.cpp sets it
+///   after this call); `session_profile` is copied from `input.session_profile`. `modal_open` is
+///   copied straight from `input.modal_open` (it is the caller's own decision, not derived from
+///   anything else here). `compass_yaw_rad = has_player_state ? yawFromQuantum(snapshot.view_yaw) :
+///   nullopt` (with `snapshot` the followed agent's state when following, per the rule above) --
+///   the one derived field besides `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`,
+///   `fov_deg`, `announcements`, `event_log`, `follow_announcement` are copied through like every
+///   other field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal
@@ -202,17 +207,18 @@ struct ShellHudInputs {
 
 /// \brief `HudStateInput` from the published `view` plus the shell-only `shell` inputs.
 /// \detail `snapshot = view.local.state` (buildHudState itself picks `followed` over it, per its
-///   own doc); `timing = view.timing`; `projectile_count = view.projectiles->size()`; `ping =
-///   view.ping`; `flags = view.flags.get()`; `local_team = view.local.server_team`;
-///   `live_owned_placed` is `livePlacedCountForArm(*view.deployables, shown.agent_id,
-///   shown.arm.item, shown.spawn.arm_weapon)` (kinematics/deployable.hpp: live mines for a mine
-///   arm, live marker turrets for a marker arm, else 0) for whichever agent the HUD is about to
-///   show -- `shown` = `*shell.followed` when spectating one, else `view.local.state` -- mirroring
-///   `buildHudState`'s own followed-wins snapshot swap, so the arm row's crossed-out pips always
-///   match whichever agent's bars are on screen. `hide_melee_slot`/`hide_arm_slot` are
-///   `view.tutorial.has_value() && view.tutorial->hide_melee`/ `hide_arm` (false outside the
-///   tutorial). `playback = &view.replay_playback` while `view.replay_playback.active`, else
-///   null. Every other field is the same-named `shell` field, copied through unchanged. Pure.
+///   own doc); `session_profile = view.session_profile`; `projectile_count =
+///   view.projectiles->size()`; `ping = view.ping`; `flags = view.flags.get()`; `local_team =
+///   view.local.server_team`; `live_owned_placed` is `livePlacedCountForArm(*view.deployables,
+///   shown.agent_id, shown.arm.item, shown.spawn.arm_weapon)` (kinematics/deployable.hpp: live
+///   mines for a mine arm, live marker turrets for a marker arm, else 0) for whichever agent the
+///   HUD is about to show -- `shown` = `*shell.followed` when spectating one, else
+///   `view.local.state` -- mirroring `buildHudState`'s own followed-wins snapshot swap, so the arm
+///   row's crossed-out pips always match whichever agent's bars are on screen.
+///   `hide_melee_slot`/`hide_arm_slot` are `view.tutorial.has_value() &&
+///   view.tutorial->hide_melee`/ `hide_arm` (false outside the tutorial). `playback =
+///   &view.replay_playback` while `view.replay_playback.active`, else null. Every other field is
+///   the same-named `shell` field, copied through unchanged. Pure.
 [[nodiscard]] HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell);
 
 }  // namespace unbound::app

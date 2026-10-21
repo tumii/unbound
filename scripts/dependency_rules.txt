@@ -95,6 +95,8 @@ render:api -> render:speed_unit
 render:api -> render:suit_model
 render:api -> kinematics
 render:api -> world
+# HudState carries the main and session threads' live profiles (//unbound/profile:data).
+render:api -> profile
 
 render:backend_2d -> overview
 render:backend_2d -> kinematics
@@ -155,6 +157,8 @@ render:backend_3d -> render:terrain_renderer
 render:backend_3d -> render:view_cameras
 render:backend_3d -> render:view_tuning
 render:backend_3d -> render:visuals
+# The render.* scopes of drawFrame and drawWorld on the main thread's profile.
+render:backend_3d -> profile
 render:backend_3d -> ui
 render:backend_3d -> world
 
@@ -220,6 +224,8 @@ render:bloom_renderer -> render:bloom_upsample_frag
 render:bloom_renderer -> render:fullscreen_vert
 render:gpu_context -> render:bloom_renderer
 render:gpu_context -> render:glow_tuning
+# The render.acquire, render.passes and render.submit scopes of renderFrame.
+render:gpu_context -> profile
 
 render:heightfield_pick -> render:camera3d
 render:heightfield_pick -> world
@@ -240,6 +246,12 @@ render:hud -> render:view_tuning
 render:hud -> render:visuals
 render:hud -> render:weapon_pips
 render:hud -> world
+# The Profile window and the Timing tab read the live profiles through render:profile_rows.
+render:hud -> profile
+render:hud -> render:profile_rows
+
+# The Profile window's pure rows, header and default rectangle over a profile summary.
+render:profile_rows -> profile
 
 render:hud_bar_values -> kinematics
 render:hud_bar_values -> state
@@ -397,6 +409,8 @@ testing -> world
 # :format.
 # shell:frame_scene advances the drawn agents' animation timers with animation:sub_tick. animation
 # never reaches app or render.
+# SessionView and HudStateInput carry the session thread's live profile (//unbound/profile:data).
+shell -> profile
 shell -> animation
 shell -> audio
 shell -> config
@@ -667,3 +681,21 @@ rules -> game
 rules -> kinematics
 rules -> world
 server -> rules
+
+# tools/bench: the headless bench over scene scripts and replays. It reuses the scene runner, steps
+# the sim, replays the client's per-tick CPU work (knowledge, previews, tilts) and times all of it
+# with //unbound/profile; its direct deps in tools/bench/BUILD.bazel:
+tools/bench -> app
+tools/bench -> config
+tools/bench -> kinematics
+tools/bench -> physics
+tools/bench -> platform
+tools/bench -> profile
+tools/bench -> render:api
+tools/bench -> replay
+tools/bench -> shell
+tools/bench -> state
+tools/bench -> sync
+tools/bench -> tools/scene_viewer
+tools/bench -> visibility
+tools/bench -> world

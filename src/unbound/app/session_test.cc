@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <random>
 #include <string>
@@ -40,6 +41,8 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/profile/profile_data.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -1062,7 +1065,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -1108,7 +1111,7 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
                              initial_state, slice, identity, duel,
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
                              /*bot_team=*/0, app::TutorialChannels{}, &time_scale_buffer,
-                             /*spawn_release_buffer=*/nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         live_scene = scene_queue.read();
         time_scale_buffer.publish(app::TimeScale{100, true});
@@ -1131,6 +1134,67 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
     EXPECT_EQ(paused_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
     EXPECT_EQ(resumed_scene.tape.rate, 1.0);
     EXPECT_EQ(resumed_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
+}
+
+// A paused local session still records frames (holding only session.requests) and keeps
+// republishing its live profile, while the world tick stays frozen.
+TEST(RunPhysicsThreadProfileTest, PausedIterationsKeepPublishingTheLiveProfile) {
+    GameMap const map = makeFlatMap();
+    PlayerState const initial_state =
+        makeSpawnState(map, 0.0, 0.0, defaultLoadout(suit::SuitType::k_light), 0 * ns);
+    Slice const slice;
+    ModeRules const duel = rulesFor(ModeKind::k_duel);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<ConstraintRequest> constraint_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SnapshotBuffer<app::TimeScale> time_scale_buffer;
+    time_scale_buffer.publish(app::TimeScale{});
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+    profile::ThreadProfile session_profile(profile::ThreadProfileSettings{"session", {}, 0, {}});
+
+    TickPoint paused_a;
+    TickPoint paused_b;
+    std::shared_ptr<profile::LiveProfile const> profile_a;
+    std::shared_ptr<profile::LiveProfile const> profile_b;
+    {
+        std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                             &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
+                             initial_state, slice, identity, duel,
+                             /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
+                             /*bot_team=*/0, app::TutorialChannels{}, &time_scale_buffer,
+                             /*spawn_release_buffer=*/nullptr, &session_profile);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        time_scale_buffer.publish(app::TimeScale{100, true});
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        SessionView const a = session_view_buffer.read();
+        paused_a = a.world_tick;
+        profile_a = a.session_profile;
+        // Longer than k_live_publish_period_ns of wall time, all of it paused.
+        std::this_thread::sleep_for(std::chrono::milliseconds(800));
+        SessionView const b = session_view_buffer.read();
+        paused_b = b.world_tick;
+        profile_b = b.session_profile;
+    }
+
+    EXPECT_EQ(toNanos(paused_b), toNanos(paused_a)) << "no tick may run while paused";
+    ASSERT_NE(profile_a, nullptr);
+    ASSERT_NE(profile_b, nullptr);
+    EXPECT_NE(profile_b, profile_a) << "the live profile must be republished while paused";
+
+    profile::ThreadCapture const capture = session_profile.capture();
+    ASSERT_FALSE(capture.frames.empty());
+    profile::FrameRecord const& last = capture.frames.back();
+    ASSERT_EQ(last.scopes.size(), 1u);
+    EXPECT_EQ(last.scopes[0].name, "session.requests");
 }
 
 // The concrete trigger behind the join-funnel bypass: "picking a TEAM
@@ -1163,7 +1227,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         // The funnel's team step alone -- the exact click reported in (b),
         // with no loadout/spawn-point confirm following it.
@@ -1206,7 +1270,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
                           /*bot_team=*/0, /*upnp_enabled=*/false,
                           /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
                           /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(k_regression_net_wait_ms));
     }  // jthread's destructor requests stop and joins
 
@@ -1248,7 +1312,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1297,7 +1361,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
                           /*bot_team=*/0, /*upnp_enabled=*/false,
                           /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
                           /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1349,7 +1413,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
                              spawn_a, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1415,7 +1479,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
                           /*bot_team=*/0, /*upnp_enabled=*/false,
                           /*replay_buffer=*/nullptr, /*playback_commands=*/nullptr,
                           /*spawn_release_buffer=*/nullptr,
-                          /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                          /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/1, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -1496,7 +1560,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
                             std::string("127.0.0.1"), host_link->localPort(), identity,
                             /*replay_buffer=*/nullptr, replay::Settings{},
                             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
 
         // Pumps the host (nothing else drives it) while the client thread handshakes and spawns.
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -1565,7 +1629,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
                         std::string("127.0.0.1"), host_link->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                        /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
 
     // Pump the host until the joiner has spawned once on the original map.
     auto const pump_until = [&](auto&& done, std::chrono::seconds budget) {
@@ -1987,7 +2051,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
                             std::string("127.0.0.1"), host_link->localPort(), identity,
                             /*replay_buffer=*/nullptr, replay::Settings{},
                             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
 
         // Pumps the host while the client thread handshakes, announces its identity and spawns.
         auto const spawn_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
@@ -2062,7 +2126,7 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
                         identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                        /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
 
     // host_link is bound but nothing polls it: every Hello the client sends goes unanswered --
     // exactly "no host exists" from the joiner's own point of view.
@@ -2291,7 +2355,7 @@ std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
                             std::string("127.0.0.1"), host_link->localPort(), identity,
                             /*replay_buffer=*/nullptr, replay::Settings{},
                             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                            /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (std::chrono::steady_clock::now() < deadline && host.state().agents.empty()) {
             host.poll();
@@ -2401,7 +2465,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
                              spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
-                             /*spawn_release_buffer=*/nullptr);
+                             /*spawn_release_buffer=*/nullptr, nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/false});
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -2551,7 +2615,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
                         udp->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
-                        /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr);
 
     if (joiner_state == JoinerState::k_no_body || joiner_state == JoinerState::k_spectating) {
         (void)pump_until([] { return false; }, 150);

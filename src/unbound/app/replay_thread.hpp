@@ -10,6 +10,7 @@
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/shell/playback_command.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "unbound/profile/thread_profile.hpp"
 
 // The fourth session thread main. It plays one decoded replay file under a
 // PlaybackClock and publishes a SessionView the render thread shows exactly like a live
@@ -51,10 +52,16 @@ namespace unbound {
 ///      earlier than the last observed one; otherwise `observeRounds(world)`.
 ///   6. `setReplayPlayback({true, file_name, start, end, position, percent, paused,
 ///      viewerAt(position)})` and publish.
-/// \pre The pointers are non-null and outlive the call.
+///   `profile` (nullable): when non-null, installed on this thread until it returns; each loop
+///   iteration is one frame ending before the pacing sleep, holding the scopes `session.replay`
+///   (the whole iteration's work). Its live(k_live_window_ns, k_live_history_frames) goes to
+///   SessionView::session_profile after the first frame and then whenever k_live_publish_period_ns
+///   of wall time have passed since the last publish. Null: no profiling, session_profile stays
+///   null.
+/// \pre The pointers other than `profile` are non-null and outlive the call.
 void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, std::string file_name,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<PlaybackCommand> const* commands, SoundQueue* sound_queue,
-                     SoundSceneQueue* scene_queue);
+                     SoundSceneQueue* scene_queue, profile::ThreadProfile* profile = nullptr);
 
 }  // namespace unbound
