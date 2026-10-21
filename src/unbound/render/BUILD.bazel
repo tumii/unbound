@@ -1665,6 +1665,7 @@ cc_library(
         ":camera3d",
         ":contact_shadow",
         ":debris",
+        ":debris_worker",
         ":disc_pose",
         ":entity_effects",
         ":entity_renderer",
