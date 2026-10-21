@@ -603,7 +603,7 @@ render:backend_3d -> render:debris_worker
 # 3D backend and uploaded through the entity vertex.
 render:suit_mesh -> modelling
 render:suit_mesh -> render:entity_vertex
-# The shin scale mail's keep-outs read k_thruster_idle_axis (animation:thruster_firing).
+# The thruster stalks on the pack slot and the shins read thrusterStalks (animation:thruster_mount).
 render:suit_mesh -> animation
 render:backend_3d -> render:suit_mesh
 # addThrusters places the pod outlets (thrusterPodOutlet).
@@ -612,6 +612,8 @@ render:entity_effects -> render:suit_mesh
 # the 3D backend; mesh mode draws its stand-in kinds with them.
 render:mannequin_mesh -> modelling
 render:mannequin_mesh -> render:entity_vertex
+# The CPU statement of the entity shader's scale-mail pattern.
+render:mail_pattern -> render:entity_vertex
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh

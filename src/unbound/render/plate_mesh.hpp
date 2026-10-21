@@ -7,8 +7,8 @@
 #include "src/unbound/render/entity_vertex.hpp"
 
 // The hard-edged plate builders every suit layer's armour is made of: a solid from planar faces
-// and a small chevron laid flat on a surface (scale mail, harness runs). Pure, no suit data; mesh
-// convention as render/suit_mesh.hpp.
+// and a small chevron laid flat on a surface (the harness's strap runs and breast band). Pure, no
+// suit data; mesh convention as render/suit_mesh.hpp.
 namespace unbound::render3d {
 
 /// \brief Facets per wing of every chevron of a suit mesh (`ChevronShape::facets`): enough that a

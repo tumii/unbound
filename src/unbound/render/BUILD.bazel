@@ -1334,7 +1334,6 @@ cc_library(
         ":mount_mesh",
         ":plate_mesh",
         ":surface_nets",
-        "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1900,6 +1899,38 @@ cc_library(
     name = "entity_vertex",
     hdrs = ["entity_vertex.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# The CPU statement of the entity shader's scale-mail pattern (mailPatternAt). Pure.
+cc_library(
+    name = "mail_pattern",
+    srcs = ["mail_pattern.cpp"],
+    hdrs = ["mail_pattern.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_vertex"],
+)
+
+# mailTone, paletteToneOf, mailAxisOf, meshAxisVector: round trips and the six axes.
+cc_test(
+    name = "entity_vertex_test",
+    srcs = ["entity_vertex_test.cc"],
+    deps = [
+        ":entity_vertex",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# mailPatternAt against its documented consequences.
+cc_test(
+    name = "mail_pattern_test",
+    srcs = ["mail_pattern_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mail_pattern",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # The mid-detail mannequin's part meshes (mannequinTone, buildMannequinPartMesh,

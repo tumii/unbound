@@ -35,11 +35,14 @@
 //
 // Every vertex carries a tone (render/entity_vertex.hpp MeshTone, 0 for every primitive and
 // spawn-zone vertex), passed on unchanged and unblended to the fragment stage, which picks its
-// palette entry with it.
+// palette entry with it. Bits 0-1 of the tone are the palette index; bit 2 marks a scale-mail
+// vertex and bits 3-5 hold its mail axis (render/entity_vertex.hpp mailTone). The model-space
+// position and the mail axis rotated into world space go on to the fragment stage, which draws
+// the mail pattern there.
 
 layout(location = 0) in vec3 in_position;  // model-space millimetres
 layout(location = 1) in vec3 in_normal;    // unit vector, model space
-layout(location = 2) in uint in_tone;      // MeshTone, palette index
+layout(location = 2) in uint in_tone;      // palette index and mail bits
 
 layout(set = 1, binding = 0) uniform VertParams {
     mat4 mvp;             // view_proj * model
@@ -49,6 +52,13 @@ layout(set = 1, binding = 0) uniform VertParams {
 
 layout(location = 0) out vec3 v_normal;  // world space, normalized in the fragment stage
 layout(location = 1) flat out uint v_tone;
+layout(location = 2) out vec3 v_model_position;  // model-space millimetres
+layout(location = 3) flat out vec3 v_mail_axis;  // world space, unit; zero off mail vertices
+
+// render/entity_vertex.hpp meshAxisVector, indexed by MeshAxis.
+const vec3 k_mesh_axes[6] = vec3[6](vec3(1.0, 0.0, 0.0), vec3(-1.0, 0.0, 0.0),
+                                    vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0),
+                                    vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, -1.0));
 
 void main() {
     v_normal = mat3(u.normal_matrix) * in_normal;
@@ -56,4 +66,9 @@ void main() {
     float radial_scale = in_position.z < 0.0 ? u.radius_range.x : u.radius_range.y;
     vec3 scaled_position = vec3(in_position.xy * radial_scale, in_position.z);
     gl_Position = u.mvp * vec4(scaled_position, 1.0);
+    v_model_position = scaled_position;
+    v_mail_axis = vec3(0.0);
+    if ((in_tone & 4u) != 0u) {
+        v_mail_axis = normalize(mat3(u.normal_matrix) * k_mesh_axes[min((in_tone >> 3) & 7u, 5u)]);
+    }
 }

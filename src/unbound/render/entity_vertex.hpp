@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // The vertex every entity-shader draw reads (shaders/entity.vert, locations 0..2) and the
@@ -17,8 +18,62 @@ enum class MeshTone : std::uint32_t {
     k_emissive = 3
 };
 
-/// \brief One entity mesh vertex: position (mm, model space), unit normal, tone (a `MeshTone`
-///   value). 28 bytes, no padding (static_asserted).
+/// \brief A signed model axis: the direction the scale mail's rows run along (`mailTone`).
+enum class MeshAxis : std::uint32_t { k_pos_x, k_neg_x, k_pos_y, k_neg_y, k_pos_z, k_neg_z };
+
+/// \brief The mask of a tone's palette index (bits 0-1, a `MeshTone`). Bit 2 is the mail flag
+///   (`k_tone_mail_bit`), bits 3-5 the mail's `MeshAxis` (`k_tone_mail_axis_shift`); every other
+///   bit is zero.
+inline constexpr std::uint32_t k_tone_palette_mask = 0x3u;
+/// \brief The tone bit that marks a scale-mail vertex.
+inline constexpr std::uint32_t k_tone_mail_bit = 0x4u;
+/// \brief The shift of a mail tone's `MeshAxis` (bits 3-5).
+inline constexpr std::uint32_t k_tone_mail_axis_shift = 3u;
+/// \brief The mask of a mail tone's `MeshAxis` once shifted down.
+inline constexpr std::uint32_t k_tone_mail_axis_mask = 0x7u;
+
+/// \brief The tone of a mail vertex of palette `palette` whose rows run along `along`:
+///   `palette | k_tone_mail_bit | (along << k_tone_mail_axis_shift)`. Pure.
+[[nodiscard]] constexpr std::uint32_t mailTone(MeshTone palette, MeshAxis along) {
+    return static_cast<std::uint32_t>(palette) | k_tone_mail_bit |
+           (static_cast<std::uint32_t>(along) << k_tone_mail_axis_shift);
+}
+
+/// \brief The palette index of `tone`: `tone & k_tone_palette_mask`. Pure.
+[[nodiscard]] constexpr MeshTone paletteToneOf(std::uint32_t tone) {
+    return static_cast<MeshTone>(tone & k_tone_palette_mask);
+}
+
+/// \brief The mail axis of `tone`, or nothing when its mail bit is clear. Pure.
+/// \pre bits 3-5 of a mail tone hold a `MeshAxis` value (0..5); others are unspecified.
+[[nodiscard]] constexpr std::optional<MeshAxis> mailAxisOf(std::uint32_t tone) {
+    if ((tone & k_tone_mail_bit) == 0u) {
+        return std::nullopt;
+    }
+    return static_cast<MeshAxis>((tone >> k_tone_mail_axis_shift) & k_tone_mail_axis_mask);
+}
+
+/// \brief The unit vector of `axis` in model axes `(x, y, z)`. Pure.
+[[nodiscard]] constexpr std::array<float, 3> meshAxisVector(MeshAxis axis) {
+    switch (axis) {
+        case MeshAxis::k_pos_x:
+            return {1.0f, 0.0f, 0.0f};
+        case MeshAxis::k_neg_x:
+            return {-1.0f, 0.0f, 0.0f};
+        case MeshAxis::k_pos_y:
+            return {0.0f, 1.0f, 0.0f};
+        case MeshAxis::k_neg_y:
+            return {0.0f, -1.0f, 0.0f};
+        case MeshAxis::k_pos_z:
+            return {0.0f, 0.0f, 1.0f};
+        case MeshAxis::k_neg_z:
+            return {0.0f, 0.0f, -1.0f};
+    }
+    return {0.0f, 0.0f, 0.0f};
+}
+
+/// \brief One entity mesh vertex: position (mm, model space), unit normal, tone (palette index
+///   and mail bits, `mailTone`). 28 bytes, no padding (static_asserted).
 struct EntityVertex {
     std::array<float, 3> position{};
     std::array<float, 3> normal{};

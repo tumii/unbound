@@ -173,12 +173,13 @@ constexpr BodyPartKind k_all_kinds[] = {
     BodyPartKind::k_foot};
 
 bool isScaleKind(BodyPartKind k) {
-    return k == BodyPartKind::k_neck || k == BodyPartKind::k_chest ||
-           k == BodyPartKind::k_abdomen || k == BodyPartKind::k_upper_arm ||
-           k == BodyPartKind::k_forearm || k == BodyPartKind::k_thigh || k == BodyPartKind::k_shin;
+    return k == BodyPartKind::k_neck || k == BodyPartKind::k_yoke || k == BodyPartKind::k_chest ||
+           k == BodyPartKind::k_pelvis || k == BodyPartKind::k_abdomen ||
+           k == BodyPartKind::k_upper_arm || k == BodyPartKind::k_forearm ||
+           k == BodyPartKind::k_thigh || k == BodyPartKind::k_shin;
 }
 
-TEST(ScaleMailCoversTest, IsTrueForExactlyTheSevenLimbAndTorsoKinds) {
+TEST(ScaleMailCoversTest, IsTrueForExactlyTheNineNeckTorsoAndLimbKinds) {
     for (BodyPartKind const k : k_all_kinds) {
         EXPECT_EQ(scaleMailCovers(k), isScaleKind(k)) << static_cast<int>(k);
     }
