@@ -702,7 +702,7 @@ struct GameConfig {
     // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only) -- and mapped
-    // onto unbound/game/loadout.hpp's Loadout at the app edge (shell/loadout_config.hpp). Suit
+    // onto unbound/game/loadout.hpp's Loadout at the app edge (config/loadout_config.hpp). Suit
     // choices
     // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries
     // no size of its own; what a suit may carry is a per-suit
@@ -711,7 +711,7 @@ struct GameConfig {
     // "none" plus every weapon's lowercase snake_case config token
     // (unbound/common/weapon/weapon_table.hpp's
     // weapon::name, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
-    // form label shows), filled at startup by shell/loadout_config.hpp's installLoadoutChoices
+    // form label shows), filled at startup by config/loadout_config.hpp's installLoadoutChoices
     // (this struct's own defaults below are spelled out independently of that fill, matching
     // unbound/game/loadout.hpp's
     // defaultLoadout for 1-3, the light loadout for 4-9). `melee` is
@@ -734,7 +734,7 @@ struct GameConfig {
     // "bouncy"/"explosive"/"grenade" (today's plain grenade). arm_weapon is
     // the arm-slot weapon's own token when arm_item == "weapon"
     // (`none` plus every weapon whose own category fits `InventorySlot::k_arm`, filled by
-    // installLoadoutChoices like the four hand slots -- see shell/loadout_config.hpp), read only
+    // installLoadoutChoices like the four hand slots -- see config/loadout_config.hpp), read only
     // when arm_item == "weapon"; defaults to "none" (sanitizeLoadout repairs a "weapon" arm_item
     // with an empty arm slot to the railgun).
     std::string loadout_1_name = "Light";

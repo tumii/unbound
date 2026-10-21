@@ -22,6 +22,23 @@ cc_library(
     ],
 )
 
+# The loadouts config domain <-> unbound/game/loadout.hpp bridge: config stays free of a physics
+# dependency, so the bridge sits beside it where serve and shell both reach it. Shared by both binaries (the
+# dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
+cc_library(
+    name = "loadout_config",
+    srcs = ["loadout_config.cpp"],
+    hdrs = ["loadout_config.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/game:loadout",
+        "//unbound/game:arm_item",
+        "//unbound/common:weapon",
+        ":config",
+        "//unbound/common:suit",
+    ],
+)
+
 # The window display-mode enum + token parsing: pure, no deps, so it is
 # a leaf both `config` (the schema token) and `app` (applying it to a live SDL_Window*) can share.
 cc_library(

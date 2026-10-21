@@ -125,7 +125,7 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/platform:paths",
         "//src/unbound/replay:codec",
-        "//src/unbound/shell:loadout_config",
+        "//src/unbound/config:loadout_config",
         "//src/unbound/world",
         "//tools/scene_viewer:scene_map",
         "//tools/scene_viewer:scene_script",

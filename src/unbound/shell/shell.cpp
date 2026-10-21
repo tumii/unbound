@@ -12,6 +12,7 @@
 #include <utility>
 #include <variant>
 
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/input/bindings.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
@@ -21,7 +22,6 @@
 #include "src/unbound/shell/funnel.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/keys.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
 #include "src/unbound/shell/mouse_mode.hpp"
 #include "src/unbound/shell/mouse_sensitivity.hpp"
