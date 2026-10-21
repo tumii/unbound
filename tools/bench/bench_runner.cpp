@@ -68,13 +68,15 @@ std::uint64_t viewerOf(std::vector<std::byte> const& payload) {
     return agent_id;
 }
 
-/// \brief The result of `profiles` and `work`'s knowledge thread with the given counts.
+/// \brief The result of `profiles` and `work`'s knowledge and overlays threads with the given
+///   counts.
 BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::size_t agents_first,
                      std::size_t agents_last) {
     BenchResult result;
     result.threads.push_back(profiles.sim.capture());
     result.threads.push_back(profiles.main.capture());
     result.threads.push_back(work.knowledgeCapture());
+    result.threads.push_back(work.overlaysCapture());
     result.agents_first = agents_first;
     result.agents_last = agents_last;
     result.ticks = static_cast<std::int64_t>(result.threads.front().frames.size());
