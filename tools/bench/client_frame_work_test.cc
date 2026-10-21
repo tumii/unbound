@@ -86,7 +86,7 @@ TEST_F(ClientFrameWorkTest, NoLaserNoBeam) {
     EXPECT_FALSE(work.run(s.world, nullptr, 0, PlayerControls{}, s.map).beam.has_value());
 }
 
-TEST_F(ClientFrameWorkTest, KnowledgeScopeEveryRunAndRepeatedRunsAgree) {
+TEST_F(ClientFrameWorkTest, KnowledgeScopeIsRecordedOnEveryRun) {
     SteppedScene const s = steppedScene({"--laser", "--agent", "x=5000,team=2"}, 30);
     profile::ThreadProfile p(profile::ThreadProfileSettings{"main", {}, 0, {}});
     profile::install(&p);
