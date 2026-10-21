@@ -19,6 +19,7 @@ Draft from the bookkeeping audit (docs/reports/2026-10-21-debt-critic.md); the d
 - [26-10-19-11](../issues/low-26-10-19-11-viewer-stage-reads.md)
 - [26-10-19-12](../issues/low-26-10-19-12-scene-scripts-on-the-stage.md)
 - [26-10-20-02](../issues/low-26-10-20-02-scene-viewer-teamless-and-laser-aim.md)
+- [26-10-21-02](../issues/low-26-10-21-02-scene-viewer-no-profile-or-tab.md)
 
 Also: Checks the viewer cannot photograph become human steps today: PLAYTEST P-MAP-22, P-VIS-04, P-VIS-05, P-HUD-01.
 

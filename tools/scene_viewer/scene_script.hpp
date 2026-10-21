@@ -269,6 +269,8 @@ struct SceneScript {
     int width = 1280;
     int height = 720;
     SceneSpawn spawn = SceneSpawn::k_ground;
+    /// \todo ISSUE 26-10-21-02 Scene viewer cannot show the Profile window or a chosen Player Debug
+    /// tab
     /// `--debug-panel`: shows the ImGui "Player Debug" window (off by default -- a scripted
     /// screenshot has no interactive dev watching it).
     bool debug_panel = false;
