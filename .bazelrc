@@ -61,4 +61,8 @@ build:windows --enable_runfiles
 # make go away by dropping this line.
 build:windows --features=static_link_msvcrt
 
+# Profiling build (tools/profile.sh): debug symbols and frame pointers on top of the default -O2,
+# so the profiled code is the played code and perf can unwind with --call-graph fp.
+build:profile --copt=-g --copt=-fno-omit-frame-pointer --strip=never
+
 try-import %workspace%/.bazelrc.local
