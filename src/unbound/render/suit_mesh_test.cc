@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
@@ -480,6 +481,7 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
         m_layers = buildSuitMeshes(GetParam());
         m_meshes = combinedLayers(m_layers);
         m_stalks = thrusterStalks(GetParam());
+        m_rays = suitExhaustRays(GetParam());
     }
     std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
     FrameOffsetMm jointOf(BodyPart const& part) const {
@@ -489,6 +491,7 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
     std::array<SuitPartMeshes, k_body_part_max> m_layers;
     std::array<EntityMeshData, k_body_part_max> m_meshes;
     std::vector<ThrusterStalk> m_stalks;
+    std::vector<ExhaustRay> m_rays;
 };
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, BuildSuitMeshesTest,
@@ -539,11 +542,17 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                 double value = outside(drawn, p);
                 if (part.kind == BodyPartKind::k_shin) {
                     for (std::size_t m = 0; m < m_stalks.size(); ++m) {
-                        if (thrusterBone(suitThrusters(GetParam())[m]) !=
-                            bodyPartBones(part.kind, part.side).bone) {
+                        ThrusterGeometry const& pod = suitThrusters(GetParam())[m];
+                        if (thrusterBone(pod) != bodyPartBones(part.kind, part.side).bone) {
                             continue;
                         }
-                        value = std::min(value, stalkOutsideMm(m_stalks[m], p));
+                        bool const foot = pod.role == ThrusterRole::k_foot_rear ||
+                                          pod.role == ThrusterRole::k_foot_outer;
+                        value = std::min(value, foot ? std::fabs(thrusterHousingOutsideMm(
+                                                           thrusterHousing(GetParam(), m), m_rays,
+                                                           Vec3<double>{p[0], p[1], p[2]})) -
+                                                           k_housing_cell_mm + cell
+                                                     : stalkOutsideMm(m_stalks[m], p));
                     }
                 }
                 EXPECT_LE(value, cell) << "part " << i;
@@ -690,7 +699,13 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const h = rfu(part.half_extents);
-        double const sole = a[2] - h[2];
+        double const inflation = mmOf(suitGeometry(GetParam()).body_proportions.inflation);
+        double const growth =
+            std::min(mmOf(drawnInflation(BodyPartKind::k_shin,
+                                         suitGeometry(GetParam()).body_proportions.inflation)),
+                     std::floor(inflation - ((1.0 - (1.0 / std::numbers::sqrt2)) *
+                                             mmOf(suitBody(GetParam())[i].rounding))));
+        double const sole = a[2] - h[2] - growth;
         EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
         expectHardEdged(m);
         expectClosedByPosition(m);
