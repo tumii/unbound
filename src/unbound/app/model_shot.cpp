@@ -4,10 +4,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <ostream>
 #include <string>
 #include <utility>
 #include <variant>
@@ -161,15 +161,15 @@ CameraPose modelShotCamera(ModelShotSpec const& spec, PlayerState const& agent) 
 }
 
 /// \brief Parses, steps, renders and writes one model shot; see the header.
-int runModelShot(std::vector<std::string> const& args) {
+int runModelShot(std::vector<std::string> const& args, std::ostream& err) {
     auto const parsed = parseModelShotArgs(args);
     if (std::string const* error = std::get_if<std::string>(&parsed)) {
-        std::fprintf(stderr, "model-shot: %s\n", error->c_str());
+        err << "model-shot: " << *error << '\n';
         return k_exit_bad_spec;
     }
     auto const& [spec, out_png] = std::get<std::pair<ModelShotSpec, std::string>>(parsed);
     if (std::string const conflict = modelShotSpecError(spec); !conflict.empty()) {
-        std::fprintf(stderr, "model-shot: %s\n", conflict.c_str());
+        err << "model-shot: " << conflict << '\n';
         return k_exit_bad_spec;
     }
 
@@ -192,7 +192,7 @@ int runModelShot(std::vector<std::string> const& args) {
     PlayerState const& agent = world.agents.front();
     std::optional<CameraPose> const camera = modelShotCameraIfDefined(spec, agent);
     if (!camera) {
-        std::fprintf(stderr, "model-shot: camera_at and look_at coincide\n");
+        err << "model-shot: camera_at and look_at coincide\n";
         return k_exit_bad_spec;
     }
 
@@ -238,7 +238,7 @@ int runModelShot(std::vector<std::string> const& args) {
     // ISSUE 26-10-18-08 Model shot: framing and overlay switch leftovers
     hud.modal_open = true;
     if (!offscreen->shoot(scene, hud, palette, out_png)) {
-        std::fprintf(stderr, "model-shot: failed to write '%s'\n", out_png.c_str());
+        err << "model-shot: failed to write '" << out_png << "'\n";
         return k_exit_no_render;
     }
     return 0;
