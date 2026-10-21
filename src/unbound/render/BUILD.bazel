@@ -1279,6 +1279,18 @@ cc_library(
     ],
 )
 
+# buildShellPlate's documented relations on a flat grid.
+cc_test(
+    name = "plate_mesh_test",
+    srcs = ["plate_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":plate_mesh",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The thruster mounts as meshes (stalk tubes, arm sockets, the pack shell).
 cc_library(
     name = "mount_mesh",

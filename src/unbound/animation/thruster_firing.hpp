@@ -91,13 +91,17 @@ struct FieldViolation {
 
 /// \brief The table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff
 ///   `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)` and
-///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at or
-///   past `pods` have no bit set. So the table is the span overload's on `suitBody(suit)` and
-///   `suitThrusters(suit)` with the pack body as one more obstacle: every bit set here is set
-///   there; at every `length >= k_thruster_flame_length`, for every orb every cell open for its
-///   role (`thrusterCellOpen(suit, role, side, c)`, animation/thruster_exhaust.hpp; so every cell
-///   whose representative `thrusterForbidden` lets through) has the span overload's bit exactly:
-///   the pack body is cut clear along each such representative the body leaves clear
+///   `exhaustClearsPack(suit, i, thrusterClearanceCellRepresentative(c), length)` and the
+///   representative `e` does not climb inward past the leg (orb `i` of role `k_foot_rear` or
+///   `k_foot_outer` with `e.up > 0`, `e.forward > 0` and `e.right` of the opposite sign to the
+///   orb centre's `right`: the leg's front armour stands there, so no foot orb fires that way);
+///   entries at or past `pods` have no bit set. So the table is the span overload's on
+///   `suitBody(suit)` and `suitThrusters(suit)` with the pack body as one more obstacle: every bit
+///   set here is set there; at every `length >= k_thruster_flame_length`, for every orb every cell
+///   open for its role (`thrusterCellOpen(suit, role, side, c)`, animation/thruster_exhaust.hpp; so
+///   every cell whose representative `thrusterForbidden` lets through) and not climbing past the
+///   leg has the span overload's bit exactly: the pack body is cut clear along each such
+///   representative the body leaves clear
 ///   (`packBodyOutsideMm`), and so are the allowed jet directions of every chest orb at any
 ///   length. Only cells closed to the orb (every sample direction of `thrusterCellOpen` inside a
 ///   forbidden cone) can lose a bit to the pack.
@@ -113,13 +117,15 @@ struct FieldViolation {
 ///   deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
 
-/// \brief Every rest exhaust column of `suit` the firing rule can fire: with `T =
+/// \brief Every rest exhaust column of `suit` the firing rule can fire (a foot orb's cells that
+///   climb inward past the leg are not set in the table, so they give no column): with `T =
 ///   buildThrusterClearance(suit, k_thruster_flame_length)`, per orb `i` of `suitThrusters(suit)`
 ///   in order, one ray per allowed jet direction (`thrusterJetDirection(k, side_i)`, bit `k` clear
 ///   in `thrusterForbiddenMask(suit, role_i)`), in `k` order, then one per cell `c` in index order
 ///   with `thrusterCellOpen(suit, role_i, side_i, c)` and bit `c` of `T.clear[i]` set, along `e =
 ///   thrusterClearanceCellRepresentative(c)`, skipping an `e` equal to one of the orb's jets or to
-///   an earlier cell's `e`. For direction `d`: `origin = c_i + d k_pod_outlet_depth_share R_i`
+///   an earlier cell's `e`. For direction
+///   `d`: `origin = c_i + d k_pod_outlet_depth_share R_i`
 ///   (`c_i`, `R_i` the orb's centre and radius, body frame, mm), `direction = d`, `length =
 ///   k_thruster_flame_length`, `radius_mm = k_pod_outlet_radius_share R_i +
 ///   k_thruster_exhaust_margin + k_pack_carve_extra_mm`, `pod = i`. A mirror pair's rays are
