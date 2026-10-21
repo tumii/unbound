@@ -101,6 +101,7 @@ TEST(RunSceneBenchTest, SimThenMainWithOneFramePerTick) {
     EXPECT_EQ(r.threads[0].thread_name, "sim");
     EXPECT_EQ(r.threads[1].thread_name, "main");
     EXPECT_EQ(r.threads[2].thread_name, "knowledge");
+    EXPECT_FALSE(r.threads[2].frames.empty());
     for (profile::FrameRecord const& f : r.threads[2].frames) {
         int steps = 0;
         for (profile::ScopeEvent const& e : f.scopes) {

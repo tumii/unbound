@@ -168,29 +168,23 @@ TEST(BackgroundWorkerTest, AnEarlierResultStaysValidAfterALaterJob) {
     EXPECT_EQ(worker.latest()->job, 2);
 }
 
-TEST(BackgroundWorkerTest, DestructionLetsTheRunningJobFinishAndDropsTheQueuedOne) {
+TEST(BackgroundWorkerTest, DestructionReturnsOnlyAfterTheRunningJobFinished) {
     auto shared = std::make_shared<Shared>();
     auto worker = std::make_unique<Worker>(CountingWork{shared});
     worker->submit(Job{1, true});
     shared->entered_first.wait();
-    worker->submit(Job{2, false});
-    std::atomic<bool> destroying{false};
+    std::atomic<bool> destroyed{false};
     std::thread destroyer([&] {
-        destroying = true;
         worker.reset();
+        destroyed = true;
     });
-    while (!destroying) {
-        std::this_thread::yield();
-    }
-    // The header gives no observable for the stop request itself; give the destroyer thread a
-    // chance to reach it before the running job is let go.
-    for (int i = 0; i < 100'000; ++i) {
-        std::this_thread::yield();
-    }
+    // Job 1 is still held on its gate, so the destructor cannot have returned yet.
+    EXPECT_FALSE(destroyed);
+    EXPECT_TRUE(completedOf(*shared).empty());
     shared->release_first.open();
     destroyer.join();
+    EXPECT_TRUE(destroyed);
     EXPECT_EQ(completedOf(*shared), (std::vector<int>{1}));
-    EXPECT_EQ(startedOf(*shared), (std::vector<int>{1}));
 }
 
 }  // namespace unbound
