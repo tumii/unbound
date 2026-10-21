@@ -85,6 +85,7 @@ inline constexpr double k_housing_cell_mm = 4.0;
 ///   grid, grid-shift choice, topology and normals, positions offset by the move), up to
 ///   floating-point rounding of the corner samples.
 /// \pre `suit` valid; `pod < suitThrusters(suit).size()`.
+/// \todo ISSUE 26-10-21-18 Housing mesh: silent fold fallback, build-time margin
 [[nodiscard]] EntityMeshData buildThrusterHousingMesh(suit::SuitType suit, std::size_t pod,
                                                       FrameOffsetMm bone_joint);
 
