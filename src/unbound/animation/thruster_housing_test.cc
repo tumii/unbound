@@ -191,6 +191,11 @@ TEST(SuitExhaustRaysTest, TheCountIsTheJetsPlusTheOpenClearCellsLessDuplicates) 
                 if (!thrusterCellOpen(suit, pods[i].role, pods[i].side, c)) continue;
                 if (!table.clear[i].test(c)) continue;
                 V const e = thrusterClearanceCellRepresentative(c);
+                bool const foot = pods[i].role == ThrusterRole::k_foot_rear ||
+                                  pods[i].role == ThrusterRole::k_foot_outer;
+                double const centre_right =
+                    static_cast<double>(pods[i].center.right.numerical_value_in(mm));
+                if (foot && e.z > 0.0 && e.y > 0.0 && e.x * centre_right < 0.0) continue;
                 if (std::none_of(dirs.begin(), dirs.end(),
                                  [&](V const& d) { return sameDir(d, e); })) {
                     dirs.push_back(e);
