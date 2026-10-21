@@ -187,9 +187,14 @@ TEST(ScaleMailCoversTest, IsTrueForExactlyTheNineNeckTorsoAndLimbKinds) {
 
 // The documented formula, rebuilt from the layout's fields.
 MilliMeterI32 expectedReach(ArmorLayout const& a, BodyPartKind k) {
-    MilliMeterI32 const scale = a.scale_mail && isScaleKind(k) ? 4 * a.scale_thickness : 0 * mm;
+    MilliMeterI32 const scale = a.scale_mail && isScaleKind(k) && k != BodyPartKind::k_shin
+                                    ? 4 * a.scale_thickness
+                                    : 0 * mm;
     MilliMeterI32 plate = 0 * mm;
-    if (k == BodyPartKind::k_shin) plate = 4 * a.plate_thickness;
+    if (k == BodyPartKind::k_shin) {
+        plate = 4 * a.plate_thickness;
+        if (a.shin_shell) plate += (2 * a.plate_thickness) + k_shell_gap + k_shell_layer_gap;
+    }
     if (k == BodyPartKind::k_chest) plate = 5 * a.plate_thickness;
     if (k == BodyPartKind::k_abdomen && a.abdomen_chevrons > 0) plate = 5 * a.plate_thickness;
     if (k == BodyPartKind::k_shoulder_joint && a.shoulder_chevrons > 0) {
@@ -214,7 +219,8 @@ TEST(ArmorReachTest, TheScaleLayerAddsOnlyOnCoveredKindsWithScaleMail) {
     with.scale_mail = true;
     without.scale_mail = false;
     for (BodyPartKind const k : k_all_kinds) {
-        MilliMeterI32 const extra = isScaleKind(k) ? 4 * with.scale_thickness : 0 * mm;
+        MilliMeterI32 const extra =
+            isScaleKind(k) && k != BodyPartKind::k_shin ? 4 * with.scale_thickness : 0 * mm;
         EXPECT_EQ(armorReach(with, k), armorReach(without, k) + extra) << static_cast<int>(k);
     }
 }
@@ -240,6 +246,7 @@ TEST(ArmorReachTest, ShinAndChestAlwaysCarryALappedPlateAndTheForearmOnePlate) {
     for (suit::SuitType const s : k_suits) {
         ArmorLayout a = armorLayout(s);
         a.scale_mail = false;
+        a.shin_shell = false;
         EXPECT_EQ(armorReach(a, BodyPartKind::k_shin), 4 * a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_chest), 5 * a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_forearm), a.plate_thickness);
