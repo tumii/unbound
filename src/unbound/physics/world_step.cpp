@@ -62,9 +62,11 @@ weapon::WeaponType mineBlastWeapon(weapon::PayloadType payload) {
                                         weapon::PayloadType::k_explosive);
 }
 
-std::int64_t microsSince(std::chrono::steady_clock::time_point start) {
-    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() -
-                                                                 start)
+/// \brief std::chrono::steady_clock::now() since its epoch, in ns (the timing side channel's
+/// clock).
+std::int64_t steadyNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
 
@@ -152,7 +154,7 @@ Vec3<ExactSpeed> applyShotRecoil(PlayerState& shooter, ProjectileState const& ce
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out, WorldStepEvents* events_out,
                      std::vector<AgentDebugSample>* debug_out) {
-    auto const tick_start = std::chrono::steady_clock::now();
+    std::int64_t const tick_start_ns = steadyNs();
     MovementConstraint const constraint = effectiveConstraint(prev);
     // Damage/explosion records are always collected locally, regardless of whether the caller
     // wants a copy back (events_out may be null on the client/replay hot path) -- the flag pass
@@ -188,11 +190,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     next.flags = prev.flags;
     next.rules.flag_return_ns = prev.rules.flag_return_ns;
     std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
+    std::int64_t const agents_start_ns = steadyNs();
     NanosecondI64 const dt = k_physics_tick_ns * ns;
 
     // Step every agent by its own input (missing input => default/no-keys, the
     // uncontrolled bots).
-    auto const agents_start = std::chrono::steady_clock::now();
     next.agents.reserve(prev.agents.size());
     // This tick's per-agent step outputs, parallel to next.agents by index until the death prune
     // at the end of this function (nothing in between adds or removes an agent).
@@ -250,7 +252,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         outputs.push_back(std::move(output));
         samples.push_back(step_result.presentation);
     }
-    std::int64_t const agents_step_us = microsSince(agents_start);
 
     // A melee swing's own event, one per commit -- the local/host sound path's trigger. The wedge
     // visual is drawn from the swing state itself (AgentLive::melee.swing_remaining_ns/
@@ -275,7 +276,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(p);
     }
 
-    auto const projectiles_start = std::chrono::steady_clock::now();
     std::vector<LateShockwaveSweep> late_sweeps;
     std::vector<ShotRecoil> shot_recoils;
     // Spawn any fired projectiles before stepping, so a just-fired round takes
@@ -324,6 +324,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                         (fire->first_projectile_id & 0xFFFF'FFFFULL) + pellets);
         }
     }
+    std::int64_t const projectiles_start_ns = steadyNs();
     // The arm's launch: independent of the fire loop above, so a chaingun burst and an arm
     // launch on the same tick get consecutive projectile ids (both draw from the same per-agent
     // projectiles_spawned counter) and each its own FireEvent -- see
@@ -541,7 +542,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
     carryAttachedProjectiles(next.agents, &next.projectiles);
-    std::int64_t const projectiles_step_us = microsSince(projectiles_start);
 
     // Mine conversion: a thrown hover mine that just settled (stepProjectile set motion to
     // k_hover this tick) becomes a mine deployable instead of ever surviving as a projectile --
@@ -558,7 +558,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     }
     std::erase_if(next.projectiles, settledMine);
 
-    auto const collision_start = std::chrono::steady_clock::now();
+    std::int64_t const collisions_start_ns = steadyNs();
     // A swing lands the tick it commits -- resolved before the projectile pass, so melee and a
     // simultaneous shot both land on the same tick they're each requested.
     resolveMeleeHits(&next.agents, outputs, next.tick, damage_out, next.rules.friendly_fire);
@@ -573,7 +573,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // ISSUE 26-10-18-15 Idle agent moves below the floor on the first tick
     resolveAgentCollisions(&next.agents, prev.agents, next.tick, damage_out,
                            next.rules.friendly_fire);
-    std::int64_t const collision_resolve_us = microsSince(collision_start);
+    std::int64_t const tethers_mines_start_ns = steadyNs();
 
     // The grapple tether pass:
     // after resolveAgentCollisions so it sees this tick's final positions, before the mine pass --
@@ -617,6 +617,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 DeployableDestroyedEvent{0, deployable.spawn.id});
         }
     }
+    std::int64_t const explosions_start_ns = steadyNs();
 
     // Any projectile flagged for despawn this tick spawns its explosion (if its
     // kind has one) and applies the one-shot blast to every agent before it's
@@ -703,6 +704,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::erase_if(next.explosions, [&](Explosion const& e) {
         return toNanos(next.tick - e.spawn_timestamp) >= k_explosion_visual_lifetime_ns;
     });
+    std::int64_t const deployables_start_ns = steadyNs();
 
     // Shield regen runs after this tick's damage, so a hit this tick closes the gate this tick --
     // the same order as an agent's own step().
@@ -741,6 +743,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
     std::erase_if(next.deployables, [](DeployableState const& d) { return d.live.hitpoints <= 0; });
+    std::int64_t const flags_start_ns = steadyNs();
 
     // The flag pass: the forced drops of this tick's direct
     // hits and the overcharge drops launch
@@ -756,6 +759,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     advanceFlags(&next, map, dt, events_out);
     unearthPlantedFlags(&next, local_explosions, shockwave_flag_pushes);
     resolveFlagTouches(&next, events_out);
+    std::int64_t const finish_start_ns = steadyNs();
 
     // An agent drained to 0 armor is dead -- remove its capsule, the EGO
     // INCLUDED: "I have no body" is the app's death signal (the published
@@ -812,10 +816,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     std::erase_if(next.agents, [](PlayerState const& a) { return a.live.vitals.armor <= 0; });
 
     if (timing_out != nullptr) {
-        timing_out->agents_step_us = agents_step_us;
-        timing_out->projectiles_step_us = projectiles_step_us;
-        timing_out->collision_resolve_us = collision_resolve_us;
-        timing_out->total_us = microsSince(tick_start);
+        std::int64_t const finish_end_ns = steadyNs();
+        timing_out->started_ns = tick_start_ns;
+        timing_out->solids_ns = agents_start_ns - tick_start_ns;
+        timing_out->agents_ns = projectiles_start_ns - agents_start_ns;
+        timing_out->projectiles_ns = collisions_start_ns - projectiles_start_ns;
+        timing_out->collisions_ns = tethers_mines_start_ns - collisions_start_ns;
+        timing_out->tethers_mines_ns = explosions_start_ns - tethers_mines_start_ns;
+        timing_out->explosions_ns = deployables_start_ns - explosions_start_ns;
+        timing_out->deployables_ns = flags_start_ns - deployables_start_ns;
+        timing_out->flags_ns = finish_start_ns - flags_start_ns;
+        timing_out->finish_ns = finish_end_ns - finish_start_ns;
+        timing_out->total_ns = finish_end_ns - tick_start_ns;
         timing_out->agent_count = static_cast<int>(next.agents.size());
         timing_out->projectile_count = static_cast<int>(next.projectiles.size());
     }

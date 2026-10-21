@@ -48,6 +48,10 @@ struct NetConfig {
     /// --model-shot: every argv entry after the flag, verbatim (the shot's own flags, parsed by
     /// parseModelShotArgs); empty otherwise.
     std::vector<std::string> model_shot_args;
+    /// --profile-out: the capture directory (written at exit); empty = no capture.
+    std::string profile_out;
+    /// --profile-seconds: quit after this many seconds of frames; nullopt = run until closed.
+    std::optional<int> profile_seconds;
     /// True when argv named what to do: --host, --connect, --serve, --configure, --tutorial,
     /// --play, --replay or --model-shot. False for a bare launch (and for option-only launches such
     /// as --port 7788).
@@ -68,8 +72,13 @@ struct NetConfig {
 ///   read as a flag of this parser, none is warned about). Any of --host/--connect/--serve/
 ///   --configure/--tutorial/--play/--replay/--model-shot appearing in the scanned argv sets
 ///   explicit_mode true; --port, --config-dir and
-///   --config alone do not. Any other token is ignored and warned to stdout.
-///   Later flags win over earlier ones for the same field.
+///   --config alone do not. `--profile-out DIR` consumes the next entry into profile_out; a
+///   trailing `--profile-out` leaves profile_out empty and warns. `--profile-seconds N` consumes
+///   the next entry and accepts a decimal integer 1..86400 into profile_seconds; anything else
+///   (0, negative, "1.5", "abc", a value out of range, a missing value) leaves profile_seconds
+///   nullopt and warns. Neither profile flag sets explicit_mode. Any other token is ignored and
+///   warned to stdout. Later flags win over earlier ones for the same field (an invalid or
+///   trailing later profile flag resets its field to empty or nullopt).
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
 
 /// \brief The launch a portable folder gets: a bare start opens the browser panel first.

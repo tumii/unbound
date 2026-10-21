@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
@@ -62,8 +64,8 @@ class SessionViewBuilder {
     void setSession(SessionInfo info, std::uint8_t team_count);
     /// \brief Replaces `SessionView::ping`.
     void setPing(NetworkPing ping);
-    /// \brief Replaces `SessionView::timing`.
-    void setTiming(PhysicsTickTiming timing);
+    /// \brief Replaces `SessionView::session_profile`.
+    void setSessionProfile(std::shared_ptr<profile::LiveProfile const> session_profile);
     /// \brief Replaces `SessionView::hit`.
     void setHit(HitConfirmation hit);
     /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.

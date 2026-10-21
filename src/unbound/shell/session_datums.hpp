@@ -19,6 +19,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -307,7 +308,9 @@ struct SessionView {
     SessionInfo session;
     std::uint8_t team_count = 0;
     NetworkPing ping;
-    PhysicsTickTiming timing;
+    /// \brief The session thread's live profile, republished every k_live_publish_period_ns; null
+    ///   until the first publish or when the session runs unprofiled.
+    std::shared_ptr<profile::LiveProfile const> session_profile;
     HitConfirmation hit;
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)

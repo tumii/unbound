@@ -39,6 +39,7 @@
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/launch.hpp"
+#include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
 #include "src/unbound/app/model_shot.hpp"
@@ -120,6 +121,9 @@
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/profile/capture_json.hpp"
+#include "unbound/profile/profile_data.hpp"
+#include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -689,6 +693,9 @@ int main(int argc, char** argv) {
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until the process is terminated.
     if (net.mode == NetMode::k_serve) {
+        if (!net.profile_out.empty() || net.profile_seconds.has_value()) {
+            std::printf("[profile] --profile-out is ignored for --serve\n");
+        }
         unbound::runDedicatedServer(
             &map,
             unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
@@ -791,7 +798,8 @@ int main(int argc, char** argv) {
     unbound::LatchedInputBuffer input_buffer;
     // Everything the session threads publish about the game this tick, as one atomic value
     // -- world (ego/others/projectiles/explosions/deployables/flags), roster,
-    // stats, match, chat, session info, ping, timing, hit confirmation and the tutorial view.
+    // stats, match, chat, session info, ping, session profile, hit confirmation and the tutorial
+    // view.
     unbound::SnapshotBuffer<unbound::SessionView> session_view_buffer;
     unbound::SnapshotBuffer<unbound::RespawnRequest> respawn_buffer;
     // Live identity update channel: the config menu publishes here on a
@@ -922,6 +930,13 @@ int main(int argc, char** argv) {
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
+    bool const profile_capture = !net.profile_out.empty();
+    std::int64_t const profile_retain_ns = profile_capture ? unbound::profile::k_capture_retain_ns
+                                                           : unbound::profile::k_live_window_ns;
+    std::int64_t const profile_warmup_ns =
+        profile_capture ? unbound::profile::k_capture_warmup_ns : 0;
+    unbound::profile::ThreadProfile session_profile(unbound::profile::ThreadProfileSettings{
+        "session", profile_retain_ns, profile_warmup_ns, unbound::k_physics_tick_ns});
     std::jthread physics_thread;
     switch (net.mode) {
         case NetMode::k_local:
@@ -931,7 +946,7 @@ int main(int argc, char** argv) {
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
                 effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
-                &spawn_release_buffer);
+                &spawn_release_buffer, &session_profile);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -944,7 +959,7 @@ int main(int argc, char** argv) {
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -955,7 +970,7 @@ int main(int argc, char** argv) {
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                 &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
                 &replay_buffer, client_replay_settings, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:
@@ -964,7 +979,7 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runReplayThread, std::move(*replay_reader),
                 std::filesystem::path(net.replay_path).filename().string(), &session_view_buffer,
-                &playback_command_buffer, &sound_queue, &scene_queue);
+                &playback_command_buffer, &sound_queue, &scene_queue, &session_profile);
             break;
     }
 
@@ -1088,9 +1103,22 @@ int main(int argc, char** argv) {
         }
     }
 
+    unbound::profile::ThreadProfile main_profile(unbound::profile::ThreadProfileSettings{
+        "main", profile_retain_ns, profile_warmup_ns, unbound::profile::k_main_frame_budget_ns});
+    auto const profile_start = std::chrono::steady_clock::now();
+    unbound::app::ProfileInstall const main_profile_install(&main_profile);
+    unbound::app::LiveProfilePublisher main_profile_publisher;
     bool running = true;
     while (running) {
+        unbound::profile::FrameScope const main_frame;
+        std::optional<unbound::profile::Scope> phase;
+        phase.emplace("main.top");
         auto const frame_start = std::chrono::steady_clock::now();
+        if (net.profile_seconds.has_value() &&
+            frame_start - profile_start >= std::chrono::seconds(*net.profile_seconds)) {
+            running = false;
+            continue;
+        }
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
 
@@ -1306,6 +1334,7 @@ int main(int argc, char** argv) {
         }
 
         // 1. Pump: this frame's events and every pump-time value the shell reads.
+        phase.emplace("main.pump");
         unbound::shell::PanelFlags pump_panels;
         pump_panels.settings_open = config_menu.open;
         pump_panels.settings_capturing = config_menu.capturing.has_value();
@@ -1333,6 +1362,7 @@ int main(int argc, char** argv) {
             frame.aim_world = ownLookAim(view->local.state, shell.cameras.look_heading_yaw,
                                          shell.cameras.look_view_pitch, map);
         }
+        phase.reset();
         frame.applied_relative_mouse = applied_relative_mouse;
         frame.window_width = window_width;
         frame.window_height = window_height;
@@ -1343,6 +1373,7 @@ int main(int argc, char** argv) {
                                              &flag_stands, map_max_terrain_mm};
         frame.make_body = &unbound::makeSpawnState;
         if (view->local.has_body) {
+            unbound::profile::Scope const ski_lock_face_scope("main.ski_lock_face");
             frame.ego_lock_face = unbound::skiLockFaceNear(
                 view->local.state, map, unbound::worldSolids(map, *view->deployables));
         }
@@ -1361,10 +1392,12 @@ int main(int argc, char** argv) {
         frame.session = &shell_session;
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
         if (map_changed) knowledge_tracker.reset();
+        phase.emplace("main.knowledge");
         frame.knowledge = unbound::app::updateLocalKnowledge(knowledge_tracker, *view, map,
                                                              shell.funnel.local_agent_id);
 
         // 2. The shell's frame (shell/shell.hpp).
+        phase.emplace("main.shell");
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
 
         // 3. Routes: ImGui, the key walkthrough and the binding capture see the raw events in
@@ -1466,6 +1499,7 @@ int main(int argc, char** argv) {
         // 6. Panels: the backend starts the ImGui frame, the app submits its own windows
         // (settings menu / loadout / chat / funnel / tutorial), then drawFrame draws the HUD +
         // world and runs ImGui::Render internally.
+        phase.emplace("main.panels");
         renderer->beginFrame();
 
         if (connecting) {
@@ -1847,11 +1881,15 @@ int main(int argc, char** argv) {
         out.frame.overlays.match = match_view;
 
         // 7. The HUD state and the scene from the shell's frame, then the draw.
+        phase.emplace("main.scene");
         unbound::HudState hud_state =
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
+        hud_state.main_profile =
+            main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;
+        phase.reset();
 
         // The own path tube (C) and the marker laser (V) with the lasered agent's path, from the
         // published world through the cache; the grapple aim help and every marker turret's beam.
@@ -1869,6 +1907,7 @@ int main(int argc, char** argv) {
             preview_frame.knowledge = frame.knowledge;
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
+            phase.emplace("main.previews");
             unbound::app::PreviewOverlays const& previews =
                 preview_cache.update(preview_frame, scene, shell.palette);
             scene.trajectory_tubes = previews.tubes;
@@ -1878,6 +1917,7 @@ int main(int argc, char** argv) {
             scene.marker_beams.insert(scene.marker_beams.end(), previews.agent_beams.begin(),
                                       previews.agent_beams.end());
             scene.grapple_aim = previews.grapple_aim;
+            phase.emplace("main.ballistic_tilt");
             if (view->round_epoch != ballistic_tilt_epoch) {
                 ballistic_tilt_cache.reset();
                 ballistic_tilt_epoch = view->round_epoch;
@@ -1892,6 +1932,7 @@ int main(int argc, char** argv) {
             scene.ballistic_tilts = ballistic_tilt_cache.tilts();
             scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
                 scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+            phase.reset();
         } else {
             preview_cache.reset();
             ballistic_tilt_cache.reset();
@@ -1927,12 +1968,15 @@ int main(int argc, char** argv) {
                 drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
             }
         }
+        phase.emplace("main.draw");
         renderer->drawFrame(scene, hud_state, shell.palette);
 
+        phase.emplace("main.screenshot");
         if (auto shot = renderer->takeScreenshot()) {
             unbound::app::saveScreenshot(*shot, config.screenshot_dir);
         }
 
+        phase.emplace("main.sleep");
         auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
         if (frame_elapsed < min_frame_duration) {
             std::this_thread::sleep_for(min_frame_duration - frame_elapsed);
@@ -1941,6 +1985,16 @@ int main(int argc, char** argv) {
 
     physics_thread.request_stop();
     physics_thread.join();
+    if (profile_capture) {
+        std::string profile_source = "play";
+        for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
+        std::array<unbound::profile::ThreadCapture, 2> const captures = {main_profile.capture(),
+                                                                         session_profile.capture()};
+        if (unbound::profile::writeCapture(net.profile_out, profile_source, captures)) {
+            std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
+                        net.profile_out.c_str(), net.profile_out.c_str());
+        }
+    }
     sound_thread.request_stop();
     sound_thread.join();
 

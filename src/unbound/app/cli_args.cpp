@@ -1,9 +1,29 @@
 #include "src/unbound/app/cli_args.hpp"
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
+#include <string_view>
+#include <system_error>
 
 namespace unbound::app {
+
+namespace {
+
+constexpr int k_profile_seconds_max = 86'400;
+
+/// \brief `text` as a decimal integer in 1..k_profile_seconds_max, nullopt for anything else.
+std::optional<int> parseProfileSeconds(std::string_view text) {
+    int value = 0;
+    auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (text.empty() || error != std::errc{} || end != text.data() + text.size() || value < 1 ||
+        value > k_profile_seconds_max) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+}  // namespace
 
 NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
     NetConfig config;
@@ -45,6 +65,21 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
             if (i + 1 < argc) config.config_dir = argv[++i];
         } else if (arg == "--config") {
             if (i + 1 < argc) config.config_name = argv[++i];
+        } else if (arg == "--profile-out") {
+            if (i + 1 < argc) {
+                config.profile_out = argv[++i];
+            } else {
+                config.profile_out.clear();
+                std::printf("[profile] --profile-out needs a directory\n");
+            }
+        } else if (arg == "--profile-seconds") {
+            std::string_view const value =
+                i + 1 < argc ? std::string_view(argv[++i]) : std::string_view();
+            config.profile_seconds = parseProfileSeconds(value);
+            if (!config.profile_seconds.has_value()) {
+                std::printf("[profile] --profile-seconds needs a whole number in 1..%d\n",
+                            k_profile_seconds_max);
+            }
         } else {
             std::printf("[net] ignoring unknown argument '%s'\n", arg.c_str());
         }

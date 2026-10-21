@@ -1,0 +1,74 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The frame and scope recorder every thread of the client and the bench times itself with, its
+# summaries and its JSON writers. Std only: depends on nothing outside this package
+# (scripts/check_structural_deps.sh assertion 16), and no simulation package depends on it
+# (assertion 15).
+package(default_visibility = [
+    "//src:__subpackages__",
+    "//tests:__subpackages__",
+    "//tools:__subpackages__",
+    "//unbound:__subpackages__",
+])
+
+cc_library(
+    name = "data",
+    hdrs = ["profile_data.hpp"],
+)
+
+cc_library(
+    name = "summary",
+    srcs = ["summary.cpp"],
+    hdrs = ["summary.hpp"],
+    deps = [":data"],
+)
+
+cc_library(
+    name = "thread_profile",
+    srcs = ["thread_profile.cpp"],
+    hdrs = ["thread_profile.hpp"],
+    deps = [
+        ":data",
+        ":summary",
+    ],
+)
+
+cc_library(
+    name = "capture_json",
+    srcs = ["capture_json.cpp"],
+    hdrs = ["capture_json.hpp"],
+    deps = [
+        ":data",
+        ":summary",
+    ],
+)
+
+cc_test(
+    name = "summary_test",
+    srcs = ["summary_test.cc"],
+    deps = [
+        ":summary",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "thread_profile_test",
+    srcs = ["thread_profile_test.cc"],
+    deps = [
+        ":thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "capture_json_test",
+    srcs = ["capture_json_test.cc"],
+    deps = [
+        ":capture_json",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

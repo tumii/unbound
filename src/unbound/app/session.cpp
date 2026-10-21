@@ -22,11 +22,13 @@
 #include <vector>
 
 #include "src/unbound/app/host_port_mapping.hpp"
+#include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/sound_feed.hpp"
+#include "src/unbound/app/step_timing_scopes.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -170,18 +172,6 @@ class CorrectionSmoother {
     double m_y = 0.0;
     double m_z = 0.0;
 };
-
-// Shared HUD-timing publish: maps the physics-layer timing onto the render-
-// layer HUD struct (the "ego step" slot covers all agents, not just the ego).
-void publishTiming(WorldStepTiming const& step_timing, SessionViewBuilder* session_view) {
-    PhysicsTickTiming timing;
-    timing.ego_step_us = step_timing.agents_step_us;
-    timing.projectiles_step_us = step_timing.projectiles_step_us;
-    timing.collision_resolve_us = step_timing.collision_resolve_us;
-    timing.total_us = step_timing.total_us;
-    timing.projectile_count = step_timing.projectile_count;
-    session_view->setTiming(timing);
-}
 
 /// \brief The console wording of a join refusal: "kicked by the server" for k_kicked, "the
 ///   server is full" for k_server_full.
@@ -455,7 +445,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         spool->view.setReplayStatus(live.replay_status);
         spool->view.setPing(live.ping);
         spool->view.setConnectProgress(live.connect);
-        spool->view.setTiming(live.timing);
+        spool->view.setSessionProfile(live.session_profile);
         spool->view.setLocalDeath(live.local_death);
         bool const jumped = !was_spooled || clock.jumps() != jumps_before;
         spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
@@ -1245,7 +1235,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
                       int bots, int bot_team, app::TutorialChannels tutorial,
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
-                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer) {
+                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
+                      profile::ThreadProfile* profile) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -1523,7 +1514,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     auto last_warn_time = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     app::TimeScale previous_time_scale{};
     bool loops_silenced_for_pause = false;
+    app::ProfileInstall const profile_install(profile);
+    app::LiveProfilePublisher profile_publisher;
+    std::shared_ptr<profile::LiveProfile const> paused_published_profile;
     while (!stop_token.stop_requested()) {
+        std::optional<profile::FrameScope> frame_scope;
+        frame_scope.emplace();
+        std::optional<profile::Scope> requests_scope;
+        requests_scope.emplace("session.requests");
         app::TimeScale const time_scale =
             time_scale_buffer == nullptr ? app::TimeScale{} : time_scale_buffer->read();
         if (time_scale != previous_time_scale) {
@@ -1534,6 +1532,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             if (!loops_silenced_for_pause) {
                 scene_queue->publish(SoundScene{TapeState{0.0, sound_epoch_ns}, nowNs(), {}});
                 loops_silenced_for_pause = true;
+            }
+            requests_scope.reset();
+            frame_scope.reset();
+            std::shared_ptr<profile::LiveProfile const> paused_profile =
+                profile_publisher.refresh(profile, profile::nowNs());
+            if (paused_profile != paused_published_profile) {
+                paused_published_profile = paused_profile;
+                session_view.setSessionProfile(std::move(paused_profile));
+                session_view.publish(session_view_buffer);
             }
             next_tick += std::chrono::nanoseconds(k_tick_ns);
             std::this_thread::sleep_until(next_tick);
@@ -1698,9 +1705,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
 
         PlayerInputState const ego_input = input_buffer->consume();
+        requests_scope.reset();
         WorldStepTiming step_timing;
         if (k_networked) {
             link->advance();
+            std::optional<profile::Scope> reconcile_scope;
+            reconcile_scope.emplace("session.client_reconcile");
             // (1) Reconcile to any snapshot that has arrived, newest only -- an
             // older, reordered one must never roll the prediction backwards.
             for (auto const& [from, datagram] : link->client().receive()) {
@@ -1722,6 +1732,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     last_applied_snapshot_ns = snapshot_ns;
                 }
             }
+            reconcile_scope.reset();
+            std::optional<profile::Scope> predict_scope;
+            predict_scope.emplace("session.client_predict");
             // (2) Predict the ego locally (instant feel), pacing toward the
             // configured lead over the server (up to two steps per loop while
             // the lead ramps up, then one), and ship each STAMPED input -- the
@@ -1738,6 +1751,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     link->client().send(encodeActions(predicted.actions));
                 }
             }
+            predict_scope.reset();
             // (3) Server buffers the tick-tagged controls and the authored actions (bots stand:
             // no input), advances, and emits a snapshot on cadence.
             for (auto const& [from, datagram] : link->server().receive()) {
@@ -1749,7 +1763,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     server.queueControls(k_ego_agent_id, controls);
                 }
             }
-            server.tick(&step_timing);
+            {
+                profile::Scope const server_tick_scope("session.server_tick");
+                server.tick(&step_timing);
+                app::recordStepTiming(step_timing);
+            }
             // Verdicts on the ego's actions reach the predicting client directly (no simulated
             // delay; they are rare).
             std::vector<ActionVerdict> ego_verdicts;
@@ -1771,7 +1789,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // Host renders authoritative directly: no channel, no prediction.
             server.setInput(k_ego_agent_id, ego_input);
             std::vector<AgentDebugSample> server_debug;
-            server.tick(&step_timing, &server_debug);
+            {
+                profile::Scope const server_tick_scope("session.server_tick");
+                server.tick(&step_timing, &server_debug);
+                app::recordStepTiming(step_timing);
+            }
             session_view.observeRounds(server.state());
             session_view.setAgentDebug(std::move(server_debug));
         }
@@ -1791,26 +1813,27 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // No `else` branch: SessionView::tutorial defaults to (and stays) nullopt outside a
         // tutorial session -- runHostThread/runClientThread never touch it either.
 
-        publishTiming(step_timing, &session_view);
+        std::optional<profile::Scope> publish_scope;
+        publish_scope.emplace("session.publish");
 
         // Safeguard: if a single tick is already eating more than half its
         // 10ms budget, that's worth knowing about immediately, rate-limited so
         // a sustained overrun doesn't flood stderr.
         auto const now = std::chrono::steady_clock::now();
-        if (step_timing.total_us > k_tick_budget_warn_us &&
+        if (step_timing.total_ns / 1000 > k_tick_budget_warn_us &&
             now - last_warn_time >= std::chrono::nanoseconds(k_tick_budget_warn_interval_ns)) {
             std::fprintf(stderr,
                          "[physics] tick took %lldus (budget warning at %lldus of %lldus/tick) "
                          "with %d projectiles -- step=%lldus projectiles=%lldus "
                          "collisions=%lldus\n",
-                         static_cast<long long>(step_timing.total_us),
+                         static_cast<long long>(step_timing.total_ns / 1000),
                          static_cast<long long>(k_tick_budget_warn_us),
                          static_cast<long long>(
                              k_physics_tick.numerical_value_in(mp_units::si::second) * 1'000'000.0),
                          step_timing.projectile_count,
-                         static_cast<long long>(step_timing.agents_step_us),
-                         static_cast<long long>(step_timing.projectiles_step_us),
-                         static_cast<long long>(step_timing.collision_resolve_us));
+                         static_cast<long long>(step_timing.agents_ns / 1000),
+                         static_cast<long long>(step_timing.projectiles_ns / 1000),
+                         static_cast<long long>(step_timing.collisions_ns / 1000));
             last_warn_time = now;
         }
 
@@ -1888,9 +1911,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                                sound_now_ns, &loop_prev_velocity));
 
         // The tick's one atomic publish: every setter this iteration called (world, roster,
-        // stats, match, chat, session info, ping, timing, hit, tutorial) lands on the render
-        // thread together.
+        // stats, match, chat, session info, ping, session profile, hit, tutorial) lands on the
+        // render thread together.
+        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
         session_view.publish(session_view_buffer);
+        publish_scope.reset();
+        frame_scope.reset();
 
         next_tick += std::chrono::nanoseconds(app::tickWallPeriodNs(time_scale, k_tick_ns));
         std::this_thread::sleep_until(next_tick);
@@ -1921,7 +1947,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<ReplayRequest>* replay_buffer,
                    SnapshotBuffer<PlaybackCommand> const* playback_commands,
                    SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
-                   SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam) {
+                   SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
+                   profile::ThreadProfile* profile) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -2063,7 +2090,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     LiveSpool spool;
 
     auto next_tick = std::chrono::steady_clock::now();
+    app::ProfileInstall const profile_install(profile);
+    app::LiveProfilePublisher profile_publisher;
     while (!stop_token.stop_requested()) {
+        std::optional<profile::FrameScope> frame_scope;
+        frame_scope.emplace();
+        std::optional<profile::Scope> requests_scope;
+        requests_scope.emplace("session.requests");
         RespawnRequest const respawn = respawn_buffer->read();
         if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
@@ -2164,6 +2197,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
 
         PlayerInputState const local_input = input_buffer->consume();
+        requests_scope.reset();
+        std::optional<profile::Scope> poll_scope;
+        poll_scope.emplace("session.poll");
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
         for (PendingCommand const& pending : host.takePendingCommands()) {
@@ -2185,15 +2221,24 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                     mode_rules.team_count);
             }
         }
+        poll_scope.reset();
         WorldStepTiming step_timing;
         std::vector<AgentDebugSample> host_debug;
-        host.tick(&step_timing, &host_debug);
-        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
-                          host.presentation());
+        {
+            profile::Scope const server_tick_scope("session.server_tick");
+            host.tick(&step_timing, &host_debug);
+            app::recordStepTiming(step_timing);
+        }
+        {
+            profile::Scope const record_scope("session.record");
+            replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed(),
+                              host.presentation());
+        }
+        std::optional<profile::Scope> publish_scope;
+        publish_scope.emplace("session.publish");
         session_view.setReplayStatus(replay.status());
         session_view.observeRounds(host.state());
         session_view.setAgentDebug(std::move(host_debug));
-        publishTiming(step_timing, &session_view);
         // The render thread names/colors agents from the host's roster (its
         // own identity + the joiner's, once announced).
         session_view.setRoster(host.roster());
@@ -2255,9 +2300,12 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         session_view.setPresentation(host.presentation());
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
+        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_scene), session_view_buffer, sound_queue,
                              scene_queue);
+        publish_scope.reset();
+        frame_scope.reset();
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -2285,7 +2333,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
-                     SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam) {
+                     SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
+                     profile::ThreadProfile* profile) {
     SessionViewBuilder session_view;
     // The client's own recording: its presented world, what it was told
     // and, at high fidelity, its own controls and actions. A map begins the first time the server
@@ -2636,9 +2685,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::vector<BounceEvent> own_bounces;
     std::vector<BounceEvent> remote_bounces;
     auto next_tick = std::chrono::steady_clock::now();
+    app::ProfileInstall const profile_install(profile);
+    app::LiveProfilePublisher profile_publisher;
     while (!stop_token.stop_requested()) {
+        std::optional<profile::FrameScope> frame_scope;
+        frame_scope.emplace();
         ++reliable_now_ticks;
         replay.clientTick();
+        std::optional<profile::Scope> receive_scope;
+        receive_scope.emplace("session.receive");
         // Unwrap first: reliable envelopes/acks are consumed by the sub-stream,
         // which hands back the inner datagrams it completed, in order. The
         // switch below then dispatches reliable and unreliable arrivals alike.
@@ -2972,6 +3027,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             }
         }
 
+        receive_scope.reset();
+
         // Reliable sub-stream: the cumulative ack we owe the host (and any
         // client-originated reliable payload, once there is one).
         for (std::vector<std::byte>& outgoing : reliable.drainOutgoing(reliable_now_ticks)) {
@@ -3010,6 +3067,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     map_wait_hello_sent = true;
                 }
             }
+            frame_scope.reset();
             next_tick += std::chrono::nanoseconds(k_tick_ns);
             std::this_thread::sleep_until(next_tick);
             continue;
@@ -3147,6 +3205,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             // resync above re-anchors the target to the authoritative tick
             // either way. Each step logs + ships the STAMPED input; the
             // tick-tag is what the server applies it at.
+            std::optional<profile::Scope> predict_scope;
+            predict_scope.emplace("session.client_predict");
             PlayerInputState const input = input_buffer->consume();
             target_ns += k_tick_ns;
             for (int steps = 0;
@@ -3190,6 +3250,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // acked), one k_actions message per predicted tick that acted.
                 if (!predicted.actions.empty()) reliable.send(encodeActions(predicted.actions));
             }
+            predict_scope.reset();
             // Ship the last N stamped controls (redundant) so the server never
             // misses one; duplicate tags collapse server-side.
             if (!input_history.empty()) {
@@ -3200,6 +3261,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 link.send(std::move(outgoing));
             }
         }
+        std::optional<profile::Scope> publish_scope;
+        publish_scope.emplace("session.publish");
         replay.clientOwnTick(own_controls, own_actions);
 
         // Render predicted agents (smooth local ego) but authoritative remote
@@ -3277,9 +3340,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
+        session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_scene), session_view_buffer, sound_queue,
                              scene_queue);
+        publish_scope.reset();
+        frame_scope.reset();
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

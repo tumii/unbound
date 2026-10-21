@@ -155,6 +155,7 @@ class Renderer2d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
+        drawProfilePanel(hud, m_width, m_height);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
         // gameplay_hud is the condition the status bars/weapons/the speed bar draw under; aim_hud
         // needs the ego's own body (a spectator following a player gets no crosshair) and nothing

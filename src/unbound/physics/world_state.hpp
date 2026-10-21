@@ -11,16 +11,28 @@
 
 namespace unbound {
 
-/// \brief Per-phase wall-clock costs of one stepWorld() call, in microseconds.
-/// \detail A side-channel measurement that NEVER affects the returned WorldState (so
-///   determinism/replay is unaffected; the replay path passes nullptr). The physics layer's own
-///   timing type; the app maps it onto the render layer's PhysicsTickTiming for the debug HUD,
-///   keeping physics free of a render dep.
+/// \brief Wall-clock cost of one stepWorld() call, per phase, in ns.
+/// \detail A side channel that never affects the returned WorldState (the replay path passes
+///   nullptr). `started_ns` is steady_clock since its epoch at entry (the clock profile::nowNs
+///   reads). The nine phases are consecutive, in this order, and sum to `total_ns` exactly:
+///   solids (worldSolids), agents (agent steps, melee events, fired spawns), projectiles,
+///   collisions (melee hits, projectile, shockwave and agent collisions), tethers_mines (grapple
+///   tethers, mine pass, bounds cull), explosions (projectile blasts, mine chain, expiry),
+///   deployables (shield regen, destroyed events, prune), flags (the flag pass), finish (deaths,
+///   presentation, debug samples, agent prune). Every phase is >= 0. `agent_count` and
+///   `projectile_count` are the returned world's sizes.
 struct WorldStepTiming {
-    std::int64_t agents_step_us = 0;
-    std::int64_t projectiles_step_us = 0;
-    std::int64_t collision_resolve_us = 0;
-    std::int64_t total_us = 0;
+    std::int64_t started_ns = 0;
+    std::int64_t solids_ns = 0;
+    std::int64_t agents_ns = 0;
+    std::int64_t projectiles_ns = 0;
+    std::int64_t collisions_ns = 0;
+    std::int64_t tethers_mines_ns = 0;
+    std::int64_t explosions_ns = 0;
+    std::int64_t deployables_ns = 0;
+    std::int64_t flags_ns = 0;
+    std::int64_t finish_ns = 0;
+    std::int64_t total_ns = 0;
     int agent_count = 0;
     int projectile_count = 0;
 };

@@ -32,11 +32,21 @@ inline constexpr float k_follow_announce_font_scale = 2.5f;
 ///   (including `i == state.live.arm.items_ready` on a full pouch) -> 0.0.
 [[nodiscard]] std::array<float, 5> grenadePipFills(PlayerState const& state);
 
-// The free-floating "Player Debug" window (Player/Timing/Controls tabs):
-// position/velocity/grounded/jetting/equipped weapon, bird's-eye-mode
-// prompts, render fps and per-phase tick timing, and the static controls
-// reference text.
+/// \brief The free-floating "Player Debug" window (Player/Timing/Controls tabs).
+/// \detail Player: position/velocity/grounded/jetting/equipped weapon and the bird's-eye-mode
+///   prompts. Timing: render fps, ping, projectiles, then one line per thread (main, then
+///   session): profileHeader of its live summary, or "<thread>: no data" when that profile is
+///   null. Controls: the static controls reference text.
 void drawPlayerDebugPanel(HudState const& hud_state);
+
+/// \brief The F3 "Profile" window: drawn only when `hud_state.show_debug_panel` and at least one of
+///   main_profile/session_profile is set; first placed at profileWindowRect(display_w, display_h).
+///   Per thread (main, then session): profileHeader, a plot of recent_frame_ms, the profileRows
+///   table; a null profile shows "<thread>: no data".
+/// \detail The plot spans 0 to twice the thread's budget in ms (unbounded without a budget), 440 x
+///   48 px; the table's five columns are label, mean, p99, max (ms, two decimals) and in %. The
+///   window is resizable and scrolls.
+void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 
 /// \brief Draws every enabled, gated element of `hud_state.layout` (render/hud_layout.hpp) at its
 ///   resolved screen rect, in line order (so a later element draws over an earlier one), for a
