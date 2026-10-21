@@ -612,6 +612,8 @@ render:entity_effects -> render:suit_mesh
 # the 3D backend; mesh mode draws its stand-in kinds with them.
 render:mannequin_mesh -> modelling
 render:mannequin_mesh -> render:entity_vertex
+# The CPU statement of the entity shader's scale-mail pattern.
+render:mail_pattern -> render:entity_vertex
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
