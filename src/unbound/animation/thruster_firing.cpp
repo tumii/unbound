@@ -60,6 +60,17 @@ ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 leng
     return table;
 }
 
+namespace {
+
+/// \brief Whether a cell ray along `e` of an orb of `role` at `center` climbs inward past the
+///   leg: a foot-role orb and `e` up, forward and toward the body's mid plane.
+bool climbsPastLeg(ThrusterRole role, Vec3<double> const& center, Vec3<double> const& e) {
+    bool const foot = role == ThrusterRole::k_foot_rear || role == ThrusterRole::k_foot_outer;
+    return foot && e.z > 0.0 && e.y > 0.0 && (e.x * center.x) < 0.0;
+}
+
+}  // namespace
+
 std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     ThrusterClearance const table = buildThrusterClearance(suit, k_thruster_flame_length);
@@ -89,6 +100,7 @@ std::vector<ExhaustRay> suitExhaustRays(suit::SuitType suit) {
         for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
             if (!table.clear[i].test(c) || !thrusterCellOpen(suit, pod.role, pod.side, c)) continue;
             Vec3<double> const e = thrusterClearanceCellRepresentative(c);
+            if (climbsPastLeg(pod.role, center, e)) continue;
             bool const seen = std::ranges::any_of(directions, [&e](Vec3<double> const& d) {
                 return d.x == e.x && d.y == e.y && d.z == e.z;
             });

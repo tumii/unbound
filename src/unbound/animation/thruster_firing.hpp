@@ -119,7 +119,10 @@ struct FieldViolation {
 ///   in `thrusterForbiddenMask(suit, role_i)`), in `k` order, then one per cell `c` in index order
 ///   with `thrusterCellOpen(suit, role_i, side_i, c)` and bit `c` of `T.clear[i]` set, along `e =
 ///   thrusterClearanceCellRepresentative(c)`, skipping an `e` equal to one of the orb's jets or to
-///   an earlier cell's `e`. For direction `d`: `origin = c_i + d k_pod_outlet_depth_share R_i`
+///   an earlier cell's `e`, and, for an orb of role `k_foot_rear` or `k_foot_outer`, every `e` that
+///   climbs inward past the leg: `e.up > 0`, `e.forward > 0` and `e.right` of the opposite sign to
+///   `c_i.right` (the leg's front armour stands there; the jets are never skipped). For direction
+///   `d`: `origin = c_i + d k_pod_outlet_depth_share R_i`
 ///   (`c_i`, `R_i` the orb's centre and radius, body frame, mm), `direction = d`, `length =
 ///   k_thruster_flame_length`, `radius_mm = k_pod_outlet_radius_share R_i +
 ///   k_thruster_exhaust_margin + k_pack_carve_extra_mm`, `pod = i`. A mirror pair's rays are
