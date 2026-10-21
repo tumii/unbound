@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstddef>
-#include <span>
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
@@ -10,7 +9,6 @@
 #include "src/unbound/render/plate_mesh.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
-#include "unbound/modelling/suit/skeleton.hpp"
 
 // Generated suit meshes: the armour pieces built on the loft (render/loft_mesh.hpp) and plate
 // (render/plate_mesh.hpp) builders (chevrons, shells, thruster orbs), and two layers
@@ -32,10 +30,6 @@ inline constexpr int k_suit_sphere_rings = 12;
 inline constexpr int k_pod_segments = 24;
 inline constexpr int k_pod_rings = 12;
 inline constexpr int k_pod_dish_rings = 4;
-/// \brief How many equal strips across a `buildTubeShell` facet a keep-out sphere reaches is split
-///   into, so the notch follows the sphere's outline (engineering: about 5 mm strips on the shin
-///   tube).
-inline constexpr int k_tube_keep_out_strips = 8;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
@@ -91,12 +85,6 @@ struct ChevronShape {
 /// \todo ISSUE 26-10-03-00 Fix heavy plate artifacts and glow lips
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
-/// \brief A sphere the armour keeps out of (mm, the frame of the mesh being built).
-struct KeepOutSphere {
-    std::array<float, 3> center{};
-    float radius = 0.0f;
-};
-
 /// \brief A faceted partial tube on the segment `start` -> `end` (mm), centred around the unit
 ///   direction `side` (orthogonal to the segment), with a V-shaped start edge. The tube is conic:
 ///   its circle's radius at along-coordinate `x` (from `start`) is `radius + (end_radius' - radius)
@@ -115,68 +103,34 @@ struct TubeShellShape {
     float end_radius = 0.0f;  ///< the radius at `end`; 0: equal to `radius`
 };
 
-/// \brief The shell's facets as separate closed, hard-edged slabs, each cut around `keep_out`.
+/// \brief The shell's facets as separate closed, hard-edged slabs.
 /// \pre `facets >= 2` and even; `0 < arc <= 1`; `0 < thickness < min(radius, end_radius')`;
 ///   `start != end`; `side` unit and orthogonal to the segment; `start_point > -L` (`L = |end -
-///   start|`); every sphere radius positive. Returns an empty mesh when `facets < 2`, `facets` odd,
-///   `radius <= 0`, `thickness <= 0` or `start == end`. A non-unit or non-orthogonal `side` is
-///   unspecified.
+///   start|`). Returns an empty mesh when `facets < 2`, `facets` odd, `radius <= 0`, `thickness <=
+///   0` or `start == end`. A non-unit or non-orthogonal `side` is unspecified.
 /// \detail Conic shells: every clause below holds with the interpolated radius `r(x)` (struct
 ///   `TubeShellShape`) in place of `radius`, at each point's along-coordinate `x` (a start-profile
-///   corner at `x = p(θ)` lies on the circle of `r(p(θ))`); the outer face of a facet or strip is
-///   planar (its two boundary lines meet at the cone's apex). The keep-out distance `d` of a strip
-///   or facet is then the least distance from the sphere centre's projection to the cross-section
-///   over every radius between `r(0)` and `r(L)` (so a cut never leaves a vertex inside a sphere).
-///   With `end_radius` 0 (or equal to `radius`) the mesh is bit for bit the cylindrical one below.
-///   With `u` the unit direction start -> end, angle `θ` about the segment measured from
-///   `side` (positive toward `cross(u, side)`), `H = π * arc`: facet `k` (`k = 0 .. facets - 1`,
-///   emitted in that order) spans `θ ∈ [-H + 2Hk/facets, -H + 2H(k+1)/facets]`; `θ = 0` is a facet
-///   boundary. The start profile is `p(θ) = -start_point * (1 - |θ| / H)` along `u` from `start`
-///   (so the centre line reaches `-start_point`, the shell's two outer edges `0`). A facet's outer
-///   face is the planar quad with corners on the circle of `radius` at its two boundary angles, at
-///   along-coordinates `p(θ)` and `L`; its inner face is the outer moved `thickness` toward the
-///   segment along the facet's inward normal (the unit direction of its mid angle, negated); four
-///   side quads close it (`buildFacetedSolid`, 24 vertices, 12 triangles). Keep-out: a sphere
-///   (along-coordinate `c` of its centre, radius `ρ`) reaches a facet when its distance from the
-///   facet's slab cross-section (the facet's outer and inner chords, extruded along the segment's
-///   line) is below `ρ` and `[c - ρ, c + ρ]` neither ends at or before the facet's least
-///   start-profile along-coordinate nor begins at or after `L`. A facet no sphere reaches is one
-///   slab as above. A facet some sphere reaches is split across into `k_tube_keep_out_strips`
-///   equal strips (each the part of the facet between two chord points at fractions `i / M` and
-///   `(i + 1) / M` from its first boundary corner, `M = k_tube_keep_out_strips`, with the start
-///   profile `p` at the matching angles `θ0 + (θ1 - θ0) i / M`; the strips share the facet's outer
-///   and inner planes, so the facet still reads as one plate). Each strip loses, for every sphere
-///   at distance `d < ρ` from the strip's cross-section, the along-interval `[c - sqrt(ρ^2 - d^2),
-///   c + sqrt(ρ^2 - d^2)]` (so the notch follows the sphere's outline to within a strip);
-///   intervals that end at or before the strip's least start-profile along-coordinate or begin at
-///   or after `L` are ignored. The remaining along-ranges of a slab or strip become separate slabs,
-///   each starting at every boundary angle at the larger of `p(θ)` and the cut before it and
-///   ending at the cut after it or `L` (flat, perpendicular cut edges). The first range, which
-///   keeps the start profile, is dropped when the first interval's lower bound is below `max(0,
-///   -start_point) + 1 mm`, so the facet then starts at that interval's upper bound; a range
-///   shorter than 1 mm at either boundary angle is dropped. Without keep-out `vertices = 24 *
-///   facets`, `triangles = 12 * facets`; each cut adds or removes whole slabs of 24 vertices. With
-///   `D = 2 H / facets` the facet's angular step, every outer-face vertex of a facet no sphere
-///   reaches lies on the circle of `radius` about the segment's line (1e-3 mm; a split facet's
-///   strip corners lie on its outer chord between those) and every inner-face vertex of such a
-///   facet `sqrt(radius^2 - 2 radius thickness cos(D / 2) + thickness^2)` from it, so every vertex
-///   is within `radius` of the line exactly when `thickness <= 2 radius cos(D / 2)` (a strip's
-///   vertices lie between its facet's corners, so they are no farther out); not otherwise (e.g.
-///   `facets = 2` with `arc = 1`, the struct's defaults, where the inner corners lie `sqrt(radius^2
-///   + thickness^2)` out). Every vertex's along-coordinate is in `[min(0, -start_point), L]`, and
-///   every vertex lies at least 0 mm outside every keep-out sphere. Each slab closed,
-///   counter-clockwise seen from outside; all vertices `tone`. Without keep-out, or with a keep-out
-///   set that is itself mirror-symmetric in the plane through the segment and `side`, the mesh is
-///   mirror-symmetric in that plane.
-[[nodiscard]] EntityMeshData buildTubeShell(TubeShellShape const& shell,
-                                            std::span<KeepOutSphere const> keep_out);
-
-/// \brief The keep-out spheres of every pod of `suitThrusters(suit)` whose `thrusterBone` is
-///   `bone`, in suit order, in that bone's rest frame (origin `suitSkeleton(suit).joint[bone]`,
-///   axes `(right, up, forward)`): centre the pod's centre, radius the pod's ball radius `r`
-///   (the shin plates' notch fits the orb). Empty when no pod rides `bone`.
-/// \pre `suit` valid.
-[[nodiscard]] std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone);
+///   corner at `x = p(θ)` lies on the circle of `r(p(θ))`); the outer face of a facet is planar
+///   (its two boundary lines meet at the cone's apex). With `end_radius` 0 (or equal to `radius`)
+///   the mesh is the cylindrical one below. With `u` the unit direction start -> end, angle `θ`
+///   about the segment measured from `side` (positive toward `cross(u, side)`), `H = π * arc`:
+///   facet `k` (`k = 0 .. facets - 1`, emitted in that order) spans `θ ∈ [-H + 2Hk/facets, -H +
+///   2H(k+1)/facets]`; `θ = 0` is a facet boundary. The start profile is `p(θ) = -start_point * (1
+///   - |θ| / H)` along `u` from `start` (so the centre line reaches `-start_point`, the shell's two
+///   outer edges `0`). A facet's outer face is the planar quad with corners on the circle of
+///   `radius` at its two boundary angles, at along-coordinates `p(θ)` and `L`; its inner face is
+///   the outer moved `thickness` toward the segment along the facet's inward normal (the unit
+///   direction of its mid angle, negated); four side quads close it (`buildFacetedSolid`, 24
+///   vertices, 12 triangles). `vertices = 24 * facets`, `triangles = 12 * facets`. With `D = 2 H /
+///   facets` the facet's angular step, every outer-face vertex lies on the circle of `radius`
+///   about the segment's line (1e-3 mm) and every inner-face vertex `sqrt(radius^2 - 2 radius
+///   thickness cos(D / 2) + thickness^2)` from it, so every vertex is within `radius` of the line
+///   exactly when `thickness <= 2 radius cos(D / 2)`; not otherwise (e.g. `facets = 2` with `arc =
+///   1`, the struct's defaults, where the inner corners lie `sqrt(radius^2 + thickness^2)` out).
+///   Every vertex's along-coordinate is in `[min(0, -start_point), L]`. Each slab closed,
+///   counter-clockwise seen from outside; all vertices `tone`. The mesh is mirror-symmetric in the
+///   plane through the segment and `side`.
+[[nodiscard]] EntityMeshData buildTubeShell(TubeShellShape const& shell);
 
 /// \brief How far (mm) `kind`'s armour reaches past the part's near joint `a`, against its
 ///   segment direction: `k_shin`: `L / 6` (the shin chevrons over the knee, `L` the shin's
@@ -235,16 +189,16 @@ struct SuitPartMeshes {
 ///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
 ///   vertices) exactly when the per-kind rule adds nothing: always for `k_head`, `k_jaw`, `k_neck`,
 ///   `k_yoke`, `k_pelvis`, `k_upper_arm`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_thigh`,
-///   `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_abdomen` with `A.abdomen_chevrons == 0`
-///   (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`. Scale mail: with
-///   `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy undersuit (the
-///   `buildUndersuitPartMesh` vertices; the shin's housings and stalks keep their tones) has tone
-///   `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`, `k_chest`,
-///   `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the signed model
-///   axis nearest the part's rest direction `b - a` in its bone frame (ties: `y` before `z` before
-///   `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and `k_neg_x` swap). No
-///   other vertex has the mail bit, and none on a suit without `A.scale_mail`. No base vertex is
-///   `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
+///   `k_knee_joint`, `k_ankle_joint`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
+///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`.
+///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
+///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings and stalks keep their
+///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
+///   `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the
+///   signed model axis nearest the part's rest direction `b - a` in its bone frame (ties: `y`
+///   before `z` before `x`); a left part's axis is its right twin's mirrored (`k_pos_x` and
+///   `k_neg_x` swap). No other vertex has the mail bit, and none on a suit without `A.scale_mail`.
+///   No base vertex is `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
 ///   A.scale_mail ? 4 ts : 0` (the plates' seat offset over the mail pattern), `p_s =
@@ -264,12 +218,16 @@ struct SuitPartMeshes {
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`). On the mannequin core layer this envelope is measured, not
 ///     promised for `k_chest` (up to 9.8 mm, heavy: its rings keep the untapered depth while the
-///     chest thins toward its bottom face), `k_forearm` (up to 18.3 mm), `k_shin` (up to 9.5 mm)
-///     and `k_foot` (up to 52.8 mm, heavy): the forearm hull and the shin plates keep the part's
-///     full radius where the conic capsule tapers to its end radius, the boot is grown by `γ`
-///     (`k_foot` below) past the core box and ignores the box's rounding. `k_backpack` has no
-///     envelope: its slot holds the pack shell and the mounts, which reach past the pack part;
-///   - every plate (chevron, surface chevron, hull, tube facet, boot) is
+///     chest thins toward its bottom face), `k_forearm` (up to 18.3 mm), `k_shin` (up to 3.1 mm,
+///     heavy) and `k_foot` (up to 52.8 mm, heavy): the forearm hull keeps the part's full radius
+///     where the conic capsule tapers to its end radius, the shin's plates sit on the shin's own
+///     cone, which the capsule started `armorOvershoot` above `a` narrows, the boot is grown by `γ`
+///     (`k_foot` below) past the core box and ignores the box's rounding. By design the heavy's
+///     shin shell reaches `6 t + k_shell_gap + k_shell_layer_gap` (67 mm) past the core shin, 7 mm
+///     past the full-inflation envelope (nothing is cleared against the front of the shin).
+///     `k_backpack` has no envelope: its slot holds the pack shell and the mounts, which reach past
+///     the pack part;
+///   - every plate (chevron, surface chevron, hull, tube facet, boot, shell plate) is
 ///     hard-edged; the joint spheres, the helmet dome, the pack shell and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
@@ -353,37 +311,57 @@ struct SuitPartMeshes {
 ///     `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r + S + t, 1/2, 6, t, r_elbow,
 ///     k_primary}, {})` with `side = unit(+x - y)` made orthogonal to `u` (`r_elbow` the elbow
 ///     joint part's radius): 144 vertices; its tip vertex lies `r_elbow` behind `a` along `-u`;
-///   - `k_shin` (`R` its radius, `L = |b - a|`, `n = A.shin_chevrons`): armour `72 K n` chevron
-///   vertices
-///     pointing up on the front (`+z` side): a stack running from `L / 6` above `a` (along `-u`) to
-///     `b` raised from `b` by the smallest whole millimetre for which no chevron vertex lies inside
-///     a sphere of `podKeepOuts(suit, shin bone)` (when no raise below `L` clears them, the shin
-///     has no chevrons); with `Sp` the stack's length and `l = Sp / (3/2 + (n - 1) 2/3)`, chevron
-///     `k` (0 at the top) has its point `k 2l/3` below the stack's top, is `l` tall with its ends
-///     `l / 2` below its point (`drop = -l / 2`), so it spans `3l/2` along the shin and two
-///     neighbours lap by `l / 3` at every `x`; each a `buildChevron` of span 0.8, `thickness = t`,
-///     `lift = 2 t` in a virtual box of half extents `(R + S, Sp / 2, R + S)` whose `+y` is `-u`
-///     and `+z` the frame's `+z` made orthogonal to `u`, each lower chevron outside the one above,
-///     the lips of all but the topmost `k_emissive` (`12 K (n - 1)` vertices); then
-///     `buildTubeShell({a + R u, b, rear, R + S + t, 3/4, 8, t, -R, k_primary}, podKeepOuts(suit,
-///     shin bone))`, `rear` the frame's `-z` made orthogonal to `u`; no shin plate (chevron or
-///     tube) vertex inside a `podKeepOuts` sphere (the anatomy base is not
-///     held out of them); no `k_secondary` vertex; base the
-///     undersuit followed by, for each pod riding this shin's bone, in suit order,
-///     `buildThrusterHousingMesh(suit, pod, shin_joint)` when its role is `k_foot_rear` or
-///     `k_foot_outer`, else its stalk's `buildTubeMesh` (`M` as for `k_backpack`); so no foot-role
-///     stalk tube is drawn; on every shipped suit each foot-role housing touches the leg (some
-///     of its vertices lie inside the drawn `k_shin`, `k_ankle_joint` or `k_foot` part of
-///     `suitBody(suit)`; measured, not implied by the housing's construction alone);
-///   - `k_foot` (every suit): base only, `k_primary` vertices, a closed `buildFacetedLoft` boot
+///   - `k_shin` (`R_a` its radius, `R_b` its end radius, `L = |b - a|`, `u` the unit direction `a
+///     -> b`, `r(x) = R_a + (R_b - R_a) x / L` the cone's radius at along-coordinate `x` from `a`,
+///     `f` the frame's `+z` made orthogonal to `u`, `s = unit(cross(u, f))`, `n =
+///     A.shin_chevrons`): armour the closed greave `buildTubeShell({a + R_a u, b, -f, R_a + t, 1,
+///     8, t, -R_a, k_primary, R_b + t})` (192 vertices; its inner face on the conic undersuit, the
+///     knee-pit notch at the back); then `72 K n` chevron vertices: a stack of `n` up-pointing
+///     chevrons running from `L / 6` above `a` (along `-u`) to `b`; with `Sp = 7 L / 6` the
+///     stack's length and `l = Sp / (3/2 + (n - 1) 2/3)`, chevron `k` (0 at the top) has its point
+///     `k 2l/3` below the stack's top, is `l` tall with its ends `l / 2` below its point (`drop =
+///     -l / 2`), so it spans `3l/2` along the shin and two neighbours lap by `l / 3` at every `x`;
+///     each a `buildChevron` of span 0.8, `thickness = t`, `lift = 2 t` in a virtual box centred on
+///     the stack's mid point, of half extents `(ρ_k, Sp / 2, ρ_k)`, `ρ_k = r(x_k) + t` with `x_k`
+///     the along-coordinate of its mid-height (`3l/4` below its point) clamped to `[0, L]`, whose
+///     `+y` is `-u` and `+z` is `f` (each chevron seated on the greave's outer face at its height;
+///     the lowest ends at `b`), each lower chevron outside the one above, the lips of all but the
+///     topmost `k_emissive` (`12 K (n - 1)` vertices); then with `A.shin_shell` the shin shell
+///     `buildShellPlate` (render/plate_mesh.hpp) of 4 rows x 5 columns: row `i` at `x_i = L (0.2 +
+///     0.6 i / 3)`, column `j` at angle `φ_j = -0.3 π + 0.6 π j / 4` from `f` toward `s`, `p_ij = a
+///     + x_i u + (r(x_i) + 4 t + k_shell_gap) (cos φ_j f + sin φ_j s)`, `n_ij` that radial
+///     direction; `thickness = t`, `layer_gap = k_shell_layer_gap`, `inset =
+///     k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down to the greave's outer face),
+///     `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit`
+///     (`2 * 36 * 12 + 144` vertices); no `k_secondary` vertex. Thruster clearance: at rest, with
+///     `rays = suitExhaustRays(suit)` and every orb of `suitThrusters(suit)` (centre `c`, radius
+///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
+///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
+///     distances, nothing is carved). Base the undersuit followed by, for each pod riding this
+///     shin's bone, in suit order, `buildThrusterHousingMesh(suit, pod, shin_joint)` when its role
+///     is `k_foot_rear` or `k_foot_outer`, else its stalk's `buildTubeMesh` (`M` as for
+///     `k_backpack`); so no foot-role stalk tube is drawn; on every shipped suit each foot-role
+///     housing touches the leg (some of its vertices lie inside the drawn `k_shin`,
+///     `k_ankle_joint` or `k_foot` part of `suitBody(suit)`; measured, not implied by the
+///     housing's construction alone);
+///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot
 ///     shell (8 points per ring) through rings inscribed in the core foot box with half sizes
 ///     grown by `γ = min(drawnInflation(k_shin, inflation), ⌊inflation - (1 - 1 / sqrt 2) ρ⌋)` (mm)
 ///     (centre kept; `inflation` the suit row's, `ρ` the drawn foot's `rounding`: the second term
 ///     keeps the rings' points on the grown box's edges inside the drawn foot's rounded edges),
 ///     running along local `forward` from its rear face to its front face, its lowest vertices on
-///     its bottom face (the flat sole); every vertex inside the drawn foot part of `suitBody(suit)`
-///     (`bodyPartOutsideMm <= 0`), so the boot's half sizes grow from the light to the medium to
-///     the heavy;
+///     its bottom face (the flat sole), so the boot's half sizes grow from the light to the medium
+///     to the heavy. Armour empty unless `A.boot_shell`, then the boot shell `buildShellPlate` of
+///     4 rows x 5 columns on the boot box (centre `C`, half sizes `H`, sole `C.y - H.y`, rear `C.z
+///     - H.z`): row `i` at foot-profile along `α_i` in `{0.35, 0.55, 0.75, 0.95}`, whose ring
+///     interpolates the boot's profile rings linearly between its neighbours (half width `A = H.x
+///     width(α)`, half height `B = H.y depth(α)`, centre `(C.x, sole + B, rear + 2 H.z α)`, as the
+///     boot places its rings); column `j` at across share `σ_j` in `{-0.7, -0.35, 0, 0.35, 0.7}`;
+///     `p_ij` = ring centre `+ (σ_j A, B sqrt(1 - σ_j^2), 0) + k_shell_gap n_ij`, `n_ij =
+///     unit(σ_j / A, sqrt(1 - σ_j^2) / B, 0)` (the ellipse's normal); the shape as the shin
+///     shell's but `standoff = k_shell_gap`. Every base and armour vertex inside the drawn foot
+///     part of `suitBody(suit)` (`bodyPartOutsideMm <= k_suit_mesh_envelope_tolerance_mm`); the
+///     thruster clearance clause of `k_shin` holds for the armour;
 ///   - each layer of a left part is its right twin's (the same kind on `k_right`) mirrored in
 ///     `x`: the same vertices in the same order with `position.x` and `normal.x` negated, a mail
 ///     tone's axis mirrored (`k_pos_x` and `k_neg_x` swap; every other tone kept), and every
