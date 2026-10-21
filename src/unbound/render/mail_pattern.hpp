@@ -64,6 +64,7 @@ inline constexpr float k_mail_fade_end = 0.25f;
 ///   - mirroring `point_mm` in the plane through the axis that holds `e2` (negating `e1`) gives
 ///     the same sample, away from the branch cut (`e1 = 0`, `e2 < 0`) and the cell edges.
 ///   Pure, deterministic.
+/// \todo ISSUE 26-10-21-16 Scale mail reads as ribs at 5 m and shows on the chest plate's top face
 [[nodiscard]] MailSample mailPatternAt(std::array<float, 3> const& point_mm, MeshAxis along,
                                        float footprint);
 

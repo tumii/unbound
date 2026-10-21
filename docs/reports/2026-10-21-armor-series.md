@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D6, O6
+Next: D7, O7
 
 ## Decisions taken without the developer
 
@@ -9,6 +9,7 @@ Next: D6, O6
 - D3: `releases.bazel.build` added to the project sandbox's network allowlist (developer's word). The gitignored `.handover/armor-probe/` broke `//...` on main after the merge (it depended on `render:armor_fit`); it was deleted with the journal as D2 planned, no revert needed.
 - D4: armor-1 merged with the art critic's two should-fix findings (the optic cluster reads as a smile; the heavy's corner optics nearly touch) filed as a `Decide:` issue (26-10-21-14) rather than sent back: both follow from the plan's numbers, not the code. The critic's "optics render pure white" is left to the existing P-REN-04 colour check (the viewer may draw a white player colour).
 - D5: Issue 26-10-21-15 (googletest's CaptureStderr hardcodes /tmp, unwritable in the agents' sandbox; Bazel there only has processwrapper-sandbox, so no flag can remap /tmp) fixed on the developer's word by a coder_low outside the plan series, reviewed by reviewer_low without a tester pass (only the capture mechanism changed).
+- D6: armor-2 merged with the art critic's two should-fix items (ribs at 5 m; mail visible on the chest plate's top face) filed as issue 26-10-21-16 rather than a further round; issue 26-10-10-04 (dark leg patches) closed on the critic's back, side and look-89 shots; issue 26-10-11-00 reworded (its "chest rings" are gone, the chest overshoot remains for the chest plan).
 
 ## Open points for the developer
 
@@ -17,6 +18,7 @@ Next: D6, O6
 - O3: Sandboxed bazelisk downloads Bazel 9.3.0 again on every new server because `~/.cache/bazelisk` is not readable in the sandbox. Answer: `~/.cache/bazelisk` added to `sandbox.filesystem.allowRead`.
 - O4: Look at `generated/sv/armor-1-eyes/heavy-mesh-front-1m2/100.png` (issue 26-10-21-14): do the optics read as insect eyes or as a grin? Best judged again after armor-9 puts the mandible chin plates below them. The backlog draft `consolidate-armor-chapter.md` still says "6 on the light, 8 on the me..." (stale; backlog is yours).
 - O5: A fresh worktree's first Bazel call fetches the module registry from `bcr.bazel.build` (and GitHub); the coder allowed them per command. Add them to the sandbox's network allowlist?
+- O6: Taste on the scale mail (art critic, `generated/sv/armor-2-mail/`): each scale gets its own round highlight, so the mail reads as domed honeycomb or sequins rather than angular carapace (a "string of pearls" down each thigh in motion); mail and plates are about equally bright at 1.5 m, so the plates no longer stand out and the mailed pelvis loses the dark hip gap; the mail cannot be switched off without the plates (`--mesh-armor off`).
 
 ## Plans
 
@@ -34,3 +36,8 @@ Checklist: STATUS touched: `suit_model` bullet (optics, `armorLayoutExtends`), a
 `runModelShot` and `bakeMap` write their diagnostics to a passed `std::ostream`; no test uses googletest's stream capture any more, so the whole suite runs inside the sandbox. Review nit, not acted on: `map_compile_lib.hpp` includes `<iostream>` only for `bakeMap`'s `std::cerr` default.
 MERGED 6140f3a, 450 tests + smoke 2/2 inside the sandbox, gates green.
 Checklist: STATUS, PLAYTEST, KEYS, MAP unchanged (no behaviour, binding or module change); issue 26-10-21-15 and its link deleted on the branch; worktree and branch removed; journals none.
+
+### PLAN-armor-2-mail-shader
+Medium and heavy scale mail is now a pattern the entity shaders draw on the mailed undersuit parts (neck to ankle, yoke and pelvis included); the geometric scales, `buildScaleMail`, `undersuitRings` and `podScaleKeepOuts` are deleted. Round 1 closed one contract gap (`mailPatternAt`'s periods hold away from cell edges) plus a stale comment and three test-side items, and did not count against the budget; reviewer mergeable, art critic no blockers after a second batch (shimmer-free in motion, backpack marks pre-existing), two should-fix filed (D6), taste in O6.
+MERGED 25c8dea, 452 tests + smoke 2/2, gates and shader check green.
+Checklist: STATUS touched: `suit_model` bullet (mail), Tests bullet condensed (gate detail lives in MAP) to stay under 45 KB; issues touched: 26-10-10-04 closed with its link, 26-10-11-00 reworded, 26-10-21-16 filed with a link at `mailPatternAt`; PLAYTEST touched: P-REN-05 mail sub-step; KEYS unchanged (no bindings); MAP touched: render mesh builders (`mail_pattern.hpp`, mail tone); plan deleted; worktree and branch removed; journals none.
