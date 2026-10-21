@@ -681,3 +681,21 @@ rules -> game
 rules -> kinematics
 rules -> world
 server -> rules
+
+# tools/bench: the headless bench over scene scripts and replays. It reuses the scene runner, steps
+# the sim, replays the client's per-tick CPU work (knowledge, previews, tilts) and times all of it
+# with //unbound/profile; its direct deps in tools/bench/BUILD.bazel:
+tools/bench -> app
+tools/bench -> config
+tools/bench -> kinematics
+tools/bench -> physics
+tools/bench -> platform
+tools/bench -> profile
+tools/bench -> render:api
+tools/bench -> replay
+tools/bench -> shell
+tools/bench -> state
+tools/bench -> sync
+tools/bench -> tools/scene_viewer
+tools/bench -> visibility
+tools/bench -> world
