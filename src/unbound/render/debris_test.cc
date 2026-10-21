@@ -1246,5 +1246,88 @@ TEST_F(UpdateDebrisFieldTest, OfDuplicateAgentIdsTheLastIsRemembered) {
     expectSamePieces(expected, m_field.pieces);
 }
 
+// --- debrisAt ---
+
+std::vector<DebrisPiece> flyingPieces() {
+    return {spherePiece({0.0, 0.0, 6000.0}, 100.0, {1000.0, -300.0, 200.0}),
+            boxPiece({1000.0, 0.0, 6000.0}, {0.0, 500.0, -100.0}),
+            capsulePiece({-1000.0, 0.0, 6000.0}, {-200.0, 0.0, 0.0})};
+}
+
+TEST(DebrisAtTest, ANonPositiveElapsedTimeChangesNothing) {
+    for (DebrisPiece const& p : flyingPieces()) {
+        for (std::int64_t const e : {std::int64_t{0}, std::int64_t{-1}, -k_frame_ns}) {
+            SCOPED_TRACE(e);
+            expectSamePiece(p, debrisAt(p, e));
+        }
+    }
+}
+
+TEST(DebrisAtTest, ARestingPieceIsUnchanged) {
+    DebrisPiece p = boxPiece({0.0, 0.0, 6000.0}, {300.0, 0.0, 0.0});
+    p.resting = true;
+    for (std::int64_t const e : {std::int64_t{1}, k_debris_extrapolate_max_ns}) {
+        SCOPED_TRACE(e);
+        expectSamePiece(p, debrisAt(p, e));
+    }
+}
+
+// High above a flat floor nothing is near the path, so stepDebris is free flight too.
+TEST(DebrisAtTest, FreeFlightHighAboveAFlatFloorEqualsStepDebris) {
+    GameMap const map = flatFloor();
+    for (std::int64_t const e :
+         {std::int64_t{1}, k_debris_max_step_ns - 1, k_debris_max_step_ns, k_debris_max_step_ns + 7,
+          k_debris_extrapolate_max_ns - 1, k_debris_extrapolate_max_ns}) {
+        SCOPED_TRACE(e);
+        std::vector<DebrisPiece> stepped = flyingPieces();
+        std::vector<DebrisPiece> const before = stepped;
+        stepDebris(stepped, map, e);
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            SCOPED_TRACE(i);
+            expectSamePiece(stepped[i], debrisAt(before[i], e));
+            expectVecNear(stepped[i].frame_origin, debrisAt(before[i], e).frame_origin, 1e-6);
+        }
+    }
+}
+
+TEST(DebrisAtTest, ElapsedBeyondTheMaxEqualsTheMax) {
+    for (DebrisPiece const& p : flyingPieces()) {
+        DebrisPiece const at_max = debrisAt(p, k_debris_extrapolate_max_ns);
+        for (std::int64_t const e : {k_debris_extrapolate_max_ns + 1,
+                                     10 * k_debris_extrapolate_max_ns, k_debris_snap_ns}) {
+            SCOPED_TRACE(e);
+            expectSamePiece(at_max, debrisAt(p, e));
+        }
+    }
+}
+
+TEST(DebrisAtTest, APieceMovesRigidlyWithItsFrame) {
+    for (DebrisPiece p : flyingPieces()) {
+        p.frame_origin = sub(center(p), {30.0, -40.0, 50.0});
+        p.frame_right = p.part.box.right;
+        p.frame_forward = p.part.box.forward;
+        p.frame_up = p.part.box.up;
+        if (p.part.shape != BodyPartShape::k_box) {
+            p.frame_right = {1.0, 0.0, 0.0};
+            p.frame_forward = {0.0, 1.0, 0.0};
+            p.frame_up = {0.0, 0.0, 1.0};
+        }
+        DebrisPiece const after = debrisAt(p, k_debris_extrapolate_max_ns);
+        expectRigid(p, after);
+        EXPECT_NEAR(len(after.frame_right), 1.0, 1e-9);
+        EXPECT_NEAR(len(after.frame_forward), 1.0, 1e-9);
+        EXPECT_NEAR(len(after.frame_up), 1.0, 1e-9);
+        EXPECT_NEAR(dot3(after.frame_right, after.frame_forward), 0.0, 1e-9);
+        EXPECT_NEAR(dot3(after.frame_right, after.frame_up), 0.0, 1e-9);
+        EXPECT_NEAR(dot3(after.frame_forward, after.frame_up), 0.0, 1e-9);
+        // The part's centre expressed in the frame stays constant.
+        Vec3<double> const off0 = sub(center(p), p.frame_origin);
+        Vec3<double> const off1 = sub(center(after), after.frame_origin);
+        EXPECT_NEAR(dot3(off0, p.frame_right), dot3(off1, after.frame_right), 1e-6);
+        EXPECT_NEAR(dot3(off0, p.frame_forward), dot3(off1, after.frame_forward), 1e-6);
+        EXPECT_NEAR(dot3(off0, p.frame_up), dot3(off1, after.frame_up), 1e-6);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
