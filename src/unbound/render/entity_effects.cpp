@@ -203,14 +203,15 @@ unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
 /// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
 float suitMeshGlow() { return glowForAlpha(k_glow_suit_seam, 1.0f); }
 
-/// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`.
+/// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`, with its
+///   `mail_pattern`.
 void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
                       std::vector<SuitMeshDraw> const& draws,
                       std::array<SDL_FColor, 4> const& palette) {
     for (SuitMeshDraw const& draw : draws) {
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
                                      toRenderDir(draw.up), toRenderDir(draw.forward), palette,
-                                     suitMeshGlow());
+                                     suitMeshGlow(), draw.mail_pattern);
     }
 }
 
@@ -1120,7 +1121,9 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
                                 .up = part.frame_up,
                                 .forward = part.frame_forward};
         };
-        draws.push_back(on_part(meshes.base_mesh[s][i]));
+        SuitMeshDraw base = on_part(meshes.base_mesh[s][i]);
+        base.mail_pattern = armor;
+        draws.push_back(base);
         if (armor && meshes.armor_mesh[s][i].has_value()) {
             draws.push_back(on_part(*meshes.armor_mesh[s][i]));
         }
