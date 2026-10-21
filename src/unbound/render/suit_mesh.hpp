@@ -309,7 +309,7 @@ struct SuitPartMeshes {
 ///   - `k_neck`, `k_yoke`, `k_pelvis`, `k_upper_arm`, `k_thigh`: armour empty (no plate band);
 ///   - `k_forearm` (`r` its radius, `L = |b - a|`): armour
 ///     `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r + S + t, 1/2, 6, t, r_elbow,
-///     k_primary}, {})` with `side = unit(+x - y)` made orthogonal to `u` (`r_elbow` the elbow
+///     k_primary})` with `side = unit(+x - y)` made orthogonal to `u` (`r_elbow` the elbow
 ///     joint part's radius): 144 vertices; its tip vertex lies `r_elbow` behind `a` along `-u`;
 ///   - `k_shin` (`R_a` its radius, `R_b` its end radius, `L = |b - a|`, `u` the unit direction `a
 ///     -> b`, `r(x) = R_a + (R_b - R_a) x / L` the cone's radius at along-coordinate `x` from `a`,
@@ -331,8 +331,9 @@ struct SuitPartMeshes {
 ///     0.6 i / 3)`, column `j` at angle `φ_j = -0.3 π + 0.6 π j / 4` from `f` toward `s`, `p_ij = a
 ///     + x_i u + (r(x_i) + 4 t + k_shell_gap) (cos φ_j f + sin φ_j s)`, `n_ij` that radial
 ///     direction; `thickness = t`, `layer_gap = k_shell_layer_gap`, `inset =
-///     k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down to the greave's outer face),
-///     `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit`
+///     k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (the posts reach into the greave and
+///     end within it), `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs
+///     `k_undersuit`
 ///     (`2 * 36 * 12 + 144` vertices); no `k_secondary` vertex. Thruster clearance: at rest, with
 ///     `rays = suitExhaustRays(suit)` and every orb of `suitThrusters(suit)` (centre `c`, radius
 ///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
