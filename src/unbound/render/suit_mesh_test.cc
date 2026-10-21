@@ -764,7 +764,8 @@ TEST_P(BuildSuitMeshesTest, TheBootLiesInsideTheDrawnFoot) {
         FrameOffsetMm const joint = jointOf(part);
         for (EntityVertex const& v : m_layers[i].base.vertices) {
             V3 const p = bodyFramePoint(v, joint);
-            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]), 1e-6) << i;
+            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]), k_suit_mesh_envelope_tolerance_mm)
+                << i;
         }
         for (EntityVertex const& v : m_layers[i].armor.vertices) {
             V3 const p = bodyFramePoint(v, joint);
@@ -1802,6 +1803,90 @@ TEST(BuildTubeShellTest, TheDefaultTwoFacetsOverTheWholeTurnPutTheInnerCornersOu
     }
     EXPECT_NEAR(farthest, expected, 1e-3);
     EXPECT_GT(farthest, s.radius);
+}
+
+TEST(BuildTubeShellTest, AConicShellsVerticesLieOnTheInterpolatedRadiusAtTheirHeight) {
+    for (float const end_radius : {35.0f, 65.0f}) {
+        SCOPED_TRACE(end_radius);
+        TubeShellShape s = testShell(1.0f, 8, 20.0f);
+        s.end_radius = end_radius;
+        EntityMeshData const m = buildTubeShell(s);
+        ASSERT_FALSE(m.vertices.empty());
+        double const t = s.thickness;
+        double const half_step = std::numbers::pi * s.arc / s.facets;
+        bool start_seen = false;
+        bool end_seen = false;
+        for (EntityVertex const& v : m.vertices) {
+            double const x = v.position[1];
+            double const r = s.radius + ((end_radius - s.radius) * x / k_shell_length);
+            double const inner = std::sqrt((r * r) - (2.0 * r * t * std::cos(half_step)) + (t * t));
+            double const d = std::hypot(v.position[0], v.position[2]);
+            bool const on_outer = std::abs(d - r) < 1e-2;
+            EXPECT_TRUE(on_outer || std::abs(d - inner) < 1e-2) << x << " " << d;
+            if (on_outer && std::abs(x) < 1e-3) start_seen = true;
+            if (on_outer && std::abs(x - k_shell_length) < 1e-3) end_seen = true;
+        }
+        EXPECT_TRUE(start_seen) << "an outer vertex on radius at the start";
+        EXPECT_TRUE(end_seen) << "an outer vertex on end_radius at the end";
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheShinShellStandsOffTheChevronsReachAndItsPostsReachTheGreave) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    if (!layout.shin_shell) GTEST_SKIP() << "no shin shell on this suit";
+    double const t = plateThickness(GetParam());
+    double const gap = mmOf(k_shell_gap);
+    double const layer_gap = mmOf(k_shell_layer_gap);
+    std::size_t const first = k_greave_vertices + (k_chevron_vertices * layout.shin_chevrons);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_layers[i].armor;
+        ASSERT_EQ(m.vertices.size(), first + k_shell_plate_vertices);
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        double const length = dist(a, b);
+        V3 const u = unit(sub(b, a));
+        double const ra = mmOf(part.radius);
+        double const rb = mmOf(part.end_radius);
+        double plate_least = 1e9;
+        double post_least = 1e9;
+        for (std::size_t v = first; v < m.vertices.size(); ++v) {
+            V3 const d = sub(v3(m.vertices[v].position), a);
+            double const x = dot(d, u);
+            double const r = ra + ((rb - ra) * x / length);
+            double const radial = len(sub(d, scale(u, x)));
+            EXPECT_LE(radial - r, (6.0 * t) + gap + layer_gap + 1.0) << v;
+            bool const post =
+                m.vertices[v].tone == static_cast<std::uint32_t>(MeshTone::k_undersuit);
+            EXPECT_EQ(post, v >= m.vertices.size() - k_shell_standoff_vertices) << v;
+            (post ? post_least : plate_least) =
+                std::min(post ? post_least : plate_least, radial - r);
+        }
+        // The plate clears the chevrons' reach (4 t) by the shell gap; the posts reach into the
+        // greave (between its inner face on the undersuit and its outer radius), so none floats.
+        EXPECT_GE(plate_least, (4.0 * t) + gap - 1.0);
+        EXPECT_GE(post_least, 0.0);
+        EXPECT_LE(post_least, t + 1.0);
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheFootArmourIsTheBootShellExactlyWithTheLayoutFlag) {
+    bool const shell = armorLayout(GetParam()).boot_shell;
+    int feet = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_foot) continue;
+        ++feet;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_layers[i].armor;
+        EXPECT_EQ(m.vertices.size(), shell ? k_shell_plate_vertices : 0u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), shell ? k_shell_standoff_vertices : 0u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary),
+                  shell ? k_shell_plate_vertices - k_shell_standoff_vertices : 0u);
+    }
+    EXPECT_EQ(feet, 2);
 }
 
 // --- buildSuitMeshes: the shin stack, the shin tube, the visor, the torso fronts ---
