@@ -9,6 +9,7 @@
 // The bridge between the `loadouts` config domain (plain strings, so `config` stays free of a
 // `physics` dependency) and unbound/game/loadout.hpp's `Loadout`, in the `app` namespace;
 // the config reader and writer and the model shot share its token mapping.
+// ISSUE 26-10-21-09 loadout_config: stale comments and namespace after the move to config
 namespace unbound::app {
 
 /// \brief Fills the `loadouts` domain's eight per-loadout `EnumField` choice lists (suit, melee,

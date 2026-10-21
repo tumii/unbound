@@ -63,7 +63,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   Nits go into the merge summary, not into a third round.
 6. **Merge.** `ExitWorktree`.
   Check `git status` on `main`: if the developer has uncommitted changes there, say so and wait; their playtesting has priority over your merge.
-  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` (plus `scripts/check_structural_deps.sh` while ISSUE 26-10-21-01 is open) and `python3 scripts/check_docs_refs.py --check`.
+  Otherwise merge early and fix on the way: `git merge --no-ff <branch>` on `main` as soon as the tests are green and the verdict is mergeable, then run `tools/run_tests.sh --config=quiet`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check`.
   Open should-fix items ride along and are filed as issue files (code link in the same commit) or sent to the next coder round on `main`.
   A red main is your next task, before anything else: fix forward through the coder or `git revert -m 1` the merge; never rewrite history.
   The five-line summary (what landed, tests, review and critic verdicts, what still needs a playtest) goes into your report, not into a question.

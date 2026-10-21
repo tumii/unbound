@@ -43,7 +43,7 @@ They block the ordinary ways of doing the wrong thing and tell the agent why; th
 4. Merge: since 2026-09-03 the orchestrator merges without asking, as soon as the tests are green and the review verdict is mergeable, and fixes the rest on the way (open should-fix items become issue files with code links, or go to the next coder round on `main`).
    That is the throughput rule: merge early, minimize interaction.
    It will not merge while `main` has uncommitted changes of yours.
-   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` (plus `scripts/check_structural_deps.sh` while ISSUE 26-10-21-01 is open) and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
+   It merges with `--no-ff`, runs `tools/run_tests.sh`, `python3 scripts/unused_deps.py --check`, `scripts/dependency-graph.sh --check` and `python3 scripts/check_docs_refs.py --check` on `main`, updates the knowledge docs, removes the worktree and branch, and reports what landed and what to playtest.
    It never rewrites history: no rebase, amend, reset or force anywhere; a bad merge is reverted with a new commit.
 5. You playtest on `main` whenever you like; the agents never touch `main`'s working tree except for that merge.
   Report findings to the orchestrator in chat, by `PLAYTEST.md` step ID (`P-<AREA>-<NN>`) where one exists.
