@@ -700,6 +700,7 @@ tools/bench -> physics
 tools/bench -> platform
 tools/bench -> profile
 tools/bench -> render:api
+tools/bench -> render:debris
 tools/bench -> replay
 tools/bench -> shell
 tools/bench -> state

@@ -87,10 +87,10 @@ BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::
 }  // namespace
 
 BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
-                          GameConfig const& config) {
+                          GameConfig const& config, DebrisBenchOptions debris) {
     tools::SceneSetup setup = tools::buildSceneSetup(script, base_map, config);
     BenchProfiles profiles;
-    ClientFrameWork work;
+    ClientFrameWork work(debris);
     WorldState world = std::move(setup.world);
     std::size_t const agents_first = world.agents.size();
     std::int64_t const last_tick = tools::lastSceneTick(script);
@@ -111,7 +111,7 @@ BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_
 BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& map,
                            ReplayBenchOptions const& options) {
     BenchProfiles profiles;
-    ClientFrameWork work;
+    ClientFrameWork work(options.debris);
     replay::ChainDecoder decoder;
     std::optional<WorldState> current;
     WorldPresentation current_presentation;
