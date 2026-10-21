@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # The headless, deterministic bench: scene scripts or recorded replays through the sim and the
 # client's per-tick CPU work, timed with //unbound/profile. Testonly (it reuses the scene viewer's
@@ -57,6 +57,56 @@ cc_library(
         "//unbound/profile:data",
         "//unbound/profile:thread_profile",
         "//unbound/state:rules",
+    ],
+)
+
+cc_test(
+    name = "bench_args_test",
+    srcs = ["bench_args_test.cc"],
+    deps = [
+        ":bench_args",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "client_frame_work_test",
+    srcs = ["client_frame_work_test.cc"],
+    deps = [
+        ":client_frame_work",
+        "//src/unbound/config",
+        "//src/unbound/testing:map_fixtures",
+        "//tools/scene_viewer:scene_runner",
+        "//tools/scene_viewer:scene_script",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/profile:thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "bench_runner_test",
+    srcs = ["bench_runner_test.cc"],
+    deps = [
+        ":bench_args",
+        ":bench_runner",
+        "//src/unbound/app:step_timing_scopes",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:codec",
+        "//src/unbound/replay:recorder",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//tools/scene_viewer:scene_runner",
+        "//tools/scene_viewer:scene_script",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/profile:capture_json",
+        "//unbound/profile:thread_profile",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

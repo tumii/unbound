@@ -47,7 +47,6 @@ cc_test(
     name = "summary_test",
     srcs = ["summary_test.cc"],
     deps = [
-        ":data",
         ":summary",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -58,7 +57,6 @@ cc_test(
     name = "thread_profile_test",
     srcs = ["thread_profile_test.cc"],
     deps = [
-        ":data",
         ":thread_profile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -70,7 +68,6 @@ cc_test(
     srcs = ["capture_json_test.cc"],
     deps = [
         ":capture_json",
-        ":data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
