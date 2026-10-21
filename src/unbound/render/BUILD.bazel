@@ -1309,6 +1309,8 @@ cc_test(
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:suit",
         "//unbound/common:units",
