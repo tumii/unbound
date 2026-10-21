@@ -97,9 +97,17 @@ TEST(WorldStepTimingTest, PhasesSumToTotalAndNeverChangeTheWorld) {
 
 TEST(RunSceneBenchTest, SimThenMainWithOneFramePerTick) {
     BenchResult const r = runSceneBench(threeAgents(), flatFloor(), GameConfig{});
-    ASSERT_EQ(r.threads.size(), 2u);
+    ASSERT_EQ(r.threads.size(), 3u);
     EXPECT_EQ(r.threads[0].thread_name, "sim");
     EXPECT_EQ(r.threads[1].thread_name, "main");
+    EXPECT_EQ(r.threads[2].thread_name, "knowledge");
+    for (profile::FrameRecord const& f : r.threads[2].frames) {
+        int steps = 0;
+        for (profile::ScopeEvent const& e : f.scopes) {
+            steps += e.depth == 0 && e.name == "knowledge.step" ? 1 : 0;
+        }
+        EXPECT_EQ(steps, 1);
+    }
     EXPECT_EQ(r.threads[0].frames.size(), 21u);
     EXPECT_EQ(r.ticks, 21);
     EXPECT_EQ(r.agents_first, 3u);

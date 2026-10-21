@@ -115,11 +115,14 @@ TEST_F(ClientFrameWorkTest, RepeatedRunsAtOneTickDoNotStepTheKnowledge) {
     SteppedScene const s = steppedScene({"--agent", "x=5000,team=2"}, 5);
     ClientFrameWork work;
     (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+    work.settle();
+    (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
     ASSERT_NE(work.knowledge().held(), nullptr);
     std::uint64_t const steps = work.knowledge().steps();
     EXPECT_EQ(steps, 1u);
     for (int i = 0; i < 3; ++i) {
         (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+        work.settle();
     }
     EXPECT_EQ(work.knowledge().steps(), steps);
     EXPECT_NE(work.knowledge().held(), nullptr);
@@ -132,8 +135,12 @@ TEST_F(ClientFrameWorkTest, KnowledgeStepsOnceAPeriodHasPassed) {
     SteppedScene const due = steppedScene({"--agent", "x=5000,team=2"}, 5 + period_ticks);
     ClientFrameWork work;
     (void)work.run(early.world, nullptr, 0, PlayerControls{}, early.map);
+    work.settle();
     (void)work.run(almost.world, nullptr, 0, PlayerControls{}, almost.map);
+    work.settle();
     EXPECT_EQ(work.knowledge().steps(), 1u);
+    (void)work.run(due.world, nullptr, 0, PlayerControls{}, due.map);
+    work.settle();
     (void)work.run(due.world, nullptr, 0, PlayerControls{}, due.map);
     EXPECT_EQ(work.knowledge().steps(), 2u);
 }
