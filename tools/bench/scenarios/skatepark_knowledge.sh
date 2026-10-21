@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Bench scenario: 16 agents on skatepark, two lines 150 m apart (inside the 250 m vision range,
+# outside the 25 m spheres), every agent on slot 1 and strafing in 2500 ms segments alternating
+# left and right. Exercises the vision rays of stepKnowledge (every 100 ms). Look at
+# main.knowledge: its per-frame p99 and max against its mean (it runs about every tenth frame).
+# All 16 agents end alive.
+# usage: tools/bench/scenarios/skatepark_knowledge.sh [out_dir] [extra scene flags...]
+# Env: MAP (skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).
+# Run `bazel build //tools/bench` first; this only runs the already-built binary.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+name=skatepark_knowledge
+out="${1:-generated/bench/${name}}"
+shift || true
+MAP="${MAP:-skatepark}"
+UNTIL_MS="${UNTIL_MS:-10000}"
+# shellcheck source=tools/bench/scenarios/layout.sh
+source tools/bench/scenarios/layout.sh
+bench_args=()
+bench_do=()
+layout 75000
+switch_all 1 $(seq 0 15)
+strafe_all
+run_scenario "$name" "$out" "$@"
