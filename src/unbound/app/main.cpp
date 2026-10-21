@@ -1894,6 +1894,10 @@ int main(int argc, char** argv) {
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.main_profile =
             main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
+        if (std::shared_ptr<unbound::profile::LiveProfile const> knowledge_profile =
+                knowledge_worker.liveProfile()) {
+            hud_state.worker_profiles.push_back(std::move(knowledge_profile));
+        }
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;

@@ -221,6 +221,9 @@ struct HudState {
     std::shared_ptr<profile::LiveProfile const> main_profile;
     /// \brief The session thread's live profile (SessionView::session_profile); null when none.
     std::shared_ptr<profile::LiveProfile const> session_profile;
+    /// \brief Live profiles of the client's worker threads (today: "knowledge"), in a fixed order;
+    ///   null entries are never stored. Empty when none (tools).
+    std::vector<std::shared_ptr<profile::LiveProfile const>> worker_profiles;
     int projectile_count = 0;
     NetworkPing ping;
     /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
