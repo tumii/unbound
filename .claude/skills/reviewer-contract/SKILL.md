@@ -23,6 +23,10 @@ Send findings back rather than describing how you would patch them.
 - `docs/GUIDELINES.md` (the contract you review against), `docs/MAP.md` (module ownership and allowed dependency direction), and the `docs/STATUS.md` section the plan points at, if any; nothing more of that file.
 - Code carries no history (plan names, dates, hashes, attributions, CSV references) and links open issues as `ISSUE <id>`; a finding that is deferred work is reported as such so the orchestrator files it as an issue file.
 
+Everything a tool returns stays in your context for the rest of the run, so keep it to what you judge.
+Pass `--config=quiet` to `bazel` and `tools/run_tests.sh`.
+Read the diff in full, but the code around it by range (`grep -n` first, then Read with `offset` and `limit`); pipe a command whose output can be long through `grep`, `head` or `tail` to the rows you need (the read-only guard refuses redirects into files).
+
 ## What to check
 
 1. **Does it do what the plan asked**, all of it, and not a neighboring easier thing?
@@ -38,7 +42,7 @@ Send findings back rather than describing how you would patch them.
 5. **Doxygen as contract.** Could another agent write the tests from these headers alone?
    Missing `\pre`, vague `\brief`, undocumented failure behaviour are findings.
    Your brief carries the tester's "Contract gaps" and "Pinned from outside the header" lists: confirm or reject each one as a guideline finding, and for each confirmed gap check the implementation for the hole the missing sentence hides (an undocumented gate or default is where defects sit).
-6. **Build hygiene.** BUILD deps declared directly, no stray targets, `tools/run_tests.sh` green (run it; a green suite is evidence it did not break what is tested, not that the change is right).
+6. **Build hygiene.** BUILD deps declared directly, no stray targets, `tools/run_tests.sh --config=quiet` green (run it; a green suite is evidence it did not break what is tested, not that the change is right).
 
 ## Output
 

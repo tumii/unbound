@@ -33,7 +33,7 @@ Work in this order:
    Use the search tools freely; checking the code is cheaper than guessing an API.
 3. Implement the plan's sequencing steps in order.
    After each step build what it touched, run that package's tests, and commit with explicit paths.
-4. Before the report, run `bazel build //...`, `tools/run_tests.sh` and `python3 scripts/check_docs_refs.py --check` on the whole tree.
+4. Before the report, run `bazel build --config=quiet //...`, `tools/run_tests.sh --config=quiet` and `python3 scripts/check_docs_refs.py --check` on the whole tree.
 5. Re-read your own diff (`git diff main...HEAD`) against the plan's acceptance criteria and the guideline list in the contract, and fix what does not match.
 
 A change counts as done only when a real check that exercises it has run and passed: the package's tests, the full build, or the tool the change affects.
