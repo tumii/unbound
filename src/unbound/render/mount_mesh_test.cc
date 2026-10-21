@@ -23,6 +23,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
@@ -248,15 +250,35 @@ TEST(BuildThrusterHousingMeshTest, TheJointOnlyShiftsTheVertices) {
         EntityMeshData const a = buildThrusterHousingMesh(k_suits[s], pod, k_origin);
         EntityMeshData const b = buildThrusterHousingMesh(k_suits[s], pod, k_joint);
         ASSERT_FALSE(a.vertices.empty());
-        ASSERT_FALSE(b.vertices.empty());
-        // The same body-frame solid: every vertex of either lies within a cell of its zero set.
-        ThrusterHousing const h = thrusterHousing(k_suits[s], pod);
-        std::vector<ExhaustRay> const rays = suitExhaustRays(k_suits[s]);
-        for (EntityVertex const& v : a.vertices) {
-            V3 const p = bodyPoint(v, k_origin);
-            EXPECT_LE(std::fabs(thrusterHousingOutsideMm(h, rays, Vec3<double>{p[0], p[1], p[2]})),
-                      k_housing_cell_mm + k_surface_tol);
+        // The same body-frame mesh: equal topology, every vertex moved back to the body frame
+        // at the same point.
+        ASSERT_EQ(a.vertices.size(), b.vertices.size()) << "pod " << pod;
+        EXPECT_EQ(a.indices, b.indices) << "pod " << pod;
+        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+            V3 const pa = bodyPoint(a.vertices[i], k_origin);
+            V3 const pb = bodyPoint(b.vertices[i], k_joint);
+            EXPECT_LE(norm(sub(pa, pb)), 1e-2) << "pod " << pod << " vertex " << i;
         }
+    }
+}
+
+// The housing meets the leg: some vertex lies inside the drawn shin, ankle or foot part.
+TEST(BuildThrusterHousingMeshTest, SomeVertexLiesInsideTheDrawnShinAnkleOrFoot) {
+    for (auto const& [s, pod] : footOrbs()) {
+        suit::SuitType const suit = k_suits[s];
+        EntityMeshData const mesh = buildThrusterHousingMesh(suit, pod, k_joint);
+        bool touches = false;
+        for (EntityVertex const& v : mesh.vertices) {
+            V3 const p = bodyPoint(v, k_joint);
+            for (BodyPart const& part : suitBody(suit)) {
+                if (part.kind != BodyPartKind::k_shin && part.kind != BodyPartKind::k_ankle_joint &&
+                    part.kind != BodyPartKind::k_foot) {
+                    continue;
+                }
+                if (bodyPartOutsideMm(part, p[0], p[1], p[2]) <= 0.0) touches = true;
+            }
+        }
+        EXPECT_TRUE(touches) << suit::name(suit) << " pod " << pod;
     }
 }
 

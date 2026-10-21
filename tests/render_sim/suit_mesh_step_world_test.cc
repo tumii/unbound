@@ -144,17 +144,19 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
     double best = drawn;
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
-    static std::array<std::vector<ExhaustRay>, 3> const k_rays{
-        suitExhaustRays(suit::SuitType::k_light), suitExhaustRays(suit::SuitType::k_medium),
-        suitExhaustRays(suit::SuitType::k_heavy)};
+    static std::vector<ExhaustRay> const k_light_rays = suitExhaustRays(suit::SuitType::k_light);
+    static std::vector<ExhaustRay> const k_medium_rays = suitExhaustRays(suit::SuitType::k_medium);
+    static std::vector<ExhaustRay> const k_heavy_rays = suitExhaustRays(suit::SuitType::k_heavy);
+    std::vector<ExhaustRay> const& rays = suit == suit::SuitType::k_light    ? k_light_rays
+                                          : suit == suit::SuitType::k_medium ? k_medium_rays
+                                                                             : k_heavy_rays;
     for (std::size_t m = 0; m < pods.size(); ++m) {
         Bone const bone = thrusterBone(pods[m]);
         if (bone != bodyPartBones(part.kind, part.side).bone) continue;
         if (pods[m].role == ThrusterRole::k_foot_rear ||
             pods[m].role == ThrusterRole::k_foot_outer) {
-            double const housing = thrusterHousingOutsideMm(thrusterHousing(suit, m),
-                                                            k_rays[static_cast<std::size_t>(suit)],
-                                                            Vec3<double>{r, f, u});
+            double const housing =
+                thrusterHousingOutsideMm(thrusterHousing(suit, m), rays, Vec3<double>{r, f, u});
             best = std::min(best, std::fabs(housing) - render3d::k_housing_cell_mm);
             continue;
         }
