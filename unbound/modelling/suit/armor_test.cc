@@ -138,6 +138,29 @@ TEST(ArmorLayoutExtendsTest, IgnoresStrapBandRowsAndSpans) {
     EXPECT_TRUE(detail::armorLayoutExtends(lighter, heavier));
 }
 
+TEST(ArmorLayoutExtendsTest, IgnoresSpansAndOverlapsEvenWhenTheHeavierHasLess) {
+    ArmorLayout const lighter = armorLayout(suit::SuitType::k_medium);
+    ArmorLayout heavier = lighter;
+    heavier.neck_chevron_span_percent = static_cast<U8>(lighter.neck_chevron_span_percent - 1);
+    heavier.chest_chevron_span_percent = static_cast<U8>(lighter.chest_chevron_span_percent - 1);
+    heavier.abdomen_top_span_percent = static_cast<U8>(lighter.abdomen_top_span_percent - 1);
+    heavier.abdomen_bottom_span_percent = static_cast<U8>(lighter.abdomen_bottom_span_percent - 1);
+    heavier.chevron_overlap_percent = static_cast<U8>(lighter.chevron_overlap_percent - 1);
+    EXPECT_TRUE(detail::armorLayoutExtends(lighter, heavier));
+}
+
+TEST(ArmorLayoutExtendsTest, ALayoutExtendsItself) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_TRUE(detail::armorLayoutExtends(armorLayout(t), armorLayout(t)));
+    }
+}
+
+TEST(ArmorLayoutExtendsTest, ALighterSuitDoesNotExtendAHeavierOneWithMoreEyes) {
+    EXPECT_FALSE(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_heavy),
+                                            armorLayout(suit::SuitType::k_light)));
+}
+
 // --- scaleMailCovers / armorReach ---
 
 constexpr BodyPartKind k_all_kinds[] = {
