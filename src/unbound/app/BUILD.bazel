@@ -1956,8 +1956,6 @@ cc_test(
     srcs = ["step_timing_scopes_test.cc"],
     deps = [
         ":step_timing_scopes",
-        "//src/unbound/physics:types",
-        "//unbound/profile:data",
         "//unbound/profile:thread_profile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

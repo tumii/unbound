@@ -2488,7 +2488,6 @@ cc_test(
     srcs = ["profile_rows_test.cc"],
     deps = [
         ":profile_rows",
-        "//unbound/profile:data",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
