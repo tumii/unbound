@@ -1,7 +1,7 @@
 # PLAN-fix-boom-jump: a late boom-blaster shot sweeps every catch-up tick for pushes, bounces included, so a lagged shooter's boom jump lifts
 
 Status: ready
-High pair: no (one recorder in the catch-up loop, one extra input to one pass, one helper removed; no state, wire or rule change)
+Pair: normal (one recorder in the catch-up loop, one extra input to one pass, one helper removed; no state, wire or rule change)
 Backlog source: none; issue 26-10-19-08 (high), `docs/issues/high-26-10-19-08-boom-jump-lost-on-late-shots.md`: "Sweep each part's whole catch-up path, bounces included, against the agents (deterministic, once per target per part), and test a late steep shot. Done when a boom jump authored 3+ ticks late lifts the shooter as an in-time one does."
 Concept sources: `guidance/unbound - numbers - weapons.csv` ",boom blaster,l,expanding fast shockwave,250,medium,medium,special,energy,"heavy armor only, fades and grows with distance, exceptional knockback""; `docs/GUIDELINES.md` "netcode: deterministic re-play, optimal zero-ping feel through user-authorative shot placement and local forward simulation". `guidance/deviation-boom-blaster-push-only.md` is unchanged by this plan.
 Owner of the plan: planner + developer. Coder, tester and reviewer read it; the orchestrator trims it as sections land.

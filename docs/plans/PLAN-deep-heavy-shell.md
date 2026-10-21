@@ -1,7 +1,7 @@
 # PLAN-deep-heavy-shell: the heavy's bolted-on outer shell, its dorsal mount frame, and its shoulder pods moved off the arm roots
 
 Status: superseded (developer 2026-10-05: the player-model redesign replaces it; step 1 is docs/plans/PLAN-mannequin-skeleton.md, whose head/neck proportions answer D1 here; step 4 refits the high-detail meshes and may reuse this plan's shell ideas from git history. Do not implement.)
-High pair: no (additive presentation meshes, one modelling rule for two pod pairs, one housing component; no sim change; art rounds expected and limited by D5)
+Pair: normal (additive presentation meshes, one modelling rule for two pod pairs, one housing component; no sim change; art rounds expected and limited by D5)
 Backlog source: none. The developer decided on 2026-09-30 that the planning conversation is the draft. His words, quoted:
 - "the heavy version adds the additional ring of tank armor plates together with scaling due to a very large and bulky pilot and larger equipment (backpack etc. are all larger)."
 - "I had not a lot of luck with the image generator to show my vision, hence, we shall iterate with the real code. ... It is fine that the last plan will have more iterations, it is furthest in the future and much can change"

@@ -28,7 +28,8 @@ A plan is eligible when `docs/plans/PLAN-<slug>.md` carries `Status: ready`.
 The developer picks which one runs; ask with a short list if they have not said.
 
 1. **Coder.** Spawn `coder` in the background with the plan path and any context that is not already in the plan.
-  When the plan names `coder_high` or `reviewer_high` (a "High pair" line or equivalent under its status), spawn those instead of `coder` and `reviewer` for this plan; pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it.
+  The plan's `Pair:` line picks the pair for this plan: `normal` (or no line) runs `coder` and `reviewer`; `low` runs `coder_low` and `reviewer_low`; `high` runs `coder_high` and `reviewer_high`, and you pass `isolation: worktree` to `coder_high` yourself, since its agent file does not set it.
+  "The coder" and "the reviewer" below mean the pair the plan picked; tester and art critic are the same for every pair.
   It works in its own worktree and branch and returns the worktree path, branch name, commits, a summary, and open questions.
   Keep working while it runs: playtest intake, doc updates, a second coder on a plan with a disjoint file set (at most two coders at once, and say in each brief who else is live where).
 2. **Tester.** `EnterWorktree` on the coder's worktree path, then spawn `tester` with the plan path and the list of public headers the coder reported.
@@ -52,7 +53,7 @@ The developer picks which one runs; ask with a short list if they have not said.
   A round that consists only of closing contract gaps and pinning them (headers and tests, no functional change) does not count against the budget; say in the summary that it happened.
   `cd` to the repo root before a `SendMessage` to an agent whose worktree you are standing in, or it cannot resume.
   Two rounds at most.
-  If after the second round the branch is still not mergeable and the coder and reviewer disagree on what is wrong (the coder answers a finding with a reason rather than a fix, or the same finding comes back reworded), that is an impasse: run the tie-breaker instead of a third normal round.
+  If after the second round the branch is still not mergeable and the coder and reviewer disagree on what is wrong (the coder answers a finding with a reason rather than a fix, or the same finding comes back reworded), that is an impasse: run the tie-breaker instead of a third normal round, whichever pair the plan picked.
   In the same worktree spawn `reviewer_high` with the plan path, the merge base, both rounds' findings and the coder's replies; it returns its own findings and a "Brief for coder_high".
   Then spawn `coder_high` in that worktree (no `isolation`; it continues the same branch) with the plan path and the brief, and rerun the tester and `reviewer_high` on the result, once.
   If that is still not mergeable, stop and put the situation to the developer with your recommendation.
