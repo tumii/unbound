@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Bench scenario: 16 agents on skatepark, two lines 150 m apart (inside the 250 m vision range,
 # outside the 25 m spheres), every agent on slot 1 and strafing in 2500 ms segments alternating
-# left and right. Exercises the vision rays of stepKnowledge (every 100 ms). Look at
-# main.knowledge: its per-frame p99 and max against its mean (it runs about every tenth frame).
+# left and right. Exercises the vision rays of stepKnowledge (every 100 ms). The per-step cost is
+# knowledge.step on thread knowledge (one frame per step); main.knowledge on thread main is the
+# frame's share (collect, due check, world build, submit) and should stay small every frame.
 # All 16 agents end alive.
 # usage: tools/bench/scenarios/skatepark_knowledge.sh [out_dir] [extra scene flags...]
 # Env: MAP (skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).

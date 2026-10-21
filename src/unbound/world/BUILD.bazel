@@ -107,6 +107,19 @@ cc_test(
     ],
 )
 
+# A conservative world box per structure: the broad phase of the clearance march.
+cc_library(
+    name = "structure_bounds",
+    srcs = ["structure_bounds.cpp"],
+    hdrs = ["structure_bounds.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_footprint",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # Marching clearance cast against the map's solid volume (terrain, solid
 # regions, structures) -- the jet ground-effect's line-of-sight query.
 cc_library(
@@ -115,6 +128,7 @@ cc_library(
     hdrs = ["jet_clearance.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":structure_bounds",
         ":structure_contains",
         ":world",
         "//unbound/common:units",
@@ -189,6 +203,7 @@ cc_test(
     srcs = ["jet_clearance_test.cc"],
     deps = [
         ":jet_clearance",
+        ":structure_contains",
         "//src/unbound/testing:map_fixtures",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
@@ -681,6 +696,18 @@ cc_test(
         ":team_palette",
         "//unbound/common:color",
         "//unbound/game:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "structure_bounds_test",
+    srcs = ["structure_bounds_test.cc"],
+    deps = [
+        ":structure_bounds",
+        ":structure_contains",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

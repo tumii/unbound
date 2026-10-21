@@ -38,6 +38,7 @@
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_pump.hpp"
 #include "src/unbound/app/key_picker.hpp"
+#include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
@@ -612,6 +613,10 @@ int main(int argc, char** argv) {
             "`map_path` in the config.\n");
         return 1;
     }
+    // The knowledge worker's copy of the map: a step still running on an earlier map keeps that
+    // map alive, so replacing it never waits for the step.
+    std::shared_ptr<unbound::GameMap const> shared_map =
+        std::make_shared<unbound::GameMap const>(map);
     // The HUD minimap / 2D bird's-eye / browser watch view's one shared terrain grid -- built
     // once per map (never per frame, never per query), rebuilt below whenever the map changes.
     unbound::OverviewTerrain overview_terrain = unbound::buildOverviewTerrain(
@@ -1036,7 +1041,9 @@ int main(int argc, char** argv) {
     // The overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild
     // rules); they and the ballistic tilts need the physics tables, so they stay in the app.
     unbound::app::PreviewOverlayCache preview_cache;
-    unbound::visibility::KnowledgeTracker knowledge_tracker;
+    unbound::app::KnowledgeWorker knowledge_worker(unbound::profile::ThreadProfileSettings{
+        "knowledge", profile_retain_ns, profile_warmup_ns,
+        unbound::toNanos(unbound::visibility::k_knowledge_period)});
     unbound::app::BallisticTiltCache ballistic_tilt_cache;
     std::uint64_t ballistic_tilt_epoch = 0;
 
@@ -1236,6 +1243,7 @@ int main(int argc, char** argv) {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
                     map = unbound::loadMap(new_path);
+                    shared_map = std::make_shared<unbound::GameMap const>(map);
                     overview_terrain = unbound::buildOverviewTerrain(
                         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
                     overview_structures = unbound::buildOverviewStructures(map);
@@ -1391,9 +1399,9 @@ int main(int argc, char** argv) {
         frame.input_bindings = &bindings;
         frame.session = &shell_session;
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
-        if (map_changed) knowledge_tracker.reset();
+        if (map_changed) knowledge_worker.reset();
         phase.emplace("main.knowledge");
-        frame.knowledge = unbound::app::updateLocalKnowledge(knowledge_tracker, *view, map,
+        frame.knowledge = unbound::app::updateLocalKnowledge(knowledge_worker, *view, shared_map,
                                                              shell.funnel.local_agent_id);
 
         // 2. The shell's frame (shell/shell.hpp).
@@ -1886,6 +1894,10 @@ int main(int argc, char** argv) {
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
         hud_state.main_profile =
             main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
+        if (std::shared_ptr<unbound::profile::LiveProfile const> knowledge_profile =
+                knowledge_worker.liveProfile()) {
+            hud_state.worker_profiles.push_back(std::move(knowledge_profile));
+        }
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;
@@ -1988,8 +2000,8 @@ int main(int argc, char** argv) {
     if (profile_capture) {
         std::string profile_source = "play";
         for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
-        std::array<unbound::profile::ThreadCapture, 2> const captures = {main_profile.capture(),
-                                                                         session_profile.capture()};
+        std::array<unbound::profile::ThreadCapture, 3> const captures = {
+            main_profile.capture(), session_profile.capture(), knowledge_worker.capture()};
         if (unbound::profile::writeCapture(net.profile_out, profile_source, captures)) {
             std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
                         net.profile_out.c_str(), net.profile_out.c_str());

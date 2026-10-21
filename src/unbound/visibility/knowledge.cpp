@@ -240,13 +240,17 @@ TeamKnowledge const& KnowledgeTracker::update(WorldState const& world, GameMap c
     return *m_knowledge;
 }
 
+bool knowledgeDue(TeamKnowledge const* held, TickPoint tick, KnowledgeSide side) {
+    if (held == nullptr || held->side != side || tick < held->updated_at) return true;
+    return tick - held->updated_at >= k_knowledge_period;
+}
+
 bool KnowledgeTracker::startsOver(TickPoint tick, KnowledgeSide side) const {
     return !m_knowledge.has_value() || m_knowledge->side != side || tick < m_knowledge->updated_at;
 }
 
 bool KnowledgeTracker::due(TickPoint tick, KnowledgeSide side) const {
-    if (startsOver(tick, side)) return true;
-    return tick - m_knowledge->updated_at >= k_knowledge_period;
+    return knowledgeDue(held(), tick, side);
 }
 
 TeamKnowledge const* KnowledgeTracker::held() const {
