@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D8, O8
+Next: D8, O9
 
 ## Decisions taken without the developer
 
@@ -21,6 +21,7 @@ Next: D8, O8
 - O5: A fresh worktree's first Bazel call fetches the module registry from `bcr.bazel.build` (and GitHub); the coder allowed them per command. Add them to the sandbox's network allowlist? Answer: yes; `bcr.bazel.build`, `github.com`, `codeload.github.com` and `*.githubusercontent.com` added to `sandbox.network.allowedDomains`.
 - O6: Taste on the scale mail (art critic, `generated/sv/armor-2-mail/`): each scale gets its own round highlight, so the mail reads as domed honeycomb or sequins rather than angular carapace (a "string of pearls" down each thigh in motion); mail and plates are about equally bright at 1.5 m, so the plates no longer stand out and the mailed pelvis loses the dark hip gap; the mail cannot be switched off without the plates (`--mesh-armor off`).
 - O7: For the planner: PLAN-armor-3's test-contract line "no ray of an orb points in a direction `thrusterForbidden` forbids" contradicted its own ray rule (an open cell's representative may lie in a forbidden cone); the header now documents that such rays are kept. Also: should the foot cups (issue 26-10-21-17) get a fix before armor-5 builds on the housing?
+- O8: armor-4 stopped on a plan defect: the heavy's shin shell cut up to 10.6 mm into two diagonal exhaust columns of the outer foot orb (`k_foot_outer`, rays climbing inward/forward/up past the shin). Answer: drop those rays from the rest exhaust set (developer's choice over shifting or narrowing the shell arc, or re-planning); the coder states the rule in `suitExhaustRays`' contract and reports the knock-on on the armor-3 housing carve and flames.
 
 ## Plans
 
