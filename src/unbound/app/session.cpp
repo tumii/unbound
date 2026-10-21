@@ -175,10 +175,10 @@ class CorrectionSmoother {
 // layer HUD struct (the "ego step" slot covers all agents, not just the ego).
 void publishTiming(WorldStepTiming const& step_timing, SessionViewBuilder* session_view) {
     PhysicsTickTiming timing;
-    timing.ego_step_us = step_timing.agents_step_us;
-    timing.projectiles_step_us = step_timing.projectiles_step_us;
-    timing.collision_resolve_us = step_timing.collision_resolve_us;
-    timing.total_us = step_timing.total_us;
+    timing.ego_step_us = step_timing.agents_ns / 1000;
+    timing.projectiles_step_us = step_timing.projectiles_ns / 1000;
+    timing.collision_resolve_us = step_timing.collisions_ns / 1000;
+    timing.total_us = step_timing.total_ns / 1000;
     timing.projectile_count = step_timing.projectile_count;
     session_view->setTiming(timing);
 }
@@ -1797,20 +1797,20 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // 10ms budget, that's worth knowing about immediately, rate-limited so
         // a sustained overrun doesn't flood stderr.
         auto const now = std::chrono::steady_clock::now();
-        if (step_timing.total_us > k_tick_budget_warn_us &&
+        if (step_timing.total_ns / 1000 > k_tick_budget_warn_us &&
             now - last_warn_time >= std::chrono::nanoseconds(k_tick_budget_warn_interval_ns)) {
             std::fprintf(stderr,
                          "[physics] tick took %lldus (budget warning at %lldus of %lldus/tick) "
                          "with %d projectiles -- step=%lldus projectiles=%lldus "
                          "collisions=%lldus\n",
-                         static_cast<long long>(step_timing.total_us),
+                         static_cast<long long>(step_timing.total_ns / 1000),
                          static_cast<long long>(k_tick_budget_warn_us),
                          static_cast<long long>(
                              k_physics_tick.numerical_value_in(mp_units::si::second) * 1'000'000.0),
                          step_timing.projectile_count,
-                         static_cast<long long>(step_timing.agents_step_us),
-                         static_cast<long long>(step_timing.projectiles_step_us),
-                         static_cast<long long>(step_timing.collision_resolve_us));
+                         static_cast<long long>(step_timing.agents_ns / 1000),
+                         static_cast<long long>(step_timing.projectiles_ns / 1000),
+                         static_cast<long long>(step_timing.collisions_ns / 1000));
             last_warn_time = now;
         }
 
