@@ -70,6 +70,7 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//unbound/common:color",
         "//unbound/common:suit",
+        "//unbound/profile:data",
         "//unbound/common:types",
         "//unbound/game:flag",
         "//unbound/game:match_phase",
@@ -1403,6 +1404,15 @@ cc_test(
 # data-driven HUD except chat (main.cpp) and the F3 debug overlays
 # (hud_common.hpp / hud_overlays_3d.hpp / renderer.cpp, unchanged). SDL-free
 # besides the view_state.hpp contract.
+# The Profile window's pure rows, header line and default rectangle.
+cc_library(
+    name = "profile_rows",
+    srcs = ["profile_rows.cpp"],
+    hdrs = ["profile_rows.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/profile:data"],
+)
+
 cc_library(
     name = "hud",
     srcs = ["hud.cpp"],
@@ -1420,6 +1430,7 @@ cc_library(
         ":keycaps",
         ":minimap_layout",
         ":overcharge_visual",
+        ":profile_rows",
         ":score_clock",
         ":shield_regen",
         ":spectator_hud_geometry",
@@ -1435,6 +1446,7 @@ cc_library(
         "//unbound/common:projectile_palette",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/profile:data",
         "//unbound/game:arm",
         "//unbound/kinematics:agent_queries",
         "//unbound/kinematics:tuning",

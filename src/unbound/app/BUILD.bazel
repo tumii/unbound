@@ -38,6 +38,19 @@ cc_library(
     ],
 )
 
+# A thread's profile install guard and its rate-limited live summary, shared by the session
+# thread mains and main.cpp.
+cc_library(
+    name = "live_profile",
+    srcs = ["live_profile.cpp"],
+    hdrs = ["live_profile.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+    ],
+)
+
 cc_test(
     name = "sound_feed_test",
     srcs = ["sound_feed_test.cc"],
@@ -62,8 +75,8 @@ cc_test(
 # game-state value the mains fill and publish. One target: SessionView's own definition needs
 # session.hpp's LocalPlayerView, and the mains' own .cpp needs SessionView's full definition to
 # build one, so a session <-> session_view split at the BUILD-target level would cycle.
-# SDL-free (the render dep is only for hud.hpp's PhysicsTickTiming, an
-# SDL-free header), so a session could be driven headlessly.
+# SDL-free (the render dep is only for the SDL-free view contract), so a session could be driven
+# headlessly.
 # session_feed.hpp holds the view helpers the thread mains and the replay
 # thread share; it lives in this target because its helpers need SessionViewBuilder and
 # session.cpp needs them, so a separate target would cycle.
@@ -81,6 +94,10 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":live_profile",
+        ":step_timing_scopes",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
         "//src/unbound/world:team_palette",
         ":host_port_mapping",
         "//src/unbound/shell:killcam",
@@ -270,7 +287,9 @@ cc_library(
     hdrs = ["replay_thread.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":live_profile",
         ":session",
+        "//unbound/profile:thread_profile",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/replay:playback",
         "//src/unbound/shell:playback_command",
@@ -1241,6 +1260,7 @@ cc_binary(
         ":model_shot",
         ":preview_overlays",
         "//src/unbound/shell:replay_label",
+        ":live_profile",
         ":replay_thread",
         ":screenshot_writer",
         ":session",
@@ -1309,6 +1329,7 @@ cc_binary(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
+        "//unbound/profile:thread_profile",
         "//unbound/state:rules",
         "@imgui",
         "@imgui//:imgui_sdl3",

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -28,6 +29,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
@@ -271,7 +273,7 @@ TEST(BuildHudStateTest, EveryOtherFieldIsCopiedThrough) {
     input.pending_suit_type = suit::SuitType::k_heavy;
     input.fps = 120.0;
     input.max_fps = 240.0;
-    input.timing.total_us = 555;
+    input.session_profile = std::make_shared<profile::LiveProfile const>();
     input.projectile_count = 3;
     input.ping = NetworkPing{.available = true, .rtt_ms = 25.0};
     input.hide_melee_slot = true;
@@ -290,7 +292,8 @@ TEST(BuildHudStateTest, EveryOtherFieldIsCopiedThrough) {
     EXPECT_EQ(state.pending_suit_type, input.pending_suit_type);
     EXPECT_EQ(state.fps, input.fps);
     EXPECT_EQ(state.max_fps, input.max_fps);
-    EXPECT_EQ(state.timing.total_us, input.timing.total_us);
+    EXPECT_EQ(state.session_profile, input.session_profile);
+    EXPECT_EQ(state.main_profile, nullptr);
     EXPECT_EQ(state.projectile_count, input.projectile_count);
     EXPECT_EQ(state.ping.available, input.ping.available);
     EXPECT_EQ(state.ping.rtt_ms, input.ping.rtt_ms);
@@ -578,7 +581,7 @@ TEST(HudStateInputFromTest, TutorialPresentCopiesItsHideMeleeAndHideArmFlags) {
 TEST(HudStateInputFromTest, SnapshotTimingPingProjectileCountAndFlagsComeFromTheView) {
     SessionView view = bodiedView();
     view.local.state = makeSnapshot(7, 1234);
-    view.timing.total_us = 999;
+    view.session_profile = std::make_shared<profile::LiveProfile const>();
     view.ping = NetworkPing{.available = true, .rtt_ms = 12.5};
     view.projectiles =
         std::make_shared<std::vector<ProjectileState> const>(std::vector<ProjectileState>(3));
@@ -587,7 +590,7 @@ TEST(HudStateInputFromTest, SnapshotTimingPingProjectileCountAndFlagsComeFromThe
     HudStateInput const input = hudStateInputFrom(view, ShellHudInputs{});
 
     EXPECT_EQ(input.snapshot.spawn.agent_id, 7u);
-    EXPECT_EQ(input.timing.total_us, 999);
+    EXPECT_EQ(input.session_profile, view.session_profile);
     EXPECT_TRUE(input.ping.available);
     EXPECT_EQ(input.ping.rtt_ms, 12.5);
     EXPECT_EQ(input.projectile_count, 3);

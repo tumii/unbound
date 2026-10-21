@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <thread>
 
+#include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -44,7 +46,7 @@ void applyCommand(PlaybackCommand const& command, replay::PlaybackClock* clock) 
 void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, std::string file_name,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<PlaybackCommand> const* commands, SoundQueue* sound_queue,
-                     SoundSceneQueue* scene_queue) {
+                     SoundSceneQueue* scene_queue, profile::ThreadProfile* profile) {
     replay::PlaybackClock clock(reader.start(), reader.end());
     SessionViewBuilder view;
     SpoolPublisher publisher(clock.position());
@@ -52,7 +54,13 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
     std::uint64_t seen_jumps = clock.jumps();
     auto last_wall = std::chrono::steady_clock::now();
     auto next_tick = last_wall;
+    app::ProfileInstall const profile_install(profile);
+    app::LiveProfilePublisher profile_publisher;
     while (!stop_token.stop_requested()) {
+        std::optional<profile::FrameScope> frame_scope;
+        frame_scope.emplace();
+        std::optional<profile::Scope> replay_scope;
+        replay_scope.emplace("session.replay");
         PlaybackCommand const command = commands->read();
         if (command.request_id != 0 && command.request_id != last_request_id) {
             last_request_id = command.request_id;
@@ -67,7 +75,10 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
         seen_jumps = clock.jumps();
         publisher.publish(reader, clock, jumped, false, false, file_name, nowNs(), &view,
                           sound_queue, scene_queue);
+        view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
         view.publish(session_view_buffer);
+        replay_scope.reset();
+        frame_scope.reset();
 
         next_tick += std::chrono::nanoseconds(k_physics_tick_ns);
         next_tick = std::max(next_tick, std::chrono::steady_clock::now());

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
@@ -20,7 +22,7 @@
 
 // The data contract between the simulation/session layer and whichever
 // renderer draws it. These are plain, SDL-free value types: the session
-// thread produces them (tick timing, ping, per-player HUD snapshot) and a
+// thread produces them (live profile, ping, per-player HUD snapshot) and a
 // renderer consumes them. They live here -- not in a concrete renderer --
 // so the sim/session layer depends on the *view contract*, never on a
 // specific 2D/3D backend, and a renderer can be replaced without touching
@@ -72,18 +74,6 @@ struct PlaybackView {
     ///   forward): `playbackFractionOfPercent(percent)` (unbound/common/playback_speed.hpp),
     ///   written by `SessionViewBuilder::setReplayPlayback` whatever the caller passed.
     double speed_fraction = 0.5;
-};
-
-// Per-tick wall-clock cost of each phase of the physics tick, published by
-// the physics thread for the HUD's Timing tab. Watch collision_resolve_us
-// as projectile/capsule counts grow -- collision.hpp's sweep is still
-// O(n^2), no broad phase yet.
-struct PhysicsTickTiming {
-    std::int64_t ego_step_us = 0;
-    std::int64_t projectiles_step_us = 0;
-    std::int64_t collision_resolve_us = 0;
-    std::int64_t total_us = 0;
-    int projectile_count = 0;
 };
 
 // The client's measured round-trip time to the server, published by the
@@ -227,7 +217,10 @@ struct HudState {
     double fps = 0.0;
     double max_fps = 240.0;  // the render-fps cap (config.max_render_fps), the
                              // reference the fps overlay colors against
-    PhysicsTickTiming timing;
+    /// \brief The main thread's live profile (main.cpp); null when not profiled (tools).
+    std::shared_ptr<profile::LiveProfile const> main_profile;
+    /// \brief The session thread's live profile (SessionView::session_profile); null when none.
+    std::shared_ptr<profile::LiveProfile const> session_profile;
     int projectile_count = 0;
     NetworkPing ping;
     /// \brief The parsed, currently-active HUD layout (render/hud_layout.hpp), re-read from the
