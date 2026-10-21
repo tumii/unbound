@@ -2482,3 +2482,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "profile_rows_test",
+    srcs = ["profile_rows_test.cc"],
+    deps = [
+        ":profile_rows",
+        "//unbound/profile:data",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

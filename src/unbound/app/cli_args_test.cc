@@ -284,4 +284,55 @@ TEST(CliArgsTest, FirstStartGuardComposesWithPortableDefaultsInEitherOrder) {
     }
 }
 
+TEST(CliArgsTest, ProfileOutTakesTheDirectory) {
+    EXPECT_EQ(parse({"--profile-out", "runs/p"}).profile_out, "runs/p");
+    EXPECT_TRUE(parse({}).profile_out.empty());
+}
+
+TEST(CliArgsTest, TrailingProfileOutLeavesItEmpty) {
+    EXPECT_TRUE(parse({"--profile-out"}).profile_out.empty());
+}
+
+TEST(CliArgsTest, ProfileSecondsAcceptsOneToADay) {
+    EXPECT_EQ(parse({"--profile-seconds", "1"}).profile_seconds, 1);
+    EXPECT_EQ(parse({"--profile-seconds", "86400"}).profile_seconds, 86400);
+    EXPECT_FALSE(parse({}).profile_seconds.has_value());
+}
+
+TEST(CliArgsTest, ProfileSecondsRejectsEverythingElse) {
+    for (char const* bad : {"0", "-1", "1.5", "abc", "86401"}) {
+        EXPECT_FALSE(parse({"--profile-seconds", bad}).profile_seconds.has_value()) << bad;
+    }
+    EXPECT_FALSE(parse({"--profile-seconds"}).profile_seconds.has_value());
+}
+
+TEST(CliArgsTest, ProfileFlagsAreNotAnExplicitMode) {
+    EXPECT_FALSE(parse({"--profile-out", "p", "--profile-seconds", "5"}).explicit_mode);
+}
+
+TEST(CliArgsTest, LaterProfileFlagsWin) {
+    unbound::app::NetConfig const config =
+        parse({"--profile-out", "a", "--profile-out", "b", "--profile-seconds", "3",
+               "--profile-seconds", "7"});
+    EXPECT_EQ(config.profile_out, "b");
+    EXPECT_EQ(config.profile_seconds, 7);
+    unbound::app::NetConfig const reset = parse({"--profile-out", "a", "--profile-seconds", "3",
+                                                 "--profile-seconds", "abc", "--profile-out"});
+    EXPECT_TRUE(reset.profile_out.empty());
+    EXPECT_FALSE(reset.profile_seconds.has_value());
+}
+
+TEST(CliArgsTest, ProfileFlagsCombineWithReplayInEitherOrder) {
+    for (std::vector<std::string> const& args : std::vector<std::vector<std::string>>{
+             {"--profile-out", "p", "--profile-seconds", "9", "--replay", "r.ubreplay"},
+             {"--replay", "r.ubreplay", "--profile-out", "p", "--profile-seconds", "9"}}) {
+        unbound::app::NetConfig const config = parse(args);
+        EXPECT_EQ(config.mode, unbound::app::NetMode::k_replay);
+        EXPECT_EQ(config.replay_path, "r.ubreplay");
+        EXPECT_EQ(config.profile_out, "p");
+        EXPECT_EQ(config.profile_seconds, 9);
+        EXPECT_TRUE(config.explicit_mode);
+    }
+}
+
 }  // namespace
