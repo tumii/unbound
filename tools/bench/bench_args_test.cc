@@ -108,5 +108,40 @@ TEST(BenchArgsTest, LaterValueWins) {
     EXPECT_EQ(a.viewer, 2u);
 }
 
+TEST(BenchArgsTest, DebrisIsOffByDefault) {
+    BenchArgs const a = parsedOf({"--out", "o", "--scene"});
+    EXPECT_FALSE(a.debris);
+    EXPECT_FALSE(a.debris_vanish_ms.has_value());
+}
+
+TEST(BenchArgsTest, DebrisAndVanishParse) {
+    BenchArgs const a = parsedOf({"--out", "o", "--debris", "--debris-vanish", "1000", "--scene"});
+    EXPECT_TRUE(a.debris);
+    EXPECT_EQ(a.debris_vanish_ms, 1000);
+    BenchArgs const zero = parsedOf({"--out", "o", "--debris", "--debris-vanish", "0", "--scene"});
+    EXPECT_EQ(zero.debris_vanish_ms, 0);
+    BenchArgs const bare = parsedOf({"--out", "o", "--debris", "--replay", "f"});
+    EXPECT_TRUE(bare.debris);
+    EXPECT_FALSE(bare.debris_vanish_ms.has_value());
+}
+
+TEST(BenchArgsTest, DebrisVanishNeedsDebris) {
+    EXPECT_EQ(errorOf({"--out", "o", "--debris-vanish", "10", "--scene"}),
+              "--debris-vanish needs --debris");
+}
+
+TEST(BenchArgsTest, InvalidDebrisVanish) {
+    for (std::string_view const v : {"-5", "x", "", "1.5", "10ms", "9223372036855"}) {
+        EXPECT_EQ(errorOf({"--out", "o", "--debris", "--debris-vanish", v, "--scene"}),
+                  "invalid --debris-vanish '" + std::string(v) + "'")
+            << v;
+    }
+}
+
+TEST(BenchArgsTest, DebrisVanishNeedsAValueWhenLast) {
+    EXPECT_EQ(errorOf({"--out", "o", "--debris", "--debris-vanish"}),
+              "--debris-vanish needs a value");
+}
+
 }  // namespace
 }  // namespace unbound::bench

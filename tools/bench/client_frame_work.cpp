@@ -16,13 +16,47 @@
 #include "unbound/common/units.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/knowledge.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/profile/thread_profile.hpp"
 #include "unbound/state/knowledge.hpp"
 
 namespace unbound::bench {
 
-ClientFrameWork::ClientFrameWork()
-    : m_knowledge(profile::ThreadProfileSettings{"knowledge", std::nullopt, 0,
+namespace {
+
+constexpr std::int64_t k_ns_per_ms = 1'000'000;
+
+/// \brief The debris suits of `world` for `viewer_id` as `ClientFrameWork::run` documents.
+std::vector<render::DebrisSuit> debrisSuitsOf(WorldState const& world,
+                                              WorldPresentation const* presentation,
+                                              std::uint64_t viewer_id,
+                                              DebrisBenchOptions const& options) {
+    bool const vanished =
+        options.vanish_ms.has_value() && toNanos(world.tick) >= *options.vanish_ms * k_ns_per_ms;
+    std::vector<render::DebrisSuit> suits;
+    suits.reserve(world.agents.size());
+    for (PlayerState const& agent : world.agents) {
+        if (vanished && agent.spawn.agent_id != viewer_id) continue;
+        suits.push_back(render::DebrisSuit{
+            .state = agent,
+            .presentation = presentation != nullptr
+                                ? presentationOf(*presentation, agent.spawn.agent_id)
+                                : AgentPresentation{},
+            .aim = weaponAimOf(agent),
+            .motion = BodyMotion{},
+            .body_color = RenderColor{0.8F, 0.8F, 0.8F, 1.0F},
+            .armor_color = RenderColor{0.4F, 0.4F, 0.4F, 1.0F},
+            .effect_color = RenderColor{0.2F, 0.6F, 1.0F, 1.0F}});
+    }
+    return suits;
+}
+
+}  // namespace
+
+ClientFrameWork::ClientFrameWork(DebrisBenchOptions debris)
+    : m_debris_options(debris),
+      m_knowledge(profile::ThreadProfileSettings{"knowledge", std::nullopt, 0,
                                                  toNanos(visibility::k_knowledge_period)}),
       m_overlays(profile::ThreadProfileSettings{"overlays", std::nullopt, 0,
                                                 profile::k_main_frame_budget_ns}) {}
@@ -30,6 +64,15 @@ ClientFrameWork::ClientFrameWork()
 void ClientFrameWork::settle() {
     m_knowledge.waitIdle();
     m_overlays.waitIdle();
+    if (m_debris_worker.has_value()) m_debris_worker->waitIdle();
+}
+
+std::optional<profile::ThreadCapture> ClientFrameWork::debrisCapture() {
+    if (!m_debris_options.enabled) return std::nullopt;
+    if (!m_debris_worker.has_value())
+        return profile::ThreadCapture{
+            .thread_name = "debris", .budget_ns = profile::k_main_frame_budget_ns, .frames = {}};
+    return m_debris_worker->capture();
 }
 
 profile::ThreadCapture ClientFrameWork::knowledgeCapture() { return m_knowledge.capture(); }
@@ -114,6 +157,18 @@ app::PreviewOverlays const& ClientFrameWork::run(WorldState const& world,
         scene.ballistic_tilts = parts != nullptr ? parts->tilts : std::vector<BallisticTilt>{};
         scene.crosshair_launch_elevation_rad =
             app::crosshairLaunchElevation(scene.ballistic_tilts, app::crosshairOwner(scene));
+    }
+
+    if (m_debris_options.enabled) {
+        profile::Scope const debris_scope("main.debris");
+        std::vector<render::DebrisSuit> const suits =
+            debrisSuitsOf(world, presentation, viewer_id, m_debris_options);
+        if (!m_debris_worker.has_value()) {
+            m_debris_worker.emplace(
+                map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
+                                                    profile::k_main_frame_budget_ns});
+        }
+        m_debris_pieces = m_debris_worker->update(suits, world.explosions, toNanos(world.tick), 0);
     }
     return m_assembled;
 }

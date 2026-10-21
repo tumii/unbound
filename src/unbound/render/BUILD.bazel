@@ -1182,6 +1182,22 @@ cc_test(
     ],
 )
 
+# The death-debris field stepped on its own thread; the 3D backend runs it while debris is on.
+cc_library(
+    name = "debris_worker",
+    srcs = ["debris_worker.cpp"],
+    hdrs = ["debris_worker.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":debris",
+        "//src/unbound/sync:background_worker",
+        "//src/unbound/world",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:explosion",
+    ],
+)
+
 # Death debris: a vanished suit's body parts as loose pieces against the static map, and the
 # per-renderer memory that notices the vanished suit. No SDL runtime; the SDL_FColor it names comes
 # with bodyPartTone (:entity_visual_tuning).
@@ -1649,6 +1665,7 @@ cc_library(
         ":camera3d",
         ":contact_shadow",
         ":debris",
+        ":debris_worker",
         ":disc_pose",
         ":entity_effects",
         ":entity_renderer",
@@ -2488,6 +2505,29 @@ cc_test(
     srcs = ["profile_rows_test.cc"],
     deps = [
         ":profile_rows",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "debris_worker_test",
+    srcs = ["debris_worker_test.cc"],
+    deps = [
+        ":api",
+        ":debris",
+        ":debris_worker",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

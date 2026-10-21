@@ -123,6 +123,13 @@ class Renderer2d final : public Renderer {
         m_camera.pixels_per_mm = std::max(m_camera.pixels_per_mm, m_min_ppm);
     }
 
+    [[nodiscard]] std::vector<std::shared_ptr<profile::LiveProfile const>> workerProfiles()
+        const override {
+        return {};
+    }
+
+    [[nodiscard]] std::vector<profile::ThreadCapture> captureWorkers() override { return {}; }
+
     void clearTrails() override {
         m_trail.clear();
         m_last_trail_tick_ns = -1;
