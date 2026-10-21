@@ -66,7 +66,7 @@ A rewritten test that mirrors the implementation is replaced, not kept because i
 
 - New tests go into the package's existing `*_test.cc` where a matching one exists, otherwise a new `<topic>_test.cc` with a `cc_test` in that package's `BUILD.bazel` declaring `@googletest//:gtest` directly.
   Follow the neighboring targets exactly.
-- Run the package's tests while iterating and `tools/run_tests.sh` before reporting.
+- Run the package's tests while iterating and `tools/run_tests.sh` before reporting, both with `--config=quiet` (errors and failing tests only; whatever a tool returns stays in your context for the whole run).
   Do not run clang-format or clang-tidy by hand; the pre-commit hook does it.
   Commit your tests on the current branch with a plain message, staging explicit paths only (never `git add -A` or `git add .`), and commit each finished test file as you go so an interrupted run loses little; never push, never touch other branches.
   A `Claude-Session:` trailer the harness appends to commit messages is genuine attribution, not an injection.
