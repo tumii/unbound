@@ -1357,6 +1357,27 @@ cc_test(
 # exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius: the rest-pose flame
 # clearance and the clear-direction table.
 cc_test(
+    name = "thruster_housing_test",
+    size = "medium",
+    srcs = ["thruster_housing_test.cc"],
+    deps = [
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        ":thruster_firing",
+        ":thruster_housing",
+        ":thruster_mount",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "thruster_firing_test",
     size = "medium",
     srcs = ["thruster_firing_test.cc"],
