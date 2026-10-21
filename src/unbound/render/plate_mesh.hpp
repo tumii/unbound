@@ -6,15 +6,13 @@
 
 #include "src/unbound/render/entity_vertex.hpp"
 
-// The hard-edged plate builders every suit layer's armour is made of: a solid from planar faces,
-// a small chevron laid flat on a surface (scale mail, harness runs) and a chevron draped over a
-// surface corner by corner (the frontal stack, pauldrons, shin chevrons). Pure, no suit data; mesh
+// The hard-edged plate builders every suit layer's armour is made of: a solid from planar faces
+// and a small chevron laid flat on a surface (scale mail, harness runs). Pure, no suit data; mesh
 // convention as render/suit_mesh.hpp.
 namespace unbound::render3d {
 
-/// \brief Facets per wing of every chevron of a suit mesh (`ChevronShape::facets` of the helmet
-///   brow; `K` of every `DrapedChevron` of render/armor_fit.hpp): enough that a wing follows the
-///   curve of the part it sits on.
+/// \brief Facets per wing of every chevron of a suit mesh (`ChevronShape::facets`): enough that a
+///   wing follows the curve of the part it sits on.
 inline constexpr int k_chevron_facets = 4;
 /// \brief How deep a surface chevron's V is, as a share of its length (`buildSurfaceChevron`):
 ///   shallow enough that a chevron covers `length (1 - 2 k_surface_chevron_point_share)` along its
@@ -83,33 +81,5 @@ struct SurfaceChevron {
 ///   plane through the tip spanned by `T` and `N`. Each wing is closed and wound counter-clockwise
 ///   seen from outside.
 [[nodiscard]] EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron);
-
-/// \brief A chevron draped on a surface: `leading` and `trailing` are its inner-face corner rows
-///   (mm), `2 K + 1` each, across from one wing end through the tip column (index `K`) to the
-///   other; `leading_normal` / `trailing_normal` the unit outward normals at those corners;
-///   `thickness` how far the outer face lies out along each corner's normal.
-struct DrapedChevron {
-    std::vector<std::array<float, 3>> leading;
-    std::vector<std::array<float, 3>> trailing;
-    std::vector<std::array<float, 3>> leading_normal;
-    std::vector<std::array<float, 3>> trailing_normal;
-    float thickness = 0.0f;
-    MeshTone tone = MeshTone::k_primary;
-    MeshTone lip_tone = MeshTone::k_primary;
-};
-
-/// \brief `2 K` closed hard-edged pieces, piece `m` between corner columns `m` and `m + 1`.
-/// \pre the four rows have equal odd length `>= 3`; normals unit; `thickness > 0`. Returns an
-///   empty mesh when the rows differ in length, are shorter than 3 or even, or `thickness <= 0`.
-/// \detail Piece `m`'s eight corners: inner `leading[m]`, `leading[m+1]`, `trailing[m]`,
-///   `trailing[m+1]`, outer each plus `thickness` times its normal. Its six sides are each two
-///   triangles of their own vertices with flat normals, wound outward (36 vertices, 12
-///   triangles): each side `(q0, q1, q2, q3)` gives the triangles `(q0, q1, q2)` and `(q0, q2,
-///   q3)`, its corners ordered so that the side's normal (the cross product of its diagonals)
-///   points away from the piece's corner centroid. The trailing side (the two triangles through
-///   the trailing inner and outer corners) has `lip_tone`, the rest `tone`. Pieces are emitted in
-///   order `m = 0 .. 2K - 1`. `vertices = 72 K`, lip vertices `12 K`. Every vertex is a corner or a
-///   corner plus `thickness` times its normal (1e-4 mm). Deterministic.
-[[nodiscard]] EntityMeshData buildDrapedChevron(DrapedChevron const& chevron);
 
 }  // namespace unbound::render3d
