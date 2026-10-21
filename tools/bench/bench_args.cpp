@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <system_error>
 
 namespace unbound::bench {
@@ -18,6 +19,16 @@ std::optional<std::uint64_t> parseViewer(std::string_view text) {
     auto const [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
     if (error != std::errc{} || end != text.data() + text.size()) return std::nullopt;
     return value;
+}
+
+/// \brief `text` as a decimal millisecond count, nullopt unless it is a non-empty run of digits
+///   whose value in nanoseconds fits an i64.
+std::optional<std::int64_t> parseMillis(std::string_view text) {
+    std::optional<std::uint64_t> const value = parseViewer(text);
+    constexpr auto k_max_ms =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() / 1'000'000);
+    if (!value.has_value() || *value > k_max_ms) return std::nullopt;
+    return static_cast<std::int64_t>(*value);
 }
 
 /// \brief `text` as a finite decimal >= 0, nullopt for anything else.
@@ -52,8 +63,13 @@ std::variant<BenchArgs, std::string> parseBenchArgs(std::vector<std::string_view
             }
             break;
         }
+        if (flag == "--debris") {
+            result.debris = true;
+            continue;
+        }
         bool const value_flag = flag == "--out" || flag == "--label" || flag == "--replay" ||
-                                flag == "--viewer" || flag == "--from-s" || flag == "--to-s";
+                                flag == "--viewer" || flag == "--from-s" || flag == "--to-s" ||
+                                flag == "--debris-vanish";
         if (!value_flag) return "unknown flag '" + std::string(flag) + "'";
         if (i + 1 >= args.size()) return std::string(flag) + " needs a value";
         std::string_view const value = args[++i];
@@ -68,6 +84,10 @@ std::variant<BenchArgs, std::string> parseBenchArgs(std::vector<std::string_view
             std::optional<std::uint64_t> const viewer = parseViewer(value);
             if (!viewer.has_value()) return "invalid --viewer '" + std::string(value) + "'";
             result.viewer = viewer;
+        } else if (flag == "--debris-vanish") {
+            std::optional<std::int64_t> const ms = parseMillis(value);
+            if (!ms.has_value()) return "invalid --debris-vanish '" + std::string(value) + "'";
+            result.debris_vanish_ms = ms;
         } else {
             std::optional<double> const seconds = parseSeconds(value);
             if (!seconds.has_value()) {
@@ -87,6 +107,9 @@ std::variant<BenchArgs, std::string> parseBenchArgs(std::vector<std::string_view
         if (result.viewer.has_value()) return "--viewer needs --replay";
         if (result.from_s.has_value()) return "--from-s needs --replay";
         if (result.to_s.has_value()) return "--to-s needs --replay";
+    }
+    if (result.debris_vanish_ms.has_value() && !result.debris) {
+        return "--debris-vanish needs --debris";
     }
     if (result.from_s.has_value() && result.to_s.has_value() && *result.to_s <= *result.from_s) {
         return "--to-s must be greater than --from-s";
