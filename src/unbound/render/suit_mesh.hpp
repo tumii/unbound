@@ -88,7 +88,7 @@ struct ChevronShape {
 ///   The left wing is the right mirrored in `x` (winding kept outward). `vertices = 72 K`,
 ///   `triangles = 24 K`, `lip_tone` vertices `12 K`. Every vertex lies in `|x| <= span * half.x`,
 ///   `|y| <= half.y`, `z <= half.z (1 + max_k g_k) + lift + thickness`.
-/// \todo ISSUE 26-10-03-00 Fix heavy plate artifacts, glow lips and dorsal ridge
+/// \todo ISSUE 26-10-03-00 Fix heavy plate artifacts and glow lips
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
 /// \brief A sphere the armour keeps out of (mm, the frame of the mesh being built).
