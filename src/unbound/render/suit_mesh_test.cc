@@ -695,7 +695,7 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
         if (part.kind != BodyPartKind::k_foot) continue;
         ++feet;
         SCOPED_TRACE(i);
-        EntityMeshData const& m = m_meshes[i];
+        EntityMeshData const& m = m_layers[i].base;
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const h = rfu(part.half_extents);
@@ -765,6 +765,11 @@ TEST_P(BuildSuitMeshesTest, TheBootLiesInsideTheDrawnFoot) {
         for (EntityVertex const& v : m_layers[i].base.vertices) {
             V3 const p = bodyFramePoint(v, joint);
             EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]), 1e-6) << i;
+        }
+        for (EntityVertex const& v : m_layers[i].armor.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            EXPECT_LE(bodyPartOutsideMm(drawn, p[0], p[1], p[2]), k_suit_mesh_envelope_tolerance_mm)
+                << i;
         }
     }
     EXPECT_EQ(feet, 2);
@@ -1270,25 +1275,24 @@ TEST_P(BuildSuitMeshesTest, NeitherThePackNorAShinHasASecondaryVertex) {
     EXPECT_EQ(checked, 3);
 }
 
-// No shin plate vertex lies inside one of its shin's `podKeepOuts` spheres.
-TEST_P(BuildSuitMeshesTest, NoShinArmourVertexLiesInsideAPodKeepOut) {
-    int checked = 0;
+// No shin or foot armour vertex lies inside a rest exhaust column or an orb cavity.
+TEST_P(BuildSuitMeshesTest, NoShinOrFootArmourVertexLiesInAnExhaustColumnOrOrbCavity) {
+    std::vector<ExhaustRay> const rays = suitExhaustRays(GetParam());
+    std::span<ThrusterGeometry const> const pods = suitThrusters(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_shin) continue;
-        Bone const bone = bodyPartBones(part.kind, part.side).bone;
-        std::vector<KeepOutSphere> const plate_spheres = podKeepOuts(GetParam(), bone);
-        if (plate_spheres.empty()) continue;
-        ++checked;
+        if (part.kind != BodyPartKind::k_shin && part.kind != BodyPartKind::k_foot) continue;
         SCOPED_TRACE(i);
+        FrameOffsetMm const joint = jointOf(part);
         for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
-            EntityVertex const& vertex = m_layers[i].armor.vertices[v];
-            for (KeepOutSphere const& sphere : plate_spheres) {
-                EXPECT_GE(dist(v3(vertex.position), v3(sphere.center)), sphere.radius - k_tol) << v;
+            V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
+            EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}), 0.0) << v;
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                    << v;
             }
         }
     }
-    if (checked == 0) GTEST_SKIP() << "no shin carries a pod";
 }
 
 // --- buildChevron span, lip tone and upward point ---
@@ -1429,8 +1433,8 @@ V3 shellPoint(double theta, double r, double y) {
     return {r * std::sin(theta), y, r * std::cos(theta)};
 }
 
-void expectWellFormedShell(TubeShellShape const& s, std::span<KeepOutSphere const> keep_out) {
-    EntityMeshData const m = buildTubeShell(s, keep_out);
+void expectWellFormedShell(TubeShellShape const& s) {
+    EntityMeshData const m = buildTubeShell(s);
     ASSERT_FALSE(m.vertices.empty());
     ASSERT_EQ(m.vertices.size() % k_slab_vertices, 0u);
     ASSERT_EQ(triangleCount(m), m.vertices.size() / k_slab_vertices * k_slab_triangles);
@@ -1451,12 +1455,8 @@ void expectWellFormedShell(TubeShellShape const& s, std::span<KeepOutSphere cons
         EXPECT_LE(std::hypot(p[0], p[2]), s.radius + 1e-3);
         EXPECT_GE(p[1], lo - 1e-3);
         EXPECT_LE(p[1], k_shell_length + 1e-3);
-        for (KeepOutSphere const& sphere : keep_out) {
-            EXPECT_GE(dist(p, v3(sphere.center)), sphere.radius - 1e-3);
-        }
     }
-    // Mirror-symmetric in x = 0 (positions and normals); a one-sided keep-out breaks that.
-    if (!keep_out.empty()) return;
+    // Mirror-symmetric in x = 0 (positions and normals).
     for (std::size_t i = 0; i < m.vertices.size(); ++i) {
         V3 const p = v3(m.vertices[i].position);
         V3 const n = v3(m.vertices[i].normal);
@@ -1482,15 +1482,15 @@ constexpr std::array<ShellCase, 6> k_shell_cases = {{{0.75f, 6, 20.0f},
                                                      {0.5f, 2, 20.0f},
                                                      {1.0f, 4, -10.0f}}};
 
-TEST(BuildTubeShellTest, WithoutKeepOutEachFacetIsOneClosedOutwardSlabWithinTheShell) {
+TEST(BuildTubeShellTest, EachFacetIsOneClosedOutwardSlabWithinTheShell) {
     for (ShellCase const& c : k_shell_cases) {
         SCOPED_TRACE(::testing::Message()
                      << "arc " << c.arc << " facets " << c.facets << " start " << c.start_point);
         TubeShellShape const s = testShell(c.arc, c.facets, c.start_point);
-        EntityMeshData const m = buildTubeShell(s, {});
+        EntityMeshData const m = buildTubeShell(s);
         EXPECT_EQ(m.vertices.size(), k_slab_vertices * static_cast<std::size_t>(c.facets));
         EXPECT_EQ(triangleCount(m), k_slab_triangles * static_cast<std::size_t>(c.facets));
-        expectWellFormedShell(s, {});
+        expectWellFormedShell(s);
     }
 }
 
@@ -1499,7 +1499,7 @@ TEST(BuildTubeShellTest, TheStartProfileReachesMinusStartPointOnTheCentreLineAnd
         SCOPED_TRACE(::testing::Message()
                      << "arc " << c.arc << " facets " << c.facets << " start " << c.start_point);
         TubeShellShape const s = testShell(c.arc, c.facets, c.start_point);
-        EntityMeshData const m = buildTubeShell(s, {});
+        EntityMeshData const m = buildTubeShell(s);
         double const h = std::numbers::pi * c.arc;
         double centre_lo = 1e9;
         double centre_hi = -1e9;
@@ -1533,138 +1533,26 @@ void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
     }
 }
 
-// Two facets of a quarter turn each (arc 1/2): facet 0 spans theta in [-pi/2, 0] (centred at
-// -pi/4, on the -x side), facet 1 [0, pi/2].
-constexpr double k_facet0_mid = -std::numbers::pi / 4.0;
-
-KeepOutSphere sphereAt(V3 const& c, double r) {
-    return {.center = f3(c), .radius = static_cast<float>(r)};
-}
-
-TEST(BuildTubeShellTest, AFarSphereOrOnePastTheEndLeavesTheMeshAsWithoutKeepOut) {
-    TubeShellShape const s = testShell(0.5f, 2, 20.0f);
-    EntityMeshData const plain = buildTubeShell(s, {});
-    std::array<KeepOutSphere, 1> const far = {sphereAt({1000.0, 150.0, 1000.0}, 50.0)};
-    expectSameMesh(plain, buildTubeShell(s, far));
-    std::array<KeepOutSphere, 1> const past = {
-        sphereAt(shellPoint(k_facet0_mid, 40.0, k_shell_length + 20.0), 10.0)};
-    expectSameMesh(plain, buildTubeShell(s, past));
-}
-
-// The lowest along-coordinate (y) of each slab of `m` among its first `slabs` slabs.
-std::vector<double> slabLows(EntityMeshData const& m, std::size_t slabs) {
-    std::vector<double> lows;
-    for (std::size_t k = 0; k < slabs; ++k) {
-        double lo = 1e9;
-        for (std::size_t i = 0; i < k_slab_vertices; ++i) {
-            lo = std::min(lo,
-                          static_cast<double>(m.vertices[(k * k_slab_vertices) + i].position[1]));
-        }
-        lows.push_back(lo);
-    }
-    return lows;
-}
-
-// A sphere crossing facet 0 mid-length splits that facet into strips, the reached ones cut in two
-// clear of the sphere; facet 1, which it does not reach, stays one slab.
-TEST(BuildTubeShellTest, ASphereCrossingOneFacetMidLengthSplitsItIntoStripsClearOfTheSphere) {
-    TubeShellShape const s = testShell(0.5f, 2, 20.0f);
-    // Just inside facet 0's outer face, far from facet 1.
-    std::array<KeepOutSphere, 1> const crossing = {
-        sphereAt(shellPoint(k_facet0_mid, 40.0, k_shell_length / 2.0), 10.0)};
-    EntityMeshData const m = buildTubeShell(s, crossing);
-    expectWellFormedShell(s, crossing);
-    std::size_t const slabs = m.vertices.size() / k_slab_vertices;
-    EXPECT_GT(slabs - 1, static_cast<std::size_t>(k_tube_keep_out_strips));
-    // The untouched facet, emitted last, is its slab without keep-out.
-    EntityMeshData const plain = buildTubeShell(s, {});
-    std::size_t const last = m.vertices.size() - k_slab_vertices;
-    for (std::size_t i = 0; i < k_slab_vertices; ++i) {
-        EXPECT_EQ(m.vertices[last + i].position, plain.vertices[k_slab_vertices + i].position) << i;
-    }
-}
-
-// A sphere holding all of facet 0's slab removes that facet; only facet 1 (x >= 0) keeps
-// vertices, cut where the sphere reaches it.
-TEST(BuildTubeShellTest, ASphereHoldingAFacetsWholeSlabRemovesThatFacet) {
-    TubeShellShape const s = testShell(0.5f, 2, 20.0f);
-    std::array<KeepOutSphere, 1> const holding = {
-        sphereAt(shellPoint(k_facet0_mid, 30.0, k_shell_length / 2.0), 160.0)};
-    EntityMeshData const m = buildTubeShell(s, holding);
-    expectWellFormedShell(s, holding);
-    for (EntityVertex const& v : m.vertices) EXPECT_GE(v.position[0], -1e-3);
-}
-
-// A sphere reaching into facet 0's start profile drops the profile piece of every strip it reaches
-// below its centre, so those strips start past the sphere's centre, at most at its upper bound.
-TEST(BuildTubeShellTest, ASphereReachingIntoTheStartProfileMakesTheReachedStripsStartPastIt) {
-    TubeShellShape const s = testShell(0.5f, 2, 20.0f);
-    double const c = 5.0;
-    double const rho = 10.0;
-    std::array<KeepOutSphere, 1> const at_start = {
-        sphereAt(shellPoint(k_facet0_mid, 40.0, c), rho)};
-    EntityMeshData const m = buildTubeShell(s, at_start);
-    expectWellFormedShell(s, at_start);
-    std::vector<double> const lows = slabLows(m, (m.vertices.size() / k_slab_vertices) - 1);
-    ASSERT_FALSE(lows.empty());
-    double const highest = *std::max_element(lows.begin(), lows.end());
-    EXPECT_GT(highest, c);
-    EXPECT_LE(highest, c + rho + 1e-3);
-}
-
 TEST(BuildTubeShellTest, BadFacetsANonPositiveRadiusOrThicknessOrADegenerateSegmentIsEmpty) {
     for (int const facets : {0, 1, 3, 7, -2}) {
         SCOPED_TRACE(facets);
-        expectEmpty(buildTubeShell(testShell(0.75f, facets, 20.0f), {}));
+        expectEmpty(buildTubeShell(testShell(0.75f, facets, 20.0f)));
     }
     TubeShellShape s = testShell(0.75f, 6, 20.0f);
     s.radius = 0.0f;
-    expectEmpty(buildTubeShell(s, {}));
+    expectEmpty(buildTubeShell(s));
     s = testShell(0.75f, 6, 20.0f);
     s.thickness = 0.0f;
-    expectEmpty(buildTubeShell(s, {}));
+    expectEmpty(buildTubeShell(s));
     s = testShell(0.75f, 6, 20.0f);
     s.thickness = -1.0f;
-    expectEmpty(buildTubeShell(s, {}));
+    expectEmpty(buildTubeShell(s));
     s = testShell(0.75f, 6, 20.0f);
     s.end = s.start;
-    expectEmpty(buildTubeShell(s, {}));
+    expectEmpty(buildTubeShell(s));
 }
 
-// --- podKeepOuts, armorOvershoot ---
-
-TEST(PodKeepOutsTest, OneSphereOfThePodsBallRadiusPerPodOfTheBoneInSuitOrder) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        for (std::size_t b = 0; b < k_bone_count; ++b) {
-            auto const bone = static_cast<Bone>(b);
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << b);
-            V3 const joint = rfu(suitSkeleton(suit).joint[b]);
-            std::vector<KeepOutSphere> expected;
-            for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-                if (thrusterBone(pod) != bone) continue;
-                expected.push_back(
-                    sphereAt(meshAxes(sub(rfu(pod.center), joint)), mmOf(pod.radius)));
-            }
-            std::vector<KeepOutSphere> const actual = podKeepOuts(suit, bone);
-            ASSERT_EQ(actual.size(), expected.size());
-            for (std::size_t i = 0; i < actual.size(); ++i) {
-                EXPECT_LT(dist(v3(actual[i].center), v3(expected[i].center)), 1e-3) << i;
-                EXPECT_NEAR(actual[i].radius, expected[i].radius, 1e-3) << i;
-            }
-        }
-    }
-}
-
-TEST(PodKeepOutsTest, AnArmBoneOrTheLightsShinHasNone) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        for (Bone const arm : {Bone::k_left_upper_arm, Bone::k_right_upper_arm,
-                               Bone::k_left_forearm, Bone::k_right_forearm}) {
-            EXPECT_TRUE(podKeepOuts(suit, arm).empty());
-        }
-    }
-    EXPECT_TRUE(podKeepOuts(suit::SuitType::k_light, Bone::k_left_shin).empty());
-    EXPECT_TRUE(podKeepOuts(suit::SuitType::k_light, Bone::k_right_shin).empty());
-}
+// --- armorOvershoot ---
 
 BodyPart const& rightPart(suit::SuitType suit, BodyPartKind kind) {
     for (BodyPart const& part : suitCoreBody(suit)) {
@@ -1692,9 +1580,12 @@ TEST(ArmorOvershootTest, TheShinReachesASixthOfItsLengthTheForearmTheElbowsRadiu
 
 // --- buildSuitMeshes: the per-part armour clauses ---
 
-// The shin tube's arc and facet count as buildSuitMeshes' k_shin clause states them.
-constexpr double k_shin_tube_arc = 0.75;
+// The greave's facet count as buildSuitMeshes' k_shin clause states it, its vertex count, and
+// the vertex count of a 4 x 5 double-layer shell plate with standoffs.
 constexpr int k_shin_tube_facets = 8;
+constexpr std::size_t k_greave_vertices = 24 * static_cast<std::size_t>(k_shin_tube_facets);
+constexpr std::size_t k_shell_plate_vertices = (2 * 36 * 12) + 144;
+constexpr std::size_t k_shell_standoff_vertices = 144;
 
 double plateThickness(suit::SuitType suit) { return mmOf(armorLayout(suit).plate_thickness); }
 
@@ -1753,7 +1644,7 @@ TEST_P(BuildSuitMeshesTest, TheForearmHullIsItsDocumentedShellWithItsTipBehindTh
             .thickness = static_cast<float>(t),
             .start_point = static_cast<float>(r_elbow),
             .tone = MeshTone::k_primary};
-        EntityMeshData const shell = buildTubeShell(documented, {});
+        EntityMeshData const shell = buildTubeShell(documented);
         ASSERT_FALSE(shell.vertices.empty());
         EXPECT_EQ(m.vertices.size(), shell.vertices.size());
         EXPECT_EQ(toneCount(m, MeshTone::k_primary), shell.vertices.size());
@@ -1766,25 +1657,28 @@ TEST_P(BuildSuitMeshesTest, TheForearmHullIsItsDocumentedShellWithItsTipBehindTh
     }
 }
 
-TEST_P(BuildSuitMeshesTest, TheShinCarriesItsChevronStackOverTheKneeAndItsRearTube) {
+TEST_P(BuildSuitMeshesTest, TheShinCarriesItsGreaveItsChevronStackOverTheKneeAndItsShell) {
     std::size_t const n = armorLayout(GetParam()).shin_chevrons;
+    bool const shell = armorLayout(GetParam()).shin_shell;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_shin) continue;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_layers[i].armor;
-        ASSERT_GT(m.vertices.size(), k_chevron_vertices * n);
-        std::size_t const tube = m.vertices.size() - (k_chevron_vertices * n);
-        EXPECT_EQ(tube % k_slab_vertices, 0u);
+        ASSERT_EQ(m.vertices.size(), k_greave_vertices + (k_chevron_vertices * n) +
+                                         (shell ? k_shell_plate_vertices : 0u));
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), k_chevron_lips * (n - 1));
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary),
-                  m.vertices.size() - (k_chevron_lips * (n - 1)));
+        EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), shell ? k_shell_standoff_vertices : 0u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size() -
+                                                         (k_chevron_lips * (n - 1)) -
+                                                         (shell ? k_shell_standoff_vertices : 0u));
         // The chevrons reach past `a`, at most L / 6.
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const u = unit(sub(rfu(part.b), a));
         double least = 1e9;
-        for (std::size_t k = 0; k < k_chevron_vertices * n; ++k) {
+        for (std::size_t k = k_greave_vertices; k < k_greave_vertices + (k_chevron_vertices * n);
+             ++k) {
             least = std::min(least, dot(sub(bodyFramePoint(m.vertices[k], joint), a), u));
         }
         EXPECT_LT(least, 0.0);
@@ -1869,7 +1763,7 @@ TEST(BuildTubeShellTest, OuterVerticesLieOnTheRadiusInnerOnesAtTheDocumentedDist
                      << "arc " << c.arc << " facets " << c.facets << " t " << c.thickness);
         TubeShellShape s = testShell(c.arc, c.facets, 20.0f);
         s.thickness = c.thickness;
-        EntityMeshData const m = buildTubeShell(s, {});
+        EntityMeshData const m = buildTubeShell(s);
         ASSERT_FALSE(m.vertices.empty());
         double const r = s.radius;
         double const t = s.thickness;
@@ -1898,7 +1792,7 @@ TEST(BuildTubeShellTest, TheDefaultTwoFacetsOverTheWholeTurnPutTheInnerCornersOu
     TubeShellShape s = testShell(1.0f, 2, 20.0f);
     s.arc = TubeShellShape{}.arc;
     s.facets = TubeShellShape{}.facets;
-    EntityMeshData const m = buildTubeShell(s, {});
+    EntityMeshData const m = buildTubeShell(s);
     ASSERT_FALSE(m.vertices.empty());
     double const expected = std::hypot(static_cast<double>(s.radius), s.thickness);
     double farthest = 0.0;
@@ -1908,24 +1802,6 @@ TEST(BuildTubeShellTest, TheDefaultTwoFacetsOverTheWholeTurnPutTheInnerCornersOu
     }
     EXPECT_NEAR(farthest, expected, 1e-3);
     EXPECT_GT(farthest, s.radius);
-}
-
-TEST(BuildTubeShellTest, AMirrorSymmetricKeepOutSetKeepsTheMeshMirrorSymmetric) {
-    TubeShellShape const s = testShell(0.5f, 2, 20.0f);
-    // A mirrored pair cutting both facets, and one sphere on the mirror plane.
-    std::array<KeepOutSphere, 2> const pair = {
-        sphereAt(shellPoint(k_facet0_mid, 40.0, k_shell_length / 2.0), 10.0),
-        sphereAt(shellPoint(-k_facet0_mid, 40.0, k_shell_length / 2.0), 10.0)};
-    std::array<KeepOutSphere, 1> const on_plane = {
-        sphereAt(shellPoint(0.0, 45.0, k_shell_length / 3.0), 12.0)};
-    for (std::span<KeepOutSphere const> const keep_out :
-         {std::span<KeepOutSphere const>(pair), std::span<KeepOutSphere const>(on_plane)}) {
-        SCOPED_TRACE(keep_out.size());
-        EntityMeshData const m = buildTubeShell(s, keep_out);
-        ASSERT_GT(m.vertices.size(), buildTubeShell(s, {}).vertices.size());
-        expectWellFormedShell(s, keep_out);
-        expectMirroredInX(m);
-    }
 }
 
 // --- buildSuitMeshes: the shin stack, the shin tube, the visor, the torso fronts ---
@@ -1970,7 +1846,7 @@ TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXWithG
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_layers[i].armor;
         ASSERT_GE(n, 1u);
-        ASSERT_GT(m.vertices.size(), k_chevron_vertices * n);
+        ASSERT_GE(m.vertices.size(), k_greave_vertices + (k_chevron_vertices * n));
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = meshLocal(rfu(part.a), joint);
         V3 const b = meshLocal(rfu(part.b), joint);
@@ -1983,7 +1859,7 @@ TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXWithG
         std::vector<ChevronEdges> ends;
         for (std::size_t k = 0; k < n; ++k) {
             SCOPED_TRACE(k);
-            std::size_t const first = k_chevron_vertices * k;
+            std::size_t const first = k_greave_vertices + (k_chevron_vertices * k);
             std::vector<V3> wing;
             std::size_t lips = 0;
             for (std::size_t v = first; v < first + k_chevron_vertices; ++v) {
@@ -2018,22 +1894,15 @@ TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXWithG
             EXPECT_NEAR(centre[k + 1].upper - centre[k].outer_lower, l / 3.0, k_tol);
             EXPECT_NEAR(ends[k + 1].upper - ends[k].outer_lower, l / 3.0, k_tol);
         }
-        // l = S / (3/2 + (n - 1) 2/3), S from the stack's top to its bottom, which is b raised by
-        // a whole millimetre count (none when no pod rides the shin).
+        // l = S / (3/2 + (n - 1) 2/3), S from the stack's top to its bottom, which is b.
         double const bottom = ends[n - 1].outer_lower;
         double const stack = centre[0].upper - bottom;
         EXPECT_NEAR(l, stack / (1.5 + ((static_cast<double>(n) - 1.0) * 2.0 / 3.0)), k_tol);
-        double const raise = bottom + length;
-        EXPECT_GE(raise, -k_tol);
-        EXPECT_NEAR(raise, std::round(raise), k_tol);
-        if (podKeepOuts(GetParam(), bodyPartBones(part.kind, part.side).bone).empty()) {
-            EXPECT_NEAR(raise, 0.0, k_tol);
-        }
+        EXPECT_NEAR(bottom, -length, k_tol);
     }
 }
 
-TEST_P(BuildSuitMeshesTest, TheShinEndsWithItsDocumentedRearTubeAroundThePods) {
-    std::size_t const n = armorLayout(GetParam()).shin_chevrons;
+TEST_P(BuildSuitMeshesTest, TheShinStartsWithItsDocumentedClosedConicGreave) {
     double const t = plateThickness(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
@@ -2049,17 +1918,19 @@ TEST_P(BuildSuitMeshesTest, TheShinEndsWithItsDocumentedRearTubeAroundThePods) {
             .start = f3(add(a, scale(u, big_r))),
             .end = f3(b),
             .side = f3(orthogonalTo(V3{0.0, 0.0, -1.0}, u)),
-            .radius = static_cast<float>(big_r + plateSurface(GetParam()) + t),
-            .arc = static_cast<float>(k_shin_tube_arc),
+            .radius = static_cast<float>(big_r + t),
+            .arc = 1.0f,
             .facets = k_shin_tube_facets,
             .thickness = static_cast<float>(t),
             .start_point = static_cast<float>(-big_r),
-            .tone = MeshTone::k_primary};
-        EntityMeshData const tube = buildTubeShell(
-            documented, podKeepOuts(GetParam(), bodyPartBones(part.kind, part.side).bone));
-        ASSERT_FALSE(tube.vertices.empty());
-        EXPECT_EQ(m.vertices.size(), (k_chevron_vertices * n) + tube.vertices.size());
-        expectSameVerticesNear(tube, tail(m, tube.vertices.size()));
+            .tone = MeshTone::k_primary,
+            .end_radius = static_cast<float>(mmOf(part.end_radius) + t)};
+        EntityMeshData const tube = buildTubeShell(documented);
+        ASSERT_EQ(tube.vertices.size(), k_greave_vertices);
+        EntityMeshData head;
+        head.vertices.assign(m.vertices.begin(),
+                             m.vertices.begin() + static_cast<std::ptrdiff_t>(k_greave_vertices));
+        expectSameVerticesNear(tube, head);
         return;
     }
     ADD_FAILURE() << "no right shin";
@@ -2811,7 +2682,7 @@ bool armourAlwaysEmpty(BodyPartKind k) {
            k == BodyPartKind::k_yoke || k == BodyPartKind::k_pelvis ||
            k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
            k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
-           k == BodyPartKind::k_ankle_joint || k == BodyPartKind::k_foot;
+           k == BodyPartKind::k_ankle_joint;
 }
 
 bool armourBareLimbOrNeck(BodyPartKind k) {
@@ -2839,8 +2710,9 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
         bool const bare_abdomen = kind == BodyPartKind::k_abdomen && layout.abdomen_chevrons == 0;
         bool const bare_shoulder =
             kind == BodyPartKind::k_shoulder_joint && layout.shoulder_chevrons == 0;
-        bool const empty =
-            armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen || bare_shoulder;
+        bool const bare_foot = kind == BodyPartKind::k_foot && !layout.boot_shell;
+        bool const empty = armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen ||
+                           bare_shoulder || bare_foot;
         EXPECT_EQ(m_layers[i].armor.vertices.empty(), empty);
         EXPECT_EQ(m_layers[i].armor.indices.empty(), empty);
     }

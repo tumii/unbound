@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
-#include <limits>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <utility>
 
 #include "src/unbound/animation/thruster_mount.hpp"
@@ -208,34 +208,8 @@ EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone 
 constexpr std::size_t k_hexahedron_top_first_vertex = 18;
 constexpr std::size_t k_hexahedron_top_vertices = 6;
 
-/// \brief The shortest piece (mm) a tube shell facet keeps, and the margin past the start profile
-///   a keep-out interval must begin at for the profile piece to stay.
-constexpr double k_tube_min_piece_mm = 1.0;
-/// \brief Golden-section steps of a conic tube shell's keep-out distance over its radii (the
-///   bracket shrinks to below 1e-6 of the radius ratio range).
-constexpr int k_conic_search_steps = 40;
 /// \brief The shin chevrons reach `L / k_shin_overshoot_divisor` above the knee.
 constexpr double k_shin_overshoot_divisor = 6.0;
-
-/// \brief The distance from `point` (orthogonal to the segment, relative to it) to the convex
-///   quad `section` (in the same plane): 0 inside, else the least distance to an edge.
-double sectionDistance(std::array<P3, 4> const& section, P3 const& point) {
-    P3 const normal = crossP(section[1] - section[0], section[3] - section[0]);
-    bool inside = true;
-    double nearest = std::numeric_limits<double>::infinity();
-    for (std::size_t i = 0; i < section.size(); ++i) {
-        P3 const& here = section[i];
-        P3 const& next = section[(i + 1) % section.size()];
-        P3 const edge = next - here;
-        if (dotP(crossP(edge, point - here), normal) < 0.0) inside = false;
-        double const edge_length_sq = dotP(edge, edge);
-        double const t = edge_length_sq > 0.0
-                             ? std::clamp(dotP(point - here, edge) / edge_length_sq, 0.0, 1.0)
-                             : 0.0;
-        nearest = std::min(nearest, lengthP(point - (here + (edge * t))));
-    }
-    return inside ? 0.0 : nearest;
-}
 
 /// \brief `mesh` mirrored in `x`: `position.x` and `normal.x` negated, every triangle's second
 ///   and third index swapped (the winding stays counter-clockwise seen from outside).
@@ -549,8 +523,7 @@ constexpr double k_band_end_inset_share = 0.5;
 /// \brief The forearm hull: its share of the circumference and its facets.
 constexpr double k_hull_arc = 0.5;
 constexpr int k_hull_facets = 6;
-/// \brief The rear shin tube: its share of the circumference and its facets.
-constexpr double k_tube_arc = 0.75;
+/// \brief Facets of the shin's closed greave.
 constexpr int k_tube_facets = 8;
 /// \brief The shin chevrons' span, and the share of a chevron's length its successor starts
 ///   below it (overlap one third).
@@ -559,6 +532,20 @@ constexpr double k_shin_chevron_pitch_share = 2.0 / 3.0;
 /// \brief A shin chevron's full extent along the shin in chevron lengths: `l` tall, its ends
 ///   `l / 2` below its point.
 constexpr double k_shin_chevron_extent_share = 3.0 / 2.0;
+/// \brief Where a shin chevron's mid-height lies below its point, in chevron lengths.
+constexpr double k_shin_chevron_mid_share = 3.0 / 4.0;
+/// \brief The heavy's shin shell: from and to which share of the shin's length it runs (the
+///   chevrons show above and below) and its half arc about the front (rad).
+constexpr double k_shin_shell_from = 0.2;
+constexpr double k_shin_shell_to = 0.8;
+constexpr double k_shin_shell_half_arc = 0.3 * std::numbers::pi;
+/// \brief The shell plates' grid: rows along the part, columns across.
+constexpr int k_shell_rows = 4;
+constexpr int k_shell_cols = 5;
+/// \brief The boot shell's rows (foot-profile along shares, instep to toe) and columns (shares of
+///   the ring's half width).
+constexpr std::array<double, k_shell_rows> k_boot_shell_along{0.35, 0.55, 0.75, 0.95};
+constexpr std::array<double, k_shell_cols> k_boot_shell_across{-0.7, -0.35, 0.0, 0.35, 0.7};
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
     ArmorLayout layout;
@@ -567,7 +554,6 @@ struct PartContext {
     double strap_x;
     double shin_overshoot;
     double foot_growth;
-    std::vector<KeepOutSphere> shin_keep_out;
     std::function<bool(P3 const&)> pack_buried;
 };
 
@@ -598,49 +584,66 @@ EntityMeshData forearmHull(P3 const& a, P3 const& b, double radius, double elbow
         .start_point = static_cast<float>(elbow_radius),
         .tone = MeshTone::k_primary,
     };
-    return buildTubeShell(hull, {});
+    return buildTubeShell(hull);
 }
 
-/// \brief Whether a vertex of `mesh` lies inside a sphere of `keep_out`.
-bool touchesKeepOut(EntityMeshData const& mesh, std::span<KeepOutSphere const> keep_out) {
-    for (EntityVertex const& vertex : mesh.vertices) {
-        for (KeepOutSphere const& sphere : keep_out) {
-            if (lengthP(toP3(vertex.position) - toP3(sphere.center)) <
-                static_cast<double>(sphere.radius)) {
-                return true;
-            }
-        }
-    }
-    return false;
+/// \brief The shell plate shape of `layout` over the grid `inner` / `normal` (`k_shell_rows` x
+///   `k_shell_cols`) whose standoffs reach `standoff` inward: two layers of `plate_thickness`
+///   `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, standoff half section
+///   `k_shell_standoff_half_share` thicknesses, `k_primary` on `k_undersuit` standoffs.
+ShellPlateShape shellShape(std::vector<std::array<float, 3>> inner,
+                           std::vector<std::array<float, 3>> normal, double standoff,
+                           ArmorLayout const& layout) {
+    double const thickness = thicknessMm(layout);
+    return ShellPlateShape{
+        .inner = std::move(inner),
+        .normal = std::move(normal),
+        .rows = k_shell_rows,
+        .cols = k_shell_cols,
+        .thickness = static_cast<float>(thickness),
+        .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
+        .inset = k_shell_outer_inset,
+        .standoff = static_cast<float>(standoff),
+        .standoff_half = static_cast<float>(k_shell_standoff_half_share * thickness),
+        .tone = MeshTone::k_primary,
+        .standoff_tone = MeshTone::k_undersuit,
+    };
 }
 
-/// \brief The shin's `count` up-pointing chevrons on the front of the shin `a`-`b` (unit
-///   direction `axis`, radius `radius`, `front` the shin frame's `+z` made orthogonal to the
-///   segment), stacked from `top` (along the segment from `a`, negative above the knee) to
-///   `bottom`: chevron `k` (0 at the top) has its point at `top + k * 2l/3`, is `l` tall and has
-///   its ends `l / 2` below its point, so it spans `[top + k * 2l/3, top + k * 2l/3 + 3l/2]` and
-///   laps the next by `l / 3` at every `x`; `l = S / (3/2 + (count - 1) * 2/3)`, `S = bottom -
-///   top`; built in a virtual box of half extents `(radius, S / 2, radius)` whose `+y` is `-axis`
-///   and `+z` is `front`.
-EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double radius, int count,
-                            double top, double bottom, ArmorLayout const& layout) {
+/// \brief The shin's `count` up-pointing chevrons on the front of the conic shin `a`-`b` (unit
+///   direction `axis`, length `length`, radius `radius` at `a` and `end_radius` at `b`, `front`
+///   the shin frame's `+z` made orthogonal to the segment), stacked from `top` (along the segment
+///   from `a`, negative above the knee) to `length`: chevron `k` (0 at the top) has its point at
+///   `top + k * 2l/3`, is `l` tall and has its ends `l / 2` below its point, so it spans `[top + k
+///   * 2l/3, top + k * 2l/3 + 3l/2]` and laps the next by `l / 3` at every `x`; `l = S / (3/2 +
+///   (count - 1) * 2/3)`, `S = length - top`; chevron `k` built in a virtual box of half extents
+///   `(ρ_k, S / 2, ρ_k)` whose `+y` is `-axis` and `+z` is `front`, `ρ_k` the cone's radius at its
+///   mid-height (`top + k 2l/3 + 3l/4`, clamped to `[0, length]`) plus a plate thickness (the
+///   greave's outer face).
+EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double length,
+                            double radius, double end_radius, int count, double top,
+                            ArmorLayout const& layout) {
     EntityMeshData mesh;
-    if (count <= 0) return mesh;
-    double const stack = bottom - top;
-    double const length =
+    double const stack = length - top;
+    double const chevron_length =
         stack / (k_shin_chevron_extent_share + ((count - 1) * k_shin_chevron_pitch_share));
+    double const thickness = thicknessMm(layout);
     P3 const box_y = axis * -1.0;
     P3 const box_x = crossP(box_y, front);
-    P3 const center = a + (axis * ((top + bottom) / 2.0));
+    P3 const center = a + (axis * ((top + length) / 2.0));
     for (int k = 0; k < count; ++k) {
-        double const chevron_top = (stack / 2.0) - (k * k_shin_chevron_pitch_share * length);
+        double const pitch = k * k_shin_chevron_pitch_share * chevron_length;
+        double const mid =
+            std::clamp(top + pitch + (k_shin_chevron_mid_share * chevron_length), 0.0, length);
+        double const seat = radius + ((end_radius - radius) * mid / length) + thickness;
+        double const chevron_top = (stack / 2.0) - pitch;
         ChevronShape const shape{
-            .half = toFloat3(P3{radius, stack / 2.0, radius}),
-            .top_y = static_cast<float>(chevron_top - (length / 2.0)),
-            .drop = static_cast<float>(-length / 2.0),
-            .height = static_cast<float>(length),
-            .thickness = static_cast<float>(thicknessMm(layout)),
-            .lift = static_cast<float>(k_lap_lift_share * thicknessMm(layout)),
+            .half = toFloat3(P3{seat, stack / 2.0, seat}),
+            .top_y = static_cast<float>(chevron_top - (chevron_length / 2.0)),
+            .drop = static_cast<float>(-chevron_length / 2.0),
+            .height = static_cast<float>(chevron_length),
+            .thickness = static_cast<float>(thickness),
+            .lift = static_cast<float>(k_lap_lift_share * thickness),
             .span = static_cast<float>(k_shin_chevron_span),
             .tone = MeshTone::k_primary,
             .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
@@ -651,40 +654,88 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
     return mesh;
 }
 
-/// \brief The shin `a`-`b` of `radius`'s plates over its scale mail (`surface` out): the
-///   up-pointing chevrons from `overshoot` above `a` down to `b` in a box of half width `radius +
-///   surface`, raised by the smallest whole millimetre that keeps them out of every keep-out
-///   sphere, and the rear tube (`buildTubeShell` from `radius` below `a` to `b`, radius `radius +
-///   surface + thickness`, notched `radius` deep, cut around the keep-outs).
-EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double overshoot, double surface,
-                          std::span<KeepOutSphere const> keep_out, ArmorLayout const& layout) {
+/// \brief The conic shin `a`-`b`'s armour (`radius` at `a`, `end_radius` at `b`, `t` the plate
+///   thickness): the closed greave (`buildTubeShell` from `radius` below `a` to `b`, radii
+///   `radius + t` and `end_radius + t`, notched `radius` deep at the back), the front chevron
+///   stack from `overshoot` above `a` to `b` seated on the greave, and with `layout.shin_shell` the
+///   shin shell plate: a grid from `k_shin_shell_from` to `k_shin_shell_to` of the length, over
+///   `k_shin_shell_half_arc` either side of the front, `4 t + k_shell_gap` off the cone, its
+///   standoffs down to the greave.
+EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double end_radius,
+                          double overshoot, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
     P3 const axis = unitOrZero(b - a);
     double const thickness = thicknessMm(layout);
     P3 const front = orthogonalUnit(P3{0.0, 0.0, 1.0}, axis);
-    int const count = layout.shin_chevrons;
-    EntityMeshData mesh;
-    for (int raise = 0; static_cast<double>(raise) < length; ++raise) {
-        EntityMeshData candidate = shinChevrons(a, axis, front, radius + surface, count, -overshoot,
-                                                length - raise, layout);
-        if (!touchesKeepOut(candidate, keep_out)) {
-            mesh = std::move(candidate);
-            break;
-        }
-    }
-    TubeShellShape const tube{
+    TubeShellShape const greave{
         .start = toFloat3(a + (axis * radius)),
         .end = toFloat3(b),
         .side = toFloat3(front * -1.0),
-        .radius = static_cast<float>(radius + surface + thickness),
-        .arc = static_cast<float>(k_tube_arc),
+        .radius = static_cast<float>(radius + thickness),
+        .arc = 1.0f,
         .facets = k_tube_facets,
         .thickness = static_cast<float>(thickness),
         .start_point = static_cast<float>(-radius),
         .tone = MeshTone::k_primary,
+        .end_radius = static_cast<float>(end_radius + thickness),
     };
-    appendMesh(mesh, buildTubeShell(tube, keep_out));
+    EntityMeshData mesh = buildTubeShell(greave);
+    appendMesh(mesh, shinChevrons(a, axis, front, length, radius, end_radius, layout.shin_chevrons,
+                                  -overshoot, layout));
+    if (!layout.shin_shell) return mesh;
+    P3 const across = unitOrZero(crossP(axis, front));
+    double const gap = mmD(k_shell_gap);
+    std::vector<std::array<float, 3>> inner;
+    std::vector<std::array<float, 3>> normal;
+    for (int i = 0; i < k_shell_rows; ++i) {
+        double const x =
+            length *
+            (k_shin_shell_from + ((k_shin_shell_to - k_shin_shell_from) * i / (k_shell_rows - 1)));
+        double const out = radius + ((end_radius - radius) * x / length) + (4.0 * thickness) + gap;
+        for (int j = 0; j < k_shell_cols; ++j) {
+            double const phi =
+                -k_shin_shell_half_arc + (2.0 * k_shin_shell_half_arc * j / (k_shell_cols - 1));
+            P3 const radial = (front * std::cos(phi)) + (across * std::sin(phi));
+            inner.push_back(toFloat3(a + (axis * x) + (radial * out)));
+            normal.push_back(toFloat3(radial));
+        }
+    }
+    appendMesh(mesh, buildShellPlate(shellShape(std::move(inner), std::move(normal),
+                                                (3.0 * thickness) + gap, layout)));
     return mesh;
+}
+
+/// \brief The boot shell plate over the instep and toe of the boot in its box (centre `center`,
+///   half sizes `half`, as `footMesh`): a grid on the foot profile's rings at
+///   `k_boot_shell_along`, interpolated linearly between the profile's neighbouring rings, at the
+///   ring ellipses' points of across shares `k_boot_shell_across`, moved `k_shell_gap` along the
+///   ellipse's normal; its standoffs down to the ellipse.
+EntityMeshData bootShell(P3 const& center, P3 const& half, ArmorLayout const& layout) {
+    double const sole = center.y - half.y;
+    double const rear = center.z - half.z;
+    double const gap = mmD(k_shell_gap);
+    std::vector<std::array<float, 3>> inner;
+    std::vector<std::array<float, 3>> normal;
+    for (double const along : k_boot_shell_along) {
+        std::size_t next = 1;
+        while (next + 1 < k_foot_profile.size() && k_foot_profile[next].along < along) ++next;
+        ProfileRing const& low = k_foot_profile[next - 1];
+        ProfileRing const& high = k_foot_profile[next];
+        double const share = (along - low.along) / (high.along - low.along);
+        double const width = low.width + ((high.width - low.width) * share);
+        double const depth = low.depth + ((high.depth - low.depth) * share);
+        double const half_width = half.x * width;
+        double const half_height = half.y * depth;
+        P3 const ring_center{center.x, sole + half_height, rear + (2.0 * half.z * along)};
+        for (double const across : k_boot_shell_across) {
+            double const rise = std::sqrt(1.0 - (across * across));
+            P3 const n = unitOrZero(P3{across / half_width, rise / half_height, 0.0});
+            P3 const point = ring_center + P3{across * half_width, half_height * rise, 0.0};
+            inner.push_back(toFloat3(point + (n * gap)));
+            normal.push_back(toFloat3(n));
+        }
+    }
+    return buildShellPlate(shellShape(std::move(inner), std::move(normal), gap, layout));
 }
 
 /// \brief `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) with every vertex
@@ -739,13 +790,14 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
                     .armor = forearmHull(a, b, radius, context.elbow_radius, surface, layout)};
         case BodyPartKind::k_shin:
             return {.base = {},
-                    .armor = shinPlates(a, b, radius, context.shin_overshoot, surface,
-                                        context.shin_keep_out, layout)};
-        case BodyPartKind::k_foot:
-            return {
-                .base = footMesh(a, P3{half.x + context.foot_growth, half.y + context.foot_growth,
-                                       half.z + context.foot_growth}),
-                .armor = {}};
+                    .armor = shinPlates(a, b, radius, mmD(part.end_radius), context.shin_overshoot,
+                                        layout)};
+        case BodyPartKind::k_foot: {
+            P3 const boot{half.x + context.foot_growth, half.y + context.foot_growth,
+                          half.z + context.foot_growth};
+            return {.base = footMesh(a, boot),
+                    .armor = layout.boot_shell ? bootShell(a, boot, layout) : EntityMeshData{}};
+        }
     }
     return {};
 }
@@ -850,8 +902,7 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
     return mesh;
 }
 
-EntityMeshData buildTubeShell(TubeShellShape const& shell,
-                              std::span<KeepOutSphere const> keep_out) {
+EntityMeshData buildTubeShell(TubeShellShape const& shell) {
     P3 const start = toP3(shell.start);
     P3 const segment = toP3(shell.end) - start;
     double const length = lengthP(segment);
@@ -868,7 +919,6 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
     double const thickness = shell.thickness;
     double const half_arc = std::numbers::pi * static_cast<double>(shell.arc);
     double const start_point = shell.start_point;
-    double const profile_end = std::max(0.0, -start_point) + k_tube_min_piece_mm;
     auto const profile = [&](double theta) {
         return -start_point * (1.0 - (std::fabs(theta) / half_arc));
     };
@@ -879,113 +929,23 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
         if (!conic) return edge;
         return edge * ((radius + ((end_radius - radius) * along / length)) / radius);
     };
-    auto const section_distance = [&](std::array<P3, 4> const& section, P3 const& point) {
-        if (!conic) return sectionDistance(section, point);
-        P3 const inset = section[3] - section[0];
-        auto const scaled = [&](double share) {
-            std::array<P3, 4> const outer{section[0] * share, section[1] * share,
-                                          (section[1] * share) + inset,
-                                          (section[0] * share) + inset};
-            return sectionDistance(outer, point);
-        };
-        double low = std::min(1.0, end_radius / radius);
-        double high = std::max(1.0, end_radius / radius);
-        double const golden = (std::sqrt(5.0) - 1.0) / 2.0;
-        for (int i = 0; i < k_conic_search_steps; ++i) {
-            double const left = high - (golden * (high - low));
-            double const right = low + (golden * (high - low));
-            if (scaled(left) <= scaled(right)) {
-                high = right;
-            } else {
-                low = left;
-            }
-        }
-        return std::min({scaled(low), scaled(high), scaled(std::min(1.0, end_radius / radius)),
-                         scaled(std::max(1.0, end_radius / radius))});
-    };
     EntityMeshData mesh;
-    auto const reaches = [&](KeepOutSphere const& sphere, std::array<P3, 4> const& section,
-                             double profile_low) {
-        P3 const offset = toP3(sphere.center) - start;
-        double const along = dotP(offset, axis);
-        double const reach = sphere.radius;
-        return section_distance(section, offset - (axis * along)) < reach &&
-               along + reach > profile_low && along - reach < length;
-    };
     for (int k = 0; k < shell.facets; ++k) {
         double const theta0 = -half_arc + (2.0 * half_arc * k / shell.facets);
         double const theta1 = -half_arc + (2.0 * half_arc * (k + 1) / shell.facets);
         P3 const out = radial((theta0 + theta1) / 2.0);
-        P3 const corner0 = radial(theta0) * radius;
-        P3 const corner1 = radial(theta1) * radius;
+        P3 const edge0 = radial(theta0) * radius;
+        P3 const edge1 = radial(theta1) * radius;
         P3 const inset = out * -thickness;
-        std::array<P3, 4> const facet_section{corner0, corner1, corner1 + inset, corner0 + inset};
-        double const facet_low = std::min(profile(theta0), profile(theta1));
-        bool const touched = std::ranges::any_of(keep_out, [&](KeepOutSphere const& sphere) {
-            return reaches(sphere, facet_section, facet_low);
-        });
-        int const strips = touched ? k_tube_keep_out_strips : 1;
-        for (int strip = 0; strip < strips; ++strip) {
-            double const f0 = static_cast<double>(strip) / strips;
-            double const f1 = static_cast<double>(strip + 1) / strips;
-            P3 const edge0 = corner0 + ((corner1 - corner0) * f0);
-            P3 const edge1 = corner0 + ((corner1 - corner0) * f1);
-            std::array<P3, 4> const section{edge0, edge1, edge1 + inset, edge0 + inset};
-            double const p0 = profile(theta0 + ((theta1 - theta0) * f0));
-            double const p1 = profile(theta0 + ((theta1 - theta0) * f1));
-            std::vector<std::pair<double, double>> removed;
-            for (KeepOutSphere const& sphere : keep_out) {
-                P3 const offset = toP3(sphere.center) - start;
-                double const along = dotP(offset, axis);
-                double const reach = sphere.radius;
-                double const apart = section_distance(section, offset - (axis * along));
-                if (!(apart < reach)) continue;
-                double const chord = std::sqrt((reach * reach) - (apart * apart));
-                double const low = along - chord;
-                double const high = along + chord;
-                if (high <= std::min(p0, p1) || low >= length) continue;
-                removed.emplace_back(low, high);
-            }
-            std::sort(removed.begin(), removed.end());
-            auto const emit = [&](double cut_before, double cut_after) {
-                double const s0 = std::max(p0, cut_before);
-                double const s1 = std::max(p1, cut_before);
-                double const e = std::min(length, cut_after);
-                if (e - s0 < k_tube_min_piece_mm || e - s1 < k_tube_min_piece_mm) return;
-                std::array<P3, 4> const outer{start + (axis * s0) + at_along(edge0, s0),
-                                              start + (axis * s1) + at_along(edge1, s1),
-                                              start + (axis * e) + at_along(edge1, e),
-                                              start + (axis * e) + at_along(edge0, e)};
-                appendMesh(mesh, prismMesh(outer, inset, out, shell.tone));
-            };
-            bool keeps_profile = true;
-            double cursor = -std::numeric_limits<double>::infinity();
-            for (auto const& [low, high] : removed) {
-                if (keeps_profile) {
-                    if (low >= profile_end) emit(cursor, low);
-                    keeps_profile = false;
-                    cursor = high;
-                    continue;
-                }
-                if (low > cursor) emit(cursor, low);
-                cursor = std::max(cursor, high);
-            }
-            emit(cursor, length);
-        }
+        double const s0 = profile(theta0);
+        double const s1 = profile(theta1);
+        std::array<P3, 4> const outer{start + (axis * s0) + at_along(edge0, s0),
+                                      start + (axis * s1) + at_along(edge1, s1),
+                                      start + (axis * length) + at_along(edge1, length),
+                                      start + (axis * length) + at_along(edge0, length)};
+        appendMesh(mesh, prismMesh(outer, inset, out, shell.tone));
     }
     return mesh;
-}
-
-std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone) {
-    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
-    std::vector<KeepOutSphere> spheres;
-    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-        if (thrusterBone(pod) != bone) continue;
-        spheres.push_back(
-            KeepOutSphere{.center = toFloat3(localPoint(pod.center, joint)),
-                          .radius = static_cast<float>(pod.radius.numerical_value_in(mm))});
-    }
-    return spheres;
 }
 
 float armorOvershoot(suit::SuitType suit, BodyPartKind kind) {
@@ -1154,7 +1114,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         .strap_x = (neck_radius + shoulder_x) / 2.0,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
         .foot_growth = bootGrowth(suit),
-        .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
         .pack_buried = [pack = integratedPackPart(suit),
                         chest = skeleton.joint[toUnderlying(Bone::k_chest)]](P3 const& local) {
             double const forward = local.z + mmD(chest.forward);
