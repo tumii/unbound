@@ -36,13 +36,16 @@ inline constexpr float k_follow_announce_font_scale = 2.5f;
 /// \detail Player: position/velocity/grounded/jetting/equipped weapon and the bird's-eye-mode
 ///   prompts. Timing: render fps, ping, projectiles, then one line per thread (main, then
 ///   session): profileHeader of its live summary, or "<thread>: no data" when that profile is
-///   null. Controls: the static controls reference text.
+///   null; then one profileHeader line per `worker_profiles` entry, in order. Controls: the
+///   static controls reference text.
 void drawPlayerDebugPanel(HudState const& hud_state);
 
 /// \brief The F3 "Profile" window: drawn only when `hud_state.show_debug_panel` and at least one of
-///   main_profile/session_profile is set; first placed at profileWindowRect(display_w, display_h).
-///   Per thread (main, then session): profileHeader, a plot of recent_frame_ms, the profileRows
-///   table; a null profile shows "<thread>: no data".
+///   main_profile, session_profile or a worker_profiles entry is set; first placed at
+///   profileWindowRect(display_w, display_h). Per thread (main, session, then one per
+///   worker_profiles entry labelled with its summary.thread_name, each after a separator):
+///   profileHeader, a plot of recent_frame_ms, the profileRows table; a null main or session
+///   profile shows "<thread>: no data".
 /// \detail The plot spans 0 to twice the thread's budget in ms (unbounded without a budget), 440 x
 ///   48 px; the table's five columns are label, mean, p99, max (ms, two decimals) and in %. The
 ///   window is resizable and scrolls.
