@@ -128,6 +128,7 @@ cc_library(
     hdrs = ["jet_clearance.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":structure_bounds",
         ":structure_contains",
         ":world",
         "//unbound/common:units",
