@@ -1329,6 +1329,8 @@ cc_binary(
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
+        "//unbound/profile:capture_json",
+        "//unbound/profile:data",
         "//unbound/profile:thread_profile",
         "//unbound/state:rules",
         "@imgui",
