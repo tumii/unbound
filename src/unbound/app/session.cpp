@@ -1534,6 +1534,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
             requests_scope.reset();
             frame_scope.reset();
+            session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
+            session_view.publish(session_view_buffer);
             next_tick += std::chrono::nanoseconds(k_tick_ns);
             std::this_thread::sleep_until(next_tick);
             continue;
@@ -1903,8 +1905,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                                sound_now_ns, &loop_prev_velocity));
 
         // The tick's one atomic publish: every setter this iteration called (world, roster,
-        // stats, match, chat, session info, ping, timing, hit, tutorial) lands on the render
-        // thread together.
+        // stats, match, chat, session info, ping, session profile, hit, tutorial) lands on the
+        // render thread together.
         session_view.setSessionProfile(profile_publisher.refresh(profile, profile::nowNs()));
         session_view.publish(session_view_buffer);
         publish_scope.reset();

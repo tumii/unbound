@@ -50,12 +50,15 @@ struct ReplayBenchOptions {
 ///   t in [from, to] (to empty: no upper bound), the current world's time equal to t and `before`
 ///   present, yields one "sim" frame: "sim.step_world" around stepWorld(before with
 ///   rules.constraint = freeHeading(), input, map, &timing) plus recordStepTiming. A world record
-///   at time t in [from, to] whose viewer (options.viewer, else the latest k_viewer record read
-///   since the latest k_world_key) names an agent of that world yields one "main" frame:
-///   ClientFrameWork::run(world, its presentation, viewer, PlayerControls{}, map). Other records
-///   are skipped. A server-high file of N ticks gives N - 1 sim frames; a client file gives no
-///   sim frames; no viewer gives no main frames. agents_first/last = agent counts of the first and
-///   last decoded world in the window (0 when none). The calling thread's installed profile is
+///   at time t in [from, to] whose viewer (options.viewer, else the agent of the latest k_viewer
+///   record at or before t counted from the latest k_world_key at or before t -- a k_viewer written
+///   after a key at the key's own time counts for that key's world; a k_viewer payload that is not
+///   8 bytes is ignored) names an agent of that world yields one "main" frame:
+///   ClientFrameWork::run(world, its presentation, viewer, PlayerControls{}, map), run once the
+///   records after it up to the next world or input record (or the end) have been read. Other
+///   records are skipped. A server-high file of N ticks gives N - 1 sim frames; a client file gives
+///   no sim frames; no viewer gives no main frames. agents_first/last = agent counts of the first
+///   and last decoded world in the window (0 when none). The calling thread's installed profile is
 ///   restored on return.
 /// \pre `replay` decoded from a file of this build (decodeReplay); `map` is the file's map.
 /// \throws std::runtime_error when a record does not decode (ChainDecoder, deserialize*).

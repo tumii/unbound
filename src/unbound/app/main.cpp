@@ -798,7 +798,8 @@ int main(int argc, char** argv) {
     unbound::LatchedInputBuffer input_buffer;
     // Everything the session threads publish about the game this tick, as one atomic value
     // -- world (ego/others/projectiles/explosions/deployables/flags), roster,
-    // stats, match, chat, session info, ping, timing, hit confirmation and the tutorial view.
+    // stats, match, chat, session info, ping, session profile, hit confirmation and the tutorial
+    // view.
     unbound::SnapshotBuffer<unbound::SessionView> session_view_buffer;
     unbound::SnapshotBuffer<unbound::RespawnRequest> respawn_buffer;
     // Live identity update channel: the config menu publishes here on a

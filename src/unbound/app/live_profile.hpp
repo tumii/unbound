@@ -35,7 +35,11 @@ class LiveProfilePublisher {
     ///   and either nothing was taken yet or `now_ns` - (the time of the last take) >=
     ///   k_live_publish_period_ns, takes a new snapshot `profile->live(k_live_window_ns,
     ///   k_live_history_frames)` at `now_ns`. Returns the latest snapshot taken (null before the
-    ///   first); repeated calls between takes return the same pointer.
+    ///   first); repeated calls between takes return the same pointer. A null `profile` changes
+    ///   nothing (the latest snapshot and the time of the last take stay as they were). A profile
+    ///   without retained frames takes nothing and does not start the period. Each publisher keeps
+    ///   its own state; a take is a new object (a different pointer) even when the summary equals
+    ///   the previous one.
     [[nodiscard]] std::shared_ptr<profile::LiveProfile const> refresh(
         profile::ThreadProfile const* profile, std::int64_t now_ns);
 
