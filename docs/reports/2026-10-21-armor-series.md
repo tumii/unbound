@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D7, O7
+Next: D8, O8
 
 ## Decisions taken without the developer
 
@@ -10,6 +10,7 @@ Next: D7, O7
 - D4: armor-1 merged with the art critic's two should-fix findings (the optic cluster reads as a smile; the heavy's corner optics nearly touch) filed as a `Decide:` issue (26-10-21-14) rather than sent back: both follow from the plan's numbers, not the code. The critic's "optics render pure white" is left to the existing P-REN-04 colour check (the viewer may draw a white player colour).
 - D5: Issue 26-10-21-15 (googletest's CaptureStderr hardcodes /tmp, unwritable in the agents' sandbox; Bazel there only has processwrapper-sandbox, so no flag can remap /tmp) fixed on the developer's word by a coder_low outside the plan series, reviewed by reviewer_low without a tester pass (only the capture mechanism changed).
 - D6: armor-2 merged with the art critic's two should-fix items (ribs at 5 m; mail visible on the chest plate's top face) filed as issue 26-10-21-16 rather than a further round; issue 26-10-10-04 (dark leg patches) closed on the critic's back, side and look-89 shots; issue 26-10-11-00 reworded (its "chest rings" are gone, the chest overshoot remains for the chest plan).
+- D7: armor-3 merged although the art critic found the foot housings read as thin rings rather than cups (and the heavy's outer orb as a ball on a stalk): no blocker, nothing broken, and armor-4 and armor-5 reuse the housing; filed as issue 26-10-21-17 rather than a counted fix round. Foot-flame clearance could not be photographed (ground-effect domes, short jet) and became a P-REN-24 in-game step.
 
 ## Open points for the developer
 
@@ -19,6 +20,7 @@ Next: D7, O7
 - O4: Look at `generated/sv/armor-1-eyes/heavy-mesh-front-1m2/100.png` (issue 26-10-21-14): do the optics read as insect eyes or as a grin? Best judged again after armor-9 puts the mandible chin plates below them. The backlog draft `consolidate-armor-chapter.md` still says "6 on the light, 8 on the me..." (stale; backlog is yours).
 - O5: A fresh worktree's first Bazel call fetches the module registry from `bcr.bazel.build` (and GitHub); the coder allowed them per command. Add them to the sandbox's network allowlist? Answer: yes; `bcr.bazel.build`, `github.com`, `codeload.github.com` and `*.githubusercontent.com` added to `sandbox.network.allowedDomains`.
 - O6: Taste on the scale mail (art critic, `generated/sv/armor-2-mail/`): each scale gets its own round highlight, so the mail reads as domed honeycomb or sequins rather than angular carapace (a "string of pearls" down each thigh in motion); mail and plates are about equally bright at 1.5 m, so the plates no longer stand out and the mailed pelvis loses the dark hip gap; the mail cannot be switched off without the plates (`--mesh-armor off`).
+- O7: For the planner: PLAN-armor-3's test-contract line "no ray of an orb points in a direction `thrusterForbidden` forbids" contradicted its own ray rule (an open cell's representative may lie in a forbidden cone); the header now documents that such rays are kept. Also: should the foot cups (issue 26-10-21-17) get a fix before armor-5 builds on the housing?
 
 ## Plans
 
@@ -41,3 +43,8 @@ Checklist: STATUS, PLAYTEST, KEYS, MAP unchanged (no behaviour, binding or modul
 Medium and heavy scale mail is now a pattern the entity shaders draw on the mailed undersuit parts (neck to ankle, yoke and pelvis included); the geometric scales, `buildScaleMail`, `undersuitRings` and `podScaleKeepOuts` are deleted. Round 1 closed one contract gap (`mailPatternAt`'s periods hold away from cell edges) plus a stale comment and three test-side items, and did not count against the budget; reviewer mergeable, art critic no blockers after a second batch (shimmer-free in motion, backpack marks pre-existing), two should-fix filed (D6), taste in O6.
 MERGED 25c8dea, 452 tests + smoke 2/2, gates and shader check green.
 Checklist: STATUS touched: `suit_model` bullet (mail), Tests bullet condensed (gate detail lives in MAP) to stay under 45 KB; issues touched: 26-10-10-04 closed with its link, 26-10-11-00 reworded, 26-10-21-16 filed with a link at `mailPatternAt`; PLAYTEST touched: P-REN-05 mail sub-step; KEYS unchanged (no bindings); MAP touched: render mesh builders (`mail_pattern.hpp`, mail tone); plan deleted; worktree and branch removed; journals none.
+
+### PLAN-armor-3-feet
+Foot orbs sit at ankle height in housings carved around their exhaust columns (`animation:thruster_housing`, `buildThrusterHousingMesh`, bridged into the ankle); boots grow 8 / 20 / 30 mm. The reviewer accepted all four coder deviations (light boot growth, rounded carve, grid-shift search, mirrored ray order) as the plan being wrong; round 1 (a test dependency failing the unused-deps gate, criterion 6's missing test, Doxygen and test nits, two header clauses the new tests rely on) changed no behaviour and did not count; art critic no blockers after two extra batches (D7).
+MERGED 4f9276d, 453 tests + smoke 2/2, gates green.
+Checklist: STATUS touched: `suit_model` bullet (feet), profiling, bench and scene-viewer bullets condensed to stay under 45 KB; issues touched: 26-10-05-00 (b) first half closed, 26-10-21-17 (housing look) and 26-10-21-18 (fold fallback, build time) filed with links; PLAYTEST touched: P-REN-24 new with an in-game flame sub-step; KEYS unchanged (no bindings); MAP touched: animation thrusters (`thruster_housing.hpp`), render mesh builders (`mount_mesh` housings); plan deleted; worktree and branch removed; journals none.

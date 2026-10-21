@@ -62,6 +62,7 @@ struct ThrusterHousing {
 ///   (`right` of `center`, `anchor` and `cup_axis` negated, the rest equal). Pure.
 /// \pre `suit` valid; `pod < suitThrusters(suit).size()`; the role forbids at least one jet
 ///   direction and the forbidden directions' sum is non-zero (true for every role).
+/// \todo ISSUE 26-10-21-17 Foot-orb housings read as thin rings, not cups
 [[nodiscard]] ThrusterHousing thrusterHousing(suit::SuitType suit, std::size_t pod);
 
 /// \brief Signed value (mm; negative inside; a bound, not an exact distance) of `housing`'s
