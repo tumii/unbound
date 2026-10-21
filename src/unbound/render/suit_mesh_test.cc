@@ -1191,7 +1191,6 @@ TEST_P(BuildSuitMeshesTest, NoShinArmourVertexLiesInsideAPodKeepOut) {
         SCOPED_TRACE(i);
         for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
             EntityVertex const& vertex = m_layers[i].armor.vertices[v];
-            if (vertex.tone == static_cast<std::uint32_t>(MeshTone::k_undersuit)) continue;
             for (KeepOutSphere const& sphere : plate_spheres) {
                 EXPECT_GE(dist(v3(vertex.position), v3(sphere.center)), sphere.radius - k_tol) << v;
             }
@@ -2398,8 +2397,9 @@ TEST(BuildSurfaceChevronTest, ThePointIsItsShareOfTheLengthDeepAndTheTrailingVSi
     expect_only(ends, -d, -c.length);
 }
 
-// The share leaves every real scale mail lapping: length (1 - 2 share) is more than the pitch.
-TEST(BuildSurfaceChevronTest, ThePointShareLeavesEveryRealScaleMailLapping) {
+// The share leaves every suit's strap and band run chevrons lapping: their length (1 - 2 share)
+// is more than the run pitch.
+TEST(BuildSurfaceChevronTest, ThePointShareLeavesEveryStrapAndBandRunLapping) {
     EXPECT_GT(k_surface_chevron_point_share, 0.0);
     EXPECT_LT(k_surface_chevron_point_share, 0.5);
     for (suit::SuitType const s :
@@ -2787,8 +2787,7 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
 
 // The documented mail axis of a mailed part: `k_neg_y` for the neck and torso kinds, else the
 // signed model axis nearest the rest direction `b - a` (model axes (right, up, forward); ties y,
-// then z, then x). Computed on the part's own direction, which for a left part is its right
-// twin's mirrored in x, so the nearest axis is the twin's mirrored.
+// then z, then x). For centre and right parts; a left part takes its right twin's mirrored.
 MeshAxis documentedMailAxis(BodyPart const& part) {
     if (!isLimbSegment(part.kind)) return MeshAxis::k_neg_y;
     V3 const d = sub(rfu(part.b), rfu(part.a));
@@ -2814,11 +2813,22 @@ TEST_P(BuildSuitMeshesTest, MailedPartsCarryTheMailToneOnExactlyTheirUndersuit) 
             EXPECT_FALSE(mailAxisOf(v.tone).has_value());
         }
         bool const mail = layout.scale_mail && scaleMailCovers(part.kind);
+        // A left part is its right twin's mirrored: the twin's undersuit size, the twin's axis.
+        std::size_t twin = i;
+        if (part.side == BodySide::k_left) {
+            for (std::size_t r = 0; r < k_body_part_max; ++r) {
+                if (body()[r].side == BodySide::k_right && body()[r].kind == part.kind) twin = r;
+            }
+            ASSERT_NE(twin, i);
+        }
         std::size_t const undersuit =
-            mail ? buildUndersuitPartMesh(GetParam(), i).vertices.size() : 0;
+            mail ? buildUndersuitPartMesh(GetParam(), twin).vertices.size() : 0;
         ASSERT_LE(undersuit, m_layers[i].base.vertices.size());
-        std::uint32_t const expected =
-            mail ? mailTone(MeshTone::k_undersuit, documentedMailAxis(part)) : 0u;
+        std::uint32_t expected = 0u;
+        if (mail) {
+            expected = mailTone(MeshTone::k_undersuit, documentedMailAxis(body()[twin]));
+            if (twin != i) expected = mirroredTone(expected);
+        }
         for (std::size_t v = 0; v < m_layers[i].base.vertices.size(); ++v) {
             std::uint32_t const tone = m_layers[i].base.vertices[v].tone;
             if (v < undersuit) {
