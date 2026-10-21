@@ -703,6 +703,14 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
     EXPECT_EQ(feet, 2);
 }
 
+// A tone mirrored in x: a mail tone's `k_pos_x` and `k_neg_x` swap, every other tone is kept.
+std::uint32_t mirroredTone(std::uint32_t tone) {
+    std::optional<MeshAxis> const axis = mailAxisOf(tone);
+    if (!axis || (*axis != MeshAxis::k_pos_x && *axis != MeshAxis::k_neg_x)) return tone;
+    return mailTone(paletteToneOf(tone),
+                    *axis == MeshAxis::k_pos_x ? MeshAxis::k_neg_x : MeshAxis::k_pos_x);
+}
+
 TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
     int pairs = 0;
     for (std::size_t l = 0; l < k_body_part_max; ++l) {
@@ -726,7 +734,7 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
                     EXPECT_FLOAT_EQ(lv.normal[0], -rv.normal[0]);
                     EXPECT_FLOAT_EQ(lv.normal[1], rv.normal[1]);
                     EXPECT_FLOAT_EQ(lv.normal[2], rv.normal[2]);
-                    EXPECT_EQ(lv.tone, rv.tone);
+                    EXPECT_EQ(lv.tone, mirroredTone(rv.tone));
                 }
                 for (std::size_t t = 0; t < triangleCount(left); ++t) {
                     EXPECT_EQ(left.indices[3 * t], right.indices[3 * t]);
@@ -2775,6 +2783,58 @@ TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
     }
     EXPECT_GT(checked, 0);
     EXPECT_TRUE(chest_checked);
+}
+
+// The documented mail axis of a mailed part: `k_neg_y` for the neck and torso kinds, else the
+// signed model axis nearest the rest direction `b - a` (model axes (right, up, forward); ties y,
+// then z, then x). Computed on the part's own direction, which for a left part is its right
+// twin's mirrored in x, so the nearest axis is the twin's mirrored.
+MeshAxis documentedMailAxis(BodyPart const& part) {
+    if (!isLimbSegment(part.kind)) return MeshAxis::k_neg_y;
+    V3 const d = sub(rfu(part.b), rfu(part.a));
+    double const x = d[0];
+    double const y = d[2];
+    double const z = d[1];
+    if (std::abs(y) >= std::abs(z) && std::abs(y) >= std::abs(x)) {
+        return y >= 0.0 ? MeshAxis::k_pos_y : MeshAxis::k_neg_y;
+    }
+    if (std::abs(z) >= std::abs(x)) return z >= 0.0 ? MeshAxis::k_pos_z : MeshAxis::k_neg_z;
+    return x >= 0.0 ? MeshAxis::k_pos_x : MeshAxis::k_neg_x;
+}
+
+// Every anatomy-undersuit vertex of a mailed part carries `mailTone(k_undersuit, axis)`; no other
+// vertex (the shin's stalks, any armour, any part of an unmailed suit) has the mail bit.
+TEST_P(BuildSuitMeshesTest, MailedPartsCarryTheMailToneOnExactlyTheirUndersuit) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    int mailed = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        SCOPED_TRACE(i);
+        for (EntityVertex const& v : m_layers[i].armor.vertices) {
+            EXPECT_FALSE(mailAxisOf(v.tone).has_value());
+        }
+        bool const mail = layout.scale_mail && scaleMailCovers(part.kind);
+        std::size_t const undersuit =
+            mail ? buildUndersuitPartMesh(GetParam(), i).vertices.size() : 0;
+        ASSERT_LE(undersuit, m_layers[i].base.vertices.size());
+        std::uint32_t const expected =
+            mail ? mailTone(MeshTone::k_undersuit, documentedMailAxis(part)) : 0u;
+        for (std::size_t v = 0; v < m_layers[i].base.vertices.size(); ++v) {
+            std::uint32_t const tone = m_layers[i].base.vertices[v].tone;
+            if (v < undersuit) {
+                EXPECT_EQ(tone, expected) << v;
+            } else {
+                EXPECT_FALSE(mailAxisOf(tone).has_value()) << v;
+            }
+        }
+        if (mail) {
+            ++mailed;
+            if (part.kind == BodyPartKind::k_shin) {
+                EXPECT_GT(m_layers[i].base.vertices.size(), undersuit);
+            }
+        }
+    }
+    EXPECT_EQ(mailed > 0, layout.scale_mail);
 }
 
 TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
