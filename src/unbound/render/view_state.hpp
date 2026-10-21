@@ -197,7 +197,7 @@ struct DeathPromptView {
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
 // slot_cooldown_remaining); the rest is render-loop-local state that
 // has no business living on PlayerState (app_mode, the not-yet-committed
-// pending_suit_type, fps, per-tick timing).
+// pending_suit_type, fps, live profiles).
 struct HudState {
     // Whose state the per-player panels show: the ego's own, or the agent a
     // spectator follows. False when no agent backs the HUD at all (a

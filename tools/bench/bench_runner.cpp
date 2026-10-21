@@ -56,9 +56,10 @@ bool hasAgent(WorldState const& world, std::uint64_t agent_id) {
 }
 
 /// \brief The little-endian u64 of a k_viewer payload.
+/// \pre `payload.size() == k_viewer_payload_bytes`.
 std::uint64_t viewerOf(std::vector<std::byte> const& payload) {
     std::uint64_t agent_id = 0;
-    for (std::size_t i = 0; i < k_viewer_payload_bytes && i < payload.size(); ++i) {
+    for (std::size_t i = 0; i < k_viewer_payload_bytes; ++i) {
         agent_id |= static_cast<std::uint64_t>(payload[i]) << (8 * i);
     }
     return agent_id;
@@ -112,12 +113,25 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
     std::optional<std::uint64_t> file_viewer;
     std::optional<std::size_t> agents_first;
     std::size_t agents_last = 0;
+    bool main_frame_pending = false;
     auto in_window = [&options](NanosecondI64 time) {
         return time >= options.from && (!options.to.has_value() || time <= *options.to);
     };
+    auto flush_pending = [&]() {
+        if (!main_frame_pending) return;
+        main_frame_pending = false;
+        std::optional<std::uint64_t> const viewer =
+            options.viewer.has_value() ? options.viewer : file_viewer;
+        if (viewer.has_value() && hasAgent(*current, *viewer)) {
+            mainFrame(profiles, work, *current, &current_presentation, *viewer, PlayerControls{},
+                      map);
+        }
+    };
     for (replay::Record const& record : replay.records) {
         if (record.kind == replay::RecordKind::k_viewer) {
-            file_viewer = viewerOf(record.payload);
+            if (record.payload.size() == k_viewer_payload_bytes) {
+                file_viewer = viewerOf(record.payload);
+            }
             continue;
         }
         bool const world_record = record.kind == replay::RecordKind::k_world_key ||
@@ -125,6 +139,7 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
         bool const input_record = record.kind == replay::RecordKind::k_input_key ||
                                   record.kind == replay::RecordKind::k_input_delta;
         if (!world_record && !input_record) continue;
+        flush_pending();
         if (record.kind == replay::RecordKind::k_world_key) file_viewer.reset();
         std::optional<std::vector<std::byte>> const bytes = decoder.feed(record);
         if (!bytes.has_value()) continue;
@@ -138,12 +153,7 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
             if (!in_window(record.time)) continue;
             if (!agents_first.has_value()) agents_first = current->agents.size();
             agents_last = current->agents.size();
-            std::optional<std::uint64_t> const viewer =
-                options.viewer.has_value() ? options.viewer : file_viewer;
-            if (viewer.has_value() && hasAgent(*current, *viewer)) {
-                mainFrame(profiles, work, *current, &current_presentation, *viewer,
-                          PlayerControls{}, map);
-            }
+            main_frame_pending = true;
             continue;
         }
         WorldInput const input = deserializeWorldInput(*bytes);
@@ -155,6 +165,7 @@ BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& m
         stepped_from.rules.constraint = freeHeading();
         static_cast<void>(simFrame(profiles, stepped_from, input, map));
     }
+    flush_pending();
     return resultOf(profiles, agents_first.value_or(0), agents_last);
 }
 

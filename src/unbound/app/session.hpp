@@ -348,10 +348,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   snapshot receive loop) and `session.client_predict` (the predict loop), `session.server_tick`
 ///   (`GameServer::tick`, with the nine `sim.*` children from recordStepTiming), `session.publish`
 ///   (the tick-budget warning through the view publish); a paused iteration holds only
-///   `session.requests`. Its live(k_live_window_ns, k_live_history_frames) goes to
-///   SessionView::session_profile after the first frame and then whenever k_live_publish_period_ns
-///   of wall time have passed since the last publish. Null: no profiling, session_profile stays
-///   null.
+///   `session.requests` and still republishes the view with the live profile. Its
+///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
+///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
+///   publish. Null: no profiling, session_profile stays null.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
