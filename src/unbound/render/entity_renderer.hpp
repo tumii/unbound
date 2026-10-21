@@ -343,10 +343,12 @@ class EntityRenderer {
     /// \detail Each fragment takes `palette[tone]` of its vertex (alpha ignored, opaque
     ///   pipeline); faces of tone `MeshTone::k_emissive` add the emissive term at `emissive_glow`
     ///   (as every add*'s `glow`), the other tones none (`tone_glow = (0, 0, 0, 1)`).
-    ///   `mesh_index` out of range or an empty mesh draws nothing.
+    ///   `mesh_index` out of range or an empty mesh draws nothing. `mail_pattern`: whether
+    ///   mail-toned vertices (`mailTone`) draw the scale-mail pattern (pushed as
+    ///   `EntityFragUniforms::view[3]`, 1 or 0); false draws them as their palette tone.
     void addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                       Vec3 const& up, Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
-                      float emissive_glow = 0.0f);
+                      float emissive_glow = 0.0f, bool mail_pattern = false);
 
     /// \brief `addRigidMesh`'s translucent twin: every palette alpha is multiplied by `alpha`; the
     ///   draw goes to the depth-sorted translucent pass (sorted by `origin_mm`). `alpha <= 0`
@@ -354,7 +356,7 @@ class EntityRenderer {
     void addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
                                  Vec3 const& up, Vec3 const& forward,
                                  std::array<SDL_FColor, 4> const& palette, float alpha,
-                                 float emissive_glow = 0.0f);
+                                 float emissive_glow = 0.0f, bool mail_pattern = false);
 
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
@@ -407,6 +409,9 @@ class EntityRenderer {
         // The unit direction from the draw's centre to the camera, zero when the camera sits on
         // the centre; pushed as EntityFragUniforms::view.
         float view[3] = {};
+        // Whether mail-toned vertices draw the scale-mail pattern; pushed as
+        // EntityFragUniforms::view[3] (1 or 0).
+        bool mail_pattern = false;
     };
 
     // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's
@@ -423,10 +428,12 @@ class EntityRenderer {
 
     /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
     ///   nothing for an index out of range or an empty mesh; the reversed-winding range for a
-    ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`.
+    ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`,
+    ///   `mail_pattern` stored on the draw.
     void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index, Vec3 const& origin_mm,
                       Vec3 const& right, Vec3 const& up, Vec3 const& forward,
-                      std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow);
+                      std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow,
+                      bool mail_pattern);
 
     /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times
     ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
