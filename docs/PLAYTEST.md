@@ -635,6 +635,35 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-22 Skatepark towers (same map): stand at a flag in the tunnel and look up: grey sky through an 8 m square shaft; from the roof, look down the shaft at the flag; dropping in lands you at the flag (unphotographed). Both towers' grids are a muted team colour (team 1 red, team 2 blue). From each roof follow the wall-run way toward the central mountain: three lines of walls of varied length and gap. Report whether both ends connect (roof start, mountain end, unphotographed) and whether the lines can be chained.
 - P-MAP-23 Skatepark lower floor (same map): ride P (bowl to bowl), U (around the 180° turn) and L (90° turn) at speed with no bumps at joins; the pipes sit in pits with their rims flush with the floor; hop the sunken spine; the brown ragged ceiling is never low enough to hit from a pipe rim. The stadium ends are round and meet the side walls with no step, contour line, colour change, dark band or sky gap, at both the south and the north end (the north end is unphotographed). Note how far away a sunken pipe stays visible from standing height (it collapses to a purple rim line beyond about 40 m in pictures).
 - P-MAP-24 Skatepark look and pace (same map): dark terrain against a smoky grey sky; dark grey structures with purple outlines; purple map border; no seam lines on the towers. FPS on the lower floor and above the canyon is not noticeably lower than on dangerous_crossing_t2 (report numbers). CTF with 2 humans: a cap from spawn through the tunnel and back takes roughly 30-60 s. Take PrintScreen shots at 1280x720 and 1920x1080: the overview from the map screen and one from each floor.
+## PERF Profiling and bench
+
+Build first: `bazel build //...`.
+
+- P-PERF-01 Live Profile window.
+  - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
+  - Correct: a "Profile" window top-right, fully on screen, with "main" and "session" headers, two moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`). Holding V raises `main.previews`. Standing near enemies makes `main.knowledge` show about 10 % "in %" with its max well above its mean.
+  - Wrong: the window off-screen or over Player Debug; frozen numbers; "session: no data" after a second; missing `sim.*`.
+  - Over-corrected: the window open without F3, or in the scene viewer.
+  - Player Debug "Timing" tab (not photographable in the scene viewer): fps, ping and projectiles, then one header line per thread (main, then session; the same header as the Profile window). Wrong: "<thread>: no data" while playing, the old phase lines or the 50 % warning.
+- P-PERF-02 Capture.
+  - Run `./play --play --profile-out generated/profile/live --profile-seconds 40` on skatepark with 8 bots. Jet around, hold V for 10 s, fire the chaingun.
+  - Correct: the game quits by itself after 40 s and prints `[profile] wrote ...`. `generated/profile/live/trace.json` opens at https://ui.perfetto.dev with tracks "main" and "session" and nested slices; `main.knowledge` spikes about every 100 ms. `python3 -m json.tool generated/profile/live/summary.json` prints both threads.
+  - Wrong: no files, a 0-frame thread, slices not nested, the first 2 s present.
+- P-PERF-03 Reproducible replay runs.
+  - Terminal 1: `./play --serve` with server cfg `map_path = maps/skatepark.fpsmap`, `record_replays = 1`, `replay_fidelity = high`, `bots = 8`. Terminal 2: `./play --connect 127.0.0.1` with player cfg `client_record_replays = true`, `client_replay_fidelity = high`. Play 60 s with laser and fire, then quit both.
+  - Bench the client file: `bazel-bin/tools/bench/bench --out generated/bench/session_client --replay replays/<...>-client-high.ubreplay`, then the server file with `--out generated/bench/session_server`.
+  - Twice: `./play --replay replays/<...>-client-high.ubreplay --profile-out generated/profile/replay_a --profile-seconds 50` (then `replay_b`), then `python3 tools/bench/compare.py generated/profile/replay_a generated/profile/replay_b`.
+  - Correct: the client bench has main frames and no sim frames; the server bench has sim frames and no main frames. The two replay runs show no REGRESSED row for `main.draw`, `render.world` and `frame`, beyond one or two noisy small scopes.
+  - Wrong: the bench exits 5 on a fresh file; large REGRESSED rows between identical runs (not reproducible).
+- P-PERF-04 perf.
+  - `sudo pacman -S perf`, then `tools/profile.sh perf generated/profile/perf_laser skatepark_laser` and `tools/profile.sh perf generated/profile/perf_play play --play` (play 30 s on skatepark, hold V).
+  - Correct: `perf_report.txt` lists `unbound::` functions with percentages. `perf.script` loaded at https://profiler.firefox.com shows a call tree and flame graph with `unbound::` frames, and for play the main and session threads plus driver frames. `perf report -i .../perf.data` browses the same in the terminal.
+  - Wrong: only hex addresses (no symbols) or one-frame stacks (no frame pointers).
+- P-PERF-05 callgrind.
+  - `sudo pacman -S valgrind kcachegrind`, then `UNTIL_MS=2000 tools/profile.sh callgrind generated/profile/cg_laser skatepark_laser` twice.
+  - Correct: `callgrind_report.txt` lists functions by Ir, `kcachegrind .../callgrind.out` opens, and the two runs' total Ir agree within 1 %.
+  - Wrong: a crash under valgrind, or totals far apart (the bench is not deterministic).
+
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
 - P-WIN-02 Windows 1920x1080, busy fight: note FPS with `glow_percent` 0 vs 100 (report both). Host with 16 bots, all heavy if the loadout allows (~50k-vertex scale-mail suits): frame rate vs `suit_model = body` and start-up to the first 3D frame (clearance tables ~36 ms); add scale-mail LOD if it hurts.

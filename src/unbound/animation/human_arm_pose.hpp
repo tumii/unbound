@@ -1621,6 +1621,7 @@ namespace detail {
 /// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
 /// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
 /// \todo ISSUE 26-10-12-08 Left-hand steady release is brisk
+/// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {},
                                                  AgentPresentation const& presentation = {}) {
