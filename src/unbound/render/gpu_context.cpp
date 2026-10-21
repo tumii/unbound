@@ -4,9 +4,11 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 
+#include <optional>
 #include <stdexcept>
 
 #include "src/unbound/render/glow_tuning.hpp"
+#include "unbound/profile/thread_profile.hpp"
 
 namespace unbound::render3d {
 
@@ -172,6 +174,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
         target_w = static_cast<std::uint32_t>(window_w);
         target_h = static_cast<std::uint32_t>(window_h);
     } else {
+        profile::Scope const acquire_scope("render.acquire");
         SDL_WaitAndAcquireGPUSwapchainTexture(command_buffer, m_window, &swapchain_texture,
                                               &target_w, &target_h);
     }
@@ -189,6 +192,8 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
     bool const has_depth = ensureDepthTexture(target_w, target_h);
     bool const take_screenshot = screenshot_out != nullptr && has_offscreen_target;
 
+    std::optional<profile::Scope> phase;
+    phase.emplace("render.passes");
     ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, command_buffer);
 
     SDL_GPUColorTargetInfo scene_target_info = {};
@@ -240,6 +245,7 @@ void GpuContext::renderFrame(SDL_FColor clear_color, float glow_strength,
     ImGui_ImplSDLGPU3_RenderDrawData(draw_data, command_buffer, output_pass);
     SDL_EndGPURenderPass(output_pass);
 
+    phase.emplace("render.submit");
     if (take_screenshot) {
         if (!window_hidden) {
             SDL_GPUBlitInfo blit_info = {};

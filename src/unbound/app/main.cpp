@@ -1093,8 +1093,15 @@ int main(int argc, char** argv) {
         }
     }
 
+    unbound::profile::ThreadProfile main_profile(unbound::profile::ThreadProfileSettings{
+        "main", unbound::profile::k_live_window_ns, 0, unbound::profile::k_main_frame_budget_ns});
+    unbound::app::ProfileInstall const main_profile_install(&main_profile);
+    unbound::app::LiveProfilePublisher main_profile_publisher;
     bool running = true;
     while (running) {
+        unbound::profile::FrameScope const main_frame;
+        std::optional<unbound::profile::Scope> phase;
+        phase.emplace("main.top");
         auto const frame_start = std::chrono::steady_clock::now();
         std::int64_t const now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start - start_time).count();
@@ -1311,6 +1318,7 @@ int main(int argc, char** argv) {
         }
 
         // 1. Pump: this frame's events and every pump-time value the shell reads.
+        phase.emplace("main.pump");
         unbound::shell::PanelFlags pump_panels;
         pump_panels.settings_open = config_menu.open;
         pump_panels.settings_capturing = config_menu.capturing.has_value();
@@ -1338,6 +1346,7 @@ int main(int argc, char** argv) {
             frame.aim_world = ownLookAim(view->local.state, shell.cameras.look_heading_yaw,
                                          shell.cameras.look_view_pitch, map);
         }
+        phase.reset();
         frame.applied_relative_mouse = applied_relative_mouse;
         frame.window_width = window_width;
         frame.window_height = window_height;
@@ -1348,6 +1357,7 @@ int main(int argc, char** argv) {
                                              &flag_stands, map_max_terrain_mm};
         frame.make_body = &unbound::makeSpawnState;
         if (view->local.has_body) {
+            unbound::profile::Scope const ski_lock_face_scope("main.ski_lock_face");
             frame.ego_lock_face = unbound::skiLockFaceNear(
                 view->local.state, map, unbound::worldSolids(map, *view->deployables));
         }
@@ -1366,10 +1376,12 @@ int main(int argc, char** argv) {
         frame.session = &shell_session;
         frame.panel_actions = std::exchange(next_panel_actions, unbound::shell::PanelActions{});
         if (map_changed) knowledge_tracker.reset();
+        phase.emplace("main.knowledge");
         frame.knowledge = unbound::app::updateLocalKnowledge(knowledge_tracker, *view, map,
                                                              shell.funnel.local_agent_id);
 
         // 2. The shell's frame (shell/shell.hpp).
+        phase.emplace("main.shell");
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
 
         // 3. Routes: ImGui, the key walkthrough and the binding capture see the raw events in
@@ -1471,6 +1483,7 @@ int main(int argc, char** argv) {
         // 6. Panels: the backend starts the ImGui frame, the app submits its own windows
         // (settings menu / loadout / chat / funnel / tutorial), then drawFrame draws the HUD +
         // world and runs ImGui::Render internally.
+        phase.emplace("main.panels");
         renderer->beginFrame();
 
         if (connecting) {
@@ -1852,11 +1865,15 @@ int main(int argc, char** argv) {
         out.frame.overlays.match = match_view;
 
         // 7. The HUD state and the scene from the shell's frame, then the draw.
+        phase.emplace("main.scene");
         unbound::HudState hud_state =
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, out.frame.hud));
+        hud_state.main_profile =
+            main_profile_publisher.refresh(&main_profile, unbound::profile::nowNs());
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;
+        phase.reset();
 
         // The own path tube (C) and the marker laser (V) with the lasered agent's path, from the
         // published world through the cache; the grapple aim help and every marker turret's beam.
@@ -1874,6 +1891,7 @@ int main(int argc, char** argv) {
             preview_frame.knowledge = frame.knowledge;
             preview_frame.held = out.controls.input.controls;
             preview_frame.show_path = out.controls.trajectory_preview_on;
+            phase.emplace("main.previews");
             unbound::app::PreviewOverlays const& previews =
                 preview_cache.update(preview_frame, scene, shell.palette);
             scene.trajectory_tubes = previews.tubes;
@@ -1883,6 +1901,7 @@ int main(int argc, char** argv) {
             scene.marker_beams.insert(scene.marker_beams.end(), previews.agent_beams.begin(),
                                       previews.agent_beams.end());
             scene.grapple_aim = previews.grapple_aim;
+            phase.emplace("main.ballistic_tilt");
             if (view->round_epoch != ballistic_tilt_epoch) {
                 ballistic_tilt_cache.reset();
                 ballistic_tilt_epoch = view->round_epoch;
@@ -1897,6 +1916,7 @@ int main(int argc, char** argv) {
             scene.ballistic_tilts = ballistic_tilt_cache.tilts();
             scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
                 scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+            phase.reset();
         } else {
             preview_cache.reset();
             ballistic_tilt_cache.reset();
@@ -1932,12 +1952,15 @@ int main(int argc, char** argv) {
                 drawSpawnButton(button.rect, button.text, button.ready, hue, button.key_hint);
             }
         }
+        phase.emplace("main.draw");
         renderer->drawFrame(scene, hud_state, shell.palette);
 
+        phase.emplace("main.screenshot");
         if (auto shot = renderer->takeScreenshot()) {
             unbound::app::saveScreenshot(*shot, config.screenshot_dir);
         }
 
+        phase.emplace("main.sleep");
         auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
         if (frame_elapsed < min_frame_duration) {
             std::this_thread::sleep_for(min_frame_duration - frame_elapsed);
