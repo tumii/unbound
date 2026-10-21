@@ -22,12 +22,14 @@ struct KnowledgeJob {
     std::shared_ptr<GameMap const> map;
     KnowledgeSide side;
     std::uint64_t epoch = 0;
+    std::uint64_t serial = 0;
 };
 
 /// \brief What one finished knowledge step publishes.
 struct KnowledgeResult {
     TeamKnowledge knowledge;
     std::uint64_t epoch = 0;
+    std::uint64_t serial = 0;
     std::uint64_t steps = 0;
     std::shared_ptr<profile::LiveProfile const> live_profile;
 };
@@ -66,8 +68,11 @@ class KnowledgeWorker {
     ///   `TeamKnowledge{side, tick, {}, 0}` (every subject unknown). Valid until the next
     ///   `collect`, `knowledgeFor` or `reset`.
     [[nodiscard]] TeamKnowledge const& knowledgeFor(KnowledgeSide side, TickPoint tick);
-    /// \brief Whether to submit a step for `side` at `tick` now: no step is queued or running,
-    ///   and `visibility::knowledgeDue(held(), tick, side)`.
+    /// \brief Whether to submit a step for `side` at `tick` now: no submitted step is still
+    ///   awaiting its pick-up, and `visibility::knowledgeDue(held(), tick, side)`. A step awaits
+    ///   its pick-up from its `submit` until a `collect` picks its result up or a `reset` drops it;
+    ///   so `wants` is false from `submit` until that step is collected, even when the step has
+    ///   already finished.
     [[nodiscard]] bool wants(TickPoint tick, KnowledgeSide side) const;
     /// \brief Queues one step of `world` for `side` on `map` in the current epoch.
     /// \pre `map` is non-null and outlives the step (shared ownership, or the caller waits idle
@@ -107,6 +112,8 @@ class KnowledgeWorker {
     profile::ThreadProfile m_profile;
     BackgroundWorker<KnowledgeJob, StepWork> m_worker;
     std::uint64_t m_epoch = 0;
+    std::uint64_t m_submitted = 0;
+    bool m_awaiting = false;
     std::shared_ptr<KnowledgeResult const> m_collected;
     std::uint64_t m_steps = 0;
     std::shared_ptr<profile::LiveProfile const> m_live_profile;

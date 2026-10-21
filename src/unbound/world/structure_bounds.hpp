@@ -12,7 +12,6 @@ inline constexpr double k_structure_bounds_slack_mm = 1.0;
 struct StructureBounds {
     Vec3<double> min_mm;
     Vec3<double> max_mm;
-    friend bool operator==(StructureBounds const&, StructureBounds const&) = default;
 };
 
 /// \brief A conservative axis-aligned box around `s`: every point for which
