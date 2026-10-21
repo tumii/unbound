@@ -36,7 +36,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Its rounds hurt enemies, not teammates (friendly fire off).
   - Joiner sees barrel track shots.
 - P-WPN-02 Mines: light, grenade chassis = ground_mine, F.
-  - Orange disc ~0.7 m ahead; placer+teammates never trigger, enemy stepping in then out detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick.
+  - Orange disc ~0.7 m ahead; the placer walks out of a fresh mine without detonating it (fails today: ISSUE 26-09-07-18 (c)); a teammate or enemy stepping in then out detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick.
   - Hover mine (chassis = mine): arcs, hangs after 1 s, explodes as you jet away; over the yellow bounds grid vanishes on settling, no blast.
   - Chaingun on a bouncing grenade detonates it.
   - Blast ignoring `friendly_fire` for placer's teammates (by design) reads right?
@@ -61,7 +61,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 - P-WPN-08 Contacts and rates: ball launcher over a protector: balls keep flying and arc; chaingun hits nudge a 5 kg ball (~24 m/s per hit), not shove.
   - Mortar hit by ex-tip bolt: bolt explodes on shell, shell flies on.
   - Grenades thrown into each other bounce apart.
-  - GL L ~2.5 shots/s, thumper ~1.25/s; hit pushes clearly, never launches a light further than a disc (Over: juggling locks a player); fired kinetic push cap enough?
+  - GL L ~2.5 shots/s, thumper ~1.25/s; hit pushes clearly, never launches a light further than a disc (Over: juggling locks a player).
 - P-WPN-09 Switching (medium): from small gun press pistol key + fire at once: fires almost instantly (~0.02 s), swap equally quick; back to small gun ~0.15 s. Tap weapon keys fast + fire: fires once box arrived (~0.15 s), HUD pip briefly not-ready. Wrong: mid-swing shot, sluggish over 0.2 s. Melee (E)/grenades (G) right after a switch not delayed.
 - P-WPN-10 Muzzles, every suit: small weapon first person lower right, muzzle visible, tracers start there, target 5-10 m under crosshair hit (Over: box covers crosshair).
   - Heavy third person: held box at arm's reach, not ~1 m out.

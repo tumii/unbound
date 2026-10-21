@@ -9,6 +9,7 @@ Code comments and knowledge docs describe the project as it is, never its histor
 bazel build //...          # both binaries, all maps
 tools/run_tests.sh         # the safety net: bazel test //... (248 targets), then //:smoke
 python3 scripts/unused_deps.py --check   # unused first-party deps (part of the merge gate)
+scripts/dependency-graph.sh --check      # every first-party edge allowed by scripts/dependency_rules.txt (part of the merge gate)
 python3 scripts/check_docs_refs.py --check   # no history in code or knowledge docs (part of the merge gate); --orphans lists issues no code links to
 ./play                     # client; --host / --connect IP / --serve / --configure
 ```
