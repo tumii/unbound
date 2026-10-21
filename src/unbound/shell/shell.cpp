@@ -117,7 +117,6 @@ struct ReleaseBindings {
         addKeys(&play.camera, *keys);
     }
     addKeys(&play.screenshot, bindings.screenshot);
-    // ISSUE 26-10-01-17 Respawn flow: tautological smoke half, untested main.cpp wiring,
     killcam.screens.push_back(static_cast<int>(k_key_escape));
     for (auto const* keys :
          {&bindings.open_menu, &bindings.loadout_screen, &bindings.chat, &bindings.chat_team}) {

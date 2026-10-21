@@ -388,7 +388,7 @@ struct SceneScript {
     /// `--trace <path>|-`: `""` (the default) writes no trace; `"-"` writes it to stdout; anything
     /// else is a filesystem path (parent directories created by the writer, never here). See
     /// `scene_runner.hpp`'s `appendTrace` for the format.
-    /// \todo ISSUE 26-09-03-13 Scene viewer: debug panel, depth line, config reads, trace
+    /// \todo ISSUE 26-09-03-13 Scene viewer: depth line, config reads, ledger, trace
     std::string trace_path;
     /// `--until <ms>`: the last simulated tick's time when no `--at` is given. See
     /// `scene_runner.hpp`'s `lastSceneTick` for how it combines with `shots_ms`/ `actions`.

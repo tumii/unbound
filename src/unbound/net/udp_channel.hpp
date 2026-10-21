@@ -97,7 +97,6 @@ class UdpChannel : public Channel {
     ///   handshake byte (MessageType::k_hello). Also switches on the per-session
     ///   admission token (see the class comment): every datagram that could open
     ///   or use a slot is now required to carry it.
-    /// \todo ISSUE 26-07-03-01 Forged Hello can still displace the served UDP peer
     void setLatchFilter(std::uint8_t first_byte) { m_latch_first_byte = first_byte; }
 
     /// \brief Server side, OUT-OF-BAND queries: a non-peer datagram whose first byte equals

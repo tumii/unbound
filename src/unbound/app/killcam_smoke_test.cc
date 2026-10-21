@@ -322,6 +322,7 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
     EXPECT_TRUE(saw_before) << "the kill-cam ran before the gate opened";
     ASSERT_TRUE(skipped) << "the kill-cam ended before the gate opened";
 
+    // ISSUE 26-10-01-17 Respawn flow smoke test: tautological second half
     // The death's held re-spawn at the remembered spot: published, so the shell lands in play.
     SpawnRequestData respawn{defaultLoadout(suit::SuitType::k_light), -800, 0};
     respawn.hold_until_release = true;

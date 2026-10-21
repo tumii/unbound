@@ -1491,7 +1491,6 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                // ISSUE 26-09-28-02 Ego thrusters use look_heading_yaw instead of the aim frame
                 render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
                                      agentDebugOf(s.agent_debug, s.ego.spawn.agent_id), frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,

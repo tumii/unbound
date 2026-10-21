@@ -1,6 +1,6 @@
-# Respawn flow: tautological smoke half, untested main.cpp wiring, held-key rep...
+# Respawn flow smoke test: tautological second half
 
 Area: build/hygiene
-Where: main.cpp kill-cam and K wiring
+Where: app/killcam_smoke_test.cc KillCamSmokeTest.ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLandsInPlay
 
-The smoke case's second half re-tests the server's held spawn and asserts `afterDeathView(true)` (a tautology); main.cpp's kill-cam and K wiring is still untested; held-key repeats of K and N outside a kill-cam still reach their handlers (pre-existing); new inline comments in main.cpp (`/*over_hud_action=*/` etc.).
+The smoke case's second half re-tests the server's held spawn and asserts `afterDeathView(true)` (a tautology). Make it exercise something the first half and the unit tests do not, or drop it.
