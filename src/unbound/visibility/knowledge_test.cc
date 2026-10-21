@@ -801,5 +801,43 @@ TEST(KnowledgeTrackerTest, HeldIsWhatTheLastUpdateReturnedAndNothingBeforeOrAfte
     EXPECT_EQ(tracker.held(), nullptr);
 }
 
+// --- knowledgeDue: the pure due rule a tracker and the knowledge worker share. ---
+
+TEST(KnowledgeDueTest, NothingHeldIsDue) { EXPECT_TRUE(knowledgeDue(nullptr, k_t0, k_side)); }
+
+TEST(KnowledgeDueTest, AnotherSideIsDue) {
+    TeamKnowledge const held{k_side, k_t0, {}, 0};
+    EXPECT_TRUE(knowledgeDue(&held, k_t0, KnowledgeSide{2, 1}));
+    EXPECT_TRUE(knowledgeDue(&held, k_t0, KnowledgeSide{0, 7}));
+}
+
+TEST(KnowledgeDueTest, ATickBeforeTheHeldUpdateIsDue) {
+    TeamKnowledge const held{k_side, k_t0, {}, 0};
+    EXPECT_TRUE(knowledgeDue(&held, k_t0 - std::int64_t{1} * ns, k_side));
+}
+
+TEST(KnowledgeDueTest, ExactlyOnePeriodLaterIsDueOneTickLessIsNot) {
+    TeamKnowledge const held{k_side, k_t0, {}, 0};
+    EXPECT_FALSE(knowledgeDue(&held, k_t0, k_side));
+    EXPECT_FALSE(knowledgeDue(&held, k_t0 + (k_knowledge_period - std::int64_t{1} * ns), k_side));
+    EXPECT_TRUE(knowledgeDue(&held, k_t0 + k_knowledge_period, k_side));
+    EXPECT_TRUE(knowledgeDue(&held, k_t0 + k_knowledge_period * 3, k_side));
+}
+
+TEST(KnowledgeDueTest, AgreesWithTheTrackersDue) {
+    StepScene scene;
+    KnowledgeTracker tracker;
+    EXPECT_EQ(tracker.due(scene.world.tick, k_side),
+              knowledgeDue(tracker.held(), scene.world.tick, k_side));
+    (void)tracker.update(scene.world, scene.map, k_side);
+    for (NanosecondI64 dt :
+         {NanosecondI64{0 * ns}, k_knowledge_period - std::int64_t{1} * ns, k_knowledge_period}) {
+        TickPoint const tick = scene.world.tick + dt;
+        for (KnowledgeSide side : {k_side, KnowledgeSide{2, 1}}) {
+            EXPECT_EQ(tracker.due(tick, side), knowledgeDue(tracker.held(), tick, side));
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::visibility
