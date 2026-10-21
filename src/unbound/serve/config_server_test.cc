@@ -18,6 +18,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
@@ -28,7 +29,6 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
-#include "src/unbound/shell/loadout_config.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -54,7 +54,7 @@ namespace {
 
 // The loadouts domain's suit/weapon-slot EnumFields start with EMPTY choices (config stays free
 // of a `physics` dependency -- see game_config_fields.hpp's setEnumFieldChoices, filled for real
-// by shell/loadout_config.hpp's installLoadoutChoices at startup, unreachable from this package).
+// by config/loadout_config.hpp's installLoadoutChoices at startup, unreachable from this package).
 // A global constructor installs a minimal set -- covering exactly GameConfig's own loadout
 // defaults -- once, before any TEST body runs, the same fixture shape config_server_test's
 // sibling game_config_test.cc uses.

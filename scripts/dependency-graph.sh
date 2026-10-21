@@ -1,20 +1,37 @@
 #!/usr/bin/env bash
 # ISSUE 26-09-21-09 dependency-graph.sh cannot see third-party edges
-# ISSUE 26-10-21-01 dependency-graph.sh --check skips the structural assertions while depgraph.py is red
 # Thin wrapper: the graph logic lives in scripts/depgraph.py (unit-tested by
-# scripts/depgraph_test.py). --check additionally runs
-# scripts/check_structural_deps.sh's raw bazel-query assertions (label
-# existence, intra-target reachability, specific deps()/rdeps() membership
-# -- things a package-level rules file can't express) once depgraph.py's own
-# --check passes, so one command runs both. See depgraph.py's module
-# docstring for usage. After those, --check runs scripts/unused_deps.py --check
-# (every direct first-party dep is backed by an include, or allowlisted).
-set -euo pipefail
+# scripts/depgraph_test.py). See depgraph.py's module docstring for usage.
+# With --check it runs three checks, each to completion whatever the others
+# report: depgraph.py --check (the rules file), scripts/check_structural_deps.sh
+# (raw bazel-query assertions: label existence, intra-target reachability,
+# specific deps()/rdeps() membership -- things a package-level rules file can't
+# express) and scripts/unused_deps.py --check (every direct first-party dep is
+# backed by an include, or allowlisted). It prints a PASS/FAIL line per check
+# and exits non-zero if any of them failed.
+set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-python3 "$here/depgraph.py" "$@"
+check=0
 for arg in "$@"; do
     if [ "$arg" = "--check" ]; then
-        "$here/check_structural_deps.sh"
-        exec python3 "$here/unused_deps.py" --check
+        check=1
     fi
 done
+if [ "$check" -eq 0 ]; then
+    exec python3 "$here/depgraph.py" "$@"
+fi
+failed=0
+run_check() {
+    local name="$1"
+    shift
+    if "$@"; then
+        echo "dependency-graph.sh: PASS $name"
+    else
+        echo "dependency-graph.sh: FAIL $name" >&2
+        failed=1
+    fi
+}
+run_check "depgraph.py --check" python3 "$here/depgraph.py" "$@"
+run_check "check_structural_deps.sh" "$here/check_structural_deps.sh"
+run_check "unused_deps.py --check" python3 "$here/unused_deps.py" --check
+exit "$failed"

@@ -1,4 +1,4 @@
-#include "src/unbound/shell/loadout_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 
 #include <algorithm>
 #include <array>
