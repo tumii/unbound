@@ -16,7 +16,9 @@ namespace unbound::bench {
 
 /// \brief What a bench run measured: threads[0] "sim" (budget k_physics_tick_ns), threads[1]
 ///   "main" (budget k_main_frame_budget_ns), threads[2] "knowledge" (budget k_knowledge_period;
-///   one frame per knowledge step, each holding one depth-0 "knowledge.step"), every frame kept,
+///   one frame per knowledge step, each holding one depth-0 "knowledge.step"), threads[3]
+///   "overlays" (budget k_main_frame_budget_ns; one frame per overlays job, each holding the
+///   depth-0 "overlays.parts" then "overlays.tilts"), every frame kept,
 ///   no warm-up; agent counts of the first and last world; ticks = sim frames.
 struct BenchResult {
     std::vector<profile::ThreadCapture> threads;
@@ -31,7 +33,8 @@ struct BenchResult {
 ///   sceneInputsForTick(script, world, tick), map, &timing), with recordStepTiming(timing)
 ///   called while it is open (the nine sim.* at depth 1). Then, when the stepped world holds
 ///   agent 0, a "main" frame: ClientFrameWork::run(stepped, nullptr, 0, that tick's agent-0
-///   controls, map), after which, outside the frame, the knowledge step it submitted (if any) is
+///   controls, map), after which, outside the frame, the knowledge step and overlays job it
+///   submitted (if any) are
 ///   waited for (ClientFrameWork::settle). agents_first = the setup world's agent count,
 ///   agents_last = the last stepped world's. The scope names and counts are the same on every run
 ///   of the same script; only durations differ. The calling thread's installed profile is restored

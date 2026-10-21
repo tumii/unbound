@@ -4,7 +4,8 @@
 # whole run; the heavies 6, 7, 14, 15 switch to the mortar on the large carrier (laser always on,
 # ballistic tilt) and aim at their opposite. Exercises the ego and agent laser casts, laser
 # tracking, tracked tubes and the ballistic tilt. Look at main.previews and main.ballistic_tilt;
-# the per-step knowledge cost (laser tracking included) is knowledge.step on thread knowledge.
+# the world's overlays and tilts are overlays.parts and overlays.tilts on thread overlays; the
+# per-step knowledge cost (laser tracking included) is knowledge.step on thread knowledge.
 # All 16 agents end alive.
 # usage: tools/bench/scenarios/skatepark_laser.sh [out_dir] [extra scene flags...]
 # Env: MAP (skatepark), UNTIL_MS (10000, at least 1000), BENCH_WRAP (a command prefix).
