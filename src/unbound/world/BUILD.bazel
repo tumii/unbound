@@ -107,6 +107,19 @@ cc_test(
     ],
 )
 
+# A conservative world box per structure: the broad phase of the clearance march.
+cc_library(
+    name = "structure_bounds",
+    srcs = ["structure_bounds.cpp"],
+    hdrs = ["structure_bounds.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":structure_footprint",
+        "//unbound/common:vec3",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
 # Marching clearance cast against the map's solid volume (terrain, solid
 # regions, structures) -- the jet ground-effect's line-of-sight query.
 cc_library(
