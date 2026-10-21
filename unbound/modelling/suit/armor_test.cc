@@ -47,9 +47,8 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         EXPECT_EQ(a.strap_band_rows > 0, a.chest_chevrons == 0);
         if (a.abdomen_chevrons > 0) EXPECT_GT(a.chest_chevrons, 0);
         EXPECT_GE(a.shoulder_chevrons, 1);
-        EXPECT_EQ(a.helmet_optics % 2, 0);
-        EXPECT_GE(a.helmet_optics, 6);
-        EXPECT_LE(a.helmet_optics, 8);
+        EXPECT_GE(a.eyes_per_side, 3);
+        EXPECT_LE(a.eyes_per_side, 5);
         EXPECT_GE(a.shin_chevrons, 1);
         EXPECT_TRUE(detail::armorLayoutValid(a));
     }
@@ -66,7 +65,7 @@ TEST(ArmorLayoutTest, ASpanIsValidExactlyStrictlyBetweenZeroAndAHundred) {
 TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
     ArmorLayout a = medium;
-    a.helmet_optics = 7;
+    a.eyes_per_side = 6;
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
     a.shin_chevrons = 0;
@@ -78,7 +77,7 @@ TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     a.neck_chevron_span_percent = static_cast<U8>(a.chest_chevron_span_percent + 1);
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
-    a.helmet_optics = 7;
+    a.eyes_per_side = 6;
     EXPECT_FALSE(detail::armorLayoutValid(a));
 }
 
@@ -94,15 +93,49 @@ TEST(ArmorLayoutTest, TheMediumHasMoreShinChevronsAndMoreOpticsThanTheLight) {
     ArmorLayout const light = armorLayout(suit::SuitType::k_light);
     ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
     EXPECT_GT(medium.shin_chevrons, light.shin_chevrons);
-    EXPECT_GT(medium.helmet_optics, light.helmet_optics);
+    EXPECT_GT(medium.eyes_per_side, light.eyes_per_side);
 }
 
-TEST(ArmorLayoutTest, TheHeavyEqualsTheMediumButForANotThinnerPlate) {
-    ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
-    ArmorLayout heavy = armorLayout(suit::SuitType::k_heavy);
-    EXPECT_GE(heavy.plate_thickness, medium.plate_thickness);
-    heavy.plate_thickness = medium.plate_thickness;
-    EXPECT_EQ(heavy, medium);
+TEST(ArmorLayoutTest, EveryHeavierSuitExtendsEveryLighterOne) {
+    EXPECT_TRUE(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_light),
+                                           armorLayout(suit::SuitType::k_medium)));
+    EXPECT_TRUE(detail::armorLayoutExtends(armorLayout(suit::SuitType::k_medium),
+                                           armorLayout(suit::SuitType::k_heavy)));
+}
+
+TEST(ArmorLayoutExtendsTest, FailsWhenAnyComparedFieldOfTheHeavierFallsBelowTheLighter) {
+    ArmorLayout const lighter = armorLayout(suit::SuitType::k_heavy);
+    ArmorLayout heavier = lighter;
+    ASSERT_TRUE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.plate_thickness = lighter.plate_thickness - 1 * mm;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.scale_mail = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.chest_chevrons = static_cast<U8>(lighter.chest_chevrons - 1);
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.abdomen_chevrons = static_cast<U8>(lighter.abdomen_chevrons - 1);
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.shoulder_chevrons = static_cast<U8>(lighter.shoulder_chevrons - 1);
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.shin_chevrons = static_cast<U8>(lighter.shin_chevrons - 1);
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.eyes_per_side = static_cast<U8>(lighter.eyes_per_side - 1);
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+}
+
+TEST(ArmorLayoutExtendsTest, IgnoresStrapBandRowsAndSpans) {
+    ArmorLayout const lighter = armorLayout(suit::SuitType::k_medium);
+    ArmorLayout heavier = lighter;
+    heavier.strap_band_rows = 7;
+    heavier.chest_chevron_span_percent = 80;
+    EXPECT_TRUE(detail::armorLayoutExtends(lighter, heavier));
 }
 
 // --- scaleMailCovers / armorReach ---
