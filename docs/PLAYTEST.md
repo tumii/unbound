@@ -674,6 +674,12 @@ Build first: `bazel build //...`.
   - Correct: the frame rate stays smooth while bots laser you and each other; the "overlays" plot runs and `main.previews` stays a few ms; other agents' beams trail their wrists by at most a few ticks; tracked tubes appear within a few ticks of a lock.
   - Wrong: the old frame drop with many lasers; beams jumping visibly between positions; tubes that never appear.
   - Over-corrected: beams or tubes drawn for agents that no longer laser, for more than a few ticks.
+- P-PERF-07 Debris load.
+  - Settings: `./play --host`, map skatepark, `bots = 8`, 3D, `suit_model = mesh`, `death_debris = on`, F3. Kill bots in a group with the mortar or discs, and also while a bot skis fast.
+  - Correct: the body turns into pieces on the frame it vanishes, with no empty frame; pieces fly and bounce smoothly and come to rest on structures and terrain; F3 shows a "debris" section after the first death; `render.debris` stays small.
+  - Wrong: a frame with neither body nor pieces; pieces frozen for a moment and then jumping; pieces sinking into the ground and staying; a frame drop at a multi-kill.
+  - Acceptable: a piece dipping a few cm into a surface for a frame before it bounces.
+  - Then set `death_debris = off` live: the pieces vanish and the "debris" section disappears. Set it back on: new deaths fall apart again. Switch to `suit_model = capsule` or to 2D: no debris and no "debris" section.
 
 ## WIN Windows and packaging
 - P-WIN-01 Windows portable build (`WINDOWS.md`): sound steps P-AUD-01, P-AUD-03, P-AUD-10 give the same result with no extra latency.
