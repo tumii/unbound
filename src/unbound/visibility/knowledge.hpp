@@ -104,6 +104,11 @@ inline constexpr int k_vision_rays_per_agent = 4;
 [[nodiscard]] TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
                                           GameMap const& map);
 
+/// \brief Whether a tracker holding `held` (nullptr: none) steps for a world at `tick` and `side`.
+/// \detail True when `held` is null, `held->side != side`, `tick < held->updated_at` (each a
+///   start-over), or `tick - held->updated_at >= k_knowledge_period`; false otherwise. Pure.
+[[nodiscard]] bool knowledgeDue(TeamKnowledge const* held, TickPoint tick, KnowledgeSide side);
+
 /// \brief The frame-side driver: steps a side's knowledge every `k_knowledge_period` of world
 ///   time.
 /// \detail `update(world, map, side)`: starts over (`TeamKnowledge{side, world.tick}` with no
@@ -121,7 +126,8 @@ class KnowledgeTracker {
     /// \brief Whether `update` with a world at `tick` and `side` would call `stepKnowledge`: true
     ///   when there is no knowledge yet, after `reset()`, when `side` differs from the held side,
     ///   when `tick` is earlier than the held `updated_at` (each a start-over), or when `tick -
-    ///   updated_at >= k_knowledge_period`; false otherwise. Changes nothing.
+    ///   updated_at >= k_knowledge_period`; false otherwise; that is, `knowledgeDue(held(), tick,
+    ///   side)`. Changes nothing.
     [[nodiscard]] bool due(TickPoint tick, KnowledgeSide side) const;
     /// \brief The held knowledge (what the last `update` returned), or nullptr when there is none
     ///   (never updated, or after `reset()`); valid until the next `update` or `reset`.
