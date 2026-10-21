@@ -203,6 +203,7 @@ cc_test(
     srcs = ["jet_clearance_test.cc"],
     deps = [
         ":jet_clearance",
+        ":structure_contains",
         "//src/unbound/testing:map_fixtures",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",

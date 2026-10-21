@@ -2,9 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <numbers>
+#include <thread>
+#include <vector>
 
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // clearanceAlong's contract: march from start_mm along a unit
@@ -164,6 +168,195 @@ TEST(ClearanceAlongTest, ACarvedRegionColumnReadsAsAir) {
     ClearanceHit const hit =
         clearanceAlong(map, Vec3<double>{0, 0, 1000}, Vec3<double>{0, 0, 1}, 6000.0, 250.0, 20.0);
     EXPECT_FALSE(hit.hit);
+}
+
+namespace {
+
+// The structure-only march of clearanceAlong's contract, written against structureContainsPoint:
+// for a map whose terrain lies far below every sample, the reference for any broad phase.
+ClearanceHit referenceStructureMarch(std::vector<StructurePrimitive> const& structures,
+                                     Vec3<double> const& start, Vec3<double> const& dir,
+                                     double range_mm, double step_mm, double probe_mm) {
+    auto solid = [&](double t) {
+        Vec3<double> const p{start.x + dir.x * t, start.y + dir.y * t, start.z + dir.z * t};
+        for (StructurePrimitive const& s : structures) {
+            if (structureContainsPoint(s, p)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (solid(probe_mm)) {
+        return {true, 0.0};
+    }
+    auto const n = static_cast<int>(std::floor(range_mm / step_mm));
+    for (int k = 1; k <= n; ++k) {
+        if (solid(k * step_mm)) {
+            return {true, k * step_mm};
+        }
+    }
+    return {false, 0.0};
+}
+
+GameMap mapWithStructures(std::vector<StructurePrimitive> const& structures) {
+    GameMap map = mapWithStructure(structures.front());
+    map.structures = structures;
+    return map;
+}
+
+// Boxes scattered well away from every ray these tests cast.
+std::vector<StructurePrimitive> farBoxes() {
+    std::vector<StructurePrimitive> boxes;
+    for (int i = 0; i < 40; ++i) {
+        double const x = -40'000.0 + 2000.0 * i;
+        boxes.push_back(boxAt(x, 30'000.0, 1000.0, 500.0, 500.0, 500.0));
+        boxes.push_back(boxAt(x, -30'000.0, 1000.0, 500.0, 500.0, 500.0));
+        boxes.push_back(boxAt(x, 0.0, 30'000.0, 500.0, 500.0, 500.0));
+    }
+    return boxes;
+}
+
+StructurePrimitive yawedArc() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_arc;
+    s.center_x_mm = 3000.0;
+    s.center_z_mm = 1500.0;
+    s.yaw_rad = 0.6;
+    s.radius_mm = 1500.0;
+    s.thickness_mm = 300.0;
+    s.sweep_rad = std::numbers::pi;
+    s.length_mm = 4000.0;
+    s.arc_concave = true;
+    s.arc_edge = ArcEdge::k_rounded;
+    return s;
+}
+
+StructurePrimitive cornerBend() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_bend;
+    s.center_x_mm = 3000.0;
+    s.center_z_mm = 1500.0;
+    s.yaw_rad = -0.4;
+    s.radius_mm = 1200.0;
+    s.thickness_mm = 300.0;
+    s.sweep_rad = std::numbers::pi / 2.0;
+    s.arc_concave = true;
+    s.arc_edge = ArcEdge::k_rounded;
+    s.bend_radius_mm = 2500.0;
+    s.bend_rad = std::numbers::pi;
+    return s;
+}
+
+void expectSameHit(ClearanceHit const& actual, ClearanceHit const& expected) {
+    EXPECT_EQ(actual.hit, expected.hit);
+    if (actual.hit && expected.hit) {
+        EXPECT_DOUBLE_EQ(actual.distance_mm, expected.distance_mm);
+    }
+}
+
+}  // namespace
+
+TEST(ClearanceAlongTest, FarStructuresDoNotChangeTheHitOnTheOneOnTheRay) {
+    StructurePrimitive const on_ray = boxAt(2000, 0, 1000, 300, 600, 600);
+    std::vector<StructurePrimitive> many = farBoxes();
+    many.push_back(on_ray);
+    GameMap const crowded = mapWithStructures(many);
+    GameMap const alone = mapWithStructure(on_ray);
+    for (double z : {500.0, 1000.0, 1590.0}) {
+        Vec3<double> const start{0, 0, z};
+        ClearanceHit const expected =
+            clearanceAlong(alone, start, Vec3<double>{1, 0, 0}, 6000.0, 250.0, 20.0);
+        ASSERT_TRUE(expected.hit);
+        expectSameHit(clearanceAlong(crowded, start, Vec3<double>{1, 0, 0}, 6000.0, 250.0, 20.0),
+                      expected);
+    }
+}
+
+TEST(ClearanceAlongTest, RaysGrazingAYawedArcAndABendMatchThePointMarch) {
+    for (StructurePrimitive const& s : {yawedArc(), cornerBend()}) {
+        std::vector<StructurePrimitive> const alone{s};
+        std::vector<StructurePrimitive> crowded = farBoxes();
+        crowded.push_back(s);
+        GameMap const map_alone = mapWithStructures(alone);
+        GameMap const map_crowded = mapWithStructures(crowded);
+        int hits = 0;
+        int misses = 0;
+        // A fan of rays from one start sweeping across the structure, many of them grazing it.
+        for (double angle = -0.9; angle <= 0.9; angle += 0.0137) {
+            for (double pitch : {-0.35, -0.1, 0.0, 0.12, 0.4}) {
+                Vec3<double> const dir{std::cos(pitch) * std::cos(angle),
+                                       std::cos(pitch) * std::sin(angle), std::sin(pitch)};
+                Vec3<double> const start{-1000.0, 0.0, 1500.0};
+                ClearanceHit const expected =
+                    referenceStructureMarch(alone, start, dir, 9000.0, 37.0, 11.0);
+                (expected.hit ? hits : misses) += 1;
+                expectSameHit(clearanceAlong(map_alone, start, dir, 9000.0, 37.0, 11.0), expected);
+                expectSameHit(clearanceAlong(map_crowded, start, dir, 9000.0, 37.0, 11.0),
+                              expected);
+            }
+        }
+        EXPECT_GT(hits, 0);
+        EXPECT_GT(misses, 0);
+    }
+}
+
+TEST(ClearanceAlongTest, ShortAndLongMarchesReportTheFirstSolidSample) {
+    // A box whose near face lies just before the last sample of each march.
+    double const step = 250.0;
+    Vec3<double> const start{0, 0, 1000};
+    Vec3<double> const dir{1, 0, 0};
+    for (int samples : {1, 2, 3, 5, 12}) {
+        SCOPED_TRACE(samples);
+        double const range = step * samples;
+        std::vector<StructurePrimitive> const structures{
+            boxAt(range + 500.0 - 10.0, 0, 1000, 500, 500, 500)};
+        GameMap const map = mapWithStructures(structures);
+        ClearanceHit const expected =
+            referenceStructureMarch(structures, start, dir, range, step, 20.0);
+        ASSERT_TRUE(expected.hit);
+        expectSameHit(clearanceAlong(map, start, dir, range, step, 20.0), expected);
+        // Just short of that last sample: the reference finds nothing, and so must the march.
+        double const shorter = range - step + 1.0;
+        ClearanceHit const short_expected =
+            referenceStructureMarch(structures, start, dir, shorter, step, 20.0);
+        if (samples > 1) {
+            EXPECT_FALSE(short_expected.hit);
+        }
+        expectSameHit(clearanceAlong(map, start, dir, shorter, step, 20.0), short_expected);
+    }
+}
+
+TEST(ClearanceAlongTest, ConcurrentCallsOnOneMapGiveTheSingleThreadResults) {
+    std::vector<StructurePrimitive> structures = farBoxes();
+    structures.push_back(yawedArc());
+    structures.push_back(cornerBend());
+    GameMap const map = mapWithStructures(structures);
+    std::vector<Vec3<double>> dirs;
+    for (double angle = -0.8; angle <= 0.8; angle += 0.01) {
+        dirs.push_back(Vec3<double>{std::cos(angle), std::sin(angle), 0.0});
+    }
+    Vec3<double> const start{-1000.0, 0.0, 1500.0};
+    std::vector<ClearanceHit> expected;
+    for (Vec3<double> const& d : dirs) {
+        expected.push_back(clearanceAlong(map, start, d, 9000.0, 50.0, 10.0));
+    }
+    std::vector<ClearanceHit> a(dirs.size());
+    std::vector<ClearanceHit> b(dirs.size());
+    auto run = [&](std::vector<ClearanceHit>* out) {
+        for (int round = 0; round < 5; ++round) {
+            for (std::size_t i = 0; i < dirs.size(); ++i) {
+                (*out)[i] = clearanceAlong(map, start, dirs[i], 9000.0, 50.0, 10.0);
+            }
+        }
+    };
+    std::thread ta(run, &a);
+    std::thread tb(run, &b);
+    ta.join();
+    tb.join();
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        expectSameHit(a[i], expected[i]);
+        expectSameHit(b[i], expected[i]);
+    }
 }
 
 }  // namespace unbound
