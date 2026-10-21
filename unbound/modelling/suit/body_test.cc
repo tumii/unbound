@@ -821,7 +821,9 @@ TEST(BuildEyeOrbsTest, SeatsEveryOpticOnTheDocumentedEllipsoid) {
     for (NamedProportions const& row : everyProportions()) {
         BodyProportions const& p = row.p;
         for (std::size_t const per_side : {std::size_t{3}, std::size_t{4}, std::size_t{5}}) {
-            for (MilliMeterI32 const seat : {0 * mm, p.inflation, p.inflation - 6 * mm}) {
+            for (MilliMeterI32 const seat :
+                 {0 * mm, p.inflation,
+                  p.inflation - armorLayout(suit::SuitType::k_heavy).plate_thickness}) {
                 SCOPED_TRACE(row.name + " per side " + std::to_string(per_side));
                 EyeOrbs const orbs = buildEyeOrbs(p, per_side, seat);
                 ASSERT_EQ(orbs.count, 2 * per_side);
