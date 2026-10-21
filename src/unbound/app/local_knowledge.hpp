@@ -23,6 +23,7 @@ namespace unbound::app {
 ///   (`tracker.held()`) is returned without building a world. Same result as calling `update`
 ///   every frame.
 /// \pre `view.others`, `view.deployables` and `view.flags` are non-null.
+/// \todo ISSUE 26-10-21-04 Knowledge step spikes the main thread every 100 ms
 [[nodiscard]] TeamKnowledge const* updateLocalKnowledge(visibility::KnowledgeTracker& tracker,
                                                         SessionView const& view, GameMap const& map,
                                                         std::uint64_t local_agent_id);

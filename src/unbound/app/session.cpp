@@ -1516,6 +1516,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     bool loops_silenced_for_pause = false;
     app::ProfileInstall const profile_install(profile);
     app::LiveProfilePublisher profile_publisher;
+    // ISSUE 26-10-21-06 Live profile publishing: first paused publish, profiler cost inside scopes
     std::shared_ptr<profile::LiveProfile const> paused_published_profile;
     while (!stop_token.stop_requested()) {
         std::optional<profile::FrameScope> frame_scope;

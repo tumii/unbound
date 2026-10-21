@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ISSUE 26-10-21-05 tools/bench/compare.py has no tests
 """Compare two profile summaries (summary.json from the bench or from --profile-out).
 
 usage: python3 tools/bench/compare.py BASE NEW [--threshold-percent P] [--floor-us F]

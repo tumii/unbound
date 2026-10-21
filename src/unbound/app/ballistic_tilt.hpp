@@ -52,7 +52,8 @@ inline constexpr double k_tilt_reuse_velocity_mm_per_s = 100.0;
 
 /// \brief `ballisticTilts` refreshed at most once per sim tick, reusing each agent's previous
 ///   solve while its weapon, mark, muzzle and velocity barely moved.
-/// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
+/// \todo ISSUE 26-10-21-03 Laser previews and ballistic tilt cost ~140 ms per frame with many
+/// lasers
 /// \todo ISSUE 26-09-30-34 Dumb-fire latch edge cases on respawn and same-tick switch
 class BallisticTiltCache {
    public:

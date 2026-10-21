@@ -106,7 +106,7 @@ spectator third/freelook it dollies.
 | Close the loadout screen (with a combo list open: only the list; in the name field: only leaves the field) | Escape | loadout screen |
 | Cycle window mode (borderless, fullscreen, windowed); saved as graphics `window_mode`; ignored while chat is open | F11 / Alt+Enter | anywhere |
 | Debug spectate: the spectator camera set and HUD on your own match, starting on a third-person follow of yourself; the spectator keys, F6/F7, top view, Shift fly-to and Z act on every agent including you, and the mouse turns free fly and freelook without RMB. Your body keeps playing: in a first/third-person follow your keys and mouse drive it, in freelook the keys drive it and the mouse orbits, in free fly, top view and flights it gets no input and holds its aim. F5 again, the kill-cam, the death zoom or watching ends it | F5 | in game only, 3D; ignored while spectating |
-| Force widget / debug overlay and the Player Debug window (start hidden; also the 2D force arrows) | F3 | in game only |
+| Force widget / debug overlay, the Player Debug window and the Profile window (start hidden; also the 2D force arrows) | F3 | in game only |
 | Spectator HUD: click a player row to glide to them; click or drag the timeline to seek; transport buttons and speed dial (drag the bar under it for -400..+400 % in 5 % steps; live watching ignores 100 % and above) | LMB | spectating or replay, cursor free |
 | Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; LMB picks in top view or free fly |
 

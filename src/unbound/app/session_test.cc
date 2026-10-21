@@ -1138,6 +1138,7 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
 
 // A paused local session still records frames (holding only session.requests) and keeps
 // republishing its live profile, while the world tick stays frozen.
+// ISSUE 26-10-21-07 Profiling tests lean on wall clock and scene assumptions
 TEST(RunPhysicsThreadProfileTest, PausedIterationsKeepPublishingTheLiveProfile) {
     GameMap const map = makeFlatMap();
     PlayerState const initial_state =

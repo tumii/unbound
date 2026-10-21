@@ -187,7 +187,8 @@ struct PreviewFrame {
 ///     assembled. `markerBuilds()` counts its rebuilds.
 ///   `grapple_aim` is never cached: every update call computes it as buildPreviewOverlays does
 ///   (shown iff ego_has_body and the ego charges a grapple).
-/// \todo ISSUE 26-09-27-00 Remove repeated pose/beam work per frame
+/// \todo ISSUE 26-10-21-03 Laser previews and ballistic tilt cost ~140 ms per frame with many
+/// lasers
 class PreviewOverlayCache {
    public:
     /// \brief The overlays for `frame` (see the class \detail); valid until the next call.
