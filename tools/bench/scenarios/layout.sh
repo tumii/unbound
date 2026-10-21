@@ -78,14 +78,15 @@ lasers() {
     done
 }
 
-# run_scenario <name> <out_dir> [extra scene flags...]
+# run_scenario <name> <out_dir> [extra scene flags...]; `bench_flags` (may be unset) go before --scene.
 run_scenario() {
     local name=$1 out=$2
     shift 2
     local joined
+    if [[ -z "${bench_flags+x}" ]]; then bench_flags=(); fi
     joined=$(IFS=,; echo "${bench_do[*]}")
     # BENCH_WRAP is a command prefix and is word-split on purpose.
     # shellcheck disable=SC2086
     ${BENCH_WRAP:-} bazel-bin/tools/bench/bench --out "$out" --label "$name" \
-        --scene --map "$MAP" --until "$UNTIL_MS" "${bench_args[@]}" --do "$joined" "$@"
+        "${bench_flags[@]}" --scene --map "$MAP" --until "$UNTIL_MS" "${bench_args[@]}" --do "$joined" "$@"
 }

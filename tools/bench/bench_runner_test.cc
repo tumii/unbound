@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -306,6 +307,70 @@ TEST(BenchSmokeTest, SceneBenchSummaryNamesEveryScope) {
     ASSERT_NE(knowledge, std::string::npos);
     std::string const calls = "\"calls\":" + std::to_string(main_frames) + ",";
     EXPECT_EQ(json.find(calls, knowledge), json.find("\"calls\":", knowledge));
+}
+
+// -- the death-debris mirror --------------------------------------------------------------
+
+DebrisBenchOptions debrisOn(std::optional<std::int64_t> vanish_ms = 100) {
+    return DebrisBenchOptions{.enabled = true, .vanish_ms = vanish_ms};
+}
+
+TEST(RunSceneBenchDebrisTest, AddsADebrisThreadOfDebrisSteps) {
+    BenchResult const r = runSceneBench(threeAgents(), flatFloor(), GameConfig{}, debrisOn());
+    ASSERT_EQ(r.threads.size(), 5u);
+    EXPECT_EQ(r.threads[4].thread_name, "debris");
+    ASSERT_FALSE(r.threads[4].frames.empty());
+    for (profile::FrameRecord const& f : r.threads[4].frames) {
+        int steps = 0;
+        for (profile::ScopeEvent const& e : f.scopes) {
+            steps += e.depth == 0 && e.name == "debris.step" ? 1 : 0;
+        }
+        EXPECT_EQ(steps, 1);
+    }
+}
+
+TEST(RunSceneBenchDebrisTest, EveryMainFrameEndsWithMainDebris) {
+    BenchResult const r = runSceneBench(threeAgents(), flatFloor(), GameConfig{}, debrisOn());
+    ASSERT_GE(r.threads.size(), 2u);
+    ASSERT_FALSE(r.threads[1].frames.empty());
+    for (profile::FrameRecord const& f : r.threads[1].frames) {
+        std::vector<std::string_view> top;
+        for (profile::ScopeEvent const& e : f.scopes) {
+            if (e.depth == 0) top.emplace_back(e.name);
+        }
+        ASSERT_EQ(top.size(), 5u);
+        EXPECT_EQ(top[4], "main.debris");
+    }
+}
+
+TEST(RunSceneBenchDebrisTest, TwoRunsHaveTheSameStructure) {
+    BenchResult const a = runSceneBench(threeAgents(), flatFloor(), GameConfig{}, debrisOn());
+    BenchResult const b = runSceneBench(threeAgents(), flatFloor(), GameConfig{}, debrisOn());
+    EXPECT_EQ(structureOf(a), structureOf(b));
+}
+
+TEST(RunSceneBenchDebrisTest, DebrisOffKeepsFourThreads) {
+    BenchResult const r = runSceneBench(threeAgents(), flatFloor(), GameConfig{}, {});
+    EXPECT_EQ(r.threads.size(), 4u);
+}
+
+// The skatepark_debris.sh path: bench flags parsed, then the scene bench with the debris mirror.
+TEST(BenchSmokeTest, DebrisSceneBenchNamesTheDebrisScopes) {
+    auto const parsed_args = parseBenchArgs(
+        {"--out", "unused/run", "--debris", "--debris-vanish", "100", "--scene", "--map", "flat",
+         "--until", "400", "--agent", "x=5000,team=2", "--agent", "x=-5000,team=2"});
+    ASSERT_TRUE(std::holds_alternative<BenchArgs>(parsed_args));
+    BenchArgs const& args = std::get<BenchArgs>(parsed_args);
+    std::vector<std::string_view> scene_args(args.scene_args.begin(), args.scene_args.end());
+    scene_args.push_back("--out");
+    scene_args.push_back(args.out_dir);
+    BenchResult const r = runSceneBench(
+        sceneOf(scene_args), flatFloor(), GameConfig{},
+        DebrisBenchOptions{.enabled = args.debris, .vanish_ms = args.debris_vanish_ms});
+    std::string const json = profile::summaryJson("scene", r.threads);
+    EXPECT_NE(json.find(R"("name":"debris")"), std::string::npos);
+    EXPECT_NE(json.find(R"("name":"debris.step")"), std::string::npos);
+    EXPECT_NE(json.find(R"("name":"main.debris")"), std::string::npos);
 }
 
 }  // namespace

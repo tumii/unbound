@@ -28,6 +28,7 @@
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/debris.hpp"
+#include "src/unbound/render/debris_worker.hpp"
 #include "src/unbound/render/disc_pose.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
@@ -371,6 +372,21 @@ class Renderer3d final : public Renderer {
 
     void onSliceChanged(Slice const& /*slice*/) override {}  // no slice-dependent camera clamp
 
+    [[nodiscard]] std::vector<std::shared_ptr<profile::LiveProfile const>> workerProfiles()
+        const override {
+        std::vector<std::shared_ptr<profile::LiveProfile const>> profiles;
+        if (m_debris_worker.has_value() && m_debris_worker->liveProfile() != nullptr) {
+            profiles.push_back(m_debris_worker->liveProfile());
+        }
+        return profiles;
+    }
+
+    [[nodiscard]] std::vector<profile::ThreadCapture> captureWorkers() override {
+        std::vector<profile::ThreadCapture> captures;
+        if (m_debris_worker.has_value()) captures.push_back(m_debris_worker->capture());
+        return captures;
+    }
+
     void clearTrails() override {
         m_projectile_trails.clear();
         m_last_projectile_trail_tick_ns = -1;
@@ -652,18 +668,22 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief Advances `m_debris` to this frame and draws its pieces.
-    /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`: the suits of
-    ///   this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every
-    ///   `s.agents` entry with the aim and the resolved player, team and effect colours it is drawn
-    ///   with;
-    ///   each with `motionOf`) go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and
-    ///   `s.round_epoch`, then `addDebris` draws the pieces with `s.suit_model` and the suit mesh
-    ///   table, suit-lit (`beginSuitLighting`) and flat again afterwards. Otherwise the field is
-    ///   cleared, so switching back on spawns nothing for the suits standing then.
+    /// \brief Advances the debris to this frame and draws its pieces.
+    /// \detail Debris is active when `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`.
+    ///   Then the suits of this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego
+    ///   colours; every `s.agents` entry with the aim and the resolved player, team and effect
+    ///   colours it is drawn with; each with `motionOf`) go with `s.explosions`, `s.pose_ns` and
+    ///   `s.round_epoch` to `m_debris_worker->update` (created on first need with settings
+    ///   {"debris", no retention limit, no warm-up, k_main_frame_budget_ns}; `m_debris` cleared)
+    ///   when `!s.debris_synchronous`, or to `updateDebrisField` on `m_debris` (the worker joined
+    ///   and dropped) when `s.debris_synchronous`; then `addDebris` draws the pieces with
+    ///   `s.suit_model` and the suit mesh table, suit-lit (`beginSuitLighting`) and flat again
+    ///   afterwards. Inactive: the worker is joined and dropped and the field cleared, so
+    ///   switching back on spawns nothing for the suits standing then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
                       SDL_FColor ego_armor_color, SDL_FColor ego_effect_color) {
         if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
+            m_debris_worker.reset();
             render::clearDebrisField(m_debris);
             return;
         }
@@ -689,9 +709,22 @@ class Renderer3d final : public Renderer {
                 .armor_color = agent.colors.team,
                 .effect_color = agent.colors.effect});
         }
-        render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
+        std::vector<render::DebrisPiece> const* pieces = &m_debris.pieces;
+        if (s.debris_synchronous) {
+            m_debris_worker.reset();
+            render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns,
+                                      s.round_epoch);
+        } else {
+            if (!m_debris_worker.has_value()) {
+                render::clearDebrisField(m_debris);
+                m_debris_worker.emplace(
+                    *m_map, profile::ThreadProfileSettings{"debris", std::nullopt, 0,
+                                                           profile::k_main_frame_budget_ns});
+            }
+            pieces = &m_debris_worker->update(suits, s.explosions, s.pose_ns, s.round_epoch);
+        }
         beginSuitLighting(s.suit_model);
-        render::addDebris(*m_entity, m_debris.pieces, s.pose_ns, s.suit_model, m_suit_meshes);
+        render::addDebris(*m_entity, *pieces, s.pose_ns, s.suit_model, m_suit_meshes);
         endSuitLighting();
     }
 
@@ -1908,6 +1941,8 @@ class Renderer3d final : public Renderer {
     BodyMotionHold m_body_motion_hold;
     render::DebrisField m_debris;
     render::SuitMeshTable m_suit_meshes;
+    /// Declared after `m_map`, so it is destroyed (and its thread joined) first.
+    std::optional<render::DebrisWorker> m_debris_worker;
     int m_width = 0;
     int m_height = 0;
 

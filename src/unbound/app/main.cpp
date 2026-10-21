@@ -1247,7 +1247,9 @@ int main(int argc, char** argv) {
                 try {
                     std::string const new_path =
                         unbound::platform::resolveRuntimePath(announced.map_name);
-                    map = unbound::loadMap(new_path);
+                    unbound::GameMap loaded = unbound::loadMap(new_path);
+                    renderer.reset();
+                    map = std::move(loaded);
                     shared_map = std::make_shared<unbound::GameMap const>(map);
                     overview_terrain = unbound::buildOverviewTerrain(
                         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
@@ -1255,7 +1257,6 @@ int main(int argc, char** argv) {
                     flag_stands = flagStandObjectives(map);
                     map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
                     current_map_name = announced.map_name;
-                    renderer.reset();
                     renderer = make_renderer(render3d);
                     applied_relative_mouse.reset();
                     map_changed = true;
@@ -1907,6 +1908,10 @@ int main(int argc, char** argv) {
                 overlays.liveProfile()) {
             hud_state.worker_profiles.push_back(std::move(overlays_profile));
         }
+        for (std::shared_ptr<unbound::profile::LiveProfile const>& renderer_profile :
+             renderer->workerProfiles()) {
+            hud_state.worker_profiles.push_back(std::move(renderer_profile));
+        }
         hud_state.death_prompt = out.frame.death_prompt;
         unbound::FrameScene scene = unbound::shell::buildAssembledScene(out.frame, shell.palette);
         bool const ego_in_world = out.frame.ego_in_world;
@@ -2015,9 +2020,12 @@ int main(int argc, char** argv) {
     if (profile_capture) {
         std::string profile_source = "play";
         for (int i = 1; i < argc; ++i) profile_source += std::string(" ") + argv[i];
-        std::array<unbound::profile::ThreadCapture, 4> const captures = {
+        std::vector<unbound::profile::ThreadCapture> captures = {
             main_profile.capture(), session_profile.capture(), knowledge_worker.capture(),
             overlays.capture()};
+        for (unbound::profile::ThreadCapture& capture : renderer->captureWorkers()) {
+            captures.push_back(std::move(capture));
+        }
         if (unbound::profile::writeCapture(net.profile_out, profile_source, captures)) {
             std::printf("[profile] wrote %s/trace.json and %s/summary.json\n",
                         net.profile_out.c_str(), net.profile_out.c_str());

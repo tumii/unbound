@@ -69,7 +69,8 @@ std::uint64_t viewerOf(std::vector<std::byte> const& payload) {
     return agent_id;
 }
 
-/// \brief The result of `profiles` and `work`'s knowledge and overlays threads with the given
+/// \brief The result of `profiles` and `work`'s knowledge, overlays and (when enabled) debris
+///   threads with the given
 ///   counts.
 BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::size_t agents_first,
                      std::size_t agents_last) {
@@ -78,6 +79,9 @@ BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::
     result.threads.push_back(profiles.main.capture());
     result.threads.push_back(work.knowledgeCapture());
     result.threads.push_back(work.overlaysCapture());
+    if (std::optional<profile::ThreadCapture> debris = work.debrisCapture()) {
+        result.threads.push_back(std::move(*debris));
+    }
     result.agents_first = agents_first;
     result.agents_last = agents_last;
     result.ticks = static_cast<std::int64_t>(result.threads.front().frames.size());
@@ -87,10 +91,10 @@ BenchResult resultOf(BenchProfiles const& profiles, ClientFrameWork& work, std::
 }  // namespace
 
 BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
-                          GameConfig const& config) {
+                          GameConfig const& config, DebrisBenchOptions debris) {
     tools::SceneSetup setup = tools::buildSceneSetup(script, base_map, config);
     BenchProfiles profiles;
-    ClientFrameWork work;
+    ClientFrameWork work(debris);
     WorldState world = std::move(setup.world);
     std::size_t const agents_first = world.agents.size();
     std::int64_t const last_tick = tools::lastSceneTick(script);
@@ -111,7 +115,7 @@ BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_
 BenchResult runReplayBench(replay::DecodedReplay const& replay, GameMap const& map,
                            ReplayBenchOptions const& options) {
     BenchProfiles profiles;
-    ClientFrameWork work;
+    ClientFrameWork work(options.debris);
     replay::ChainDecoder decoder;
     std::optional<WorldState> current;
     WorldPresentation current_presentation;

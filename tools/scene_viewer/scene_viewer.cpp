@@ -740,6 +740,7 @@ int main(int argc, char** argv) {
         scene.mesh_armor = script.mesh_armor;
         scene.body_motion = script.body_motion;
         scene.death_debris = script.death_debris;
+        scene.debris_synchronous = true;
         scene.glow_percent = script.glow_percent;
         scene.first_person_tilt_percent = script.tilt_percent;
         // --predict draws agents[i]'s path from its scripted controls at this tick ("if these keys

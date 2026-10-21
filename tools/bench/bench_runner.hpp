@@ -8,6 +8,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "tools/bench/client_frame_work.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/profile/profile_data.hpp"
@@ -18,8 +19,10 @@ namespace unbound::bench {
 ///   "main" (budget k_main_frame_budget_ns), threads[2] "knowledge" (budget k_knowledge_period;
 ///   one frame per knowledge step, each holding one depth-0 "knowledge.step"), threads[3]
 ///   "overlays" (budget k_main_frame_budget_ns; one frame per overlays job, each holding the
-///   depth-0 "overlays.parts" then "overlays.tilts"), every frame kept,
-///   no warm-up; agent counts of the first and last world; ticks = sim frames.
+///   depth-0 "overlays.parts" then "overlays.tilts"), and with debris enabled threads[4] "debris"
+///   (budget k_main_frame_budget_ns; one frame per debris job, each holding one depth-0
+///   "debris.step"), every frame kept, no warm-up; agent counts of the first and last world; ticks
+///   = sim frames.
 struct BenchResult {
     std::vector<profile::ThreadCapture> threads;
     std::size_t agents_first = 0;
@@ -39,15 +42,18 @@ struct BenchResult {
 ///   agents_last = the last stepped world's. The scope names and counts are the same on every run
 ///   of the same script; only durations differ. The calling thread's installed profile is restored
 ///   on return.
+///   The ClientFrameWork is built with `debris` (the "main.debris" scope when enabled).
 /// \pre `script` came from parseSceneArgs.
 [[nodiscard]] BenchResult runSceneBench(tools::SceneScript const& script, GameMap const& base_map,
-                                        GameConfig const& config);
+                                        GameConfig const& config, DebrisBenchOptions debris = {});
 
 /// \brief Where and for whom a replay bench runs.
 struct ReplayBenchOptions {
     std::optional<std::uint64_t> viewer;
     NanosecondI64 from{};
     std::optional<NanosecondI64> to;
+    /// The ClientFrameWork's debris mirror.
+    DebrisBenchOptions debris;
 };
 
 /// \brief Runs the records of `replay` in file order through a ChainDecoder.

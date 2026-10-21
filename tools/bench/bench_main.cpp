@@ -101,6 +101,7 @@ int main(int argc, char** argv) {
     }
     unbound::bench::BenchArgs const bench_args = std::get<unbound::bench::BenchArgs>(parsed);
 
+    unbound::bench::DebrisBenchOptions const debris{bench_args.debris, bench_args.debris_vanish_ms};
     unbound::bench::BenchResult result;
     if (bench_args.scene) {
         std::vector<std::string> scene_args = bench_args.scene_args;
@@ -128,7 +129,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "bench: %s\n", e.what());
             return k_exit_load_failed;
         }
-        result = unbound::bench::runSceneBench(scene, map, config);
+        result = unbound::bench::runSceneBench(scene, map, config, debris);
     } else {
         try {
             unbound::replay::DecodedReplay const replay =
@@ -138,6 +139,7 @@ int main(int argc, char** argv) {
             unbound::app::installLoadoutChoices();
             unbound::bench::ReplayBenchOptions options;
             options.viewer = bench_args.viewer;
+            options.debris = debris;
             options.from = secondsToNs(bench_args.from_s.value_or(0.0));
             if (bench_args.to_s.has_value()) options.to = secondsToNs(*bench_args.to_s);
             result = unbound::bench::runReplayBench(replay, map, options);

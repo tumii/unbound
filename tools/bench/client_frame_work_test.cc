@@ -2,13 +2,18 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/debris.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
@@ -183,6 +188,119 @@ TEST_F(ClientFrameWorkTest, OverlaysCaptureHoldsOneFrameOfPartsThenTiltsPerJob) 
             if (e.depth == 0) depth_zero.push_back(e.name);
         }
         EXPECT_EQ(depth_zero, (std::vector<std::string_view>{"overlays.parts", "overlays.tilts"}));
+    }
+}
+
+// -- the death-debris mirror --------------------------------------------------------------
+
+TEST_F(ClientFrameWorkTest, DebrisAddsMainDebrisAsTheFifthScope) {
+    SteppedScene const s = steppedScene({"--agent", "x=5000,team=2"}, 5);
+    profile::ThreadProfile p(profile::ThreadProfileSettings{"main", {}, 0, {}});
+    profile::install(&p);
+    ClientFrameWork work(DebrisBenchOptions{.enabled = true, .vanish_ms = {}});
+    for (std::int64_t i = 0; i < 2; ++i) {
+        p.beginFrame(i * 100);
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+        p.endFrame(i * 100 + 50);
+        work.settle();
+    }
+    std::vector<std::string_view> const expected = {"main.ski_lock_face", "main.knowledge",
+                                                    "main.previews", "main.ballistic_tilt",
+                                                    "main.debris"};
+    profile::ThreadCapture const c = p.capture();
+    ASSERT_EQ(c.frames.size(), 2u);
+    for (profile::FrameRecord const& f : c.frames) {
+        ASSERT_EQ(f.scopes.size(), expected.size());
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            EXPECT_EQ(f.scopes[i].name, expected[i]);
+            EXPECT_EQ(f.scopes[i].depth, 0);
+        }
+    }
+}
+
+TEST_F(ClientFrameWorkTest, WithoutDebrisThereIsNoDebrisCaptureOrPieces) {
+    SteppedScene const s = steppedScene({"--agent", "x=5000,team=2"}, 5);
+    ClientFrameWork work;
+    EXPECT_FALSE(work.debrisCapture().has_value());
+    (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+    work.settle();
+    (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+    EXPECT_TRUE(work.debrisPieces().empty());
+    EXPECT_FALSE(work.debrisCapture().has_value());
+}
+
+TEST_F(ClientFrameWorkTest, NoDebrisPiecesBeforeARun) {
+    ClientFrameWork const work(DebrisBenchOptions{.enabled = true, .vanish_ms = {}});
+    EXPECT_TRUE(work.debrisPieces().empty());
+}
+
+// The first run is before the vanish time (only remembers), the second at it: every agent but the
+// viewer falls apart on that run.
+TEST_F(ClientFrameWorkTest, AtTheVanishTimeEveryOtherAgentFallsApart) {
+    std::vector<std::string_view> const agents = {
+        "--agent", "x=5000,team=2", "--agent", "x=-5000,team=2", "--agent", "y=6000,team=1"};
+    SteppedScene const early = steppedScene(agents, 5);
+    SteppedScene const late = steppedScene(agents, 60);
+    std::int64_t const vanish_ms = toNanos(late.world.tick) / 1'000'000;
+    ASSERT_LT(toNanos(early.world.tick), vanish_ms * 1'000'000);
+    ASSERT_GE(late.world.agents.size(), 2u);
+    ClientFrameWork work(DebrisBenchOptions{.enabled = true, .vanish_ms = vanish_ms});
+    (void)work.run(early.world, nullptr, 0, PlayerControls{}, early.map);
+    work.settle();
+    EXPECT_TRUE(work.debrisPieces().empty());
+    (void)work.run(late.world, nullptr, 0, PlayerControls{}, early.map);
+    std::size_t const expected =
+        std::min(render::k_debris_max_pieces, k_body_part_max * (late.world.agents.size() - 1));
+    EXPECT_EQ(work.debrisPieces().size(), expected);
+}
+
+// Vanish from 0 ms leaves every other agent out from the first run on, so nobody is remembered
+// and nobody falls apart.
+TEST_F(ClientFrameWorkTest, VanishFromZeroRemembersOnlyTheViewer) {
+    SteppedScene const s =
+        steppedScene({"--agent", "x=5000,team=2", "--agent", "x=-5000,team=2"}, 5);
+    ClientFrameWork work(DebrisBenchOptions{.enabled = true, .vanish_ms = 0});
+    for (int i = 0; i < 3; ++i) {
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+        work.settle();
+        EXPECT_TRUE(work.debrisPieces().empty());
+    }
+}
+
+TEST_F(ClientFrameWorkTest, WithoutAVanishTimeNobodyFallsApart) {
+    SteppedScene const s = steppedScene({"--agent", "x=5000,team=2"}, 5);
+    ClientFrameWork work(DebrisBenchOptions{.enabled = true, .vanish_ms = {}});
+    for (int i = 0; i < 3; ++i) {
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, s.map);
+        work.settle();
+        EXPECT_TRUE(work.debrisPieces().empty());
+    }
+}
+
+TEST_F(ClientFrameWorkTest, DebrisCaptureHoldsOneDebrisStepPerJob) {
+    std::vector<std::string_view> const agents = {"--agent", "x=5000,team=2", "--agent",
+                                                  "x=-5000,team=2"};
+    SteppedScene const early = steppedScene(agents, 5);
+    std::vector<SteppedScene> const later = {steppedScene(agents, 60), steppedScene(agents, 61),
+                                             steppedScene(agents, 62)};
+    std::int64_t const vanish_ms = toNanos(later[0].world.tick) / 1'000'000;
+    ClientFrameWork work(DebrisBenchOptions{.enabled = true, .vanish_ms = vanish_ms});
+    (void)work.run(early.world, nullptr, 0, PlayerControls{}, early.map);
+    work.settle();
+    for (SteppedScene const& s : later) {
+        (void)work.run(s.world, nullptr, 0, PlayerControls{}, early.map);
+        work.settle();
+    }
+    std::optional<profile::ThreadCapture> const c = work.debrisCapture();
+    ASSERT_TRUE(c.has_value());
+    EXPECT_EQ(c->thread_name, "debris");
+    ASSERT_FALSE(c->frames.empty());
+    for (profile::FrameRecord const& f : c->frames) {
+        int steps = 0;
+        for (profile::ScopeEvent const& e : f.scopes) steps += e.depth == 0 ? 1 : 0;
+        EXPECT_EQ(steps, 1);
+        ASSERT_FALSE(f.scopes.empty());
+        EXPECT_EQ(f.scopes[0].name, "debris.step");
     }
 }
 

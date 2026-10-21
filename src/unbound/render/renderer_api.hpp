@@ -19,6 +19,7 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/debug.hpp"
@@ -266,6 +267,9 @@ struct FrameScene {
     /// `death_debris`, applied live). When false no debris is spawned or drawn. 3D only: the 2D
     /// backend draws no debris.
     bool death_debris = true;
+    /// Whether debris is stepped on the drawing thread (`updateDebrisField`, the deterministic path
+    /// screenshots need) instead of on the debris thread. Set by the scene viewer; false in play.
+    bool debris_synchronous = false;
     /// Glow strength in percent for this frame (`graphics` config `glow_percent`, applied live);
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws
     /// no emissive term.
@@ -564,6 +568,16 @@ class Renderer {
     /// \brief Resets the map view to the whole-map fit (`MapViewState{}`). The shell calls it on
     ///   every entry into `k_birds_eye_select_spawn`.
     virtual void resetMapView() = 0;
+
+    /// \brief Live profiles of the threads this renderer owns, in a fixed order (3D: "debris"
+    ///   while debris is active and not synchronous, once its first step was collected; 2D: none).
+    ///   Null entries are never returned.
+    [[nodiscard]] virtual std::vector<std::shared_ptr<profile::LiveProfile const>> workerProfiles()
+        const = 0;
+    /// \brief Captures of the threads this renderer owns now (3D: "debris" while debris is active
+    ///   and not synchronous; 2D: none), each taken after waiting for it to go idle. A thread that
+    ///   ended earlier is not among them.
+    [[nodiscard]] virtual std::vector<profile::ThreadCapture> captureWorkers() = 0;
 
    protected:
     bool m_screenshot_requested = false;
