@@ -1987,6 +1987,55 @@ TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXWithG
     }
 }
 
+// Each shin chevron sits in its own box, `rho_k = r(x_k) + t` (`x_k` its mid-height, clamped to
+// [0, L]): its inner lower edge on the centre line is `buildChevron`'s `z_0 = rho_k (1 + g_0)`.
+TEST_P(BuildSuitMeshesTest, EachShinChevronIsSeatedOnTheGreaveAtItsOwnHeight) {
+    std::size_t const n = armorLayout(GetParam()).shin_chevrons;
+    double const t = plateThickness(GetParam());
+    double const d = std::asin(0.8) / k_chevron_facets;
+    double const g0 = (1.0 - std::cos(d / 2.0)) / std::cos(d / 2.0);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_layers[i].armor;
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        double const length = dist(a, b);
+        V3 const u = unit(sub(b, a));
+        V3 const up = scale(u, -1.0);
+        V3 const fwd = orthogonalTo(V3{0.0, 0.0, 1.0}, u);
+        BoxAxes const box{a, cross(up, fwd), up, fwd};
+        double const ra = mmOf(part.radius);
+        double const rb = mmOf(part.end_radius);
+        std::vector<double> seats;
+        for (std::size_t k = 0; k < n; ++k) {
+            SCOPED_TRACE(k);
+            std::size_t const first = k_greave_vertices + (k_chevron_vertices * k);
+            double top = -1e9;
+            double bottom = 1e9;
+            double inner = 1e9;
+            for (std::size_t v = first; v < first + k_chevron_vertices; ++v) {
+                V3 const q = box.of(v3(m.vertices[v].position));
+                if (std::abs(q[0]) > k_tol) continue;
+                top = std::max(top, q[1]);
+                bottom = std::min(bottom, q[1]);
+                inner = std::min(inner, q[2]);
+            }
+            double const l = top - bottom;
+            double const x_mid = std::clamp(-top + (0.75 * l), 0.0, length);
+            double const rho = ra + ((rb - ra) * x_mid / length) + t;
+            EXPECT_NEAR(inner, rho * (1.0 + g0), 1e-2);
+            seats.push_back(inner);
+        }
+        // A tapering shin seats every lower chevron closer to the axis (no common box).
+        if (rb < ra) {
+            for (std::size_t k = 1; k < n; ++k) EXPECT_LT(seats[k], seats[k - 1]) << k;
+        }
+    }
+}
+
 TEST_P(BuildSuitMeshesTest, TheShinStartsWithItsDocumentedClosedConicGreave) {
     double const t = plateThickness(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
