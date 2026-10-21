@@ -81,7 +81,7 @@ using unbound::tools::SceneMenu;
 using unbound::tools::SceneScript;
 
 // ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
-// ISSUE 26-09-03-13 Scene viewer: debug panel, depth line, config reads, trace
+// ISSUE 26-09-03-13 Scene viewer: depth line, config reads, ledger, trace
 constexpr std::int64_t k_tick_ms = unbound::k_physics_tick_ns / 1'000'000;
 // The HUD's fps/ping readout has no measured frame time or network round
 // trip in a scripted run -- these are an engineering choice (readable,

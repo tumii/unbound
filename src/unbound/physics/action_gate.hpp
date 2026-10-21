@@ -107,7 +107,6 @@ struct FireGateInputs {
 /// \brief The basis a grapple cast of `author` leaves from: `origin` = `grappleMuzzlePoint(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
 ///   author's velocity, `yaw`/`pitch` the author's view.
-/// \todo ISSUE 26-09-13-13 Grapple cast lands 8-11 degrees below the crosshair
 [[nodiscard]] LaunchBasis grappleLaunchBasis(PlayerState const& author,
                                              Vec3Point<ExactLength> aim_target);
 

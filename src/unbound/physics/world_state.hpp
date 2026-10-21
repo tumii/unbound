@@ -184,7 +184,7 @@ struct WorldStepTiming {
 ///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
 ///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
 ///   velocities at the produced tick.
-/// \todo ISSUE 26-09-03-04 Complete stepWorld and projectile-resolution Doxygen
+/// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr);

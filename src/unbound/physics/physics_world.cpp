@@ -846,7 +846,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     Vec3<Acceleration> accel = gravity_accel_for_mode;
     bool const jet_hovers = !walk_direction_engaged && dir_z == 0.0;
-    // ISSUE 26-09-03-03 Jet blast knockback and ground-effect boost
+    // ISSUE 26-09-03-03 Jet blast knockback
     if (jetting) {
         if (jet_hovers) {
             thrust_accel =

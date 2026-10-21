@@ -1,7 +1,7 @@
 # Spawn loop and kill-cam: refused respawn, zoom, grace
 
 Area: config/front-end
-Where: app/main.cpp; automatic_respawn_in_flight; app/main.cpp:pending_crater_zoom; app/main.cpp; app/session_view.hpp; app/local_death.hpp; app/main.cpp; killCamLead tests
+Where: app/main.cpp; automatic_respawn_in_flight; app/main.cpp:pending_crater_zoom; app/main.cpp; app/session_view.hpp; app/local_death.hpp
 
 Fix the re-spawn / kill-cam loop in `main.cpp` and make it testable; done when each item below is resolved.
 
@@ -9,4 +9,3 @@ Fix the re-spawn / kill-cam loop in `main.cpp` and make it testable; done when e
 - [ ] (b) A crater with no kill-cam while on an M-opened spawn screen starts its zoom only on return to play, possibly long after the death (`pending_crater_zoom`). Done when the zoom is either played at death time or dropped when stale.
 - [ ] (c) A kill by another player while on an M-opened map-edit re-pick discards that kill-cam (M wins). The developer decides whether the kill-cam should instead play or be deferred.
 - [ ] (d) A suicide still waits out the 300 ms grace for a kill-cam replay when a replay is possible though none will come. Harmless; skip the wait when the death cause cannot produce a replay.
-- [ ] (e) The K/M dispatch (`RespawnKey`, `MapKey`) still lives untested in `main.cpp`. The `killCamLead` tests use the original literal delays rather than named constants.

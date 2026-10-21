@@ -69,7 +69,7 @@ class GameClient {
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
     ///   per-agent debug samples (see stepWorld's `debug_out`).
-    /// \todo ISSUE 26-07-03-02 Predict own shots client-side and roll back rejected placements
+    /// \todo ISSUE 26-07-03-02 Roll back rejected predicted placements
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
 

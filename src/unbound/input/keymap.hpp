@@ -34,7 +34,7 @@ enum class InputAction : std::uint8_t {
     k_jet,
     k_ski_down,
     k_up_jump,
-    /// \todo ISSUE 26-09-02-05 Keymap contracts without tests: up-jump-jet no body, v5 blob
+    /// \todo ISSUE 26-09-02-05 Keymap contract without a test: up-jump-jet with no body
     k_up_jump_jet,
     k_fire,
     k_throw,

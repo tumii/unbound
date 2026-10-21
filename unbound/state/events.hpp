@@ -136,7 +136,6 @@ struct DeathEvent {
 /// \detail Carries everything needed to deterministically reconstruct the shot on a remote client
 ///   and to sound/render it: its stable id + owner, weapon, and spawn (muzzle) position and launch
 ///   velocity, all at `tick` (== the producing stepWorld's tick).
-/// \todo ISSUE 26-09-21-01 A remote player's thrown grenade body has no payload colour
 /// \todo ISSUE 26-09-19-06 Document DeathEvent attribution and FireEvent rounding
 struct FireEvent {
     TickPoint tick = tickFromNanos(0);
