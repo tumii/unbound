@@ -211,8 +211,10 @@ if [ -n "$out" ]; then
     fail "deps(//src/unbound/shell/...) has no SDL3, ImGui, app, physics, server, client, net, sync or platform label, and of replay only :status and :format" "$out"
 fi
 
-# 15. the simulation never times itself through the recorder: no target in the sim-side packages
-# depends, directly or transitively, on //unbound/profile. Fails (never passes vacuously) when the
+# 15. the simulation never times itself through the recorder: no library or binary in the sim-side
+# packages depends, directly or transitively, on //unbound/profile. Tests are left out: a sim-side
+# test may link presentation targets (e.g. ui:event_log -> render:api, which carries the HUD's
+# live profiles) without the simulation itself reaching the recorder. Fails (never passes vacuously) when the
 # query errors, //unbound/profile/... or the sim-side set matches no target.
 sim_side='//src/unbound/physics/... + //src/unbound/sync/... + //src/unbound/net/... + //src/unbound/server/... + //src/unbound/client/... + //src/unbound/rules/... + //src/unbound/visibility/... + //src/unbound/preview/... + //src/unbound/animation/... + //unbound/kinematics/... + //unbound/state/... + //unbound/common/... + //unbound/game/... + //unbound/modelling/... + //unbound/structure/...'
 if ! targets=$(bazel query "//unbound/profile/... + $sim_side" 2>&1); then
@@ -224,11 +226,11 @@ fi
 if [ -z "$(printf '%s\n' "$targets" | grep '^//src/unbound/physics' || true)" ]; then
     fail "the sim-side packages match at least one target" "$targets"
 fi
-if ! out=$(bazel query "deps($sim_side) intersect //unbound/profile/..." 2>/dev/null); then
+if ! out=$(bazel query "deps(kind('cc_library|cc_binary', $sim_side)) intersect //unbound/profile/..." 2>/dev/null); then
     fail "bazel query 'deps(sim-side packages) intersect //unbound/profile/...' succeeds" "$out"
 fi
 if [ -n "$out" ]; then
-    fail "deps(physics, sync, net, server, client, rules, visibility, preview, animation, kinematics, state, common, game, modelling, structure) contains no //unbound/profile label" "$out"
+    fail "deps(the libraries and binaries of physics, sync, net, server, client, rules, visibility, preview, animation, kinematics, state, common, game, modelling, structure) contains no //unbound/profile label" "$out"
 fi
 
 # 16. //unbound/profile is std only: it depends on nothing first-party outside itself. Fails (never
