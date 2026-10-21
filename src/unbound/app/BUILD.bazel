@@ -26,6 +26,18 @@ cc_library(
     ],
 )
 
+# stepWorld's timing side channel as sim.* scopes on the calling thread's profile.
+cc_library(
+    name = "step_timing_scopes",
+    srcs = ["step_timing_scopes.cpp"],
+    hdrs = ["step_timing_scopes.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/physics:types",
+        "//unbound/profile:thread_profile",
+    ],
+)
+
 cc_test(
     name = "sound_feed_test",
     srcs = ["sound_feed_test.cc"],
