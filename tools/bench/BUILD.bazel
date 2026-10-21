@@ -82,7 +82,9 @@ cc_test(
     srcs = ["client_frame_work_test.cc"],
     deps = [
         ":client_frame_work",
+        "//src/unbound/animation:body",
         "//src/unbound/config",
+        "//src/unbound/render:debris",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/visibility:knowledge",
         "//tools/scene_viewer:scene_runner",
