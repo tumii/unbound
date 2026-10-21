@@ -2057,6 +2057,64 @@ cc_test(
 )
 
 cc_test(
+    name = "world_overlays_test",
+    srcs = ["world_overlays_test.cc"],
+    deps = [
+        ":preview_overlays",
+        ":world_overlays",
+        "//src/unbound/render:api",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:color_scheme",
+        "//unbound/common:angle",
+        "//unbound/common:color",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:deployable",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:deployable",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "overlays_worker_test",
+    srcs = ["overlays_worker_test.cc"],
+    deps = [
+        ":ballistic_tilt",
+        ":overlays_worker",
+        ":world_overlays",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:knowledge",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/profile:data",
+        "//unbound/profile:thread_profile",
+        "//unbound/state:agent",
+        "//unbound/state:knowledge",
+        "//unbound/state:rules",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "knowledge_worker_test",
     srcs = ["knowledge_worker_test.cc"],
     deps = [
