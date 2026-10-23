@@ -81,52 +81,20 @@ double smoothMin(double a, double b, double k) {
     return std::min(a, b) - ((h * h) / (4.0 * k));
 }
 
-/// \brief The distance from `p` to the segment `a`-`b` (to `a` when `a == b`) minus `radius`.
-double capsuleOutsideMm(V const& p, V const& a, V const& b, double radius) {
-    V const edge = b - a;
-    double const length_squared = dot(edge, edge);
-    double const along =
-        length_squared > 0.0 ? std::clamp(dot(p - a, edge) / length_squared, 0.0, 1.0) : 0.0;
-    V const rest = p - (a + (edge * along));
-    return std::sqrt(dot(rest, rest)) - radius;
-}
-
-/// \brief One cut ray of an orb: the half line from `origin` along unit `direction`, the pack
-///   body's cut radius `column_mm` and the brackets' `flame_mm` about it.
+/// \brief One cut ray of an orb: the half line from `origin` along unit `direction` and the pack
+///   body's cut radius `column_mm` about it.
 struct JetRay {
     V origin;
     V direction;
     double column_mm = 0.0;
-    double flame_mm = 0.0;
 };
 
-/// \brief The squared distance from `p` to `ray`; with `open_behind` `+infinity` for every `p`
-///   behind the plane through the ray's origin normal to it (the cut is a cylinder that starts
-///   flat at the outlet).
-double rayDistanceSquared(JetRay const& ray, V const& p, bool open_behind) {
+/// \brief The squared distance from `p` to `ray`.
+double rayDistanceSquared(JetRay const& ray, V const& p) {
     V const w = p - ray.origin;
-    if (open_behind && dot(w, ray.direction) < 0.0) {
-        return std::numeric_limits<double>::infinity();
-    }
     double const along = std::max(dot(w, ray.direction), 0.0);
     V const rest = w - (ray.direction * along);
     return dot(rest, rest);
-}
-
-/// \brief `max(floor, max over rays of (radius(ray) - dist(p, ray)))` (`dist` as
-///   `rayDistanceSquared` with `open_behind`), skipping the square root for every ray that cannot
-///   raise the running maximum.
-template <typename Radius>
-double carvedMm(double floor, std::span<JetRay const> rays, V const& p, Radius radius,
-                bool open_behind) {
-    double value = floor;
-    for (JetRay const& ray : rays) {
-        double const reach = radius(ray) - value;
-        if (reach <= 0.0) continue;
-        double const squared = rayDistanceSquared(ray, p, open_behind);
-        if (squared < reach * reach) value = radius(ray) - std::sqrt(squared);
-    }
-    return value;
 }
 
 /// \brief A chest orb's cavity: its centre and `R + k_pack_orb_gap_mm`.
@@ -167,7 +135,6 @@ struct PackModel {
     std::vector<OrbCuts> cuts;
     std::vector<PackBracket> brackets;
     double body_cut_max = 0.0;
-    double bracket_cut_max = 0.0;
     PackBounds bounds;
 };
 
@@ -214,7 +181,7 @@ double carveOrb(OrbCuts const& orb, V const& p, double value) {
     auto const carve = [&](JetRay const& ray) {
         double const left = orb.column_mm - value;
         if (left <= 0.0) return;
-        double const squared = rayDistanceSquared(ray, p, false);
+        double const squared = rayDistanceSquared(ray, p);
         if (squared < left * left) value = orb.column_mm - std::sqrt(squared);
     };
     if (list == nullptr) {
@@ -299,8 +266,7 @@ JetRay rayOf(V const& center, double radius, V const& direction) {
     double const flame = k_pod_outlet_radius_share * radius;
     return JetRay{.origin = center + (direction * (k_pod_outlet_depth_share * radius)),
                   .direction = direction,
-                  .column_mm = flame + mmOf(k_thruster_exhaust_margin) + k_pack_carve_extra_mm,
-                  .flame_mm = flame + k_pack_carve_extra_mm};
+                  .column_mm = flame + mmOf(k_thruster_exhaust_margin) + k_pack_carve_extra_mm};
 }
 
 /// \brief The allowed jets of every chest orb of `suit`, in pod then jet order.
@@ -400,7 +366,6 @@ PackModel buildModel(suit::SuitType suit) {
     }
     for (JetRay const& ray : model.jets) {
         model.body_cut_max = std::max(model.body_cut_max, ray.column_mm);
-        model.bracket_cut_max = std::max(model.bracket_cut_max, ray.flame_mm);
     }
     double constexpr k_infinity = std::numeric_limits<double>::infinity();
     model.bounds = PackBounds{.low = {k_infinity, k_infinity, k_infinity},
@@ -487,35 +452,6 @@ double bodyOutsideMm(PackModel const& model, V const& p) {
     return std::max(-smoothMin(-united, -hollow, k), -t);
 }
 
-/// \brief The brackets of `model` at `p` before the flame cuts.
-double uncutBracketsMm(PackModel const& model, V const& p) {
-    double united = std::numeric_limits<double>::infinity();
-    for (PackBracket const& bracket : model.brackets) {
-        V const orb = fromArray(bracket.orb);
-        V const elbow = fromArray(bracket.elbow);
-        V const knee = fromArray(bracket.knee);
-        V const foot = fromArray(bracket.foot);
-        double const r = bracket.radius_mm;
-        double tube = capsuleOutsideMm(p, orb, elbow, r);
-        if (bracket.knee != bracket.elbow) {
-            tube = smoothMin(tube, capsuleOutsideMm(p, elbow, knee, r), r / 2.0);
-        }
-        united = std::min(united, smoothMin(tube, capsuleOutsideMm(p, knee, foot, r), r / 2.0));
-    }
-    return united;
-}
-
-/// \brief `value` with every allowed jet's flame cut of `model` (the brackets' cuts).
-double flameCutMm(PackModel const& model, V const& p, double value) {
-    if (value >= model.bracket_cut_max) return value;
-    return carvedMm(value, model.jets, p, [](JetRay const& ray) { return ray.flame_mm; }, true);
-}
-
-/// \brief `packBracketsOutsideMm` of `model` at `p` (`p.x >= 0`).
-double bracketsOutsideMm(PackModel const& model, V const& p) {
-    return flameCutMm(model, p, uncutBracketsMm(model, p));
-}
-
 }  // namespace
 
 BodyPart packSpinePart(suit::SuitType suit) {
@@ -580,19 +516,6 @@ std::vector<PackBracket> packBrackets(suit::SuitType suit) {
 
 double packBodyOutsideMm(suit::SuitType suit, double r, double f, double u) {
     return bodyOutsideMm(cachedModel(suit), V{std::fabs(r), f, u});
-}
-
-double packBracketsOutsideMm(suit::SuitType suit, double r, double f, double u) {
-    return bracketsOutsideMm(cachedModel(suit), V{std::fabs(r), f, u});
-}
-
-double packShellOutsideMm(suit::SuitType suit, double r, double f, double u) {
-    PackModel const& model = cachedModel(suit);
-    V const p{std::fabs(r), f, u};
-    double const body = bodyOutsideMm(model, p);
-    double const brackets = uncutBracketsMm(model, p);
-    if (brackets >= body + k_pack_shell_mm) return body;
-    return flameCutMm(model, p, smoothMin(body, brackets, k_pack_shell_mm));
 }
 
 bool packHasCowl(suit::SuitType suit, std::size_t pod) {
