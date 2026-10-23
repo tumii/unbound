@@ -196,6 +196,41 @@ TEST(PackBracketsTest, MirrorPairsGiveMirroredBrackets) {
     }
 }
 
+TEST(PackBracketsTest, TheWebIsOrbElbowKneeOrOrbElbowFootWithoutADrop) {
+    std::size_t dropped = 0;
+    std::size_t straight = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (PackBracket const& b : packBrackets(suit)) {
+            bool const drop = b.knee != b.elbow;
+            (drop ? dropped : straight) += 1;
+            EXPECT_EQ(b.web[0], b.orb) << suit::name(suit);
+            EXPECT_EQ(b.web[1], b.elbow) << suit::name(suit);
+            EXPECT_EQ(b.web[2], drop ? b.knee : b.foot) << suit::name(suit);
+        }
+    }
+    EXPECT_GT(dropped, 0U) << "a bracket with a drop is exercised";
+    EXPECT_GT(straight, 0U) << "a bracket without a drop is exercised";
+}
+
+TEST(PackBracketsTest, MirrorPairsGiveMirroredWebs) {
+    std::size_t pairs = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<PackBracket> const brackets = packBrackets(suit);
+        for (PackBracket const& a : brackets) {
+            for (PackBracket const& b : brackets) {
+                if (b.pod != (a.pod ^ std::size_t{1})) continue;
+                ++pairs;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    EXPECT_DOUBLE_EQ(a.web[k][0], -b.web[k][0]) << suit::name(suit);
+                    EXPECT_DOUBLE_EQ(a.web[k][1], b.web[k][1]) << suit::name(suit);
+                    EXPECT_DOUBLE_EQ(a.web[k][2], b.web[k][2]) << suit::name(suit);
+                }
+            }
+        }
+    }
+    EXPECT_GT(pairs, 0U);
+}
+
 TEST(PackBracketsTest, TheElbowClearsTheOrbSilhouetteOrTheArmRootOnItsSide) {
     std::size_t silhouette = 0;
     std::size_t arm = 0;
@@ -318,6 +353,40 @@ TEST(PackBodyOutsideTest, EverySocketCupBottomIsBuriedInTheYokeTheIntegratedPack
     }
 }
 
+// --- packHasCowl ---
+
+TEST(PackHasCowlTest, AChestMainHasACowlExactlyWhenItsUpIntervalIsAtLeastAShellLong) {
+    double const t = k_pack_shell_mm;
+    std::size_t with = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (!isChestMain(pods[i])) continue;
+            double const cu = centerOf(pods[i]).z;
+            double const lo = cu + (2.0 * t);
+            double const hi = std::min(cu + mmOf(pods[i].radius) + k_pack_orb_gap_mm + t, floor);
+            bool const expected = hi - lo >= t;
+            with += expected ? 1 : 0;
+            EXPECT_EQ(packHasCowl(suit, i), expected) << suit::name(suit) << " pod " << i;
+        }
+    }
+    EXPECT_GT(with, 0U) << "a cowled main is exercised";
+}
+
+TEST(PackHasCowlTest, EveryOrbThatIsNotAChestMainHasNoCowl) {
+    std::size_t checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (isChestMain(pods[i])) continue;
+            ++checked;
+            EXPECT_FALSE(packHasCowl(suit, i)) << suit::name(suit) << " pod " << i;
+        }
+    }
+    EXPECT_GT(checked, 0U);
+}
+
 // --- packShellBounds ---
 
 TEST(PackShellBoundsTest, IsOrderedAndMirrorSymmetric) {
@@ -346,6 +415,27 @@ TEST(PackShellBoundsTest, ContainsTheSpineBoxAndEveryBracketsElbowAndFoot) {
             EXPECT_TRUE(contains(vecOf(br.elbow))) << suit::name(suit);
             EXPECT_TRUE(contains(vecOf(br.knee))) << suit::name(suit);
             EXPECT_TRUE(contains(vecOf(br.foot))) << suit::name(suit);
+        }
+    }
+}
+
+TEST(PackShellBoundsTest, ContainsEveryWebTriangleAndShoulderCupBallGrown) {
+    for (suit::SuitType const suit : k_suits) {
+        PackBounds const b = packShellBounds(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        auto expect_inside = [&](V const& p, double grow) {
+            EXPECT_LE(b.low[0], p.x - grow) << suit::name(suit);
+            EXPECT_LE(b.low[1], p.y - grow) << suit::name(suit);
+            EXPECT_LE(b.low[2], p.z - grow) << suit::name(suit);
+            EXPECT_GE(b.high[0], p.x + grow) << suit::name(suit);
+            EXPECT_GE(b.high[1], p.y + grow) << suit::name(suit);
+            EXPECT_GE(b.high[2], p.z + grow) << suit::name(suit);
+        };
+        for (PackBracket const& br : packBrackets(suit)) {
+            for (std::array<double, 3> const& q : br.web)
+                expect_inside(vecOf(q), k_wing_web_half_mm);
+            ThrusterGeometry const& pod = pods[br.pod];
+            expect_inside(centerOf(pod), mmOf(pod.radius) + k_pack_orb_gap_mm + k_pack_shell_mm);
         }
     }
 }
