@@ -43,7 +43,9 @@ namespace unbound {
 /// \brief The bracket that carries shoulder orb `pod`: a level arm from `orb` (the orb centre) to
 ///   `elbow`, a drop from `elbow` to `knee` in the vertical plane `right = elbow.right` that comes
 ///   down and forward to the foot's depth (none when `knee == elbow`), then a post from `knee` to
-///   `foot`, all tubes of radius `radius_mm` (body frame, mm, `(right, forward, up)`).
+///   `foot`, all tubes of radius `radius_mm` (body frame, mm, `(right, forward, up)`). `web`: the
+///   triangle `(orb, elbow, knee)` when `knee != elbow`, else `(orb, elbow, foot)`; the wing's
+///   gusset (animation/pack_wings.hpp).
 struct PackBracket {
     std::size_t pod = 0;
     std::array<double, 3> orb{};
@@ -51,7 +53,13 @@ struct PackBracket {
     std::array<double, 3> knee{};
     std::array<double, 3> foot{};
     double radius_mm = 0.0;
+    std::array<std::array<double, 3>, 3> web{};
 };
+
+/// \brief The half thickness (mm) of a wing's web, the slab about `PackBracket::web`
+///   (engineering: a 16 mm web, thinner than the tubes so the wing reads as a gusseted bracket,
+///   and wider than two and a half pack mesh cells so surface nets resolve it without holes).
+inline constexpr double k_wing_web_half_mm = 8.0;
 
 /// \brief One bracket per `k_shoulder` orb of `suitThrusters(suit)`, in that order. With `c` the
 ///   orb centre, `σ` the sign of `c.right`, `R` its radius, `r_s = k_thruster_stalk_radius_share *
@@ -73,8 +81,8 @@ struct PackBracket {
 ///   beyond both radii, and comes forward to the foot's depth (in front of the stows that lie
 ///   behind the spine) below the root by `a + r_s + k_pack_clear_mm`, so the post from the knee
 ///   to the foot passes under that arm's level first segment. The foot lies inside
-///   `packSpinePart(suit)`. Mirror pairs give mirrored brackets (`right` negated, the rest equal).
-///   Pure.
+///   `packSpinePart(suit)`. `web` as `PackBracket`'s brief. Mirror pairs give mirrored brackets
+///   (`right` negated, the rest equal), so mirrored webs. Pure.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-20-03 Light utility arm's ready path passes through its shoulder bracket
 /// \todo ISSUE 26-10-20-05 Ready paths graze the shoulder brackets on medium and heavy
@@ -171,6 +179,15 @@ struct PackBracket {
 ///   (animation/arm_layout.hpp) is inside.
 [[nodiscard]] double packShellOutsideMm(suit::SuitType suit, double r, double f, double u);
 
+/// \brief Whether orb `pod` of `suitThrusters(suit)` is a chest main with a cowl in
+///   `packBodyOutsideMm`: true iff it rides `Bone::k_chest` (`thrusterBone`), its role is
+///   `k_main_lower`, `k_main_upper`, `k_main_lower_outer` or `k_main_rear` and its cowl's up
+///   interval `[c.u + 2t, min(c.u + R + g + t, suitGeometry(suit).stow_floor_up)]` is at least `t`
+///   long (`t = k_pack_shell_mm`, `g = k_pack_orb_gap_mm`, `c` and `R` the orb's centre and
+///   radius). False for every other orb (`k_shoulder`, `k_waist`, the foot roles). Pure.
+/// \pre `suit` valid; `pod < suitThrusters(suit).size()`.
+[[nodiscard]] bool packHasCowl(suit::SuitType suit, std::size_t pod);
+
 /// \brief An axis-aligned box in the body frame (mm): `low` <= `high` componentwise.
 struct PackBounds {
     std::array<double, 3> low{};
@@ -180,10 +197,13 @@ struct PackBounds {
 /// \brief Bounds of the shell of `suit`: the box around the uncut ingredients (the spine's box,
 ///   every cowl and boss, each grown by `(n - 1) k_pack_shell_mm / 4` with `n` the number of
 ///   terms of the pack body's smooth fold `U`, which is how far that fold can reach past its
-///   terms; every bracket's tubes with their radius, grown by `radius_mm / 4` likewise), grown
-///   by `k_pack_shell_mm / 4` on every side for the fillet between body and brackets, made mirror
-///   symmetric (`low[0] == -high[0]`). No point outside it is inside `packShellOutsideMm`,
-///   `packBodyOutsideMm` or `packBracketsOutsideMm`. Pure.
+///   terms; every bracket's tubes with their radius, its `web` triangle grown by
+///   `k_wing_web_half_mm` and its shoulder orb's cup ball of radius `R + k_pack_orb_gap_mm +
+///   k_pack_shell_mm` about the orb's centre, each grown by `radius_mm / 2`, the reach of the
+///   wing's at most four folds `smin_{radius_mm / 2}`), grown by `k_pack_shell_mm / 4` on every
+///   side for the fillet between body and wings, made mirror symmetric (`low[0] == -high[0]`). No
+///   point outside it is inside `packShellOutsideMm`, `packBodyOutsideMm`,
+///   `packBracketsOutsideMm` or `packWingsOutsideMm` (animation/pack_wings.hpp). Pure.
 /// \pre `suit` valid.
 [[nodiscard]] PackBounds packShellBounds(suit::SuitType suit);
 
