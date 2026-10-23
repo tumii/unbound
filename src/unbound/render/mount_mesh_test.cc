@@ -13,15 +13,18 @@
 #include <tuple>
 #include <vector>
 
+#include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
@@ -38,6 +41,8 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 constexpr FrameOffsetMm k_joint{.right = 12 * mm, .forward = -40 * mm, .up = 1300 * mm};
 constexpr double k_surface_tol = 1e-3;
+
+double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
 V3 sub(V3 const& a, V3 const& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
 V3 add(V3 const& a, V3 const& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
@@ -203,7 +208,75 @@ TEST(BuildPackShellMeshTest, IsDeterministic) {
     }
 }
 
+// The shell's value is never below its carve and every vertex lies within one cell of its zero
+// set, so no vertex lies more than a cell inside a firable rest column.
+TEST(BuildPackShellMeshTest, NoVertexLiesMoreThanACellInsideAFirableRestColumn) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        EntityMeshData const mesh = buildPackShellMesh(suit, k_joint);
+        for (EntityVertex const& v : mesh.vertices) {
+            V3 const p = bodyPoint(v, k_joint);
+            EXPECT_LE(exhaustCarveMm(rays, Vec3<double>{p[0], p[1], p[2]}),
+                      k_pack_cell_mm + k_surface_tol)
+                << suit::name(suit);
+        }
+    }
+}
+
+// Likewise no vertex lies within the stow gap less a millimetre and a cell of a stow solid.
+TEST(BuildPackShellMeshTest, NoVertexLiesWithinTheStowGapLessACellOfAStowSolid) {
+    double const keep = mmOf(k_stow_gap) - 1.0 - k_pack_cell_mm;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<WeaponBoxPose> solids;
+        for (ArmLayoutStow const& stow : armLayoutStows(suit)) {
+            for (std::size_t s = 0; s < stow.solid_count; ++s) {
+                WeaponBoxPose mirrored = stow.solids[s];
+                mirrored.center.x = -mirrored.center.x;
+                mirrored.right.x = -mirrored.right.x;
+                mirrored.up.x = -mirrored.up.x;
+                mirrored.forward.x = -mirrored.forward.x;
+                solids.push_back(stow.solids[s]);
+                solids.push_back(mirrored);
+            }
+        }
+        EntityMeshData const mesh = buildPackShellMesh(suit, k_joint);
+        for (EntityVertex const& v : mesh.vertices) {
+            V3 const p = bodyPoint(v, k_joint);
+            for (WeaponBoxPose const& box : solids) {
+                EXPECT_GE(weaponBoxOutsideMm(box, Vec3<double>{p[0], p[1], p[2]}),
+                          keep - k_surface_tol)
+                    << suit::name(suit);
+            }
+        }
+    }
+}
+
 // --- buildThrusterHousingMesh ---
+
+TEST(BuildThrusterHousingMeshTest, EveryChestHousingIsClosedPrimaryAndClearOfOrbAndColumns) {
+    std::size_t built = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        for (std::size_t const pod : packChestHousings(suit)) {
+            ++built;
+            ThrusterHousing const h = thrusterHousing(suit, pod);
+            EntityMeshData const mesh = buildThrusterHousingMesh(suit, pod, k_joint);
+            expectWellFormed(mesh);
+            EXPECT_EQ(toneCount(mesh, MeshTone::k_primary), mesh.vertices.size());
+            double const keep = h.ball_radius_mm + k_pack_orb_gap_mm - k_housing_cell_mm;
+            V3 const c{h.center.x, h.center.y, h.center.z};
+            for (EntityVertex const& v : mesh.vertices) {
+                V3 const p = bodyPoint(v, k_joint);
+                Vec3<double> const q{p[0], p[1], p[2]};
+                EXPECT_LE(exhaustCarveMm(rays, q), k_housing_cell_mm + k_surface_tol)
+                    << "pod " << pod;
+                EXPECT_GE(norm(sub(p, c)), keep - k_surface_tol) << "pod " << pod;
+            }
+        }
+    }
+    EXPECT_GT(built, 0U) << "some suit has a chest housing";
+}
 
 std::vector<std::array<std::size_t, 2>> footOrbs() {
     std::vector<std::array<std::size_t, 2>> out;
