@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
@@ -19,10 +20,12 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 namespace unbound {
 namespace {
@@ -85,6 +88,44 @@ bool carveMayBind(suit::SuitType suit, std::vector<ExhaustRay> const& rays, V co
         if (magnitude(p - c) < mmOf(pod.radius) + k_pack_orb_gap_mm + slack) return true;
     }
     return false;
+}
+
+// Every stow solid of `suit` together with its mirror image (`right` negated).
+std::vector<WeaponBoxPose> stowSolidsBothSides(suit::SuitType suit) {
+    std::vector<WeaponBoxPose> out;
+    for (ArmLayoutStow const& stow : armLayoutStows(suit)) {
+        for (std::size_t s = 0; s < stow.solid_count; ++s) {
+            WeaponBoxPose mirrored = stow.solids[s];
+            mirrored.center.x = -mirrored.center.x;
+            mirrored.right.x = -mirrored.right.x;
+            mirrored.up.x = -mirrored.up.x;
+            mirrored.forward.x = -mirrored.forward.x;
+            out.push_back(stow.solids[s]);
+            out.push_back(mirrored);
+        }
+    }
+    return out;
+}
+
+// A unit vector perpendicular to unit `d`.
+V perpendicularTo(V const& d) {
+    V const a = std::abs(d.x) < 0.9 ? V{1, 0, 0} : V{0, 1, 0};
+    return normalized(cross(d, a));
+}
+
+// The 26 unit directions of the cube's faces, edges and corners.
+std::vector<V> cubeDirections() {
+    std::vector<V> out;
+    for (int i = -1; i <= 1; ++i) {
+        for (int j = -1; j <= 1; ++j) {
+            for (int k = -1; k <= 1; ++k) {
+                if (i != 0 || j != 0 || k != 0) {
+                    out.push_back(normalized(V{1.0 * i, 1.0 * j, 1.0 * k}));
+                }
+            }
+        }
+    }
+    return out;
 }
 
 // --- packShellOutsideMm: the stowed guns' gap ---
@@ -203,7 +244,142 @@ TEST(PackWingsOutsideTest, AFlameRunningPastAPostStaysClearThroughItsGroove) {
     if (grooved == 0) GTEST_SKIP() << "no firable rest flame passes within reach of a post";
 }
 
+TEST(PackWingsOutsideTest, EveryPointInsideAFirableRestColumnIsOutside) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        for (ExhaustRay const& ray : rays) {
+            V const side = perpendicularTo(ray.direction);
+            V const other = cross(ray.direction, side);
+            for (double const share : {0.01, 0.25, 0.5, 0.75, 0.99}) {
+                for (double const off : {0.5, 0.9}) {
+                    for (V const& w : {side, side * -1.0, other, other * -1.0}) {
+                        V const p = ray.origin + (ray.direction * (share * ray.length)) +
+                                    (w * (off * ray.radius_mm));
+                        ASSERT_GT(exhaustCarveMm(rays, p), 0.0);
+                        EXPECT_GT(packWingsOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                            << suit::name(suit) << " pod " << ray.pod;
+                        EXPECT_GT(packShellOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                            << suit::name(suit) << " pod " << ray.pod;
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(PackWingsOutsideTest, EveryPointWithinTheStowGapOfAStowSolidIsOutside) {
+    double const gap = mmOf(k_stow_gap) - 1.0;
+    for (suit::SuitType const suit : k_suits) {
+        for (WeaponBoxPose const& box : stowSolidsBothSides(suit)) {
+            V const c{mmOf(box.center.x), mmOf(box.center.y), mmOf(box.center.z)};
+            std::array<V, 3> const axes{box.right, box.up, box.forward};
+            std::array<double, 3> const half{mmOf(box.half_extents.x), mmOf(box.half_extents.y),
+                                             mmOf(box.half_extents.z)};
+            std::vector<V> samples{c};
+            for (int axis = 0; axis < 3; ++axis) {
+                for (double const sgn : {-1.0, 1.0}) {
+                    V const face = c + (axes[axis] * (sgn * half[axis]));
+                    samples.push_back(face);
+                    samples.push_back(face + (axes[axis] * (sgn * gap * 0.9)));
+                }
+            }
+            for (V const& p : samples) {
+                ASSERT_LT(weaponBoxOutsideMm(box, p), gap);
+                EXPECT_GT(packWingsOutsideMm(suit, p.x, p.y, p.z), 0.0) << suit::name(suit);
+                EXPECT_GT(packShellOutsideMm(suit, p.x, p.y, p.z), 0.0) << suit::name(suit);
+            }
+        }
+    }
+}
+
+TEST(PackWingsOutsideTest, EveryPointInAShoulderCavityIsOutside) {
+    std::size_t orbs = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            if (pod.role != ThrusterRole::k_shoulder) continue;
+            ++orbs;
+            V const c{mmOf(pod.center.right), mmOf(pod.center.forward), mmOf(pod.center.up)};
+            double const reach = mmOf(pod.radius) + k_pack_orb_gap_mm;
+            EXPECT_GT(packWingsOutsideMm(suit, c.x, c.y, c.z), 0.0) << suit::name(suit);
+            for (V const& d : cubeDirections()) {
+                for (double const share : {0.5, 0.99}) {
+                    V const p = c + (d * (share * reach));
+                    EXPECT_GT(packWingsOutsideMm(suit, p.x, p.y, p.z), 0.0) << suit::name(suit);
+                    EXPECT_GT(packShellOutsideMm(suit, p.x, p.y, p.z), 0.0) << suit::name(suit);
+                }
+            }
+        }
+    }
+    EXPECT_GT(orbs, 0U);
+}
+
+TEST(PackWingsOutsideTest, WebInteriorPointsAreInsideWhereTheCarveDoesNotBind) {
+    std::size_t checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        for (PackBracket const& b : packBrackets(suit)) {
+            V const a = vecOf(b.web[0]);
+            V const e1 = vecOf(b.web[1]);
+            V const e2 = vecOf(b.web[2]);
+            for (int i = 0; i <= 8; ++i) {
+                for (int j = 0; i + j <= 8; ++j) {
+                    double const u = i / 8.0;
+                    double const v = j / 8.0;
+                    V const p = a + ((e1 - a) * u) + ((e2 - a) * v);
+                    if (carveMayBind(suit, rays, p, k_wing_carve_round_mm / 4.0)) continue;
+                    ++checked;
+                    EXPECT_LE(packWingsOutsideMm(suit, p.x, p.y, p.z), 0.0)
+                        << suit::name(suit) << " pod " << b.pod << " at " << u << ", " << v;
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0U) << "some web point lies clear of every carve";
+}
+
+TEST(PackWingsOutsideTest, IsDeterministic) {
+    for (suit::SuitType const suit : k_suits) {
+        forGrid(packShellBounds(suit), 0.0, 6, [&](V const& p) {
+            EXPECT_EQ(packWingsOutsideMm(suit, p.x, p.y, p.z),
+                      packWingsOutsideMm(suit, p.x, p.y, p.z));
+            EXPECT_EQ(packShellOutsideMm(suit, p.x, p.y, p.z),
+                      packShellOutsideMm(suit, p.x, p.y, p.z));
+        });
+    }
+}
+
 // --- packShellOutsideMm ---
+
+TEST(PackShellOutsideTest, IsMirrorSymmetricExactly) {
+    for (suit::SuitType const suit : k_suits) {
+        forGrid(packShellBounds(suit), 10.0, 14, [&](V const& p) {
+            EXPECT_EQ(packShellOutsideMm(suit, p.x, p.y, p.z),
+                      packShellOutsideMm(suit, -p.x, p.y, p.z))
+                << suit::name(suit);
+        });
+    }
+}
+
+// Where the carve cannot bind (clear of every column, stow gap and cavity by a rounding and a
+// shell) and the carved wings lie a shell and a quarter rounding beyond the body, the shell is
+// the pack body.
+TEST(PackShellOutsideTest, IsThePackBodyFarFromTheWingsAndTheCarve) {
+    double const t = k_pack_shell_mm;
+    double const e = k_wing_carve_round_mm;
+    std::size_t checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
+        forGrid(packShellBounds(suit), 5.0, 16, [&](V const& p) {
+            if (carveMayBind(suit, rays, p, e + t)) return;
+            double const body = packBodyOutsideMm(suit, p.x, p.y, p.z);
+            double const wings = packWingsOutsideMm(suit, p.x, p.y, p.z);
+            if (wings < body + t + (e / 4.0)) return;
+            ++checked;
+            EXPECT_DOUBLE_EQ(packShellOutsideMm(suit, p.x, p.y, p.z), body) << suit::name(suit);
+        });
+    }
+    EXPECT_GT(checked, 0U);
+}
 
 TEST(PackShellOutsideTest, LiesBetweenTheFilletedMinimumOfBodyAndWingsAndTheWings) {
     double const t = k_pack_shell_mm;
@@ -228,6 +404,29 @@ TEST(PackShellOutsideTest, NoFirableRestFlameEntersTheShell) {
             }
         }
     }
+}
+
+// --- packChestHousings ---
+
+TEST(PackChestHousingsTest, NamesTheChestWaistOrbsAndTheCowlLessChestMainsInSuitOrder) {
+    std::size_t waist = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::vector<std::size_t> expected;
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (thrusterBone(pods[i]) != Bone::k_chest) continue;
+            ThrusterRole const role = pods[i].role;
+            bool const main =
+                role == ThrusterRole::k_main_lower || role == ThrusterRole::k_main_upper ||
+                role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_rear;
+            if (role == ThrusterRole::k_waist) ++waist;
+            if (role == ThrusterRole::k_waist || (main && !packHasCowl(suit, i))) {
+                expected.push_back(i);
+            }
+        }
+        EXPECT_EQ(packChestHousings(suit), expected) << suit::name(suit);
+    }
+    EXPECT_GT(waist, 0U) << "a chest waist orb is exercised";
 }
 
 // --- packShellBounds ---
