@@ -888,6 +888,9 @@ cc_test(
     srcs = ["pack_shell_smoke_test.cc"],
     deps = [
         ":pack_shell",
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        ":thruster_firing",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",

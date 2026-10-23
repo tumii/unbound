@@ -1,12 +1,17 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numbers>
 #include <span>
 
 #include "src/unbound/animation/pack_shell.hpp"
+#include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -114,6 +119,37 @@ TEST(PackShellSmokeTest, EveryAllowedJetOfAChestOrbRunsThroughACut) {
                     EXPECT_GE(packBodyOutsideMm(suit, p.x, p.y, p.z), column - 1e-9)
                         << "suit " << static_cast<int>(suit) << " jet " << k;
                 }
+            }
+        }
+    }
+}
+
+// The pack-body broad phase is exact: for every orb and every clearance cell's representative,
+// exhaustClearsPack agrees with exhaustClearsSolid over packBodyOutsideMm on a box that holds every
+// sample of the column (the bounds grown by the flame and the orb), so no sample is skipped there.
+TEST(PackShellSmokeTest, ThePackBodyClearanceSkipsNoSampleThatMatters) {
+    MilliMeterF64 const length{k_thruster_flame_length};
+    for (suit::SuitType const suit : k_suits) {
+        PackBounds const b = packShellBounds(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        std::function<double(V const&)> const body = [suit](V const& p) {
+            return packBodyOutsideMm(suit, p.x, p.y, p.z);
+        };
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            V const c = centerOf(pods[i]);
+            double const reach = mmOf(k_thruster_flame_length) + (2.0 * mmOf(pods[i].radius));
+            std::array<double, 3> const cc{c.x, c.y, c.z};
+            std::array<double, 3> low{};
+            std::array<double, 3> high{};
+            for (std::size_t k = 0; k < 3; ++k) {
+                low[k] = std::min(b.low[k], cc[k] - reach);
+                high[k] = std::max(b.high[k], cc[k] + reach);
+            }
+            for (std::size_t cell = 0; cell < k_thruster_clearance_cells; ++cell) {
+                V const d = thrusterClearanceCellRepresentative(cell);
+                EXPECT_EQ(exhaustClearsPack(suit, i, d, length),
+                          exhaustClearsSolid(c, pods[i].radius, d, length, low, high, body))
+                    << static_cast<int>(suit) << " pod " << i << " cell " << cell;
             }
         }
     }

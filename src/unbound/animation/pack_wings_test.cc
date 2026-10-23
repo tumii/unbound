@@ -318,6 +318,7 @@ TEST(PackWingsOutsideTest, WebInteriorPointsAreInsideWhereTheCarveDoesNotBind) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ExhaustRay> const rays = suitExhaustRays(suit);
         for (PackBracket const& b : packBrackets(suit)) {
+            std::size_t const before = checked;
             V const a = vecOf(b.web[0]);
             V const e1 = vecOf(b.web[1]);
             V const e2 = vecOf(b.web[2]);
@@ -332,9 +333,10 @@ TEST(PackWingsOutsideTest, WebInteriorPointsAreInsideWhereTheCarveDoesNotBind) {
                         << suit::name(suit) << " pod " << b.pod << " at " << u << ", " << v;
                 }
             }
+            EXPECT_GT(checked, before) << suit::name(suit) << " pod " << b.pod
+                                       << ": the web keeps a point clear of the carve";
         }
     }
-    EXPECT_GT(checked, 0U) << "some web point lies clear of every carve";
 }
 
 TEST(PackWingsOutsideTest, IsDeterministic) {
