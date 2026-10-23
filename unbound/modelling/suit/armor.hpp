@@ -9,19 +9,16 @@
 #include "unbound/modelling/suit/body.hpp"
 
 // The Deep armour each suit's body meshes carry, as integer data: chevron scale mail, the
-// straps' breast band,
-// chevrons on the torso, the shoulders and the shins, the helmet's plates and its optics, and how
-// far the armour reaches outside each part (`armorReach`). Data leaf; the generators that read it
-// are render/suit_mesh.hpp.
+// breastplate and its chevrons, the shoulders' and the shins' chevrons, the shell plates, the
+// helmet's plates and its optics, and how far the armour reaches outside each part (`armorReach`).
+// Data leaf; the generators that read it are render/suit_mesh.hpp.
 namespace unbound {
 inline namespace modelling {
 
 /// \brief The armour a suit's body meshes carry. Counts of 0 and `false` mean "none".
 ///   `scale_mail`: the suit's undersuit wears the scale-mail pattern (render/mail_pattern.hpp) on
 ///   every part `scaleMailCovers` names; `scale_thickness`: how far (`4 * scale_thickness`) the
-///   plates of a mailed suit sit off the undersuit; `scale_width` x `scale_length` lapping by
-///   `scale_overlap_percent`: the chevrons of the strap runs and the breast band.
-///   `strap_band_rows`: rows of the breast band the straps run into (0: no band). Spans are the
+///   plates of a mailed suit sit off the undersuit. Spans are the
 ///   percentage of a torso part's half width at which a chevron's wing ends.
 ///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
 ///   percentage of its pitch. `eyes_per_side`: helmet optics on each side (`buildEyeOrbs`); the
@@ -31,11 +28,7 @@ inline namespace modelling {
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     MilliMeterI32 scale_thickness;
-    MilliMeterI32 scale_width;
-    MilliMeterI32 scale_length;
-    U8 scale_overlap_percent;
     bool scale_mail;
-    U8 strap_band_rows;
     U8 chest_chevrons;
     U8 abdomen_chevrons;
     U8 chevron_overlap_percent;
@@ -68,11 +61,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
     k_armor_layouts{{
         ArmorLayout{.plate_thickness = 6 * mm,
                     .scale_thickness = 3 * mm,
-                    .scale_width = 50 * mm,
-                    .scale_length = 80 * mm,
-                    .scale_overlap_percent = 40,
                     .scale_mail = false,
-                    .strap_band_rows = 3,
                     .chest_chevrons = 0,
                     .abdomen_chevrons = 0,
                     .chevron_overlap_percent = 30,
@@ -88,11 +77,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .chest_shell = false},
         ArmorLayout{.plate_thickness = 9 * mm,
                     .scale_thickness = 3 * mm,
-                    .scale_width = 50 * mm,
-                    .scale_length = 80 * mm,
-                    .scale_overlap_percent = 40,
                     .scale_mail = true,
-                    .strap_band_rows = 0,
                     .chest_chevrons = 5,
                     .abdomen_chevrons = 4,
                     .chevron_overlap_percent = 30,
@@ -108,11 +93,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .chest_shell = false},
         ArmorLayout{.plate_thickness = 10 * mm,
                     .scale_thickness = 3 * mm,
-                    .scale_width = 50 * mm,
-                    .scale_length = 80 * mm,
-                    .scale_overlap_percent = 40,
                     .scale_mail = true,
-                    .strap_band_rows = 0,
                     .chest_chevrons = 5,
                     .abdomen_chevrons = 4,
                     .chevron_overlap_percent = 30,
@@ -131,10 +112,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 /// \brief The Deep armour layout of `suit`: `k_armor_layouts[suit]`.
 /// \pre `suit` valid.
 /// \detail Static_asserted for every suit: `plate_thickness > 0`; `scale_thickness > 0`;
-///   `0 < scale_width <= scale_length`; `scale_overlap_percent <= 50` and
 ///   `chevron_overlap_percent <= 50` (a lower-outside lap needs it, see `armorReach`); every span
-///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span; the breast
-///   is covered exactly one way (`strap_band_rows > 0` exactly when `chest_chevrons == 0`);
+///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span;
 ///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
 ///   `shin_chevrons >= 1`; `eyes_per_side` in [3, 5]. Across
 ///   suits: the light has no `scale_mail`, no chest or abdomen chevrons and fewer shoulder chevrons
@@ -246,16 +225,13 @@ namespace detail {
 /// \brief Whether `layout` keeps the per-suit clauses of `armorLayout`'s `\detail`.
 [[nodiscard]] constexpr bool armorLayoutValid(ArmorLayout const& layout) {
     return layout.plate_thickness > 0 * mm && layout.scale_thickness > 0 * mm &&
-           layout.scale_width > 0 * mm && layout.scale_width <= layout.scale_length &&
-           layout.scale_overlap_percent <= 50 && layout.chevron_overlap_percent <= 50 &&
-           spanValid(layout.neck_chevron_span_percent) &&
+           layout.chevron_overlap_percent <= 50 && spanValid(layout.neck_chevron_span_percent) &&
            spanValid(layout.chest_chevron_span_percent) &&
            spanValid(layout.abdomen_top_span_percent) &&
            spanValid(layout.abdomen_bottom_span_percent) &&
            layout.neck_chevron_span_percent <= layout.chest_chevron_span_percent &&
            layout.abdomen_bottom_span_percent <= layout.abdomen_top_span_percent &&
            layout.abdomen_top_span_percent <= layout.chest_chevron_span_percent &&
-           (layout.strap_band_rows > 0) == (layout.chest_chevrons == 0) &&
            (layout.abdomen_chevrons == 0 || layout.chest_chevrons > 0) &&
            layout.shoulder_chevrons >= 1 && layout.shin_chevrons >= 1 &&
            layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
@@ -264,8 +240,7 @@ namespace detail {
 /// \brief Whether `heavier` extends `lighter`: `heavier` is at least as thick
 ///   (`plate_thickness`), has scale mail when `lighter` has, and at least as many chest, abdomen,
 ///   shoulder and shin chevrons and eyes per side, and has every shell plate (`shin_shell`,
-///   `boot_shell`, `chest_shell`) `lighter` has. `strap_band_rows`, spans and overlaps are not
-///   compared. Pure.
+///   `boot_shell`, `chest_shell`) `lighter` has. Spans and overlaps are not compared. Pure.
 [[nodiscard]] constexpr bool armorLayoutExtends(ArmorLayout const& lighter,
                                                 ArmorLayout const& heavier) {
     return heavier.plate_thickness >= lighter.plate_thickness &&

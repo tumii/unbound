@@ -211,7 +211,7 @@ struct SuitPartMeshes {
 ///   jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell and mounts as
 ///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
 ///   vertices) exactly when the per-kind rule adds nothing: always for `k_head`, `k_jaw`, `k_neck`,
-///   `k_yoke`, `k_pelvis`, `k_upper_arm`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_thigh`,
+///   `k_pelvis`, `k_upper_arm`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_thigh`,
 ///   `k_knee_joint`, `k_ankle_joint`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
 ///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`.
 ///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
@@ -224,8 +224,8 @@ struct SuitPartMeshes {
 ///   No base vertex is `k_secondary`; the only `k_emissive` base vertices are the pans' lips.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
-///   A.scale_mail ? 4 ts : 0` (the plates' seat offset over the mail pattern), `p_s =
-///   A.scale_length (1 - A.scale_overlap_percent / 100)`, `K = k_chevron_facets` (every
+///   A.scale_mail ? 4 ts : 0` (the plates' seat offset over the mail pattern), `g_s =
+///   k_plate_seat_gap`, `K = k_chevron_facets` (every
 ///   `buildChevron` below has `facets = K`), for every part ("the mesh" is the base followed by the
 ///   armour):
 ///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone's
@@ -239,10 +239,10 @@ struct SuitPartMeshes {
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
-///     unit direction `a -> b`). On the mannequin core layer this envelope is measured, not
-///     promised for `k_chest` (up to 9.8 mm, heavy: its rings keep the untapered depth while the
-///     chest thins toward its bottom face), `k_forearm` (up to 18.3 mm), `k_shin` (up to 3.1 mm,
-///     heavy) and `k_foot` (up to 52.8 mm, heavy): the forearm hull keeps the part's full radius
+///     unit direction `a -> b`; for `k_yoke` the union of the core `k_chest`, `k_yoke` and
+///     `k_backpack` parts, which the straps run over). On the mannequin core layer this envelope
+///     is measured, not promised for `k_forearm` (up to 18.3 mm), `k_shin` (up to 3.1 mm, heavy)
+///     and `k_foot` (up to 52.8 mm, heavy): the forearm hull keeps the part's full radius
 ///     where the conic capsule tapers to its end radius, the shin's plates sit on the shin's own
 ///     cone, which the capsule started `armorOvershoot` above `a` narrows, the boot is grown by `γ`
 ///     (`k_foot` below) past the core box and ignores the box's rounding. By design the heavy's
@@ -250,7 +250,7 @@ struct SuitPartMeshes {
 ///     past the full-inflation envelope (nothing is cleared against the front of the shin).
 ///     `k_backpack` has no envelope: its slot holds the pack shell and the mounts, which reach past
 ///     the pack part;
-///   - every plate (chevron, surface chevron, hull, tube facet, boot, shell plate) is
+///   - every plate (chevron, seated torso plate, hull, tube facet, boot, shell plate) is
 ///     hard-edged; the joint spheres, the helmet dome, the pack shell and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
 ///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
@@ -283,53 +283,58 @@ struct SuitPartMeshes {
 ///     orb's then the left orb's stalk `buildTubeMesh(from, to, radius_mm)` (no emissive
 ///     vertices), then `buildArmSocketMesh` of every `armSockets(suit)` entry; armour empty (the
 ///     pack part stays the landmark the orbs, carrier roots and arm roots ride);
-///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
-///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
-///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
-///     / hx')^2)`): base as every anatomy part (above). Armour the two straps' surface chevrons
-///     (`+x` side first; each `A.scale_width` wide, `A.scale_length` long, `t` thick, `lift = 2 t`,
-///     `point_share = k_run_chevron_point_share`, as the band's below): a top run at `x = +-x_s` on
-///     the plane `y = hy` from `z = -e hz'` forward, `n_top = max(1, floor((2 e hz' -
-///     A.scale_length) / p_s) + 1)` chevrons pointing forward (`normal` up), chevron `k`'s tip at
-///     `z = -e hz' + A.scale_length + k p_s`; then a front run at `(+-x_s, e hz')` pointing down
-///     (`normal` the inscribed ellipse's of half axes `hx'`, `hz'` there), chevron `k`'s tip at `y
-///     = hy - A.scale_length - k p_s`, `n_front = (hy
-///     - y_end) >= A.scale_length ? floor((hy - y_end - A.scale_length) / p_s) + 1 : 0` with `y_end
-///     = hy / 2` when `A.strap_band_rows > 0`, else `hy - t`; the lips of all but the first chevron
-///     of each run `k_emissive`; then with `A.strap_band_rows > 0` the breast band:
-///     `A.strap_band_rows * n_c` surface chevrons, `n_c = max(1, round(1.6 hx' / A.scale_width))`
-///     columns, column `j`'s tip at `x = -0.8 hx' + (j + 1/2) 1.6 hx' / n_c` on that ellipse's
-///     front (its `normal` there), pointing down, `1.6 hx' / n_c` wide, row `r`'s tips at `y = hy /
-///     2 - A.scale_length - r p_s`, the lips of rows `>= 1` `k_emissive`; else
-///     (`A.chest_chevrons > 0`) `72 K * A.chest_chevrons` cascade vertices: a cascade down the
-///     front of the box grown by `S_c = A.scale_mail ? S + t : 0` in `x` and `z` (one plate
-///     thickness off the plates' seat offset `S`; each lapping the next by
-///     `A.chevron_overlap_percent` of its pitch, each point `0.35 * span * (half.x + S_c)` below
-///     its ends) from `t` below the top face (the first chevron's ends) to `3 t` above the bottom
-///     face (the last one's lower edge at its point), chevron 0 of span
-///     `A.neck_chevron_span_percent / 100`, the others `A.chest_chevron_span_percent / 100`, `lift
-///     = 2 t`, the lower chevron outside, the lips of all but the first (topmost) `k_emissive` (`12
-///     K * (A.chest_chevrons - 1)`); with the band (the light, the H harness) then per side a back
-///     run of the same surface chevrons at `x =
-///     +-x_s` on that ellipse's back point `z = -e hz'` pointing down (`normal` the ellipse's
-///     there), chevron `k`'s tip at `y = hy - A.scale_length - k p_s`, ending with the first whose
-///     tip lies on the integrated pack, lips of all but the first `k_emissive`; then each band row
-///     continued around both flanks past its outermost front column, columns at the outermost
-///     columns' angular spacing on the ellipse of the box's tapered half width at the row's height
-///     (`hx_y`, from `taper_bottom_half_right + S` at the bottom face to `hx'` at the top) and
-///     `hz'` (`x = +-hx_y sin ψ`, `z = hz' cos ψ`), ending with the first column whose tip lies on
-///     the integrated pack, lips as its row's; so every back run and every belt row's wrap ends
-///     buried in the pack and no earlier piece of it is (the cut-offs at 40 pieces and at `ψ = π`,
-///     the back's mid line, are guards no run of the shipped rows reaches); a tip lies on the
-///     integrated pack when it is at or behind the chest joint and its back-view projection onto
-///     the pack's depth centre lies in `integratedPackPart(suit)` (the run disappears into the pack
-///     where it meets it); no other `k_emissive` vertex; heights relative to `c`;
-///   - `k_abdomen`: armour `72 K * A.abdomen_chevrons` chevron vertices: a cascade as
-///     the chest's (on the box grown by `S_c`, `lift = 2 t`) from 13/20 of the half height above
-///     the centre to `t` above the bottom face, chevron `k` of `n` of span linear from
-///     `A.abdomen_top_span_percent / 100` (`k = 0`) to `A.abdomen_bottom_span_percent / 100` (`k =
-///     n - 1`; one chevron takes the top value); lips of all but the first `k_emissive`;
-///   - `k_neck`, `k_yoke`, `k_pelvis`, `k_upper_arm`, `k_thigh`: armour empty (no plate band);
+///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
+///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`
+///     in the body frame, its point and normal then moved into the part's bone rest frame; a
+///     grid point at offset `o` has inner point `hit.point + o * hit.normal` and normal
+///     `hit.normal`. A front cast at `(x, y)` (relative to the part's centre `c`) starts at `(x, y,
+///     c.z + 1000)` and runs along `-z`. Unless stated otherwise a plate is single layer,
+///     `thickness t`, no standoff, every vertex `k_primary` (lip `k_primary`). A plate whose cast
+///     misses is left out (no shipped suit has one). With `hy`, `hx` the part's top half height and
+///     width, `hx_b` its bottom half width (`taper_bottom_half_right`, or `hx` when 0), `ρ` its
+///     rounding, `hx(y) = hx_b + (hx - hx_b)(y + hy) / (2 hy)`:
+///   - `k_chest` (core chest `C`, casts onto `{C}`): base as every anatomy part (above). Armour:
+///     the breastplate, 6 rows x 7 columns, row `i` (0 the top, its lip edge) at `y_i = (hy - ρ /
+///     4) - ((hy - ρ / 4) - (-hy + ρ)) i / 5`, column `j` at `x = (-1 + j / 3) 0.85 hx(y_i)`, front
+///     casts at offset `g_s` (`36 * 5 * 6` vertices); then with `A.chest_chevrons > 0` the
+///     cascade: `n = A.chest_chevrons` chevron plates from `top = hy - t` (the first one's ends)
+///     to `bottom = -hy + 3 t` (the last one's lower edge at its point), chevron `k` of span
+///     `σ_k` (`A.neck_chevron_span_percent / 100` for `k = 0`, else
+///     `A.chest_chevron_span_percent / 100`), `o = A.chevron_overlap_percent / 100`, pitch `p`
+///     solving `p (n + o) = top - bottom - 0.35 σ_(n-1) hx(top - (n - 1) p)`, height `h = p (1 +
+///     o)`; chevron `k` has its ends at `y_e = top - k p`, its point `d_k = 0.35 σ_k hx(y_e)`
+///     below them, and is a grid of 2 rows x `2K + 1` columns, column `j` at `x_j = σ_k hx(y_e)
+///     (j - K) / K`, row 0 (the top edge) at `y = y_e - d_k (1 - |j - K| / K)` with offset `g_s +
+///     3 t` (on the breastplate, lifted `2 t`), row 1 at that `y - h` with offset `g_s + t`, front
+///     casts; lip `k_emissive` for `k > 0` (`k_primary` for `k = 0`), lip share 0.3 (`36 * 2K + 6
+///     * 2K` vertices, `12 K` of them `k_emissive`, for `k > 0`; `72 K` for `k = 0`), so each lower
+///     chevron's top edge lies `2 t` out over the upper one's lower edge; then with
+///     `A.chest_shell` the shell, 4 rows x 5 columns, rows from `0.55 hy` down to `-0.35 hy`,
+///     column `j` at `x = (-1 + j / 2) 0.6 hx(y)`, front casts at offset `g_s + 4 t +
+///     k_shell_gap`, two layers of `k_chest_shell_layer` `k_shell_layer_gap` apart, inset
+///     `k_shell_outer_inset`, `standoff = 3 t + k_shell_gap` (down to the breastplate),
+///     `standoff_half = k_shell_standoff_half_share t`, standoffs `k_undersuit` (`2 * 36 * 12 +
+///     144` vertices). No other `k_emissive` vertex;
+///   - `k_abdomen` (core abdomen `A_b`, casts onto `{A_b}`, in the abdomen bone's frame): armour
+///     with `A.abdomen_chevrons > 0` a cascade as the chest's from `top = 13/20 hy` to `bottom =
+///     -hy + t`, chevron `k` of `n` of span linear from `A.abdomen_top_span_percent / 100` (`k =
+///     0`) to `A.abdomen_bottom_span_percent / 100` (`k = n - 1`; one chevron takes the top
+///     value), row offsets `g_s + 2 t` and `g_s` (no breastplate under it); lips as the chest's;
+///   - `k_yoke` (in the chest bone's frame, casts onto `{C, Y, K}`, the core chest, yoke and pack
+///     parts; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
+///     the right `k_shoulder_joint` part's centre): base as every anatomy part. Armour the two
+///     shoulder straps, the right (`+x`) one first, the left one the right mirrored in `x`: 7 rows
+///     x 2 columns, columns at `x = x_s -+ 25 mm`, row `i` cast at `θ_i = 30° i` (0 the front, 90
+///     over the top, 180 the back) from `P + 600 (0, sin θ_i, cos θ_i)` along `-(0, sin θ_i, cos
+///     θ_i)`, `P = (x, c.y + hy, Y.z)` (the chest's top-face height, the yoke's depth centre),
+///     offset `g_s` (`2 * 36 * 6` vertices, none `k_emissive`): each strap starts on the chest's
+///     top-front edge, runs over the trapezius and ends on the yoke's back at the pack's top;
+///   - torso clearance: at rest, every `k_chest`, `k_yoke` and `k_abdomen` armour vertex moved
+///     into the body frame lies outside every firable column (`exhaustCarveMm(suitExhaustRays(
+///     suit), v) <= 0`), at least `k_stow_gap - 1 mm` from every stow solid of
+///     `armLayoutStows(suit)` (`weaponBoxOutsideMm`) and outside every orb's cavity (it holds by
+///     the distances);
+///   - `k_neck`, `k_pelvis`, `k_upper_arm`, `k_thigh`: armour empty (no plate band);
 ///   - `k_forearm` (`r` its radius, `L = |b - a|`): armour
 ///     `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r + S + t, 1/2, 6, t, r_elbow,
 ///     k_primary})` with `side = unit(+x - y)` made orthogonal to `u` (`r_elbow` the elbow
@@ -393,7 +398,6 @@ struct SuitPartMeshes {
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
-/// \todo ISSUE 26-10-11-00 Chest armour rings keep the untapered chest depth
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d
