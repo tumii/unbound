@@ -936,6 +936,40 @@ static_assert(suitGeometry(suit::SuitType::k_medium).body_proportions.inflation 
 static_assert(suitGeometry(suit::SuitType::k_heavy).body_proportions.inflation >
               armorLayout(suit::SuitType::k_heavy).plate_thickness);
 
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief Whether a chest shell of layers `shell_layer` thick, over a chest cascade of plate
+///   thickness `plate_thickness`, stays inside the full-inflation envelope `inflation`:
+///   `k_plate_seat_gap + 4 plate_thickness + k_shell_gap + k_shell_layer_gap + 2 shell_layer <=
+///   inflation`. Pure integer arithmetic.
+[[nodiscard]] constexpr bool chestShellFitsIn(MilliMeterI32 plate_thickness,
+                                              MilliMeterI32 shell_layer, MilliMeterI32 inflation) {
+    return k_plate_seat_gap + (4 * plate_thickness) + k_shell_gap + k_shell_layer_gap +
+               (2 * shell_layer) <=
+           inflation;
+}
+
+}  // namespace detail
+
+inline namespace modelling {
+
+/// \brief Whether the chest shell of `type` stays inside the full-inflation envelope:
+///   `detail::chestShellFitsIn(plate_thickness, k_chest_shell_layer, inflation)` when
+///   `armorLayout(type).chest_shell`, true without a chest shell. Static_asserted for every suit.
+///   Pure.
+/// \pre `type` valid.
+[[nodiscard]] constexpr bool chestShellFits(suit::SuitType type) {
+    return !armorLayout(type).chest_shell ||
+           detail::chestShellFitsIn(armorLayout(type).plate_thickness, k_chest_shell_layer,
+                                    suitGeometry(type).body_proportions.inflation);
+}
+
+static_assert(chestShellFits(suit::SuitType::k_light));
+static_assert(chestShellFits(suit::SuitType::k_medium));
+static_assert(chestShellFits(suit::SuitType::k_heavy));
+
 /// \brief Whether `eyeRestPoint(p)` lies strictly inside the helmet ellipsoid of `p` (semi-axes
 ///   `helmet_half` about `bodyLandmarks(p).head_center`). Pure, integer arithmetic.
 [[nodiscard]] constexpr bool eyeInsideHelmet(BodyProportions const& p) {
