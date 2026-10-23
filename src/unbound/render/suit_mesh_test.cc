@@ -475,10 +475,18 @@ double stalkOutsideMm(ThrusterStalk const& stalk, V3 const& p) {
     return std::sqrt((d[0] * d[0]) + (d[1] * d[1]) + (d[2] * d[2])) - stalk.radius_mm;
 }
 
+// Every suit's meshes, built once for the whole run (the determinism tests build again).
+std::array<SuitPartMeshes, k_body_part_max> const& cachedLayers(suit::SuitType suit) {
+    static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
+        buildSuitMeshes(suit::SuitType::k_light), buildSuitMeshes(suit::SuitType::k_medium),
+        buildSuitMeshes(suit::SuitType::k_heavy)};
+    return k_layers[static_cast<std::size_t>(suit)];
+}
+
 class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
     void SetUp() override {
-        m_layers = buildSuitMeshes(GetParam());
+        m_layers = cachedLayers(GetParam());
         m_meshes = combinedLayers(m_layers);
         m_stalks = thrusterStalks(GetParam());
         m_rays = suitExhaustRays(GetParam());

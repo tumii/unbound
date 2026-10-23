@@ -13,7 +13,7 @@
 #include <tuple>
 #include <vector>
 
-#include "src/unbound/animation/pack_shell.hpp"
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"

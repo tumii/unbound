@@ -19,6 +19,7 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/large_arm_pose.hpp"
 #include "src/unbound/animation/pack_shell.hpp"
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
@@ -100,22 +101,22 @@ V restBodyPoint(suit::SuitType suit, BoneFrame const& chest, V const& p) {
            V{dot(rel, chest.right), dot(rel, chest.forward), dot(rel, chest.up)};
 }
 
-/// \brief The smallest value of the pack body and of the brackets over some samples, each less a
+/// \brief The smallest value of the pack body and of the wings over some samples, each less a
 ///   radius.
 struct Clearance {
     double body = std::numeric_limits<double>::infinity();
-    double brackets = std::numeric_limits<double>::infinity();
+    double wings = std::numeric_limits<double>::infinity();
 
     /// \brief Takes the sample `p` (rest body frame) with `radius`.
     void add(suit::SuitType suit, V const& p, double radius) {
         body = std::min(body, packBodyOutsideMm(suit, p.x, p.y, p.z) - radius);
-        brackets = std::min(brackets, packBracketsOutsideMm(suit, p.x, p.y, p.z) - radius);
+        wings = std::min(wings, packWingsOutsideMm(suit, p.x, p.y, p.z) - radius);
     }
 
     /// \brief Takes `other`'s minima.
     void add(Clearance const& other) {
         body = std::min(body, other.body);
-        brackets = std::min(brackets, other.brackets);
+        wings = std::min(wings, other.wings);
     }
 };
 
@@ -152,17 +153,16 @@ ChainClearance chainClearance(suit::SuitType suit, BoneFrame const& chest,
 std::string text(ChainClearance const& chain) {
     std::array<char, 160> buffer{};
     std::snprintf(buffer.data(), buffer.size(),
-                  "body %.2f / brackets %.2f (past the root: body %.2f / brackets %.2f)",
-                  chain.all.body, chain.all.brackets, chain.past_root.body,
-                  chain.past_root.brackets);
+                  "body %.2f / wings %.2f (past the root: body %.2f / wings %.2f)", chain.all.body,
+                  chain.all.wings, chain.past_root.body, chain.past_root.wings);
     return buffer.data();
 }
 
 /// \brief `clearance` as text.
 std::string text(Clearance const& clearance) {
     std::array<char, 80> buffer{};
-    std::snprintf(buffer.data(), buffer.size(), "body %.2f / brackets %.2f", clearance.body,
-                  clearance.brackets);
+    std::snprintf(buffer.data(), buffer.size(), "body %.2f / wings %.2f", clearance.body,
+                  clearance.wings);
     return buffer.data();
 }
 
