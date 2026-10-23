@@ -2,6 +2,8 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/render/entity_vertex.hpp"
@@ -163,6 +165,27 @@ struct NozzleOutlet {
 /// \brief The glowing outlet of `buildThrusterOrb(radius)` (the dish floor): centre `(0, 0,
 ///   k_pod_outlet_depth_share * radius)`, radius `k_pod_outlet_radius_share * radius`.
 [[nodiscard]] NozzleOutlet thrusterPodOutlet(float radius);
+
+/// \brief Where a cast hit a set of parts: the point and the unit outward normal there.
+struct SurfaceHit {
+    std::array<double, 3> point{};
+    std::array<double, 3> normal{};
+};
+
+/// \brief The first point where the ray from `origin` along `direction` meets the union of
+///   `parts` (all in one frame, mm, axes `(right, forward, up)` as `bodyPartOutsideMm` reads
+///   them), by sphere tracing `F = min over parts of bodyPartOutsideMm`: steps of `0.9 F` while
+///   `F > 0.01`, at most `max_mm` along the ray and 512 steps; the normal is the unit
+///   central-difference gradient of `F` with half step 0.5 mm. Nothing on a miss (the ray leaves
+///   `max_mm` or the step budget without reaching `F <= 0.01`), or when `origin` is inside the
+///   union (`F(origin) < 0`). An origin with `0 <= F(origin) <= 0.01` is its own hit.
+/// \pre `direction` unit; `max_mm > 0`; `parts` non-empty and well formed.
+/// \detail Safe because `bodyPartOutsideMm` never exceeds the Euclidean distance: no step passes
+///   through the surface. The returned point has `|F| <= 0.01 mm`. Pure, deterministic.
+[[nodiscard]] std::optional<SurfaceHit> surfaceHit(std::span<BodyPart const> parts,
+                                                   std::array<double, 3> const& origin,
+                                                   std::array<double, 3> const& direction,
+                                                   double max_mm);
 
 /// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
 ///   former vertex count. Appending to an empty mesh copies `mesh`.

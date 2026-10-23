@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -1063,6 +1064,57 @@ NozzleOutlet thrusterPodOutlet(float radius) {
     return NozzleOutlet{
         .center = {0.0f, 0.0f, static_cast<float>(k_pod_outlet_depth_share * radius)},
         .radius = static_cast<float>(k_pod_outlet_radius_share * radius)};
+}
+
+namespace {
+
+/// \brief The sphere-tracing field of `surfaceHit`: the least `bodyPartOutsideMm` over `parts`
+///   at `p` (axes `(right, forward, up)`).
+double unionOutsideMm(std::span<BodyPart const> parts, P3 const& p) {
+    double outside = std::numeric_limits<double>::infinity();
+    for (BodyPart const& part : parts) {
+        outside = std::min(outside, bodyPartOutsideMm(part, p.x, p.y, p.z));
+    }
+    return outside;
+}
+
+/// \brief How close (mm) to the surface a sphere trace stops.
+constexpr double k_trace_epsilon_mm = 0.01;
+/// \brief A sphere trace's step as a share of the field.
+constexpr double k_trace_step_share = 0.9;
+/// \brief The most steps a sphere trace takes.
+constexpr int k_trace_max_steps = 512;
+/// \brief The half step (mm) of the trace normal's central differences.
+constexpr double k_trace_normal_half_step_mm = 0.5;
+
+}  // namespace
+
+std::optional<SurfaceHit> surfaceHit(std::span<BodyPart const> parts,
+                                     std::array<double, 3> const& origin,
+                                     std::array<double, 3> const& direction, double max_mm) {
+    if (parts.empty()) return std::nullopt;
+    P3 const from{origin[0], origin[1], origin[2]};
+    P3 const along{direction[0], direction[1], direction[2]};
+    if (unionOutsideMm(parts, from) < 0.0) return std::nullopt;
+    double travelled = 0.0;
+    for (int step = 0; step < k_trace_max_steps; ++step) {
+        P3 const p = from + (along * travelled);
+        double const field = unionOutsideMm(parts, p);
+        if (field <= k_trace_epsilon_mm) {
+            double const h = k_trace_normal_half_step_mm;
+            P3 const gradient{unionOutsideMm(parts, p + P3{h, 0.0, 0.0}) -
+                                  unionOutsideMm(parts, p - P3{h, 0.0, 0.0}),
+                              unionOutsideMm(parts, p + P3{0.0, h, 0.0}) -
+                                  unionOutsideMm(parts, p - P3{0.0, h, 0.0}),
+                              unionOutsideMm(parts, p + P3{0.0, 0.0, h}) -
+                                  unionOutsideMm(parts, p - P3{0.0, 0.0, h})};
+            P3 const normal = unitOrZero(gradient);
+            return SurfaceHit{.point = {p.x, p.y, p.z}, .normal = {normal.x, normal.y, normal.z}};
+        }
+        travelled += k_trace_step_share * field;
+        if (travelled > max_mm) return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
