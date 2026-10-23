@@ -25,7 +25,8 @@
 //   without brackets).
 // The carve: `rays = suitExhaustRays(s)` (animation/thruster_firing.hpp); `S` every one of the
 // first `solid_count` solids of every entry of `armLayoutStows(s)` (animation/arm_layout.hpp)
-// together with its mirror image (`right` negated); `stow(p) = min over S of weaponBoxOutsideMm(σ,
+// together with its mirror image (the centre and the three axes with their `right` component
+// negated); `stow(p) = min over S of weaponBoxOutsideMm(σ,
 // p)` (animation/thruster_layout_check.hpp; `+infinity` without stows); `Cav(p) = max over the
 // k_shoulder orbs i of (R_i + g - |p - c_i|)` (`-infinity` without one); `Carve(p) =
 // max(exhaustCarveMm(rays, p), (k_stow_gap - 1 mm) - stow(p), Cav(p))`. The carved wings: `W'(p) =

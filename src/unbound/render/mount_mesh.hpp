@@ -44,16 +44,14 @@ inline constexpr double k_pack_cell_mm = 6.0;
 ///   two cells on every side (rounded up to whole cells, centred on the bounds), cell
 ///   `k_pack_cell_mm`, with one more cell along local `y` and `z` and the grid's start moved back
 ///   along them by one of nine shifts (`(0, 0)`, `(1/3, 0)`, `(0, 1/3)`, `(1/3, 1/3)`, `(2/3, 0)`,
-///   `(0, 2/3)`, `(2/3, 1/3)`,
-///   `(1/3, 2/3)`, `(2/3, 2/3)` cells, in that order): the first whose mesh has no folded triangle
-///   (one with a vertex normal at or past 90 degrees from its counter-clockwise face normal), else
-///   the one with the fewest (the shell's thin cuts fold the mesh at some alignments). The grid
-///   stays centred in `x`. Every vertex
-///   `k_primary`, no `k_emissive` or `k_secondary` vertex. Closed (every boundary corner of the
-///   grid is outside), non-empty, deterministic, counter-clockwise seen from outside; every
-///   vertex lies within one cell of the shell's zero set (`|packShellOutsideMm| <=
-///   k_pack_cell_mm` at the vertex moved back to the body frame); unit normals; at most
-///   `k_suit_mesh_vertex_max` vertices.
+///   `(0, 2/3)`, `(2/3, 1/3)`, `(1/3, 2/3)`, `(2/3, 2/3)` cells, in that order): the first whose
+///   mesh has no folded triangle (one with a vertex normal at or past 90 degrees from its
+///   counter-clockwise face normal), else the one with the fewest (the shell's thin cuts fold the
+///   mesh at some alignments). The grid stays centred in `x`. Every vertex `k_primary`, no
+///   `k_emissive` or `k_secondary` vertex. Closed (every boundary corner of the grid is outside),
+///   non-empty, deterministic, counter-clockwise seen from outside; every vertex lies within one
+///   cell of the shell's zero set (`|packShellOutsideMm| <= k_pack_cell_mm` at the vertex moved
+///   back to the body frame); unit normals; at most `k_suit_mesh_vertex_max` vertices.
 /// \pre `suit` valid.
 /// \todo ISSUE 26-10-20-06 Pack shell has sub-cell features that the grid-alignment search hides
 [[nodiscard]] EntityMeshData buildPackShellMesh(suit::SuitType suit, FrameOffsetMm chest_joint);
