@@ -80,9 +80,14 @@ inline constexpr float k_glow_rim_exponent = 3.0f;
 inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_faint;
 /// The ski dish under a skiing agent ("round glowing 'shild' below feet").
 inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
-/// The emissive-tone faces of the generated suit meshes: the chevron lips and the pack slits glow
-/// faintly in the player's colour.
-inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
+/// \brief The emissive peak of the suit meshes' glowing lips (`k_emissive` tone of the mesh-mode
+///   suit and utility-arm draws): below `k_bloom_threshold`, so a lip is a self-lit line with no
+///   halo and does not glitter at range.
+inline constexpr float k_glow_peak_suit_seam = 0.6f;
+static_assert(k_glow_peak_suit_seam < k_bloom_threshold);
+/// The stripes along the tube arms glow faintly in the body colour, so the bloom pass picks them
+/// up.
+inline constexpr GlowLevel k_glow_tube_stripe = GlowLevel::k_faint;
 /// The suit's optics (the eye orbs). Faint: a small halo in the player's colour around each orb.
 /// The orb's core keeps that colour because it is drawn in a dark shade of it (`eyeOrbColor`,
 /// entity_visual_tuning.hpp), not because of this level: drawn in the full colour, the lit colour
