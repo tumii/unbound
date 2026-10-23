@@ -258,8 +258,8 @@ struct SuitPartMeshes {
 ///     `buildThrusterHousingMesh(suit, pod, chest_joint)` for every `pod` of
 ///     `packChestHousings(suit)` (animation/pack_wings.hpp) in that order, then
 ///     `buildArmSocketMesh` of every `armSockets(suit)` entry; no stalk tube (no emissive
-///     vertices); armour empty (the pack part stays the landmark the orbs, carrier roots and arm
-///     roots ride);
+///     vertices; no other clause draws a stalk either); armour empty (the pack part stays the
+///     landmark the orbs, carrier roots and arm roots ride);
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
 ///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
@@ -339,10 +339,9 @@ struct SuitPartMeshes {
 ///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
 ///     distances, nothing is carved). Base the undersuit followed by, for each pod riding this
-///     shin's bone, in suit order, `buildThrusterHousingMesh(suit, pod, shin_joint)` when its role
-///     is `k_foot_rear` or `k_foot_outer`, else the `buildTubeMesh(from, to, radius_mm)` of
-///     its stalk `thrusterStalks(suit)[pod]`; so no foot-role stalk tube is drawn; on every shipped
-///     suit each foot-role housing touches the leg (some of its vertices lie inside the drawn
+///     shin's bone, in suit order, `buildThrusterHousingMesh(suit, pod, shin_joint)` (only the
+///     foot roles ride a shin, `thrusterBone`), so no stalk tube is drawn; on every shipped suit
+///     each foot-role housing touches the leg (some of its vertices lie inside the drawn
 ///     `k_shin`, `k_ankle_joint` or `k_foot` part of `suitBody(suit)`; measured, not implied by the
 ///     housing's construction alone);
 ///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot

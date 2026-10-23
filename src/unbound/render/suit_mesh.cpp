@@ -1138,11 +1138,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         }
         if (part.kind == BodyPartKind::k_head) meshes[i].base = buildHelmetShellMesh(suit);
     }
-    std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    auto const stalk_mesh = [&](ThrusterStalk const& stalk, FrameOffsetMm joint) {
-        return buildTubeMesh(stalk.from, stalk.to, stalk.radius_mm, joint);
-    };
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
@@ -1160,10 +1156,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             FrameOffsetMm const shin_joint = skeleton.joint[toUnderlying(Bone::k_right_shin)];
             for (std::size_t m = 1; m < pods.size(); m += 2) {
                 if (thrusterBone(pods[m]) != Bone::k_right_shin) continue;
-                bool const foot = pods[m].role == ThrusterRole::k_foot_rear ||
-                                  pods[m].role == ThrusterRole::k_foot_outer;
-                appendMesh(meshes[i].base, foot ? buildThrusterHousingMesh(suit, m, shin_joint)
-                                                : stalk_mesh(stalks[m], shin_joint));
+                appendMesh(meshes[i].base, buildThrusterHousingMesh(suit, m, shin_joint));
             }
         }
     }
