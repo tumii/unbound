@@ -422,6 +422,16 @@ constexpr auto k_sphere_ring_points =
 // The vertices and the lip vertices of one suit-mesh chevron (`k_chevron_facets` per wing).
 constexpr std::size_t k_chevron_vertices = 72 * static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_facets);
+// A seated torso chevron (`buildSuitMeshes`, 2 rows x 2K + 1 columns): the first one's vertices,
+// a later one's vertices and a later one's lip vertices.
+constexpr std::size_t k_torso_k = static_cast<std::size_t>(k_chevron_facets);
+constexpr std::size_t k_torso_first_chevron_vertices = 72 * k_torso_k;
+constexpr std::size_t k_torso_chevron_vertices = (36 * 2 * k_torso_k) + (6 * 2 * k_torso_k);
+constexpr std::size_t k_torso_chevron_lips = 12 * k_torso_k;
+// The documented vertex count of a seated cascade of `n` chevrons.
+std::size_t torsoCascadeVertices(std::size_t n) {
+    return n == 0 ? 0u : k_torso_first_chevron_vertices + ((n - 1) * k_torso_chevron_vertices);
+}
 constexpr double k_tol = 1e-2;  // mm: float rounding of positions of a few hundred mm
 constexpr std::size_t k_loft_triangles =
     2 * static_cast<std::size_t>(k_loft_segments) * static_cast<std::size_t>(k_loft_rings - 1) +
@@ -2196,9 +2206,16 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
             case BodyPartKind::k_shoulder_joint:
                 EXPECT_EQ(emissive, k_chevron_lips * (a.shoulder_chevrons - 1u));
                 break;
+            case BodyPartKind::k_chest:
+                // Every chevron's lip but the first; the breastplate and the shell glow nowhere.
+                EXPECT_EQ(emissive, a.chest_chevrons > 0
+                                        ? k_torso_chevron_lips * (a.chest_chevrons - 1u)
+                                        : 0u);
+                break;
             case BodyPartKind::k_abdomen:
-                EXPECT_EQ(emissive,
-                          a.abdomen_chevrons > 0 ? k_chevron_lips * (a.abdomen_chevrons - 1u) : 0u);
+                EXPECT_EQ(emissive, a.abdomen_chevrons > 0
+                                        ? k_torso_chevron_lips * (a.abdomen_chevrons - 1u)
+                                        : 0u);
                 break;
             default:
                 break;
@@ -2564,6 +2581,150 @@ TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalLayers) {
         ASSERT_EQ(again[i].base.vertices.size(), m_layers[i].base.vertices.size());
         ASSERT_EQ(again[i].armor.vertices.size(), m_layers[i].armor.vertices.size());
     }
+}
+
+// --- torso plates ---
+
+std::size_t partIndex(std::span<BodyPart const> body, BodyPartKind kind) {
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (body[i].kind == kind) return i;
+    }
+    return body.size();
+}
+
+TEST_P(BuildSuitMeshesTest, TheTorsoArmourCountsFollowTheLayout) {
+    ArmorLayout const a = armorLayout(GetParam());
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    std::size_t const abdomen = partIndex(body(), BodyPartKind::k_abdomen);
+    std::size_t const yoke = partIndex(body(), BodyPartKind::k_yoke);
+    ASSERT_LT(chest, k_body_part_max);
+    ASSERT_LT(abdomen, k_body_part_max);
+    ASSERT_LT(yoke, k_body_part_max);
+    std::size_t const breastplate = 36 * 5 * 6;
+    std::size_t const shell = (2 * 36 * 12) + 144;
+    EXPECT_EQ(m_layers[chest].armor.vertices.size(),
+              breastplate + torsoCascadeVertices(a.chest_chevrons) + (a.chest_shell ? shell : 0u));
+    EXPECT_EQ(m_layers[abdomen].armor.vertices.size(), torsoCascadeVertices(a.abdomen_chevrons));
+    EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 2u * 36 * 6);
+    EXPECT_EQ(toneCount(m_layers[yoke].armor, MeshTone::k_emissive), 0u);
+    // Only the shell's standoffs are undersuit-toned.
+    EXPECT_EQ(toneCount(m_layers[chest].armor, MeshTone::k_undersuit) > 0, a.chest_shell);
+}
+
+TEST_P(BuildSuitMeshesTest, TheChestAndAbdomenPlatesSitAtLeastTheSeatGapOffTheCorePart) {
+    double const gap = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm));
+    for (BodyPartKind const kind : {BodyPartKind::k_chest, BodyPartKind::k_abdomen}) {
+        std::size_t const i = partIndex(body(), kind);
+        ASSERT_LT(i, k_body_part_max);
+        if (m_layers[i].armor.vertices.empty()) continue;
+        BodyPart const& part = body()[i];
+        double worst = 1e9;
+        for (EntityVertex const& v : m_layers[i].armor.vertices) {
+            V3 const p = bodyFramePoint(v, jointOf(part));
+            worst = std::min(worst, bodyPartOutsideMm(part, p[0], p[1], p[2]));
+        }
+        EXPECT_GE(worst, gap - 0.05) << static_cast<int>(kind);
+    }
+}
+
+// --- surfaceHit ---
+
+BodyPart boxPart() {
+    return BodyPart{.kind = BodyPartKind::k_chest,
+                    .side = BodySide::k_center,
+                    .shape = BodyPartShape::k_box,
+                    .a = {0 * mm, 0 * mm, 0 * mm},
+                    .b = {0 * mm, 0 * mm, 0 * mm},
+                    .radius = 0 * mm,
+                    .half_extents = {100 * mm, 50 * mm, 80 * mm}};
+}
+
+BodyPart capsulePart() {
+    return BodyPart{.kind = BodyPartKind::k_upper_arm,
+                    .side = BodySide::k_right,
+                    .shape = BodyPartShape::k_capsule,
+                    .a = {0 * mm, 0 * mm, 0 * mm},
+                    .b = {0 * mm, 0 * mm, 200 * mm},
+                    .radius = 50 * mm,
+                    .end_radius = 50 * mm,
+                    .half_extents = {0 * mm, 0 * mm, 0 * mm}};
+}
+
+BodyPart ellipsoidPart() {
+    return BodyPart{.kind = BodyPartKind::k_head,
+                    .side = BodySide::k_center,
+                    .shape = BodyPartShape::k_ellipsoid,
+                    .a = {0 * mm, 0 * mm, 0 * mm},
+                    .b = {0 * mm, 0 * mm, 0 * mm},
+                    .radius = 0 * mm,
+                    .half_extents = {100 * mm, 60 * mm, 40 * mm}};
+}
+
+void expectHit(std::optional<SurfaceHit> const& hit, V3 const& point, V3 const& normal) {
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_LE(dist(hit->point, point), 0.01);
+    EXPECT_NEAR(len(hit->normal), 1.0, 1e-9);
+    EXPECT_GE(dot(hit->normal, normal), std::cos(std::numbers::pi / 180.0));
+}
+
+TEST(SurfaceHitTest, ABoxHitHeadOnLiesOnItsFaceWithTheFaceNormal) {
+    BodyPart const parts[] = {boxPart()};
+    expectHit(surfaceHit(parts, {0, 0, 1000}, {0, 0, -1}, 2000), {0, 0, 80}, {0, 0, 1});
+    expectHit(surfaceHit(parts, {0, -1000, 0}, {0, 1, 0}, 2000), {0, -50, 0}, {0, -1, 0});
+}
+
+TEST(SurfaceHitTest, ACapsuleHitHeadOnLiesOnItsSideWithTheRadialNormal) {
+    BodyPart const parts[] = {capsulePart()};
+    expectHit(surfaceHit(parts, {500, 0, 100}, {-1, 0, 0}, 2000), {50, 0, 100}, {1, 0, 0});
+}
+
+TEST(SurfaceHitTest, AnEllipsoidHitHeadOnLiesOnItsVertexWithTheAxisNormal) {
+    BodyPart const parts[] = {ellipsoidPart()};
+    expectHit(surfaceHit(parts, {0, 500, 0}, {0, -1, 0}, 2000), {0, 60, 0}, {0, 1, 0});
+    expectHit(surfaceHit(parts, {0, 0, -500}, {0, 0, 1}, 2000), {0, 0, -40}, {0, 0, -1});
+}
+
+TEST(SurfaceHitTest, ARayPassingThePartIsAMiss) {
+    BodyPart const parts[] = {boxPart()};
+    EXPECT_FALSE(surfaceHit(parts, {500, 0, 1000}, {0, 0, -1}, 3000).has_value());
+    EXPECT_FALSE(surfaceHit(parts, {0, 0, 1000}, {0, 0, 1}, 3000).has_value());
+}
+
+TEST(SurfaceHitTest, AnOriginInsideTheUnionIsNoHit) {
+    BodyPart const parts[] = {boxPart()};
+    EXPECT_FALSE(surfaceHit(parts, {0, 0, 0}, {0, 0, 1}, 1000).has_value());
+}
+
+TEST(SurfaceHitTest, AnOriginOnTheSurfaceIsItsOwnHit) {
+    BodyPart const parts[] = {boxPart()};
+    expectHit(surfaceHit(parts, {0, 0, 80}, {0, 0, 1}, 1000), {0, 0, 80}, {0, 0, 1});
+}
+
+TEST(SurfaceHitTest, TheUnionOfTwoPartsReturnsTheNearerSurface) {
+    BodyPart const far = boxPart();
+    BodyPart near = boxPart();
+    near.a = {0 * mm, 0 * mm, 300 * mm};
+    BodyPart const parts[] = {far, near};
+    expectHit(surfaceHit(parts, {0, 0, 1000}, {0, 0, -1}, 2000), {0, 0, 380}, {0, 0, 1});
+    BodyPart const reversed[] = {near, far};
+    expectHit(surfaceHit(reversed, {0, 0, 1000}, {0, 0, -1}, 2000), {0, 0, 380}, {0, 0, 1});
+}
+
+TEST(SurfaceHitTest, AMaximumShorterThanTheDistanceIsAMiss) {
+    BodyPart const parts[] = {boxPart()};
+    EXPECT_FALSE(surfaceHit(parts, {0, 0, 1000}, {0, 0, -1}, 900).has_value());
+    EXPECT_TRUE(surfaceHit(parts, {0, 0, 1000}, {0, 0, -1}, 925).has_value());
+}
+
+TEST(SurfaceHitTest, IsDeterministic) {
+    BodyPart const parts[] = {ellipsoidPart(), capsulePart()};
+    V3 const dir = unit({-400, -200, -50});  // at the capsule axis
+    std::optional<SurfaceHit> const a = surfaceHit(parts, {400, 200, 150}, dir, 2000);
+    std::optional<SurfaceHit> const b = surfaceHit(parts, {400, 200, 150}, dir, 2000);
+    ASSERT_TRUE(a.has_value());
+    ASSERT_TRUE(b.has_value());
+    EXPECT_EQ(a->point, b->point);
+    EXPECT_EQ(a->normal, b->normal);
 }
 
 }  // namespace
