@@ -1,6 +1,6 @@
 # PLAN-armor-5-pack: shoulder orbs on gusseted pack wings, waist orbs and bare mains in carved housings, no stalk left on the pack
 
-Status: ready
+Status: in-progress (parked: the shoulder wing needs a design decision, branch worktree-agent-aaffc883db321d2cb)
 Pair: high (a contract change in the pack shell: a new target above the firing rule, the drawn shell moved there and carved by the firable exhaust set, wings with stow and cavity carves; many existing pack tests move; the arm ready-path issues sit next to it)
 Backlog source:
 - docs/backlog/consolidate-armor-chapter.md: D7, which the developer settled during planning: the pack's look and the shoulder-orb mounting are in this series, while the bracket and ready-path collisions 26-10-20-03/04/05 stay open and are measured, not promised. Also §2's pack-shell notes.
