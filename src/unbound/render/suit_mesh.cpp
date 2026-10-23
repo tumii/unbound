@@ -10,6 +10,7 @@
 #include <span>
 #include <utility>
 
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
@@ -1147,11 +1148,8 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         BodyPart const& part = body[i];
         if (part.kind == BodyPartKind::k_backpack) {
             EntityMeshData slot = buildPackShellMesh(suit, chest_joint);
-            for (std::size_t q = 0; (2 * q) + 1 < pods.size(); ++q) {
-                if (thrusterBone(pods[(2 * q) + 1]) != Bone::k_chest) continue;
-                if (pods[(2 * q) + 1].role == ThrusterRole::k_shoulder) continue;
-                appendMesh(slot, stalk_mesh(stalks[(2 * q) + 1], chest_joint));
-                appendMesh(slot, stalk_mesh(stalks[2 * q], chest_joint));
+            for (std::size_t const pod : packChestHousings(suit)) {
+                appendMesh(slot, buildThrusterHousingMesh(suit, pod, chest_joint));
             }
             for (ArmSocket const& socket : armSockets(suit)) {
                 appendMesh(slot, buildArmSocketMesh(socket, chest_joint));

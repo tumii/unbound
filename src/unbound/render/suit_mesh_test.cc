@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
@@ -853,23 +854,15 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
     EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
 }
 
-// The k_backpack base: the pack shell, then the stalks of the non-shoulder chest pairs (right orb
-// first), then the arm sockets, all in the chest bone's frame; armour empty.
-TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestStalksThenTheSockets) {
+// The k_backpack base: the pack shell, then the housings of the chest orbs packChestHousings
+// names, in that order, then the arm sockets, all in the chest bone's frame; armour empty.
+TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestHousingsThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     EntityMeshData expected = buildPackShellMesh(suit, chest);
     std::size_t const shell_vertices = expected.vertices.size();
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    for (std::size_t q = 0; q + 1 < pods.size(); q += 2) {
-        if (thrusterBone(pods[q]) != Bone::k_chest || pods[q].role == ThrusterRole::k_shoulder) {
-            continue;
-        }
-        std::size_t const right = pods[q].side == ThrusterSide::k_right ? q : q + 1;
-        for (std::size_t const i : {right, right == q ? q + 1 : q}) {
-            ThrusterStalk const& st = m_stalks[i];
-            appendMesh(expected, buildTubeMesh(st.from, st.to, st.radius_mm, chest));
-        }
+    for (std::size_t const pod : packChestHousings(suit)) {
+        appendMesh(expected, buildThrusterHousingMesh(suit, pod, chest));
     }
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
