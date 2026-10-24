@@ -217,7 +217,7 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 // window_mode is the domain's other live exception (re-applied to the
 // live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
 // suit_model is read off `config` into every frame's scene; body_motion,
-// death_debris and first_person_tilt_percent likewise.
+// death_debris, first_person_tilt_percent and self_view likewise.
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
@@ -231,6 +231,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
         if (field.key == "first_person_tilt_percent") continue;
+        if (field.key == "self_view") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
