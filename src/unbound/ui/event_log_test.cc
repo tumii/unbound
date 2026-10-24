@@ -528,10 +528,10 @@ TEST(EventLogLineForTest, OvertimeReturnsNulloptForEveryViewer) {
 
 TEST(EventLogAlphaTest, HoldsAtOneThenFadesLinearlyToZeroAndClampsNegativeAgeToOne) {
     EXPECT_DOUBLE_EQ(eventLogAlpha(0.0), 1.0);
-    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s), 1.0);
-    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s + k_event_log_fade_s / 2.0), 0.5);
-    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s + k_event_log_fade_s), 0.0);
-    EXPECT_DOUBLE_EQ(eventLogAlpha(k_event_log_hold_s + k_event_log_fade_s + 1000.0), 0.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_feed_line_hold_s), 1.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_feed_line_hold_s + k_feed_line_fade_s / 2.0), 0.5);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_feed_line_hold_s + k_feed_line_fade_s), 0.0);
+    EXPECT_DOUBLE_EQ(eventLogAlpha(k_feed_line_hold_s + k_feed_line_fade_s + 1000.0), 0.0);
     EXPECT_DOUBLE_EQ(eventLogAlpha(-1.0), 1.0);
 }
 

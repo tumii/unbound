@@ -279,11 +279,19 @@ cc_library(
 
 # The right-hand event-log feed: kills, knock-outs, flag grabs/returns/captures with speed,
 # connects, disconnects and team joins -- pure text, renderer-free, shared by every backend.
+# The chat and event-log line hold and fade times. Header-only, no deps.
+cc_library(
+    name = "feed_timing",
+    hdrs = ["feed_timing.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "event_log",
     hdrs = ["event_log.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":feed_timing",
         "//src/unbound/render:api",
         "//src/unbound/render:speed_unit",
         "//src/unbound/world:team_palette",
@@ -319,6 +327,7 @@ cc_library(
     hdrs = ["session_derivations.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":feed_timing",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
         ":event_log",

@@ -8,9 +8,6 @@ namespace unbound {
 
 /// \brief "m:ss" of `remaining_s` truncated to whole seconds (minutes unpadded, seconds two
 ///   digits); "--:--" for remaining_s <= 0. Pure.
-/// \detail A separate copy of hud_common.cpp's own `clockText`: render:hud may not depend on
-///   render:hud_common.
-/// \todo ISSUE 26-09-15-11 Remove HUD/UI value duplicates forced by layering
 [[nodiscard]] std::string scoreClockText(double remaining_s);
 
 /// \brief What the score element's phase row shows.

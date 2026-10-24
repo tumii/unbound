@@ -1818,6 +1818,7 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   `hud_state.event_log` is empty (a 520x240 translucent rectangle would darken whatever sits
 ///   behind it -- the 3D scene and any other HUD element in that corner -- with no text to justify
 ///   it).
+/// \todo ISSUE 26-09-15-01 Event log layout, timing constants and plate polish
 /// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
 /// \todo ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
 void drawEventLogElement(HudState const& hud_state, ColorPalette const& palette,
