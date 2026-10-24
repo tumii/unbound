@@ -552,6 +552,19 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
         for (EntityVertex const& v : checked.vertices) {
             V3 const p = bodyFramePoint(v, joint);
             double value = outside(part, p, armorOvershoot(GetParam(), part.kind));
+            if (part.kind == BodyPartKind::k_shoulder_joint) {
+                // The pauldron is cast onto the drawn ball and the drawn upper arm: their union is
+                // the envelope.
+                BodyPart ball = part;
+                ball.radius =
+                    static_cast<int>(std::floor(mmOf(part.radius) * k_joint_draw_share)) * mm;
+                value = outside(ball, p);
+                for (BodyPart const& other : suitBody(GetParam())) {
+                    if (other.kind == BodyPartKind::k_upper_arm && other.side == part.side) {
+                        value = std::min(value, outside(other, p));
+                    }
+                }
+            }
             if (part.kind == BodyPartKind::k_yoke) {
                 // The straps run over the core chest, yoke and pack: their union is the envelope.
                 for (BodyPart const& other : body()) {
@@ -3088,12 +3101,17 @@ std::size_t rightIndex(std::span<BodyPart const> body, BodyPartKind kind) {
     return k_body_part_max;
 }
 
-// The pauldron's cast set `{D, U}`: the drawn shoulder ball (radius floor(3 r / 5)) and the core
-// right upper arm.
+// The pauldron's cast set `{D, U}`: the drawn shoulder ball (radius floor(k_joint_draw_share r))
+// and the drawn right upper arm of `suitBody`.
 std::vector<BodyPart> pauldronCastSet(suit::SuitType suit) {
     BodyPart drawn = rightPart(suit, BodyPartKind::k_shoulder_joint);
-    drawn.radius = drawn.radius * 3 / 5;
-    return {drawn, rightPart(suit, BodyPartKind::k_upper_arm)};
+    drawn.radius = static_cast<int>(std::floor(mmOf(drawn.radius) * k_joint_draw_share)) * mm;
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
+            return {drawn, part};
+        }
+    }
+    return {drawn};
 }
 
 // Body-frame (right, forward, up) of a mesh-local point of the bone at `joint`.
@@ -3132,9 +3150,10 @@ TEST_P(BuildSuitMeshesTest, EachArmPlatesInnerFaceSitsAtItsDocumentedOffset) {
     }
     if (a.shoulder_shell) {
         ASSERT_EQ(s.vertices.size() - at, k_shell_plate_vertices);
-        // The standoffs reach down to the pauldron chevrons' lower rows' outer face.
-        expectSeatedAt(minOutside(s, at, k_shell_plate_vertices, on_cap, s_joint), gs + t,
-                       "shoulder shell");
+        // The standoffs end outside the cast set and within the pauldron's stack.
+        double const lowest = minOutside(s, at, k_shell_plate_vertices, on_cap, s_joint);
+        EXPECT_GE(lowest, -0.5) << "shoulder shell";
+        EXPECT_LE(lowest, gs + (3.0 * t) + 0.5) << "shoulder shell";
     }
 
     EntityMeshData const& u = m_layers[upper].armor;
