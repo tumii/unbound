@@ -1,6 +1,6 @@
 # PLAN-armor-5-pack: shoulder orbs on gusseted pack wings, waist orbs and bare mains in carved housings, no stalk left on the pack
 
-Status: in-progress (parked: the shoulder wing needs a design decision, branch worktree-agent-aaffc883db321d2cb)
+Status: in-progress (resumes after the chest armour merges, on branch worktree-agent-aaffc883db321d2cb; see "Developer decision")
 Pair: high (a contract change in the pack shell: a new target above the firing rule, the drawn shell moved there and carved by the firable exhaust set, wings with stow and cavity carves; many existing pack tests move; the arm ready-path issues sit next to it)
 Backlog source:
 - docs/backlog/consolidate-armor-chapter.md: D7, which the developer settled during planning: the pack's look and the shoulder-orb mounting are in this series, while the bracket and ready-path collisions 26-10-20-03/04/05 stay open and are measured, not promised. Also §2's pack-shell notes.
@@ -306,6 +306,13 @@ Hand-over notes for the orchestrator:
 - the 26-10-20-03/04/05 residuals re-measured (report);
 - MAP's animation thrusters line: `pack_wings.hpp` (shoulder wings, the drawn pack shell, chest housings), and `pack_shell.hpp` no longer holds the drawn shell;
 - P-REN-21's text replaced.
+
+## Developer decision (shoulder wing)
+
+No orb loses a firing direction for armour: every orb keeps its full exhaust set, and the firing rule is not narrowed.
+Where an orb's own exhaust columns carve its wing or cup, the carve wins; a wing that holds the orb only by a remaining stem or partial cup is accepted for now.
+Deeper articulation of the outer thrusters (beyond turning the orb) is out of scope here and comes with the faction armour differentiation.
+So: drop the attempt to remove the shoulder orb's columns that cross its wing; keep the round-1 wings, chest housings and start-up fix; fix only what is a defect under this rule (mesh folds, a cup too thin to mesh, a part left floating with no connection at all), and keep the clearance table and kernel hash unchanged.
 
 ## Open questions
 
