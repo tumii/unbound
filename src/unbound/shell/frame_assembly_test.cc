@@ -404,6 +404,77 @@ TEST_F(FrameAssemblyTest, PressOnTheSpeedBarSetsTheSpeedAndDragsIt) {
     EXPECT_FALSE(m_requests.playback.has_value());
 }
 
+// -- updateHudPointer at a UI scale: presses are window px, the layout is logical -------------
+
+constexpr float k_logical_w = 1280.0F;
+constexpr float k_logical_h = 720.0F;
+
+TEST_F(FrameAssemblyTest, ScaledPressOnAPlayerRowFollowsAndTheUnscaledPressDoesNot) {
+    m_in.display_width = k_logical_w;
+    m_in.display_height = k_logical_h;
+    replayOn();
+    render::SpectatorRow row;
+    row.agent_id = 42;
+    row.name = "p42";
+    m_state.spectator_rows = {row};
+    // A list in the bottom-right corner: 1.5 times a point inside it lies past the logical screen.
+    m_reload.spectator_hud_layout.elements = {
+        parseOk("type=player_list anchor=bottom-right offset=-12,-12 size=200,100 team=0")};
+    render::HudElement const& list = m_reload.spectator_hud_layout.elements[0];
+    render::HudRect const list_rect =
+        render::resolveHudRect(list, k_logical_w, k_logical_h, 0.0F, 0.0F);
+    auto const laid = render::playerListRows(list_rect, list.font_px, 1);
+    ASSERT_EQ(laid.size(), 1U);
+    float const cx = laid[0].row.x + laid[0].row.w / 2.0F;
+    float const cy = laid[0].row.y + laid[0].row.h / 2.0F;
+    float const scale = 1.5F;
+    // The unscaled press must land outside every element for the second half to mean anything.
+    for (render::HudElement const& e : m_reload.spectator_hud_layout.elements) {
+        render::HudRect const r = render::resolveHudRect(e, k_logical_w, k_logical_h, 0.0F, 0.0F);
+        bool const inside = cx * scale >= r.x && cx * scale <= r.x + r.w && cy * scale >= r.y &&
+                            cy * scale <= r.y + r.h;
+        ASSERT_FALSE(inside);
+    }
+
+    m_in.ui_scale = scale;
+    HudPointerOutput const scaled = press(cx * scale, cy * scale);
+    EXPECT_TRUE(scaled.hit);
+    ASSERT_TRUE(scaled.follow_agent.has_value());
+    EXPECT_EQ(*scaled.follow_agent, 42U);
+
+    m_in.ui_scale = 1.0F;
+    HudPointerOutput const unscaled = press(cx * scale, cy * scale);
+    EXPECT_FALSE(unscaled.hit);
+    EXPECT_FALSE(unscaled.follow_agent.has_value());
+}
+
+TEST_F(FrameAssemblyTest, ScaledTimelineScrubSeeksAtTheLogicalMouseX) {
+    m_in.display_width = k_logical_w;
+    m_in.display_height = k_logical_h;
+    float const scale = 1.5F;
+    m_in.ui_scale = scale;
+    replayOn();
+    render::HudElement const& e = m_reload.spectator_hud_layout.elements[1];
+    render::HudRect const r = render::resolveHudRect(e, k_logical_w, k_logical_h, 0.0F, 0.0F);
+    float const y = r.y + r.h / 2.0F;
+    float const x1 = r.x + r.w * 0.25F;
+    EXPECT_TRUE(press(x1 * scale, y * scale).hit);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_jump_to);
+    EXPECT_EQ(m_requests.playback->ns,
+              render::timelineSeekNs(e, m_view->replay_playback, static_cast<int>(k_logical_w),
+                                     static_cast<int>(k_logical_h), x1));
+
+    m_requests = {};
+    float const x2 = r.x + r.w * 0.75F;
+    (void)drag(x2 * scale);
+    ASSERT_TRUE(m_requests.playback.has_value());
+    EXPECT_EQ(m_requests.playback->kind, PlaybackCommandKind::k_jump_to);
+    EXPECT_EQ(m_requests.playback->ns,
+              render::timelineSeekNs(e, m_view->replay_playback, static_cast<int>(k_logical_w),
+                                     static_cast<int>(k_logical_h), x2));
+}
+
 // -- advanceSubTick -------------------------------------------------------------------------
 
 TEST_F(FrameAssemblyTest, SubTickIsTheWallFractionOfANewSnapshot) {
