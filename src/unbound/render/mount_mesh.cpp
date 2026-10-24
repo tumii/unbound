@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/animation/pack_shell.hpp"
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
@@ -22,6 +23,9 @@ namespace unbound::render3d {
 namespace {
 
 using V = Vec3<double>;
+
+/// \brief The cube edge (mm) of a housing's ray grid (engineering).
+constexpr double k_ray_voxel_mm = 16.0;
 
 /// \brief Points per ring of a tube or socket loft.
 constexpr int k_tube_segments = 16;
@@ -184,6 +188,64 @@ bool rayReachesBox(ExhaustRay const& ray, V const& low, V const& high) {
     return true;
 }
 
+/// \brief The distance from `p` to the segment from `a` to `b`.
+double segmentDistance(V const& p, V const& a, V const& b) {
+    V const ab = b - a;
+    double const span = dot(ab, ab);
+    double const s = span > 0.0 ? std::clamp(dot(p - a, ab) / span, 0.0, 1.0) : 0.0;
+    V const rest = p - (a + (ab * s));
+    return std::sqrt(dot(rest, rest));
+}
+
+/// \brief A grid of cubes of edge `k_ray_voxel_mm` from `low`, each listing the rays whose column
+///   grown by `slack` meets it.
+struct RayVoxels {
+    V low;
+    std::array<int, 3> cells{};
+    std::vector<std::vector<ExhaustRay>> lists;
+
+    /// \brief The list of the cube holding `p`; null outside the grid.
+    [[nodiscard]] std::vector<ExhaustRay> const* at(V const& p) const {
+        std::array<double, 3> const q{p.x - low.x, p.y - low.y, p.z - low.z};
+        std::array<int, 3> c{};
+        for (std::size_t a = 0; a < 3; ++a) {
+            double const cell = std::floor(q[a] / k_ray_voxel_mm);
+            if (cell < 0.0 || cell >= static_cast<double>(cells[a])) return nullptr;
+            c[a] = static_cast<int>(cell);
+        }
+        return &lists[static_cast<std::size_t>((((c[0] * cells[1]) + c[1]) * cells[2]) + c[2])];
+    }
+};
+
+/// \brief The ray grid over `[low, high]`: a ray is listed in every cube whose centre lies within
+///   its `radius_mm + slack` plus the cube's half diagonal of its segment, so every point of the
+///   cube within `radius_mm + slack` of the ray's column lies in a cube that lists it.
+RayVoxels rayVoxels(std::span<ExhaustRay const> rays, V const& low, V const& high, double slack) {
+    RayVoxels voxels{.low = low, .cells = {}, .lists = {}};
+    std::array<double, 3> const span{high.x - low.x, high.y - low.y, high.z - low.z};
+    for (std::size_t a = 0; a < 3; ++a) {
+        voxels.cells[a] = std::max(1, static_cast<int>(std::ceil(span[a] / k_ray_voxel_mm)));
+    }
+    voxels.lists.resize(
+        static_cast<std::size_t>(voxels.cells[0] * voxels.cells[1] * voxels.cells[2]));
+    double const half_diagonal = std::sqrt(3.0) * k_ray_voxel_mm / 2.0;
+    for (int i = 0; i < voxels.cells[0]; ++i) {
+        for (int j = 0; j < voxels.cells[1]; ++j) {
+            for (int k = 0; k < voxels.cells[2]; ++k) {
+                V const center = low + (V{i + 0.5, j + 0.5, k + 0.5} * k_ray_voxel_mm);
+                auto& list = voxels.lists[static_cast<std::size_t>(
+                    (((i * voxels.cells[1]) + j) * voxels.cells[2]) + k)];
+                for (ExhaustRay const& ray : rays) {
+                    double const d = segmentDistance(center, ray.origin,
+                                                     ray.origin + (ray.direction * ray.length));
+                    if (d <= ray.radius_mm + slack + half_diagonal) list.push_back(ray);
+                }
+            }
+        }
+    }
+    return voxels;
+}
+
 }  // namespace
 
 EntityMeshData buildThrusterHousingMesh(suit::SuitType suit, std::size_t pod,
@@ -214,9 +276,21 @@ EntityMeshData buildThrusterHousingMesh(suit::SuitType suit, std::size_t pod,
             static_cast<int>(std::ceil((local_high[axis] - local_low[axis]) / k_housing_cell_mm)) +
             1;
     }
+    double reach = 0.0;
+    for (ExhaustRay const& ray : rays) reach = std::max(reach, ray.radius_mm);
+    reach += k_housing_carve_round_mm;
+    double const depth =
+        std::max(k_pack_shell_mm, housing.bridge_radius_mm) + (k_pack_shell_mm / 4.0);
+    RayVoxels const voxels = rayVoxels(
+        rays, grid_low - V{k_housing_cell_mm, k_housing_cell_mm, k_housing_cell_mm},
+        grid_high + V{2.0 * k_housing_cell_mm, 2.0 * k_housing_cell_mm, 2.0 * k_housing_cell_mm},
+        k_housing_carve_round_mm + depth);
     auto const outside = [&](std::array<double, 3> const& local) {
-        return thrusterHousingOutsideMm(
-            housing, rays, V{local[0] + joint.x, local[2] + joint.y, local[1] + joint.z});
+        V const p{local[0] + joint.x, local[2] + joint.y, local[1] + joint.z};
+        double const uncut = thrusterHousingOutsideMm(housing, {}, p);
+        if (uncut >= reach) return uncut;
+        std::vector<ExhaustRay> const* near = voxels.at(p);
+        return thrusterHousingOutsideMm(housing, near != nullptr ? *near : rays, p);
     };
     EntityMeshData best;
     std::size_t best_folded = std::numeric_limits<std::size_t>::max();

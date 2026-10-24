@@ -4,14 +4,14 @@
 # nothing stowed) and "default" (the suit's default loadout), views "back" (body-frame camera
 # 2.5 m behind at 1.3 m), "side" (2.5 m to the right, level with the back) and "three_quarter"
 # (behind, right and above).
-# Correct: one smooth team-colour shell on the back with no gap to the body, C-shaped from the side;
-# a boss under the arm socket at the top (light, medium); a thin spine where the guns lie, the guns
-# just behind it; cowls half-covering the main orbs at the lower edge, the orbs visibly in their
-# cavities; each shoulder orb on an L-bracket from the pack's top corner (light, medium: the elbow
-# beside the orb; heavy: the elbow just outboard of the arm root, a groove under the orb).
-# Wrong: the pack floating off the back; a stowed gun inside the shell; an orb inside a cowl; a
-# bracket through the helmet or an arm at rest; holes or thin slivers. Over-corrected: a thick slab
-# or coffin pack, cowls hiding the orbs, brackets as thick as the arm.
+# Correct: one team-colour pack on the back, joined to the body; from each top corner a wing
+# reaches out to its shoulder orb, which sits in a cup; from behind each wing reads as one part
+# with the pack (tubes and web, no bare antennae); the heavy's waist orbs sit in cups that grow out
+# of the torso's sides; stowed guns lie clear of every wing.
+# Wrong: an orb on bare tubes; a gun through a wing; a wing through the helmet or a resting arm; a
+# cup covering the orb's glowing dish; holes or thin slivers in a wing.
+# Over-corrected: wings as broad as the shoulders, a wing hiding the orb, a pack that reads as a
+# cape.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail

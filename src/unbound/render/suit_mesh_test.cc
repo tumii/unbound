@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
@@ -486,10 +487,18 @@ double stalkOutsideMm(ThrusterStalk const& stalk, V3 const& p) {
     return std::sqrt((d[0] * d[0]) + (d[1] * d[1]) + (d[2] * d[2])) - stalk.radius_mm;
 }
 
+// Every suit's meshes, built once for the whole run (the determinism tests build again).
+std::array<SuitPartMeshes, k_body_part_max> const& cachedLayers(suit::SuitType suit) {
+    static std::array<std::array<SuitPartMeshes, k_body_part_max>, 3> const k_layers{
+        buildSuitMeshes(suit::SuitType::k_light), buildSuitMeshes(suit::SuitType::k_medium),
+        buildSuitMeshes(suit::SuitType::k_heavy)};
+    return k_layers[static_cast<std::size_t>(suit)];
+}
+
 class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
     void SetUp() override {
-        m_layers = buildSuitMeshes(GetParam());
+        m_layers = cachedLayers(GetParam());
         m_meshes = combinedLayers(m_layers);
         m_stalks = thrusterStalks(GetParam());
         m_rays = suitExhaustRays(GetParam());
@@ -739,7 +748,7 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
 }
 
 // The shin's base: the undersuit, then for each orb riding the shin's bone in suit order its
-// housing mesh (foot roles) or its stalk tube; so the foot orbs carry no stalk tube.
+// housing mesh; only the foot roles ride a shin, and no stalk tube follows.
 TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitThenItsFootOrbHousingsInSuitOrder) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -752,11 +761,11 @@ TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitThenItsFootOrbHousingsInSui
                 riding.push_back(m);
             }
         }
-        bool const only_feet = std::all_of(riding.begin(), riding.end(), [&](std::size_t m) {
-            return pods[m].role == ThrusterRole::k_foot_rear ||
-                   pods[m].role == ThrusterRole::k_foot_outer;
-        });
-        if (!only_feet) continue;  // a stalk tube's mesh is checked elsewhere
+        for (std::size_t const m : riding) {
+            EXPECT_TRUE(pods[m].role == ThrusterRole::k_foot_rear ||
+                        pods[m].role == ThrusterRole::k_foot_outer)
+                << "pod " << m << " rides a shin but is no foot role";
+        }
         EntityMeshData const& base = m_layers[i].base;
         std::size_t offset = buildUndersuitPartMesh(GetParam(), i).vertices.size();
         for (std::size_t const m : riding) {
@@ -865,23 +874,15 @@ TEST_P(BuildSuitMeshesTest, EachLayerOfALeftPartIsItsRightTwinsMirroredInX) {
     EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
 }
 
-// The k_backpack base: the pack shell, then the stalks of the non-shoulder chest pairs (right orb
-// first), then the arm sockets, all in the chest bone's frame; armour empty.
-TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestStalksThenTheSockets) {
+// The k_backpack base: the pack shell, then the housings of the chest orbs packChestHousings
+// names, in that order, then the arm sockets, all in the chest bone's frame; armour empty.
+TEST_P(BuildSuitMeshesTest, ThePackBaseIsTheShellThenTheChestHousingsThenTheSockets) {
     suit::SuitType const suit = GetParam();
     FrameOffsetMm const chest = suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     EntityMeshData expected = buildPackShellMesh(suit, chest);
     std::size_t const shell_vertices = expected.vertices.size();
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    for (std::size_t q = 0; q + 1 < pods.size(); q += 2) {
-        if (thrusterBone(pods[q]) != Bone::k_chest || pods[q].role == ThrusterRole::k_shoulder) {
-            continue;
-        }
-        std::size_t const right = pods[q].side == ThrusterSide::k_right ? q : q + 1;
-        for (std::size_t const i : {right, right == q ? q + 1 : q}) {
-            ThrusterStalk const& st = m_stalks[i];
-            appendMesh(expected, buildTubeMesh(st.from, st.to, st.radius_mm, chest));
-        }
+    for (std::size_t const pod : packChestHousings(suit)) {
+        appendMesh(expected, buildThrusterHousingMesh(suit, pod, chest));
     }
     for (ArmSocket const& s : armSockets(suit)) appendMesh(expected, buildArmSocketMesh(s, chest));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
