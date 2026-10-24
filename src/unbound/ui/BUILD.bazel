@@ -354,6 +354,7 @@ cc_test(
     srcs = ["session_derivations_test.cc"],
     deps = [
         ":event_log",
+        ":feed_timing",
         ":flag_announcement",
         ":session_derivations",
         "//src/unbound/render:api",
