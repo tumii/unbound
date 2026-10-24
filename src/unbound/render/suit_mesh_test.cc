@@ -2741,7 +2741,9 @@ TEST_P(BuildSuitMeshesTest, EachStrapStartsOnTheBreastplatesTopRowAndEndsOnThePa
         EXPECT_GE(front_low, top_row - 0.5) << "the front end at the breastplate's top row";
         EXPECT_LE(front_low, top_row + gs + t + 0.5)
             << "the front end at the breastplate's top row";
-        EXPECT_NEAR(back_low, pack_top, 0.5) << "the back end at the pack's top face";
+        // Row 7 is cast at the pack's top face height; its inner points then move g_s along the
+        // hit normal, which on the rounded edge moves them by at most that offset.
+        EXPECT_NEAR(back_low, pack_top, gs + 0.5) << "the back end at the pack's top face";
         // The front end lies on the breastplate: offset g_s + t off the chest.
         std::vector<BodyPart> const on_chest{chest};
         double worst = 1e9;
@@ -2776,6 +2778,71 @@ TEST_P(BuildSuitMeshesTest, EveryChestChevronLiesInsideTheBreastplatesSpan) {
             half = std::max(half, std::abs(bodyFramePoint(m.vertices[v], joint)[0] - cx));
         }
         EXPECT_LT(half, plate_half) << "chevron " << k;
+        at += n;
+    }
+}
+
+// The torso lip clause: a lit chest chevron's lip reads from the front as a band at most
+// `min(6 mm, h / 3)` tall; at each column its lit points span no more than that band (plus the
+// step's `2 t` offset along the hit normal).
+TEST_P(BuildSuitMeshesTest, ALitChestChevronsLipIsANarrowBandAtEveryColumn) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.chest_chevrons < 2) GTEST_SKIP() << "no lit chest chevron";
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    EntityMeshData const& m = m_layers[chest].armor;
+    FrameOffsetMm const joint = jointOf(body()[chest]);
+    double const t = mmOf(a.plate_thickness);
+    std::size_t const breastplate = 36 * 5 * 6;
+    ASSERT_GE(m.vertices.size(), breastplate + torsoCascadeVertices(a.chest_chevrons));
+    std::size_t at = breastplate + k_torso_first_chevron_vertices;
+    for (std::size_t k = 1; k < a.chest_chevrons; ++k) {
+        SCOPED_TRACE(k);
+        std::map<long, std::pair<double, double>> column;
+        std::size_t lit = 0;
+        for (std::size_t v = at; v < at + k_torso_chevron_vertices; ++v) {
+            if (paletteToneOf(m.vertices[v].tone) != MeshTone::k_emissive) continue;
+            ++lit;
+            V3 const p = bodyFramePoint(m.vertices[v], joint);
+            auto [it, fresh] = column.try_emplace(std::lround(p[0]), p[2], p[2]);
+            it->second.first = std::min(it->second.first, p[2]);
+            it->second.second = std::max(it->second.second, p[2]);
+        }
+        EXPECT_EQ(lit, k_torso_chevron_lips);
+        for (auto const& [x, span] : column) {
+            EXPECT_LE(span.second - span.first, 6.0 + (2.0 * t) + 0.5) << "column x " << x;
+        }
+        at += k_torso_chevron_vertices;
+    }
+}
+
+// The chevron span clause per height: a chevron point at height `y` lies inside the
+// breastplate's span `0.85 hx(y)`, down to its lowest point, on every shipped layout.
+TEST_P(BuildSuitMeshesTest, EveryChestChevronPointLiesInsideTheBreastplatesSpanAtItsHeight) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.chest_chevrons == 0) GTEST_SKIP() << "no chest cascade";
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    BodyPart const& part = body()[chest];
+    EntityMeshData const& m = m_layers[chest].armor;
+    V3 const c = rfu(part.a);
+    double const hx = mmOf(part.half_extents.right);
+    double const hx_b =
+        mmOf(part.taper_bottom_half_right) > 0.0 ? mmOf(part.taper_bottom_half_right) : hx;
+    double const hy = mmOf(part.half_extents.up);
+    auto const hx_at = [&](double y) {
+        double const yc = std::clamp(y, -hy, hy);
+        return hx_b + ((hx - hx_b) * (yc + hy) / (2.0 * hy));
+    };
+    FrameOffsetMm const joint = jointOf(part);
+    std::size_t const breastplate = 36 * 5 * 6;
+    ASSERT_GE(m.vertices.size(), breastplate + torsoCascadeVertices(a.chest_chevrons));
+    std::size_t at = breastplate;
+    for (std::size_t k = 0; k < a.chest_chevrons; ++k) {
+        SCOPED_TRACE(k);
+        std::size_t const n = k == 0 ? k_torso_first_chevron_vertices : k_torso_chevron_vertices;
+        for (std::size_t v = at; v < at + n; ++v) {
+            V3 const p = bodyFramePoint(m.vertices[v], joint);
+            EXPECT_LE(std::abs(p[0] - c[0]), (0.85 * hx_at(p[2] - c[2])) + 0.5) << v;
+        }
         at += n;
     }
 }
