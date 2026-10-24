@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -21,7 +22,8 @@ constexpr std::array k_all_kinds{
     SoundKind::k_mine_armed,   SoundKind::k_mine_alert,    SoundKind::k_bounce,
     SoundKind::k_hit_local,    SoundKind::k_hit_confirmed, SoundKind::k_hurt,
     SoundKind::k_crash,        SoundKind::k_flag_grab,     SoundKind::k_flag_drop,
-    SoundKind::k_flag_capture, SoundKind::k_hit_midair,
+    SoundKind::k_flag_capture, SoundKind::k_hit_midair,    SoundKind::k_death,
+    SoundKind::k_kill,
 };
 
 std::vector<WeaponType> allWeapons() {
@@ -342,10 +344,69 @@ TEST(CueRecipeTest, OriginIsIgnoredForTheOtherKinds) {
     for (SoundKind const kind :
          {SoundKind::k_mine_armed, SoundKind::k_mine_alert, SoundKind::k_hit_local,
           SoundKind::k_hit_confirmed, SoundKind::k_hurt, SoundKind::k_crash, SoundKind::k_flag_grab,
-          SoundKind::k_flag_drop, SoundKind::k_flag_capture, SoundKind::k_hit_midair}) {
+          SoundKind::k_flag_drop, SoundKind::k_flag_capture, SoundKind::k_hit_midair,
+          SoundKind::k_death, SoundKind::k_kill}) {
         EXPECT_EQ(cueRecipe(cue(kind, WeaponType::k_none, SoundOrigin::k_local, 0.5)),
                   cueRecipe(cue(kind, WeaponType::k_none, SoundOrigin::k_remote, 0.5)))
             << static_cast<int>(kind);
+    }
+}
+
+// The kill note: a rising two-note below the confirmation, short, distinct from the hit trio.
+TEST(CueRecipeTest, KillIsAShortRisingTwoNoteAFourthBelowTheConfirmation) {
+    SynthRecipe const kill = cueRecipe(cue(SoundKind::k_kill));
+    SynthRecipe const confirmed = cueRecipe(cue(SoundKind::k_hit_confirmed));
+    EXPECT_NE(kill, cueRecipe(cue(SoundKind::k_hit_local)));
+    EXPECT_NE(kill, confirmed);
+    EXPECT_NE(kill, cueRecipe(cue(SoundKind::k_hit_midair)));
+    EXPECT_DOUBLE_EQ(kill.nominal_hz, 0.75 * confirmed.nominal_hz);
+    double first_top = -1.0;
+    bool any_first = false;
+    for (SynthLayer const& layer : kill.layers) {
+        if (layer.delay_ms == 0) {
+            any_first = true;
+            first_top = std::max(first_top, static_cast<double>(layer.start_hz));
+        }
+    }
+    ASSERT_TRUE(any_first);
+    bool rising_second = false;
+    for (SynthLayer const& layer : kill.layers) {
+        rising_second = rising_second || (layer.delay_ms > 0 && layer.start_hz > first_top);
+    }
+    EXPECT_TRUE(rising_second);
+    EXPECT_LE(recipeDurationNs(kill), 500'000'000);
+}
+
+TEST(CueRecipeTest, DeathFallsAndDiffersFromEveryOtherKind) {
+    SynthRecipe const death = cueRecipe(cue(SoundKind::k_death));
+    bool strictly = false;
+    for (SynthLayer const& layer : death.layers) {
+        EXPECT_LE(layer.end_hz, layer.start_hz);
+        strictly = strictly || layer.end_hz < layer.start_hz;
+    }
+    EXPECT_TRUE(strictly);
+    for (SoundKind const kind : k_all_kinds) {
+        if (kind == SoundKind::k_death) continue;
+        for (WeaponType const w : allWeapons()) {
+            for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+                for (double const intensity : {0.0, 0.5, 1.0}) {
+                    EXPECT_NE(cueRecipe(cue(kind, w, origin, intensity)), death)
+                        << static_cast<int>(kind) << "/" << static_cast<int>(w);
+                }
+            }
+        }
+    }
+}
+
+TEST(CueRecipeTest, MineTonesMissEveryFireRecipe) {
+    double const armed = cueRecipe(cue(SoundKind::k_mine_armed)).nominal_hz;
+    double const alert = cueRecipe(cue(SoundKind::k_mine_alert)).nominal_hz;
+    for (WeaponType const w : allWeapons()) {
+        for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+            double const fire = cueRecipe(cue(SoundKind::k_fire, w, origin)).nominal_hz;
+            EXPECT_NE(fire, armed) << static_cast<int>(w) << "/" << static_cast<int>(origin);
+            EXPECT_NE(fire, alert) << static_cast<int>(w) << "/" << static_cast<int>(origin);
+        }
     }
 }
 
@@ -388,6 +449,26 @@ TEST(IsPositionalTest, WithoutSourceDecidedByKind) {
     EXPECT_FALSE(isPositional(cue(SoundKind::k_hurt), 7));
 }
 
+TEST(IsPositionalTest, KillIsNeverPlaced) {
+    SoundEvent e = cue(SoundKind::k_kill);
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+    e.source_id = 9;
+    EXPECT_FALSE(isPositional(e, 7));
+}
+
+TEST(IsPositionalTest, DeathIsPlacedAtAnotherVictimCentredForTheListenerOrWithoutSource) {
+    SoundEvent e = cue(SoundKind::k_death);
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_FALSE(isPositional(e, std::nullopt));
+    e.source_id = 7;
+    EXPECT_FALSE(isPositional(e, 7));
+    EXPECT_TRUE(isPositional(e, 8));
+    EXPECT_TRUE(isPositional(e, std::nullopt));
+    e.origin = SoundOrigin::k_remote;
+    EXPECT_FALSE(isPositional(e, 7));
+}
+
 TEST(IsPositionalTest, OriginPlaysNoPart) {
     SoundEvent e = cue(SoundKind::k_fire, WeaponType::k_pistol, SoundOrigin::k_remote);
     e.source_id = 7;
@@ -411,6 +492,8 @@ TEST(VoiceClassTest, EachKindHasItsClass) {
     EXPECT_EQ(voiceClass(SoundKind::k_flag_grab), VoiceClass::k_announcer);
     EXPECT_EQ(voiceClass(SoundKind::k_flag_drop), VoiceClass::k_announcer);
     EXPECT_EQ(voiceClass(SoundKind::k_flag_capture), VoiceClass::k_announcer);
+    EXPECT_EQ(voiceClass(SoundKind::k_death), VoiceClass::k_alert);
+    EXPECT_EQ(voiceClass(SoundKind::k_kill), VoiceClass::k_feedback);
 }
 
 TEST(HasFlybyTest, FollowsTheProjectileType) {
