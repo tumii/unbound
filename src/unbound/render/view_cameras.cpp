@@ -106,7 +106,7 @@ double orthoHalfHeightMmToFit(double map_width_m, double map_depth_m, double usa
 }
 
 unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int window_height,
-                                                std::optional<int> window_width) {
+                                                float ui_scale, std::optional<int> window_width) {
     unbound::render3d::Camera3D cam;
     cam.yaw = k_map_cam_yaw;
     cam.pitch = k_map_cam_pitch;
@@ -119,9 +119,10 @@ unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int
     // it reserved nothing, which is exactly orthoHalfHeightMmToFit's fallback
     // (an effectively-infinite usable width degenerates to the diagonal-only
     // term).
+    double const reserved_px =
+        static_cast<double>(k_funnel_dialog_reserved_width_px) * static_cast<double>(ui_scale);
     double const usable_width_px = window_width.has_value()
-                                       ? static_cast<double>(*window_width) -
-                                             static_cast<double>(k_funnel_dialog_reserved_width_px)
+                                       ? static_cast<double>(*window_width) - reserved_px
                                        : std::numeric_limits<double>::max();
     cam.ortho_half_height_mm =
         orthoHalfHeightMmToFit(map.width_m, map.depth_m, usable_width_px,
@@ -138,8 +139,7 @@ unbound::render3d::Camera3D makeMapSelectCamera(unbound::GameMap const& map, int
     // makeBirdsEyeCamera).
     double const px_per_mm =
         window_height > 0 ? window_height / (2.0 * cam.ortho_half_height_mm) : 0.0;
-    double const shift_world_mm =
-        px_per_mm > 0.0 ? (k_funnel_dialog_reserved_width_px * 0.5) / px_per_mm : 0.0;
+    double const shift_world_mm = px_per_mm > 0.0 ? (reserved_px * 0.5) / px_per_mm : 0.0;
     cam.position = unbound::render3d::Vec3{0.0, 0.0, 0.0} - basis.forward * k_map_cam_height_mm +
                    basis.right * shift_world_mm;
     return cam;

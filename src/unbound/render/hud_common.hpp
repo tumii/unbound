@@ -49,6 +49,7 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 ///   teamless board (no row carries a nonzero team_id) draws as one block. A numbered team's block
 ///   is framed and headed in `paletteTeam(palette, team).effect`, its header naming the team with
 ///   `k_team_names`; any other block keeps the neutral frame.
+///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     ColorPalette const& palette, int window_width, int window_height);
 
@@ -62,6 +63,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
 ///   strip under it, and the transient round banner lower on screen.
 /// \detail A `match.show`-false view draws nothing. The top-centre strip's window is drawn only
 ///   when `matchStripHasContent(match)`; the banner draws regardless.
+///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawMatchHud(unbound::MatchHudView const& match, int window_width, int window_height);
 
 /// \brief The confirm button the spawn-step prompt hosts.
@@ -82,6 +84,7 @@ struct SpawnConfirmSpec {
 ///   the column window holds only the button (the alive re-pick, whose funnel is complete). The
 ///   window accepts input only when the button shows. Title/keys/action/aside text as today.
 /// \pre window_width > 0 && window_height > 0.
+///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_height,
                     float column_anchor_top_y, SpawnConfirmSpec const& confirm);
 
@@ -94,6 +97,7 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_h
 ///   22 px pitch, prompt 16 px wrapped, 12 px padding. `{placeholder}`s in message/hint are
 ///   substituted here (ui::substituteKeyNames against `names`). `view.active == false` draws
 ///   nothing. NoInputs foreground window.
+///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawTutorialPanel(ui::TutorialView const& view, ui::TutorialKeyNames const& names,
                        int window_width, int window_height);
 

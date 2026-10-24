@@ -102,10 +102,14 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 ///   fits the funnel dialog column's usable width (orthoHalfHeightMmToFit above) -- omitted (the
 ///   default), the box sizes off the map diagonal alone.
 ///   A caller that only has `window_height` handy still gets a correctly re-centered camera, just
-///   without the width guarantee.
+///   without the width guarantee. The reserved dialog column is `k_funnel_dialog_reserved_width_px
+///   * ui_scale` drawable pixels (the column is laid out in logical px, render/ui_scale.hpp); with
+///   ui_scale 1 the result equals the unscaled column's.
+/// \pre ui_scale > 0.
 /// \todo ISSUE 26-09-21-00 Bird's-eye camera shifts the world 176 px left while connecting
 [[nodiscard]] unbound::render3d::Camera3D makeMapSelectCamera(
-    unbound::GameMap const& map, int window_height, std::optional<int> window_width = std::nullopt);
+    unbound::GameMap const& map, int window_height, float ui_scale,
+    std::optional<int> window_width = std::nullopt);
 
 /// \brief Screen pixel -> world point on the terrain via `map_camera`, the 3D counterpart of
 ///   birdsEyeScreenToWorld.

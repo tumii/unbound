@@ -2,9 +2,11 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <utility>
 #include <variant>
 
+#include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/shell/keys.hpp"
 
 namespace unbound::app {
@@ -124,9 +126,15 @@ FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels, bool b
     int key_count = 0;
     bool const* const keys = SDL_GetKeyboardState(&key_count);
     inputs.held_keys.assign(keys, keys + key_count);
+    int pixel_width = 0;
+    int pixel_height = 0;
+    SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
+    render::UiViewport const ui =
+        render::uiViewport(std::max(1, pixel_width), std::max(1, pixel_height));
+    inputs.display_width = ui.width;
+    inputs.display_height = ui.height;
+    inputs.ui_scale = ui.scale;
     ImGuiIO const& io = ImGui::GetIO();
-    inputs.display_width = io.DisplaySize.x;
-    inputs.display_height = io.DisplaySize.y;
     inputs.imgui.want_text_input = io.WantTextInput;
     inputs.imgui.want_capture_mouse = io.WantCaptureMouse;
     inputs.imgui.popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);

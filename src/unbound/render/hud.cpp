@@ -2430,10 +2430,8 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
 
 }  // namespace
 
-void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, int window_width,
-                   int window_height) {
-    float const viewport_w = static_cast<float>(window_width);
-    float const viewport_h = static_cast<float>(window_height);
+void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float viewport_w,
+                   float viewport_h) {
     drawHudLayoutElements(hud_state, palette, viewport_w, viewport_h);
     drawDeathPrompt(hud_state);
     drawFollowAnnouncement(hud_state, viewport_w, viewport_h);

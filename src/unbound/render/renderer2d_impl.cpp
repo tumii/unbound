@@ -16,8 +16,10 @@
 
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/renderer.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -49,7 +51,7 @@ namespace {
 class Renderer2d final : public Renderer {
    public:
     Renderer2d(SDL_Window* window, GameMap const& map, int width, int height)
-        : m_map(&map), m_width(width), m_height(height) {
+        : m_map(&map), m_width(width), m_height(height), m_ui(render::uiViewport(width, height)) {
         m_renderer = SDL_CreateRenderer(window, nullptr);
         if (m_renderer == nullptr) {
             throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
@@ -58,7 +60,7 @@ class Renderer2d final : public Renderer {
         ImGui_ImplSDL3_InitForSDLRenderer(window, m_renderer);
         ImGui_ImplSDLRenderer3_Init(m_renderer);
         m_camera = makeDefaultCamera(width, height);
-        m_birds_eye_fit = makeBirdsEyeCamera(map, width, height);
+        m_birds_eye_fit = makeBirdsEyeCamera(map, width, height, m_ui.scale);
         m_birds_eye = m_birds_eye_fit;
         m_min_ppm = minPixelsPerMm(map, Slice{}, width);
         // Zones are static map data: tessellated once, here (the same build the
@@ -86,6 +88,7 @@ class Renderer2d final : public Renderer {
     void beginFrame() override {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
+        render::applyUiViewport(m_ui);
         ImGui::NewFrame();
     }
 
@@ -162,7 +165,9 @@ class Renderer2d final : public Renderer {
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
-        drawProfilePanel(hud, m_width, m_height);
+        int const ui_w = static_cast<int>(m_ui.width);
+        int const ui_h = static_cast<int>(m_ui.height);
+        drawProfilePanel(hud, ui_w, ui_h);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
         // gameplay_hud is the condition the status bars/weapons/the speed bar draw under; aim_hud
         // needs the ego's own body (a spectator following a player gets no crosshair) and nothing
@@ -187,14 +192,15 @@ class Renderer2d final : public Renderer {
         hud_for_layout.viewer_heading_yaw_override =
             ego_aims ? std::optional<double>(std::atan2(ego_aim.frame.y, ego_aim.frame.x))
                      : std::nullopt;
-        drawHudLayout(hud_for_layout, palette, m_width, m_height);
-        if (s.show_hit_marker) render::drawHitMarker(s.mouse_x, s.mouse_y);
+        drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
+        if (s.show_hit_marker)
+            render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
         if (s.show_scoreboard)
-            render::drawScoreboard(s.scoreboard, s.match.mode, palette, m_width, m_height);
-        render::drawMatchHud(s.match, m_width, m_height);
+            render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
+        render::drawMatchHud(s.match, ui_w, ui_h);
         if (playing && s.ego_has_body && s.debug_overlay)
             drawDebugVectors(m_camera, s.slice, snapshot,
-                             agentDebugOf(s.agent_debug, snapshot.spawn.agent_id));
+                             agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
         if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 
@@ -370,18 +376,20 @@ class Renderer2d final : public Renderer {
         for (SpawnMarker const& m : s.spawn_markers) {
             render::OverviewScreenPoint const c =
                 render::overviewToScreen(view, m.origin.x, m.origin.y);
-            float const cx = c.x;
-            float const cy = c.y;
+            float const cx = c.x / m_ui.scale;
+            float const cy = c.y / m_ui.scale;
             render::drawSpawnMarkerScreen(
                 cx, cy,
-                static_cast<float>(render::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm),
+                static_cast<float>(render::k_map_marker_radius_mm * m_birds_eye.pixels_per_mm) /
+                    m_ui.scale,
                 toColorU8(m.fill), toColorU8(m.ring), m.name.c_str(),
                 static_cast<float>(m.direction.x), -static_cast<float>(m.direction.y));
             // Exclusion ring: a thin unfilled circle of the reservation's world radius, so a
             // same-side reservation nearby is never a surprise.
             if (m.exclusion_radius_mm > 0.0) {
                 float const radius_px =
-                    static_cast<float>(m.exclusion_radius_mm * m_birds_eye.pixels_per_mm);
+                    static_cast<float>(m.exclusion_radius_mm * m_birds_eye.pixels_per_mm) /
+                    m_ui.scale;
                 SDL_Color const ring = toColorU8(m.ring);
                 ImU32 const ring_col =
                     IM_COL32(ring.r, ring.g, ring.b,
@@ -394,7 +402,8 @@ class Renderer2d final : public Renderer {
         if (s.have_live_pick) {
             render::OverviewScreenPoint const pick =
                 render::overviewToScreen(view, s.live_pick_point.x, s.live_pick_point.y);
-            render::drawSpawnDragArrow(pick.x, pick.y, s.mouse_x, s.mouse_y,
+            render::drawSpawnDragArrow(pick.x / m_ui.scale, pick.y / m_ui.scale,
+                                       s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale,
                                        k_birds_eye_live_pick_arm_px);
         }
     }
@@ -405,6 +414,7 @@ class Renderer2d final : public Renderer {
     render::SkiDishHold m_ski_dish_hold;
     int m_width = 0;
     int m_height = 0;
+    render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
     Camera m_camera;
     BirdsEyeCamera m_birds_eye_fit;  // the whole-map fit, built once at construction
     BirdsEyeCamera m_birds_eye;  // applyMapView(m_birds_eye_fit, m_map_view), refreshed per frame

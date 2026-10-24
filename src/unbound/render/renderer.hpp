@@ -281,9 +281,11 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 /// \brief Draws the gravity/ground-friction/air-drag/thrust/net force vectors and the
 ///   ground-normal vector as labeled arrows over the player, via ImGui's foreground draw list.
 /// \detail `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
-/// \pre Call between `ImGui::NewFrame()` and `ImGui::Render()`.
+///   `camera` projects to window pixels; every projected point is divided by `ui_scale` to land in
+///   the logical UI viewport ImGui draws in (render/ui_scale.hpp).
+/// \pre Call between `ImGui::NewFrame()` and `ImGui::Render()`; ui_scale > 0.
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
-                      PlayerDebugInfo const& debug);
+                      PlayerDebugInfo const& debug, float ui_scale);
 
 /// \brief Draws each projectile as a filled circle, sized per its own kind (weapon::describe) and
 ///   coloured `roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon)`.
@@ -316,7 +318,12 @@ struct BirdsEyeCamera {
 
 /// \brief A birds-eye camera fitting the whole of `map` into a `window_width` x `window_height`
 ///   window.
-BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height);
+/// \detail The reserved dialog column is `k_funnel_dialog_reserved_width_px * ui_scale` drawable
+///   pixels (the column is laid out in logical px, render/ui_scale.hpp); with ui_scale 1 the
+///   result equals the unscaled column's.
+/// \pre ui_scale > 0.
+BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height,
+                                  float ui_scale);
 
 /// \brief The bird's-eye camera for `view`: `pixels_per_mm = fit.pixels_per_mm * view.zoom`,
 ///   `origin_screen_x = fit.origin_screen_x - view.center_x_mm * pixels_per_mm`,
