@@ -59,6 +59,7 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                 break;
             }
             case NetEventKind::k_bounce:
+            case NetEventKind::k_melee_swing:
                 break;
             case NetEventKind::k_despawn:
             case NetEventKind::k_explosion: {
