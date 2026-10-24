@@ -336,17 +336,19 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (!m_epoch_ns || jumped || (m_forward && *m_forward != forward)) m_epoch_ns = now_ns;
     m_forward = forward;
     TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
-    SoundScene scene = collectSoundScene(world, tape, now_ns, &m_loop_prev_velocity);
+    SoundScene scene = collectSoundScene(world, tape, now_ns);
     if (clock.paused()) scene.loops.clear();
     scene_queue->publish(std::move(scene));
+    if (jumped) m_last_positions.clear();
     if (!jumped && m_previous_position && position != *m_previous_position) {
         NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
         for (SoundEvent const& event : playbackSoundEvents(
                  reader.oneShotsBetween(*m_previous_position, query_to), *m_previous_position,
-                 position, viewer, world.agents, tape, now_ns)) {
+                 position, viewer, world.agents, m_last_positions, tape, now_ns)) {
             sound_queue->push(event);
         }
     }
+    observeAgentPositions(world.agents, &m_last_positions);
 
     // ISSUE 26-09-30-39 Playback command queue and /restart spool buffer
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
@@ -371,10 +373,38 @@ void SpoolPublisher::reset() {
     m_previous_world.reset();
     m_previous_position.reset();
     m_last_observed_tick.reset();
-    m_loop_prev_velocity.clear();
+    m_last_positions.clear();
     m_decode_failing = false;
     m_epoch_ns.reset();
     m_forward.reset();
+}
+
+SoundQueue* LiveSoundGate::sink() { return &m_held; }
+
+void LiveSoundGate::settle(bool live, std::int64_t live_epoch_ns, SoundQueue* out) {
+    std::vector<SoundEvent> const held = m_held.drain();
+    if (!live) return;
+    for (SoundEvent event : held) {
+        event.tape_epoch_ns = live_epoch_ns;
+        out->push(event);
+    }
+}
+
+std::vector<std::vector<std::byte>> deducedBounceDatagrams(std::vector<BounceEvent> const& own,
+                                                           std::vector<BounceEvent> const& remote,
+                                                           std::uint32_t generation) {
+    std::vector<NetGameEvent> events = bounceNetEvents(own);
+    std::vector<NetGameEvent> const remote_events = bounceNetEvents(remote);
+    events.insert(events.end(), remote_events.begin(), remote_events.end());
+    std::vector<std::vector<std::byte>> out;
+    for (std::size_t first = 0; first < events.size(); first += k_max_game_events_per_message) {
+        std::size_t const last = std::min(first + k_max_game_events_per_message, events.size());
+        out.push_back(encodeGameEvents(
+            std::vector<NetGameEvent>(events.begin() + static_cast<std::ptrdiff_t>(first),
+                                      events.begin() + static_cast<std::ptrdiff_t>(last)),
+            generation));
+    }
+    return out;
 }
 
 SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time,

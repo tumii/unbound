@@ -61,9 +61,8 @@ PlayerState agentWith(std::uint64_t id, WeaponType current_weapon,
 // ---- collectSoundScene ------------------------------------------------------------
 
 TEST(CollectSoundSceneTest, CarriesTheTapeAndStamp) {
-    std::map<std::uint64_t, Vec3d> prev;
     SoundScene const scene =
-        collectSoundScene(WorldState{}, TapeState{.rate = -0.5, .epoch_ns = 77}, 1234, &prev);
+        collectSoundScene(WorldState{}, TapeState{.rate = -0.5, .epoch_ns = 77}, 1234);
     EXPECT_DOUBLE_EQ(scene.tape.rate, -0.5);
     EXPECT_EQ(scene.tape.epoch_ns, 77);
     EXPECT_EQ(scene.stamp_ns, 1234);
@@ -78,8 +77,7 @@ TEST(CollectSoundSceneTest, AnAgentsLoopsComeInKindOrderWithItsKinematics) {
     a.live.body.skiing = true;
     a.live.vitals.overcharge_remaining_ns = 1'000'000 * ns;
     world.agents.push_back(a);
-    std::map<std::uint64_t, Vec3d> prev;
-    SoundScene const scene = collectSoundScene(world, TapeState{}, 0, &prev);
+    SoundScene const scene = collectSoundScene(world, TapeState{}, 0);
     ASSERT_EQ(scene.loops.size(), 5U);
     LoopKind const expected[] = {LoopKind::k_jet, LoopKind::k_attach, LoopKind::k_ski,
                                  LoopKind::k_overcharge, LoopKind::k_spin};
@@ -99,40 +97,27 @@ TEST(CollectSoundSceneTest, AnAgentsLoopsComeInKindOrderWithItsKinematics) {
 TEST(CollectSoundSceneTest, AnIdleAgentWithoutAChaingunHasNoLoops) {
     WorldState world;
     world.agents.push_back(agentWith(1, WeaponType::k_disc_launcher_m));
-    std::map<std::uint64_t, Vec3d> prev;
-    EXPECT_TRUE(collectSoundScene(world, TapeState{}, 0, &prev).loops.empty());
+    EXPECT_TRUE(collectSoundScene(world, TapeState{}, 0).loops.empty());
 }
 
 TEST(CollectSoundSceneTest, AnIdleChaingunStillHasASpinSource) {
     WorldState world;
     world.agents.push_back(agentWith(1, WeaponType::k_chaingun_s));
-    std::map<std::uint64_t, Vec3d> prev;
-    SoundScene const scene = collectSoundScene(world, TapeState{}, 0, &prev);
+    SoundScene const scene = collectSoundScene(world, TapeState{}, 0);
     ASSERT_EQ(scene.loops.size(), 1U);
     EXPECT_EQ(scene.loops[0].kind, LoopKind::k_spin);
     EXPECT_EQ(scene.loops[0].spin_levels, (std::array<double, 2>{0.0, 0.0}));
 }
 
-TEST(CollectSoundSceneTest, AttachCarveWorkUsesAndReplacesThePreviousVelocities) {
+TEST(CollectSoundSceneTest, AttachCarveWorkIsTheAttachCarveLevelOfTheBodysWork) {
     WorldState world;
     PlayerState a = agentWith(2, WeaponType::k_disc_launcher_m);
     a.live.body.ski_locked = true;
+    a.live.body.attach_work_mm_s = 700;
     world.agents.push_back(a);
-    std::map<std::uint64_t, Vec3d> prev{{99, Vec3d{1.0, 2.0, 3.0}}};
-
-    SoundScene const first = collectSoundScene(world, TapeState{}, 0, &prev);
-    ASSERT_EQ(first.loops.size(), 1U);
-    EXPECT_DOUBLE_EQ(first.loops[0].carve_work, 0.0);
-    ASSERT_EQ(prev.size(), 1U);
-    ASSERT_EQ(prev.count(2), 1U);
-    Vec3d const current = prev.at(2);
-    EXPECT_DOUBLE_EQ(current.x, toSoundVelocity(a.live.body.velocity).x);
-    EXPECT_DOUBLE_EQ(current.z, toSoundVelocity(a.live.body.velocity).z);
-
-    Vec3d const earlier{30'000.0, 0.0, 0.0};
-    prev[2] = earlier;
-    SoundScene const second = collectSoundScene(world, TapeState{}, 0, &prev);
-    EXPECT_DOUBLE_EQ(second.loops[0].carve_work, carveWork(earlier, current));
+    SoundScene const scene = collectSoundScene(world, TapeState{}, 0);
+    ASSERT_EQ(scene.loops.size(), 1U);
+    EXPECT_DOUBLE_EQ(scene.loops[0].carve_work, attachCarveLevel(700));
 }
 
 ProjectileState round(std::uint64_t id, std::uint64_t owner, WeaponType w,
@@ -160,8 +145,7 @@ TEST(CollectSoundSceneTest, FlybysAreFreeRoundsOfFlybyWeaponsAfterTheAgents) {
     world.projectiles.push_back(
         round(12, 1, WeaponType::k_grenade_sticky_explosive, ProjectileMotion::k_stuck));
     world.projectiles.push_back(round(13, 5, WeaponType::k_chaingun_l));
-    std::map<std::uint64_t, Vec3d> prev;
-    SoundScene const scene = collectSoundScene(world, TapeState{}, 0, &prev);
+    SoundScene const scene = collectSoundScene(world, TapeState{}, 0);
     ASSERT_EQ(scene.loops.size(), 3U);
     EXPECT_EQ(scene.loops[0].kind, LoopKind::k_jet);
     for (std::size_t i = 1; i < 3; ++i) {
@@ -353,7 +337,9 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
         netEvent(NetEventKind::k_despawn, 104, 2),
         netEvent(NetEventKind::k_fire, 160, 2, WeaponType::k_chaingun_l),
     };
-    std::vector<SoundEvent> const out = liveNetEventSounds(events, k_local, agents, k_now, k_epoch);
+    LedExplosions led;
+    std::vector<SoundEvent> const out =
+        liveNetEventSounds(events, k_local, agents, k_now, k_epoch, &led);
     ASSERT_EQ(out.size(), 3U);
     for (SoundEvent const& e : out) {
         EXPECT_EQ(e.origin, SoundOrigin::k_remote);
@@ -377,7 +363,8 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
 }
 
 TEST(LiveNetEventSoundsTest, EmptyInEmptyOut) {
-    EXPECT_TRUE(liveNetEventSounds({}, 1, {}, k_now, k_epoch).empty());
+    LedExplosions led;
+    EXPECT_TRUE(liveNetEventSounds({}, 1, {}, k_now, k_epoch, &led).empty());
 }
 
 // ---- bounceSoundEvents -----------------------------------------------------------------
@@ -443,13 +430,13 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
         replay::TimedMessage{.time = 1'600 * k_ms_ns * ns,
                              .datagram = encodeHitConfirm(HitConfirmData{3, false})},
         matchEventAt(1'700 * k_ms_ns, MatchEventKind::k_flag_captured),
-        matchEventAt(1'750 * k_ms_ns, MatchEventKind::k_kill),
+        matchEventAt(1'750 * k_ms_ns, MatchEventKind::k_round_start),
         gameEventsAt(2 * k_s, {netEvent(NetEventKind::k_fire, 6, 8)}),
         gameEventsAt(2'500 * k_ms_ns, {netEvent(NetEventKind::k_fire, 7, 8)}),
     };
     TapeState const tape{.rate = 0.5, .epoch_ns = 31};
     std::vector<SoundEvent> const out =
-        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, tape, k_now);
+        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, tape, k_now);
     ASSERT_EQ(out.size(), 5U);
     for (SoundEvent const& e : out) EXPECT_EQ(e.tape_epoch_ns, 31);
 
@@ -486,7 +473,7 @@ TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
         gameEventsAt(1'300 * k_ms_ns, {netEvent(NetEventKind::k_fire, 2, 8)}),
     };
     std::vector<SoundEvent> const out =
-        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {}, k_now);
+        playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {}, {}, k_now);
     ASSERT_EQ(out.size(), 1U);
     EXPECT_EQ(out[0].origin, SoundOrigin::k_remote);
 }
@@ -494,10 +481,10 @@ TEST(PlaybackSoundEventsTest, AnUndecodableDatagramIsSkipped) {
 TEST(PlaybackSoundEventsTest, PausedOrStillTapeIsEmpty) {
     std::vector<replay::TimedMessage> const messages{
         gameEventsAt(1'500 * k_ms_ns, {netEvent(NetEventKind::k_fire, 2, 8)})};
-    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {},
+    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 2 * k_s * ns, std::nullopt, {}, {},
                                     TapeState{.rate = 0.0}, k_now)
                     .empty());
-    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 1 * k_s * ns, std::nullopt, {},
+    EXPECT_TRUE(playbackSoundEvents(messages, 1 * k_s * ns, 1 * k_s * ns, std::nullopt, {}, {},
                                     TapeState{.rate = 1.0}, k_now)
                     .empty());
 }
@@ -507,7 +494,7 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
         netEvent(NetEventKind::k_explosion, 1, 8, WeaponType::k_grenade_impact_explosive);
     std::vector<SoundEvent> const probe =
         playbackSoundEvents({gameEventsAt(1 * k_s, {blast})}, 0 * ns, 1 * k_s * ns, std::nullopt,
-                            {}, TapeState{.rate = 1.0}, k_now);
+                            {}, {}, TapeState{.rate = 1.0}, k_now);
     ASSERT_EQ(probe.size(), 1U);
     double const rate = -1.0;
     std::int64_t const lead = reverseLeadNs(cueDurationNs(probe[0]), rate);
@@ -518,7 +505,7 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
     TapeState const tape{.rate = rate, .epoch_ns = 9};
     auto at = [&](std::int64_t t_ns) {
         return playbackSoundEvents({gameEventsAt(t_ns, {blast})}, from * ns, to * ns, std::nullopt,
-                                   {}, tape, k_now);
+                                   {}, {}, tape, k_now);
     };
     std::vector<SoundEvent> const at_to = at(to - lead);
     ASSERT_EQ(at_to.size(), 1U);
@@ -723,7 +710,6 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
     constexpr int k_rate = 48'000;
     constexpr int k_chunk = k_rate / 100;
     SoundMixer mixer(k_rate);
-    std::map<std::uint64_t, Vec3d> prev;
     std::unordered_set<std::uint64_t> scheduled;
     std::vector<float> audio;
     std::size_t max_one_shots = 0;
@@ -739,7 +725,7 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
         world = stepWorld(world, input, map, nullptr, &events);
         mixer.setListener(ListenerPose{
             .position = toSoundVec3(world.agents.at(0).live.body.position), .agent_id = 1});
-        mixer.setScene(collectSoundScene(world, TapeState{}, now, &prev));
+        mixer.setScene(collectSoundScene(world, TapeState{}, now));
         for (SoundEvent const& e :
              authoritativeEventSounds(events, world.agents, now, 0, &scheduled)) {
             bounces += e.kind == SoundKind::k_bounce ? 1 : 0;
