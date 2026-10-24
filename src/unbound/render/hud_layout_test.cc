@@ -19,6 +19,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 
 // The HUD-as-data grammar: parseHudElement/serializeHudElement round-trip identity, the whole-
@@ -1983,6 +1984,292 @@ TEST(FitHudLinesTest, TooShortBarsAreBothLeftAndEachWarnedOnce) {
         EXPECT_EQ(
             std::count(fit.warnings.begin(), fit.warnings.end(), name + ": no room at 400x300"), 1)
             << name;
+    }
+}
+
+// -- fitHudLines: weapons backdrop, centre column, logical viewports ----------------------------
+
+// The height fitHudLines and the drawer grow a weapons backdrop panel to: six rows plus margins.
+constexpr float k_six_row_backdrop_h =
+    static_cast<float>(k_hud_weapons_max_rows) * k_hud_row_pitch_px +
+    2.0f * k_hud_row_backdrop_margin_px;
+
+// `e` re-authored at `height`, its resolved rect's bottom edge, left edge and width kept.
+HudElement withBottomFixedHeight(HudElement e, float height, float w, float h) {
+    HudRect const r = resolveHudRect(e, w, h, 0, 0);
+    e.anchor = HudAnchor::k_top_left;
+    e.pivot = HudAnchor::k_bottom_left;
+    e.offset_x = r.x;
+    e.offset_y = r.y + r.h;
+    e.height = height;
+    return e;
+}
+
+// Groups that hold an enabled `weapons` element.
+std::vector<std::string> weaponsGroups(std::vector<HudElement> const& elements) {
+    std::vector<std::string> groups;
+    for (HudElement const& e : elements) {
+        if (e.enabled && e.type == HudElementType::k_weapons && !e.group.empty()) {
+            groups.push_back(e.group);
+        }
+    }
+    return groups;
+}
+
+bool isWeaponsBackdrop(HudElement const& e, std::vector<std::string> const& groups) {
+    return e.enabled && e.type == HudElementType::k_panel && !e.group.empty() &&
+           std::find(groups.begin(), groups.end(), e.group) != groups.end();
+}
+
+// `lines` with every weapons backdrop panel re-authored at `height` (bottom edge kept).
+std::array<std::string, 64> withWeaponsBackdropHeight(std::array<std::string, 64> lines,
+                                                      float height, float w, float h) {
+    std::vector<std::string> const groups = weaponsGroups(parseHudLayout(lines).elements);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        auto const parsed = parseHudElement(lines[i], i);
+        auto const* e = std::get_if<HudElement>(&parsed);
+        if (e != nullptr && isWeaponsBackdrop(*e, groups)) {
+            lines[i] = serializeHudElement(withBottomFixedHeight(*e, height, w, h));
+        }
+    }
+    return lines;
+}
+
+// Every pair of enabled sized elements sharing no group, with weapons backdrops grown to six
+// rows (when shorter), must not intersect at w x h.
+void expectNoOverlapWithSixRowBackdrop(std::array<std::string, 64> const& lines, float w, float h,
+                                       std::string_view what) {
+    std::vector<HudElement> const all = parseHudLayout(lines).elements;
+    std::vector<std::string> const groups = weaponsGroups(all);
+    std::vector<std::pair<HudElement, HudRect>> placed;
+    for (HudElement const& e : all) {
+        if (!e.enabled || !isSized(e.type)) continue;
+        HudElement shown = e;
+        if (isWeaponsBackdrop(e, groups) && e.height < k_six_row_backdrop_h) {
+            shown = withBottomFixedHeight(e, k_six_row_backdrop_h, w, h);
+        }
+        placed.emplace_back(e, resolveHudRect(shown, w, h, 0, 0));
+    }
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        for (std::size_t j = i + 1; j < placed.size(); ++j) {
+            HudElement const& a = placed[i].first;
+            HudElement const& b = placed[j].first;
+            if (!a.group.empty() && a.group == b.group) continue;
+            EXPECT_FALSE(intersects(placed[i].second, placed[j].second))
+                << what << ": " << a.name << " overlaps " << b.name << " at " << w << "x" << h;
+        }
+    }
+}
+
+std::vector<std::pair<float, float>> oddLogicalViewports() {
+    std::vector<std::pair<float, float>> out{
+        {1280.0f, 720.0f}, {1366.0f, 768.0f}, {1280.0f, 1024.0f}};
+    for (auto const& [pw, ph] : {std::pair{2560, 1080}, std::pair{1152, 864}}) {
+        UiViewport const ui = uiViewport(pw, ph);
+        out.emplace_back(ui.width, ui.height);
+    }
+    return out;
+}
+
+TEST(FitHudLinesTest, ShippedFileLayoutFittedOrNotHasNoOverlapAtOddLogicalViewports) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : oddLogicalViewports()) {
+        expectNoOverlapWithSixRowBackdrop(input, w, h, "unfitted");
+        expectNoOverlapWithSixRowBackdrop(fitHudLines(input, w, h).lines, w, h, "fitted");
+    }
+}
+
+TEST(FitHudLinesTest, ShortWeaponsBackdropFitsTheBarsAsIfAuthoredAtSixRows) {
+    std::array<std::string, 64> const input = fileHudLines();
+    float const short_h = k_six_row_backdrop_h / 2.0f;
+    for (auto const& [w, h] : oddLogicalViewports()) {
+        HudFit const short_fit = fitHudLines(withWeaponsBackdropHeight(input, short_h, w, h), w, h);
+        HudFit const tall_fit =
+            fitHudLines(withWeaponsBackdropHeight(input, k_six_row_backdrop_h, w, h), w, h);
+        for (std::string_view const name : {"speed_l", "speed_r"}) {
+            HudRect const a = rectOfName(short_fit.lines, name, w, h);
+            HudRect const b = rectOfName(tall_fit.lines, name, w, h);
+            EXPECT_FLOAT_EQ(a.y, b.y) << name << " at " << w << "x" << h;
+            EXPECT_FLOAT_EQ(a.h, b.h) << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+constexpr float k_fit_gap_px = 16.0f;  // fitHudLines' documented g
+
+TEST(FitHudLinesTest, CentreColumnChatAndEventLogEndAtLeastAGapOutsideTheScore) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : oddLogicalViewports()) {
+        HudFit const fit = fitHudLines(input, w, h);
+        HudRect const score = rectOfName(fit.lines, "score", w, h);
+        HudRect const chat = rectOfName(fit.lines, "chat", w, h);
+        HudRect const log = rectOfName(fit.lines, "eventlog", w, h);
+        EXPECT_LE(chat.x + chat.w, score.x - k_fit_gap_px + 0.01f) << w << "x" << h;
+        EXPECT_GE(log.x, score.x + score.w + k_fit_gap_px - 0.01f) << w << "x" << h;
+    }
+}
+
+TEST(FitHudLinesTest, CentreColumnNeverWidensChatOrEventLog) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : oddLogicalViewports()) {
+        HudFit const fit = fitHudLines(input, w, h);
+        for (std::string_view const name : {"chat", "eventlog"}) {
+            EXPECT_LE(rectOfName(fit.lines, name, w, h).w, rectOfName(input, name, w, h).w)
+                << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+TEST(FitHudLinesTest, WithoutScoreChatAndEventLogKeepTheirWidths) {
+    std::array<std::string, 64> const input = withoutName(fileHudLines(), "score");
+    for (auto const& [w, h] : oddLogicalViewports()) {
+        HudFit const fit = fitHudLines(input, w, h);
+        for (std::string_view const name : {"chat", "eventlog"}) {
+            EXPECT_FLOAT_EQ(rectOfName(fit.lines, name, w, h).w, rectOfName(input, name, w, h).w)
+                << name << " at " << w << "x" << h;
+        }
+    }
+}
+
+TEST(FitHudLinesTest, ANarrowCentreColumnKeepsTheWidthAndWarnsOncePerElement) {
+    std::array<std::string, 64> input = fileHudLines();
+    std::size_t const score = *indexOfName(input, "score");
+    HudElement wide = parseOk(input[score]);
+    wide.width = 1280.0f;  // the score fills the screen: no column is left beside it
+    input[score] = serializeHudElement(wide);
+    HudFit const fit = fitHudLines(input, 1280.0f, 720.0f);
+    for (std::string const name : {"chat", "eventlog"}) {
+        EXPECT_FLOAT_EQ(rectOfName(fit.lines, name, 1280.0f, 720.0f).w,
+                        rectOfName(input, name, 1280.0f, 720.0f).w)
+            << name;
+        EXPECT_EQ(
+            std::count(fit.warnings.begin(), fit.warnings.end(), name + ": no room at 1280x720"), 1)
+            << name;
+    }
+}
+
+TEST(FitHudLinesTest, IsIdempotentAtOddLogicalViewports) {
+    std::array<std::string, 64> const input = fileHudLines();
+    for (auto const& [w, h] : oddLogicalViewports()) {
+        HudFit const once = fitHudLines(input, w, h);
+        EXPECT_EQ(fitHudLines(once.lines, w, h).lines, once.lines) << w << "x" << h;
+    }
+}
+
+TEST(DefaultHudLinesTest, IsAlreadyFittedAtTheReferenceViewport) {
+    HudFit const fit = fitHudLines(defaultHudLines(), k_ui_reference_width, k_ui_reference_height);
+    EXPECT_EQ(fit.lines, defaultHudLines());
+    EXPECT_TRUE(fit.warnings.empty());
+}
+
+// -- spectator defaults ------------------------------------------------------------------------
+
+// The spectator_element_* lines the shipped configs/default.hud.cfg carries.
+std::array<std::string, 64> fileSpectatorLines() {
+    std::ifstream file("configs/default.hud.cfg");
+    std::ostringstream text;
+    text << file.rdbuf();
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_hud, text.str());
+    EXPECT_TRUE(parsed.ok());
+    std::array<std::string, 64> lines{};
+    std::string_view const prefix = "spectator_element_";
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!field.key.starts_with(prefix)) continue;
+        int const n = std::stoi(std::string(field.key.substr(prefix.size())));
+        auto const* spec = std::get_if<StringField>(&field.spec);
+        if (spec == nullptr || n < 1 || n > 64) continue;
+        lines[static_cast<std::size_t>(n - 1)] = parsed.config.*(spec->member);
+    }
+    return lines;
+}
+
+TEST(SpectatorDefaultsTest, NoTwoEnabledSizedElementsIntersectAtTheReference) {
+    HudLayout const layout = parseHudLayout(fileSpectatorLines());
+    EXPECT_TRUE(layout.errors.empty());
+    float const w = k_ui_reference_width;
+    float const h = k_ui_reference_height;
+    std::vector<HudElement> sized;
+    for (HudElement const& e : layout.elements) {
+        if (e.enabled && isSized(e.type)) sized.push_back(e);
+    }
+    ASSERT_FALSE(sized.empty());
+    for (std::size_t i = 0; i < sized.size(); ++i) {
+        for (std::size_t j = i + 1; j < sized.size(); ++j) {
+            EXPECT_FALSE(intersects(resolveHudRect(sized[i], w, h, 0, 0),
+                                    resolveHudRect(sized[j], w, h, 0, 0)))
+                << sized[i].name << " overlaps " << sized[j].name;
+        }
+    }
+}
+
+TEST(SpectatorDefaultsTest, BarsSitBelowTheScoreAndInTheTopQuarter) {
+    std::array<std::string, 64> const lines = fileSpectatorLines();
+    float const w = k_ui_reference_width;
+    float const h = k_ui_reference_height;
+    HudRect const score = rectOfName(lines, "score", w, h);
+    int bars = 0;
+    for (HudElement const& e : parseHudLayout(lines).elements) {
+        if (!e.enabled || e.type != HudElementType::k_bar) continue;
+        ++bars;
+        HudRect const r = resolveHudRect(e, w, h, 0, 0);
+        EXPECT_GE(r.y, score.y + score.h) << e.name;
+        EXPECT_LE(r.y + r.h, h / 4.0f) << e.name;
+    }
+    EXPECT_GT(bars, 0);
+}
+
+// -- eventLogPlateRect -------------------------------------------------------------------------
+
+constexpr HudRect k_log_rect{900.0f, 88.0f, 344.0f, 360.0f};
+
+TEST(EventLogPlateRectTest, NoLinesGivesZeroSizeAtTheTopRightCorner) {
+    HudRect const plate = eventLogPlateRect(k_log_rect, {}, 13.0f);
+    EXPECT_FLOAT_EQ(plate.x, k_log_rect.x + k_log_rect.w);
+    EXPECT_FLOAT_EQ(plate.y, k_log_rect.y);
+    EXPECT_FLOAT_EQ(plate.w, 0.0f);
+    EXPECT_FLOAT_EQ(plate.h, 0.0f);
+}
+
+TEST(EventLogPlateRectTest, OneShortLineHugsTheLineWithPaddingAndOneLineHeight) {
+    std::array<float, 1> const widths{100.0f};
+    HudRect const plate = eventLogPlateRect(k_log_rect, widths, 13.0f);
+    EXPECT_FLOAT_EQ(plate.w, 100.0f + 2.0f * k_event_log_plate_pad_x_px);
+    EXPECT_FLOAT_EQ(plate.h, 13.0f + k_event_log_line_gap_px);
+    EXPECT_FLOAT_EQ(plate.x + plate.w, k_log_rect.x + k_log_rect.w);
+    EXPECT_FLOAT_EQ(plate.y, k_log_rect.y);
+}
+
+TEST(EventLogPlateRectTest, TheWidestLineSetsTheWidthAndEveryLineAddsAHeight) {
+    std::array<float, 3> const widths{40.0f, 120.0f, 80.0f};
+    HudRect const plate = eventLogPlateRect(k_log_rect, widths, 13.0f);
+    EXPECT_FLOAT_EQ(plate.w, 120.0f + 2.0f * k_event_log_plate_pad_x_px);
+    EXPECT_FLOAT_EQ(plate.h, 3.0f * (13.0f + k_event_log_line_gap_px));
+}
+
+TEST(EventLogPlateRectTest, LinesWiderThanTheRectClampToItsWidth) {
+    std::array<float, 2> const widths{50.0f, k_log_rect.w + 10.0f};
+    HudRect const plate = eventLogPlateRect(k_log_rect, widths, 13.0f);
+    EXPECT_FLOAT_EQ(plate.w, k_log_rect.w);
+    EXPECT_FLOAT_EQ(plate.x, k_log_rect.x);
+}
+
+TEST(EventLogPlateRectTest, MoreLinesThanFitClampToTheRectHeight) {
+    std::vector<float> const widths(100, 60.0f);
+    HudRect const plate = eventLogPlateRect(k_log_rect, widths, 13.0f);
+    EXPECT_FLOAT_EQ(plate.h, k_log_rect.h);
+}
+
+TEST(EventLogPlateRectTest, RightEdgeIsFlushAndThePlateStaysInsideTheRect) {
+    for (std::size_t n = 0; n <= 40; n += 5) {
+        for (float const width : {0.0f, 10.0f, 200.0f, 400.0f}) {
+            std::vector<float> const widths(n, width);
+            HudRect const plate = eventLogPlateRect(k_log_rect, widths, 13.0f);
+            EXPECT_FLOAT_EQ(plate.x + plate.w, k_log_rect.x + k_log_rect.w) << n << " " << width;
+            EXPECT_GE(plate.x, k_log_rect.x);
+            EXPECT_GE(plate.y, k_log_rect.y);
+            EXPECT_LE(plate.w, k_log_rect.w);
+            EXPECT_LE(plate.y + plate.h, k_log_rect.y + k_log_rect.h);
+        }
     }
 }
 
