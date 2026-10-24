@@ -20,6 +20,7 @@ namespace unbound::render3d {
 ///   `buildLoft` of two circular rings at the ends, 16 points each, flat caps. Every vertex lies
 ///   within `radius_mm` (1e-3) of the segment.
 /// \pre `from != to`; `radius_mm > 0`.
+/// \todo ISSUE 26-10-24-03 buildTubeMesh has no production caller
 [[nodiscard]] EntityMeshData buildTubeMesh(std::array<double, 3> const& from,
                                            std::array<double, 3> const& to, double radius_mm,
                                            FrameOffsetMm bone_joint);

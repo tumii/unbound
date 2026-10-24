@@ -11,3 +11,4 @@ Art review of the torso cascades. Head-on at 1.5 m and 3 m the lips are thin unb
 - [ ] (d) [head-on, three-quarter] Between the lines the plates read as one flat sheet; the step does not show under each lip.
 - [ ] (e) [taste, heavy from above] The heavy's lips still read as a 5-10 px bar from an elevated view.
 - [ ] (f) [abdomen] A dotted grey hairline along the abdomen's first (unlit) chevron edge just under the breastplate (`r2/torso/medium/front_1m5`).
+- [ ] (g) [taste, straps from above] The straps read as low-poly faceted bands (`generated/sv/armor-5-pack/strap/*/post_top`).
