@@ -11,7 +11,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/debug.hpp"
 
-// The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
+// The 3D path's world-anchored ImGui overlays, drawn into the background draw list (under the HUD
+// layout and every ImGui window): the perspective-anchored
 // nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground
 // normal, and the Tab scoreboard. The center crosshair belongs to the HUD layout (render/hud.cpp's
 // drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it, not

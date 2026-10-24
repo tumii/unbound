@@ -41,7 +41,7 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
     ui::SpawnMarkerRing const geom = ui::spawnMarkerRing(
         projected_radius_px, k_spawn_marker_min_radius_px, k_spawn_marker_min_thickness_px,
         k_spawn_marker_ring_thickness_fraction);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImU32 const fill_col = IM_COL32(fill.r, fill.g, fill.b, k_spawn_marker_fill_alpha);
     ImU32 const ring_col = IM_COL32(ring.r, ring.g, ring.b, 255);
     ImVec2 const center(cx, cy);
@@ -94,7 +94,7 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
                  static_cast<int>(color.b * 255.0f), static_cast<int>(color.a * 255.0f));
     float const shaft_width =
         std::max(k_min_shaft_width_px, k_shaft_width_fraction * marker_radius_px);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     draw_list->AddLine(ImVec2(arrow.shaft_from_x, arrow.shaft_from_y),
                        ImVec2(arrow.shaft_to_x, arrow.shaft_to_y), im_color, shaft_width);
     draw_list->AddTriangleFilled(ImVec2(arrow.tip_x, arrow.tip_y),

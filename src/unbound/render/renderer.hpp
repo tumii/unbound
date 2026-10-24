@@ -279,7 +279,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
                          ColorPalette const& palette);
 
 /// \brief Draws the gravity/ground-friction/air-drag/thrust/net force vectors and the
-///   ground-normal vector as labeled arrows over the player, via ImGui's foreground draw list.
+///   ground-normal vector as labeled arrows over the player, via ImGui's background draw list.
 /// \detail `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
 ///   `camera` projects to window pixels; every projected point is divided by `ui_scale` to land in
 ///   the logical UI viewport ImGui draws in (render/ui_scale.hpp).

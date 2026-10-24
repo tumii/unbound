@@ -488,6 +488,78 @@ class Renderer3d final : public Renderer {
         int const ui_w = static_cast<int>(m_ui.width);
         int const ui_h = static_cast<int>(m_ui.height);
         drawProfilePanel(hud, ui_w, ui_h);
+        // World-anchored marks first: the debug vectors, nameplates, knowledge markers and flag
+        // markers go into the ImGui background draw list before drawHudLayout, so the HUD covers
+        // them and every ImGui window covers both. Gated on `!hud.modal_open` so a modal hides
+        // them along with the gameplay HUD (HudState::modal_open's own doc). The ego's own
+        // nameplate is never drawn: the status box shows the same vitals.
+        if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
+            render::drawDebugVectors3d(cam, ui_w, ui_h, snapshot,
+                                       agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
+                                       hud.layout);
+        }
+        if (!hud.modal_open && playing) {
+            for (RenderAgent const& agent : s.agents) {
+                if (insideFollowCamera(s, agent.state)) continue;
+                int const quarters =
+                    agent.info.has_value() ? agent.info->quarters : k_info_quarters;
+                if (quarters >= k_info_quarters) {
+                    render::drawNameplate3d(cam, ui_w, ui_h, agent.state, agent.name.c_str(),
+                                            toFColor(agent.colors.player),
+                                            toFColor(agent.colors.effect));
+                }
+                if (agent.info.has_value() && quarters > 0) {
+                    render3d::EntityRenderer::CapsuleDims const dims =
+                        render::capsuleDimsForSuit(agent.state.spawn.suit_type);
+                    Vec3 const feet = toRenderVec3(agent.state.live.body.position);
+                    Vec3 const top{feet.x, feet.y,
+                                   feet.z + static_cast<double>(dims.cylinder_height_mm) +
+                                       2.0 * static_cast<double>(dims.radius_mm)};
+                    SDL_FColor effect = toFColor(agent.colors.effect);
+                    effect.a = 1.0f;
+                    render::drawKnowledgeMarker3d(cam, ui_w, ui_h, feet, top, effect, quarters);
+                }
+            }
+            // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
+            // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
+            // off-stand flag gets a marker, never a return one).
+            std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.spawn.agent_id : 0;
+            std::uint8_t const flag_viewer_team =
+                s.ego_has_body ? s.ego.spawn.team_id : k_spectator_team;
+            for (ui::FlagHighlight const& highlight :
+                 ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)) {
+                FlagState const& flag = s.flags[highlight.flag_index];
+                FlagPresentation const flag_presentation =
+                    sceneFlagPresentationOf(s, highlight.flag_index);
+                FlagPose pose;
+                if (highlight.at_stand) {
+                    pose = flagPoseAt(unbound::Vec3<double>{
+                        static_cast<double>(toMillimeters(flag.spawn.stand.x)),
+                        static_cast<double>(toMillimeters(flag.spawn.stand.y)),
+                        static_cast<double>(toMillimeters(flag.spawn.stand.z))});
+                } else if (flag.live.phase == FlagPhase::k_carried) {
+                    PlayerState const* holder = findHolder(s, flag.live.holder);
+                    if (holder == nullptr) continue;
+                    pose =
+                        heldFlagPose(*holder, flag, flag_presentation, agentAim(s, *holder).frame,
+                                     tickFromNanos(s.pose_ns), agentMotion(s, *holder));
+                } else {
+                    pose = flagPoseAt(unbound::Vec3<double>{
+                        static_cast<double>(toMillimeters(flag.live.position.x)),
+                        static_cast<double>(toMillimeters(flag.live.position.y)),
+                        static_cast<double>(toMillimeters(flag.live.position.z))});
+                }
+                SDL_FColor const marker_color =
+                    opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
+                char const* label =
+                    highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
+                render::drawFlagMarker3d(cam, ui_w, ui_h, toVec3(pose.pole_bottom),
+                                         toVec3(pose.pole_top), marker_color, label);
+            }
+        }
+        if (!playing) drawOverviewSymbols3d(hud, palette, cam);
+        if (!playing) drawSpawnMarkerRings(s, cam);
+        if (!playing) drawMapSelectPreviewOverlay(s, cam);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
         // gameplay_hud/aim_hud are the conditions the status bars/weapons/the speed bar and the
         // crosshair draw under. aim_hud is the crosshair's own gate (the drawAttachIndicator3d
@@ -542,82 +614,6 @@ class Renderer3d final : public Renderer {
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
         render::drawMatchHud(s.match, ui_w, ui_h);
-        // drawDebugVectors3d (the force widget + ground-normal line) and the nameplate loop below
-        // both draw to the ImGui foreground draw list, which paints over every ordinary window --
-        // an opaque modal (settings/loadout/connecting) drawn earlier this frame would otherwise
-        // never actually hide either. Both gated on `!hud.modal_open` alongside their existing
-        // conditions (HudState::modal_open's own doc).
-        if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
-            render::drawDebugVectors3d(cam, ui_w, ui_h, snapshot,
-                                       agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
-                                       hud.layout);
-        }
-        if (!hud.modal_open && playing) {
-            for (RenderAgent const& agent : s.agents) {
-                if (insideFollowCamera(s, agent.state)) continue;
-                int const quarters =
-                    agent.info.has_value() ? agent.info->quarters : k_info_quarters;
-                if (quarters >= k_info_quarters) {
-                    render::drawNameplate3d(cam, ui_w, ui_h, agent.state, agent.name.c_str(),
-                                            toFColor(agent.colors.player),
-                                            toFColor(agent.colors.effect));
-                }
-                if (agent.info.has_value() && quarters > 0) {
-                    render3d::EntityRenderer::CapsuleDims const dims =
-                        render::capsuleDimsForSuit(agent.state.spawn.suit_type);
-                    Vec3 const feet = toRenderVec3(agent.state.live.body.position);
-                    Vec3 const top{feet.x, feet.y,
-                                   feet.z + static_cast<double>(dims.cylinder_height_mm) +
-                                       2.0 * static_cast<double>(dims.radius_mm)};
-                    SDL_FColor effect = toFColor(agent.colors.effect);
-                    effect.a = 1.0f;
-                    render::drawKnowledgeMarker3d(cam, ui_w, ui_h, feet, top, effect, quarters);
-                }
-            }
-            if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
-                render::drawNameplate3d(cam, ui_w, ui_h, snapshot, s.ego_name.c_str(), player_color,
-                                        player_effect_color);
-            }
-            // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
-            // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
-            // off-stand flag gets a marker, never a return one).
-            std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.spawn.agent_id : 0;
-            std::uint8_t const flag_viewer_team =
-                s.ego_has_body ? s.ego.spawn.team_id : k_spectator_team;
-            for (ui::FlagHighlight const& highlight :
-                 ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)) {
-                FlagState const& flag = s.flags[highlight.flag_index];
-                FlagPresentation const flag_presentation =
-                    sceneFlagPresentationOf(s, highlight.flag_index);
-                FlagPose pose;
-                if (highlight.at_stand) {
-                    pose = flagPoseAt(unbound::Vec3<double>{
-                        static_cast<double>(toMillimeters(flag.spawn.stand.x)),
-                        static_cast<double>(toMillimeters(flag.spawn.stand.y)),
-                        static_cast<double>(toMillimeters(flag.spawn.stand.z))});
-                } else if (flag.live.phase == FlagPhase::k_carried) {
-                    PlayerState const* holder = findHolder(s, flag.live.holder);
-                    if (holder == nullptr) continue;
-                    pose =
-                        heldFlagPose(*holder, flag, flag_presentation, agentAim(s, *holder).frame,
-                                     tickFromNanos(s.pose_ns), agentMotion(s, *holder));
-                } else {
-                    pose = flagPoseAt(unbound::Vec3<double>{
-                        static_cast<double>(toMillimeters(flag.live.position.x)),
-                        static_cast<double>(toMillimeters(flag.live.position.y)),
-                        static_cast<double>(toMillimeters(flag.live.position.z))});
-                }
-                SDL_FColor const marker_color =
-                    opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
-                char const* label =
-                    highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
-                render::drawFlagMarker3d(cam, ui_w, ui_h, toVec3(pose.pole_bottom),
-                                         toVec3(pose.pole_top), marker_color, label);
-            }
-        }
-        if (!playing) drawOverviewSymbols3d(hud, palette, cam);
-        if (!playing) drawSpawnMarkerRings(s, cam);
-        if (!playing) drawMapSelectPreviewOverlay(s, cam);
 
         phase.emplace("render.imgui");
         ImGui::Render();
@@ -1081,7 +1077,7 @@ class Renderer3d final : public Renderer {
         SDL_Color const ring = toColorU8(m.ring);
         ImU32 const ring_col = IM_COL32(
             ring.r, ring.g, ring.b, static_cast<int>(render::k_spawn_ghost_sphere_alpha * 255.0f));
-        ImGui::GetForegroundDrawList()->AddCircle(
+        ImGui::GetBackgroundDrawList()->AddCircle(
             ImVec2(static_cast<float>(origin_sp.x), static_cast<float>(origin_sp.y)), radius_px,
             ring_col);
     }
@@ -1116,7 +1112,7 @@ class Renderer3d final : public Renderer {
             marker_radius_px = static_cast<float>(std::sqrt(dx * dx + dy * dy));
         }
 
-        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
         auto const im_color = [](SDL_FColor c) {
             return IM_COL32(static_cast<int>(c.r * 255.0f), static_cast<int>(c.g * 255.0f),
                             static_cast<int>(c.b * 255.0f), static_cast<int>(c.a * 255.0f));
@@ -1153,7 +1149,7 @@ class Renderer3d final : public Renderer {
                                Camera3D const& cam) {
         if (hud_state.overview == nullptr) return;
         OverviewFrame const& frame = *hud_state.overview;
-        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
 
         render::OverviewView scale_view;
         scale_view.width = m_ui.width;

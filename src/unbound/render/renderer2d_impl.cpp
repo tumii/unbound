@@ -192,16 +192,18 @@ class Renderer2d final : public Renderer {
         hud_for_layout.viewer_heading_yaw_override =
             ego_aims ? std::optional<double>(std::atan2(ego_aim.frame.y, ego_aim.frame.x))
                      : std::nullopt;
+        // World-anchored marks go into the ImGui background draw list before the HUD layout, so
+        // the HUD covers them and every ImGui window covers both.
+        if (playing && s.ego_has_body && s.debug_overlay)
+            drawDebugVectors(m_camera, s.slice, snapshot,
+                             agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
+        if (!playing) drawSpawnMarkers(s);
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
         if (s.show_hit_marker)
             render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
         if (s.show_scoreboard)
             render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
         render::drawMatchHud(s.match, ui_w, ui_h);
-        if (playing && s.ego_has_body && s.debug_overlay)
-            drawDebugVectors(m_camera, s.slice, snapshot,
-                             agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
-        if (!playing) drawSpawnMarkers(s);
         ImGui::Render();
 
         // --- World ---
@@ -370,7 +372,7 @@ class Renderer2d final : public Renderer {
     void drawSpawnMarkers(FrameScene const& s) {
         // Birds-eye is north-up: world (x, y) maps to screen through overviewToScreen (world +y
         // is screen UP), the same mapping drawBirdsEyeView uses for every other overlay.
-        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
         render::OverviewView const view =
             birdsEyeOverviewView(m_birds_eye, m_map->width_m * 1000.0, m_map->depth_m * 1000.0);
         for (SpawnMarker const& m : s.spawn_markers) {

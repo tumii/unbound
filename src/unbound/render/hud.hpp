@@ -57,7 +57,7 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `viewport_w` x `viewport_h` viewport.
 /// \detail `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp); every
 ///   rect, offset and font size is in its logical px. A `k_chat` element is skipped -- main.cpp
-///   draws the chat log/input itself (an interactive ImGui window, not a foreground overlay) using
+///   draws the chat log/input itself (an interactive ImGui window, not a draw-list overlay) using
 ///   the first enabled `k_chat` element's own resolved rect. `hud_state.layout == nullptr` draws
 ///   nothing. Dispatches by HudElement::type to an internal drawer per type
 ///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap/crosshair); `bar`
@@ -72,8 +72,10 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `hud_state.overview` (terrain from `hud_state.overview_terrain` when the element's `terrain`
 ///   is set) per render/minimap_layout.hpp's fit, gated on `hud_state.world_hud &&
 ///   hud_state.overview != nullptr`; a null `overview_terrain` only drops the terrain layer. Every
-///   drawer is ImGui-foreground-draw-list based (no ImGui::Begin window), so elements never fight
-///   over window IDs no matter how many of the same type appear. Beyond `enabled`, `fps`/`ping`
+///   drawer draws into ImGui's background draw list (no ImGui::Begin window), so elements never
+///   fight over window IDs no matter how many of the same type appear, and every ImGui window
+///   (menus, panels, chat, prompts) covers the HUD; the backend draws its world-anchored marks into
+///   the same list first, so the HUD covers them. Beyond `enabled`, `fps`/`ping`
 ///   always draw; `minimap` requires `hud_state.world_hud && !hud_state.slice_view` (hidden while
 ///   the frame is a clamped-slice view); `bar` additionally requires
 ///   `hud_state.bar_stat_visible[stat]`; `panel`/`bar`/`weapons`/`debug_vectors` additionally

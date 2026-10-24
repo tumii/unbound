@@ -1776,7 +1776,7 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
                       PlayerDebugInfo const& debug, float ui_scale) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
 
     Capsule const capsule = suitCapsule(state.spawn.suit_type);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
