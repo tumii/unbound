@@ -739,6 +739,10 @@ void expectDocumentedDraws(PlayerState const& state, WeaponAim const& aim, TickP
         BodyPartPose const& part = parts.parts[i];
         if (part.kind == BodyPartKind::k_hand) continue;
         if (scope == SuitMeshScope::k_first_person_arms && !isArmPart(part.kind)) continue;
+        if (scope == SuitMeshScope::k_first_person_body &&
+            (part.kind == BodyPartKind::k_head || part.kind == BodyPartKind::k_jaw)) {
+            continue;
+        }
         SCOPED_TRACE(i);
         ASSERT_LT(at, draws.size());
         expectDrawOnFrame(draws[at++], table.base_mesh[s][i], part.frame_origin, part.frame_right,
@@ -794,7 +798,8 @@ TEST(SuitMeshDrawsTest, WithoutArmourNoArmourMeshIsDrawn) {
         WeaponAim const aim = egoAim(state);
         TickPoint const now = tickFromNanos(k_pose_ns);
         for (SuitMeshScope const scope :
-             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms}) {
+             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms,
+              SuitMeshScope::k_first_person_body}) {
             std::vector<SuitMeshDraw> const draws = suitMeshDraws(
                 state, AgentPresentation{}, aim, now, BodyMotion{}, table, scope, false);
             for (SuitMeshDraw const& draw : draws) {
@@ -818,7 +823,8 @@ TEST(SuitMeshDrawsTest, OnlyBaseDrawsCarryTheMailPatternAndOnlyWithArmour) {
         auto const s = static_cast<std::size_t>(suit);
         PlayerState const state = meshAgent(suit);
         for (SuitMeshScope const scope :
-             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms}) {
+             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms,
+              SuitMeshScope::k_first_person_body}) {
             for (bool const armor : {false, true}) {
                 std::vector<SuitMeshDraw> const draws =
                     suitMeshDraws(state, AgentPresentation{}, egoAim(state),
@@ -842,7 +848,8 @@ TEST(SuitMeshDrawsTest, NoDrawUsesAHandsBaseMesh) {
         auto const s = static_cast<std::size_t>(suit);
         PlayerState const state = meshAgent(suit);
         for (SuitMeshScope const scope :
-             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms}) {
+             {SuitMeshScope::k_whole, SuitMeshScope::k_first_person_arms,
+              SuitMeshScope::k_first_person_body}) {
             for (bool const armor : {false, true}) {
                 std::vector<SuitMeshDraw> const draws =
                     suitMeshDraws(state, AgentPresentation{}, egoAim(state),
@@ -858,19 +865,124 @@ TEST(SuitMeshDrawsTest, NoDrawUsesAHandsBaseMesh) {
     }
 }
 
-TEST(SuitMeshDrawsTest, FirstPersonArmsDrawOnlyElbowsAndForearmsThenTheHands) {
+TEST(SuitMeshDrawsTest, FirstPersonArmsDrawTheFourArmPartKindsThenTheHands) {
     SuitMeshTable const table = madeUpSuitMeshTable();
     for (suit::SuitType const suit : k_mesh_suits) {
         SCOPED_TRACE(suit::name(suit));
         PlayerState const state = meshAgent(suit);
         WeaponAim const aim = egoAim(state);
         TickPoint const now = tickFromNanos(k_pose_ns);
-        for (BodyMotion const& motion : meshMotions()) {
+        for (bool const armor : {false, true}) {
+            for (BodyMotion const& motion : meshMotions()) {
+                std::vector<SuitMeshDraw> const draws =
+                    suitMeshDraws(state, AgentPresentation{}, aim, now, motion, table,
+                                  SuitMeshScope::k_first_person_arms, armor);
+                expectDocumentedDraws(state, aim, now, motion, table,
+                                      SuitMeshScope::k_first_person_arms, armor, draws);
+            }
+        }
+    }
+}
+
+// The upper arms are part of the first-person arms: some draw sits on a `k_upper_arm` frame.
+TEST(SuitMeshDrawsTest, FirstPersonArmsIncludeAnUpperArmDraw) {
+    SuitMeshTable const table = madeUpSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        auto const s = static_cast<std::size_t>(suit);
+        PlayerState const state = meshAgent(suit);
+        WeaponAim const aim = egoAim(state);
+        TickPoint const now = tickFromNanos(k_pose_ns);
+        BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, BodyMotion{});
+        for (bool const armor : {false, true}) {
             std::vector<SuitMeshDraw> const draws =
-                suitMeshDraws(state, AgentPresentation{}, aim, now, motion, table,
-                              SuitMeshScope::k_first_person_arms, true);
-            expectDocumentedDraws(state, aim, now, motion, table,
-                                  SuitMeshScope::k_first_person_arms, true, draws);
+                suitMeshDraws(state, AgentPresentation{}, aim, now, BodyMotion{}, table,
+                              SuitMeshScope::k_first_person_arms, armor);
+            bool found = false;
+            for (std::size_t i = 0; i < parts.count; ++i) {
+                if (parts.parts[i].kind != BodyPartKind::k_upper_arm) continue;
+                for (SuitMeshDraw const& draw : draws) {
+                    if (draw.mesh == table.base_mesh[s][i]) found = true;
+                }
+            }
+            EXPECT_TRUE(found) << armor;
+        }
+    }
+}
+
+bool sameDraw(SuitMeshDraw const& a, SuitMeshDraw const& b) {
+    return a.mesh == b.mesh && a.mail_pattern == b.mail_pattern &&
+           std::abs((a.origin.x - b.origin.x).numerical_value_in(mm)) < k_tol_mm &&
+           std::abs((a.origin.y - b.origin.y).numerical_value_in(mm)) < k_tol_mm &&
+           std::abs((a.origin.z - b.origin.z).numerical_value_in(mm)) < k_tol_mm;
+}
+
+// The headless body is the whole list with the head and jaw draws removed, in the same order.
+TEST(SuitMeshDrawsTest, FirstPersonBodyIsTheWholeSuitWithoutHeadAndJawDraws) {
+    SuitMeshTable const table = madeUpSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        auto const s = static_cast<std::size_t>(suit);
+        PlayerState const state = meshAgent(suit);
+        WeaponAim const aim = egoAim(state);
+        TickPoint const now = tickFromNanos(k_pose_ns);
+        for (bool const armor : {false, true}) {
+            for (BodyMotion const& motion : meshMotions()) {
+                BodyPartPoses const parts = posedBodyPartPoses(state, aim, now, motion);
+                std::vector<std::size_t> dropped;
+                for (std::size_t i = 0; i < parts.count; ++i) {
+                    BodyPartKind const kind = parts.parts[i].kind;
+                    if (kind != BodyPartKind::k_head && kind != BodyPartKind::k_jaw) continue;
+                    dropped.push_back(table.base_mesh[s][i]);
+                    if (table.armor_mesh[s][i]) dropped.push_back(*table.armor_mesh[s][i]);
+                }
+                ASSERT_FALSE(dropped.empty());
+                std::vector<SuitMeshDraw> const whole =
+                    suitMeshDraws(state, AgentPresentation{}, aim, now, motion, table,
+                                  SuitMeshScope::k_whole, armor);
+                std::vector<SuitMeshDraw> want;
+                for (SuitMeshDraw const& draw : whole) {
+                    if (std::ranges::find(dropped, draw.mesh) == dropped.end()) {
+                        want.push_back(draw);
+                    }
+                }
+                std::vector<SuitMeshDraw> const body =
+                    suitMeshDraws(state, AgentPresentation{}, aim, now, motion, table,
+                                  SuitMeshScope::k_first_person_body, armor);
+                ASSERT_EQ(body.size(), want.size());
+                for (std::size_t k = 0; k < body.size(); ++k) {
+                    SCOPED_TRACE(k);
+                    expectDrawOnFrame(body[k], want[k].mesh, want[k].origin, want[k].right,
+                                      want[k].up, want[k].forward);
+                    EXPECT_EQ(body[k].mail_pattern, want[k].mail_pattern);
+                }
+                expectDocumentedDraws(state, aim, now, motion, table,
+                                      SuitMeshScope::k_first_person_body, armor, body);
+            }
+        }
+    }
+}
+
+TEST(SuitMeshDrawsTest, FirstPersonBodyIsNonEmptyAndContainsEveryFirstPersonArmsDraw) {
+    SuitMeshTable const table = madeUpSuitMeshTable();
+    for (suit::SuitType const suit : k_mesh_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState const state = meshAgent(suit);
+        WeaponAim const aim = egoAim(state);
+        TickPoint const now = tickFromNanos(k_pose_ns);
+        for (bool const armor : {false, true}) {
+            std::vector<SuitMeshDraw> const body =
+                suitMeshDraws(state, AgentPresentation{}, aim, now, BodyMotion{}, table,
+                              SuitMeshScope::k_first_person_body, armor);
+            std::vector<SuitMeshDraw> const arms =
+                suitMeshDraws(state, AgentPresentation{}, aim, now, BodyMotion{}, table,
+                              SuitMeshScope::k_first_person_arms, armor);
+            EXPECT_FALSE(body.empty());
+            for (SuitMeshDraw const& arm : arms) {
+                EXPECT_TRUE(std::ranges::any_of(body, [&](SuitMeshDraw const& d) {
+                    return sameDraw(d, arm);
+                })) << arm.mesh;
+            }
         }
     }
 }

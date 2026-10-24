@@ -1209,6 +1209,7 @@ cc_test(
     deps = [
         ":config_menu",
         "//src/unbound/config",
+        "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -275,6 +275,36 @@ TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
+// self_view defaults to "med", parses every level token and rejects anything else.
+TEST(GameConfigTest, SelfViewDefaultsToMedAndParsesEveryToken) {
+    EXPECT_EQ(GameConfig{}.self_view, "med");
+    for (std::string const token : {"none", "low", "med", "high"}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("self_view = " + token + "\n", &warnings).self_view, token);
+        EXPECT_TRUE(warnings.empty()) << token;
+    }
+}
+
+TEST(GameConfigTest, SelfViewUnknownTokenWarnsAndKeepsMed) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("self_view = medium\n", &warnings);
+    EXPECT_EQ(config.self_view, "med");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("self_view"), std::string::npos);
+}
+
+TEST(GameConfigTest, SelfViewRoundTripsThroughTheGraphicsDomain) {
+    for (std::string const token : {"none", "low", "med", "high"}) {
+        GameConfig custom;
+        custom.self_view = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.self_view, token) << token;
+    }
+}
+
 // body_motion defaults to on, parses both tokens, rejects another word and
 // round-trips through the graphics domain.
 TEST(GameConfigTest, BodyMotionDefaultsToOnAndParsesOff) {

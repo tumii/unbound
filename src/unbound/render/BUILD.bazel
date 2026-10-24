@@ -43,6 +43,17 @@ cc_library(
 )
 
 cc_test(
+    name = "self_view_test",
+    srcs = ["self_view_test.cc"],
+    deps = [
+        ":self_view",
+        ":suit_model",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "suit_model_test",
     srcs = ["suit_model_test.cc"],
     deps = [
