@@ -39,6 +39,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:glow_tuning",
+        "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
         "//unbound/common:angle",
         "//unbound/common:suit",

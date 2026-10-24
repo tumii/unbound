@@ -8,6 +8,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -248,6 +249,11 @@ struct SceneScript {
     ///   `render::suitModelFromToken` words; any other value is a parse error (`"unknown
     ///   --suit-model '<v>'"`). Defaults to `k_mesh`, the game's default.
     render::SuitModel suit_model = render::SuitModel::k_mesh;
+    /// `--self-view none|low|med|high`: `FrameScene::self_view`, the
+    ///   `render::selfViewFromToken` words; any other value is the parse error `"unknown
+    ///   --self-view '<v>'"`; repeated: the last wins. Accepted with every camera; only
+    ///   `--camera first` shows a difference. Defaults to `k_med`, the game's default.
+    render::SelfView self_view = render::SelfView::k_med;
     /// `--mesh-armor on|off`: `FrameScene::mesh_armor`; any other value is the parse error
     ///   `"unknown --mesh-armor '<v>'"`; repeated: the last wins. Default on.
     bool mesh_armor = true;
@@ -447,7 +453,7 @@ struct SceneScript {
 ///   (`agents[0]`'s x/y), `--trace <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180),
 ///   `--suit-model body|capsule|mesh` (repeatable: a later occurrence replaces an earlier one, so
 ///   the last one wins and a script can override a wrapper's default), `--mesh-armor on|off` (see
-///   `SceneScript::mesh_armor`),
+///   `SceneScript::mesh_armor`), `--self-view none|low|med|high` (see `SceneScript::self_view`),
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
 ///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
 ///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "src/unbound/render/glow_tuning.hpp"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -541,6 +542,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";
             script.suit_model = *model;
+        } else if (flag == "--self-view") {
+            std::optional<render::SelfView> const view = render::selfViewFromToken(value);
+            if (!view) return "unknown --self-view '" + std::string(value) + "'";
+            script.self_view = *view;
         } else if (flag == "--mesh-armor") {
             if (value != "on" && value != "off") {
                 return "unknown --mesh-armor '" + std::string(value) + "'";

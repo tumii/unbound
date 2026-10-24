@@ -737,6 +737,7 @@ int main(int argc, char** argv) {
                                            unbound::worldSolids(map, world.deployables))
                 : std::nullopt;
         scene.suit_model = script.suit_model;
+        scene.self_view = script.self_view;
         scene.mesh_armor = script.mesh_armor;
         scene.body_motion = script.body_motion;
         scene.death_debris = script.death_debris;
