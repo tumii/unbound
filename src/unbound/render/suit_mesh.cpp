@@ -464,20 +464,25 @@ EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_
 ///   (the lower edge) at drop `height` and offset `base`; with `lit` the lip (row 0's outer face
 ///   and the inner `k_chevron_lip_edge_share` of its edge face) is `k_emissive`, else every vertex
 ///   `k_primary`; without `lifted` every row at offset `base` (a plate nothing laps from above).
-///   Empty when a cast missed.
+///   With `max_row_gap > 0` the span from row 1 to the lower edge is split into the fewest equal
+///   steps no longer than `max_row_gap`, each a further grid row whose offset is interpolated
+///   linearly in drop as row 1's (`base + lift (1 - drop / height)`), so the plate follows a
+///   curved surface down its height. Empty when a cast missed.
 template <typename SeatAt>
 EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, double base, bool lit,
-                             bool lifted = true) {
+                             bool lifted = true, double max_row_gap = 0.0) {
     double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
     double const lift = lifted ? k_lap_lift_share * thickness : 0.0;
-    std::array<double, 3> const row_drop{0.0, band, height};
-    std::array<double, 3> const row_offset{base + lift, base + (lift * (1.0 - (band / height))),
-                                           base};
+    int const steps = max_row_gap > 0.0
+                          ? std::max(1, static_cast<int>(std::ceil((height - band) / max_row_gap)))
+                          : 1;
+    std::vector<double> row_drop{0.0, band};
+    for (int i = 1; i <= steps; ++i) row_drop.push_back(band + ((height - band) * i / steps));
     int const columns = (2 * k_chevron_facets) + 1;
     std::vector<std::optional<SeatedPoint>> points;
-    for (std::size_t row = 0; row < row_drop.size(); ++row) {
-        for (int j = 0; j < columns; ++j)
-            points.push_back(seat_at(j, row_drop[row], row_offset[row]));
+    for (double const drop : row_drop) {
+        double const offset = base + (lift * (1.0 - (drop / height)));
+        for (int j = 0; j < columns; ++j) points.push_back(seat_at(j, drop, offset));
     }
     return seatedPlate(points, static_cast<int>(row_drop.size()), columns, thickness,
                        lit ? MeshTone::k_emissive : MeshTone::k_primary, lit);
@@ -611,6 +616,9 @@ EntityMeshData abdomenArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLay
 constexpr double k_pelvis_bottom_span = 0.35;
 /// \brief How far (mm) below the crotch the hip tasset reaches: it laps the thigh's top.
 constexpr double k_tasset_below_crotch_mm = 60.0;
+/// \brief The largest step (mm) between a hip tasset chevron's grid rows below its lip band: a
+///   chord that short sags less than the plate seat gap over the hip ball.
+constexpr double k_tasset_row_gap_mm = 20.0;
 /// \brief The hip tasset's half depth, as a share of the pelvis' half depth at the row's height.
 constexpr double k_tasset_half_depth_share = 0.7;
 /// \brief The share of a chevron's length its down-pointing stack's successor starts below it, and
@@ -626,7 +634,8 @@ constexpr double k_stack_extent_share = 3.0 / 2.0;
 ///   depth at the row's height clamped to the box, linear from the top face's to the bottom
 ///   face's), each cast along `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s
 ///   parts (the core pelvis, the drawn right hip ball and the core right thigh), base offset
-///   `k_plate_seat_gap`, lit for `k > 0`. Empty when `m == 0`.
+///   `k_plate_seat_gap`, lit for `k > 0`, its grid rows below the lip band at most
+///   `k_tasset_row_gap_mm` apart (`seatedChevron`'s `max_row_gap`). Empty when `m == 0`.
 EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
                          ArmorLayout const& layout) {
     EntityMeshData mesh;
@@ -652,8 +661,8 @@ EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
             return seat(frame, box.center + P3{k_cast_distance_mm, y, z}, P3{-1.0, 0.0, 0.0},
                         offset);
         };
-        appendMesh(mesh,
-                   seatedChevron(seat_at, chevron_length, thickness, mmD(k_plate_seat_gap), k > 0));
+        appendMesh(mesh, seatedChevron(seat_at, chevron_length, thickness, mmD(k_plate_seat_gap),
+                                       k > 0, true, k_tasset_row_gap_mm));
     }
     return mesh;
 }
