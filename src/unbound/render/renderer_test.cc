@@ -341,6 +341,25 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);
 }
 
+TEST(MakeBirdsEyeCameraTest, TheWholeMapStaysInsideTheUiScaledUsableWidth) {
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1800;
+    int const window_height = 3000;
+    double const map_width_mm = map.width_m * 1000.0;
+    double const map_depth_mm = map.depth_m * 1000.0;
+    for (float const ui_scale : {1.0F, 1.5F, 2.0F}) {
+        BirdsEyeCamera const camera =
+            makeBirdsEyeCamera(map, window_width, window_height, ui_scale);
+        double const usable_px =
+            window_width -
+            static_cast<double>(render::k_funnel_dialog_reserved_width_px) * ui_scale;
+        render::OverviewView const view = birdsEyeOverviewView(camera, map_width_mm, map_depth_mm);
+        EXPECT_GE(view.left, -1e-6) << ui_scale;
+        EXPECT_LE(view.left + view.width, usable_px + 1e-6) << ui_scale;
+        EXPECT_NEAR(camera.origin_screen_x, usable_px / 2.0, 1e-6) << ui_scale;
+    }
+}
+
 // --- applyMapView (2D) / birdsEyeScreenToWorld / birdsEyeOverviewView: north-up -----------------
 
 TEST(ApplyMapViewBirdsEyeTest, IdentityStateReturnsTheFitCameraUnchanged) {

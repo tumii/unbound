@@ -343,6 +343,49 @@ TEST(MakeMapSelectCameraTest, WithWindowWidthTheMapsOwnEdgesLandInsideTheUsableS
     }
 }
 
+TEST(MakeMapSelectCameraTest, TheWholeMapStaysInsideTheUiScaledUsableStrip) {
+    GameMap map;
+    map.width_m = 800.0;
+    map.depth_m = 800.0;
+    map.cell_size_m = 4.0;
+    int const window_width = 1800;
+    int const window_height = 3000;
+    for (float const ui_scale : {1.0F, 1.5F, 2.0F}) {
+        render3d::Camera3D const cam =
+            makeMapSelectCamera(map, window_height, ui_scale, window_width);
+        double const usable_width_px =
+            window_width - static_cast<double>(k_funnel_dialog_reserved_width_px) * ui_scale;
+        for (double x_m : {-map.width_m / 2.0, map.width_m / 2.0}) {
+            render3d::ScreenPoint const sp = render3d::worldToScreen(
+                cam, static_cast<double>(window_width), static_cast<double>(window_height),
+                render3d::Vec3{x_m * 1000.0, 0.0, 0.0});
+            ASSERT_FALSE(sp.behind);
+            EXPECT_GE(sp.x, -1e-6) << ui_scale;
+            EXPECT_LE(sp.x, usable_width_px + 1e-6) << ui_scale;
+        }
+    }
+}
+
+TEST(MakeMapSelectCameraTest, ALargerUiScaleRecentresFurtherLeft) {
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1600;
+    int const window_height = 900;
+    double previous_x = window_width;
+    for (float const ui_scale : {1.0F, 1.5F, 2.0F}) {
+        render3d::Camera3D const cam = makeMapSelectCamera(map, window_height, ui_scale);
+        render3d::ScreenPoint const sp = render3d::worldToScreen(
+            cam, static_cast<double>(window_width), static_cast<double>(window_height),
+            render3d::Vec3{0.0, 0.0, 0.0});
+        EXPECT_NEAR(sp.x,
+                    window_width / 2.0 -
+                        static_cast<double>(k_funnel_dialog_reserved_width_px) * ui_scale / 2.0,
+                    1e-6)
+            << ui_scale;
+        EXPECT_LT(sp.x, previous_x);
+        previous_x = sp.x;
+    }
+}
+
 // -- updateThirdPersonCamera: height_mm and side_mm ------------------------
 
 // The pivot is the feet lifted height_mm; the eye is dolly_distance_mm behind along the heading
