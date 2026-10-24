@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -280,6 +281,22 @@ struct HudRect {
 /// \pre `viewport_w > 0 && viewport_h > 0`.
 [[nodiscard]] float followAnnouncementCentreY(HudLayout const& layout, float viewport_w,
                                               float viewport_h);
+
+/// \brief Horizontal padding, logical px, between the event log's plate edge and its widest line.
+inline constexpr float k_event_log_plate_pad_x_px = 6.0f;
+/// \brief Vertical gap, logical px, added to `font_px` per event-log line (half above, half below
+///   the text).
+inline constexpr float k_event_log_line_gap_px = 6.0f;
+
+/// \brief The event log's backing plate inside its element rect `rect` for lines of the given
+///   rendered widths at `font_px`.
+/// \detail No lines: `{rect.x + rect.w, rect.y, 0, 0}`. Otherwise, with n lines and widest line
+///   W: `w = min(rect.w, W + 2 * k_event_log_plate_pad_x_px)`, `h = min(rect.h, n * (font_px +
+///   k_event_log_line_gap_px))`, `x = rect.x + rect.w - w` (right edges flush), `y = rect.y`.
+///   The plate never leaves `rect`. Pure.
+/// \pre font_px > 0; every width >= 0.
+[[nodiscard]] HudRect eventLogPlateRect(HudRect const& rect, std::span<float const> line_widths,
+                                        float font_px);
 
 /// \brief A HUD layout re-fitted to a viewport, plus what could not be fitted.
 struct HudFit {

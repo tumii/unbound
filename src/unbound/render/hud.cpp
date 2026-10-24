@@ -617,7 +617,6 @@ void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap,
         });
 }
 
-// ISSUE 26-09-26-00 User-authored narrow bar: name and value overlap
 void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
                     render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
@@ -633,9 +632,16 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // caption that is itself wider than the bar (e.g. "Speed" over the 28px speed bar), which would
     // otherwise overhang past the bar's right edge into a neighbouring element regardless of
     // alignment.
-    if (e.label) {
-        std::string const name = render::hudBarStatName(e.stat);
-        ImVec2 const name_size = calcTextSizeAt(name.c_str(), render::k_hud_row_caption_font_px);
+    // A horizontal bar too narrow for its name, the gap and its value drops the name
+    // (render::hudBarNameFits); the value always draws.
+    std::string const name = render::hudBarStatName(e.stat);
+    ImVec2 const name_size = calcTextSizeAt(name.c_str(), render::k_hud_row_caption_font_px);
+    std::string const value_text = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
+    float const value_w =
+        value_text.empty() ? 0.0f
+                           : calcTextSizeAt(value_text.c_str(), render::k_hud_row_value_font_px).x;
+    bool const name_fits = !e.horizontal || render::hudBarNameFits(rect.w, name_size.x, value_w);
+    if (e.label && name_fits) {
         float const name_x = name_size.x > rect.w ? rect.x + (rect.w - name_size.x) / 2.0f : rect.x;
         ImVec2 const name_pos(name_x, rect.y - name_size.y - render::k_hud_row_caption_gap_px);
         addTextAt(draw_list, name_pos, IM_COL32(255, 255, 255, 255), name.c_str(),
@@ -665,7 +671,7 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     // directly BELOW the bar instead (energy has no unit caption there). Empty for `k_arm`. Haloed
     // (addTextWithHalo).
     if (e.label) {
-        std::string const value = render::hudBarValueText(e.stat, snap, hud_state.speed_unit);
+        std::string const& value = value_text;
         if (!value.empty()) {
             ImVec2 const value_size =
                 calcTextSizeAt(value.c_str(), render::k_hud_row_value_font_px);
@@ -1770,8 +1776,20 @@ SDL_FColor toneColor(AnnouncementTone tone) {
 // ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
 // ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
 void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
-                         render::HudElement const& e) {
+                         render::HudElement const& e, float viewport_w, float viewport_h) {
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    std::optional<render::HudRect> score_rect;
+    if (hud_state.layout != nullptr) {
+        for (render::HudElement const& candidate : hud_state.layout->elements) {
+            if (!candidate.enabled || candidate.type != render::HudElementType::k_score) continue;
+            score_rect = resolveHudRect(candidate, viewport_w, viewport_h, 0.0f, 0.0f);
+            break;
+        }
+    }
+    if (score_rect.has_value()) {
+        draw_list->PushClipRect(ImVec2(score_rect->x, 0.0f),
+                                ImVec2(score_rect->x + score_rect->w, viewport_h), true);
+    }
     float y = rect.y;
     for (HudAnnouncement const& line : hud_state.announcements) {
         SDL_FColor const tone_color = toneColor(line.tone);
@@ -1780,6 +1798,7 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
                          line.alpha);
         y += e.font_px + 6.0f;
     }
+    if (score_rect.has_value()) draw_list->PopClipRect();
 }
 
 /// \brief Draws the `eventlog` element: `hud_state.event_log`'s lines, newest first, top-aligned
@@ -1787,13 +1806,11 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 ///   mirror of drawAnnounceElement's centred layout, but right- rather than centre-aligned since
 ///   this box sits flush against the screen's own right edge, not its middle.
 /// \detail Backed by the same translucent plate `chat` draws (`k_hud_panel_bg_alpha`, unless
-///   `bg=` overrides it), but only behind the lines actually shown -- `rect` (the layout's own
-///   520x360 bound, `render/hud_layout.hpp`'s `defaultHudLines`) is `resolveHudRect`'s placement
-///   and clip extent, never the plate's own height: at most `ui::k_event_log_max_visible` (8)
-///   lines ever draw, each `e.font_px + 6` px tall, so the plate would otherwise sit up to 184 px
-///   taller than its own content -- a hard-edged dark box over open world geometry with nothing in
-///   it to justify it. The plate stays anchored at `rect`'s own top-right corner (unchanged) and
-///   grows down only as far as the drawn lines reach, capped at `rect.h`. Clipped to the full
+///   `bg=` overrides it), sized to the lines shown: render::eventLogPlateRect(rect, the shown
+///   lines' widths, e.font_px), right edge flush with `rect`'s, as wide as the widest line plus
+///   k_event_log_plate_pad_x_px on each side and as tall as the lines, never beyond `rect`. Line
+///   i is right-aligned k_event_log_plate_pad_x_px inside the plate, its top at rect.y + i *
+///   (e.font_px + k_event_log_line_gap_px) + k_event_log_line_gap_px / 2. Clipped to the full
 ///   `rect` (PushClipRect) so a line longer than the box -- an oversized name, say -- never spills
 ///   out over whatever sits to the box's own left rather than running off past it; a clipped line
 ///   reads as its own right-hand (newest-content) end, effectively ellipsised at the left without
@@ -1807,22 +1824,27 @@ void drawEventLogElement(HudState const& hud_state, ColorPalette const& palette,
                          render::HudRect const& rect, render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
-    float const content_h =
-        std::min(rect.h, static_cast<float>(hud_state.event_log.size()) * (e.font_px + 6.0f));
-    ImVec2 const box_min(rect.x, rect.y);
-    ImVec2 const box_max(rect.x + rect.w, rect.y + content_h);
+    std::vector<float> line_widths;
+    line_widths.reserve(hud_state.event_log.size());
+    for (HudAnnouncement const& line : hud_state.event_log) {
+        line_widths.push_back(segmentsWidth(line.segments, e.font_px));
+    }
+    render::HudRect const plate = render::eventLogPlateRect(rect, line_widths, e.font_px);
+    ImVec2 const box_min(plate.x, plate.y);
+    ImVec2 const box_max(plate.x + plate.w, plate.y + plate.h);
     ImU32 const plate_color =
         e.bg.a != 0 ? colorU32(e.bg)
                     : IM_COL32(0, 0, 0, static_cast<int>(k_hud_panel_bg_alpha * 255.0f + 0.5f));
     draw_list->AddRectFilled(box_min, box_max, plate_color);
     draw_list->PushClipRect(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h), true);
-    float y = rect.y;
-    for (HudAnnouncement const& line : hud_state.event_log) {
+    float const text_right = plate.x + plate.w - render::k_event_log_plate_pad_x_px;
+    float y = rect.y + (render::k_event_log_line_gap_px / 2.0f);
+    for (std::size_t i = 0; i < hud_state.event_log.size(); ++i) {
+        HudAnnouncement const& line = hud_state.event_log[i];
         SDL_FColor const tone_color = toneColor(line.tone);
-        float const width = segmentsWidth(line.segments, e.font_px);
-        drawTextSegments(draw_list, line.segments, rect.x + rect.w - width, y, e.font_px,
+        drawTextSegments(draw_list, line.segments, text_right - line_widths[i], y, e.font_px,
                          tone_color, line.alpha);
-        y += e.font_px + 6.0f;
+        y += e.font_px + render::k_event_log_line_gap_px;
     }
     draw_list->PopClipRect();
     if (e.border_px > 0.0f) {
@@ -2407,7 +2429,7 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 drawCompassElement(hud_state, palette, rect, element);
                 break;
             case render::HudElementType::k_announce:
-                drawAnnounceElement(hud_state, rect, element);
+                drawAnnounceElement(hud_state, rect, element, viewport_w, viewport_h);
                 break;
             case render::HudElementType::k_eventlog:
                 drawEventLogElement(hud_state, palette, rect, element);
