@@ -748,7 +748,7 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
 }
 
 // The shin's base: the undersuit, then for each orb riding the shin's bone in suit order its
-// housing mesh (foot roles) or its stalk tube; so the foot orbs carry no stalk tube.
+// housing mesh; only the foot roles ride a shin, and no stalk tube follows.
 TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitThenItsFootOrbHousingsInSuitOrder) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -761,11 +761,11 @@ TEST_P(BuildSuitMeshesTest, TheShinBaseIsTheUndersuitThenItsFootOrbHousingsInSui
                 riding.push_back(m);
             }
         }
-        bool const only_feet = std::all_of(riding.begin(), riding.end(), [&](std::size_t m) {
-            return pods[m].role == ThrusterRole::k_foot_rear ||
-                   pods[m].role == ThrusterRole::k_foot_outer;
-        });
-        if (!only_feet) continue;  // a stalk tube's mesh is checked elsewhere
+        for (std::size_t const m : riding) {
+            EXPECT_TRUE(pods[m].role == ThrusterRole::k_foot_rear ||
+                        pods[m].role == ThrusterRole::k_foot_outer)
+                << "pod " << m << " rides a shin but is no foot role";
+        }
         EntityMeshData const& base = m_layers[i].base;
         std::size_t offset = buildUndersuitPartMesh(GetParam(), i).vertices.size();
         for (std::size_t const m : riding) {
