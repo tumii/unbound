@@ -200,8 +200,8 @@ unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
     return unbound::normalized(unbound::cross(reference, axis));
 }
 
-/// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
-float suitMeshGlow() { return glowForAlpha(k_glow_suit_seam, 1.0f); }
+/// \brief The emissive peak of a generated suit mesh draw: `k_glow_peak_suit_seam`.
+float suitMeshGlow() { return k_glow_peak_suit_seam; }
 
 /// \brief Draws every entry of `draws` in `palette`, glowing at `suitMeshGlow()`, with its
 ///   `mail_pattern`.
@@ -739,7 +739,7 @@ void addTubeArms(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyMotion const& motion, SuitModel model, SDL_FColor armor_color,
                  SDL_FColor body_color) {
     bool const mesh = model == SuitModel::k_mesh;
-    float const stripe_glow = suitMeshGlow();
+    float const stripe_glow = glowForAlpha(k_glow_tube_stripe, 1.0f);
     for (unbound::TubeCurve const& curve :
          unbound::tubeCurves(state, aim, now, motion, presentation)) {
         std::vector<TubeDrawSegment> const segments = tubeDrawSegments(curve, mesh);

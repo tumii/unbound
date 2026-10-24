@@ -2,10 +2,12 @@
 # A close-up of the chest and neck of the medium and the heavy, front camera at 1.5 m, the suit
 # turned 30 degrees by a look at 0 ms, shot at 400 ms, 1280x720 and 1920x1080, default suit model
 # (mesh). Output: <out>/<suit>_<size>/.
-# Correct: 4 + 3 separate chevron plates, each tucked under the one above, no dark marks inside a
-# plate (no undersuit showing through); three clean stacked neck rings with no undersuit through
-# their faces; the chest slits under the lowest chest chevron. Wrong: dotted dark stripes across a
-# chevron, the neck undersuit poking through a ring.
+# Correct: a breastplate on the chest front whose edges show around the chevrons; on the medium
+# 5 chest and 4 abdomen chevron plates, each lower one lapping outside the one above, every lip but
+# the topmost a thin unbroken glowing line over a visible plate step; two straps from the
+# breastplate's top edge over the shoulders onto the pack's top; on the heavy a two-layer shell
+# plate on dark posts over the cascade's middle, chevrons framing it. Wrong: dotted or wide white
+# lips, wing ends sunk into the body, plates floating off the chest, a gap between strap and pack.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
