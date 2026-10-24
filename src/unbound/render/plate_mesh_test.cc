@@ -155,6 +155,52 @@ TEST(BuildShellPlateTest, ExactlyTheInnerLipShareOfTheRowZeroEdgeFacesCarriesThe
     }
 }
 
+TEST(BuildShellPlateTest, ALipOuterFaceTonesRowZerosOuterFacesWithoutChangingTheCount) {
+    for (float const share : {0.4f, 1.0f}) {
+        SCOPED_TRACE(share);
+        ShellPlateShape s = flatShape();
+        s.lip_tone = MeshTone::k_emissive;
+        s.lip_share = share;
+        s.lip_outer_face = true;
+        EntityMeshData const m = buildShellPlate(s);
+        EXPECT_EQ(m.vertices.size(), expectedVertices(s, share < 1.0f));
+        std::size_t edge = 0;
+        std::size_t outer = 0;
+        for (std::size_t t = 0; t < m.indices.size() / 3; ++t) {
+            if (paletteToneOf(m.vertices[m.indices[3 * t]].tone) != MeshTone::k_emissive) continue;
+            bool on_edge = true;
+            bool on_outer = true;
+            for (int k = 0; k < 3; ++k) {
+                V3 const p = v3(m.vertices[m.indices[3 * t + k]].position);
+                on_edge = on_edge && std::abs(p[1]) < k_eps;
+                on_outer = on_outer && std::abs(p[2] - s.thickness) < k_eps && p[1] > -k_eps &&
+                           p[1] < k_dy + k_eps;
+            }
+            EXPECT_TRUE(on_edge || on_outer) << "a lip triangle off row 0's edge and outer face";
+            if (on_edge) {
+                edge += 3;
+            } else if (on_outer) {
+                outer += 3;
+            }
+        }
+        EXPECT_EQ(edge, 6u * (k_cols - 1));
+        EXPECT_EQ(outer, 6u * (k_cols - 1));
+    }
+}
+
+TEST(BuildShellPlateTest, ALipOuterFaceOfTheBodyToneAddsNoLipTone) {
+    ShellPlateShape s = flatShape();
+    s.tone = MeshTone::k_secondary;
+    s.lip_tone = MeshTone::k_secondary;
+    s.lip_outer_face = true;
+    EntityMeshData const m = buildShellPlate(s);
+    EXPECT_EQ(m.vertices.size(), expectedVertices(s, false));
+    for (EntityVertex const& v : m.vertices) {
+        MeshTone const t = paletteToneOf(v.tone);
+        EXPECT_TRUE(t == MeshTone::k_secondary || t == MeshTone::k_undersuit);
+    }
+}
+
 TEST(BuildShellPlateTest, AViolatedSizeThicknessStandoffHalfOrLipShareGivesAnEmptyMesh) {
     std::vector<ShellPlateShape> bad;
     ShellPlateShape s = flatShape();

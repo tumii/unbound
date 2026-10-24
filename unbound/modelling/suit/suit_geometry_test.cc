@@ -18,6 +18,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -1302,6 +1303,36 @@ TEST(BodyLandmarksTest, TheStowSeatFollowsTheSideProfileLineAndItsClampOnAHandMa
     MilliMeterI32 const inflated = seat_at(mid);
     p.inflation = p.inflation - 7 * mm;
     EXPECT_EQ(seat_at(mid) - inflated, (p.inflation + 7 * mm) / 2 - p.inflation / 2);
+}
+
+// --- chestShellFits ---
+
+TEST(ChestShellFitsTest, HoldsForEveryShippedSuit) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_TRUE(chestShellFits(t)) << static_cast<int>(t);
+    }
+}
+
+TEST(ChestShellFitsTest, TheHeavysShellFitsAtItsLayerAndNotWithALayerThickerThanTheRoom) {
+    ASSERT_TRUE(armorLayout(suit::SuitType::k_heavy).chest_shell);
+    MilliMeterI32 const t = armorLayout(suit::SuitType::k_heavy).plate_thickness;
+    MilliMeterI32 const inflation =
+        suitGeometry(suit::SuitType::k_heavy).body_proportions.inflation;
+    EXPECT_TRUE(detail::chestShellFitsIn(t, k_chest_shell_layer, inflation));
+    // A layer as thick as the whole envelope cannot fit two of them plus the gaps.
+    EXPECT_FALSE(detail::chestShellFitsIn(t, inflation, inflation));
+}
+
+TEST(ChestShellFitsTest, TheBoundIsInclusiveAndEachTermCounts) {
+    MilliMeterI32 const t = 5 * mm;
+    MilliMeterI32 const layer = 2 * mm;
+    MilliMeterI32 const exact =
+        k_plate_seat_gap + (4 * t) + k_shell_gap + k_shell_layer_gap + (2 * layer);
+    EXPECT_TRUE(detail::chestShellFitsIn(t, layer, exact));
+    EXPECT_FALSE(detail::chestShellFitsIn(t, layer, exact - 1 * mm));
+    EXPECT_FALSE(detail::chestShellFitsIn(t + 1 * mm, layer, exact));
+    EXPECT_FALSE(detail::chestShellFitsIn(t, layer + 1 * mm, exact));
 }
 
 }  // namespace
