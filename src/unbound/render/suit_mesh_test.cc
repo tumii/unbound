@@ -3522,6 +3522,26 @@ TEST_P(BuildSuitMeshesTest, EachPelvisAndThighPlatesInnerFaceSitsAtItsDocumented
     }
 }
 
+// The first thigh chevron is unlifted: all its rows sit at `g_s`, so no vertex of it, inner or
+// outer face, lies further off the thigh than `g_s` plus one plate.
+TEST_P(BuildSuitMeshesTest, TheFirstThighChevronIsUnlifted) {
+    if (armorLayout(GetParam()).thigh_chevrons == 0) GTEST_SKIP() << "no thigh chevrons";
+    double const gs = mmOf(k_plate_seat_gap);
+    double const t = plateThickness(GetParam());
+    std::size_t const thigh = rightIndex(body(), BodyPartKind::k_thigh);
+    ASSERT_LT(thigh, k_body_part_max);
+    EntityMeshData const& m = m_layers[thigh].armor;
+    ASSERT_LE(cascadeStart(0) + cascadeCount(0), m.vertices.size());
+    FrameOffsetMm const joint = jointOf(body()[thigh]);
+    double farthest = -1e9;
+    for (std::size_t v = cascadeStart(0); v < cascadeStart(0) + cascadeCount(0); ++v) {
+        V3 const p = bodyFramePoint(m.vertices[v], joint);
+        farthest = std::max(farthest, bodyPartOutsideMm(body()[thigh], p[0], p[1], p[2]));
+    }
+    EXPECT_LE(farthest, gs + t + 0.5);
+    EXPECT_GE(minOutside(m, cascadeStart(0), cascadeCount(0), {body()[thigh]}, joint), gs - 0.5);
+}
+
 // At the centre column (x = c.x, the front casts' centre line) each lower pelvis chevron's top
 // edge laps over the upper one's lower edge, its inner face 2 t further out there.
 TEST_P(BuildSuitMeshesTest, ThePelvisCascadeChevronsLapTwoPlatesOutAtTheCentreLine) {
