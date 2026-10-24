@@ -81,6 +81,28 @@ shell::ShellEvent toShellEvent(SDL_Event const& event, WorldPicker const& pick_w
     }
 }
 
+SDL_Event uiScaledMouseEvent(SDL_Event const& event, float ui_scale) {
+    SDL_Event scaled = event;
+    switch (event.type) {
+        case SDL_EVENT_MOUSE_MOTION:
+            scaled.motion.x = event.motion.x / ui_scale;
+            scaled.motion.y = event.motion.y / ui_scale;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            scaled.button.x = event.button.x / ui_scale;
+            scaled.button.y = event.button.y / ui_scale;
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            scaled.wheel.mouse_x = event.wheel.mouse_x / ui_scale;
+            scaled.wheel.mouse_y = event.wheel.mouse_y / ui_scale;
+            break;
+        default:
+            break;
+    }
+    return scaled;
+}
+
 FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels, bool backend_3d,
                     bool supports_mouselook, WorldPicker const& pick_world,
                     CursorRayer const& cursor_ray, SDL_Window* window) {

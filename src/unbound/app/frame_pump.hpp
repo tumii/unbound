@@ -43,6 +43,13 @@ struct FramePump {
 /// \pre `pick_world` is callable.
 [[nodiscard]] shell::ShellEvent toShellEvent(SDL_Event const& event, WorldPicker const& pick_world);
 
+/// \brief `event` with every mouse position it carries divided by `ui_scale`: `motion.x/y`,
+///   `button.x/y`, `wheel.mouse_x/mouse_y`. Every other field and every other event type
+///   (keys, text, window, ...) is unchanged; `motion.xrel/yrel` are unchanged. What main
+///   forwards to ImGui_ImplSDL3_ProcessEvent, so ImGui reads logical coordinates. Pure.
+/// \pre ui_scale > 0.
+[[nodiscard]] SDL_Event uiScaledMouseEvent(SDL_Event const& event, float ui_scale);
+
 /// \brief Polls every pending SDL event into a FramePump and fills, besides the events, the
 ///   pump-time fields of `inputs`: `now_ns`, `held_keys` (SDL's keyboard state, indexed by
 ///   scancode), each mouse button event's `cursor_ray` (`cursor_ray(x, y)`), the cursor position

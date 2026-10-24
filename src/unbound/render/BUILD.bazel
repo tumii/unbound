@@ -207,6 +207,18 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The ImGui side of the UI scale: each frame's logical viewport and the scalable UI font.
+cc_library(
+    name = "imgui_ui_scale",
+    srcs = ["imgui_ui_scale.cpp"],
+    hdrs = ["imgui_ui_scale.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ui_scale",
+        "@imgui",
+    ],
+)
+
 cc_library(
     name = "hud_row_geometry",
     hdrs = ["hud_row_geometry.hpp"],

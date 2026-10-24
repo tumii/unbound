@@ -263,6 +263,8 @@ render:hud_bar_values -> render:speed_unit
 render:weapon_pips -> state
 
 render:hud_layout -> render:hud_row_geometry
+# render:imgui_ui_scale applies the logical viewport render:ui_scale computes.
+render:imgui_ui_scale -> render:ui_scale
 
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
