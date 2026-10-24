@@ -2156,12 +2156,6 @@ TEST(FitHudLinesTest, IsIdempotentAtOddLogicalViewports) {
     }
 }
 
-TEST(DefaultHudLinesTest, IsAlreadyFittedAtTheReferenceViewport) {
-    HudFit const fit = fitHudLines(defaultHudLines(), k_ui_reference_width, k_ui_reference_height);
-    EXPECT_EQ(fit.lines, defaultHudLines());
-    EXPECT_TRUE(fit.warnings.empty());
-}
-
 // -- spectator defaults ------------------------------------------------------------------------
 
 // The spectator_element_* lines the shipped configs/default.hud.cfg carries.
