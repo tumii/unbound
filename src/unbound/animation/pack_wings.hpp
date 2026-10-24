@@ -75,8 +75,7 @@ inline constexpr double k_wing_carve_round_mm = 16.0;
 ///   - no point outside `packShellBounds(suit)` is inside.
 ///   Pure, deterministic.
 /// \todo ISSUE 26-10-20-07 Pack shell look: no C-lip, shading streaks, dark on dark
-/// \todo ISSUE 26-10-24-02 Pack wings: shoulder orbs float, straps meet the wing post, waist cups
-/// read as pegs
+/// \todo ISSUE 26-10-24-02 Pack wings: straps meet the wing post, waist cups read as pegs
 [[nodiscard]] double packShellOutsideMm(suit::SuitType suit, double r, double f, double u);
 
 /// \brief The chest orbs of `suit` drawn with a generic housing (`buildThrusterHousingMesh`,

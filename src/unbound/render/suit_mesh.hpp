@@ -566,8 +566,7 @@ struct SuitPartMeshes {
 ///   limb. Deterministic: two calls give identical meshes.
 /// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
-/// \todo ISSUE 26-10-24-02 Pack wings: shoulder orbs float, straps meet the wing post, waist cups
-/// read as pegs
+/// \todo ISSUE 26-10-24-02 Pack wings: straps meet the wing post, waist cups read as pegs
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
 /// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
