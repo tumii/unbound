@@ -624,5 +624,84 @@ TEST_F(CamerasTest, ListenerIsTheCameraWhenSpectatingFree) {
     EXPECT_FALSE(pose.agent_id.has_value());
 }
 
+void expectListenerIsTheZoomCamera(ListenerPose const& pose, CameraPose const& zoom) {
+    EXPECT_DOUBLE_EQ(pose.position.x, zoom.position_mm.x);
+    EXPECT_DOUBLE_EQ(pose.position.y, zoom.position_mm.y);
+    EXPECT_DOUBLE_EQ(pose.position.z, zoom.position_mm.z);
+    EXPECT_DOUBLE_EQ(pose.velocity.x, 0.0);
+    EXPECT_DOUBLE_EQ(pose.velocity.y, 0.0);
+    EXPECT_DOUBLE_EQ(pose.velocity.z, 0.0);
+    EXPECT_DOUBLE_EQ(pose.facing_yaw, zoom.yaw_rad);
+    EXPECT_FALSE(pose.agent_id.has_value());
+}
+
+CameraPose zoomCamera() {
+    CameraPose zoom;
+    zoom.position_mm = Vec3d{1'234.0, -5'678.0, 40'000.0};
+    zoom.yaw_rad = 0.7;
+    zoom.pitch_rad = -1.2;
+    return zoom;
+}
+
+TEST_F(CamerasTest, AZoomCameraIsTheListenerInEveryViewWhilePlaying) {
+    CameraPose const zoom = zoomCamera();
+    for (int view : {0, 1, 2}) {
+        (void)run({SelectView{view}});
+        expectListenerIsTheZoomCamera(updateListener(m_state, m_in, CameraRequest{}, Slice{},
+                                                     SoundVec3{100.0, 200.0, 300.0}, zoom),
+                                      zoom);
+    }
+}
+
+TEST_F(CamerasTest, AZoomCameraIsTheListenerWhileSpectatingFollowingOrFree) {
+    CameraPose const zoom = zoomCamera();
+    startWatching();
+    m_state.spectator_camera.followInstant(9, ui::FollowView::k_first);
+    SpectatorStepContext context;
+    context.supports_mouselook = true;
+    context.destination = CameraPose{};
+    (void)stepSpectatorCamera(m_state, m_in, context);
+    expectListenerIsTheZoomCamera(
+        updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{}, zoom), zoom);
+    m_state.spectator_camera.freeFly();
+    expectListenerIsTheZoomCamera(
+        updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{}, zoom), zoom);
+}
+
+TEST_F(CamerasTest, AZoomCameraIsTheListenerInDebugSpectate) {
+    CameraPose const zoom = zoomCamera();
+    (void)run({ToggleDebugSpectate{}});
+    ASSERT_TRUE(m_state.debug_spectate);
+    expectListenerIsTheZoomCamera(
+        updateListener(m_state, m_in, CameraRequest{}, Slice{}, SoundVec3{}, zoom), zoom);
+}
+
+TEST_F(CamerasTest, WithAZoomCameraTheZoomRequestAndTheEgoTrackingStillApply) {
+    CameraPose const zoom = zoomCamera();
+    m_state.spectator_camera.followInstant(5, ui::FollowView::k_first);
+    CameraRequest start;
+    start.kind = CameraRequest::Kind::k_start_death_zoom;
+    ListenerPose const with = updateListener(m_state, m_in, start, Slice{}, SoundVec3{}, zoom);
+    expectListenerIsTheZoomCamera(with, zoom);
+    EXPECT_EQ(m_state.spectator_camera.mode(), ui::SpectatorMode::k_free_fly);
+    EXPECT_FALSE(m_state.spectator_camera.target().has_value());
+
+    std::shared_ptr<SessionView> moved = std::make_shared<SessionView>(*m_in.view);
+    moved->local.state.live.body.position =
+        Vec3Point<ExactLength>{3'000 * mm, -2'000 * mm, 500 * mm};
+    m_in.view = moved;
+    CameraState tracked_without = makeCameraState(m_session, m_config, Vec3d{});
+    CameraState tracked_with = makeCameraState(m_session, m_config, Vec3d{});
+    ListenerPose const without =
+        updateListener(tracked_without, m_in, CameraRequest{}, Slice{}, SoundVec3{}, std::nullopt);
+    (void)updateListener(tracked_with, m_in, CameraRequest{}, Slice{}, SoundVec3{}, zoom);
+    EXPECT_NE(tracked_with.last_ego_pos_mm.x, 0.0) << "the ego pose was not tracked";
+    EXPECT_EQ(tracked_with.last_ego_pos_mm.x, tracked_without.last_ego_pos_mm.x);
+    EXPECT_EQ(tracked_with.last_ego_pos_mm.y, tracked_without.last_ego_pos_mm.y);
+    EXPECT_EQ(tracked_with.last_ego_pos_mm.z, tracked_without.last_ego_pos_mm.z);
+    EXPECT_DOUBLE_EQ(tracked_with.last_body_yaw, tracked_without.last_body_yaw);
+    EXPECT_EQ(without.agent_id, std::optional<std::uint64_t>{42});
+}
+
 }  // namespace
 }  // namespace unbound::shell
