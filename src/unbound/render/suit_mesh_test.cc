@@ -2783,8 +2783,8 @@ TEST_P(BuildSuitMeshesTest, EveryChestChevronLiesInsideTheBreastplatesSpan) {
 }
 
 // The torso lip clause: a lit chest chevron's lip reads from the front as a band at most
-// `min(6 mm, h / 3)` tall; at each column its lit points span no more than that band (plus the
-// step's `2 t` offset along the hit normal).
+// `b = min(6 mm, h / 3)` tall; on the front face every lit point lies within `b + 0.3 t` below and
+// `0` above row 0's inner point at its column, so a column's lit points span at most `b + 0.3 t`.
 TEST_P(BuildSuitMeshesTest, ALitChestChevronsLipIsANarrowBandAtEveryColumn) {
     ArmorLayout const a = armorLayout(GetParam());
     if (a.chest_chevrons < 2) GTEST_SKIP() << "no lit chest chevron";
@@ -2809,7 +2809,7 @@ TEST_P(BuildSuitMeshesTest, ALitChestChevronsLipIsANarrowBandAtEveryColumn) {
         }
         EXPECT_EQ(lit, k_torso_chevron_lips);
         for (auto const& [x, span] : column) {
-            EXPECT_LE(span.second - span.first, 6.0 + (2.0 * t) + 0.5) << "column x " << x;
+            EXPECT_LE(span.second - span.first, 6.0 + (0.3 * t) + 0.5) << "column x " << x;
         }
         at += k_torso_chevron_vertices;
     }
