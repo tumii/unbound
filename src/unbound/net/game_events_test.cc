@@ -64,9 +64,9 @@ void expectSameEvent(NetGameEvent const& a, NetGameEvent const& b) {
     EXPECT_EQ(a.attach_offset.z, b.attach_offset.z);
 }
 
-constexpr NetEventKind k_kinds[] = {NetEventKind::k_fire, NetEventKind::k_explosion,
+constexpr NetEventKind k_kinds[] = {NetEventKind::k_fire,    NetEventKind::k_explosion,
                                     NetEventKind::k_despawn, NetEventKind::k_attach,
-                                    NetEventKind::k_bounce};
+                                    NetEventKind::k_bounce,  NetEventKind::k_melee_swing};
 
 TEST(GameEventsCodecTest, TheMapGenerationRoundTrips) {
     for (std::uint32_t const generation : {0U, 1U, 0xFFFF'FFFFU}) {
@@ -210,6 +210,68 @@ TEST(BounceNetEventsTest, ABounceDatagramRoundTrips) {
     std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(in));
     ASSERT_EQ(out.size(), in.size());
     for (std::size_t i = 0; i < in.size(); ++i) expectSameEvent(out[i], in[i]);
+}
+
+TEST(ToNetEventsTest, SwingsComeLastOnePerEventWithTheirDocumentedFields) {
+    WorldStepEvents events;
+    events.melee_swings.push_back(
+        MeleeSwingEvent{.tick = tickFromNanos(30'000'000),
+                        .owner = 4,
+                        .position = Vec3Point<ExactLength>{10 * mm, -20 * mm, 30 * mm},
+                        .yaw = 1234,
+                        .pitch = -321});
+    events.melee_swings.push_back(MeleeSwingEvent{.tick = tickFromNanos(30'000'000), .owner = 5});
+    events.despawns.push_back(DespawnEvent{.owner = 1, .projectile_id = 8});
+    events.explosions.push_back(ExplosionEvent{.owner = 1, .projectile_id = 8});
+    events.attaches.push_back(AttachEvent{.owner = 1, .projectile_id = 9, .agent_id = 3});
+    events.fires.push_back(
+        FireEvent{.owner = 1, .projectile_id = 8, .weapon = WeaponType::k_pistol});
+    std::vector<NetGameEvent> const out = toNetEvents(events);
+    ASSERT_EQ(out.size(), 6U);
+    EXPECT_EQ(out[0].kind, NetEventKind::k_fire);
+    EXPECT_EQ(out[1].kind, NetEventKind::k_attach);
+    EXPECT_EQ(out[2].kind, NetEventKind::k_explosion);
+    EXPECT_EQ(out[3].kind, NetEventKind::k_despawn);
+    for (std::size_t i = 0; i < 2; ++i) {
+        NetGameEvent const& e = out[4 + i];
+        MeleeSwingEvent const& swing = events.melee_swings[i];
+        EXPECT_EQ(e.kind, NetEventKind::k_melee_swing);
+        EXPECT_EQ(e.tick, swing.tick);
+        EXPECT_EQ(e.owner, swing.owner);
+        EXPECT_EQ(e.position.x, swing.position.x);
+        EXPECT_EQ(e.position.y, swing.position.y);
+        EXPECT_EQ(e.position.z, swing.position.z);
+        EXPECT_EQ(e.weapon, WeaponType::k_none);
+        EXPECT_EQ(e.projectile_id, 0U);
+        EXPECT_EQ(e.velocity.x, 0 * (mm / s));
+        EXPECT_EQ(e.velocity.y, 0 * (mm / s));
+        EXPECT_EQ(e.velocity.z, 0 * (mm / s));
+        EXPECT_EQ(e.attached_agent, 0U);
+        EXPECT_EQ(e.attach_offset.x, 0 * mm);
+        EXPECT_EQ(e.attach_offset.y, 0 * mm);
+        EXPECT_EQ(e.attach_offset.z, 0 * mm);
+    }
+}
+
+TEST(ToNetEventsTest, SwingsRoundTripTheCodec) {
+    WorldStepEvents events;
+    events.melee_swings.push_back(
+        MeleeSwingEvent{.tick = tickFromNanos(20'000'000),
+                        .owner = 4,
+                        .position = Vec3Point<ExactLength>{10 * mm, -20 * mm, 30 * mm}});
+    std::vector<NetGameEvent> const in = toNetEvents(events);
+    std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(in));
+    ASSERT_EQ(out.size(), 1U);
+    expectSameEvent(out[0], in[0]);
+}
+
+TEST(GameEventsCodecTest, TheMeleeSwingWireTagIsFive) {
+    EXPECT_EQ(toUnderlying(NetEventKind::k_melee_swing), 5);
+    std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_fire, 3)});
+    dg[k_header + k_kind_at] = std::byte{5};
+    EXPECT_EQ(decodeGameEvents(dg).at(0).kind, NetEventKind::k_melee_swing);
+    dg[k_header + k_kind_at] = std::byte{6};
+    EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error);
 }
 
 TEST(ToNetEventsTest, BouncesAreNotStreamed) {
