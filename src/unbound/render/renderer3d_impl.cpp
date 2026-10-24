@@ -1516,9 +1516,9 @@ class Renderer3d final : public Renderer {
             phase.emplace("render.ego");
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s);
-            bool const ego_first_person = s.view_mode == ViewMode::k_first;
+            bool const view_first = s.view_mode == ViewMode::k_first;
             render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
-            if (!ego_first_person && s.ego_has_body) {
+            if (!view_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
@@ -1583,14 +1583,14 @@ class Renderer3d final : public Renderer {
             // (the held box sits inside the frustum by construction) -- unlike the capsule body
             // above, which the first-person view hides.
             if (s.ego_has_body) {
-                bool const draw_held = !ego_first_person || fp.held_items;
+                bool const draw_held = !view_first || fp.held_items;
                 beginSuitLighting(s.suit_model);
                 if (draw_held) {
                     // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
                     render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim,
                                            frame_tick, weaponColor, ego_motion);
                 }
-                if (ego_first_person && fp.arms) {
+                if (view_first && fp.arms) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
                     render::addFirstPersonArms(*m_entity, s.ego, s.ego_presentation, ego_aim,
                                                frame_tick, s.suit_model, m_suit_meshes,
@@ -1625,7 +1625,7 @@ class Renderer3d final : public Renderer {
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
-                if (ego_first_person && toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
+                if (view_first && toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
                                       player_effect_color,
                                       /*draw_capsule=*/false);
