@@ -358,7 +358,8 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int /*window
                     float column_anchor_top_y, SpawnConfirmSpec const& confirm) {
     if (!prompt.show && !confirm.show) return;
 
-    bool const show_confirm = confirm.show;
+    bool const team_or_loadout_step = prompt.show && (prompt.step == 1 || prompt.step == 2);
+    bool const show_confirm = confirm.show && !team_or_loadout_step;
     bool const takes_input = show_confirm;
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |

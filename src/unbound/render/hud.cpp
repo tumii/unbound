@@ -2118,7 +2118,7 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
     switch (element.type) {
         case render::HudElementType::k_fps:
         case render::HudElementType::k_ping:
-            return true;
+            return hud_state.world_hud;
         case render::HudElementType::k_text:
         case render::HudElementType::k_line:
         case render::HudElementType::k_circle:

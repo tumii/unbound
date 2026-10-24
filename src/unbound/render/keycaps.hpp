@@ -40,11 +40,12 @@ struct Keycap {
 ///   non-empty, the label at 12 px centred.
 /// \detail Both strings are clipped to their own cap's square and, when they do not fit at their
 ///   drawn font size, shortened: a common long key name (e.g. "Mouse Right") is first replaced by
-///   its short form (`shortKeyName`-equivalent table, internal); if it still overflows, it is
-///   truncated with a trailing "..." (as few characters as still fit); an ellipsis that itself
-///   does not fit draws nothing rather than garbage. This applies to whichever text a caller put
-///   in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is never drawn
-///   running into a neighbouring cap.
+///   its short form (`shortKeyName`-equivalent table, internal); if it still overflows, its font
+///   shrinks until it fits, down to 9 px for the label and 7 px for `key_name`; if it overflows
+///   even there, it is truncated with a trailing "..." (as few characters as still fit); an
+///   ellipsis that itself does not fit draws nothing rather than garbage. This applies to whichever
+///   text a caller put in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is
+///   never drawn running into a neighbouring cap.
 /// \pre `cap_px > 0`; `group_gap_px >= 0`; `draw_list` non-null.
 /// \todo ISSUE 26-09-15-05 ATT keycap renders empty when bind_attach is unbound
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,

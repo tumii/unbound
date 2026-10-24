@@ -78,9 +78,10 @@ struct SpawnConfirmSpec {
 
 /// \brief Draws the join prompt in the top-right dialog column: right edge `window_width -
 ///   k_loadout_panel_margin_px`, top `column_anchor_top_y`, width k_funnel_dialog_width_px, and,
-///   when `confirm.show`, a full-width button labelled `confirm.label` under the text, disabled
-///   unless `confirm.enabled`, calling `confirm.on_click`. `window_width`/`window_height` are the
-///   logical UI viewport.
+///   when `confirm.show` and the prompt is not the team or loadout step (`prompt.show && (step == 1
+///   || step == 2)`, which never host a button), a full-width button labelled `confirm.label` under
+///   the text, disabled unless `confirm.enabled`, calling `confirm.on_click`.
+///   `window_width`/`window_height` are the logical UI viewport.
 /// \detail Draws nothing when `!prompt.show && !confirm.show`; with `!prompt.show && confirm.show`
 ///   the column window holds only the button (the alive re-pick, whose funnel is complete). The
 ///   window accepts input only when the button shows. Title/keys/action/aside text as today.

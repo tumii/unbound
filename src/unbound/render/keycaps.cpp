@@ -1,5 +1,6 @@
 #include "src/unbound/render/keycaps.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string>
 
@@ -46,6 +47,14 @@ std::string_view shortKeyName(std::string_view name) {
     return name;
 }
 
+/// \brief The font size `text` draws at within `max_width_px`: `font_px` when it fits there,
+///   otherwise the size that makes it exactly `max_width_px` wide, never below `min_font_px`.
+float fittedFontPx(std::string_view text, float max_width_px, float font_px, float min_font_px) {
+    float const width = calcTextSizeAt(nullTerminated(text).c_str(), font_px).x;
+    if (width <= max_width_px || width <= 0.0f) return font_px;
+    return std::max(min_font_px, font_px * max_width_px / width);
+}
+
 // `text` if it already fits within `max_width_px` at `font_px`; otherwise the longest prefix of
 // `text` with a trailing "..." that does fit; empty when not even "..." fits.
 std::string fitTextToWidth(std::string_view text, float max_width_px, float font_px) {
@@ -66,7 +75,9 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
                  float group_gap_px, std::span<Keycap const> caps, bool show_key_names,
                  ImU32 lit_color) {
     constexpr float k_label_font_px = 12.0f;
+    constexpr float k_label_min_font_px = 9.0f;
     constexpr float k_key_name_font_px = 9.0f;
+    constexpr float k_key_name_min_font_px = 7.0f;
     // The centred label's own margin -- generous fitTextToWidth headroom so a common 5-character
     // bound-key name ("Right", "Space", "Shift") stays whole at cap_px ~= 36 px (the 5-column
     // free-set re-sort's own shrunk cap): NOT the tag's margin below, which needs to be bigger.
@@ -90,24 +101,29 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
         draw_list->AddRect(cell_origin, cell_end, k_border);
         ImU32 const text_color = cap.lit ? k_lit_text : k_unlit_text;
         draw_list->PushClipRect(cell_origin, cell_end, true);
-        std::string const label =
-            fitTextToWidth(shortKeyName(cap.label), max_label_width_px, k_label_font_px);
+        std::string_view const short_label = shortKeyName(cap.label);
+        float const label_font_px =
+            fittedFontPx(short_label, max_label_width_px, k_label_font_px, k_label_min_font_px);
+        std::string const label = fitTextToWidth(short_label, max_label_width_px, label_font_px);
         if (!label.empty()) {
-            ImVec2 const label_size = calcTextSizeAt(label.c_str(), k_label_font_px);
+            ImVec2 const label_size = calcTextSizeAt(label.c_str(), label_font_px);
             addTextAt(draw_list,
                       ImVec2(cell_origin.x + (cap_px - label_size.x) * 0.5f,
                              cell_origin.y + (cap_px - label_size.y) * 0.5f),
-                      text_color, label.c_str(), k_label_font_px);
+                      text_color, label.c_str(), label_font_px);
         }
         if (show_key_names && !cap.key_name.empty()) {
+            std::string_view const short_name = shortKeyName(cap.key_name);
+            float const key_name_font_px = fittedFontPx(short_name, max_tag_width_px,
+                                                        k_key_name_font_px, k_key_name_min_font_px);
             std::string const key_name =
-                fitTextToWidth(shortKeyName(cap.key_name), max_tag_width_px, k_key_name_font_px);
+                fitTextToWidth(short_name, max_tag_width_px, key_name_font_px);
             if (!key_name.empty()) {
-                ImVec2 const key_name_size = calcTextSizeAt(key_name.c_str(), k_key_name_font_px);
+                ImVec2 const key_name_size = calcTextSizeAt(key_name.c_str(), key_name_font_px);
                 addTextAt(
                     draw_list,
                     ImVec2(cell_origin.x + k_tag_margin_px, cell_end.y - key_name_size.y - 1.0f),
-                    text_color, key_name.c_str(), k_key_name_font_px);
+                    text_color, key_name.c_str(), key_name_font_px);
             }
         }
         draw_list->PopClipRect();

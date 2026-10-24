@@ -83,11 +83,12 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   fight over window IDs no matter how many of the same type appear, and every ImGui window
 ///   (menus, panels, chat, prompts) covers the HUD; the backend draws its world-anchored marks into
 ///   the same list first, so the HUD covers them. Beyond `enabled`, `fps`/`ping`
-///   always draw; `minimap` requires `hud_state.world_hud && !hud_state.slice_view` (hidden while
-///   the frame is a clamped-slice view); `bar` additionally requires
-///   `hud_state.bar_stat_visible[stat]`; `panel`/`bar`/`weapons`/`debug_vectors` additionally
-///   require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap` additionally require
-///   `hud_state.aim_hud` (a strict subset of `gameplay_hud`); `crosshair` requires
+///   require `hud_state.world_hud` (hidden under a modal and on the map/spawn screen, whose
+///   windows they would otherwise show through); `minimap` requires `hud_state.world_hud &&
+///   !hud_state.slice_view` (hidden while the frame is a clamped-slice view); `bar` additionally
+///   requires `hud_state.bar_stat_visible[stat]`; `panel`/`bar`/`weapons`/`debug_vectors`
+///   additionally require `hud_state.gameplay_hud`; `text`/`line`/`circle`/`keymap` additionally
+///   require `hud_state.aim_hud` (a strict subset of `gameplay_hud`); `crosshair` requires
 ///   `hud_state.crosshair_hud` (`aim_hud`, or a first-person follow of another player) -- the
 ///   caller (each backend's drawFrame) fills gameplay_hud/aim_hud/crosshair_hud/world_hud/
 ///   slice_view from its FrameScene, reproducing
@@ -157,7 +158,7 @@ void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float
 /// \brief Whether `element` passes this frame's scene gates (beyond its own `enabled`), as
 ///   `drawHudLayout` applies them (HudState's gameplay_hud / aim_hud / crosshair_hud / world_hud /
 ///   slice_view / bar_stat_visible, filled by each backend's drawFrame from its FrameScene). Pure.
-/// \detail fps/ping: always true. text/line/circle/keymap: `aim_hud`. crosshair: `crosshair_hud`.
+/// \detail fps/ping: `world_hud`. text/line/circle/keymap: `aim_hud`. crosshair: `crosshair_hud`.
 ///   minimap: `world_hud && !slice_view` (hidden while the frame is a clamped-slice view).
 ///   bar: `gameplay_hud && bar_stat_visible[element.stat]`. score: `(gameplay_hud || (world_hud &&
 ///   spectator_layout)) && match != nullptr && match->show`. compass: `world_hud &&

@@ -9,6 +9,10 @@ namespace {
 /// \brief Size, in logical px, of the UI font.
 constexpr float k_ui_font_px = 13.0f;
 
+/// \brief Space characters the UI text uses (no-break, thin, narrow no-break) that the vector font
+///   has no glyph for; each draws as a plain space.
+constexpr ImWchar k_space_codepoints[] = {0x00A0, 0x2009, 0x202F};
+
 }  // namespace
 
 void applyUiViewport(UiViewport const& ui) {
@@ -20,7 +24,8 @@ void applyUiViewport(UiViewport const& ui) {
 void installUiFont() {
     ImFontConfig cfg;
     cfg.SizePixels = k_ui_font_px;
-    ImGui::GetIO().Fonts->AddFontDefaultVector(&cfg);
+    ImFont* const font = ImGui::GetIO().Fonts->AddFontDefaultVector(&cfg);
+    for (ImWchar const space : k_space_codepoints) font->AddRemapChar(space, ' ');
     ImGui::GetStyle().FontSizeBase = k_ui_font_px;
 }
 
