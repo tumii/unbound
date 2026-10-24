@@ -7258,6 +7258,118 @@ TEST(StepWorldMeleeTest, OneAgentSwingingFacingAnotherDamagesItAndEmitsOneOfEach
     EXPECT_EQ(events.melee_swings.size(), 1u);
 }
 
+// MeleeSwingEvent's yaw/pitch are the angles step() latched into AgentMelee on the commit tick.
+TEST(StepWorldMeleeTest, TheSwingEventCarriesTheLatchedYawAndPitch) {
+    GameMap const map = makeFlatTestMap();
+    for (double const pitch_deg : {0.0, 35.0, -35.0}) {
+        WorldState world;
+        world.rules.constraint = freeHeading();
+        PlayerState attacker = freshAgent();
+        attacker.spawn.agent_id = 1;
+        world.agents = {attacker};
+
+        PlayerInputState swing;
+        swing.intents.melee_pressed = true;
+        swing.controls.view_yaw = 5000;
+        swing.controls.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+        WorldInput input;
+        input.agent_inputs = {swing};
+        WorldStepEvents events;
+        WorldState const next = stepWorld(world, input, map, nullptr, &events);
+
+        ASSERT_EQ(events.melee_swings.size(), 1u) << pitch_deg;
+        MeleeSwingEvent const& e = events.melee_swings[0];
+        AgentMelee const& latched = next.agents.at(0).live.melee;
+        EXPECT_EQ(e.owner, 1u);
+        EXPECT_EQ(e.yaw, latched.swing_yaw) << pitch_deg;
+        EXPECT_EQ(e.pitch, latched.swing_pitch) << pitch_deg;
+        if (pitch_deg > 0.0) EXPECT_GT(e.pitch, 0) << pitch_deg;
+        if (pitch_deg < 0.0) EXPECT_LT(e.pitch, 0) << pitch_deg;
+        if (pitch_deg == 0.0) EXPECT_EQ(e.pitch, 0);
+
+        WorldInput idle;
+        idle.agent_inputs = {PlayerInputState{}};
+        WorldStepEvents later;
+        (void)stepWorld(next, idle, map, nullptr, &later);
+        EXPECT_TRUE(later.melee_swings.empty()) << "no event on a tick without a commit";
+    }
+}
+
+// resolveMeleeHits' reach and thickness bounds at pitch 0 for every suit pair, derived from the
+// documented formula with a capsule centre at feet + height / 2.
+namespace {
+
+double heightOf(suit::SuitType t) { return suitCapsule(t).heightMm().numerical_value_in(mm); }
+double radiusOf(suit::SuitType t) { return suitCapsule(t).radiusMm().numerical_value_in(mm); }
+
+constexpr std::array<suit::SuitType, 3> k_melee_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+// Whether a level blade swing of `attacker_suit` facing +x hits a `target_suit` agent whose feet
+// stand at (dx, 0, dz) from the attacker's.
+bool levelSwingHits(suit::SuitType attacker_suit, suit::SuitType target_suit, std::int64_t dx,
+                    std::int64_t dz) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.spawn.suit_type = attacker_suit;
+    attacker.live.melee.swing_pitch = 0;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{dx * mm, 0 * mm, dz * mm});
+    target.spawn.suit_type = target_suit;
+    std::vector<PlayerState> agents = {attacker, target};
+    std::vector<DamageEvent> dmg;
+    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
+    return agents[1].live.vitals.armor < 500;
+}
+
+}  // namespace
+
+TEST(ResolveMeleeHitsTest,
+     AtPitchZeroTheThicknessBoundIsHalfTheTargetsHeightPlusTheAttackersRadius) {
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    double const reach_base = spec.range.numerical_value_in(mm);
+    constexpr std::int64_t k_dx = 100;
+    for (suit::SuitType const a : k_melee_suits) {
+        for (suit::SuitType const t : k_melee_suits) {
+            double const bound = heightOf(t) / 2.0 + radiusOf(a);
+            double const centre_shift = (heightOf(t) - heightOf(a)) / 2.0;
+            for (double const sign : {1.0, -1.0}) {
+                // The largest whole-mm feet offset whose centre offset stays within the bound.
+                double const limit = sign > 0 ? bound - centre_shift : bound + centre_shift;
+                auto const inside = static_cast<std::int64_t>(std::floor(limit));
+                double const outside_centre = static_cast<double>(inside + 1) + sign * centre_shift;
+                ASSERT_GT(outside_centre, bound);
+                ASSERT_LE(std::hypot(static_cast<double>(k_dx), outside_centre),
+                          reach_base + radiusOf(t))
+                    << "setup: the miss must come from the thickness, not the reach";
+                auto const dz = [&](std::int64_t offset) {
+                    return static_cast<std::int64_t>(sign) * offset;
+                };
+                EXPECT_TRUE(levelSwingHits(a, t, k_dx, dz(inside)))
+                    << suit::name(a) << " on " << suit::name(t) << " sign " << sign
+                    << ", feet offset " << dz(inside) << " mm, bound " << bound << " mm";
+                EXPECT_FALSE(levelSwingHits(a, t, k_dx, dz(inside + 1)))
+                    << suit::name(a) << " on " << suit::name(t) << " sign " << sign;
+            }
+        }
+    }
+}
+
+TEST(ResolveMeleeHitsTest, AtPitchZeroTheReachBoundIsTheRangePlusTheTargetsRadiusIn3D) {
+    weapon::Melee const& spec = meleeOf(weapon::WeaponType::k_melee);
+    for (suit::SuitType const a : k_melee_suits) {
+        for (suit::SuitType const t : k_melee_suits) {
+            double const reach = spec.range.numerical_value_in(mm) + radiusOf(t);
+            double const dz_centre = (heightOf(t) - heightOf(a)) / 2.0;
+            auto const inside = static_cast<std::int64_t>(
+                std::floor(std::sqrt(reach * reach - dz_centre * dz_centre)));
+            ASSERT_GT(std::hypot(static_cast<double>(inside + 1), dz_centre), reach);
+            EXPECT_TRUE(levelSwingHits(a, t, inside, 0))
+                << suit::name(a) << " on " << suit::name(t);
+            EXPECT_FALSE(levelSwingHits(a, t, inside + 1, 0))
+                << suit::name(a) << " on " << suit::name(t);
+        }
+    }
+}
+
 TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
