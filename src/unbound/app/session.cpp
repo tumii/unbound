@@ -300,22 +300,13 @@ bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, Nanos
     return false;
 }
 
-/// \brief Client role: records this iteration's locally deduced bounces (`own` then `remote`) as
-///   record-only k_bounce events in k_game_events datagrams of `generation` (at most
-///   k_max_game_events_per_message each) through `replay.clientMessage`; nothing when both are
-///   empty. Nothing reaches the network.
+/// \brief Client role: records every deducedBounceDatagrams(own, remote, generation) datagram
+///   through `replay.clientMessage`, in order. Nothing reaches the network.
 void recordDeducedBounces(std::vector<BounceEvent> const& own,
                           std::vector<BounceEvent> const& remote, std::uint32_t generation,
                           replay::RecordingSession& replay) {
-    std::vector<NetGameEvent> events = bounceNetEvents(own);
-    std::vector<NetGameEvent> const remote_events = bounceNetEvents(remote);
-    events.insert(events.end(), remote_events.begin(), remote_events.end());
-    for (std::size_t first = 0; first < events.size(); first += k_max_game_events_per_message) {
-        std::size_t const last = std::min(first + k_max_game_events_per_message, events.size());
-        replay.clientMessage(encodeGameEvents(
-            std::vector<NetGameEvent>(events.begin() + static_cast<std::ptrdiff_t>(first),
-                                      events.begin() + static_cast<std::ptrdiff_t>(last)),
-            generation));
+    for (std::vector<std::byte> const& datagram : deducedBounceDatagrams(own, remote, generation)) {
+        replay.clientMessage(datagram);
     }
 }
 
@@ -1374,8 +1365,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // explosions above): the SAME server state feeds this regardless of k_networked, once per
     // tick.
     MineSoundEdges mine_sound_edges;
-    // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
-    std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     std::int64_t const sound_epoch_ns = nowNs();
     // Projectile ids whose explosion sound the look-ahead already scheduled --
     // dedups it against the authoritative detonation (non-networked path only).
@@ -1908,8 +1897,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         // Continuous loops (jet/attach) for every audible agent, from this
         // frame's rendered state -- a replace-set the sound thread cross-fades.
-        scene_queue->publish(collectSoundScene(rendered_world(), TapeState{1.0, sound_epoch_ns},
-                                               sound_now_ns, &loop_prev_velocity));
+        scene_queue->publish(
+            collectSoundScene(rendered_world(), TapeState{1.0, sound_epoch_ns}, sound_now_ns));
 
         // The tick's one atomic publish: every setter this iteration called (world, roster,
         // stats, match, chat, session info, ping, session profile, hit, tutorial) lands on the
@@ -2082,8 +2071,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // One edge-detector pass over host.state().deployables per tick -- see runPhysicsThread's
     // identical field for why mines never need the fire/explosion path's own diffing.
     MineSoundEdges mine_sound_edges;
-    // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
-    std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                           host.localTeam());
     session_view.setPresentation(host.presentation());
@@ -2294,8 +2281,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
                                    host_now_ns, spool.live_epoch_ns, &scheduled_explosions,
                                    spool.liveSounds(sound_queue));
-        SoundScene live_scene = collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns},
-                                                  host_now_ns, &loop_prev_velocity);
+        SoundScene live_scene =
+            collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns}, host_now_ns);
         session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                               local_team);
         session_view.setPresentation(host.presentation());
@@ -2623,9 +2610,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // the reliable event stream and get a k_remote confirmation (so your disc
     // is a crisp local fire, and its blast the server confirms is a remote
     // explosion). Reset together on (re)spawn.
-    // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work
-    // (remotes included, from their interpolated velocities in render_world).
-    std::map<std::uint64_t, Vec3d> loop_prev_velocity;
+    LedExplosions led_explosions;
     SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
     // than client->state()'s (which also carries local prediction) -- mines are never locally
@@ -2983,7 +2968,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         for (SoundEvent const& event : liveNetEventSounds(
                                  delivered, local_id,
                                  client ? client->state().agents : std::vector<PlayerState>{},
-                                 nowNs(), spool.live_epoch_ns)) {
+                                 nowNs(), spool.live_epoch_ns, &led_explosions)) {
                             spool.liveSounds(sound_queue)->push(event);
                         }
                         break;
@@ -3336,8 +3321,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Continuous loops for every audible agent (ego predicted, remotes from
         // their snapshot flags + interpolated position) -- no wire change.
-        SoundScene live_scene = collectSoundScene(render_world, TapeState{1.0, spool.live_epoch_ns},
-                                                  nowNs(), &loop_prev_velocity);
+        SoundScene live_scene =
+            collectSoundScene(render_world, TapeState{1.0, spool.live_epoch_ns}, nowNs());
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
