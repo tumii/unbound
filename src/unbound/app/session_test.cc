@@ -1112,16 +1112,39 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
                              /*bot_team=*/0, app::TutorialChannels{}, &time_scale_buffer,
                              /*spawn_release_buffer=*/nullptr, nullptr);
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
+        // Deadline polling (5 s cap) instead of fixed waits, so a loaded machine cannot flake it.
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        auto const tick_now = [&] { return toNanos(session_view_buffer.read().world_tick); };
+        auto const poll = [&](auto const& done) {
+            while (!done() && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            return done();
+        };
+        // The session runs: its tick advances and a live scene is out.
+        std::int64_t const first = tick_now();
+        ASSERT_TRUE(poll([&] { return tick_now() > first && scene_queue.read().tape.rate == 1.0; }))
+            << "the session never started ticking";
         live_scene = scene_queue.read();
+
         time_scale_buffer.publish(app::TimeScale{100, true});
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the pause takes hold
+        // The pause has taken hold once the tick is stable across two reads 20 ms apart.
+        ASSERT_TRUE(poll([&] {
+            std::int64_t const before = tick_now();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            return tick_now() == before && scene_queue.read().tape.rate == 0.0;
+        })) << "the pause never took hold";
         paused_a = session_view_buffer.read().world_tick;
         paused_scene = scene_queue.read();
+        // A freeze check can only miss, never flake, so it stays a plain sleep.
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         paused_b = session_view_buffer.read().world_tick;
+
         time_scale_buffer.publish(app::TimeScale{100, false});
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::int64_t const paused_tick = toNanos(paused_b);
+        EXPECT_TRUE(poll([&] {
+            return tick_now() > paused_tick && scene_queue.read().tape.rate == 1.0;
+        })) << "the session never resumed";
         resumed = session_view_buffer.read().world_tick;
         resumed_scene = scene_queue.read();
     }  // jthread's destructor requests stop and joins
