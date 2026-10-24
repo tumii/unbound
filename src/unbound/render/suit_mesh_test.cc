@@ -663,7 +663,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         if (part.kind == BodyPartKind::k_head) {
             EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_primary),
                       m_layers[i].base.vertices.size());
-            EXPECT_TRUE(m_layers[i].armor.vertices.empty());
+            EXPECT_EQ(m_layers[i].armor.vertices.empty(), !armorLayout(GetParam()).chin_shell);
             EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
@@ -2530,7 +2530,7 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_head || k == BodyPartKind::k_jaw ||
+    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw ||
            k == BodyPartKind::k_pelvis || k == BodyPartKind::k_elbow_joint ||
            k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
            k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint;
@@ -2563,8 +2563,9 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
         bool const bare_foot = kind == BodyPartKind::k_foot && !layout.boot_shell;
         bool const bare_upper_arm =
             kind == BodyPartKind::k_upper_arm && layout.upper_arm_chevrons == 0;
+        bool const bare_head = kind == BodyPartKind::k_head && !layout.chin_shell;
         bool const empty = armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen ||
-                           bare_shoulder || bare_foot || bare_upper_arm;
+                           bare_shoulder || bare_foot || bare_upper_arm || bare_head;
         EXPECT_EQ(m_layers[i].armor.vertices.empty(), empty);
         EXPECT_EQ(m_layers[i].armor.indices.empty(), empty);
     }
@@ -2668,13 +2669,18 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
         if (body()[i].kind != BodyPartKind::k_head) continue;
         FrameOffsetMm const joint = jointOf(body()[i]);
         ASSERT_FALSE(m_layers[i].base.vertices.empty());
-        for (EntityMeshData const* layer : {&m_layers[i].base, &m_layers[i].armor}) {
+        double const armour_reach =
+            static_cast<double>((k_plate_seat_gap + (2 * k_chest_shell_layer) + k_shell_layer_gap -
+                                 armorLayout(GetParam()).plate_thickness)
+                                    .numerical_value_in(mm));
+        for (auto const& [layer, allowed] : {std::pair{&m_layers[i].base, 0.5},
+                                             std::pair{&m_layers[i].armor, armour_reach + 0.5}}) {
             double worst = -1e18;
             for (EntityVertex const& v : layer->vertices) {
                 V3 const p = bodyFramePoint(v, joint);
                 worst = std::max(worst, helmetEnvelopeOutsideMm(GetParam(), p[0], p[1], p[2]));
             }
-            EXPECT_LE(worst, 0.5);
+            EXPECT_LE(worst, allowed);
         }
         return;
     }
