@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -18,7 +19,11 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/hud_row_geometry.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
+#include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/ui_scale.hpp"
+#include "src/unbound/render/view_state.hpp"
 
 // first_start.hpp's contract: the first-start predicate, player-set creation, listing and
 // selection in a config dir, and the pure display/key presets of the setup wizard.
@@ -383,6 +388,84 @@ TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
         applyDisplaySetup(input, 1280, 1024, WindowMode::k_windowed, DetailLevel::k_low);
     EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
               render::fitHudLines(linesWithPrefix(input, "hud_element_"), 1280.0f, 1024.0f).lines);
+}
+
+// Smoke: the 1080p display step on the shipped default set (what a new player set starts from),
+// then the HUD the app lays out at that screen's logical viewport (weapons backdrop at a heavy's
+// six rows), and a click on the spectator list.
+TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAndAScaledClickFollowsARow) {
+    GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
+    GameConfig const out =
+        applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high);
+    render::UiViewport const ui = render::uiViewport(1920, 1080);
+    render::HudLayout const layout = render::parseHudLayout(linesWithPrefix(out, "hud_element_"));
+    EXPECT_TRUE(layout.errors.empty());
+    float const six_rows_h =
+        static_cast<float>(render::k_hud_weapons_max_rows) * render::k_hud_row_pitch_px +
+        2.0f * render::k_hud_row_backdrop_margin_px;
+    std::vector<std::string> weapons_groups;
+    for (render::HudElement const& e : layout.elements) {
+        if (e.enabled && e.type == render::HudElementType::k_weapons && !e.group.empty()) {
+            weapons_groups.push_back(e.group);
+        }
+    }
+    ASSERT_FALSE(weapons_groups.empty()) << "the shipped default set did not load";
+    auto const content_sized = [](render::HudElementType t) {
+        using T = render::HudElementType;
+        return t == T::k_fps || t == T::k_ping || t == T::k_text || t == T::k_line ||
+               t == T::k_circle || t == T::k_crosshair || t == T::k_announce;
+    };
+    std::vector<std::pair<render::HudElement, render::HudRect>> placed;
+    for (render::HudElement const& e : layout.elements) {
+        if (!e.enabled || content_sized(e.type)) continue;
+        render::HudRect r = render::resolveHudRect(e, ui.width, ui.height, 0, 0);
+        bool const backdrop = e.type == render::HudElementType::k_panel && !e.group.empty() &&
+                              std::find(weapons_groups.begin(), weapons_groups.end(), e.group) !=
+                                  weapons_groups.end();
+        if (backdrop && r.h < six_rows_h) {
+            r.y = r.y + r.h - six_rows_h;  // grows upward, bottom edge fixed
+            r.h = six_rows_h;
+        }
+        placed.emplace_back(e, r);
+    }
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        for (std::size_t j = i + 1; j < placed.size(); ++j) {
+            render::HudElement const& a = placed[i].first;
+            render::HudElement const& b = placed[j].first;
+            if (!a.group.empty() && a.group == b.group) continue;
+            render::HudRect const& p = placed[i].second;
+            render::HudRect const& q = placed[j].second;
+            bool const overlap =
+                p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+            EXPECT_FALSE(overlap) << a.name << " overlaps " << b.name;
+        }
+    }
+
+    render::HudLayout const spectator =
+        render::parseHudLayout(linesWithPrefix(out, "spectator_element_"));
+    auto const list = std::find_if(
+        spectator.elements.begin(), spectator.elements.end(), [](render::HudElement const& e) {
+            return e.enabled && e.type == render::HudElementType::k_player_list;
+        });
+    ASSERT_NE(list, spectator.elements.end());
+    render::SpectatorRow row;
+    row.agent_id = 7;
+    row.team = list->team == 0 ? 1 : list->team;
+    row.name = "p7";
+    std::vector<render::SpectatorRow> const rows{row};
+    HudState hud_state;
+    hud_state.spectator_rows = &rows;
+    render::HudRect const list_rect = render::resolveHudRect(*list, ui.width, ui.height, 0, 0);
+    auto const laid = render::playerListRows(list_rect, list->font_px, 1);
+    ASSERT_EQ(laid.size(), 1U);
+    float const press_x = ui.scale * (laid[0].row.x + laid[0].row.w / 2.0f);
+    float const press_y = ui.scale * (laid[0].row.y + laid[0].row.h / 2.0f);
+    auto const hit = render::spectatorHudHit(spectator, hud_state, static_cast<int>(ui.width),
+                                             static_cast<int>(ui.height), press_x / ui.scale,
+                                             press_y / ui.scale);
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_EQ(hit->kind, render::SpectatorHudActionKind::k_follow);
+    EXPECT_EQ(hit->agent_id, 7U);
 }
 
 TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
