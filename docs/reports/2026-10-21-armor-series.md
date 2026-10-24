@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D19, O13
+Next: D20, O13
 
 ## Decisions taken without the developer
 
@@ -22,6 +22,7 @@ Next: D19, O13
 - D16: armor-5 resumed with its coder_high in parallel with armor-6's last round (disjoint files: pack wings and shell against the chest plates), on the developer's O11 answer. The plan's design changed, so its review starts a fresh budget of two rounds. armor-6 merges first; armor-5 then merges main into its branch and is checked for wings crossing the straps.
 - D17: under the O11 rule (the carve wins) no wing material survives near the shoulder orb: it floats 31-42 mm clear on every suit, with nothing visible holding it. Read the developer's "stems are acceptable" as permission for a minimal stem along the orb's exhaust-free cone (32-39°), keeping every firing direction; if none fits, armor-5 merges with the floating orb filed as an issue rather than blocking.
 - D18: no stem fits on any suit: every point within 50-60 mm of a shoulder orb's centre (the orb itself included) lies in one of its own firable columns, and mesh mode draws no mount for an orb. armor-5 goes ahead at ec2cb68 with the floating shoulder orbs as a known issue (O12). After armor-6 merges it merges main in, and the tester, reviewer and art critic check it with that issue excluded.
+- D19: armor-7's criterion 5 (arm armour outside every firable column) cannot hold: the core arms' own undersuit already lies up to 25 mm inside firable columns on every suit, and the rest rule exempts arms. Accepted as measured, not promised, for the upper arm and forearm, as the coder wrote it into the header; the pauldron's overlap with a shoulder-orb column (light 4.2 mm, heavy 18.9 mm) goes to the art critic's firing shots and becomes an issue if a flame visibly passes through it.
 
 ## Open points for the developer
 
