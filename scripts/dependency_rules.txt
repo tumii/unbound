@@ -92,6 +92,7 @@ render:api -> overview
 render:api -> render:hud_layout
 render:api -> render:speed_unit
 render:api -> render:suit_model
+render:api -> render:self_view
 render:api -> kinematics
 render:api -> world
 # HudState carries the main and session threads' live profiles (//unbound/profile:data).
@@ -117,6 +118,7 @@ render:backend_2d -> render:spawn_zone_mesh
 # suit_render is one of :common's shared tuning leaves -- this backend needs its
 # spawnGhostShellRadiusMm/capsuleCenterUpMm (the materialising shell circle), same as :backend_3d.
 render:backend_2d -> render:suit_model
+render:backend_3d -> render:self_view
 render:backend_2d -> render:suit_render
 render:backend_2d -> render:view_tuning
 render:backend_2d -> render:visuals
@@ -193,6 +195,7 @@ render:entity_effects -> render:glow
 render:entity_effects -> render:glow_tuning
 render:entity_effects -> render:melee_trail
 render:entity_effects -> render:suit_model
+render:self_view -> render:suit_model
 render:entity_effects -> render:suit_render
 render:entity_effects -> render:visuals
 render:entity_effects -> world
@@ -437,6 +440,7 @@ shell -> render:spectator_hud_geometry
 shell -> render:spectator_row
 shell -> render:speed_unit
 shell -> render:suit_model
+shell -> render:self_view
 # The spectator camera's destination is the follow camera's exact pose (shell:follow_camera_pose).
 shell -> render:camera3d
 shell -> render:view_cameras
@@ -462,6 +466,7 @@ tools/scene_viewer -> render:hud_layout
 # direct deps in tools/scene_viewer/BUILD.bazel:
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
+tools/scene_viewer -> render:self_view
 # --glow-percent's upper bound is k_glow_percent_max.
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
