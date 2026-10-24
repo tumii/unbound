@@ -355,8 +355,11 @@ constexpr int k_strap_fan_rows = 7;
 constexpr int k_strap_rows = k_strap_fan_rows + 1;
 constexpr double k_strap_half_width_mm = 25.0;
 /// \brief How tall (mm) a chevron plate's glowing lip band is: its row 0 to row 1 on the outer
-///   face, wide enough to stay an unbroken line of at least two pixels at 3 m at 720p.
-constexpr double k_chevron_lip_band_mm = 10.0;
+///   face, thin, yet an unbroken line at 3 m at 720p.
+constexpr double k_chevron_lip_band_mm = 6.0;
+/// \brief The share of a chevron plate's top edge face, from its inner edge, that glows with the
+///   band: the rest of the step shows in the plate's tone under the line.
+constexpr double k_chevron_lip_edge_share = 0.3;
 /// \brief The heavy's chest shell: its rows from and to these shares of the chest's half height,
 ///   its columns across this share of the half width at the row's height.
 constexpr double k_chest_shell_top_share = 0.55;
@@ -415,7 +418,7 @@ EntityMeshData seatedPlate(std::vector<std::optional<SeatedPoint>> const& points
         .standoff_tone = MeshTone::k_undersuit,
         .double_layer = false,
         .lip_tone = lip_tone,
-        .lip_share = 1.0f,
+        .lip_share = lip_outer_face ? static_cast<float>(k_chevron_lip_edge_share) : 1.0f,
         .lip_outer_face = lip_outer_face,
     };
     for (std::optional<SeatedPoint> const& point : points) {

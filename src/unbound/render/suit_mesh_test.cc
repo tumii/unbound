@@ -424,11 +424,11 @@ constexpr auto k_sphere_ring_points =
 // The vertices and the lip vertices of one suit-mesh chevron (`k_chevron_facets` per wing).
 constexpr std::size_t k_chevron_vertices = 72 * static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_facets);
-// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, unsplit lips): the first
+// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, lit lips split): the first
 // one's vertices, a later one's vertices and a later one's lip vertices.
 constexpr std::size_t k_torso_k = static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_torso_first_chevron_vertices = 36 * 2 * 2 * k_torso_k;
-constexpr std::size_t k_torso_chevron_vertices = 36 * 2 * 2 * k_torso_k;
+constexpr std::size_t k_torso_chevron_vertices = (36 * 2 * 2 * k_torso_k) + (6 * 2 * k_torso_k);
 constexpr std::size_t k_torso_chevron_lips = 24 * k_torso_k;
 // The documented vertex count of a seated cascade of `n` chevrons.
 std::size_t torsoCascadeVertices(std::size_t n) {
