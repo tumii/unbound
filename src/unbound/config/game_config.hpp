@@ -83,6 +83,14 @@ struct GameConfig {
     // no tilt; the flight lean never rolls the view. With body_motion = "off" there is no board
     // roll, so the view never rolls whatever this value.
     int first_person_tilt_percent = 33;
+    // How much of the ego's own suit its first-person view draws (3D only): "none" (nothing,
+    // not even held weapons or the robot arms), "low" (held and stowed weapons and items,
+    // utility and carrier arm), "med" (as low plus forearms and hands; the default) or "high"
+    // (as med with the whole suit as seen from third person except the head; ski board,
+    // thrusters and contact shadow too). Any other value is rejected at parse time (the
+    // EnumField path). Applies live: a config-menu edit changes the next frame. The tokens are
+    // render/self_view.hpp's selfViewFromToken words.
+    std::string self_view = "med";
     // The three third-person view ports: whether bind_toggle_view's cycle
     // visits each, and where its camera sits -- distance back along the heading, height above
     // the framed suit's head top (negative = below it) and side offset (+ right of the body, -
