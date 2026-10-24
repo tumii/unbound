@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D25, O14
+Next: D26, O15
 
 ## Decisions taken without the developer
 
@@ -28,6 +28,7 @@ Next: D25, O14
 - D22: armor-8's pelvis cascade, hip tassets and thigh chevrons are cast onto the drawn parts, not the core ones the plan names: on core casts they sit under 20-30 mm of drawn mail (the coder's first shots showed only faint lips), the same defect the arms fixed in their round 2. Sent back before the tester, so no review round was spent.
 - D23: D22 reversed on the coder's measurement: at the hips the visible undersuit lies on the core surface (medium pelvis front 85-102 mm against core 86-102 and drawn 106-122; thigh about 82-85 on the core cone), so drawn casts stood the plates 20-30 mm off the body and caused the apron, the thigh-rim gap and the heavy's tasset in the waist-orb flame. The hips cast onto core parts as the plan said; the pelvis cascade butts under the abdomen's last chevron (a tuck showed its wings through the mail).
 - D24: armor-8 round 2 lets the hip tasset's chevrons take more cast rows than the shared three-row grid, so the plate follows the hip ball's bulge (with three rows the flat face between them cut about 20 mm through the ball). Local to the tasset; the lip band rule is kept. The plan's butt joint and crotch-minus-60 tasset bound are recorded for the planner as plan corrections.
+- D25: armor-8 parked after two rounds, not merged: the reviewer finds it mergeable, the art critic keeps one blocker that round 2 introduced (the first tasset chevron's upper part, where it crosses from the pelvis edge onto the hip ball, renders as crumpled glittering facets, visible as a small bright patch at the default 720p side view). Not a coder/reviewer impasse, so no tie-breaker; a third round is the developer's call (O14). Branch `worktree-agent-a4edd10eb200d69db` stays with doc-only nits fixed. armor-9 runs from main meanwhile (its plan orders it after armor-8 only for the shared `suit_mesh` files).
 
 ## Open points for the developer
 
@@ -44,6 +45,7 @@ Next: D25, O14
 - O11 (answered: keep every firing direction and let the exhaust carve the wing; a remaining stem or partial cup is accepted for now, deeper articulation of the outer thrusters comes with the faction armour differentiation; armor-5 resumes after armor-6 with that rule, recorded in the plan): armor-5 needs a design decision before it can finish. At ec2cb68 the shoulder orbs float free (art critic blocker): the orb's own firable exhaust carves away its wing and cup. Round 2 tried D11 and found (1) the shoulder orb loses ~465 of ~650 firable cells (all jets kept except the heavy's straight-down), (2) the heavy's wing is still cut by 1-2 sliver cells of other orbs (main_lower, main_rear, ~17° off straight up), which must be dropped too, (3) the cup is too thin (8 mm) to mesh at the pack's 6 mm cell, so it needs its own 4 mm mesh or more thickness, (4) the heavy pack mesh still folds after that, cause unknown. Coder's journal: `.handover/armor-5-pack.md` in the worktree. My recommendation: re-plan the shoulder mount with the planner (accept the cell loss or narrow the cup region; cups as their own meshes); the round-1 start-up fix (heavy mesh build 4.6 s to 1.2 s) is only on that branch.
 - O12 (filed as issue 26-10-24-02 (a)): the shoulder orbs float 21-37 mm clear of their wings on every suit and nothing visibly holds them; under "no orb loses a firing direction" no armour can come within 50-60 mm of the orb's centre. Three ways out, each your call: drop the orb's near-inward columns (about 465 of 650 cells), exempt a mount from the clearance (a flame passes through it), or draw a mount that moves with the orb (fits your faction articulation idea). Filed as an issue at the merge.
 - O13: arm armour and exhaust (D19, D21): should arm armour join the arms' exemption from the rest exhaust rule, or should the shoulder orbs' columns or the cap be changed? Today the caps sit up to 6-22 mm inside firable columns at rest, with no visible flame through a plate.
+- O14: armor-8 (hips) is ready except for one art blocker: the hip tasset's top crinkles where it crosses onto the hip ball (`generated/sv/armor-8-hips/r2x/close/medium/pelvis_profile`, `r2/views/medium/side`). Everything else is fixed and reviewed (the pelvis cascade continues the abdomen line, tassets and thigh chevrons on medium and heavy, no flame through a plate). My recommendation: merge it as it is and file the crinkle (it replaced the far worse hip ball showing through), unless you want one more round now; the coder's note on the cheapest fix is in the branch's `.handover/armor-8-hips.md`. Say "merge armor-8" or "one more round".
 
 ## Plans
 
