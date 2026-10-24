@@ -3487,6 +3487,72 @@ TEST_P(BuildSuitMeshesTest, ThePelvisCascadeChevronsLapTwoPlatesOutAtTheCentreLi
     }
 }
 
+// The first pelvis chevron continues the abdomen's cascade: as wide as the abdomen's last chevron
+// `L`, its top edge (row 0, unlifted) runs along `L`'s lower edge at every column, and no pelvis
+// cascade vertex lies above that edge. Compared in the body frame, binned by `x`.
+TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongItsLowerEdge) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.pelvis_chevrons == 0 || a.abdomen_chevrons == 0) GTEST_SKIP() << "no joint";
+    std::size_t const ab = partIndex(body(), BodyPartKind::k_abdomen);
+    std::size_t const pv = partIndex(body(), BodyPartKind::k_pelvis);
+    ASSERT_LT(ab, k_body_part_max);
+    ASSERT_LT(pv, k_body_part_max);
+    EntityMeshData const& am = m_layers[ab].armor;
+    EntityMeshData const& pm = m_layers[pv].armor;
+    std::size_t const last = a.abdomen_chevrons - 1;
+    ASSERT_EQ(am.vertices.size(), cascadeStart(last) + cascadeCount(last));
+    ASSERT_GE(pm.vertices.size(), a.pelvis_chevrons * k_torso_chevron_vertices);
+    double const gs = mmOf(k_plate_seat_gap);
+    // The inner-face vertices (at the base offset `g_s` from the part they are cast onto: the
+    // grid rows the clause places), in the body frame.
+    std::vector<V3> abd;
+    for (std::size_t v = cascadeStart(last); v < am.vertices.size(); ++v) {
+        V3 const p = bodyFramePoint(am.vertices[v], jointOf(body()[ab]));
+        if (outside(body()[ab], p) < gs + 0.5) abd.push_back(p);
+    }
+    std::vector<V3> pel;
+    std::vector<V3> first;
+    for (std::size_t v = 0; v < a.pelvis_chevrons * k_torso_chevron_vertices; ++v) {
+        V3 const p = bodyFramePoint(pm.vertices[v], jointOf(body()[pv]));
+        if (outside(body()[pv], p) >= gs + 0.5) continue;
+        pel.push_back(p);
+        if (v < k_torso_chevron_vertices) first.push_back(p);
+    }
+    ASSERT_FALSE(abd.empty());
+    ASSERT_FALSE(first.empty());
+    double const bin = 0.5;
+    // The lowest (abdomen) or highest (pelvis) height among `pts` within `bin` of `x`.
+    auto const lowest = [&](std::vector<V3> const& pts, double x) {
+        double y = 1e9;
+        for (V3 const& p : pts) {
+            if (std::abs(p[0] - x) < bin) y = std::min(y, p[2]);
+        }
+        return y;
+    };
+    auto const highest = [&](std::vector<V3> const& pts, double x) {
+        double y = -1e9;
+        for (V3 const& p : pts) {
+            if (std::abs(p[0] - x) < bin) y = std::max(y, p[2]);
+        }
+        return y;
+    };
+    // At every column of `L`'s lower edge the first pelvis chevron has a column (the same reach)
+    // whose top edge lies on that edge.
+    for (V3 const& q : abd) {
+        double const edge = lowest(abd, q[0]);
+        if (q[2] > edge + 0.5) continue;  // only the lower edge's vertices
+        double const top = highest(first, q[0]);
+        ASSERT_GT(top, -1e8) << "no pelvis column at x = " << q[0];
+        EXPECT_NEAR(top, edge, 1.0) << "butt joint at x = " << q[0];
+    }
+    // No pelvis cascade vertex lies above `L`'s lower edge: none in front of an abdomen chevron.
+    for (std::size_t v = 0; v < pel.size(); ++v) {
+        double const edge = lowest(abd, pel[v][0]);
+        if (edge > 1e8) continue;  // outside the abdomen chevron's span
+        EXPECT_LE(pel[v][2], edge + 1.0) << "pelvis vertex above the abdomen's lower edge " << v;
+    }
+}
+
 // The tasset's chevrons: ends `2l/3` apart, `l` tall, so at every column (here the centre one,
 // `z = c.z`) each laps a third of its height over the next, two plates out.
 TEST_P(BuildSuitMeshesTest, TheTassetChevronsLapByAThirdOfTheirHeightTwoPlatesOut) {
