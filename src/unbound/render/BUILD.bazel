@@ -199,6 +199,14 @@ cc_test(
 # drawers and render/hud_layout.cpp's defaultHudLines() can depend on it without an include cycle
 # (hud_bar_values depends on hud_layout, so hud_layout itself cannot depend on hud_bar_values --
 # this leaf sits below both instead).
+# The one UI scale: the logical viewport every ImGui surface is laid out in. Pure, no deps.
+cc_library(
+    name = "ui_scale",
+    srcs = ["ui_scale.cpp"],
+    hdrs = ["ui_scale.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "hud_row_geometry",
     hdrs = ["hud_row_geometry.hpp"],
