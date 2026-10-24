@@ -13,8 +13,9 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/game/game_mode.hpp"
 
-// The backend-agnostic ImGui-foreground HUD overlays: the hit-confirmation
-// marker, the screen-space spawn-selection ring, and the Tab scoreboard. No
+// The backend-agnostic ImGui HUD overlays: the hit-confirmation marker and the
+// Tab scoreboard (foreground, over every window), the screen-space
+// spawn-selection ring and drag arrow (background, world-anchored marks). No
 // camera, no GPU, no render3d -- pure ImGui over view data -- so BOTH the 2D
 // and 3D backends draw them without either pulling the other's package.
 namespace unbound::render {
@@ -23,7 +24,8 @@ namespace unbound::render {
 ///   mouse cursor).
 void drawHitMarker(float center_x, float center_y);
 
-/// \brief Draws the spawn-selection marker: a filled disc in `fill` (primary color) outlined by a
+/// \brief Draws the spawn-selection marker on the ImGui background list: a filled disc in `fill`
+/// (primary color) outlined by a
 ///   screen-space-min-width ring in `ring` (secondary color), `name` above it.
 /// \detail `cx`/`cy` are the marker center in pixels, `projected_radius_px` its world radius
 ///   already projected by the caller; `heading_dx`/`heading_dy` a screen-space facing (a ~zero
@@ -31,7 +33,7 @@ void drawHitMarker(float center_x, float center_y);
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
                            SDL_Color ring, char const* name, float heading_dx, float heading_dy);
 
-/// \brief Draws the live spawn pick's heading arrow on the ImGui foreground list:
+/// \brief Draws the live spawn pick's heading arrow on the ImGui background list:
 ///   `ui::spawnDragArrow(origin, cursor, marker_radius_px)` as a shaft `max(2, 0.25 *
 ///   marker_radius_px)` px wide and a filled head triangle, both in `k_map_dir_line_color`. Nothing
 ///   when the cursor is within the marker radius.

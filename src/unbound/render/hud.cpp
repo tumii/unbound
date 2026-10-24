@@ -623,7 +623,7 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
     float const fraction = render::hudBarFraction(e.stat, snap);
     ImU32 const color = e.color != render::HudColor{255, 255, 255, 255} ? colorU32(e.color)
                                                                         : naturalBarColor(e.stat);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     // The stat's own name, LEFT-aligned at rect.x directly above the bar's rect (weapon-row names
     // stay right-aligned, drawWeaponsElement's own draw_row) -- the same caption font/gap a weapon
     // row's own name uses (render/hud_row_geometry.hpp), so a status bar reads as a weapon row
@@ -702,7 +702,7 @@ void drawBarElement(HudState const& hud_state, render::HudRect const& rect,
 
 void drawPanelElement(HudState const& hud_state, ColorPalette const& palette,
                       render::HudRect const& rect, render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
@@ -765,7 +765,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                         render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
     PlayerState const& snap = hud_state.snapshot;
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
 
     std::array<std::uint8_t, k_inventory_slot_count> occupied_slots{};
     std::size_t occupied_count = 0;
@@ -1077,7 +1077,7 @@ void drawFpsElement(HudState const& hud_state, render::HudRect const& rect,
             color = IM_COL32(240, 210, 60, 255);
         }
     }
-    addTextAt(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), color, text, e.font_px);
+    addTextAt(ImGui::GetBackgroundDrawList(), ImVec2(rect.x, rect.y), color, text, e.font_px);
 }
 
 void drawPingElement(HudState const& hud_state, render::HudRect const& rect,
@@ -1089,12 +1089,12 @@ void drawPingElement(HudState const& hud_state, render::HudRect const& rect,
     } else {
         std::snprintf(text, sizeof(text), "--- ms");
     }
-    addTextAt(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), colorU32(e.color), text,
+    addTextAt(ImGui::GetBackgroundDrawList(), ImVec2(rect.x, rect.y), colorU32(e.color), text,
               e.font_px);
 }
 
 void drawTextElement(render::HudRect const& rect, render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     if (e.bg.a != 0) {
         draw_list->AddRectFilled(ImVec2(rect.x, rect.y), ImVec2(rect.x + rect.w, rect.y + rect.h),
                                  colorU32(e.bg));
@@ -1104,13 +1104,13 @@ void drawTextElement(render::HudRect const& rect, render::HudElement const& e) {
 
 // ISSUE 26-09-12-00 Fix crosshair contrast, rasterisation, placement and gate test
 void drawLineElement(render::HudRect const& rect, render::HudElement const& e) {
-    ImGui::GetForegroundDrawList()->AddLine(ImVec2(rect.x + e.from_x, rect.y + e.from_y),
+    ImGui::GetBackgroundDrawList()->AddLine(ImVec2(rect.x + e.from_x, rect.y + e.from_y),
                                             ImVec2(rect.x + e.to_x, rect.y + e.to_y),
                                             colorU32(e.color), e.thickness_px);
 }
 
 void drawCircleElement(render::HudRect const& rect, render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const center(rect.x, rect.y);
     if (e.fill.a != 0) draw_list->AddCircleFilled(center, e.radius_px, colorU32(e.fill));
     draw_list->AddCircle(center, e.radius_px, colorU32(e.color), 0, e.border_px);
@@ -1138,7 +1138,7 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
     std::string const group = render::resolveCrosshairGroup(*hud_state.crosshair, weapon);
     if (group.empty()) return;
     if (hud_state.has_player_state) {
-        ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+        ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
         drawHurtRing(draw_list, hud_state.snapshot, hud_state.snapshot_presentation, hud_state.now,
@@ -1183,7 +1183,7 @@ void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
                                   rect.h / static_cast<float>(rows)) -
                          k_cell_gap;
     std::vector<render::Keycap> const caps = render::keymapCaps(resolved_set, levels, labels);
-    render::drawKeycaps(ImGui::GetForegroundDrawList(), ImVec2(rect.x, rect.y), cap_px, k_cell_gap,
+    render::drawKeycaps(ImGui::GetBackgroundDrawList(), ImVec2(rect.x, rect.y), cap_px, k_cell_gap,
                         group_gap_px, caps, e.keys, colorU32(e.color));
 }
 
@@ -1200,7 +1200,7 @@ void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
 void drawDebugVectorsElement(HudState const& hud_state, render::HudRect const& rect,
                              render::HudElement const& e) {
     if (!hud_state.has_player_state) return;
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     ImU32 const bg = e.bg.a != 0 ? colorU32(e.bg) : IM_COL32(15, 15, 20, 160);
@@ -1401,7 +1401,7 @@ void drawMinimapElement(HudState const& hud_state, ColorPalette const& palette,
                         render::HudRect const& rect, render::HudElement const& e) {
     if (!hud_state.world_hud || hud_state.overview == nullptr) return;
     OverviewFrame const& frame = *hud_state.overview;
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     draw_list->PushClipRect(box_min, box_max, true);
@@ -1576,7 +1576,7 @@ std::vector<HudTextSegment> scoreFlagCarriedSegments(ColorPalette const& palette
 void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
                       render::HudRect const& rect, render::HudElement const& e) {
     MatchHudView const& match = *hud_state.match;
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
@@ -1665,7 +1665,7 @@ void drawScoreElement(HudState const& hud_state, ColorPalette const& palette,
 
 void drawCompassElement(HudState const& hud_state, ColorPalette const& palette,
                         render::HudRect const& rect, render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImVec2 const box_min(rect.x, rect.y);
     ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
     if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, bgColorU32(hud_state, palette, e));
@@ -1769,7 +1769,7 @@ SDL_FColor toneColor(AnnouncementTone tone) {
 // ISSUE 26-09-20-05 Fix HUD overlaps and contrast over bright ground
 void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
                          render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     float y = rect.y;
     for (HudAnnouncement const& line : hud_state.announcements) {
         SDL_FColor const tone_color = toneColor(line.tone);
@@ -1804,7 +1804,7 @@ void drawAnnounceElement(HudState const& hud_state, render::HudRect const& rect,
 void drawEventLogElement(HudState const& hud_state, ColorPalette const& palette,
                          render::HudRect const& rect, render::HudElement const& e) {
     if (hud_state.event_log.empty()) return;
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     float const content_h =
         std::min(rect.h, static_cast<float>(hud_state.event_log.size()) * (e.font_px + 6.0f));
     ImVec2 const box_min(rect.x, rect.y);
@@ -1944,7 +1944,7 @@ std::string upperCased(std::string_view name) {
 ///   (render/spectator_hud_geometry.hpp's playerListRows).
 void drawPlayerListElement(HudState const& hud_state, ColorPalette const& palette,
                            render::HudRect const& rect, render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     drawSpectatorBackdrop(draw_list, rect, e, bgColorU32(palette, e, e.team),
                           borderColorU32(palette, e, e.team));
     float const row_h = e.font_px * render::k_player_row_height_em;
@@ -1975,7 +1975,7 @@ void drawPlayerListElement(HudState const& hud_state, ColorPalette const& palett
 ///   at the playback position, the position clock left of the rect and the duration right of it.
 void drawTimelineElement(PlaybackView const& playback, render::HudRect const& rect,
                          render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
     double const span = static_cast<double>(playback.end_ns - playback.start_ns);
     double const fraction =
@@ -2026,7 +2026,7 @@ void drawCenteredInRect(ImDrawList* draw_list, render::HudRect const& rect, char
 ///   paused (the action a click takes) or two pause bars while playing, "+5", "+30".
 void drawTransportElement(PlaybackView const& playback, render::HudRect const& rect,
                           render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
     std::array<render::HudRect, 5> const buttons = render::transportButtons(rect);
     std::array<char const*, 5> const labels = {"-30", "-5", "", "+5", "+30"};
@@ -2057,7 +2057,7 @@ void drawTransportElement(PlaybackView const& playback, render::HudRect const& r
 ///   handle at the current speed.
 void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& rect,
                           render::HudElement const& e) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.bg), colorU32(e.color));
     render::SpeedDialLayout const dial = render::speedDialLayout(rect);
     std::array<render::HudRect, 3> const& parts = dial.buttons;
@@ -2288,7 +2288,7 @@ void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float v
     ImVec2 const size = calcTextSizeAt(announcement.name.c_str(), font_px);
     ImU32 const color = ImGui::ColorConvertFloat4ToU32(
         ImVec4{1.0f, 1.0f, 1.0f, std::clamp(announcement.alpha, 0.0f, 1.0f)});
-    addTextWithHalo(ImGui::GetForegroundDrawList(),
+    addTextWithHalo(ImGui::GetBackgroundDrawList(),
                     ImVec2((viewport_w - size.x) * 0.5f, centre_y - (size.y * 0.5f)), color,
                     announcement.name.c_str(), font_px);
 }
@@ -2310,7 +2310,7 @@ void drawDeathPrompt(HudState const& hud_state) {
     constexpr ImU32 k_cap_color = IM_COL32(230, 230, 230, 235);
     constexpr char const* k_respawn_label = "Respawn";
     constexpr char const* k_map_label = "Spawn select";
-    ImDrawList* const draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* const draw_list = ImGui::GetBackgroundDrawList();
     float const cap_px = std::max(k_min_cap_px, prompt.height * k_cap_height_fraction);
     float const label_px = ImGui::GetFontSize() * k_label_font_scale;
     ImVec2 const respawn_size = calcTextSizeAt(k_respawn_label, label_px);
