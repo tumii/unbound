@@ -9,6 +9,7 @@
 
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/feed_timing.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -68,13 +69,6 @@ struct EventActors {
 
 /// \brief At most this many event-log lines are kept on screen at once, newest first.
 inline constexpr std::size_t k_event_log_max_visible = 8;
-
-/// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
-///   not depend on render:view_tuning) -- the event log fades on the same
-///   schedule as the chat log it sits under.
-/// \todo ISSUE 26-09-15-01 Event log layout, timing constants and plate polish
-inline constexpr double k_event_log_hold_s = 12.0;
-inline constexpr double k_event_log_fade_s = 3.0;
 
 /// rief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
 ///   other byte past the last `weapon::WeaponType`, else the weapon's display name of the raw
@@ -249,14 +243,14 @@ namespace detail {
     return std::nullopt;
 }
 
-/// \brief Opacity of an event-log line `age_s` after it was received: 1 until `k_event_log_hold_s`,
-///   then linear to 0 over `k_event_log_fade_s`; a negative age reads as 0 age (still full
-///   opacity). Pure.
+/// \brief Opacity of an event-log line `age_s` after it was received: 1 until `k_feed_line_hold_s`,
+///   then linear to 0 over `k_feed_line_fade_s` (ui/feed_timing.hpp, the chat log's schedule); a
+///   negative age reads as 0 age (still full opacity). Pure.
 [[nodiscard]] constexpr double eventLogAlpha(double age_s) {
     double const age = age_s < 0.0 ? 0.0 : age_s;
-    if (age <= k_event_log_hold_s) return 1.0;
-    if (age >= k_event_log_hold_s + k_event_log_fade_s) return 0.0;
-    return 1.0 - (age - k_event_log_hold_s) / k_event_log_fade_s;
+    if (age <= k_feed_line_hold_s) return 1.0;
+    if (age >= k_feed_line_hold_s + k_feed_line_fade_s) return 0.0;
+    return 1.0 - (age - k_feed_line_hold_s) / k_feed_line_fade_s;
 }
 
 }  // namespace unbound::ui

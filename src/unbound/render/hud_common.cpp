@@ -41,7 +41,7 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
     ui::SpawnMarkerRing const geom = ui::spawnMarkerRing(
         projected_radius_px, k_spawn_marker_min_radius_px, k_spawn_marker_min_thickness_px,
         k_spawn_marker_ring_thickness_fraction);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     ImU32 const fill_col = IM_COL32(fill.r, fill.g, fill.b, k_spawn_marker_fill_alpha);
     ImU32 const ring_col = IM_COL32(ring.r, ring.g, ring.b, 255);
     ImVec2 const center(cx, cy);
@@ -94,7 +94,7 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
                  static_cast<int>(color.b * 255.0f), static_cast<int>(color.a * 255.0f));
     float const shaft_width =
         std::max(k_min_shaft_width_px, k_shaft_width_fraction * marker_radius_px);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     draw_list->AddLine(ImVec2(arrow.shaft_from_x, arrow.shaft_from_y),
                        ImVec2(arrow.shaft_to_x, arrow.shaft_to_y), im_color, shaft_width);
     draw_list->AddTriangleFilled(ImVec2(arrow.tip_x, arrow.tip_y),
@@ -354,37 +354,26 @@ void drawMatchHud(unbound::MatchHudView const& match, int window_width, int wind
     draw_list->AddText(ImGui::GetFont(), font_size, pos, color, match.banner_text.c_str());
 }
 
-void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_height,
+void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int /*window_height*/,
                     float column_anchor_top_y, SpawnConfirmSpec const& confirm) {
     if (!prompt.show && !confirm.show) return;
 
-    ui::JoinPromptPlacement const placement = ui::joinPromptPlacement(prompt);
-    // The centre placement (team/loadout steps) never hosts a button, even if the caller passed
-    // confirm.show (the spawn step's own confirm spec never reaches here while a step-1/2 prompt
-    // is centred, but the placement is the authority regardless).
-    bool const show_confirm = confirm.show && placement == ui::JoinPromptPlacement::k_column;
+    bool const team_or_loadout_step = prompt.show && (prompt.step == 1 || prompt.step == 2);
+    bool const show_confirm = confirm.show && !team_or_loadout_step;
     bool const takes_input = show_confirm;
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
                              ImGuiWindowFlags_NoSavedSettings;
     if (!takes_input) flags |= ImGuiWindowFlags_NoInputs;
 
-    if (placement == ui::JoinPromptPlacement::k_centre) {
-        ImGui::SetNextWindowPos(
-            ImVec2(static_cast<float>(window_width) / 2.0f,
-                   static_cast<float>(window_height) / 2.0f - k_join_prompt_centre_gap_px),
-            ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
-    } else {
-        // Fixed top-right corner, same edge as main.cpp's Loadout panel and the same FIXED width
-        // (view_tuning.hpp's k_funnel_dialog_width_px) -- text wraps within it (PushTextWrapPos
-        // below) instead of auto-sizing wide enough to bleed back over the map.
-        // `column_anchor_top_y` is the caller's own stacking decision (funnel_dialog_layout.hpp).
-        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px,
-                                       column_anchor_top_y),
-                                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-        ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
-    }
+    // Fixed top-right corner, same edge as main.cpp's Loadout panel and the same FIXED width
+    // (view_tuning.hpp's k_funnel_dialog_width_px) -- text wraps within it (PushTextWrapPos
+    // below) instead of auto-sizing wide enough to bleed back over the map.
+    // `column_anchor_top_y` is the caller's own stacking decision (funnel_dialog_layout.hpp).
+    ImGui::SetNextWindowPos(
+        ImVec2(static_cast<float>(window_width) - k_loadout_panel_margin_px, column_anchor_top_y),
+        ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(k_funnel_dialog_width_px, 0.0f), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(unbound::k_join_prompt_bg_alpha);
     ImGui::Begin("JoinPrompt", nullptr, flags);
     ImGui::PushTextWrapPos(0.0f);  // wrap at the window's own (now fixed) right edge

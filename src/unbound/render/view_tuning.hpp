@@ -130,10 +130,6 @@ constexpr float k_funnel_dialog_width_px = 320.0f;
 constexpr float k_funnel_dialog_reserved_width_px =
     k_funnel_dialog_width_px + 2.0f * k_loadout_panel_margin_px;
 
-// The team/loadout steps' prompt draws centred just above the viewport's own centre instead of in
-// the dialog column: this is the gap between the prompt window's bottom edge and that centre point.
-constexpr float k_join_prompt_centre_gap_px = 24.0f;
-
 // Top-left corner margin shared by the always-visible ping/fps readout
 // (render/hud.cpp) and the chat panel stacked directly under them -- one
 // number so the three never drift out of alignment.
@@ -143,15 +139,6 @@ constexpr float k_hud_corner_margin_px = 12.0f;
 // clock are the `score` HUD element) sits below the default `score` element's own resolved
 // rect (offset 8 + height 56 + an 8px gap).
 constexpr float k_match_hud_top_px = 72.0f;
-
-// Chat overlay (top-left, stacked under the fps/ping readout so it never
-// competes with the bottom-left status bars): how long a delivered line
-// stays fully opaque and how long it then takes to fade out. A line older
-// than the sum is not drawn at all -- unless the input field is open, which
-// shows the whole ring opaque.
-constexpr double k_chat_line_hold_s = 12.0;
-constexpr double k_chat_line_fade_s = 3.0;
-constexpr float k_chat_panel_width_px = 520.0f;
 
 // Chase/third-person spring arm (render/camera_arm.hpp's resolveSpringArm):
 // shortens

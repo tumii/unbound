@@ -241,8 +241,9 @@ struct ModelRenderResult {
 //                                 "detail=low|medium|high" (same line rules) ->
 //                                 applyDisplaySetup on the active set (the player domain's
 //                                 active name), graphics and hud domains saved to it; 200
-//                                 "saved\n"; 400 "bad setup\n" on a malformed body or a size
-//                                 outside first_start.hpp's k_setup_* bounds; 409 "no player
+//                                 "saved\n"; 400 "bad setup\n" on a malformed body; 400
+//                                 first_start.hpp's k_setup_display_range_text for a size
+//                                 outside its k_setup_* bounds; 409 "no player
 //                                 selected\n" when the active player name is protected (a body
 //                                 is checked first, so a malformed body is 400 either way);
 //                                 nothing written on any non-200

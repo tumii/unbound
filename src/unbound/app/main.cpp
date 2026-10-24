@@ -79,9 +79,11 @@
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
+#include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/suit_render.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/replay/reader.hpp"
@@ -755,6 +757,7 @@ int main(int argc, char** argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    unbound::render::installUiFont();
     ImGui::StyleColorsDark();
     // Config menu's numeric fields (config_menu.cpp's DragInt/DragFloat):
     // click-release without dragging turns the widget into a text box, so a
@@ -1418,10 +1421,17 @@ int main(int argc, char** argv) {
 
         // 3. Routes: ImGui, the key walkthrough and the binding capture see the raw events in
         // order; the hot-reloaded hud domain lands in the config.
+        unbound::render::UiViewport const ui =
+            unbound::render::uiViewport(window_width, window_height);
+        int const ui_w = static_cast<int>(ui.width);
+        int const ui_h = static_cast<int>(ui.height);
         for (std::size_t event_index = 0; event_index < out.routes.size(); ++event_index) {
             unbound::shell::EventRoute const& route = out.routes[event_index];
             SDL_Event& raw_event = frame_pump.raw[event_index];
-            if (route.forward_to_imgui) ImGui_ImplSDL3_ProcessEvent(&raw_event);
+            if (route.forward_to_imgui) {
+                SDL_Event const ui_event = unbound::app::uiScaledMouseEvent(raw_event, ui.scale);
+                ImGui_ImplSDL3_ProcessEvent(&ui_event);
+            }
             if (route.consumer == unbound::shell::RouteConsumer::k_key_walkthrough) {
                 static_cast<void>(
                     unbound::app::feedKeyPickerEvent(&key_picker, &config, raw_event));
@@ -1519,8 +1529,7 @@ int main(int argc, char** argv) {
         renderer->beginFrame();
 
         if (connecting) {
-            unbound::app::drawConnectingBox(net.host_address, net.port, window_width, window_height,
-                                            view->connect);
+            unbound::app::drawConnectingBox(net.host_address, net.port, ui_w, ui_h, view->connect);
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on top. A domain LOAD
@@ -1664,7 +1673,7 @@ int main(int argc, char** argv) {
                 },
                 open_settings_menu};
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
-                shell.funnel.join_funnel, config, shell.funnel.pending_loadout_index, window_width,
+                shell.funnel.join_funnel, config, shell.funnel.pending_loadout_index, ui_w,
                 funnel_panel_actions);
         }
 
@@ -1672,7 +1681,6 @@ int main(int argc, char** argv) {
         // panel, naming the step the funnel is waiting on. A refused M/Escape on the spawn screen
         // nags for ui::k_spawn_exit_nag_ns -- the join prompt names what is owed.
         if (!config_menu.open && !connecting && !playing) {
-            // ISSUE 26-09-13-03 Place join and team prompts clear of map zones and the map
             float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
@@ -1692,13 +1700,12 @@ int main(int argc, char** argv) {
                     : unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(funnel.join_funnel),
                                                       funnel.join_funnel.team_count > 0,
                                                       funnel.spawn_pick_refused),
-                window_width, window_height, join_prompt_anchor_y, confirm_spec);
+                ui_w, ui_h, join_prompt_anchor_y, confirm_spec);
         }
 
         // The tutorial checklist panel; the pressed-keys overlay is the `keymap` HUD element.
         if (tutorial_active) {
-            unbound::render::drawTutorialPanel(tutorial_view, tutorial_key_names, window_width,
-                                               window_height);
+            unbound::render::drawTutorialPanel(tutorial_view, tutorial_key_names, ui_w, ui_h);
         }
 
         // The tutorial's key-setup walkthrough; drawKeyPickerPanel draws nothing while
@@ -1711,8 +1718,7 @@ int main(int argc, char** argv) {
                 [&](bool set_rest) {
                     unbound::app::keyPickerAnswerOfferRest(&key_picker, set_rest);
                 }};
-            unbound::app::drawKeyPickerPanel(key_picker, config, window_width, window_height,
-                                             key_picker_actions);
+            unbound::app::drawKeyPickerPanel(key_picker, config, ui_w, ui_h, key_picker_actions);
         }
 
         // The tutorial's WELCOME dialog and teaching popups, over the modal dim; their results
@@ -1731,15 +1737,14 @@ int main(int argc, char** argv) {
             }
             if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
             if (std::optional<unbound::app::NameDialogResult> result =
-                    unbound::app::drawTutorialNameDialog(&tutorial_name_dialog, window_width,
-                                                         window_height)) {
+                    unbound::app::drawTutorialNameDialog(&tutorial_name_dialog, ui_w, ui_h)) {
                 tutorial_name_confirmed = std::move(result);
             }
         } else if (std::optional<unbound::ui::TutorialPopup> const popup =
                        tutorial_shell.currentPopup()) {
             if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
-            if (unbound::app::drawTutorialPopup(*popup, tutorial_shell.popupDismissible(),
-                                                window_width, window_height)) {
+            if (unbound::app::drawTutorialPopup(*popup, tutorial_shell.popupDismissible(), ui_w,
+                                                ui_h)) {
                 tutorial_popup_dismissed = true;
             }
         }
@@ -1749,10 +1754,8 @@ int main(int argc, char** argv) {
         // bottom.
         if (!config_menu.open &&
             (labels.spawn_countdown_s.has_value() || labels.spawning_in_flight)) {
-            ImGui::SetNextWindowPos(
-                ImVec2(static_cast<float>(window_width) * 0.5f,
-                       static_cast<float>(window_height) - k_loadout_panel_margin_px),
-                ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+            ImGui::SetNextWindowPos(ImVec2(ui.width * 0.5f, ui.height - k_loadout_panel_margin_px),
+                                    ImGuiCond_Always, ImVec2(0.5f, 1.0f));
             ImGui::Begin("SpawnCountdown", nullptr,
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
                              ImGuiWindowFlags_NoInputs);

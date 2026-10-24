@@ -1092,6 +1092,7 @@ cc_library(
     srcs = ["frame_pump.cpp"],
     hdrs = ["frame_pump.hpp"],
     deps = [
+        "//src/unbound/render:ui_scale",
         "//src/unbound/shell:frame_inputs",
         "//src/unbound/shell:keys",
         "//third_party/sdl3",
@@ -1225,6 +1226,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":screenshot_writer",
+        "//src/unbound/render:imgui_ui_scale",
         "//src/unbound/render:api",
         "//src/unbound/world",
         "//src/unbound/world:color_palette",
@@ -1318,6 +1320,8 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/render:imgui_ui_scale",
+        "//src/unbound/render:ui_scale",
         "//src/unbound/world:color_palette",
         ":ballistic_tilt",
         ":binding_resolve",

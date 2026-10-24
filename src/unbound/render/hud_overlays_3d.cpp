@@ -44,7 +44,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
                               static_cast<double>(state.live.vitals.armor) / armor_max, 0.0, 1.0))
                         : 0.0f;
 
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     float const b = unbound::k_status_bar_border_px;
     float const x = static_cast<float>(top.x);
     float const bar_bottom_y = static_cast<float>(top.y);
@@ -255,7 +255,7 @@ void drawDebugForceWidget3d(unbound::render3d::Camera3D const& camera, HudRect c
                             unbound::PlayerState const& state,
                             unbound::PlayerDebugInfo const& debug) {
     unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(camera);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     auto const im_color = [](SDL_Color c) { return IM_COL32(c.r, c.g, c.b, c.a); };
 
     ImVec2 const box_min(rect.x, rect.y);
@@ -349,7 +349,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
     double const up = unbound::render3d::dot(basis.up, dir);
     if (right * right + up * up < 1e-12) return;
     double const angle = std::atan2(up, right);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     drawAttachArrowhead(draw_list, static_cast<float>(viewport_w) * 0.5f,
                         static_cast<float>(viewport_h) * 0.5f, angle, color);
 }
@@ -396,7 +396,7 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
         unbound::render3d::ScreenPoint const to = unbound::render3d::worldToScreen(
             camera, static_cast<double>(viewport_w), static_cast<double>(viewport_h), line_end);
         if (!from.behind && !to.behind) {
-            ImGui::GetForegroundDrawList()->AddLine(
+            ImGui::GetBackgroundDrawList()->AddLine(
                 ImVec2(static_cast<float>(from.x), static_cast<float>(from.y)),
                 ImVec2(static_cast<float>(to.x), static_cast<float>(to.y)),
                 IM_COL32(
@@ -464,7 +464,7 @@ void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
     float const cx = (box.min_x + box.max_x) * 0.5f;
 
     ImU32 const col = markerColor(color);
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     drawMarkerCorners(draw_list, box, knowledgeCorners(k_box_corner_count), col);
 
     ImVec2 const text_size = ImGui::GetFont()->CalcTextSizeA(k_label_font_px, 1.0e9f, 0.0f, label);
@@ -488,7 +488,7 @@ void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewpo
     if (base_sp.behind || top_sp.behind) return;
     MarkerBox const box = markerBox(static_cast<float>(base_sp.x), static_cast<float>(base_sp.y),
                                     static_cast<float>(top_sp.x), static_cast<float>(top_sp.y));
-    drawMarkerCorners(ImGui::GetForegroundDrawList(), box, knowledgeCorners(quarters),
+    drawMarkerCorners(ImGui::GetBackgroundDrawList(), box, knowledgeCorners(quarters),
                       markerColor(color));
 }
 

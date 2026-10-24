@@ -263,6 +263,13 @@ render:hud_bar_values -> render:speed_unit
 render:weapon_pips -> state
 
 render:hud_layout -> render:hud_row_geometry
+# render:imgui_ui_scale applies the logical viewport render:ui_scale computes.
+render:imgui_ui_scale -> render:ui_scale
+# Each backend frame lays its ImGui surfaces out in the logical UI viewport.
+render:backend_2d -> render:ui_scale
+render:backend_2d -> render:imgui_ui_scale
+render:backend_3d -> render:ui_scale
+render:backend_3d -> render:imgui_ui_scale
 
 render:minimap_layout -> overview
 render:minimap_layout -> render:hud_layout
@@ -389,6 +396,8 @@ serve -> platform
 # the config server validates crosshair files with the same parser the game uses; hud_layout is a
 # data leaf
 serve -> render:hud_layout
+# The display step fits the HUD at the logical UI viewport.
+serve -> render:ui_scale
 serve -> world
 # The configure panel's replays tab lists and previews recordings.
 serve -> replay
@@ -468,6 +477,8 @@ tools/scene_viewer -> render:hud_layout
 tools/scene_viewer -> render:speed_unit
 tools/scene_viewer -> render:suit_model
 tools/scene_viewer -> render:self_view
+# Panel sizes for --menu shots are the logical UI viewport.
+tools/scene_viewer -> render:ui_scale
 # --glow-percent's upper bound is k_glow_percent_max.
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals

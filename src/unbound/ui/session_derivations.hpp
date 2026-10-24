@@ -9,6 +9,7 @@
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
+#include "src/unbound/ui/feed_timing.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/state/agent.hpp"
@@ -21,12 +22,6 @@
 // scoreRowsFrom documents, since the scoreboard, the flag/event feeds and (via
 // k_server_chat_agent_id) chat all name agents the same way.
 namespace unbound::ui {
-
-/// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
-///   not depend on render:view_tuning, the same precedent ui/event_log.hpp's own
-///   k_event_log_hold_s/k_event_log_fade_s sets).
-inline constexpr double k_chat_line_hold_s = 12.0;
-inline constexpr double k_chat_line_fade_s = 3.0;
 
 /// \brief The colour a chat line's TEXT draws in for `scope` sent by `sender_team` as seen by a
 ///   viewer on `own_team`, team colours looked up in `palette` -- render/visuals.hpp's
@@ -54,7 +49,7 @@ struct ChatOverlayLine {
     bool spectator_tag = false;
     std::string text;
     /// \brief 1 while the overlay holds the line at full opacity, fading linearly to 0 over
-    ///   `k_chat_line_fade_s` past `k_chat_line_hold_s`; never negative.
+    ///   `k_feed_line_fade_s` past `k_feed_line_hold_s` (ui/feed_timing.hpp); never negative.
     float alpha = 1.0f;
 };
 
@@ -76,8 +71,8 @@ struct ChatOverlayLine {
 ///   (the caller's chat-field-open rule) and `now_ns` is not read at all, so a sentinel `now_ns`
 ///   is never needed (and never safe -- `now_ns - received_at_ns` on two arbitrary nanosecond
 ///   epoch stamps is one signed subtraction away from overflow). Otherwise ages are measured as
-///   `(now_ns - received_at_ns) / 1e9` against `k_chat_line_hold_s`/`k_chat_line_fade_s` (this
-///   header's own mirrored values).
+///   `(now_ns - received_at_ns) / 1e9` against `k_feed_line_hold_s`/`k_feed_line_fade_s`
+///   (ui/feed_timing.hpp, the event log's schedule).
 /// \detail `viewer_team` is the viewing agent's own team (`k_spectator_team` while spectating, per
 ///   `LocalPlayerView::server_team`'s own convention) -- a spectator is a permitted recipient of
 ///   every team's line (see `chatLineColor`'s own doc), so this is also the `own_team` argument

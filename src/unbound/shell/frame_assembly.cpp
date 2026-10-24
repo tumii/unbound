@@ -139,7 +139,8 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
     int const hud_h = std::max(1, static_cast<int>(in.display_height));
     if (pointer.press.has_value() && state.spectator_hud_active) {
         std::optional<render::SpectatorHudAction> const action = render::spectatorHudHit(
-            layout, hit_state, hud_w, hud_h, pointer.press->first, pointer.press->second);
+            layout, hit_state, hud_w, hud_h, pointer.press->first / in.ui_scale,
+            pointer.press->second / in.ui_scale);
         if (action.has_value()) {
             out.hit = true;
             switch (action->kind) {
@@ -180,9 +181,9 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         bool const scrub_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
                                  *state.scrub_timeline_index < layout.elements.size();
         if (scrub_valid) {
-            std::int64_t const seek_ns =
-                render::timelineSeekNs(layout.elements[*state.scrub_timeline_index],
-                                       *hit_state.playback, hud_w, hud_h, pointer.mouse_x);
+            std::int64_t const seek_ns = render::timelineSeekNs(
+                layout.elements[*state.scrub_timeline_index], *hit_state.playback, hud_w, hud_h,
+                pointer.mouse_x / in.ui_scale);
             if (seek_ns != state.scrub_last_ns) {
                 state.scrub_last_ns = seek_ns;
                 issuePlayback(ids, requests, PlaybackCommandKind::k_jump_to, seek_ns);
@@ -195,8 +196,9 @@ HudPointerOutput updateHudPointer(AssemblyState& state, FrameInputs const& in,
         bool const drag_valid = state.spectator_hud_active && hit_state.playback != nullptr &&
                                 *state.scrub_speed_index < layout.elements.size();
         if (drag_valid) {
-            int const percent = playbackPercentAtFraction(render::speedBarFraction(
-                layout.elements[*state.scrub_speed_index], hud_w, hud_h, pointer.mouse_x));
+            int const percent = playbackPercentAtFraction(
+                render::speedBarFraction(layout.elements[*state.scrub_speed_index], hud_w, hud_h,
+                                         pointer.mouse_x / in.ui_scale));
             if (percent != state.scrub_last_percent) {
                 state.scrub_last_percent = percent;
                 issueSpeed(ids, requests, percent);

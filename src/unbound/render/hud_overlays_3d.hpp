@@ -11,7 +11,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/debug.hpp"
 
-// The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
+// The 3D path's world-anchored ImGui overlays, drawn into the background draw list (under the HUD
+// layout and every ImGui window): the perspective-anchored
 // nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground
 // normal, and the Tab scoreboard. The center crosshair belongs to the HUD layout (render/hud.cpp's
 // drawHudLayout, render/hud_layout.hpp's default `line` elements) -- both backends draw it, not
@@ -23,6 +24,7 @@ namespace unbound::render {
 ///   name (when non-empty) in `name_color`'s RGB (the agent's resolved player colour), opaque. The
 ///   shield overlay over the bar is `effect_color`'s RGB (the agent's resolved effect colour) at
 ///   alpha `k_shield_bar_overlay_alpha`.
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 /// \todo ISSUE 26-10-20-00 Shield overlay in the effect colour blends with the health fill
 void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                      unbound::PlayerState const& state, char const* name, SDL_FColor name_color,
@@ -32,6 +34,7 @@ void drawNameplate3d(unbound::render3d::Camera3D const& camera, int viewport_w, 
 ///   by `radius_mm` to derive the on-screen radius, projects `world_dir` for the heading arrow,
 ///   then draws via drawSpawnMarkerScreen.
 /// \detail Culled when the marker is behind the camera.
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 void drawSpawnMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                        unbound::render3d::Vec3 const& world_pos,
                        unbound::render3d::Vec3 const& world_dir, double radius_mm, SDL_Color fill,
@@ -43,6 +46,7 @@ void drawSpawnMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w
 /// \detail The arrow's world direction is `-face_normal` (into the face), projected onto the
 ///   camera's right/up basis; its screen angle places the arrowhead around the viewport centre.
 ///   Nothing is drawn either when that direction lies along the view axis (no screen bearing).
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
                            int viewport_h, std::optional<unbound::Vec3<double>> face_normal);
 
@@ -58,6 +62,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
 ///   matching render/hud_layout.hpp's defaultHudLines) rather than a spot that collides with
 ///   another top-right element.
 ///   `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                         unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                         HudLayout const* layout);
@@ -65,6 +70,7 @@ void drawDebugVectors3d(unbound::render3d::Camera3D const& camera, int viewport_
 /// \brief Draws a world-anchored flag marker: four box corners around the projected segment
 ///   `base_mm`..`top_mm` (half-width `max(12 px, 0.35 x projected height)`) in `color`, `label`
 ///   centred above with a 1 px dark halo. Draws nothing when either point projects `behind`.
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w, int viewport_h,
                       unbound::render3d::Vec3 const& base_mm, unbound::render3d::Vec3 const& top_mm,
                       SDL_FColor color, char const* label);
@@ -74,6 +80,7 @@ void drawFlagMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
 ///   `k_marker_corner_len_px`, `k_marker_corner_thickness_px` lines along the box edges from that
 ///   box corner. Nothing when either point projects `behind` or `quarters <= 0`; above 4 draws
 ///   all four.
+///   `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp).
 void drawKnowledgeMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w,
                            int viewport_h, unbound::render3d::Vec3 const& base_mm,
                            unbound::render3d::Vec3 const& top_mm, SDL_FColor color, int quarters);
