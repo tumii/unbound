@@ -214,17 +214,15 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                     Vec3<double> const q = worldPoint(p, v);
                     double value = outside(state, p, q, overshoot);
                     if (p.kind == BodyPartKind::k_shoulder_joint) {
-                        // The pauldron is cast onto the drawn upper arm: the posed core upper arm
-                        // grown by its drawn inflation joins the envelope.
-                        double const grown = static_cast<double>(
-                            drawnInflation(BodyPartKind::k_upper_arm,
-                                           suitGeometry(suit).body_proportions.inflation)
-                                .numerical_value_in(mm));
+                        // The pauldron is cast onto the drawn upper arm of its side: that posed
+                        // drawn part joins the envelope.
                         for (std::size_t j = 0; j < poses.count; ++j) {
                             if (poses.parts[j].kind == BodyPartKind::k_upper_arm &&
                                 poses.parts[j].side == p.side) {
-                                value =
-                                    std::min(value, outside(state, poses.parts[j], q, 0.0) - grown);
+                                value = std::min(value,
+                                                 posedBodyPartOutsideMm(
+                                                     state, BodyLayer::k_drawn, poses.parts[j],
+                                                     Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}));
                             }
                         }
                     }
