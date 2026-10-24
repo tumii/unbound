@@ -616,8 +616,8 @@ EntityMeshData abdomenArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLay
 constexpr double k_pelvis_bottom_span = 0.35;
 /// \brief How far (mm) below the crotch the hip tasset reaches: it laps the thigh's top.
 constexpr double k_tasset_below_crotch_mm = 60.0;
-/// \brief The largest step (mm) between a hip tasset chevron's grid rows below its lip band: a
-///   chord that short sags less than the plate seat gap over the hip ball.
+/// \brief The largest step (mm) in drop (height) between a hip tasset chevron's grid rows below its
+///   lip band; the chord between two rows is longer where the surface turns away from the cast.
 constexpr double k_tasset_row_gap_mm = 20.0;
 /// \brief The hip tasset's half depth, as a share of the pelvis' half depth at the row's height.
 constexpr double k_tasset_half_depth_share = 0.7;

@@ -3573,7 +3573,7 @@ TEST_P(BuildSuitMeshesTest, ThePelvisCascadeChevronsLapTwoPlatesOutAtTheCentreLi
 
 // The first pelvis chevron continues the abdomen's cascade: as wide as the abdomen's last chevron
 // `L`, its top edge (row 0, unlifted) runs along `L`'s lower edge at every column, and no pelvis
-// cascade vertex lies above that edge. Compared in the body frame, binned by `x`.
+// inner-face grid vertex lies above that edge. Compared in the body frame, binned by `x`.
 TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongItsLowerEdge) {
     ArmorLayout const a = armorLayout(GetParam());
     if (a.pelvis_chevrons == 0 || a.abdomen_chevrons == 0) GTEST_SKIP() << "no joint";
@@ -3629,7 +3629,8 @@ TEST_P(BuildSuitMeshesTest, TheFirstPelvisChevronButtsUnderTheAbdomensLastAlongI
         ASSERT_GT(top, -1e8) << "no pelvis column at x = " << q[0];
         EXPECT_NEAR(top, edge, 1.0) << "butt joint at x = " << q[0];
     }
-    // No pelvis cascade vertex lies above `L`'s lower edge: none in front of an abdomen chevron.
+    // No pelvis inner-face grid vertex lies above `L`'s lower edge: none in front of an abdomen
+    // chevron.
     for (std::size_t v = 0; v < pel.size(); ++v) {
         double const edge = lowest(abd, pel[v][0]);
         if (edge > 1e8) continue;  // outside the abdomen chevron's span
