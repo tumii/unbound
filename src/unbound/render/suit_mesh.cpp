@@ -464,23 +464,57 @@ EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_
 ///   k_chevron_lip_band_mm, height / 3)` and the offset interpolated linearly toward row 2, row 2
 ///   (the lower edge) at drop `height` and offset `base`; with `lit` the lip (row 0's outer face
 ///   and the inner `k_chevron_lip_edge_share` of its edge face) is `k_emissive`, else every vertex
-///   `k_primary`. Empty when a cast missed.
+///   `k_primary`; without `lifted` every row at offset `base` (a plate nothing laps from above).
+///   With `max_row_gap > 0` the span from row 1 to the lower edge is split into the fewest equal
+///   steps no longer than `max_row_gap`, each a further grid row whose offset is interpolated
+///   linearly in drop as row 1's (`base + lift (1 - drop / height)`), so the plate follows a
+///   curved surface down its height. Empty when a cast missed.
 template <typename SeatAt>
-EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, double base,
-                             bool lit) {
+EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, double base, bool lit,
+                             bool lifted = true, double max_row_gap = 0.0) {
     double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
-    double const lift = k_lap_lift_share * thickness;
-    std::array<double, 3> const row_drop{0.0, band, height};
-    std::array<double, 3> const row_offset{base + lift, base + (lift * (1.0 - (band / height))),
-                                           base};
+    double const lift = lifted ? k_lap_lift_share * thickness : 0.0;
+    int const steps = max_row_gap > 0.0
+                          ? std::max(1, static_cast<int>(std::ceil((height - band) / max_row_gap)))
+                          : 1;
+    std::vector<double> row_drop{0.0, band};
+    for (int i = 1; i <= steps; ++i) row_drop.push_back(band + ((height - band) * i / steps));
     int const columns = (2 * k_chevron_facets) + 1;
     std::vector<std::optional<SeatedPoint>> points;
-    for (std::size_t row = 0; row < row_drop.size(); ++row) {
-        for (int j = 0; j < columns; ++j)
-            points.push_back(seat_at(j, row_drop[row], row_offset[row]));
+    for (double const drop : row_drop) {
+        double const offset = base + (lift * (1.0 - (drop / height)));
+        for (int j = 0; j < columns; ++j) points.push_back(seat_at(j, drop, offset));
     }
     return seatedPlate(points, static_cast<int>(row_drop.size()), columns, thickness,
                        lit ? MeshTone::k_emissive : MeshTone::k_primary, lit);
+}
+
+/// \brief Chevron `k` of a cascade on a torso box: its ends' height `ends_y` (relative to the
+///   box's centre), wing reach `reach`, point drop `drop`, height and the cascade's pitch.
+struct CascadeChevron {
+    double ends_y = 0.0;
+    double reach = 0.0;
+    double drop = 0.0;
+    double height = 0.0;
+    double pitch = 0.0;
+};
+
+/// \brief Chevron `k` of the `seatedCascade` of `count` chevrons on `box` from `top` to `bottom`
+///   with `overlap` and spans `span_of` (as `seatedCascade` places it).
+template <typename SpanOf>
+CascadeChevron cascadeChevron(TorsoBox const& box, double top, double bottom, int count,
+                              double overlap, SpanOf span_of, int k) {
+    double const taper = (box.half.x - box.bottom_half_x) / (2.0 * box.half.y);
+    double const last_drop_share = k_chevron_drop_slope * span_of(count - 1);
+    double const pitch = (top - bottom - (last_drop_share * halfWidthAt(box, top))) /
+                         (count + overlap - (last_drop_share * taper * (count - 1)));
+    double const ends_y = top - (k * pitch);
+    double const reach = span_of(k) * halfWidthAt(box, ends_y);
+    return CascadeChevron{.ends_y = ends_y,
+                          .reach = reach,
+                          .drop = k_chevron_drop_slope * reach,
+                          .height = pitch * (1.0 + overlap),
+                          .pitch = pitch};
 }
 
 /// \brief A cascade of `count` chevron plates down the front of `box`: the first one's ends at
@@ -488,28 +522,23 @@ EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, do
 ///   `k` of span `span_of(k)` (a share of the half width) with its point `k_chevron_drop_slope *
 ///   span * hx(y_e)` below its ends (`hx(y_e)` the half width at its ends' height), lapping the
 ///   next by `overlap` of the pitch; each a `seatedChevron` of front casts on base offset `base`,
-///   lit for `k > 0`.
+///   lit for `k > 0`, and for `k = 0` too when `first_lit`; every chevron lifted but the first
+///   when `first_flat` (all its rows at `base`).
 template <typename SpanOf>
 EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double top, double bottom,
                              int count, double overlap, double thickness, double base,
-                             SpanOf span_of) {
+                             SpanOf span_of, bool first_lit = false, bool first_flat = false) {
     EntityMeshData mesh;
     if (count <= 0) return mesh;
-    double const taper = (box.half.x - box.bottom_half_x) / (2.0 * box.half.y);
-    double const last_drop_share = k_chevron_drop_slope * span_of(count - 1);
-    double const pitch = (top - bottom - (last_drop_share * halfWidthAt(box, top))) /
-                         (count + overlap - (last_drop_share * taper * (count - 1)));
-    double const height = pitch * (1.0 + overlap);
     for (int k = 0; k < count; ++k) {
-        double const ends_y = top - (k * pitch);
-        double const reach = span_of(k) * halfWidthAt(box, ends_y);
-        double const drop = k_chevron_drop_slope * reach;
+        CascadeChevron const c = cascadeChevron(box, top, bottom, count, overlap, span_of, k);
         auto const seat_at = [&](int j, double row_drop, double offset) {
             double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
-            double const edge_y = ends_y - (drop * (1.0 - std::fabs(share)));
-            return frontSeat(frame, box, share * reach, edge_y - row_drop, offset);
+            double const edge_y = c.ends_y - (c.drop * (1.0 - std::fabs(share)));
+            return frontSeat(frame, box, share * c.reach, edge_y - row_drop, offset);
         };
-        appendMesh(mesh, seatedChevron(seat_at, height, thickness, base, k > 0));
+        appendMesh(mesh, seatedChevron(seat_at, c.height, thickness, base, first_lit || k > 0,
+                                       !first_flat || k > 0));
     }
     return mesh;
 }
@@ -567,6 +596,9 @@ EntityMeshData chestArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLayou
     return mesh;
 }
 
+/// \brief The abdomen's cascade top: a share of its half height above its centre.
+double abdomenCascadeTop(TorsoBox const& box) { return box.half.y * k_abdomen_chevron_top_share; }
+
 /// \brief The abdomen's armour (core abdomen `part`, rest joint `joint`): with `abdomen_chevrons >
 ///   0` the cascade cast onto the abdomen alone, from `k_abdomen_chevron_top_share` of its half
 ///   height above the centre to `t` above its bottom face.
@@ -576,10 +608,120 @@ EntityMeshData abdomenArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLay
     CastFrame const frame{.parts = parts, .joint = joint};
     TorsoBox const box = torsoBox(part, joint);
     int const count = layout.abdomen_chevrons;
-    return seatedCascade(frame, box, box.half.y * k_abdomen_chevron_top_share,
-                         -box.half.y + thickness, count, layout.chevron_overlap_percent / 100.0,
-                         thickness, mmD(k_plate_seat_gap),
+    return seatedCascade(frame, box, abdomenCascadeTop(box), -box.half.y + thickness, count,
+                         layout.chevron_overlap_percent / 100.0, thickness, mmD(k_plate_seat_gap),
                          [&](int k) { return torsoChevronSpan(layout, false, k, count); });
+}
+
+/// \brief The span share of the pelvis cascade's last chevron: the stack narrows toward the crotch.
+constexpr double k_pelvis_bottom_span = 0.35;
+/// \brief How far (mm) below the crotch the hip tasset reaches: it laps the thigh's top.
+constexpr double k_tasset_below_crotch_mm = 60.0;
+/// \brief The largest step (mm) in drop (height) between a hip tasset chevron's grid rows below its
+///   lip band; the chord between two rows is longer where the surface turns away from the cast.
+constexpr double k_tasset_row_gap_mm = 20.0;
+/// \brief The hip tasset's half depth, as a share of the pelvis' half depth at the row's height.
+constexpr double k_tasset_half_depth_share = 0.7;
+/// \brief The share of a chevron's length its down-pointing stack's successor starts below it, and
+///   its full extent in chevron lengths (`l` tall, its point `l / 2` below its ends).
+constexpr double k_stack_pitch_share = 2.0 / 3.0;
+constexpr double k_stack_extent_share = 3.0 / 2.0;
+
+/// \brief The right hip tasset on the core `pelvis` (rest joint of `frame`): `m =
+///   hip_tasset_chevrons` down-pointing chevrons over `[y_0, y_1] = [hy - t, -hy -
+///   k_tasset_below_crotch_mm]` relative to the pelvis' centre, `l = (y_0 - y_1) / (3/2 + (m - 1)
+///   2/3)`, chevron `k` with its ends at `y_0 - k 2l/3`, its point `l / 2` lower, `l` tall; column
+///   `j` at depth `c.z + k_tasset_half_depth_share hz(y) (j - K) / K` (`hz(y)` the pelvis' half
+///   depth at the row's height clamped to the box, linear from the top face's to the bottom
+///   face's), each cast along `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s
+///   parts (the core pelvis, the drawn right hip ball and the core right thigh), base offset
+///   `k_plate_seat_gap`, lit for `k > 0`, its grid rows below the lip band at most
+///   `k_tasset_row_gap_mm` apart (`seatedChevron`'s `max_row_gap`). Empty when `m == 0`.
+EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
+                         ArmorLayout const& layout) {
+    EntityMeshData mesh;
+    int const count = layout.hip_tasset_chevrons;
+    if (count == 0) return mesh;
+    TorsoBox const box = torsoBox(pelvis, frame.joint);
+    double const thickness = thicknessMm(layout);
+    double const bottom_z = mmD(pelvis.taper_bottom_half_forward);
+    double const half_z_bottom = bottom_z > 0.0 ? bottom_z : box.half.z;
+    double const top = box.half.y - thickness;
+    double const bottom = -box.half.y - k_tasset_below_crotch_mm;
+    double const chevron_length =
+        (top - bottom) / (k_stack_extent_share + ((count - 1) * k_stack_pitch_share));
+    for (int k = 0; k < count; ++k) {
+        double const ends_y = top - (k * k_stack_pitch_share * chevron_length);
+        auto const seat_at = [&](int j, double row_drop, double offset) {
+            double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
+            double const y = ends_y - (chevron_length / 2.0 * (1.0 - std::fabs(share))) - row_drop;
+            double const clamped = std::clamp(y, -box.half.y, box.half.y);
+            double const half_z = half_z_bottom + ((box.half.z - half_z_bottom) *
+                                                   (clamped + box.half.y) / (2.0 * box.half.y));
+            double const z = k_tasset_half_depth_share * half_z * share;
+            return seat(frame, box.center + P3{k_cast_distance_mm, y, z}, P3{-1.0, 0.0, 0.0},
+                        offset);
+        };
+        appendMesh(mesh, seatedChevron(seat_at, chevron_length, thickness, mmD(k_plate_seat_gap),
+                                       k > 0, true, k_tasset_row_gap_mm));
+    }
+    return mesh;
+}
+
+/// \brief The offset (mm, mesh axes) from the rest joint `to` to the rest joint `from`: a point in
+///   `from`'s bone frame plus it is the point in `to`'s.
+P3 jointShift(FrameOffsetMm from, FrameOffsetMm to) {
+    return P3{mmD(from.right) - mmD(to.right), mmD(from.up) - mmD(to.up),
+              mmD(from.forward) - mmD(to.forward)};
+}
+
+/// \brief The pelvis' armour (core `pelvis`, rest joint `joint`; core `abdomen`, rest joint
+///   `abdomen_joint`; `hip_parts` the drawn right hip ball and the core right thigh): with `n =
+///   pelvis_chevrons > 0` the front cascade cast onto the pelvis alone, every chevron lit,
+///   continuing the abdomen's: with `L` the abdomen cascade's last chevron (`cascadeChevron` of
+///   `abdomenArmour`'s cascade) moved into the pelvis' frame, the first chevron's ends at `L.ends_y
+///   - L.height` and its reach `L.reach` (so its top edge runs along `L`'s lower edge), unlifted;
+///   spans linear from that share of the pelvis' half width to `k_pelvis_bottom_span`, the last
+///   one's point's lower edge at `-hy + 2 t`, base offset `k_plate_seat_gap`. Then the right hip
+///   tasset (`hipTasset`, cast onto the pelvis and `hip_parts`) and the left (the right mirrored in
+///   `x`).
+EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint, BodyPart const& abdomen,
+                            FrameOffsetMm abdomen_joint, std::array<BodyPart, 2> const& hip_parts,
+                            ArmorLayout const& layout) {
+    double const thickness = thicknessMm(layout);
+    double const gap = mmD(k_plate_seat_gap);
+    double const overlap = layout.chevron_overlap_percent / 100.0;
+    std::array<BodyPart, 1> const parts{pelvis};
+    TorsoBox const box = torsoBox(pelvis, joint);
+    EntityMeshData mesh;
+    int const count = layout.pelvis_chevrons;
+    int const abdomen_count = layout.abdomen_chevrons;
+    if (count > 0 && abdomen_count > 0) {
+        TorsoBox const ab = torsoBox(abdomen, abdomen_joint);
+        auto const abdomen_span = [&](int k) {
+            return torsoChevronSpan(layout, false, k, abdomen_count);
+        };
+        CascadeChevron const last =
+            cascadeChevron(ab, abdomenCascadeTop(ab), -ab.half.y + thickness, abdomen_count,
+                           overlap, abdomen_span, abdomen_count - 1);
+        double const dy = ab.center.y + jointShift(abdomen_joint, joint).y - box.center.y;
+        double const top = last.ends_y + dy - last.height;
+        double const first = last.reach / halfWidthAt(box, top);
+        mesh = seatedCascade(
+            CastFrame{.parts = parts, .joint = joint}, box, top, -box.half.y + (2.0 * thickness),
+            count, overlap, thickness, gap,
+            [&](int k) {
+                return count > 1 ? first + ((k_pelvis_bottom_span - first) * k / (count - 1))
+                                 : first;
+            },
+            true, true);
+    }
+    std::array<BodyPart, 3> const tasset_parts{pelvis, hip_parts[0], hip_parts[1]};
+    EntityMeshData const right =
+        hipTasset(CastFrame{.parts = tasset_parts, .joint = joint}, pelvis, layout);
+    appendMesh(mesh, right);
+    appendMesh(mesh, mirroredInX(right));
+    return mesh;
 }
 
 /// \brief The yoke's armour in the chest bone's frame (rest joint `joint`): the right shoulder
@@ -640,6 +782,11 @@ constexpr double k_shoulder_shell_span = 1.0;
 ///   outer side (rad, front to back).
 constexpr double k_upper_arm_plates_from = 0.0;
 constexpr double k_upper_arm_chevron_half_arc = 0.35 * std::numbers::pi;
+/// \brief Where the thigh's chevrons start, as a share of its length (below the tasset's lap), how
+///   far their centre direction turns outward from the front, and their half arc about it (rad).
+constexpr double k_thigh_plates_from = 0.25;
+constexpr double k_thigh_plate_outward = 0.6;
+constexpr double k_thigh_chevron_half_arc = 0.4 * std::numbers::pi;
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
     ArmorLayout layout;
@@ -650,6 +797,9 @@ struct PartContext {
     double foot_growth;
     std::array<BodyPart, 3> strap_parts;
     BodyPart upper_arm;
+    std::array<BodyPart, 2> hip_parts;
+    BodyPart abdomen;
+    FrameOffsetMm abdomen_joint;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -834,6 +984,45 @@ EntityMeshData upperArmChevrons(CastFrame const& frame, P3 const& a, P3 const& b
     return mesh;
 }
 
+/// \brief The thigh `a`-`b`'s `m = thigh_chevrons` down-pointing chevrons on its front-outer side
+///   (`end_radius` its radius at `b`), cast onto `frame`'s parts (the core thigh): `d =
+///   unit(forward + k_thigh_plate_outward right)` made orthogonal to the segment, `w = cross(u,
+///   d)` normalised; over `[x_0, x_1] = [k_thigh_plates_from L, L - min(k_band_end_inset_share
+///   end_radius, L / 3)]` by the upper arm's stack rule; column `j` cast at the angle
+///   `k_thigh_chevron_half_arc (j - K) / K` from `d` toward `w`, from `k_cast_distance_mm` out
+///   toward the axis, base offset `k_plate_seat_gap`, lit and lifted for `k > 0` (the first one's
+///   top edge lies on the thigh at the base offset). Empty when `m == 0`.
+EntityMeshData thighChevrons(CastFrame const& frame, P3 const& a, P3 const& b, double end_radius,
+                             ArmorLayout const& layout) {
+    EntityMeshData mesh;
+    int const count = layout.thigh_chevrons;
+    if (count == 0) return mesh;
+    double const length = lengthP(b - a);
+    P3 const axis = unitOrZero(b - a);
+    P3 const centre = orthogonalUnit(P3{k_thigh_plate_outward, 0.0, 1.0}, axis);
+    P3 const across = unitOrZero(crossP(axis, centre));
+    double const from = k_thigh_plates_from * length;
+    double const to = length - std::min(end_radius * k_band_end_inset_share, length / 3.0);
+    double const chevron_length =
+        (to - from) / (k_stack_extent_share + ((count - 1) * k_stack_pitch_share));
+    double const thickness = thicknessMm(layout);
+    for (int k = 0; k < count; ++k) {
+        double const ends = from + (k * k_stack_pitch_share * chevron_length);
+        auto const seat_at = [&](int j, double row_drop, double offset) {
+            double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
+            double const phi = k_thigh_chevron_half_arc * share;
+            double const along =
+                ends + (chevron_length / 2.0 * (1.0 - std::fabs(share))) + row_drop;
+            P3 const radial = (centre * std::cos(phi)) + (across * std::sin(phi));
+            return seat(frame, a + (axis * along) + (radial * k_cast_distance_mm), radial * -1.0,
+                        offset);
+        };
+        appendMesh(mesh, seatedChevron(seat_at, chevron_length, thickness, mmD(k_plate_seat_gap),
+                                       k > 0, k > 0));
+    }
+    return mesh;
+}
+
 /// \brief The shin's `count` up-pointing chevrons on the front of the conic shin `a`-`b` (unit
 ///   direction `axis`, length `length`, radius `radius` at `a` and `end_radius` at `b`, `front`
 ///   the shin frame's `+z` made orthogonal to the segment), stacked from `top` (along the segment
@@ -983,10 +1172,18 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
     double const radius = radiusMm(part);
     switch (part.kind) {
         case BodyPartKind::k_head:
-        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_neck:
-        case BodyPartKind::k_thigh:
             return {.base = {}, .armor = {}};
+        case BodyPartKind::k_pelvis:
+            return {.base = {},
+                    .armor = pelvisArmour(part, joint, context.abdomen, context.abdomen_joint,
+                                          context.hip_parts, layout)};
+        case BodyPartKind::k_thigh: {
+            std::array<BodyPart, 1> const parts{part};
+            return {.base = {},
+                    .armor = thighChevrons(CastFrame{.parts = parts, .joint = joint}, a, b,
+                                           mmD(part.end_radius), layout)};
+        }
         case BodyPartKind::k_upper_arm: {
             std::array<BodyPart, 1> const parts{part};
             return {.base = {},
@@ -1464,6 +1661,8 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     ArmorLayout const layout = armorLayout(suit);
     std::array<BodyPart, 3> strap_parts{};
     BodyPart upper_arm{};
+    std::array<BodyPart, 2> hip_parts{};
+    BodyPart abdomen{};
     for (BodyPart const& part : suitBody(suit)) {
         if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
             upper_arm = part;
@@ -1475,20 +1674,34 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         if (part.kind == BodyPartKind::k_backpack) strap_parts[2] = part;
         if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
             thigh_radius = radiusMm(part);
+            hip_parts[1] = part;
         }
+        if (part.kind == BodyPartKind::k_abdomen) abdomen = part;
         if (part.kind == BodyPartKind::k_neck) neck_radius = radiusMm(part);
         if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
             shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
         }
     }
-    PartContext const context{.layout = layout,
-                              .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
-                              .thigh_radius = thigh_radius,
-                              .strap_x = (neck_radius + shoulder_x) / 2.0,
-                              .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
-                              .foot_growth = bootGrowth(suit),
-                              .strap_parts = strap_parts,
-                              .upper_arm = upper_arm};
+    for (BodyPart const& part : body) {
+        if (part.kind == BodyPartKind::k_hip_joint && part.side == BodySide::k_right) {
+            hip_parts[0] = part;
+            hip_parts[0].radius =
+                static_cast<int>(std::floor(std::min(radiusMm(part), thigh_radius))) * mm;
+        }
+    }
+    PartContext const context{
+        .layout = layout,
+        .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
+        .thigh_radius = thigh_radius,
+        .strap_x = (neck_radius + shoulder_x) / 2.0,
+        .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
+        .foot_growth = bootGrowth(suit),
+        .strap_parts = strap_parts,
+        .upper_arm = upper_arm,
+        .hip_parts = hip_parts,
+        .abdomen = abdomen,
+        .abdomen_joint = skeleton.joint[toUnderlying(
+            bodyPartBones(BodyPartKind::k_abdomen, BodySide::k_center).bone)]};
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];

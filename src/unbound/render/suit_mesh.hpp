@@ -222,10 +222,12 @@ struct SuitPartMeshes {
 ///   jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell and mounts as
 ///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
 ///   vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
-///   `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_thigh`, `k_knee_joint`,
-///   `k_ankle_joint`; for `k_head` without `A.chin_shell`; for `k_foot` without `A.boot_shell`; for
-///   `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with
-///   `A.shoulder_chevrons == 0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light).
+///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_head`
+///   without `A.chin_shell`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
+///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons ==
+///   0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with
+///   `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with
+///   `A.thigh_chevrons == 0` (the light).
 ///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
 ///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings keep their
 ///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
@@ -250,7 +252,11 @@ struct SuitPartMeshes {
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`; for `k_yoke` the union of the core `k_chest`, `k_yoke` and
-///     `k_backpack` parts, which the straps run over). On the mannequin core layer this envelope
+///     `k_backpack` parts, which the straps run over; for `k_pelvis` the union of the core pelvis
+///     with both sides' hip balls `B` (below) and core thighs, at rest only: posed, the thigh
+///     swings under the tasset, which rides the pelvis bone, and the posed pelvis armour lies up to
+///     16.5 mm (medium) and 10.4 mm (heavy) past the posed core pelvis, hip joints and thighs while
+///     running, measured, not promised). On the mannequin core layer this envelope
 ///     is measured, not promised for `k_forearm` (up to 4.2 mm, heavy), `k_shin` (up to 3.1 mm,
 ///     heavy) and `k_foot` (up to 52.8 mm, heavy): the forearm hull follows the linear cone `r(x)`
 ///     while the capsule's flank, tangent to its two end spheres, lies a little inside it, the
@@ -410,16 +416,70 @@ struct SuitPartMeshes {
 ///     from `(x, Y.y - Y.hy, Y.z - 600)`, offset `g_s` (`2 * 36 * 7` vertices, none `k_emissive`):
 ///     each strap starts on the breastplate's top edge, runs over the trapezius and ends on the
 ///     pack's top edge;
-///   - torso clearance: at rest, every `k_chest`, `k_yoke` and `k_abdomen` armour vertex moved
-///     into the body frame lies outside every firable column (`exhaustCarveMm(suitExhaustRays(
-///     suit), v) <= 0`), at least `k_stow_gap - 1 mm` from every stow solid of
-///     `armLayoutStows(suit)` (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
+///   - torso clearance: at rest, every `k_chest`, `k_yoke`, `k_abdomen`, `k_pelvis` and `k_thigh`
+///     armour vertex moved into the body frame lies outside every firable column
+///     (`exhaustCarveMm(suitExhaustRays(suit), v) <= 0`; the heavy's waist orbs fire down beside
+///     the tassets),
+///     at least `k_stow_gap - 1 mm` from every stow solid of `armLayoutStows(suit)`
+///     (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
 ///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
 ///     holds by the distances). The straps' clearance from the pack wings and the drawn pack shell
 ///     (`packShellOutsideMm`, animation/pack_wings.hpp) is measured, not promised: the light's
 ///     strap ends lie up to 12.4 mm inside the wing post where it enters the pack's top corner,
 ///     the medium's up to 0.43 mm, the heavy's are clear;
-///   - `k_neck`, `k_pelvis`, `k_thigh`: armour empty (no plate band);
+///   - `k_neck`: armour empty (no plate band);
+///   - `k_pelvis`, `k_thigh` (cast onto the core parts: there the visible undersuit lies on or
+///     inside the core part, so plates seated on it lie close on what is drawn);
+///   - `k_pelvis` (core pelvis `P_v`, centre `c`, its sizes `hy`, `hz` below, in the pelvis
+///     bone's frame; a centre part, so it carries both sides' tassets): armour with `n =
+///     A.pelvis_chevrons > 0` first a cascade as the abdomen's, casts onto `{P_v}`, placed so it
+///     continues the abdomen's: with `L` the abdomen cascade's last chevron (its ends' height
+///     `y_L`, reach `x_L`, drop `d_L = 0.35 x_L`, height `h_L`, as the `k_abdomen`
+///     clause below places them) moved into the pelvis' frame, the first chevron's ends at `top =
+///     y_L - h_L` and its reach `x_L` (the same grid reach as `L`), so with the same drop `d_L`
+///     its inner-face row 0 runs along `L`'s inner-face lower row (row 2) at every column, at the
+///     same heights (within `g_s`): butt-jointed below `L`, no pelvis inner-face grid row above
+///     `L`'s, so no pelvis chevron lies in front of an abdomen chevron and the abdomen's lips stay
+///     whole (`L`'s outer face sags back at its bottom rounding by up to 8 mm, measured, not
+///     promised, over the pelvis' top edge); the last one's point's lower edge at `bottom = -hy + 2
+///     t`; chevron `k` of span linear from `x_L / hx(top)` (`k = 0`) to 0.35 (`k = n - 1`; one
+///     chevron takes the first value); the first chevron unlifted (all rows at offset `g_s`, its
+///     outer face about flush with `L`'s), each further one with row offsets `g_s + 2 t`,
+///     interpolated, and `g_s`, so its top edge lies `2 t` out over the one above's lower edge, as
+///     every seated cascade (above); every chevron's lip `k_emissive` (the first one's marks the
+///     joint under `L`). Then with `m = A.hip_tasset_chevrons > 0` the right tasset followed
+///     by the left (the right mirrored in `x`, the same vertex order): `m`
+///     down-pointing seated chevrons over the heights `[y_0, y_1] = [c.y + hy - t, c.y - hy - 60]`
+///     (60 mm below the crotch, the pelvis' bottom face, so it laps the thigh's top), `l = (y_0 -
+///     y_1) / (3/2 + (m - 1) 2/3)`, chevron `k` (0 at the top) with its ends at `y_0 - k 2l/3` and
+///     its point `l / 2` below them, `h = l`; column `j` at depth `z_j = c.z + 0.7 hz(y) (j - K) /
+///     K` (`hz(y)` the pelvis' half depth at the row's height `y` clamped to `[c.y - hy, c.y +
+///     hy]`, linear from `half_extents.forward` at the top face to `taper_bottom_half_forward` at
+///     the bottom face, or the top's when 0), row 0 at `y = y_0 - k 2l/3 - (l / 2)(1 - |j - K| /
+///     K)`, row 1 `b` below it, then rows in the fewest equal steps of at most 20 mm down to the
+///     lower edge `l` below row 0 (offsets interpolated linearly in drop, `g_s + 2 t (1 - drop /
+///     l)`, as row 1's; the step is in drop, not along the surface: where the hip ball
+///     turns away from the `-x` cast the chord between two rows is longer), `36 * (R - 1) * 2K`
+///     vertices for `R` rows plus the lip's `6 * 2K` for `k > 0`; each grid point cast along `-x`
+///     from `(c.x + 1000, y, z_j)` onto `{P_v, B, T}` (`B` the drawn right hip ball, the core
+///     `k_hip_joint` part with radius `⌊min(r, r_thigh)⌋` mm as the base sphere draws it, `T` the
+///     core right `k_thigh`: the tasset rides over the hip ball and the thigh's top); base offset
+///     `g_s`; lit for `k > 0`. The inner face dips into `{P_v, B, T}` (measured, not promised) at a
+///     grid point in the crease between the pelvis, the ball and the thigh (up to 1.1 mm, heavy)
+///     and between the rear columns over the ball's flank and the pelvis' rounded rear edge (up
+///     to 3.3 mm medium, 4.8 mm heavy); nothing in the construction bounds it (the column spacing
+///     is not tied to the cast set's curvature), but on every shipped suit it stays under half a
+///     plate (checked by the seat test), so the cast set does not show through the outer face;
+///   - `k_thigh` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts onto
+///     `{the core part}`): armour empty when `m = A.thigh_chevrons == 0`, else `m` down-pointing
+///     seated chevrons on its front-outer side by the upper arm's rule below, but over `[x_0, x_1]
+///     = [L / 4, L - min(R_b / 2, L / 3)]`, columns at the angle `φ_j = 0.4 π (j - K) / K` from `d`
+///     (`unit(0.6, 0, 1)` made orthogonal to `u`: forward and outward) toward `w = cross(u, d)`
+///     normalised (a true angle: `d` and `w` are orthonormal), each grid point cast from `a + along
+///     u + 1000 (cos φ_j d + sin φ_j w)` toward the axis; base offset `g_s`; lit for `k > 0`; the
+///     first chevron unlifted (all three rows at offset `g_s`: its top edge lies on the thigh,
+///     nothing laps it from above), each further one lifted as every seated chevron; no plate on
+///     the back of the thigh;
 ///   - `k_upper_arm` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts
 ///     onto `{the core part}`): armour empty when `m = A.upper_arm_chevrons == 0`, else `m`
 ///     down-pointing seated chevrons on its outer side over `[x_0, x_1] = [0, L - min(R_b / 2, L /
