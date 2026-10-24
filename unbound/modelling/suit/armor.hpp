@@ -17,18 +17,16 @@ inline namespace modelling {
 
 /// \brief The armour a suit's body meshes carry. Counts of 0 and `false` mean "none".
 ///   `scale_mail`: the suit's undersuit wears the scale-mail pattern (render/mail_pattern.hpp) on
-///   every part `scaleMailCovers` names; `scale_thickness`: how far (`4 * scale_thickness`) the
-///   plates of a mailed suit sit off the undersuit. Spans are the
-///   percentage of a torso part's half width at which a chevron's wing ends.
-///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
-///   percentage of its pitch. `eyes_per_side`: helmet optics on each side (`buildEyeOrbs`); the
-///   suit has twice as many. `shin_shell`: the double-layer shell plate on the shin's front;
-///   `boot_shell`: the shell plate on the boot's instep and toe; `chest_shell`: the double-layer
-///   shell plate over the chest cascade. `upper_arm_chevrons`: down-pointing chevrons on the outer
-///   upper arm; `shoulder_shell`: the double-layer shell plate over the shoulder cap.
+///   every part `scaleMailCovers` names. Spans are the percentage of a torso part's half width at
+///   which a chevron's wing ends. `chevron_overlap_percent`: how far a torso or shoulder chevron
+///   laps over the next, as a percentage of its pitch. `eyes_per_side`: helmet optics on each side
+///   (`buildEyeOrbs`); the suit has twice as many. `shin_shell`: the double-layer shell plate on
+///   the shin's front; `boot_shell`: the shell plate on the boot's instep and toe; `chest_shell`:
+///   the double-layer shell plate over the chest cascade. `upper_arm_chevrons`: down-pointing
+///   chevrons on the outer upper arm; `shoulder_shell`: the double-layer shell plate over the
+///   shoulder cap.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
-    MilliMeterI32 scale_thickness;
     bool scale_mail;
     U8 chest_chevrons;
     U8 abdomen_chevrons;
@@ -63,7 +61,6 @@ inline constexpr MilliMeterI32 k_chest_shell_layer = 6 * mm;
 inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType::k_count)>
     k_armor_layouts{{
         ArmorLayout{.plate_thickness = 6 * mm,
-                    .scale_thickness = 3 * mm,
                     .scale_mail = false,
                     .chest_chevrons = 0,
                     .abdomen_chevrons = 0,
@@ -81,7 +78,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .chest_shell = false,
                     .shoulder_shell = false},
         ArmorLayout{.plate_thickness = 9 * mm,
-                    .scale_thickness = 3 * mm,
                     .scale_mail = true,
                     .chest_chevrons = 5,
                     .abdomen_chevrons = 4,
@@ -99,7 +95,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .chest_shell = false,
                     .shoulder_shell = false},
         ArmorLayout{.plate_thickness = 10 * mm,
-                    .scale_thickness = 3 * mm,
                     .scale_mail = true,
                     .chest_chevrons = 5,
                     .abdomen_chevrons = 4,
@@ -120,7 +115,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 
 /// \brief The Deep armour layout of `suit`: `k_armor_layouts[suit]`.
 /// \pre `suit` valid.
-/// \detail Static_asserted for every suit: `plate_thickness > 0`; `scale_thickness > 0`;
+/// \detail Static_asserted for every suit: `plate_thickness > 0`;
 ///   `chevron_overlap_percent <= 50` (a lower-outside lap needs it, see `armorReach`); every span
 ///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span;
 ///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
@@ -163,56 +158,56 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
     return false;
 }
 
-/// \brief How far (mm) the armour of a part of `kind` may reach outside the part's primitive
-///   solid on a suit with `layout` (`t = plate_thickness`, `g_s = k_plate_seat_gap`): for
-///   `k_chest` `g_s + t` (the breastplate), plus `3 t` when `chest_chevrons > 0` (the cascade lies
-///   `t` out on the breastplate and lifts `2 t`), plus `k_shell_gap + k_shell_layer_gap + 2
+/// \brief How far (mm) the armour plates of a part of `kind` may reach outside the part's primitive
+///   solid on a suit with `layout` (`t = plate_thickness`, `g_s = k_plate_seat_gap`): for `k_chest`
+///   `g_s + t` (the breastplate), plus `3 t` when `chest_chevrons > 0` (the cascade lies `t` out on
+///   the breastplate and lifts `2 t`), plus `k_shell_gap + k_shell_layer_gap + 2
 ///   k_chest_shell_layer` when `chest_shell`; for `k_abdomen` `g_s + 3 t` when `abdomen_chevrons >
 ///   0`, else 0; for `k_yoke` `g_s + 2 t` (the shoulder straps, whose front ends lie on the
-///   breastplate, measured against the union of the core chest, yoke and pack parts). The other
-///   kinds add the scale layer `4 * scale_thickness` when `layout.scale_mail &&
-///   scaleMailCovers(kind)`, else 0, to their plate layer: `4 * plate_thickness` for
-///   `k_shoulder_joint` when `shoulder_chevrons > 0`; `plate_thickness` for `k_forearm`; 0 for
-///   every other kind. `k_shin` has no scale layer (its plates sit on the undersuit): `4 *
-///   plate_thickness`, plus `2 * plate_thickness + k_shell_gap + k_shell_layer_gap` when
-///   `shin_shell`.
-/// \detail The torso plates are seated by casting onto the core surface, so they carry no scale
-///   layer. A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
+///   breastplate, measured against the union of the core chest, yoke and pack parts); for
+///   `k_shoulder_joint` `g_s + 3 t` when `shoulder_chevrons > 0` (the pauldron), plus `k_shell_gap
+///   + k_shell_layer_gap + 2 t` when `shoulder_shell`, else 0; for `k_upper_arm` `g_s + 3 t` when
+///   `upper_arm_chevrons > 0`, else 0; for `k_forearm` `t` (the hull); for `k_shin` `4 t`, plus `2
+///   t + k_shell_gap + k_shell_layer_gap` when `shin_shell`; 0 for every other kind.
+/// \detail A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
 ///   further out than its lower), so the lower piece's inner face clears the upper piece's outer
 ///   face wherever they lap by at most half a piece; with the seat over a curved surface (at most
-///   `t`) a layer reaches at most `4 t`. The forearm hull is one unlapped plate. The shin's shell
-///   plate stands `k_shell_gap` off the chevrons' reach and is two layers of `plate_thickness`
-///   `k_shell_layer_gap` apart. Pure integer arithmetic.
+///   `t`) a layer reaches at most `4 t`. Plates cast onto the core surface sit `g_s` off it, so a
+///   lapped cast layer reaches `g_s + 3 t`. The forearm hull is one unlapped plate. A shell plate
+///   stands `k_shell_gap` off the chevrons' reach and is two layers `k_shell_layer_gap` apart.
+///   Pure integer arithmetic.
 [[nodiscard]] constexpr MilliMeterI32 armorReach(ArmorLayout const& layout, BodyPartKind kind) {
-    MilliMeterI32 const scale_layer =
-        layout.scale_mail && scaleMailCovers(kind) ? 4 * layout.scale_thickness : 0 * mm;
-    MilliMeterI32 const lapped_plate = 4 * layout.plate_thickness;
-    MilliMeterI32 const seated_plate = k_plate_seat_gap + layout.plate_thickness;
+    MilliMeterI32 const t = layout.plate_thickness;
+    MilliMeterI32 const lapped_plate = 4 * t;
+    MilliMeterI32 const seated_plate = k_plate_seat_gap + t;
+    MilliMeterI32 const cast_chevrons = k_plate_seat_gap + (3 * t);
     switch (kind) {
         case BodyPartKind::k_shin:
-            return lapped_plate + (layout.shin_shell ? (2 * layout.plate_thickness) + k_shell_gap +
-                                                           k_shell_layer_gap
-                                                     : 0 * mm);
+            return lapped_plate +
+                   (layout.shin_shell ? (2 * t) + k_shell_gap + k_shell_layer_gap : 0 * mm);
         case BodyPartKind::k_chest:
-            return seated_plate +
-                   (layout.chest_chevrons > 0 ? 3 * layout.plate_thickness : 0 * mm) +
+            return seated_plate + (layout.chest_chevrons > 0 ? 3 * t : 0 * mm) +
                    (layout.chest_shell ? k_shell_gap + k_shell_layer_gap + (2 * k_chest_shell_layer)
                                        : 0 * mm);
         case BodyPartKind::k_abdomen:
-            return layout.abdomen_chevrons > 0 ? k_plate_seat_gap + (3 * layout.plate_thickness)
-                                               : 0 * mm;
+            return layout.abdomen_chevrons > 0 ? cast_chevrons : 0 * mm;
         case BodyPartKind::k_yoke:
-            return seated_plate + layout.plate_thickness;
+            return seated_plate + t;
         case BodyPartKind::k_shoulder_joint:
-            return scale_layer + (layout.shoulder_chevrons > 0 ? lapped_plate : 0 * mm);
+            return layout.shoulder_chevrons > 0
+                       ? cast_chevrons + (layout.shoulder_shell
+                                              ? k_shell_gap + k_shell_layer_gap + (2 * t)
+                                              : 0 * mm)
+                       : 0 * mm;
+        case BodyPartKind::k_upper_arm:
+            return layout.upper_arm_chevrons > 0 ? cast_chevrons : 0 * mm;
         case BodyPartKind::k_forearm:
-            return scale_layer + layout.plate_thickness;
+            return t;
         case BodyPartKind::k_head:
         case BodyPartKind::k_jaw:
         case BodyPartKind::k_neck:
         case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
-        case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
@@ -220,9 +215,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
         case BodyPartKind::k_knee_joint:
         case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
-            return scale_layer;
+            return 0 * mm;
     }
-    return scale_layer;
+    return 0 * mm;
 }
 
 }  // namespace modelling
@@ -234,8 +229,8 @@ namespace detail {
 
 /// \brief Whether `layout` keeps the per-suit clauses of `armorLayout`'s `\detail`.
 [[nodiscard]] constexpr bool armorLayoutValid(ArmorLayout const& layout) {
-    return layout.plate_thickness > 0 * mm && layout.scale_thickness > 0 * mm &&
-           layout.chevron_overlap_percent <= 50 && spanValid(layout.neck_chevron_span_percent) &&
+    return layout.plate_thickness > 0 * mm && layout.chevron_overlap_percent <= 50 &&
+           spanValid(layout.neck_chevron_span_percent) &&
            spanValid(layout.chest_chevron_span_percent) &&
            spanValid(layout.abdomen_top_span_percent) &&
            spanValid(layout.abdomen_bottom_span_percent) &&
