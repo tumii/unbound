@@ -56,10 +56,17 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   resolved screen rect, in line order (so a later element draws over an earlier one), for a
 ///   `viewport_w` x `viewport_h` viewport.
 /// \detail `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp); every
-///   rect, offset and font size is in its logical px. A `k_chat` element is skipped -- main.cpp
-///   draws the chat log/input itself (an interactive ImGui window, not a draw-list overlay) using
-///   the first enabled `k_chat` element's own resolved rect. `hud_state.layout == nullptr` draws
-///   nothing. Dispatches by HudElement::type to an internal drawer per type
+///   rect, offset and font size is in its logical px. A horizontal `bar` with `label` draws its
+///   name only when render::hudBarNameFits(rect.w, name width at k_hud_row_caption_font_px, value
+///   width at k_hud_row_value_font_px, 0 when the value text is empty); the value always draws.
+///   `eventlog` plates render::eventLogPlateRect(rect, the shown lines' widths, font_px); line i
+///   is right-aligned k_event_log_plate_pad_x_px inside the plate, its top at rect.y + i *
+///   (font_px + k_event_log_line_gap_px) + k_event_log_line_gap_px / 2. `announce` lines are
+///   clipped horizontally to the x-extent of the first enabled `score` element of the layout
+///   (resolveHudRect at the same viewport), not clipped without one. A `k_chat` element is skipped
+///   -- main.cpp draws the chat log/input itself (an interactive ImGui window, not a draw-list
+///   overlay) using the first enabled `k_chat` element's own resolved rect. `hud_state.layout ==
+///   nullptr` draws nothing. Dispatches by HudElement::type to an internal drawer per type
 ///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap/crosshair); `bar`
 ///   reads
 ///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarValueText`/

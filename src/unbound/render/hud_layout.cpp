@@ -745,6 +745,15 @@ float followAnnouncementCentreY(HudLayout const& layout, float viewport_w, float
     return ((viewport_h * 0.5f) + score_bottom) * 0.5f;
 }
 
+HudRect eventLogPlateRect(HudRect const& rect, std::span<float const> line_widths, float font_px) {
+    if (line_widths.empty()) return HudRect{rect.x + rect.w, rect.y, 0.0f, 0.0f};
+    float const widest = *std::ranges::max_element(line_widths);
+    float const w = std::min(rect.w, widest + (2.0f * k_event_log_plate_pad_x_px));
+    float const h = std::min(
+        rect.h, static_cast<float>(line_widths.size()) * (font_px + k_event_log_line_gap_px));
+    return HudRect{rect.x + rect.w - w, rect.y, w, h};
+}
+
 namespace {
 
 constexpr float k_hud_fit_gap_px = 16.0f;

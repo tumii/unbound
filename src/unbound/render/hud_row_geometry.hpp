@@ -45,4 +45,17 @@ inline constexpr float k_hud_row_backdrop_margin_px = 8.0f;
 ///   static_asserts it; this leaf may not depend on `game`).
 inline constexpr std::size_t k_hud_weapons_max_rows = 6;
 
+/// \brief The least horizontal gap, in logical px, between a bar's name and its value on the
+///   caption row.
+inline constexpr float k_hud_row_caption_min_gap_px = 4.0f;
+
+/// \brief Whether a horizontal bar `bar_w` wide shows its name: true when
+///   `name_w + k_hud_row_caption_min_gap_px + value_w <= bar_w`, or, with `value_w == 0` (no
+///   value text), when `name_w <= bar_w`. Pure.
+/// \pre bar_w >= 0 && name_w >= 0 && value_w >= 0.
+[[nodiscard]] constexpr bool hudBarNameFits(float bar_w, float name_w, float value_w) {
+    if (value_w == 0.0f) return name_w <= bar_w;
+    return name_w + k_hud_row_caption_min_gap_px + value_w <= bar_w;
+}
+
 }  // namespace unbound::render
