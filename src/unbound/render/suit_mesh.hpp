@@ -510,6 +510,7 @@ struct SuitPartMeshes {
 /// read as pegs
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
+/// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d
