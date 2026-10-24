@@ -401,9 +401,10 @@ std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 con
 }
 
 /// \brief A single-layer `buildShellPlate` of `rows` x `cols` grid points `points` (row-major) of
-///   plate thickness `thickness`, every vertex `k_primary` but the row-0 lip (`lip_tone`: the
-///   row-0 edge face and, with `lip_outer_face`, row 0's outer face); empty when a cast missed (a
-///   point is absent).
+///   plate thickness `thickness`, every vertex `k_primary` but the row-0 lip (`lip_tone`): without
+///   `lip_outer_face` the whole row-0 edge face; with it row 0's outer face and the inner
+///   `k_chevron_lip_edge_share` of the row-0 edge face. Empty when a cast missed (a point is
+///   absent).
 EntityMeshData seatedPlate(std::vector<std::optional<SeatedPoint>> const& points, int rows,
                            int cols, double thickness, MeshTone lip_tone, bool lip_outer_face) {
     ShellPlateShape shape{
@@ -518,8 +519,9 @@ EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_
 ///   span * hx(y_e)` below its ends (`hx(y_e)` the half width at its ends' height), lapping the
 ///   next by `overlap` of the pitch; three rows: row 0 (the top edge) offset `base +
 ///   k_lap_lift_share thickness`, row 1 `k_chevron_lip_band_mm` below it at the offset
-///   interpolated linearly toward row 2, row 2 (the lower edge) `base`; every lip (row 0's edge
-///   face and outer face) but the first chevron's `k_emissive`.
+///   interpolated linearly toward row 2, row 2 (the lower edge) `base`; every lip (row 0's outer
+///   face and the inner `k_chevron_lip_edge_share` of its edge face) but the first chevron's
+///   `k_emissive`.
 template <typename SpanOf>
 EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double top, double bottom,
                              int count, double overlap, double thickness, double base,

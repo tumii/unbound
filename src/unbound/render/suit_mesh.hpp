@@ -303,7 +303,12 @@ struct SuitPartMeshes {
 ///     ends' height, `hx(y_e)`, while the chest tapers below; so a point of the chevron at height
 ///     `y` lies inside the breastplate's span `0.85 hx(y)` exactly when `s_k hx(y_e) <= hx(y)`,
 ///     which holds down to its lowest point `y_e - d_k - h` on the shipped layouts but not for
-///     every valid one, e.g. with `A.chest_chevron_span_percent` near 100;
+///     every valid one, e.g. with `A.chest_chevron_span_percent` near 100. Where it fails the
+///     chevron's lower points overhang the breastplate's edge onto the bare chest; their front
+///     casts still hit the chest while `|x| = 0.85 s_k hx(y_e) (|j - K| / K) < hx(y)` (and `y`
+///     clear of the box's rounded bottom edge). Nothing guarantees that for every valid layout:
+///     a cast that misses leaves the whole chevron out (its plate is empty), and the counts below
+///     do not hold;
 ///     `s_k = A.neck_chevron_span_percent / 100` for `k = 0`, else
 ///     `A.chest_chevron_span_percent / 100`), `o = A.chevron_overlap_percent / 100`, pitch `p`
 ///     solving `p (n + o) = top - bottom - 0.35 σ_(n-1) hx(top - (n - 1) p)`, height `h = p (1 +
@@ -314,7 +319,10 @@ struct SuitPartMeshes {
 ///     it with offset `g_s + t + 2 t (1 - b / h)`, row 2 at `y - h` with offset `g_s + t`, front
 ///     casts; lip `k_emissive` for `k > 0` (`k_primary` for `k = 0`): row 0's outer face
 ///     (`lip_outer_face`) and the inner 0.3 of row 0's edge face (`lip_share`; the rest of the step
-///     keeps `k_primary`), so the lip reads from the front as a band `b` tall (`36 * 2 * 2K`
+///     keeps `k_primary`), so the lip reads from the front as a band `b` tall: on the chest's front
+///     face, where the hit normals are about `+z`, every lit vertex lies within `b + 0.3 t`
+///     below and `0` above row 0's inner point at its column, in height (the band from row 0 to
+///     row 1, and the lit inner share of the edge face, which runs along the normal) (`36 * 2 * 2K`
 ///     vertices for `k = 0`, `36 * 2 * 2K + 6 * 2K` for `k > 0`, `24 K` of them `k_emissive`), so
 ///     each lower chevron's top edge lies `2 t` out over the upper one's lower edge; then with
 ///     `A.chest_shell` the shell, 4 rows x 5 columns, rows from `0.55 hy` down to `-0.35 hy`,
