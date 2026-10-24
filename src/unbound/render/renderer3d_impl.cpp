@@ -1516,6 +1516,8 @@ class Renderer3d final : public Renderer {
             phase.emplace("render.ego");
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s);
+            // ISSUE 26-10-24-07 self_view gate checks only view_mode, its doc also excludes
+            // follow and override
             bool const view_first = s.view_mode == ViewMode::k_first;
             render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
             if (!view_first && s.ego_has_body) {
@@ -1636,6 +1638,7 @@ class Renderer3d final : public Renderer {
             for (TrajectoryTube const& tube : s.trajectory_tubes) {
                 render::addTrajectoryTube(*m_entity, tube);
             }
+            // ISSUE 26-10-24-06 Decide: marker beam starts in mid-air at self_view none and low
             for (MarkerBeam const& beam : s.marker_beams) {
                 render::addMarkerBeam(
                     *m_entity, render::wristAnchoredBeam(beam, s, ego_aim, m_body_motion_hold),

@@ -825,6 +825,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
+/// \todo ISSUE 26-10-24-08 Mannequin forearm shows white ring bands in first person
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state,
                         unbound::AgentPresentation const& presentation,
@@ -845,6 +846,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   for `k_capsule`.
 ///   `motion`, `mesh_armor`, `presentation`: as `addFirstPersonArms`'.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
+/// \todo ISSUE 26-10-24-05 First person at self_view high: chest and collar fill the look-down view
 void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state,
                         unbound::AgentPresentation const& presentation,
