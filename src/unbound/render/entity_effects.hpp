@@ -124,8 +124,9 @@ struct SuitMeshDraw {
     bool mail_pattern = false;
 };
 
-/// \brief Which draws `suitMeshDraws` makes: the whole suit, or the first-person arms.
-enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
+/// \brief Which draws `suitMeshDraws` makes: the whole suit, the first-person arms, or the
+///   first-person body (the whole suit without head and jaw).
+enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms, k_first_person_body };
 
 /// \brief The mesh-mode draws of `state`'s suit, in draw order. `k_whole`: for every part `i` of
 ///   `posedBodyPartPoses(state, aim, now, motion)` in part order except the two `k_hand` parts,
@@ -134,8 +135,12 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
 ///   value, that mesh on the same frame (`mail_pattern` false); then the left hand's seven boxes in
 ///   `HandPart` order, then the right hand's, each `hand_mesh[s][p]` on its box of
 ///   `humanHandPoses(state, aim, now, motion)` (origin the box centre, axes the box's `right`,
-///   `up`, `forward`; `mail_pattern` false). `k_first_person_arms`: the same rule restricted to the
-///   `k_elbow_joint` and `k_forearm` parts (both sides), then the two hands. `s` is
+///   `up`, `forward`; `mail_pattern` false).
+///   `k_first_person_arms`: the same rule restricted to the `k_shoulder_joint`, `k_upper_arm`,
+///   `k_elbow_joint` and `k_forearm` parts (both sides, base and armour), then the two hands.
+///   `k_first_person_body`: the `k_whole` list without the draws on the `k_head` and `k_jaw`
+///   parts (base and armour), in the same order, hands included; every other part, the
+///   backpack included, draws as in `k_whole`. `s` is
 ///   `state.spawn.suit_type`. No draw uses a `k_hand` base mesh. Pure.
 /// \pre as `posedBodyPartPoses`; `meshes` filled for `state.spawn.suit_type`.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
@@ -804,7 +809,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  SDL_FColor effect_color, unbound::BodyMotion const& motion, bool mesh_armor);
 
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
-///   both sides. `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
+///   both sides: shoulder joint, upper arm, elbow joint, forearm and hand in every model.
+///   `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
 ///   meshes, SuitMeshScope::k_first_person_arms, mesh_armor)`, in order, in
 ///   `suitMeshPalette(armor_color, body_color, effect_color)` with `k_glow_peak_suit_seam`. Any
 ///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
@@ -820,6 +826,26 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::PlayerState const& state,
+                        unbound::AgentPresentation const& presentation,
+                        unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
+                        SuitMeshTable const& meshes, SDL_FColor body_color, SDL_FColor armor_color,
+                        SDL_FColor effect_color, unbound::BodyMotion const& motion,
+                        bool mesh_armor);
+
+/// \brief The ego's headless first-person body (`self_view` high) of `state`, from
+///   `posedBodyPartPoses(state, aim, now, motion)`. `k_mesh`: one `addRigidMesh` per entry of
+///   `suitMeshDraws(state, presentation, aim, now, motion, meshes,
+///   SuitMeshScope::k_first_person_body, mesh_armor)`, in order, in
+///   `suitMeshPalette(armor_color, body_color, effect_color)` with `k_glow_peak_suit_seam` (as
+///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
+///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
+///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one
+///   `addOrientedBox` in `effect_color`). Never the helmet optics. The 3D backend does not call it
+///   for `k_capsule`.
+///   `motion`, `mesh_armor`, `presentation`: as `addFirstPersonArms`'.
+/// \pre as `posedBodyPartPoses` (`aim.frame` unit).
+void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state,
                         unbound::AgentPresentation const& presentation,
                         unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
