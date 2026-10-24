@@ -3078,5 +3078,245 @@ TEST(SurfaceHitTest, IsDeterministic) {
     EXPECT_EQ(a->normal, b->normal);
 }
 
+// --- the arm armour's seats, laps and the pauldron's bound ---
+
+// The index of the right part of `kind` in the core body, or k_body_part_max.
+std::size_t rightIndex(std::span<BodyPart const> body, BodyPartKind kind) {
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        if (body[i].kind == kind && body[i].side == BodySide::k_right) return i;
+    }
+    return k_body_part_max;
+}
+
+// The pauldron's cast set `{D, U}`: the drawn shoulder ball (radius floor(3 r / 5)) and the core
+// right upper arm.
+std::vector<BodyPart> pauldronCastSet(suit::SuitType suit) {
+    BodyPart drawn = rightPart(suit, BodyPartKind::k_shoulder_joint);
+    drawn.radius = drawn.radius * 3 / 5;
+    return {drawn, rightPart(suit, BodyPartKind::k_upper_arm)};
+}
+
+// Body-frame (right, forward, up) of a mesh-local point of the bone at `joint`.
+V3 bodyOfLocal(V3 const& p, FrameOffsetMm const& joint) {
+    V3 const j = rfu(joint);
+    return {p[0] + j[0], p[2] + j[1], p[1] + j[2]};
+}
+
+// The first vertex of seated chevron `k` of a cascade, and its vertex count.
+std::size_t cascadeStart(std::size_t k) {
+    return k == 0 ? 0u : k_torso_first_chevron_vertices + ((k - 1) * k_torso_chevron_vertices);
+}
+std::size_t cascadeCount(std::size_t k) {
+    return k == 0 ? k_torso_first_chevron_vertices : k_torso_chevron_vertices;
+}
+
+TEST_P(BuildSuitMeshesTest, EachArmPlatesInnerFaceSitsAtItsDocumentedOffset) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const gs = mmOf(k_plate_seat_gap);
+    double const t = mmOf(a.plate_thickness);
+    std::size_t const shoulder = rightIndex(body(), BodyPartKind::k_shoulder_joint);
+    std::size_t const upper = rightIndex(body(), BodyPartKind::k_upper_arm);
+    ASSERT_LT(shoulder, k_body_part_max);
+    ASSERT_LT(upper, k_body_part_max);
+
+    EntityMeshData const& s = m_layers[shoulder].armor;
+    std::vector<BodyPart> const on_cap = pauldronCastSet(GetParam());
+    FrameOffsetMm const s_joint = jointOf(body()[shoulder]);
+    std::size_t at = 0;
+    for (std::size_t k = 0; k < a.shoulder_chevrons; ++k) {
+        SCOPED_TRACE(k);
+        ASSERT_LE(cascadeStart(k) + cascadeCount(k), s.vertices.size());
+        expectSeatedAt(minOutside(s, cascadeStart(k), cascadeCount(k), on_cap, s_joint), gs,
+                       "pauldron chevron");
+        at = cascadeStart(k) + cascadeCount(k);
+    }
+    if (a.shoulder_shell) {
+        ASSERT_EQ(s.vertices.size() - at, k_shell_plate_vertices);
+        // The standoffs reach down to the pauldron chevrons' lower rows' outer face.
+        expectSeatedAt(minOutside(s, at, k_shell_plate_vertices, on_cap, s_joint), gs + t,
+                       "shoulder shell");
+    }
+
+    EntityMeshData const& u = m_layers[upper].armor;
+    std::vector<BodyPart> const on_arm{body()[upper]};
+    for (std::size_t k = 0; k < a.upper_arm_chevrons; ++k) {
+        SCOPED_TRACE(k);
+        ASSERT_LE(cascadeStart(k) + cascadeCount(k), u.vertices.size());
+        expectSeatedAt(
+            minOutside(u, cascadeStart(k), cascadeCount(k), on_arm, jointOf(body()[upper])), gs,
+            "upper-arm chevron");
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, NoPauldronVertexLiesInsideItsCastSetOrMoreThanThreePlatesOut) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const bound = mmOf(k_plate_seat_gap) + (3.0 * mmOf(a.plate_thickness));
+    std::vector<BodyPart> const cast_set = pauldronCastSet(GetParam());
+    std::size_t const shoulder = rightIndex(body(), BodyPartKind::k_shoulder_joint);
+    ASSERT_LT(shoulder, k_body_part_max);
+    EntityMeshData const& m = m_layers[shoulder].armor;
+    std::size_t const pauldron = torsoCascadeVertices(a.shoulder_chevrons);
+    ASSERT_LE(pauldron, m.vertices.size());
+    FrameOffsetMm const joint = jointOf(body()[shoulder]);
+    for (std::size_t v = 0; v < pauldron; ++v) {
+        V3 const p = bodyFramePoint(m.vertices[v], joint);
+        double const f = std::min(outside(cast_set[0], p), outside(cast_set[1], p));
+        EXPECT_GE(f, -0.5) << v;
+        EXPECT_LE(f, bound + 0.5) << v;
+    }
+}
+
+// Per column of a seated chevron: its top edge (least `down`), its lower edge (greatest `down`)
+// and the least outside distance of the vertices within 1 mm of each edge (the inner face there).
+struct ColumnEdges {
+    double top = 1e9;
+    double bottom = -1e9;
+    double top_inner = 1e9;
+    double bottom_inner = 1e9;
+};
+
+// `column(p)` gives the column of a mesh-local vertex or -1, `down(p)` its coordinate down the
+// chevron stack, `out(p)` its outside distance to the cast set.
+template <class Column, class Down, class Out>
+std::vector<ColumnEdges> columnEdges(EntityMeshData const& m, std::size_t begin, std::size_t count,
+                                     Column column, Down down, Out out) {
+    std::vector<ColumnEdges> e(static_cast<std::size_t>((2 * k_chevron_facets) + 1));
+    for (std::size_t v = begin; v < begin + count; ++v) {
+        V3 const p = v3(m.vertices[v].position);
+        int const j = column(p);
+        if (j < 0) continue;
+        ColumnEdges& c = e[static_cast<std::size_t>(j)];
+        c.top = std::min(c.top, down(p));
+        c.bottom = std::max(c.bottom, down(p));
+    }
+    for (std::size_t v = begin; v < begin + count; ++v) {
+        V3 const p = v3(m.vertices[v].position);
+        int const j = column(p);
+        if (j < 0) continue;
+        ColumnEdges& c = e[static_cast<std::size_t>(j)];
+        if (down(p) < c.top + 1.0) c.top_inner = std::min(c.top_inner, out(p));
+        if (down(p) > c.bottom - 1.0) c.bottom_inner = std::min(c.bottom_inner, out(p));
+    }
+    return e;
+}
+
+// The column `j` whose angle `span (j - K) / K` lies within 0.01 rad of `angle`, or -1.
+int nearestColumn(double angle, double span) {
+    int const kk = k_chevron_facets;
+    double const step = span / kk;
+    int const j = static_cast<int>(std::lround(angle / step)) + kk;
+    if (j < 0 || j > 2 * kk) return -1;
+    return std::abs(angle - (step * (j - kk))) < 0.01 ? j : -1;
+}
+
+// At every column each lower chevron's top edge laps `lap` over the upper one's lower edge and
+// its inner face lies 2 t further out there.
+void expectCascadeLaps(std::vector<std::vector<ColumnEdges>> const& chevrons, double lap, double t,
+                       double tol) {
+    for (std::size_t k = 0; k + 1 < chevrons.size(); ++k) {
+        SCOPED_TRACE(k);
+        for (std::size_t j = 0; j < chevrons[k].size(); ++j) {
+            SCOPED_TRACE(j);
+            ColumnEdges const& upper = chevrons[k][j];
+            ColumnEdges const& lower = chevrons[k + 1][j];
+            ASSERT_LT(upper.top, 1e8) << "empty column";
+            ASSERT_LT(lower.top, 1e8) << "empty column";
+            EXPECT_NEAR(upper.bottom - lower.top, lap, tol);
+            EXPECT_NEAR(lower.top_inner - upper.bottom_inner, 2.0 * t, 0.5);
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheUpperArmChevronsLapByAThirdOfTheirHeightTwoPlatesOut) {
+    std::size_t const n = armorLayout(GetParam()).upper_arm_chevrons;
+    if (n < 2) GTEST_SKIP() << "fewer than two upper-arm chevrons";
+    double const t = plateThickness(GetParam());
+    std::size_t const i = rightIndex(body(), BodyPartKind::k_upper_arm);
+    ASSERT_LT(i, k_body_part_max);
+    BodyPart const& part = body()[i];
+    FrameOffsetMm const joint = jointOf(part);
+    V3 const a = meshLocal(rfu(part.a), joint);
+    V3 const u = unit(sub(meshLocal(rfu(part.b), joint), a));
+    V3 const o = orthogonalTo(V3{1.0, 0.0, 0.0}, u);
+    V3 const w = orthogonalTo(V3{0.0, 0.0, 1.0}, u);
+    double const length = dist(rfu(part.a), rfu(part.b));
+    double const x1 = length - std::min(mmOf(part.end_radius) / 2.0, length / 3.0);
+    double const l = x1 / (1.5 + ((static_cast<double>(n) - 1.0) * 2.0 / 3.0));
+    auto const column = [&](V3 const& p) {
+        // `o` and `w` are each made orthogonal to `u` but not to each other: solve the radial
+        // part of `p` for its coefficients in them.
+        V3 const d = sub(p, a);
+        double const oo = dot(o, o);
+        double const ow = dot(o, w);
+        double const ww = dot(w, w);
+        double const det = (oo * ww) - (ow * ow);
+        double const alpha = ((ww * dot(d, o)) - (ow * dot(d, w))) / det;
+        double const beta = ((oo * dot(d, w)) - (ow * dot(d, o))) / det;
+        return nearestColumn(std::atan2(beta, alpha), 0.35 * std::numbers::pi);
+    };
+    auto const along = [&](V3 const& p) { return dot(sub(p, a), u); };
+    auto const out = [&](V3 const& p) { return outside(part, bodyOfLocal(p, joint)); };
+    EntityMeshData const& m = m_layers[i].armor;
+    std::vector<std::vector<ColumnEdges>> chevrons;
+    for (std::size_t k = 0; k < n; ++k) {
+        chevrons.push_back(columnEdges(m, cascadeStart(k), cascadeCount(k), column, along, out));
+    }
+    // Chevron 0's ends start level with the joint centre.
+    EXPECT_NEAR(chevrons[0][0].top, 0.0, 1.0);
+    EXPECT_NEAR(chevrons[0][2 * k_chevron_facets].top, 0.0, 1.0);
+    expectCascadeLaps(chevrons, l / 3.0, t, 1.0);
+}
+
+TEST_P(BuildSuitMeshesTest, ThePauldronChevronsLapByTheOverlapShareOfTheirPitchTwoPlatesOut) {
+    ArmorLayout const lay = armorLayout(GetParam());
+    std::size_t const n = lay.shoulder_chevrons;
+    if (n < 2) GTEST_SKIP() << "fewer than two pauldron chevrons";
+    double const t = plateThickness(GetParam());
+    std::size_t const i = rightIndex(body(), BodyPartKind::k_shoulder_joint);
+    ASSERT_LT(i, k_body_part_max);
+    BodyPart const& part = body()[i];
+    FrameOffsetMm const joint = jointOf(part);
+    std::vector<BodyPart> const cast_set = pauldronCastSet(GetParam());
+    V3 const centre = meshLocal(rfu(part.a), joint);
+    V3 const n_c = unit(V3{0.5, 1.0, 0.15});  // mesh axes (right, up, forward)
+    V3 const e_x = orthogonalTo(V3{0.0, 0.0, -1.0}, n_c);
+    V3 const e_y = cross(n_c, e_x);
+    double const b_y = 0.6 * mmOf(part.radius);
+    double const ov = static_cast<double>(lay.chevron_overlap_percent) / 100.0;
+    double const top = b_y - (2.0 * t);
+    double const p = (top + b_y) / (static_cast<double>(n) + ov + ((1.0 + ov) / 2.0));
+    auto const out = [&](V3 const& q) {
+        V3 const b = bodyOfLocal(q, joint);
+        return std::min(outside(cast_set[0], b), outside(cast_set[1], b));
+    };
+    // A seated vertex moved back by its outside distance along the cast set's surface normal
+    // there (the distance's gradient): its grid point's hit, which keeps the grid point's y and
+    // column angle (the cast runs along -d_j, in the plane of n_c and e_x).
+    auto const hit = [&](V3 const& q) {
+        double const f = out(q);
+        double const step = 1e-3;
+        V3 g{};
+        for (std::size_t c = 0; c < 3; ++c) {
+            V3 hi = q;
+            V3 lo = q;
+            hi[c] += step;
+            lo[c] -= step;
+            g[c] = (out(hi) - out(lo)) / (2.0 * step);
+        }
+        return sub(sub(q, scale(unit(g), f)), centre);
+    };
+    auto const column = [&](V3 const& q) {
+        V3 const d = hit(q);
+        return nearestColumn(std::atan2(dot(d, e_x), dot(d, n_c)), 0.4 * std::numbers::pi);
+    };
+    auto const down = [&](V3 const& q) { return -dot(hit(q), e_y); };
+    EntityMeshData const& m = m_layers[i].armor;
+    std::vector<std::vector<ColumnEdges>> chevrons;
+    for (std::size_t k = 0; k < n; ++k) {
+        chevrons.push_back(columnEdges(m, cascadeStart(k), cascadeCount(k), column, down, out));
+    }
+    expectCascadeLaps(chevrons, ov * p, t, 1.0);
+}
+
 }  // namespace
 }  // namespace unbound::render3d
