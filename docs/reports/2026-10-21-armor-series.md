@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D20, O13
+Next: D21, O13
 
 ## Decisions taken without the developer
 
@@ -23,6 +23,7 @@ Next: D20, O13
 - D17: under the O11 rule (the carve wins) no wing material survives near the shoulder orb: it floats 31-42 mm clear on every suit, with nothing visible holding it. Read the developer's "stems are acceptable" as permission for a minimal stem along the orb's exhaust-free cone (32-39°), keeping every firing direction; if none fits, armor-5 merges with the floating orb filed as an issue rather than blocking.
 - D18: no stem fits on any suit: every point within 50-60 mm of a shoulder orb's centre (the orb itself included) lies in one of its own firable columns, and mesh mode draws no mount for an orb. armor-5 goes ahead at ec2cb68 with the floating shoulder orbs as a known issue (O12). After armor-6 merges it merges main in, and the tester, reviewer and art critic check it with that issue excluded.
 - D19: armor-7's criterion 5 (arm armour outside every firable column) cannot hold: the core arms' own undersuit already lies up to 25 mm inside firable columns on every suit, and the rest rule exempts arms. Accepted as measured, not promised, for the upper arm and forearm, as the coder wrote it into the header; the pauldron's overlap with a shoulder-orb column (light 4.2 mm, heavy 18.9 mm) goes to the art critic's firing shots and becomes an issue if a flame visibly passes through it.
+- D20: armor-7's P-REN-26 line "at 50 m the heavy's shoulders read broader" is dropped: at 720p and 50 m a pixel is about 80 mm and the plan's envelope caps the shell 58 mm out, so no shell inside the plan can show; class reading at 50 m stays with the existing silhouette. The heavy's shoulder shell reads from 2 m and 5 m.
 
 ## Open points for the developer
 
