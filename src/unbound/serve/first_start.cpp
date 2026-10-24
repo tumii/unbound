@@ -15,6 +15,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/player_set.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 
 namespace unbound {
 
@@ -141,8 +142,8 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (members[i] != nullptr) lines[i] = config.*members[i];
     }
-    render::HudFit const fit =
-        render::fitHudLines(lines, static_cast<float>(width), static_cast<float>(height));
+    render::UiViewport const ui = render::uiViewport(width, height);
+    render::HudFit const fit = render::fitHudLines(lines, ui.width, ui.height);
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (members[i] != nullptr) config.*members[i] = fit.lines[i];
     }

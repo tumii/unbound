@@ -3767,7 +3767,7 @@ SetupReply setupDisplay(std::string const& config_dir, std::string const& body) 
     if (!width || !height || !mode || !detail) return badSetup();
     if (*width < k_setup_min_width || *width > k_setup_max_width || *height < k_setup_min_height ||
         *height > k_setup_max_height) {
-        return badSetup();
+        return {.status = "400 Bad Request", .body = k_setup_display_range_text};
     }
     std::optional<std::string> const name = activePlayerSet(config_dir);
     if (!name) return noPlayerSelected();
