@@ -437,7 +437,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   zero with the graphics setting `body_motion` off), passed to every pose call. The above is the
 ///   draw of every `model` but `k_mesh`; `meshes` and `armor_color` are not read then. `k_mesh`:
 ///   one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up, draw.forward,
-///   suitMeshPalette(armor_color, body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))`
+///   suitMeshPalette(armor_color, body_color, effect_color), k_glow_peak_suit_seam)`
 ///   per entry of `armMeshDraws(state, aim, now, flags, motion, meshes,
 ///   RobotArm::k_utility).draws`, in order, then its fallbacks as the primitives above in the
 ///   darkened body colour (each fallback segment a cylinder from its start to its end, each
@@ -592,7 +592,7 @@ struct TubeDrawSegment {
 ///   (half_depth_j + ρ/2) sin θ` at every piece joint `j` (the frame and section of piece `j`, the
 ///   last piece's at the end), a sphere of `ρ = π r / k_tube_draw_sides` (one side wide) at each
 ///   point and an oriented cylinder of `ρ` between consecutive points, in `body_color` glowing at
-///   the suit seam's glow (`k_glow_suit_seam`), so the bloom pass picks them up. From state alone,
+///   `glowForAlpha(k_glow_tube_stripe, 1)`, so the bloom pass picks them up. From state alone,
 ///   so a joined client draws the same. The 2D renderer draws no tubes.
 /// \pre `aim.frame` is a unit vector; as `tubeCurves`.
 /// \todo ISSUE 26-10-19-03 Tubes read as rails, not CORE tubes
@@ -775,7 +775,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   per entry of `suitMeshDraws(state, aim, now, motion, meshes, SuitMeshScope::k_whole,
 ///   mesh_armor)`, in order, one `addRigidMesh(draw.mesh, draw.origin, draw.right, draw.up,
 ///   draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
-///   glowForAlpha(k_glow_suit_seam, 1), draw.mail_pattern)`. `k_body`: per part `i` except the
+///   k_glow_peak_suit_seam, draw.mail_pattern)`. `k_body`: per part `i` except the
 ///   `k_backpack` part (the pack is not drawn; the orbs still ride its posed frame), one
 ///   `addRigidMesh(meshes.mannequin_mesh[suit][i], frame_origin, frame_right, frame_up,
 ///   frame_forward, mannequinPalette(armor_color, body_color), 0)` on the part's posed bone frame
@@ -806,10 +806,9 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
 ///   both sides. `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
 ///   meshes, SuitMeshScope::k_first_person_arms, mesh_armor)`, in order, in
-///   `suitMeshPalette(armor_color, body_color, effect_color)` with `glowForAlpha(k_glow_suit_seam,
-///   1)`. Any other model: the arm-side
-///   parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`),
-///   each its mesh from `meshes.mannequin_mesh` on its bone frame in
+///   `suitMeshPalette(armor_color, body_color, effect_color)` with `k_glow_peak_suit_seam`. Any
+///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
+///   `k_forearm`, `k_hand`), each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
 ///   of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
 ///   `motion`. No eye orb and no fourteen-box hand. The 3D backend does not call it for
@@ -833,7 +832,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `part_index < k_body_part_max` draws on its frame (`frame_origin`, `frame_right`, `frame_up`,
 ///   `frame_forward`): with `model == k_mesh` `meshes.base_mesh[suit_type][part_index]`, then
 ///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
-///   `FrameScene::mesh_armor`), each in its `palette` with `glowForAlpha(k_glow_suit_seam, 1)`;
+///   `FrameScene::mesh_armor`), each in its `palette` with `k_glow_peak_suit_seam`;
 ///   with any other model one mesh, `meshes.mannequin_mesh[suit_type][part_index]` in its
 ///   `body_palette` without glow, and nothing for a piece whose part is the suit's `k_backpack`
 ///   part (`part.kind`; the pack is not drawn); `addRigidMesh` while the alpha is 1,
