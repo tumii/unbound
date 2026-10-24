@@ -186,8 +186,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   `upper_arm_chevrons > 0`, else 0; for `k_forearm` `t` (the hull); for `k_shin` `4 t`, plus `2
 ///   t + k_shell_gap + k_shell_layer_gap` when `shin_shell`; for `k_pelvis` `g_s + 3 t` when
 ///   `pelvis_chevrons > 0` or `hip_tasset_chevrons > 0` (the cascade and the tassets, measured
-///   against the union of the core pelvis and each side's core hip joint and thigh parts, onto
-///   which the tassets are cast), else 0; for `k_thigh` `g_s + 3 t` when `thigh_chevrons > 0`, else
+///   against the drawn parts they are cast onto: the drawn pelvis, hip balls and thighs), else 0;
+///   for `k_thigh` `g_s + 3 t` when `thigh_chevrons > 0` (measured against the drawn thigh), else
 ///   0; 0 for every other kind.
 /// \detail A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
 ///   further out than its lower), so the lower piece's inner face clears the upper piece's outer

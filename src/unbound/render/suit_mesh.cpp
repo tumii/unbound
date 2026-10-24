@@ -592,15 +592,15 @@ constexpr double k_tasset_half_depth_share = 0.7;
 constexpr double k_stack_pitch_share = 2.0 / 3.0;
 constexpr double k_stack_extent_share = 3.0 / 2.0;
 
-/// \brief The right hip tasset on the core `pelvis` (rest joint of `frame`): `m =
+/// \brief The right hip tasset on the drawn `pelvis` (rest joint of `frame`): `m =
 ///   hip_tasset_chevrons` down-pointing chevrons over `[y_0, y_1] = [hy - t, -hy -
 ///   k_tasset_below_crotch_mm]` relative to the pelvis' centre, `l = (y_0 - y_1) / (3/2 + (m - 1)
 ///   2/3)`, chevron `k` with its ends at `y_0 - k 2l/3`, its point `l / 2` lower, `l` tall; column
 ///   `j` at depth `c.z + k_tasset_half_depth_share hz(y) (j - K) / K` (`hz(y)` the pelvis' half
 ///   depth at the row's height clamped to the box, linear from the top face's to the bottom
 ///   face's), each cast along `-x` from `k_cast_distance_mm` right of the centre onto `frame`'s
-///   parts (the core pelvis and the right hip joint and thigh), base offset `k_plate_seat_gap`, lit
-///   for `k > 0`. Empty when `m == 0`.
+///   parts (the drawn pelvis, the right hip ball and the drawn right thigh), base offset
+///   `k_plate_seat_gap`, lit for `k > 0`. Empty when `m == 0`.
 EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
                          ArmorLayout const& layout) {
     EntityMeshData mesh;
@@ -632,12 +632,12 @@ EntityMeshData hipTasset(CastFrame const& frame, BodyPart const& pelvis,
     return mesh;
 }
 
-/// \brief The pelvis' armour (core `pelvis`, rest joint `joint`, `hip_parts` the core right hip
-///   joint and thigh): with `pelvis_chevrons > 0` the front cascade cast onto the pelvis alone,
-///   from `hy - t` to `-hy + 2 t`, spans linear from `abdomen_bottom_span_percent / 100` to
-///   `k_pelvis_bottom_span`, base offset `k_plate_seat_gap`, every chevron lit; then the right hip
-///   tasset (`hipTasset`, cast onto the pelvis and `hip_parts`) and the left (the right mirrored in
-///   `x`).
+/// \brief The pelvis' armour (the drawn `pelvis` of `suitBody`, rest joint `joint`, `hip_parts`
+///   the drawn right hip ball and the drawn right thigh): with `pelvis_chevrons > 0` the front
+///   cascade cast onto the pelvis alone, from `hy - t` to `-hy + 2 t`, spans linear from
+///   `abdomen_bottom_span_percent / 100` to `k_pelvis_bottom_span`, base offset `k_plate_seat_gap`,
+///   every chevron lit; then the right hip tasset (`hipTasset`, cast onto the pelvis and
+///   `hip_parts`) and the left (the right mirrored in `x`).
 EntityMeshData pelvisArmour(BodyPart const& pelvis, FrameOffsetMm joint,
                             std::array<BodyPart, 2> const& hip_parts, ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
@@ -735,6 +735,7 @@ struct PartContext {
     std::array<BodyPart, 3> strap_parts;
     BodyPart upper_arm;
     std::array<BodyPart, 2> hip_parts;
+    BodyPart drawn_pelvis;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -920,7 +921,7 @@ EntityMeshData upperArmChevrons(CastFrame const& frame, P3 const& a, P3 const& b
 }
 
 /// \brief The thigh `a`-`b`'s `m = thigh_chevrons` down-pointing chevrons on its front-outer side
-///   (`end_radius` its radius at `b`), cast onto `frame`'s parts (the core thigh): `d =
+///   (`end_radius` its radius at `b`), cast onto `frame`'s parts (the drawn thigh): `d =
 ///   unit(forward + k_thigh_plate_outward right)` made orthogonal to the segment, `w = cross(u,
 ///   d)` normalised; over `[x_0, x_1] = [k_thigh_plates_from L, L - min(k_band_end_inset_share
 ///   end_radius, L / 3)]` by the upper arm's stack rule; column `j` cast at the angle
@@ -1109,12 +1110,15 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_neck:
             return {.base = {}, .armor = {}};
         case BodyPartKind::k_pelvis:
-            return {.base = {}, .armor = pelvisArmour(part, joint, context.hip_parts, layout)};
-        case BodyPartKind::k_thigh: {
-            std::array<BodyPart, 1> const parts{part};
             return {.base = {},
-                    .armor = thighChevrons(CastFrame{.parts = parts, .joint = joint}, a, b,
-                                           mmD(part.end_radius), layout)};
+                    .armor = pelvisArmour(context.drawn_pelvis, joint, context.hip_parts, layout)};
+        case BodyPartKind::k_thigh: {
+            BodyPart const& drawn = context.hip_parts[1];
+            std::array<BodyPart, 1> const parts{drawn};
+            return {.base = {},
+                    .armor = thighChevrons(CastFrame{.parts = parts, .joint = joint},
+                                           localPoint(drawn.a, joint), localPoint(drawn.b, joint),
+                                           mmD(drawn.end_radius), layout)};
         }
         case BodyPartKind::k_upper_arm: {
             std::array<BodyPart, 1> const parts{part};
@@ -1516,10 +1520,15 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     std::array<BodyPart, 3> strap_parts{};
     BodyPart upper_arm{};
     std::array<BodyPart, 2> hip_parts{};
+    BodyPart drawn_pelvis{};
     for (BodyPart const& part : suitBody(suit)) {
         if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
             upper_arm = part;
         }
+        if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
+            hip_parts[1] = part;
+        }
+        if (part.kind == BodyPartKind::k_pelvis) drawn_pelvis = part;
     }
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_chest) strap_parts[0] = part;
@@ -1527,14 +1536,17 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         if (part.kind == BodyPartKind::k_backpack) strap_parts[2] = part;
         if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
             thigh_radius = radiusMm(part);
-            hip_parts[1] = part;
-        }
-        if (part.kind == BodyPartKind::k_hip_joint && part.side == BodySide::k_right) {
-            hip_parts[0] = part;
         }
         if (part.kind == BodyPartKind::k_neck) neck_radius = radiusMm(part);
         if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
             shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
+        }
+    }
+    for (BodyPart const& part : body) {
+        if (part.kind == BodyPartKind::k_hip_joint && part.side == BodySide::k_right) {
+            hip_parts[0] = part;
+            hip_parts[0].radius =
+                static_cast<int>(std::floor(std::min(radiusMm(part), thigh_radius))) * mm;
         }
     }
     PartContext const context{.layout = layout,
@@ -1545,7 +1557,8 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
                               .foot_growth = bootGrowth(suit),
                               .strap_parts = strap_parts,
                               .upper_arm = upper_arm,
-                              .hip_parts = hip_parts};
+                              .hip_parts = hip_parts,
+                              .drawn_pelvis = drawn_pelvis};
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
