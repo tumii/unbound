@@ -310,12 +310,13 @@ struct SuitPartMeshes {
 ///     o)`; chevron `k` has its ends at `y_e = top - k p`, its point `d_k = 0.35 σ_k hx(y_e)`
 ///     below them, and is a grid of 3 rows x `2K + 1` columns, column `j` at `x_j = σ_k hx(y_e)
 ///     (j - K) / K`, row 0 (the top edge) at `y = y_e - d_k (1 - |j - K| / K)` with offset `g_s +
-///     3 t` (on the breastplate, lifted `2 t`), row 1 the lip band `b = min(10 mm, h / 3)` below
+///     3 t` (on the breastplate, lifted `2 t`), row 1 the lip band `b = min(6 mm, h / 3)` below
 ///     it with offset `g_s + t + 2 t (1 - b / h)`, row 2 at `y - h` with offset `g_s + t`, front
-///     casts; lip `k_emissive` for `k > 0` (`k_primary` for `k = 0`): row 0's edge face and outer
-///     face, unsplit (`lip_outer_face`), so the lip reads from the front as a band `b` tall (`36 *
-///     2 * 2K` vertices per chevron, `24 K` of them `k_emissive` for `k > 0`), so each lower
-///     chevron's top edge lies `2 t` out over the upper one's lower edge; then with
+///     casts; lip `k_emissive` for `k > 0` (`k_primary` for `k = 0`): row 0's outer face
+///     (`lip_outer_face`) and the inner 0.3 of row 0's edge face (`lip_share`; the rest of the step
+///     keeps `k_primary`), so the lip reads from the front as a band `b` tall (`36 * 2 * 2K`
+///     vertices for `k = 0`, `36 * 2 * 2K + 6 * 2K` for `k > 0`, `24 K` of them `k_emissive`), so
+///     each lower chevron's top edge lies `2 t` out over the upper one's lower edge; then with
 ///     `A.chest_shell` the shell, 4 rows x 5 columns, rows from `0.55 hy` down to `-0.35 hy`,
 ///     column `j` at `x = (-1 + j / 2) 0.6 hx(y)`, front casts at offset `g_s + 4 t +
 ///     k_shell_gap`, two layers of `k_chest_shell_layer` `k_shell_layer_gap` apart, inset
