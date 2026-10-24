@@ -215,7 +215,7 @@ struct SuitPartMeshes {
 ///   `k_knee_joint`, `k_ankle_joint`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
 ///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`.
 ///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
-///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings and stalks keep their
+///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings keep their
 ///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
 ///   `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the
 ///   signed model axis nearest the part's rest direction `b - a` in its bone frame (ties: `y`
@@ -355,7 +355,10 @@ struct SuitPartMeshes {
 ///     into the body frame lies outside every firable column (`exhaustCarveMm(suitExhaustRays(
 ///     suit), v) <= 0`), at least `k_stow_gap - 1 mm` from every stow solid of
 ///     `armLayoutStows(suit)` (`weaponBoxOutsideMm`) and outside every orb's cavity (it holds by
-///     the distances);
+///     the distances). The straps' clearance from the pack wings and the drawn pack shell
+///     (`packShellOutsideMm`, animation/pack_wings.hpp) is measured, not promised: the light's
+///     strap ends lie up to 12.4 mm inside the wing post where it enters the pack's top corner,
+///     the medium's up to 0.43 mm, the heavy's are clear;
 ///   - `k_neck`, `k_pelvis`, `k_upper_arm`, `k_thigh`: armour empty (no plate band);
 ///   - `k_forearm` (`r` its radius, `L = |b - a|`): armour
 ///     `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r + S + t, 1/2, 6, t, r_elbow,

@@ -64,6 +64,7 @@ cc_test(
     deps = [
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",

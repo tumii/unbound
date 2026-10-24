@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/pack_wings.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
@@ -112,9 +113,9 @@ double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> con
 }
 
 // How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: a shin base
-// vertex off the drawn shin, its side's stalks or its side's foot-orb housings (off the housing's
-// zero set by more than a housing cell), whichever is nearer; every other anatomy
-// base off the drawn part (`drawn`, its posed value).
+// vertex off the drawn shin or its side's foot-orb housings (off the housing's zero set by more
+// than a housing cell), whichever is nearer; every other anatomy base off the drawn part (`drawn`,
+// its posed value).
 double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
                  render3d::EntityVertex const& v, double drawn) {
     BodyPart const& part = suitCoreBody(suit)[i];
@@ -127,7 +128,6 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
     if (kind != BodyPartKind::k_shin) return drawn;
     double best = drawn;
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
     static std::vector<ExhaustRay> const k_light_rays = suitExhaustRays(suit::SuitType::k_light);
     static std::vector<ExhaustRay> const k_medium_rays = suitExhaustRays(suit::SuitType::k_medium);
     static std::vector<ExhaustRay> const k_heavy_rays = suitExhaustRays(suit::SuitType::k_heavy);
@@ -137,19 +137,9 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
     for (std::size_t m = 0; m < pods.size(); ++m) {
         Bone const bone = thrusterBone(pods[m]);
         if (bone != bodyPartBones(part.kind, part.side).bone) continue;
-        if (pods[m].role == ThrusterRole::k_foot_rear ||
-            pods[m].role == ThrusterRole::k_foot_outer) {
-            double const housing =
-                thrusterHousingOutsideMm(thrusterHousing(suit, m), rays, Vec3<double>{r, f, u});
-            best = std::min(best, std::fabs(housing) - render3d::k_housing_cell_mm);
-            continue;
-        }
-        ThrusterStalk const& stalk = stalks[m];
-        Vec3<double> const a{stalk.from[0], stalk.from[1], stalk.from[2]};
-        Vec3<double> const ab = Vec3<double>{stalk.to[0], stalk.to[1], stalk.to[2]} - a;
-        Vec3<double> const ap = Vec3<double>{r, f, u} - a;
-        double const t = std::clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);
-        best = std::min(best, magnitude(ap - (ab * t)) - stalk.radius_mm);
+        double const housing =
+            thrusterHousingOutsideMm(thrusterHousing(suit, m), rays, Vec3<double>{r, f, u});
+        best = std::min(best, std::fabs(housing) - render3d::k_housing_cell_mm);
     }
     return best;
 }
@@ -346,9 +336,9 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
 
 // One agent of each suit stepped at rest and posed as the renderer poses it: the `k_backpack` draw
 // of the mesh-mode suit (`suitMeshDraws` over the `buildSuitMeshes` table the 3D backend uploads)
-// carries the pack shell, more vertices than its stalks and sockets alone; and on the pack-aware
-// clearance table at the flame length the 3D backend uses, a straight-down wanted exhaust fires
-// every `k_main_lower` orb exactly along it in the rest check pose.
+// carries the pack shell, more vertices than its chest-orb housings and sockets alone; and on the
+// pack-aware clearance table at the flame length the 3D backend uses, a straight-down wanted
+// exhaust fires every `k_main_lower` orb exactly along it in the rest check pose.
 class PackShellStepWorldTest : public ::testing::TestWithParam<suit::SuitType> {};
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, PackShellStepWorldTest,
@@ -412,15 +402,9 @@ TEST_P(PackShellStepWorldTest, TheBackpackDrawCarriesTheShellAndStraightDownFire
     FrameOffsetMm const chest_joint =
         suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    std::vector<ThrusterStalk> const stalks = thrusterStalks(suit);
     std::size_t mounts = 0;
-    for (std::size_t m = 0; m < pods.size(); ++m) {
-        if (thrusterBone(pods[m]) != Bone::k_chest || pods[m].role == ThrusterRole::k_shoulder) {
-            continue;
-        }
-        mounts +=
-            render3d::buildTubeMesh(stalks[m].from, stalks[m].to, stalks[m].radius_mm, chest_joint)
-                .vertices.size();
+    for (std::size_t const pod : packChestHousings(suit)) {
+        mounts += render3d::buildThrusterHousingMesh(suit, pod, chest_joint).vertices.size();
     }
     for (ArmSocket const& socket : armSockets(suit)) {
         mounts += render3d::buildArmSocketMesh(socket, chest_joint).vertices.size();
