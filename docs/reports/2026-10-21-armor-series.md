@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D22, O14
+Next: D23, O14
 
 ## Decisions taken without the developer
 
@@ -25,6 +25,7 @@ Next: D22, O14
 - D19: armor-7's criterion 5 (arm armour outside every firable column) cannot hold: the core arms' own undersuit already lies up to 25 mm inside firable columns on every suit, and the rest rule exempts arms. Accepted as measured, not promised, for the upper arm and forearm, as the coder wrote it into the header; the pauldron's overlap with a shoulder-orb column (light 4.2 mm, heavy 18.9 mm) goes to the art critic's firing shots and becomes an issue if a flame visibly passes through it.
 - D20: armor-7's P-REN-26 line "at 50 m the heavy's shoulders read broader" is dropped: at 720p and 50 m a pixel is about 80 mm and the plan's envelope caps the shell 58 mm out, so no shell inside the plan can show; class reading at 50 m stays with the existing silhouette. The heavy's shoulder shell reads from 2 m and 5 m.
 - D21: armor-7 merged with its shoulder armour inside firable columns at rest (light 6.4 mm, medium 8.1, heavy 21.7; the plan calls that a plan defect). Measured after round 2 moved the cap onto the drawn arm; a fix would need a third round. Same footing as D19 (the arms' own undersuit sits up to 25 mm in such columns and the rest rule exempts arms), and no flame visibly passes through a plate in the firing shots. Filed as issue 26-10-24-04 (b); see O13.
+- D22: armor-8's pelvis cascade, hip tassets and thigh chevrons are cast onto the drawn parts, not the core ones the plan names: on core casts they sit under 20-30 mm of drawn mail (the coder's first shots showed only faint lips), the same defect the arms fixed in their round 2. Sent back before the tester, so no review round was spent.
 
 ## Open points for the developer
 
