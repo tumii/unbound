@@ -213,6 +213,19 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 for (render3d::EntityVertex const& v : meshes[i].armor.vertices) {
                     Vec3<double> const q = worldPoint(p, v);
                     double value = outside(state, p, q, overshoot);
+                    if (p.kind == BodyPartKind::k_shoulder_joint) {
+                        // The pauldron is cast onto the drawn upper arm of its side: that posed
+                        // drawn part joins the envelope.
+                        for (std::size_t j = 0; j < poses.count; ++j) {
+                            if (poses.parts[j].kind == BodyPartKind::k_upper_arm &&
+                                poses.parts[j].side == p.side) {
+                                value = std::min(value,
+                                                 posedBodyPartOutsideMm(
+                                                     state, BodyLayer::k_drawn, poses.parts[j],
+                                                     Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}));
+                            }
+                        }
+                    }
                     if (p.kind == BodyPartKind::k_yoke) {
                         // The straps run over the chest, yoke and pack: their union is the
                         // envelope.
