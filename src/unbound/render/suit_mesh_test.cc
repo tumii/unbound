@@ -2712,6 +2712,74 @@ TEST_P(BuildSuitMeshesTest, TheRightStrapComesFirstAndTheLeftIsItMirroredInX) {
     }
 }
 
+TEST_P(BuildSuitMeshesTest, EachStrapStartsOnTheBreastplatesTopRowAndEndsOnThePacksTop) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const gs = mmOf(k_plate_seat_gap);
+    double const t = mmOf(a.plate_thickness);
+    BodyPart const& chest = body()[partIndex(body(), BodyPartKind::k_chest)];
+    BodyPart const& yoke = body()[partIndex(body(), BodyPartKind::k_yoke)];
+    FrameOffsetMm const chest_joint =
+        suitSkeleton(GetParam()).joint[static_cast<std::size_t>(Bone::k_chest)];
+    V3 const c = rfu(chest.a);
+    V3 const yc = rfu(yoke.a);
+    double const top_row = c[2] + mmOf(chest.half_extents.up) - (mmOf(chest.rounding) / 4.0);
+    double const pack_top = yc[2] - mmOf(yoke.half_extents.up);
+    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
+    std::size_t const strap = 36 * 7;
+    ASSERT_EQ(y.vertices.size(), 2 * strap);
+    for (std::size_t s = 0; s < 2; ++s) {
+        SCOPED_TRACE(s);
+        double front_low = 1e9;
+        double back_low = 1e9;
+        for (std::size_t v = s * strap; v < (s + 1) * strap; ++v) {
+            V3 const p = bodyFramePoint(y.vertices[v], chest_joint);
+            if (p[1] > c[1]) front_low = std::min(front_low, p[2]);
+            if (p[1] < yc[1]) back_low = std::min(back_low, p[2]);
+        }
+        // Row 0 is cast at the top row's height; its inner points then move the offset along the
+        // hit normal, which on the rounded top edge lifts them by at most that offset.
+        EXPECT_GE(front_low, top_row - 0.5) << "the front end at the breastplate's top row";
+        EXPECT_LE(front_low, top_row + gs + t + 0.5)
+            << "the front end at the breastplate's top row";
+        EXPECT_NEAR(back_low, pack_top, 0.5) << "the back end at the pack's top face";
+        // The front end lies on the breastplate: offset g_s + t off the chest.
+        std::vector<BodyPart> const on_chest{chest};
+        double worst = 1e9;
+        for (std::size_t v = s * strap; v < (s + 1) * strap; ++v) {
+            V3 const p = bodyFramePoint(y.vertices[v], chest_joint);
+            if (p[1] > c[1] && p[2] < front_low + 0.5) {
+                worst = std::min(worst, bodyPartOutsideMm(chest, p[0], p[1], p[2]));
+            }
+        }
+        expectSeatedAt(worst, gs + t, "strap front row");
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, EveryChestChevronLiesInsideTheBreastplatesSpan) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.chest_chevrons == 0) GTEST_SKIP() << "no chest cascade";
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    EntityMeshData const& m = m_layers[chest].armor;
+    double const cx = rfu(body()[chest].a)[0];
+    FrameOffsetMm const joint = jointOf(body()[chest]);
+    std::size_t const breastplate = 36 * 5 * 6;
+    ASSERT_GE(m.vertices.size(), breastplate + torsoCascadeVertices(a.chest_chevrons));
+    double plate_half = 0.0;
+    for (std::size_t v = 0; v < breastplate; ++v) {
+        plate_half = std::max(plate_half, std::abs(bodyFramePoint(m.vertices[v], joint)[0] - cx));
+    }
+    std::size_t at = breastplate;
+    for (std::size_t k = 0; k < a.chest_chevrons; ++k) {
+        std::size_t const n = k == 0 ? k_torso_first_chevron_vertices : k_torso_chevron_vertices;
+        double half = 0.0;
+        for (std::size_t v = at; v < at + n; ++v) {
+            half = std::max(half, std::abs(bodyFramePoint(m.vertices[v], joint)[0] - cx));
+        }
+        EXPECT_LT(half, plate_half) << "chevron " << k;
+        at += n;
+    }
+}
+
 // The torso clearance clause: at rest no chest, yoke or abdomen armour vertex lies in a firable
 // column, within the stow gap of a stowed gun, or in an orb's cavity.
 TEST_P(BuildSuitMeshesTest, NoTorsoArmourVertexMeetsAnExhaustAStowOrAnOrb) {
