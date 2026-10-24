@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <numbers>
@@ -1322,25 +1323,22 @@ constexpr double k_trace_normal_half_step_mm = 0.5;
 
 }  // namespace
 
-std::optional<SurfaceHit> surfaceHit(std::span<BodyPart const> parts,
-                                     std::array<double, 3> const& origin,
-                                     std::array<double, 3> const& direction, double max_mm) {
-    if (parts.empty()) return std::nullopt;
+std::optional<SurfaceHit> surfaceHit(
+    std::function<double(std::array<double, 3> const&)> const& outside,
+    std::array<double, 3> const& origin, std::array<double, 3> const& direction, double max_mm) {
+    auto const field_at = [&outside](P3 const& p) { return outside({p.x, p.y, p.z}); };
     P3 const from{origin[0], origin[1], origin[2]};
     P3 const along{direction[0], direction[1], direction[2]};
-    if (unionOutsideMm(parts, from) < 0.0) return std::nullopt;
+    if (field_at(from) < 0.0) return std::nullopt;
     double travelled = 0.0;
     for (int step = 0; step < k_trace_max_steps; ++step) {
         P3 const p = from + (along * travelled);
-        double const field = unionOutsideMm(parts, p);
+        double const field = field_at(p);
         if (field <= k_trace_epsilon_mm) {
             double const h = k_trace_normal_half_step_mm;
-            P3 const gradient{unionOutsideMm(parts, p + P3{h, 0.0, 0.0}) -
-                                  unionOutsideMm(parts, p - P3{h, 0.0, 0.0}),
-                              unionOutsideMm(parts, p + P3{0.0, h, 0.0}) -
-                                  unionOutsideMm(parts, p - P3{0.0, h, 0.0}),
-                              unionOutsideMm(parts, p + P3{0.0, 0.0, h}) -
-                                  unionOutsideMm(parts, p - P3{0.0, 0.0, h})};
+            P3 const gradient{field_at(p + P3{h, 0.0, 0.0}) - field_at(p - P3{h, 0.0, 0.0}),
+                              field_at(p + P3{0.0, h, 0.0}) - field_at(p - P3{0.0, h, 0.0}),
+                              field_at(p + P3{0.0, 0.0, h}) - field_at(p - P3{0.0, 0.0, h})};
             P3 const normal = unitOrZero(gradient);
             return SurfaceHit{.point = {p.x, p.y, p.z}, .normal = {normal.x, normal.y, normal.z}};
         }
@@ -1348,6 +1346,17 @@ std::optional<SurfaceHit> surfaceHit(std::span<BodyPart const> parts,
         if (travelled > max_mm) return std::nullopt;
     }
     return std::nullopt;
+}
+
+std::optional<SurfaceHit> surfaceHit(std::span<BodyPart const> parts,
+                                     std::array<double, 3> const& origin,
+                                     std::array<double, 3> const& direction, double max_mm) {
+    if (parts.empty()) return std::nullopt;
+    return surfaceHit(
+        [parts](std::array<double, 3> const& p) {
+            return unionOutsideMm(parts, {p[0], p[1], p[2]});
+        },
+        origin, direction, max_mm);
 }
 
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
@@ -1372,6 +1381,76 @@ double bootGrowth(suit::SuitType suit) {
     return std::min(
         mmD(drawnInflation(BodyPartKind::k_shin, suitGeometry(suit).body_proportions.inflation)),
         std::floor(inflation - ((1.0 - (1.0 / std::numbers::sqrt2)) * rounding)));
+}
+
+/// \brief The heavy's chin plates: the lowest row's height above the core chin's lower edge (mm),
+///   the gap between the two plates at their lowest row (mm), how much that gap widens per row up
+///   (mm), and the outer column as a share of the jaw's half width plus the shell's room.
+constexpr double k_chin_plate_bottom_mm = 10.0;
+constexpr double k_mandible_gap_mm = 8.0;
+constexpr double k_mandible_flare_mm = 40.0;
+constexpr double k_mandible_span = 0.8;
+/// \brief The chin plate's grid: rows up the chin, columns out from the centre line.
+constexpr int k_chin_rows = 3;
+constexpr int k_chin_cols = 3;
+
+/// \brief The two chin plates of `suit` in the head bone's frame (rest joint `joint`): per side a
+///   `k_chin_rows` x `k_chin_cols` double-layer grid, rows from `chin_up + k_chin_plate_bottom_mm`
+///   up to `k_eye_orb_radius + k_shell_gap` below the lowest optic, row `i` columns from
+///   `(k_mandible_gap_mm + k_mandible_flare_mm i) / 2` to `k_mandible_span (jaw_half.right +
+///   inflation - plate_thickness)` out from the centre line, each cast from the front onto
+///   `helmetShellOutsideMm` and moved `k_plate_seat_gap` along the normal; layers of
+///   `k_chest_shell_layer`, standoffs `k_plate_seat_gap` long. The right plate first. Empty when a
+///   cast misses.
+EntityMeshData chinShell(suit::SuitType suit, FrameOffsetMm joint) {
+    BodyProportions const& proportions = suitGeometry(suit).body_proportions;
+    double lowest_optic = std::numeric_limits<double>::infinity();
+    for (EyeOrb const& optic : suitHelmetOptics(suit)) {
+        lowest_optic = std::min(lowest_optic, mmD(optic.center.up));
+    }
+    double const bottom = mmD(proportions.chin_up) + k_chin_plate_bottom_mm;
+    double const top = lowest_optic - mmD(k_eye_orb_radius) - mmD(k_shell_gap);
+    double const x_out = k_mandible_span * mmD(proportions.jaw_half.right + proportions.inflation -
+                                               armorLayout(suit).plate_thickness);
+    double const gap = mmD(k_plate_seat_gap);
+    double const jr = mmD(joint.right);
+    double const jf = mmD(joint.forward);
+    double const ju = mmD(joint.up);
+    auto const outside = [suit](std::array<double, 3> const& p) {
+        return helmetShellOutsideMm(suit, p[0], p[1], p[2]);
+    };
+    EntityMeshData mesh;
+    for (double const side : {1.0, -1.0}) {
+        ShellPlateShape shape{
+            .rows = k_chin_rows,
+            .cols = k_chin_cols,
+            .thickness = static_cast<float>(mmD(k_chest_shell_layer)),
+            .layer_gap = static_cast<float>(mmD(k_shell_layer_gap)),
+            .inset = k_shell_outer_inset,
+            .standoff = static_cast<float>(gap),
+            .standoff_half =
+                static_cast<float>(k_shell_standoff_half_share * mmD(k_chest_shell_layer)),
+            .tone = MeshTone::k_primary,
+            .standoff_tone = MeshTone::k_undersuit,
+        };
+        for (int i = 0; i < k_chin_rows; ++i) {
+            double const up = bottom + ((top - bottom) * i / (k_chin_rows - 1));
+            double const x_in = (k_mandible_gap_mm + (k_mandible_flare_mm * i)) / 2.0;
+            for (int j = 0; j < k_chin_cols; ++j) {
+                double const right = side * (x_in + ((x_out - x_in) * j / (k_chin_cols - 1)));
+                std::optional<SurfaceHit> const hit = surfaceHit(
+                    outside, {right, mmD(proportions.helmet_forward) + k_cast_distance_mm, up},
+                    {0.0, -1.0, 0.0}, 2.0 * k_cast_distance_mm);
+                if (!hit.has_value()) return {};
+                P3 const normal{hit->normal[0], hit->normal[2], hit->normal[1]};
+                P3 const point{hit->point[0] - jr, hit->point[2] - ju, hit->point[1] - jf};
+                shape.inner.push_back(toFloat3(point + (normal * gap)));
+                shape.normal.push_back(toFloat3(normal));
+            }
+        }
+        appendMesh(mesh, buildShellPlate(shape));
+    }
+    return mesh;
 }
 
 }  // namespace
@@ -1424,7 +1503,10 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
                 for (EntityVertex& vertex : meshes[i].base.vertices) vertex.tone = tone;
             }
         }
-        if (part.kind == BodyPartKind::k_head) meshes[i].base = buildHelmetShellMesh(suit);
+        if (part.kind == BodyPartKind::k_head) {
+            meshes[i].base = buildHelmetShellMesh(suit);
+            if (layout.chin_shell) meshes[i].armor = chinShell(suit, joint);
+        }
     }
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
