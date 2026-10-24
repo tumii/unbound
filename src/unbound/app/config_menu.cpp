@@ -561,6 +561,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             // restart-only domain; call out the individual fields (just
             // master_volume_percent today) that are an exception to their own
             // domain's summary.
+            // ISSUE 26-10-25-00 Config menu "(live)" tag runs under the value column
             if (!sectionAppliesLive(section) && fieldAppliesLive(field)) {
                 ImGui::SameLine();
                 ImGui::TextDisabled("(live)");

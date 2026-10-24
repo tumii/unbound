@@ -1,4 +1,4 @@
-Next: D4, O1
+Next: D7, O3
 
 # HUD scale and audio series (unattended)
 
@@ -9,9 +9,21 @@ Plans, in order: `PLAN-hud-scale-and-overlaps`, then `PLAN-audio-events-and-thre
 - D1: "PLAN-sound..." read as `PLAN-audio-events-and-thread.md`, the only new untracked plan (ready, Pair normal); no plan named `PLAN-sound*` exists.
 - D2: both planner-written plans were untracked on `main`; committed them there before the coder spawned so its worktree carries the plan.
 - D3: audio runs after the HUD plan, as the developer said, although the audio plan's "Parallel work" allows running both at once.
+- D4: the HUD plan assumed `defaultHudLines()` is `configs/default.hud.cfg`; it is the GameConfig schema seed. Widening the seed's compass to make it a fit fixed point overlapped the keymap. Decided: the seed keeps its 320 px compass and stays outside the overlap guarantee (plan "Out"), `defaultHudLines()` drops the fixed-point promise; the guarantee names `configs/default.hud.cfg`.
+- D5: the art critic judges HUD shots taken with `--hud configs/default.hud.cfg` (the shipped player layout), since `--hud default` draws the schema seed.
+- D6: `fps`/`ping` now hide on the map screen and under modals (gated on `world_hud`) to stop them showing beside and through the map-select Loadout panel; the alternative was moving them clear of the dialog column.
 
 ## Open points
 
+- O1: the scene viewer's `--hud default` and every `GameConfig{}` fallback draw the schema seed (18 elements, one speed bar, keys bottom-right), not the shipped `configs/default.hud.cfg`; two "default" layouts exist. Worth a backlog item to make them one.
+- O2: taste items from the art critic for the developer: 10 px values and keycap sublabels softer in the vector font at 720p; at 1152x864 (scale 0.75) HUD text is illegible though overlap-free; the right speed bar's km/h ends ~6 px above the heavy weapons panel; spectator vitals' captions sit ~5 px under the unplated score clock; enemy nameplates behind the unplated announcement lines are unreadable while a line shows. Nits not filed: `drawJoinPrompt` keeps an unused `window_height`; the setup range text repeats the bounds by hand.
+
 ## Per plan
+
+### PLAN-hud-scale-and-overlaps
+
+One UI scale from a 1280x720 logical viewport with the vector font, background-list layering, a fit guarantee for `configs/default.hud.cfg` at any aspect, setup minimum 1280x720 and prompts in the right column landed after two rounds (round 1: reviewer F1 seed overlap from a plan self-contradiction (D4), 2D own name, doc gaps; round 2: art-critic font tofu, elided keycap, ms/fps over the panel, team-step button); no tie-breaker. Tester contract gaps on keycap fit and the font remap accepted as screenshot-only; the join-prompt button rule filed untested.
+MERGED c5bb1d5, 458 tests + 2 smoke.
+Update: STATUS touched (HUD, menus, UI; join funnel; first start; scene viewer; trimmed other bullets to stay under 45 KB); issues touched (26-09-30-06 (b)(d) settled parts removed; filed 26-10-25-00..02 with links); PLAYTEST touched (P-HUD-05, -08, P-REP-06, -08, P-CFG-10, -11 rewritten; P-HUD-16..20 and P-CFG-18 added; the plan's P-HUD-11..15 IDs were taken); KEYS unchanged (no binding); MAP touched (render `ui_scale`, `imgui_ui_scale`; ui `feed_timing`; `serve -> render:ui_scale`); plan deleted; worktree, baseline worktree, branch and the 27 old worktree directories removed; no journals.
 
 ## Points of attention

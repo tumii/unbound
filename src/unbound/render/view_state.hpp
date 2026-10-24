@@ -299,6 +299,7 @@ struct HudState {
     /// \brief Whether the world is on screen at all this frame (`sceneShowsWorldState`) -- the
     ///   gate for the `minimap` element type, wider than `gameplay_hud`: a free-flying spectator
     ///   has no body yet watches the world. Filled by each backend's drawFrame like the other two.
+    /// \todo ISSUE 26-10-25-02 HudState::world_hud brief names only the minimap
     bool world_hud = false;
     /// \brief The local viewer's own facing this frame, radians in the sim's yaw convention (0 =>
     ///   world +x, increasing toward world +y -- render/camera3d.hpp's convention, the same one
