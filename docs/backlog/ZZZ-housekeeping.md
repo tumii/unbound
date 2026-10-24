@@ -1,6 +1,7 @@
 more human-recorded issues than a plan base, but maybe we can cluster from here:
 
-* grappling hook physics
+
+* major next: grappling hook physics
   * TODO: consolidate status quo and then get generate a plan
   * tether goes right through objects
     -> shall instead correctly wrap around corners (max two, break at third point)
@@ -23,31 +24,25 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * increase melee range to (playtest this...) 2m (may scale with suite size?)
   * move weapon damage profile (burst etc.) out of "production code" but rather have them as guidelines enforced in tests
 
-* animations (after remodel)
-  * add reload animations for all weapons
-
-* mini features:
-  * extended scoreboard is shown at game end, showing interesting statistics, e.g., number of midairs, longest hang-time midair, fastest grab, etc.
-    * evaluate if we can have a picture-in-picture replay player here so the scenes can be seen -> this would imply we recall "the best" events and mark them also in the replay/timeline, clicking on a stat would jump the player to the kill-cam, or a grab cam (that shows the setup of the route in faster time and the grab again in slowmo etc.)
-
-findings to improve workflow:
-* add model viewer
-  * for html page, for each entity, with stats etc. 
-  * for visual inspection of elements (like armor) during development / for art critique
-  * features: select model, turn, zoom, set render flag (min fideltiy = capsule, medium = body, high = mesh) where it applies 
-  * play animation (reload, walk direction, jet direction,...)
-  * for player model: select ground plane (with inclination), add wall (where), equip weapon x
-
-Ongoing currently:
-  * redesign plates (ongoing)
-  * redesign ski/attach (ongoing) <- to be tested in playtest
-  * redesign sound (ongoing) <- to be tested in playtest (doppler esp.)
-
 * minor: 
+  * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
+  * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
   * shotgun reload hand pose (fist is better than holding hand)
-  * rail below weapons to thick, shall be half the width
+  * rail below shoulder weapons to thick, shall be half the width
+  * flag cloth shall glow
   * skatepark: ragged edges at crack (screenshot)
   * skatepark: spawn points must be far larger (full hills) and red team at red side/blue team at blue side
+  * investigate homepage damage tables
+  * trajectory predictor: use 10ms steps? should suffice...
+  * arch pass: do same for session as was done for main
 
-* small features:
+* features:
+  * add weapon: speed lance
+  * add grenade load: bouncy
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
+  * animations - add reload animations for all weapons
+  * extended scoreboard is shown at game end, showing interesting statistics, e.g., number of midairs, longest hang-time midair, fastest grab, etc.
+    * evaluate if we can have a picture-in-picture replay player here so the scenes can be seen -> this would imply we recall "the best" events and mark them also in the replay/timeline, clicking on a stat would jump the player to the kill-cam, or a grab cam (that shows the setup of the route in faster time and the grab again in slowmo etc.)
+  * revisit netcode, in detail (understand status quo vs vision)
+  * story draft to page / rework art / decide on arms/flags style
+  * three faction armors
