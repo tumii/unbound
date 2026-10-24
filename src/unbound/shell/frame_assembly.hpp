@@ -16,6 +16,7 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/status.hpp"
@@ -135,6 +136,7 @@ struct AssemblyContext {
 struct SceneOverlays {
     std::optional<Vec3<double>> ego_attach_face;
     render::SuitModel suit_model = render::SuitModel::k_body;
+    render::SelfView self_view = render::SelfView::k_med;
     bool body_motion = true;
     bool death_debris = true;
     int glow_percent = 0;

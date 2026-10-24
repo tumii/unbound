@@ -66,6 +66,7 @@ cc_library(
     deps = [
         ":ended_round",
         ":hud_layout",
+        ":self_view",
         ":spectator_row",
         ":speed_unit",
         ":suit_model",
