@@ -404,10 +404,12 @@ struct SuitPartMeshes {
 ///     continues the abdomen's: with `L` the abdomen cascade's last chevron (its ends' height
 ///     `y_L`, reach `x_L`, drop `d_L = 0.35 x_L`, height `h_L`, as the `k_abdomen`
 ///     clause below places them) moved into the pelvis' frame, the first chevron's ends at `top =
-///     y_L - h_L` and its reach `x_L`, so with the same drop `d_L` its row 0 runs along `L`'s
-///     lower edge (row 2) at every column: butt-jointed below `L`, as wide as `L`, no pelvis
-///     vertex above `L`'s lower edge, so none lies in front of an abdomen chevron and the
-///     abdomen's lips stay whole; the last one's point's lower edge at `bottom = -hy + 2 t`;
+///     y_L - h_L` and its reach `x_L` (the same grid reach as `L`), so with the same drop `d_L`
+///     its inner-face row 0 runs along `L`'s inner-face lower row (row 2) at every column, at the
+///     same heights (within `g_s`): butt-jointed below `L`, no pelvis inner-face grid row above
+///     `L`'s, so no pelvis chevron lies in front of an abdomen chevron and the abdomen's lips stay
+///     whole (`L`'s outer face sags back at its bottom rounding by up to 8 mm, over the pelvis'
+///     top edge); the last one's point's lower edge at `bottom = -hy + 2 t`;
 ///     chevron `k` of span linear from `x_L / hx(top)` (`k = 0`) to 0.35 (`k = n - 1`; one
 ///     chevron takes the first value); the first chevron unlifted (all rows at offset `g_s`, its
 ///     outer face about flush with `L`'s), each further one with row offsets `g_s + 2 t`,
@@ -422,12 +424,18 @@ struct SuitPartMeshes {
 ///     K` (`hz(y)` the pelvis' half depth at the row's height `y` clamped to `[c.y - hy, c.y +
 ///     hy]`, linear from `half_extents.forward` at the top face to `taper_bottom_half_forward` at
 ///     the bottom face, or the top's when 0), row 0 at `y = y_0 - k 2l/3 - (l / 2)(1 - |j - K| /
-///     K)`, rows 1 and 2 `b` and `l` below it; each grid point cast along `-x` from `(c.x + 1000,
+///     K)`, row 1 `b` below it, then rows in the fewest equal steps of at most 20 mm down to the
+///     lower edge `l` below row 0 (offsets interpolated linearly in drop, `g_s + 2 t (1 - drop /
+///     l)`, as row 1's; the rows follow the hip ball's bulge: a 20 mm chord sags under `g_s`
+///     over it), `36 * (R - 1) * 2K` vertices for `R` rows plus the lip's `6 * 2K` for `k > 0`;
+///     each grid point cast along `-x` from `(c.x + 1000,
 ///     y, z_j)` onto `{P_v, B, T}` (`B` the drawn right hip ball, the core `k_hip_joint` part with
 ///     radius `⌊min(r, r_thigh)⌋` mm as the base sphere draws it, `T` the core right `k_thigh`: the
 ///     tasset rides over the hip ball and the thigh's top); base offset `g_s`; lit for `k > 0`.
-///     Where a row's chord spans the crease between the pelvis, the ball and the thigh its inner
-///     face dips into `{P_v, B, T}` (measured, not promised: up to 1.1 mm, heavy);
+///     The inner face dips into `{P_v, B, T}` (measured, not promised) at a grid point in the
+///     crease between the pelvis, the ball and the thigh (up to 1.1 mm, heavy) and between the
+///     rear columns over the ball's flank and the pelvis' rounded rear edge (up to 3.3 mm medium,
+///     4.8 mm heavy), never by half a plate, so the cast set never shows through the outer face;
 ///   - `k_thigh` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts onto
 ///     `{the core part}`): armour empty when `m = A.thigh_chevrons == 0`, else `m` down-pointing
 ///     seated chevrons on its front-outer side by the upper arm's rule below, but over `[x_0, x_1]
