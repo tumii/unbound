@@ -1176,7 +1176,6 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
     }
 }
 
-// ISSUE 26-09-12-01 Resolve first-person viewmodel overlaps with HUD widgets
 void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
                        HudKeyLevels const& levels, HudKeyLabels const& labels, bool slice_view) {
     render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
