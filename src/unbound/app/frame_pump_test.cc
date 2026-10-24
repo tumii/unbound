@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <optional>
 #include <variant>
 
@@ -171,6 +172,108 @@ TEST(ToShellEventTest, AnyOtherEventBecomesOtherEvent) {
     SDL_Event event{};
     event.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
     EXPECT_TRUE(std::holds_alternative<shell::OtherEvent>(toShellEvent(event, noPick)));
+}
+
+// --- uiScaledMouseEvent ----------------------------------------------------
+
+SDL_Event zeroedEvent(SDL_EventType type) {
+    SDL_Event event;
+    std::memset(&event, 0, sizeof(event));
+    event.type = type;
+    return event;
+}
+
+bool sameBytes(SDL_Event const& a, SDL_Event const& b) {
+    return std::memcmp(&a, &b, sizeof(SDL_Event)) == 0;
+}
+
+TEST(UiScaledMouseEventTest, MotionDividesThePositionAndKeepsTheRelativeMotion) {
+    SDL_Event event = zeroedEvent(SDL_EVENT_MOUSE_MOTION);
+    event.motion.which = 3;
+    event.motion.x = 300.0F;
+    event.motion.y = 150.0F;
+    event.motion.xrel = -1.5F;
+    event.motion.yrel = 2.5F;
+    SDL_Event const out = uiScaledMouseEvent(event, 1.5F);
+    EXPECT_EQ(out.type, SDL_EVENT_MOUSE_MOTION);
+    EXPECT_FLOAT_EQ(out.motion.x, 200.0F);
+    EXPECT_FLOAT_EQ(out.motion.y, 100.0F);
+    EXPECT_FLOAT_EQ(out.motion.xrel, -1.5F);
+    EXPECT_FLOAT_EQ(out.motion.yrel, 2.5F);
+    EXPECT_EQ(out.motion.which, 3U);
+}
+
+TEST(UiScaledMouseEventTest, ButtonDownAndUpDivideThePositionAndKeepButtonAndClicks) {
+    for (SDL_EventType const type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+        SDL_Event event = zeroedEvent(type);
+        event.button.which = 2;
+        event.button.button = SDL_BUTTON_RIGHT;
+        event.button.clicks = 2;
+        event.button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        event.button.x = 960.0F;
+        event.button.y = 540.0F;
+        SDL_Event const out = uiScaledMouseEvent(event, 2.0F);
+        EXPECT_EQ(out.type, type);
+        EXPECT_FLOAT_EQ(out.button.x, 480.0F);
+        EXPECT_FLOAT_EQ(out.button.y, 270.0F);
+        EXPECT_EQ(out.button.which, 2U);
+        EXPECT_EQ(out.button.button, SDL_BUTTON_RIGHT);
+        EXPECT_EQ(out.button.clicks, 2);
+        EXPECT_EQ(out.button.down, event.button.down);
+    }
+}
+
+TEST(UiScaledMouseEventTest, WheelDividesTheCursorPositionAndKeepsTheAmounts) {
+    SDL_Event event = zeroedEvent(SDL_EVENT_MOUSE_WHEEL);
+    event.wheel.which = 1;
+    event.wheel.x = 0.5F;
+    event.wheel.y = -1.0F;
+    event.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+    event.wheel.mouse_x = 150.0F;
+    event.wheel.mouse_y = 75.0F;
+    SDL_Event const out = uiScaledMouseEvent(event, 1.5F);
+    EXPECT_FLOAT_EQ(out.wheel.mouse_x, 100.0F);
+    EXPECT_FLOAT_EQ(out.wheel.mouse_y, 50.0F);
+    EXPECT_FLOAT_EQ(out.wheel.x, 0.5F);
+    EXPECT_FLOAT_EQ(out.wheel.y, -1.0F);
+    EXPECT_EQ(out.wheel.direction, SDL_MOUSEWHEEL_FLIPPED);
+    EXPECT_EQ(out.wheel.which, 1U);
+}
+
+TEST(UiScaledMouseEventTest, KeyTextAndWindowEventsComeBackByteIdentical) {
+    SDL_Event key = zeroedEvent(SDL_EVENT_KEY_DOWN);
+    key.key.scancode = SDL_SCANCODE_A;
+    key.key.down = true;
+    key.key.mod = SDL_KMOD_LSHIFT;
+    SDL_Event text = zeroedEvent(SDL_EVENT_TEXT_INPUT);
+    static char const k_text[] = "hi";
+    text.text.text = k_text;
+    SDL_Event window = zeroedEvent(SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED);
+    window.window.data1 = 1920;
+    window.window.data2 = 1080;
+    for (SDL_Event const& event : {key, text, window}) {
+        EXPECT_TRUE(sameBytes(uiScaledMouseEvent(event, 1.5F), event)) << event.type;
+    }
+}
+
+TEST(UiScaledMouseEventTest, ScaleOneIsTheIdentityForEveryType) {
+    SDL_Event motion = zeroedEvent(SDL_EVENT_MOUSE_MOTION);
+    motion.motion.x = 13.25F;
+    motion.motion.y = 7.5F;
+    motion.motion.xrel = 1.0F;
+    SDL_Event button = zeroedEvent(SDL_EVENT_MOUSE_BUTTON_DOWN);
+    button.button.x = 99.0F;
+    button.button.y = 3.0F;
+    button.button.button = SDL_BUTTON_LEFT;
+    SDL_Event wheel = zeroedEvent(SDL_EVENT_MOUSE_WHEEL);
+    wheel.wheel.mouse_x = 11.0F;
+    wheel.wheel.mouse_y = 12.0F;
+    wheel.wheel.y = 1.0F;
+    SDL_Event key = zeroedEvent(SDL_EVENT_KEY_UP);
+    key.key.scancode = SDL_SCANCODE_F5;
+    for (SDL_Event const& event : {motion, button, wheel, key}) {
+        EXPECT_TRUE(sameBytes(uiScaledMouseEvent(event, 1.0F), event)) << event.type;
+    }
 }
 
 }  // namespace
