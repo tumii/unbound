@@ -1291,7 +1291,7 @@ cc_test(
     ],
 )
 
-# The thruster mounts as meshes (stalk tubes, arm sockets, the pack shell, the orb housings).
+# The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],
