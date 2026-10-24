@@ -242,64 +242,15 @@ constexpr double k_abdomen_chevron_top_share = 0.65;
 constexpr double k_chevron_drop_slope = 0.35;
 /// \brief A pauldron chevron's point drops below its ends by this share of its height.
 constexpr double k_pauldron_drop_height_share = 0.5;
-/// \brief The pauldron's virtual box as shares of the shoulder joint's radius.
-constexpr double k_pauldron_half_x_share = 3.0 / 4.0;
+/// \brief The pauldron's half extent along its cap frame (toward the neck and away from it), as a
+///   share of the shoulder joint's radius.
 constexpr double k_pauldron_half_y_share = 3.0 / 5.0;
-constexpr double k_pauldron_half_z_share = 4.0 / 5.0;
-/// \brief How far below the pauldron box's top face its cascade starts, in plate thicknesses: so
-///   the top chevron's ends stay above the shoulder rather than reaching in toward the neck.
+/// \brief How far below the cap's top its cascade starts, in plate thicknesses: so the top
+///   chevron's ends stay above the shoulder rather than reaching in toward the neck.
 constexpr double k_pauldron_top_inset_share = 2.0;
-/// \brief The span every pauldron chevron takes.
-constexpr double k_pauldron_span = 0.8;
-
-/// \brief A cascade of chevrons down the front of a box: `count` chevrons, the first one's ends
-///   at `top` and the last one's lower edge at its point at `bottom` (heights relative to the
-///   box's centre), each lapping the next by `overlap` of its pitch, each with a lift of
-///   `k_lap_lift_share` thicknesses so the lower one lies outside. Chevron `k`'s point drops
-///   `half.x * span_k * drop_slope + height * drop_height_share` below its ends; every lip but the
-///   first chevron's is `k_emissive`.
-struct CascadeShape {
-    P3 half;
-    double top = 0.0;
-    double bottom = 0.0;
-    int count = 0;
-    double overlap = 0.0;
-    double thickness = 0.0;
-    double drop_slope = 0.0;
-    double drop_height_share = 0.0;
-};
-
-/// \brief The chevrons of `cascade` (box centred on the origin), chevron `k` of span
-///   `span_of(k)`.
-template <typename SpanOf>
-EntityMeshData chevronCascade(CascadeShape const& cascade, SpanOf span_of) {
-    EntityMeshData mesh;
-    int const count = cascade.count;
-    if (count <= 0) return mesh;
-    double const overlap = cascade.overlap;
-    double const last_fixed_drop = cascade.half.x * span_of(count - 1) * cascade.drop_slope;
-    double const pitch = (cascade.top - cascade.bottom - last_fixed_drop) /
-                         (count + overlap + (cascade.drop_height_share * (1.0 + overlap)));
-    double const height = pitch * (1.0 + overlap);
-    for (int k = 0; k < count; ++k) {
-        double const span = span_of(k);
-        ChevronShape const shape{
-            .half = toFloat3(cascade.half),
-            .top_y = static_cast<float>(cascade.top - (k * pitch)),
-            .drop = static_cast<float>((cascade.half.x * span * cascade.drop_slope) +
-                                       (height * cascade.drop_height_share)),
-            .height = static_cast<float>(height),
-            .thickness = static_cast<float>(cascade.thickness),
-            .lift = static_cast<float>(k_lap_lift_share * cascade.thickness),
-            .span = static_cast<float>(span),
-            .tone = MeshTone::k_primary,
-            .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
-            .facets = k_chevron_facets,
-        };
-        appendMesh(mesh, buildChevron(shape));
-    }
-    return mesh;
-}
+/// \brief The half arc (rad) the pauldron wraps about the shoulder, front and back of its facing:
+///   from the front it covers the shoulder's top and front.
+constexpr double k_pauldron_half_arc = 0.4 * std::numbers::pi;
 
 /// \brief The plate thickness of `layout` in mm.
 double thicknessMm(ArmorLayout const& layout) {
@@ -329,14 +280,6 @@ double torsoChevronSpan(ArmorLayout const& layout, bool chest, int k, int count)
     double const top = layout.abdomen_top_span_percent / 100.0;
     double const bottom = layout.abdomen_bottom_span_percent / 100.0;
     return count > 1 ? top + ((bottom - top) * k / (count - 1)) : top;
-}
-
-/// \brief How far (mm) the plates of a part sit outside its undersuit: `4 * scale_thickness` over
-///   scale mail, 0 without.
-double plateSurface(ArmorLayout const& layout) {
-    return layout.scale_mail
-               ? 4.0 * static_cast<double>(layout.scale_thickness.numerical_value_in(mm))
-               : 0.0;
 }
 
 /// \brief How far (mm) in front of a torso part a front cast starts; a cast reaches twice that.
@@ -514,15 +457,37 @@ EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_
     return seatedPlate(points, k_strap_rows, 2, thickness, MeshTone::k_primary, false);
 }
 
+/// \brief One seated chevron plate of `height` (row 0 to its lower edge), three rows of `2K + 1`
+///   columns: grid point `(row, j)` is `seat_at(j, drop, offset)` with row 0 (the top edge) at
+///   drop 0 and offset `base + k_lap_lift_share thickness`, row 1 at drop `band = min(
+///   k_chevron_lip_band_mm, height / 3)` and the offset interpolated linearly toward row 2, row 2
+///   (the lower edge) at drop `height` and offset `base`; with `lit` the lip (row 0's outer face
+///   and the inner `k_chevron_lip_edge_share` of its edge face) is `k_emissive`, else every vertex
+///   `k_primary`. Empty when a cast missed.
+template <typename SeatAt>
+EntityMeshData seatedChevron(SeatAt seat_at, double height, double thickness, double base,
+                             bool lit) {
+    double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
+    double const lift = k_lap_lift_share * thickness;
+    std::array<double, 3> const row_drop{0.0, band, height};
+    std::array<double, 3> const row_offset{base + lift, base + (lift * (1.0 - (band / height))),
+                                           base};
+    int const columns = (2 * k_chevron_facets) + 1;
+    std::vector<std::optional<SeatedPoint>> points;
+    for (std::size_t row = 0; row < row_drop.size(); ++row) {
+        for (int j = 0; j < columns; ++j)
+            points.push_back(seat_at(j, row_drop[row], row_offset[row]));
+    }
+    return seatedPlate(points, static_cast<int>(row_drop.size()), columns, thickness,
+                       lit ? MeshTone::k_emissive : MeshTone::k_primary, lit);
+}
+
 /// \brief A cascade of `count` chevron plates down the front of `box`: the first one's ends at
 ///   `top`, the last one's lower edge at its point at `bottom` (relative to the centre), chevron
 ///   `k` of span `span_of(k)` (a share of the half width) with its point `k_chevron_drop_slope *
 ///   span * hx(y_e)` below its ends (`hx(y_e)` the half width at its ends' height), lapping the
-///   next by `overlap` of the pitch; three rows: row 0 (the top edge) offset `base +
-///   k_lap_lift_share thickness`, row 1 `k_chevron_lip_band_mm` below it at the offset
-///   interpolated linearly toward row 2, row 2 (the lower edge) `base`; every lip (row 0's outer
-///   face and the inner `k_chevron_lip_edge_share` of its edge face) but the first chevron's
-///   `k_emissive`.
+///   next by `overlap` of the pitch; each a `seatedChevron` of front casts on base offset `base`,
+///   lit for `k > 0`.
 template <typename SpanOf>
 EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double top, double bottom,
                              int count, double overlap, double thickness, double base,
@@ -534,27 +499,16 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
     double const pitch = (top - bottom - (last_drop_share * halfWidthAt(box, top))) /
                          (count + overlap - (last_drop_share * taper * (count - 1)));
     double const height = pitch * (1.0 + overlap);
-    double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
-    double const lift = k_lap_lift_share * thickness;
-    std::array<double, 3> const row_drop{0.0, band, height};
-    std::array<double, 3> const row_offset{base + lift, base + (lift * (1.0 - (band / height))),
-                                           base};
-    int const columns = (2 * k_chevron_facets) + 1;
     for (int k = 0; k < count; ++k) {
         double const ends_y = top - (k * pitch);
         double const reach = span_of(k) * halfWidthAt(box, ends_y);
         double const drop = k_chevron_drop_slope * reach;
-        std::vector<std::optional<SeatedPoint>> points;
-        for (std::size_t row = 0; row < row_drop.size(); ++row) {
-            for (int j = 0; j < columns; ++j) {
-                double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
-                double const edge_y = ends_y - (drop * (1.0 - std::fabs(share)));
-                points.push_back(
-                    frontSeat(frame, box, share * reach, edge_y - row_drop[row], row_offset[row]));
-            }
-        }
-        appendMesh(mesh, seatedPlate(points, static_cast<int>(row_drop.size()), columns, thickness,
-                                     k > 0 ? MeshTone::k_emissive : MeshTone::k_primary, k > 0));
+        auto const seat_at = [&](int j, double row_drop, double offset) {
+            double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
+            double const edge_y = ends_y - (drop * (1.0 - std::fabs(share)));
+            return frontSeat(frame, box, share * reach, edge_y - row_drop, offset);
+        };
+        appendMesh(mesh, seatedChevron(seat_at, height, thickness, base, k > 0));
     }
     return mesh;
 }
@@ -645,40 +599,11 @@ EntityMeshData yokeArmour(std::array<BodyPart, 3> const& strap_parts, FrameOffse
     return mesh;
 }
 
-/// \brief The shoulder joint's pauldron (centre `center`, radius `radius`): with
-///   `layout.shoulder_chevrons > 0` a
-///   cascade of that many chevrons in a virtual box of half extents `(3/4, 3/5, 4/5) * radius`
-///   centred on the joint, from `k_pauldron_top_inset_share` plate thicknesses below its top face
-///   to its bottom face, turned so that the box's `+z` is `unit(+x + y)` (outward and up), its `+y`
-///   `unit(y - x)` and its `+x` backward (`-z`; the chevron is symmetric in its `x`).
-EntityMeshData pauldronMesh(P3 const& center, double radius, ArmorLayout const& layout) {
-    EntityMeshData mesh;
-    if (layout.shoulder_chevrons == 0) return mesh;
-    double const thickness = thicknessMm(layout);
-    P3 const box{radius * k_pauldron_half_x_share, radius * k_pauldron_half_y_share,
-                 radius * k_pauldron_half_z_share};
-    CascadeShape const cascade{
-        .half = box,
-        .top = box.y - (k_pauldron_top_inset_share * thickness),
-        .bottom = -box.y,
-        .count = layout.shoulder_chevrons,
-        .overlap = layout.chevron_overlap_percent / 100.0,
-        .thickness = thickness,
-        .drop_slope = 0.0,
-        .drop_height_share = k_pauldron_drop_height_share,
-    };
-    EntityMeshData const pauldron = chevronCascade(cascade, [](int) { return k_pauldron_span; });
-    double const diagonal = std::numbers::sqrt2 / 2.0;
-    appendMesh(mesh, intoFrame(pauldron, center, P3{0.0, 0.0, -1.0}, P3{-diagonal, diagonal, 0.0},
-                               P3{diagonal, diagonal, 0.0}));
-    return mesh;
-}
-
 /// \brief How far a limb's hull stops short of a joint, as a share of the
 ///   segment's radius (at most a third of the segment): the undersuit and the joint show there.
 constexpr double k_band_end_inset_share = 0.5;
 /// \brief The forearm hull: its share of the circumference and its facets.
-constexpr double k_hull_arc = 0.5;
+constexpr double k_hull_arc = 0.75;
 constexpr int k_hull_facets = 6;
 /// \brief Facets of the shin's closed greave.
 constexpr int k_tube_facets = 8;
@@ -703,6 +628,17 @@ constexpr int k_shell_cols = 5;
 ///   the ring's half width).
 constexpr std::array<double, k_shell_rows> k_boot_shell_along{0.35, 0.55, 0.75, 0.95};
 constexpr std::array<double, k_shell_cols> k_boot_shell_across{-0.7, -0.35, 0.0, 0.35, 0.7};
+/// \brief The heavy's shoulder shell: its rows from and to these shares of the cap's half height,
+///   its columns across this share of the cap's half width; it overhangs the pauldron (broader
+///   shoulders), its standoffs near its edges.
+constexpr double k_shoulder_shell_top_share = 0.9;
+constexpr double k_shoulder_shell_bottom_share = -1.1;
+constexpr double k_shoulder_shell_span = 1.0;
+/// \brief Where the upper arm's chevrons start, as a share of its length (level with the
+///   shoulder joint's centre, right under the pauldron's lower edge), and their half arc about its
+///   outer side (rad, front to back).
+constexpr double k_upper_arm_plates_from = 0.0;
+constexpr double k_upper_arm_chevron_half_arc = 0.35 * std::numbers::pi;
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
     ArmorLayout layout;
@@ -712,6 +648,7 @@ struct PartContext {
     double shin_overshoot;
     double foot_growth;
     std::array<BodyPart, 3> strap_parts;
+    BodyPart upper_arm;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -720,26 +657,30 @@ double taperedRadius(double radius, double along) {
     return radius * (1.0 - (1.0 - k_limb_taper) * along * along);
 }
 
-/// \brief The forearm `a`-`b` of `radius`'s hull: `buildTubeShell` from `a` to
-///   `min(k_band_end_inset_share * radius, L / 3)` before `b`, radius `radius + surface +
-///   thickness`, on the side between outward and the elbow's point (`unit(+x - y)` made orthogonal
-///   to the segment), its start a tip reaching `elbow_radius` past `a`.
-EntityMeshData forearmHull(P3 const& a, P3 const& b, double radius, double elbow_radius,
-                           double surface, ArmorLayout const& layout) {
+/// \brief The conic forearm `a`-`b`'s hull (`radius` at `a`, `end_radius` at `b`, `t` the plate
+///   thickness): `buildTubeShell` from `a` to `min(k_band_end_inset_share * end_radius, L / 3)`
+///   before `b`, radius `radius + t` at `a` and the cone's radius at its end plus `t`, arc
+///   `k_hull_arc`, on the side between outward and the elbow's point (`unit(+x - y)` made
+///   orthogonal to the segment), its start a tip reaching `elbow_radius` past `a`.
+EntityMeshData forearmHull(P3 const& a, P3 const& b, double radius, double end_radius,
+                           double elbow_radius, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
     P3 const axis = unitOrZero(b - a);
-    double const inset = std::min(radius * k_band_end_inset_share, length / 3.0);
+    double const inset = std::min(end_radius * k_band_end_inset_share, length / 3.0);
+    double const end_along = length - inset;
     double const thickness = thicknessMm(layout);
     TubeShellShape const hull{
         .start = toFloat3(a),
-        .end = toFloat3(b - (axis * inset)),
+        .end = toFloat3(a + (axis * end_along)),
         .side = toFloat3(orthogonalUnit(P3{1.0, -1.0, 0.0}, axis)),
-        .radius = static_cast<float>(radius + surface + thickness),
+        .radius = static_cast<float>(radius + thickness),
         .arc = static_cast<float>(k_hull_arc),
         .facets = k_hull_facets,
         .thickness = static_cast<float>(thickness),
         .start_point = static_cast<float>(elbow_radius),
         .tone = MeshTone::k_primary,
+        .end_radius =
+            static_cast<float>(radius + ((end_radius - radius) * end_along / length) + thickness),
     };
     return buildTubeShell(hull);
 }
@@ -765,6 +706,131 @@ ShellPlateShape shellShape(std::vector<std::array<float, 3>> inner,
         .tone = MeshTone::k_primary,
         .standoff_tone = MeshTone::k_undersuit,
     };
+}
+
+/// \brief The direction (unnormalised, mesh axes) the shoulder cap faces: up over the shoulder's
+///   top, a little outward and a little forward.
+constexpr P3 k_cap_normal{0.5, 1.0, 0.15};
+
+/// \brief The shoulder cap frame in the upper-arm bone's mesh axes: `normal = unit(k_cap_normal)`,
+///   `across` backward (`-z` made orthogonal to `normal`), `along = cross(normal, across)` toward
+///   the neck.
+struct CapFrame {
+    P3 normal;
+    P3 along;
+    P3 across;
+};
+
+/// \brief The cast onto `frame`'s parts in the cap frame `cap` at the angle `angle` about `along`
+///   (from `normal` toward `across`) and the height `y` along `along`: from `center + y along +
+///   k_cast_distance_mm d` along `-d`, `d = cos(angle) normal + sin(angle) across`, moved `offset`
+///   out.
+std::optional<SeatedPoint> capSeat(CastFrame const& frame, CapFrame const& cap, P3 const& center,
+                                   double angle, double y, double offset) {
+    P3 const d = (cap.normal * std::cos(angle)) + (cap.across * std::sin(angle));
+    return seat(frame, center + (cap.along * y) + (d * k_cast_distance_mm), d * -1.0, offset);
+}
+
+/// \brief The shoulder joint's armour (centre `center`, core radius `radius`), cast onto
+///   `frame`'s parts (the drawn shoulder ball and the drawn upper arm): with `n = shoulder_chevrons
+///   > 0` the pauldron, `n` chevrons in the cap frame, `B_y = k_pauldron_half_y_share radius`, from
+///   `top = B_y - k_pauldron_top_inset_share t` down to `-B_y`, pitch `(top + B_y) / (n + o +
+///   k_pauldron_drop_height_share (1 + o))` (`o` the overlap share), height `pitch (1 + o)`, the
+///   point `k_pauldron_drop_height_share` heights below the ends, each a `seatedChevron` of cap
+///   casts at the angle `k_pauldron_half_arc (j - K) / K`, base offset `k_plate_seat_gap`, lit for
+///   `k > 0`; then with `shoulder_shell` the shoulder shell: a `k_shell_rows` x `k_shell_cols` grid
+///   of cap casts, rows from `k_shoulder_shell_top_share B_y` down to
+///   `k_shoulder_shell_bottom_share B_y`, columns at the angle `(-1 + j / 2) k_shoulder_shell_span
+///   k_pauldron_half_arc`, offset
+///   `k_plate_seat_gap + 3 t + k_shell_gap`, its standoffs `2 t + k_shell_gap` down to the lower
+///   rows' outer face. A plate whose cast misses is left out.
+EntityMeshData shoulderArmour(CastFrame const& frame, P3 const& center, double radius,
+                              ArmorLayout const& layout) {
+    EntityMeshData mesh;
+    int const count = layout.shoulder_chevrons;
+    if (count == 0) return mesh;
+    double const thickness = thicknessMm(layout);
+    double const gap = mmD(k_plate_seat_gap);
+    P3 const facing = unitOrZero(k_cap_normal);
+    P3 const across = orthogonalUnit(P3{0.0, 0.0, -1.0}, facing);
+    CapFrame const cap{.normal = facing, .along = crossP(facing, across), .across = across};
+    double const half_y = radius * k_pauldron_half_y_share;
+    double const overlap = layout.chevron_overlap_percent / 100.0;
+    double const top = half_y - (k_pauldron_top_inset_share * thickness);
+    double const pitch =
+        (top + half_y) / (count + overlap + (k_pauldron_drop_height_share * (1.0 + overlap)));
+    double const height = pitch * (1.0 + overlap);
+    double const drop = height * k_pauldron_drop_height_share;
+    for (int k = 0; k < count; ++k) {
+        double const ends_y = top - (k * pitch);
+        auto const seat_at = [&](int j, double row_drop, double offset) {
+            double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
+            double const edge_y = ends_y - (drop * (1.0 - std::fabs(share)));
+            return capSeat(frame, cap, center, k_pauldron_half_arc * share, edge_y - row_drop,
+                           offset);
+        };
+        appendMesh(mesh, seatedChevron(seat_at, height, thickness, gap, k > 0));
+    }
+    if (!layout.shoulder_shell) return mesh;
+    double const shell_top = k_shoulder_shell_top_share * half_y;
+    double const shell_bottom = k_shoulder_shell_bottom_share * half_y;
+    double const offset = gap + (3.0 * thickness) + mmD(k_shell_gap);
+    std::vector<std::array<float, 3>> inner;
+    std::vector<std::array<float, 3>> normal;
+    for (int i = 0; i < k_shell_rows; ++i) {
+        double const y = shell_top - ((shell_top - shell_bottom) * i / (k_shell_rows - 1));
+        for (int j = 0; j < k_shell_cols; ++j) {
+            double const angle = (-1.0 + (2.0 * j / (k_shell_cols - 1))) * k_shoulder_shell_span *
+                                 k_pauldron_half_arc;
+            std::optional<SeatedPoint> const point = capSeat(frame, cap, center, angle, y, offset);
+            if (!point.has_value()) return mesh;
+            inner.push_back(toFloat3(point->point));
+            normal.push_back(toFloat3(point->normal));
+        }
+    }
+    appendMesh(mesh, buildShellPlate(shellShape(std::move(inner), std::move(normal),
+                                                (2.0 * thickness) + mmD(k_shell_gap), layout)));
+    return mesh;
+}
+
+/// \brief The upper arm `a`-`b`'s `m = upper_arm_chevrons` down-pointing chevrons on its outer
+///   side (`end_radius` its radius at `b`), cast onto `frame`'s parts (the core upper arm): over
+///   `[x_0, x_1] = [k_upper_arm_plates_from L, L - min(k_band_end_inset_share end_radius, L / 3)]`
+///   along the segment, `l = (x_1 - x_0) / (3/2 + (m - 1) 2/3)`, chevron `k` (0 at the top) with
+///   its ends at `x_0 + k 2l/3` and its point `l / 2` below them, `l` tall; a `seatedChevron`
+///   whose column `j` is cast at the angle `k_upper_arm_chevron_half_arc (j - K) / K` from `o`
+///   (`+x` made orthogonal to the segment) toward `w` (`+z` made orthogonal to it), from
+///   `k_cast_distance_mm` out toward the axis, base offset `k_plate_seat_gap`, lit for `k > 0`.
+///   Empty when `m == 0`.
+EntityMeshData upperArmChevrons(CastFrame const& frame, P3 const& a, P3 const& b, double end_radius,
+                                ArmorLayout const& layout) {
+    EntityMeshData mesh;
+    int const count = layout.upper_arm_chevrons;
+    if (count == 0) return mesh;
+    double const length = lengthP(b - a);
+    P3 const axis = unitOrZero(b - a);
+    P3 const out = orthogonalUnit(P3{1.0, 0.0, 0.0}, axis);
+    P3 const front = orthogonalUnit(P3{0.0, 0.0, 1.0}, axis);
+    double const from = k_upper_arm_plates_from * length;
+    double const to = length - std::min(end_radius * k_band_end_inset_share, length / 3.0);
+    double const chevron_length =
+        (to - from) / (k_shin_chevron_extent_share + ((count - 1) * k_shin_chevron_pitch_share));
+    double const thickness = thicknessMm(layout);
+    for (int k = 0; k < count; ++k) {
+        double const ends = from + (k * k_shin_chevron_pitch_share * chevron_length);
+        auto const seat_at = [&](int j, double row_drop, double offset) {
+            double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
+            double const phi = k_upper_arm_chevron_half_arc * share;
+            double const along =
+                ends + (chevron_length / 2.0 * (1.0 - std::fabs(share))) + row_drop;
+            P3 const radial = (out * std::cos(phi)) + (front * std::sin(phi));
+            return seat(frame, a + (axis * along) + (radial * k_cast_distance_mm), radial * -1.0,
+                        offset);
+        };
+        appendMesh(mesh,
+                   seatedChevron(seat_at, chevron_length, thickness, mmD(k_plate_seat_gap), k > 0));
+    }
+    return mesh;
 }
 
 /// \brief The shin's `count` up-pointing chevrons on the front of the conic shin `a`-`b` (unit
@@ -914,14 +980,18 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
     P3 const half = halfSizes(part.half_extents);
     ArmorLayout const& layout = context.layout;
     double const radius = radiusMm(part);
-    double const surface = plateSurface(layout);
     switch (part.kind) {
         case BodyPartKind::k_head:
         case BodyPartKind::k_pelvis:
         case BodyPartKind::k_neck:
-        case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_thigh:
             return {.base = {}, .armor = {}};
+        case BodyPartKind::k_upper_arm: {
+            std::array<BodyPart, 1> const parts{part};
+            return {.base = {},
+                    .armor = upperArmChevrons(CastFrame{.parts = parts, .joint = joint}, a, b,
+                                              mmD(part.end_radius), layout)};
+        }
         case BodyPartKind::k_jaw:
         case BodyPartKind::k_hand:
         case BodyPartKind::k_ankle_joint:
@@ -935,9 +1005,14 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             return {.base = {}, .armor = abdomenArmour(part, joint, layout)};
         case BodyPartKind::k_backpack:
             return {.base = {}, .armor = {}};
-        case BodyPartKind::k_shoulder_joint:
+        case BodyPartKind::k_shoulder_joint: {
+            BodyPart ball = part;
+            ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
+            std::array<BodyPart, 2> const parts{ball, context.upper_arm};
             return {.base = sphereMesh(a, radius * k_joint_draw_share),
-                    .armor = pauldronMesh(a, radius, layout)};
+                    .armor = shoulderArmour(CastFrame{.parts = parts, .joint = joint}, a, radius,
+                                            layout)};
+        }
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_knee_joint:
             return {.base = sphereMesh(a, radius * k_joint_draw_share), .armor = {}};
@@ -945,7 +1020,8 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             return {.base = sphereMesh(a, std::min(radius, context.thigh_radius)), .armor = {}};
         case BodyPartKind::k_forearm:
             return {.base = {},
-                    .armor = forearmHull(a, b, radius, context.elbow_radius, surface, layout)};
+                    .armor = forearmHull(a, b, radius, mmD(part.end_radius), context.elbow_radius,
+                                         layout)};
         case BodyPartKind::k_shin:
             return {.base = {},
                     .armor = shinPlates(a, b, radius, mmD(part.end_radius), context.shin_overshoot,
@@ -1308,6 +1384,12 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     double shoulder_x = 0.0;
     ArmorLayout const layout = armorLayout(suit);
     std::array<BodyPart, 3> strap_parts{};
+    BodyPart upper_arm{};
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
+            upper_arm = part;
+        }
+    }
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_chest) strap_parts[0] = part;
         if (part.kind == BodyPartKind::k_yoke) strap_parts[1] = part;
@@ -1326,7 +1408,8 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
                               .strap_x = (neck_radius + shoulder_x) / 2.0,
                               .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
                               .foot_growth = bootGrowth(suit),
-                              .strap_parts = strap_parts};
+                              .strap_parts = strap_parts,
+                              .upper_arm = upper_arm};
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
