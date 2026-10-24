@@ -2322,7 +2322,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 // unspawned sentinel, so publishWorld reports "no body" and the app shows the
 // bird's-eye picker.
 // ISSUE 26-09-26-11 Client generation-drop and duplicate-Welcome logic untestable
-// ISSUE 26-10-03-08 Audio test gaps and tuning-pinned expectations
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,

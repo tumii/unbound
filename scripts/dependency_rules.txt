@@ -489,8 +489,8 @@ tools/scene_viewer -> ui
 tools/scene_viewer -> visibility
 tools/scene_viewer -> world
 
-# ui -> audio is a known exception to the rule that ui depends on common, world, state, kinematics,
-# render:api only: ui:spectate includes audio/sound_types.hpp (data only) for ListenerPose.
+# ui -> audio: ui:spectate reads `ListenerPose` from audio/sound_types.hpp, a data-only header; no
+# audio algorithm is reached.
 ui -> audio
 
 # ISSUE 26-09-03-08 Render include and BUILD dep hygiene after the header extraction
