@@ -43,6 +43,7 @@
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_overlays_3d.hpp"
+#include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
@@ -58,6 +59,7 @@
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/terrain_renderer.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_cameras.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -235,7 +237,8 @@ class Renderer3d final : public Renderer {
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_map_camera_fit(render::makeMapSelectCamera(map, height, width)),
+          m_ui(render::uiViewport(width, height)),
+          m_map_camera_fit(render::makeMapSelectCamera(map, height, m_ui.scale, width)),
           m_map_camera(m_map_camera_fit) {
         m_gpu.emplace(window);
         m_terrain.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
@@ -299,6 +302,7 @@ class Renderer3d final : public Renderer {
     void beginFrame() override {
         m_gpu->newFrame();
         ImGui_ImplSDL3_NewFrame();
+        render::applyUiViewport(m_ui);
         ImGui::NewFrame();
     }
 
@@ -481,7 +485,9 @@ class Renderer3d final : public Renderer {
         // --- ImGui HUD overlays (composited over the world below) ---
         phase.emplace("render.hud");
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
-        drawProfilePanel(hud, m_width, m_height);
+        int const ui_w = static_cast<int>(m_ui.width);
+        int const ui_h = static_cast<int>(m_ui.height);
+        drawProfilePanel(hud, ui_w, ui_h);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
         // gameplay_hud/aim_hud are the conditions the status bars/weapons/the speed bar and the
         // crosshair draw under. aim_hud is the crosshair's own gate (the drawAttachIndicator3d
@@ -506,7 +512,7 @@ class Renderer3d final : public Renderer {
             hud_for_layout.crosshair_hud && s.crosshair_launch_elevation_rad.has_value()
                 ? static_cast<float>(render::crosshairOffsetYPx(*s.crosshair_launch_elevation_rad,
                                                                 cam.pitch, cam.vertical_fov,
-                                                                static_cast<double>(m_height)))
+                                                                static_cast<double>(m_ui.height)))
                 : 0.0f;
         hud_for_layout.slice_view = s.view_mode == ViewMode::k_side;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
@@ -520,30 +526,29 @@ class Renderer3d final : public Renderer {
                                          s.view_mode != ViewMode::k_side && !s.fly_active)
                                             ? std::optional<double>(fov_deg)
                                             : std::nullopt;
-        drawHudLayout(hud_for_layout, palette, m_width, m_height);
+        drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
-            render::drawAttachIndicator3d(cam, m_width, m_height, s.ego_attach_face);
+            render::drawAttachIndicator3d(cam, ui_w, ui_h, s.ego_attach_face);
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {
-                render::drawHitMarker(s.mouse_x, s.mouse_y);
+                render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
             } else {
-                render::drawHitMarker(static_cast<float>(m_width) * 0.5f,
-                                      static_cast<float>(m_height) * 0.5f);
+                render::drawHitMarker(m_ui.width * 0.5f, m_ui.height * 0.5f);
             }
         }
         if (s.show_scoreboard)
-            render::drawScoreboard(s.scoreboard, s.match.mode, palette, m_width, m_height);
-        render::drawMatchHud(s.match, m_width, m_height);
+            render::drawScoreboard(s.scoreboard, s.match.mode, palette, ui_w, ui_h);
+        render::drawMatchHud(s.match, ui_w, ui_h);
         // drawDebugVectors3d (the force widget + ground-normal line) and the nameplate loop below
         // both draw to the ImGui foreground draw list, which paints over every ordinary window --
         // an opaque modal (settings/loadout/connecting) drawn earlier this frame would otherwise
         // never actually hide either. Both gated on `!hud.modal_open` alongside their existing
         // conditions (HudState::modal_open's own doc).
         if (!hud.modal_open && playing && s.ego_has_body && s.debug_overlay) {
-            render::drawDebugVectors3d(cam, m_width, m_height, snapshot,
+            render::drawDebugVectors3d(cam, ui_w, ui_h, snapshot,
                                        agentDebugOf(s.agent_debug, snapshot.spawn.agent_id),
                                        hud.layout);
         }
@@ -553,7 +558,7 @@ class Renderer3d final : public Renderer {
                 int const quarters =
                     agent.info.has_value() ? agent.info->quarters : k_info_quarters;
                 if (quarters >= k_info_quarters) {
-                    render::drawNameplate3d(cam, m_width, m_height, agent.state, agent.name.c_str(),
+                    render::drawNameplate3d(cam, ui_w, ui_h, agent.state, agent.name.c_str(),
                                             toFColor(agent.colors.player),
                                             toFColor(agent.colors.effect));
                 }
@@ -566,13 +571,12 @@ class Renderer3d final : public Renderer {
                                        2.0 * static_cast<double>(dims.radius_mm)};
                     SDL_FColor effect = toFColor(agent.colors.effect);
                     effect.a = 1.0f;
-                    render::drawKnowledgeMarker3d(cam, m_width, m_height, feet, top, effect,
-                                                  quarters);
+                    render::drawKnowledgeMarker3d(cam, ui_w, ui_h, feet, top, effect, quarters);
                 }
             }
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
-                render::drawNameplate3d(cam, m_width, m_height, snapshot, s.ego_name.c_str(),
-                                        player_color, player_effect_color);
+                render::drawNameplate3d(cam, ui_w, ui_h, snapshot, s.ego_name.c_str(), player_color,
+                                        player_effect_color);
             }
             // World-anchored CAPTURE/RETURN markers, gated like the nameplates above. A bodiless
             // spectator reads as agent 0 on k_spectator_team (flagHighlights' own rule (a): every
@@ -607,7 +611,7 @@ class Renderer3d final : public Renderer {
                     opaqueSdlColor(paletteTeam(palette, flag.spawn.team_id).effect);
                 char const* label =
                     highlight.word == ui::FlagHighlightWord::k_capture ? "CAPTURE" : "RETURN";
-                render::drawFlagMarker3d(cam, m_width, m_height, toVec3(pose.pole_bottom),
+                render::drawFlagMarker3d(cam, ui_w, ui_h, toVec3(pose.pole_bottom),
                                          toVec3(pose.pole_top), marker_color, label);
             }
         }
@@ -1046,7 +1050,8 @@ class Renderer3d final : public Renderer {
 
     void drawSpawnMarkerRings(FrameScene const& s, Camera3D const& cam) {
         for (SpawnMarker const& m : s.spawn_markers) {
-            render::drawSpawnMarker3d(cam, m_width, m_height, groundLift(m.origin),
+            render::drawSpawnMarker3d(cam, static_cast<int>(m_ui.width),
+                                      static_cast<int>(m_ui.height), groundLift(m.origin),
                                       Vec3{m.direction.x, m.direction.y, m.direction.z},
                                       render::k_map_marker_radius_mm, toColorU8(m.fill),
                                       toColorU8(m.ring), m.name.c_str());
@@ -1063,12 +1068,12 @@ class Renderer3d final : public Renderer {
     void drawSpawnExclusionRing(SpawnMarker const& m, Camera3D const& cam) {
         Vec3 const origin = groundLift(m.origin);
         render3d::ScreenPoint const origin_sp = render3d::worldToScreen(
-            cam, static_cast<double>(m_width), static_cast<double>(m_height), origin);
+            cam, static_cast<double>(m_ui.width), static_cast<double>(m_ui.height), origin);
         if (origin_sp.behind) return;
         render3d::CameraBasis const basis = render3d::cameraBasis(cam);
         Vec3 const edge = origin + basis.right * m.exclusion_radius_mm;
         render3d::ScreenPoint const edge_sp = render3d::worldToScreen(
-            cam, static_cast<double>(m_width), static_cast<double>(m_height), edge);
+            cam, static_cast<double>(m_ui.width), static_cast<double>(m_ui.height), edge);
         if (edge_sp.behind) return;
         double const dx = edge_sp.x - origin_sp.x;
         double const dy = edge_sp.y - origin_sp.y;
@@ -1092,7 +1097,7 @@ class Renderer3d final : public Renderer {
         if (!s.have_live_pick) return;
         Vec3 const origin = groundLift(s.live_pick_point);
         render3d::ScreenPoint const origin_sp = render3d::worldToScreen(
-            cam, static_cast<double>(m_width), static_cast<double>(m_height), origin);
+            cam, static_cast<double>(m_ui.width), static_cast<double>(m_ui.height), origin);
         if (origin_sp.behind) return;
 
         // On-screen marker radius: project a point one world-radius to the
@@ -1103,7 +1108,7 @@ class Renderer3d final : public Renderer {
         render3d::CameraBasis const basis = render3d::cameraBasis(cam);
         Vec3 const edge = origin + basis.right * render::k_map_marker_radius_mm;
         render3d::ScreenPoint const edge_sp = render3d::worldToScreen(
-            cam, static_cast<double>(m_width), static_cast<double>(m_height), edge);
+            cam, static_cast<double>(m_ui.width), static_cast<double>(m_ui.height), edge);
         float marker_radius_px = render::k_spawn_marker_min_radius_px;
         if (!edge_sp.behind) {
             double const dx = edge_sp.x - origin_sp.x;
@@ -1123,7 +1128,7 @@ class Renderer3d final : public Renderer {
         std::optional<Vec3d> const cursor = pickSpawnWorld(s.mouse_x, s.mouse_y);
         if (!cursor) return;
         render3d::ScreenPoint const cursor_sp = render3d::worldToScreen(
-            cam, static_cast<double>(m_width), static_cast<double>(m_height),
+            cam, static_cast<double>(m_ui.width), static_cast<double>(m_ui.height),
             groundLift(Vec3d{cursor->x, cursor->y, 0.0}));
         if (cursor_sp.behind) return;
         render::drawSpawnDragArrow(static_cast<float>(origin_sp.x), static_cast<float>(origin_sp.y),
@@ -1151,8 +1156,8 @@ class Renderer3d final : public Renderer {
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
 
         render::OverviewView scale_view;
-        scale_view.width = static_cast<float>(m_width);
-        scale_view.height = static_cast<float>(m_height);
+        scale_view.width = m_ui.width;
+        scale_view.height = m_ui.height;
         float const scale = render::overviewSymbolScale(scale_view);
 
         render3d::CameraBasis const basis = render3d::cameraBasis(cam);
@@ -1160,7 +1165,7 @@ class Renderer3d final : public Renderer {
             Vec3 const world =
                 groundLift(Vec3d{static_cast<double>(x_mm), static_cast<double>(y_mm), 0.0});
             render3d::ScreenPoint const p = render3d::worldToScreen(
-                cam, static_cast<double>(m_width), static_cast<double>(m_height), world);
+                cam, static_cast<double>(m_ui.width), static_cast<double>(m_ui.height), world);
             if (p.behind) return std::nullopt;
             return ImVec2(static_cast<float>(p.x), static_cast<float>(p.y));
         };
@@ -1978,6 +1983,7 @@ class Renderer3d final : public Renderer {
     std::optional<render::DebrisWorker> m_debris_worker;
     int m_width = 0;
     int m_height = 0;
+    render::UiViewport m_ui;  // the logical UI viewport of the m_width x m_height drawable
 
     std::optional<render3d::GpuContext> m_gpu;
     std::optional<render3d::TerrainRenderer> m_terrain;

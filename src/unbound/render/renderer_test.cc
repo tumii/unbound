@@ -312,7 +312,7 @@ TEST(MakeBirdsEyeCameraTest, OriginIsShiftedLeftByHalfTheReservedDialogStrip) {
     GameMap const map = makeSquareTestMap();
     int const window_width = 1600;
     int const window_height = 900;
-    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, window_width, window_height);
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, window_width, window_height, 1.0F);
 
     double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     EXPECT_NEAR(camera.origin_screen_x, (window_width - reserved_px) / 2.0, 1e-6);
@@ -329,7 +329,7 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     GameMap const map = makeSquareTestMap();
     int const window_width = 1200;
     int const window_height = 2000;
-    BirdsEyeCamera const shifted = makeBirdsEyeCamera(map, window_width, window_height);
+    BirdsEyeCamera const shifted = makeBirdsEyeCamera(map, window_width, window_height, 1.0F);
 
     // Widening the window by exactly the reserved strip cancels the
     // subtraction makeBirdsEyeCamera always applies, leaving the SAME usable
@@ -337,7 +337,7 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
     // -- the baseline the funnel column's fit is shrinking away from.
     double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
     BirdsEyeCamera const baseline =
-        makeBirdsEyeCamera(map, window_width + static_cast<int>(reserved_px), window_height);
+        makeBirdsEyeCamera(map, window_width + static_cast<int>(reserved_px), window_height, 1.0F);
     EXPECT_LT(shifted.pixels_per_mm, baseline.pixels_per_mm);
 }
 
@@ -345,7 +345,7 @@ TEST(MakeBirdsEyeCameraTest, ScaleShrinksToFitTheNarrowerUsableWidth) {
 
 TEST(ApplyMapViewBirdsEyeTest, IdentityStateReturnsTheFitCameraUnchanged) {
     GameMap const map = makeSquareTestMap();
-    BirdsEyeCamera const fit = makeBirdsEyeCamera(map, 1600, 900);
+    BirdsEyeCamera const fit = makeBirdsEyeCamera(map, 1600, 900, 1.0F);
     BirdsEyeCamera const applied = applyMapView(fit, render::MapViewState{});
     EXPECT_DOUBLE_EQ(applied.pixels_per_mm, fit.pixels_per_mm);
     EXPECT_DOUBLE_EQ(applied.origin_screen_x, fit.origin_screen_x);
@@ -354,7 +354,7 @@ TEST(ApplyMapViewBirdsEyeTest, IdentityStateReturnsTheFitCameraUnchanged) {
 
 TEST(BirdsEyeScreenToWorldTest, WorldOriginMapsToTheCameraOrigin) {
     GameMap const map = makeSquareTestMap();
-    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900);
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900, 1.0F);
     Vec3d const world = birdsEyeScreenToWorld(camera, static_cast<float>(camera.origin_screen_x),
                                               static_cast<float>(camera.origin_screen_y));
     EXPECT_NEAR(world.x, 0.0, 1e-6);
@@ -363,7 +363,7 @@ TEST(BirdsEyeScreenToWorldTest, WorldOriginMapsToTheCameraOrigin) {
 
 TEST(BirdsEyeScreenToWorldTest, WorldPlusYMapsToASmallerScreenY) {
     GameMap const map = makeSquareTestMap();
-    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900);
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900, 1.0F);
     render::OverviewView const view =
         birdsEyeOverviewView(camera, map.width_m * 1000.0, map.depth_m * 1000.0);
     render::OverviewScreenPoint const origin = render::overviewToScreen(view, 0.0, 0.0);
@@ -373,7 +373,7 @@ TEST(BirdsEyeScreenToWorldTest, WorldPlusYMapsToASmallerScreenY) {
 
 TEST(BirdsEyeOverviewViewTest, RectEqualsTheMapExtentsScreenBox) {
     GameMap const map = makeSquareTestMap();
-    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900);
+    BirdsEyeCamera const camera = makeBirdsEyeCamera(map, 1600, 900, 1.0F);
     double const map_width_mm = map.width_m * 1000.0;
     double const map_depth_mm = map.depth_m * 1000.0;
     render::OverviewView const view = birdsEyeOverviewView(camera, map_width_mm, map_depth_mm);
@@ -389,7 +389,7 @@ TEST_P(BirdsEyeRoundTripTest, ScreenToWorldInvertsOverviewToScreenAtZoomOneAndPa
     auto const [zoom, unused] = GetParam();
     (void)unused;
     GameMap const map = makeSquareTestMap();
-    BirdsEyeCamera const fit = makeBirdsEyeCamera(map, 1600, 900);
+    BirdsEyeCamera const fit = makeBirdsEyeCamera(map, 1600, 900, 1.0F);
     render::MapViewState view_state;
     view_state.zoom = zoom;
     if (zoom > 1.0) {

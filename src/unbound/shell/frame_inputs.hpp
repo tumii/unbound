@@ -199,11 +199,13 @@ struct FrameInputs {
     bool window_relative_mouse = false;  ///< the window holds the mouse in relative mode
     /// The relative mouse mode the app last applied; nullopt forces the frame to re-apply it.
     std::optional<bool> applied_relative_mouse;
-    int window_width = 0;                      ///< the window's applied drawable width in pixels
-    int window_height = 0;                     ///< the window's applied drawable height in pixels
-    float display_width = 0.0F;                ///< the ImGui display size in pixels at the pump
-    float display_height = 0.0F;               ///< the ImGui display size in pixels at the pump
-    bool backend_3d = false;                   ///< the 3D backend draws this frame
+    int window_width = 0;        ///< the window's applied drawable width in pixels
+    int window_height = 0;       ///< the window's applied drawable height in pixels
+    float display_width = 0.0F;  ///< render::uiViewport(drawable size).width: the logical UI width
+    float display_height =
+        0.0F;                 ///< render::uiViewport(drawable size).height: the logical UI height
+    float ui_scale = 1.0F;    ///< render::uiViewport(drawable size).scale: window px per logical px
+    bool backend_3d = false;  ///< the 3D backend draws this frame
     bool supports_mouselook = false;           ///< the backend can draw the mouselook views
     double third_person_distance_scale = 1.0;  ///< the backend's wheel scale of the rig distances
     std::optional<BackendSwap> backend_swap;   ///< the swap the app ran at this frame's top

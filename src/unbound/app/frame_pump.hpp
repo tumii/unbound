@@ -54,8 +54,10 @@ struct FramePump {
 ///   pump-time fields of `inputs`: `now_ns`, `held_keys` (SDL's keyboard state, indexed by
 ///   scancode), each mouse button event's `cursor_ray` (`cursor_ray(x, y)`), the cursor position
 ///   and held buttons (SDL_GetMouseState), the relative motion since the last read
-///   (SDL_GetRelativeMouseState), whether `window` is in relative mouse mode, the ImGui display
-///   size and capture flags as ImGui left them at the end of the last frame, `panels`,
+///   (SDL_GetRelativeMouseState), whether `window` is in relative mouse mode,
+///   `display_width`/`display_height` and `ui_scale` from render::uiViewport of the window's
+///   drawable size in pixels (SDL_GetWindowSizeInPixels), the ImGui capture flags as ImGui left
+///   them at the end of the last frame, `panels`,
 ///   `backend_3d` and `supports_mouselook`.
 /// \detail Does not feed ImGui. `levels`, `aim_world`, `view` and the other app-owned fields are
 ///   left default for the caller.

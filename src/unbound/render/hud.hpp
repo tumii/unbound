@@ -42,7 +42,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 
 /// \brief The F3 "Profile" window: drawn only when `hud_state.show_debug_panel` and at least one of
 ///   main_profile, session_profile or a worker_profiles entry is set; first placed at
-///   profileWindowRect(display_w, display_h). Per thread (main, session, then one per
+///   profileWindowRect(display_w, display_h), the logical UI viewport (render/ui_scale.hpp). Per
+///   thread (main, session, then one per
 ///   worker_profiles entry labelled with its summary.thread_name, each after a separator):
 ///   profileHeader, a plot of recent_frame_ms, the profileRows table; a null main or session
 ///   profile shows "<thread>: no data".
@@ -53,11 +54,12 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 
 /// \brief Draws every enabled, gated element of `hud_state.layout` (render/hud_layout.hpp) at its
 ///   resolved screen rect, in line order (so a later element draws over an earlier one), for a
-///   `window_width` x `window_height` viewport.
-/// \detail A `k_chat` element is skipped -- main.cpp draws the chat log/input itself (an
-///   interactive ImGui window, not a foreground overlay) using the first enabled `k_chat`
-///   element's own resolved rect. `hud_state.layout == nullptr` draws nothing. Dispatches by
-///   HudElement::type to an internal drawer per type
+///   `viewport_w` x `viewport_h` viewport.
+/// \detail `viewport_w` x `viewport_h` is the logical UI viewport (render/ui_scale.hpp); every
+///   rect, offset and font size is in its logical px. A `k_chat` element is skipped -- main.cpp
+///   draws the chat log/input itself (an interactive ImGui window, not a foreground overlay) using
+///   the first enabled `k_chat` element's own resolved rect. `hud_state.layout == nullptr` draws
+///   nothing. Dispatches by HudElement::type to an internal drawer per type
 ///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap/crosshair); `bar`
 ///   reads
 ///   `HudElement::stat` (render/hud_bar_values.hpp's `hudBarFraction`/`hudBarValueText`/
@@ -138,10 +140,10 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   `followAnnouncementCentreY(*layout, w, h)` (`h / 4` without a layout),
 ///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black halo,
 ///   on top of every element; no element gate (gameplay or spectator) applies to it.
-/// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
+/// \pre viewport_w > 0 && viewport_h > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
-void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, int window_width,
-                   int window_height);
+void drawHudLayout(HudState const& hud_state, ColorPalette const& palette, float viewport_w,
+                   float viewport_h);
 
 /// \brief Whether `element` passes this frame's scene gates (beyond its own `enabled`), as
 ///   `drawHudLayout` applies them (HudState's gameplay_hud / aim_hud / crosshair_hud / world_hud /

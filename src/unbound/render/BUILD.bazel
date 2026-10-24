@@ -1554,6 +1554,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":imgui_ui_scale",
+        ":ui_scale",
         ":bounds_grid_tuning",
         ":entity_visual_tuning",
         ":hover_mine_pose",
@@ -1703,6 +1705,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":anatomy_mesh",
+        ":imgui_ui_scale",
+        ":ui_scale",
         ":api",
         ":arm_mesh",
         ":bounds_grid_renderer",

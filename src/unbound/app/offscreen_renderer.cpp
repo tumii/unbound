@@ -7,6 +7,7 @@
 #include <exception>
 
 #include "src/unbound/app/screenshot_writer.hpp"
+#include "src/unbound/render/imgui_ui_scale.hpp"
 
 namespace unbound::app {
 
@@ -26,6 +27,7 @@ std::unique_ptr<OffscreenRenderer> OffscreenRenderer::create(std::string const& 
     }
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    render::installUiFont();
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::StyleColorsDark();
 
