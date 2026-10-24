@@ -732,7 +732,7 @@ std::optional<SeatedPoint> capSeat(CastFrame const& frame, CapFrame const& cap, 
 }
 
 /// \brief The shoulder joint's armour (centre `center`, core radius `radius`), cast onto
-///   `frame`'s parts (the drawn shoulder ball and the core upper arm): with `n = shoulder_chevrons
+///   `frame`'s parts (the drawn shoulder ball and the drawn upper arm): with `n = shoulder_chevrons
 ///   > 0` the pauldron, `n` chevrons in the cap frame, `B_y = k_pauldron_half_y_share radius`, from
 ///   `top = B_y - k_pauldron_top_inset_share t` down to `-B_y`, pitch `(top + B_y) / (n + o +
 ///   k_pauldron_drop_height_share (1 + o))` (`o` the overlap share), height `pitch (1 + o)`, the
@@ -1007,7 +1007,7 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             return {.base = {}, .armor = {}};
         case BodyPartKind::k_shoulder_joint: {
             BodyPart ball = part;
-            ball.radius = part.radius * 3 / 5;
+            ball.radius = static_cast<int>(std::floor(radius * k_joint_draw_share)) * mm;
             std::array<BodyPart, 2> const parts{ball, context.upper_arm};
             return {.base = sphereMesh(a, radius * k_joint_draw_share),
                     .armor = shoulderArmour(CastFrame{.parts = parts, .joint = joint}, a, radius,
@@ -1385,6 +1385,11 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     ArmorLayout const layout = armorLayout(suit);
     std::array<BodyPart, 3> strap_parts{};
     BodyPart upper_arm{};
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
+            upper_arm = part;
+        }
+    }
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_chest) strap_parts[0] = part;
         if (part.kind == BodyPartKind::k_yoke) strap_parts[1] = part;
@@ -1393,9 +1398,6 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             thigh_radius = radiusMm(part);
         }
         if (part.kind == BodyPartKind::k_neck) neck_radius = radiusMm(part);
-        if (part.kind == BodyPartKind::k_upper_arm && part.side == BodySide::k_right) {
-            upper_arm = part;
-        }
         if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
             shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
         }

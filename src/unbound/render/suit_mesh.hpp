@@ -266,13 +266,15 @@ struct SuitPartMeshes {
 ///     x `2K + 1` columns seated by casting (as the torso plates below), row 0 its top edge at
 ///     offset `o + 2 t`, row 1 the lip band `b = min(6 mm, h / 3)` further along the chevron at
 ///     offset `o + 2 t (1 - b / h)`, row 2 `h` further at offset `o` (`o` the plate's base
-///     offset), thickness `t`, lit or unlit: a lit plate's lip (row 0's outer face and the inner
-///     0.3 of row 0's edge face) is `k_emissive` (`36 * 2 * 2K + 6 * 2K` vertices, `24 K` of them
-///     `k_emissive`), an unlit plate is all `k_primary` (`36 * 2 * 2K` vertices); each lower
-///     chevron's top edge lies `2 t` out over the upper one's lower edge where they lap;
+///     offset; every offset runs along the hit's surface normal), thickness `t`, lit or unlit: a
+///     lit plate's lip (row 0's outer face and the inner 0.3 of row 0's edge face) is `k_emissive`
+///     (`36 * 2 * 2K + 6 * 2K` vertices, `24 K` of them `k_emissive`), an unlit plate is all
+///     `k_primary` (`36 * 2 * 2K` vertices); each lower chevron's top edge lies `2 t` out over the
+///     upper one's lower edge where they lap (measured along the hit normal);
 ///   - `k_shoulder_joint` armour (right part: `J` its centre, `r` its radius, in the upper-arm
 ///     bone's frame; casts onto `{D, U}`, `D` the drawn shoulder ball (the core part with radius
-///     `⌊3 r / 5⌋`, `k_joint_draw_share`) and `U` the core right `k_upper_arm`): with `n =
+///     `⌊k_joint_draw_share r⌋` mm) and `U` the drawn right `k_upper_arm` of `suitBody(suit)`, so
+///     the plates lie on the visible undersuit rather than under it): with `n =
 ///     A.shoulder_chevrons > 0` the pauldron, `n` seated chevrons in the cap frame `n_c =
 ///     unit(0.5, 1, 0.15)` (up over the shoulder's top, a little outward and forward; mesh axes),
 ///     `e_x` = `-z` made orthogonal to `n_c` (backward), `e_y = cross(n_c, e_x)` (toward the neck),
@@ -287,11 +289,15 @@ struct SuitPartMeshes {
 ///     down to `-1.1 B_y`, column `j` at the angle `(-1 + j / 2) 0.4 π`, the same casts at offset
 ///     `g_s + 3 t + k_shell_gap` (so it overhangs the pauldron's ends, its standoffs near its
 ///     edges), two layers of `t` `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff
-///     = 2 t + k_shell_gap` (down to the chevrons' lower rows' outer face), `standoff_half =
-///     k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit` (`2 * 36 * 12 +
-///     144` vertices, none `k_emissive`). The pauldron sits on the drawn ball where that is
-///     outermost, otherwise on the upper arm's top, and no pauldron vertex lies more than `g_s + 3
-///     t` outside `{D, U}` (nor inside it);
+///     = 2 t + k_shell_gap` long from the shell's inner face (the standoffs stand at the inner
+///     grid's bilinear points, whose chords sag toward the ball, so their ends lie outside `{D, U}`
+///     and within the pauldron's stack, at most `g_s + 3 t` out, not on any one row),
+///     `standoff_half = k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit`
+///     (`2 * 36 * 12 + 144` vertices, none `k_emissive`). The pauldron sits on the drawn ball where
+///     that is outermost, otherwise on the upper arm's top, and no pauldron vertex lies more than
+///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
+///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
+///     core joint part;
 ///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
@@ -387,12 +393,14 @@ struct SuitPartMeshes {
 ///     down-pointing seated chevrons on its outer side over `[x_0, x_1] = [0, L - min(R_b / 2, L /
 ///     3)]` along `u`: `l = (x_1 - x_0) / (3/2 + (m - 1) 2/3)`, chevron `k` (0 at the top) with
 ///     its ends at `x_0 + k 2l/3` and its point `l / 2` below them, `h = l`; column `j` at the
-///     angle `φ_j = 0.35 π (j - K) / K` from `o` (`+x` made orthogonal to `u`) toward `w` (`+z`
-///     made orthogonal to `u`), row 0 at along `x_0 + k 2l/3 + (l / 2)(1 - |j - K| / K)`, rows 1
-///     and 2 `b` and `l` further along; each grid point cast from `a + along u + 1000 (cos φ_j o +
-///     sin φ_j w)` toward the axis (`-(cos φ_j o + sin φ_j w)`); base offset `g_s`; lit for `k > 0`
-///     (chevron 0's ends start level with the shoulder joint's centre, right below the pauldron's
-///     lower edge, so no mail band shows between them at rest);
+///     parameter `φ_j = 0.35 π (j - K) / K` from `o` (`+x` made orthogonal to `u`) toward `w` (`+z`
+///     made orthogonal to `u`; `o` and `w` are each orthogonal to `u` but not to each other, so
+///     `φ_j` is a parameter, not a true angle), row 0 at along `x_0 + k 2l/3 + (l / 2)(1 - |j - K|
+///     / K)`, rows 1 and 2 `b` and `l` further along; each grid point cast from `a + along u + 1000
+///     (cos φ_j o + sin φ_j w)` toward the axis (`-(cos φ_j o + sin φ_j w)`); base offset `g_s`
+///     along the hit's surface normal; lit for `k > 0` (chevron 0's ends start level with the
+///     shoulder joint's centre, right below the pauldron's lower edge, so no mail band shows
+///     between them at rest);
 ///   - `k_forearm` (`r` its radius, `R_b` its end radius, `L = |b - a|`, `e = L - min(R_b / 2, L /
 ///     3)`, `r(x) = r + (R_b - r) x / L`): armour `buildTubeShell({a, a + e u, side, r + t, 3/4, 6,
 ///     t, r_elbow, k_primary, r(e) + t})` with `side = unit(+x - y)` made orthogonal to `u`
