@@ -204,6 +204,17 @@ TEST(HudElementSceneGateOkTest, MinimapIsHiddenInASliceFrame) {
     EXPECT_FALSE(hudElementSceneGateOk(state, minimap));
 }
 
+TEST(HudElementSceneGateOkTest, FpsAndPingDrawExactlyWhileTheWorldHudShows) {
+    for (render::HudElementType const type :
+         {render::HudElementType::k_fps, render::HudElementType::k_ping}) {
+        HudState state;
+        state.world_hud = true;
+        EXPECT_TRUE(hudElementSceneGateOk(state, elementOfType(type)));
+        state.world_hud = false;
+        EXPECT_FALSE(hudElementSceneGateOk(state, elementOfType(type)));
+    }
+}
+
 // slice_view must not change the result of any non-minimap/compass gate, whether that gate
 // passes or fails.
 void expectSliceViewIrrelevant(HudState state, render::HudElement const& element) {
