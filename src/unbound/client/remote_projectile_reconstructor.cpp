@@ -5,6 +5,7 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/weapon/fuse.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
@@ -86,6 +87,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     constexpr int k_max_catchup_ticks = 500;
     std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
     m_bounces.clear();
+    m_detonations.clear();
 
     std::erase_if(m_tracked, [&](Tracked& t) {
         if (t.finished_at.has_value()) {
@@ -102,6 +104,14 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                 m_bounces.push_back(BounceEvent{next, t.state.spawn.owner, t.state.spawn.id,
                                                 t.state.spawn.weapon, t.state.live.position,
                                                 t.state.live.velocity});
+            }
+            if (t.state.live.should_despawn &&
+                yieldPropertiesForWeapon(t.state.spawn.weapon).has_explosion) {
+                m_detonations.push_back(ExplosionEvent{.tick = next,
+                                                       .owner = t.state.spawn.owner,
+                                                       .projectile_id = t.state.spawn.id,
+                                                       .weapon = t.state.spawn.weapon,
+                                                       .position = t.state.live.position});
             }
             if (t.state.live.motion == ProjectileMotion::k_attached) {
                 std::vector<ProjectileState> carried{t.state};
@@ -135,10 +145,15 @@ std::vector<ProjectileState> const& RemoteProjectileReconstructor::projectiles()
 
 std::vector<BounceEvent> const& RemoteProjectileReconstructor::bounces() const { return m_bounces; }
 
+std::vector<ExplosionEvent> const& RemoteProjectileReconstructor::detonations() const {
+    return m_detonations;
+}
+
 void RemoteProjectileReconstructor::reset() {
     m_tracked.clear();
     m_output.clear();
     m_bounces.clear();
+    m_detonations.clear();
 }
 
 }  // namespace unbound

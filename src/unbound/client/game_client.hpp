@@ -33,6 +33,8 @@ struct PredictedTick {
     std::vector<AgentAction> actions;
     bool local_hit = false;
     std::vector<BounceEvent> bounces;
+    /// The predicted step's MeleeSwingEvents whose owner is the local agent, in event order.
+    std::vector<MeleeSwingEvent> melee_swings;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
@@ -68,7 +70,9 @@ class GameClient {
     ///   actions (`WorldStepEvents::actions` of this step) get consecutive seqs starting at
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
-    ///   per-agent debug samples (see stepWorld's `debug_out`).
+    ///   per-agent debug samples (see stepWorld's `debug_out`). `melee_swings` = the step's
+    ///   `WorldStepEvents::melee_swings` with owner == the local agent id. Reconciliation replays
+    ///   inside applySnapshot report none.
     /// \todo ISSUE 26-07-03-02 Roll back rejected predicted placements
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
@@ -127,6 +131,10 @@ class GameClient {
     void setMatchOverride(bool friendly_fire, std::uint8_t shockwave_damage_percent);
 
     WorldState const& state() const { return m_world; }
+
+    /// \brief The world of the newest applySnapshot call as passed in (before the reconciliation
+    ///   replay), or nullptr before the first. Valid until the next applySnapshot.
+    [[nodiscard]] WorldState const* lastSnapshot() const;
 
     /// \brief The presentation of `state()`, one entry per agent of `state()` (the local one and
     ///   every remote one). Empty at construction.
