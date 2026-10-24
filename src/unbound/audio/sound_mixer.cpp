@@ -61,9 +61,8 @@ void SoundMixer::setScene(SoundScene scene) {
     for (std::size_t i = 0; i < scene.loops.size(); ++i) {
         LoopSource const& source = scene.loops[i];
         if (!flybyAllowed(source, m_listener)) continue;
-        LoopKey const key{source.source_id, source.kind, source.weapon};
         if (source.kind == LoopKind::k_spin && source.spin_levels[0] <= 0.0 &&
-            source.spin_levels[1] <= 0.0 && !m_loops.contains(key)) {
+            source.spin_levels[1] <= 0.0) {
             continue;
         }
         double gain = 0.0;
@@ -168,6 +167,7 @@ float kindVolume(SoundKindVolumes const& volumes, SoundKind kind) {
             return volumes.hit_local;
         case SoundKind::k_hit_confirmed:
         case SoundKind::k_hit_midair:
+        case SoundKind::k_kill:
             return volumes.hit_confirmed;
         case SoundKind::k_hurt:
             return volumes.hurt;
@@ -209,8 +209,7 @@ void SoundMixer::push(SoundEvent const& event) {
     one_shot.audible_gain = audible_gain;
     one_shot.play_at_ns = event.play_at_ns;
     one_shot.started_ns = started_ns;
-    one_shot.voice =
-        std::make_unique<OneShotVoice>(cuePcm(event), m_sample_rate, m_tape.rate < 0.0);
+    one_shot.voice = std::make_unique<OneShotVoice>(cuePcm(event), m_sample_rate, event.reversed);
     m_one_shots.push_back(std::move(one_shot));
 }
 
@@ -302,6 +301,14 @@ std::vector<LoopVoiceInfo> SoundMixer::loopVoices() const {
                                     {loop.voice->spinLevel(0), loop.voice->spinLevel(1)}});
     }
     return out;
+}
+
+void applySoundPoll(SoundMixer* mixer, std::vector<SoundEvent> const& events,
+                    ListenerPose const& listener, SoundScene scene, SoundKindVolumes volumes) {
+    mixer->setListener(listener);
+    mixer->setScene(std::move(scene));
+    mixer->setKindVolumes(volumes);
+    for (SoundEvent const& event : events) mixer->push(event);
 }
 
 }  // namespace unbound

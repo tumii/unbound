@@ -14,7 +14,6 @@ enum class SoundKind : std::uint8_t {
     k_fire,
     k_explosion,
     k_melee_swing,
-    /// \todo ISSUE 26-09-19-13 Mine tone and unrequested audio API nits
     k_mine_armed,
     k_mine_alert,
     k_bounce,
@@ -26,11 +25,13 @@ enum class SoundKind : std::uint8_t {
     k_flag_grab,
     k_flag_drop,
     k_flag_capture,
+    k_death,  ///< an agent died: placed at the victim, centred when the listener is the victim
+    k_kill,   ///< the listener's agent killed another agent (never on a self-kill)
 };
 
 /// \brief Per-cue one-shot volumes, linear [0,1], multiplied into the mix before the master gain.
-/// \detail `hit_local` scales k_hit_local, `hit_confirmed` k_hit_confirmed and k_hit_midair,
-///   `hurt` k_hurt. Every other kind plays at 1.
+/// \detail `hit_local` scales k_hit_local, `hit_confirmed` k_hit_confirmed, k_hit_midair and
+///   k_kill, `hurt` k_hurt. Every other kind plays at 1.
 struct SoundKindVolumes {
     float hit_local = 1.0F;
     float hit_confirmed = 1.0F;
@@ -79,7 +80,9 @@ struct TapeState {
 ///   post-bounce velocity for k_bounce, zero otherwise. `intensity` [0,1]: severity for
 ///   k_hurt/k_crash, impact strength for k_bounce, ignored for every other kind. `play_at_ns`
 ///   steady_clock ns (0 or past = as soon as possible). `tape_epoch_ns` the TapeState::epoch_ns it
-///   was produced under.
+///   was produced under. `reversed`: the cue plays backwards. Set by the producer from the tape it
+///   was produced under (playback at a negative rate); false for every live producer. The mixer
+///   reads this, never the tape rate at push time.
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
@@ -90,6 +93,7 @@ struct SoundEvent {
     double intensity = 1.0;
     std::int64_t play_at_ns = 0;
     std::int64_t tape_epoch_ns = 0;
+    bool reversed = false;
 };
 
 /// \brief Where the sound is heard from: world mm, velocity mm/s, horizontal facing (radians,

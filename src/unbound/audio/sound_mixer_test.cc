@@ -92,7 +92,9 @@ TEST(SoundMixerTest, NewerEpochSceneStopsPlayingOneShotsWithin10Ms) {
 TEST(SoundMixerTest, ReverseTapePlaysTheReversedPcm) {
     SoundMixer mixer(k_rate);
     mixer.setScene(sceneOf({}, k_t0, -1.0));
-    mixer.push(hitLocal());
+    SoundEvent reversed = hitLocal();
+    reversed.reversed = true;
+    mixer.push(reversed);
     std::vector<float> const pcm = renderRecipe(cueRecipe(hitLocal()), k_rate);
     std::vector<float> const out = mixer.renderChunk(k_t0, static_cast<int>(pcm.size()));
     std::size_t const n = pcm.size();
