@@ -13,6 +13,7 @@
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/event_log.hpp"
+#include "src/unbound/ui/feed_timing.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/team_palette.hpp"
@@ -220,6 +221,32 @@ TEST(ChatOverlayLinesFromTest, AlphaIsOneWithinHoldAndAFullyFadedLineIsDropped) 
     ASSERT_EQ(lines.size(), 1u) << "the fully-faded line must not be drawn at all";
     EXPECT_EQ(lines[0].text, "fresh");
     EXPECT_FLOAT_EQ(lines[0].alpha, 1.0f);
+}
+
+TEST(ChatOverlayLinesFromTest, ChatAlphaFollowsTheEventLogsFeedSchedule) {
+    std::int64_t const now_ns = 100'000'000'000;  // t = 100 s
+    for (double const age_s :
+         {0.0, k_feed_line_hold_s, k_feed_line_hold_s + k_feed_line_fade_s / 4.0,
+          k_feed_line_hold_s + k_feed_line_fade_s / 2.0}) {
+        std::vector<ChatLineTag> const chat = {
+            ChatLineTag{.from_agent = 1,
+                        .scope = ChatScope::k_all,
+                        .text = "line",
+                        .received_at_ns = now_ns - static_cast<std::int64_t>(age_s * 1e9)}};
+        std::vector<ChatOverlayLine> const lines =
+            chatOverlayLinesFrom(chat, {}, {}, 0, now_ns, stubScopeColor, ColorPalette{});
+        ASSERT_EQ(lines.size(), 1u) << age_s;
+        EXPECT_NEAR(lines[0].alpha, eventLogAlpha(age_s), 1e-6) << age_s;
+    }
+    std::vector<ChatLineTag> const faded = {ChatLineTag{
+        .from_agent = 1,
+        .scope = ChatScope::k_all,
+        .text = "gone",
+        .received_at_ns =
+            now_ns - static_cast<std::int64_t>((k_feed_line_hold_s + k_feed_line_fade_s) * 1e9) -
+            1}};
+    EXPECT_TRUE(
+        chatOverlayLinesFrom(faded, {}, {}, 0, now_ns, stubScopeColor, ColorPalette{}).empty());
 }
 
 TEST(ChatOverlayLinesFromTest, LinesDrawOldestFirst) {
