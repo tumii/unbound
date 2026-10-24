@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D24, O14
+Next: D25, O14
 
 ## Decisions taken without the developer
 
@@ -27,6 +27,7 @@ Next: D24, O14
 - D21: armor-7 merged with its shoulder armour inside firable columns at rest (light 6.4 mm, medium 8.1, heavy 21.7; the plan calls that a plan defect). Measured after round 2 moved the cap onto the drawn arm; a fix would need a third round. Same footing as D19 (the arms' own undersuit sits up to 25 mm in such columns and the rest rule exempts arms), and no flame visibly passes through a plate in the firing shots. Filed as issue 26-10-24-04 (b); see O13.
 - D22: armor-8's pelvis cascade, hip tassets and thigh chevrons are cast onto the drawn parts, not the core ones the plan names: on core casts they sit under 20-30 mm of drawn mail (the coder's first shots showed only faint lips), the same defect the arms fixed in their round 2. Sent back before the tester, so no review round was spent.
 - D23: D22 reversed on the coder's measurement: at the hips the visible undersuit lies on the core surface (medium pelvis front 85-102 mm against core 86-102 and drawn 106-122; thigh about 82-85 on the core cone), so drawn casts stood the plates 20-30 mm off the body and caused the apron, the thigh-rim gap and the heavy's tasset in the waist-orb flame. The hips cast onto core parts as the plan said; the pelvis cascade butts under the abdomen's last chevron (a tuck showed its wings through the mail).
+- D24: armor-8 round 2 lets the hip tasset's chevrons take more cast rows than the shared three-row grid, so the plate follows the hip ball's bulge (with three rows the flat face between them cut about 20 mm through the ball). Local to the tasset; the lip band rule is kept. The plan's butt joint and crotch-minus-60 tasset bound are recorded for the planner as plan corrections.
 
 ## Open points for the developer
 
