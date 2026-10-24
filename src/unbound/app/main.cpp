@@ -1681,7 +1681,6 @@ int main(int argc, char** argv) {
         // panel, naming the step the funnel is waiting on. A refused M/Escape on the spawn screen
         // nags for ui::k_spawn_exit_nag_ns -- the join prompt names what is owed.
         if (!config_menu.open && !connecting && !playing) {
-            // ISSUE 26-09-13-03 Place join and team prompts clear of map zones and the map
             float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
