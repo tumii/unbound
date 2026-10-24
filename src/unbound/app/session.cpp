@@ -252,7 +252,8 @@ constexpr char const* k_live_buffer_name = "live";
 
 /// \brief A live thread's spooling: the live/spooled state, the publisher
 ///   and the builder of the spooled view, the last playback command acted on, the wall clock of
-///   the last step, and the sink the live code's sounds go to while spooled.
+///   the last step, and the gate that holds the live code's sounds until the iteration's spool
+///   state is known.
 struct LiveSpool {
     SpoolState state;
     SpoolPublisher publisher;
@@ -269,16 +270,14 @@ struct LiveSpool {
     /// The last KillCamRequest request_id acted on (0 = none yet).
     std::uint64_t last_killcam_request_id = 0;
     std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
-    SoundQueue muted_sounds;
+    LiveSoundGate gate;
     /// The tape epoch of the live sounds and scene: the thread's start, then the steady_clock ns
     /// of every return to live (so the mixer flushes the spooled voices).
     std::int64_t live_epoch_ns = nowNs();
 
-    /// \brief Where the live code pushes its sounds this iteration: `sound_queue` while live, the
-    ///   discarded `muted_sounds` while spooled.
-    [[nodiscard]] SoundQueue* liveSounds(SoundQueue* sound_queue) {
-        return state.clock ? &muted_sounds : sound_queue;
-    }
+    /// \brief Where the live code pushes its sounds this iteration: the gate's sink, settled by
+    ///   publishLiveOrSpooled.
+    [[nodiscard]] SoundQueue* liveSounds() { return gate.sink(); }
 };
 
 /// \brief Whether `killer_id` has a body in `reader`'s world at `first` or at `second` (a world
@@ -329,10 +328,11 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
 ///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
-///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
-///   call. Before the step and only with a live reader: a pending `k_killed` kill-cam waits
-///   (stays pending) while `head < death + k_killcam_round_end_slack_ns`, so the fatal round's
-///   end is in the buffer. Then it starts, as
+///   `spool->live_epoch_ns`} and `live_view` is published. The iteration's held sounds are
+///   settled after the step (and after the live epoch is renewed on a return to live):
+///   `spool->gate.settle(live, spool->live_epoch_ns, sound_queue)`. Before the step and only with a
+///   live reader: a pending `k_killed` kill-cam waits (stays pending) while `head < death +
+///   k_killcam_round_end_slack_ns`, so the fatal round's end is in the buffer. Then it starts, as
 ///   `startKillCam(reader start, head, death time, lead, shot)` with the shot
 ///   `fatalShotTime(oneShotsBetween(death - k_killcam_shot_search_ns, death +
 ///   k_killcam_round_end_slack_ns), ...)` for `k_killed` and the death for every other cause,
@@ -350,7 +350,6 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           bool release_requested, SessionViewBuilder* live_view,
                           SoundScene live_scene, SnapshotBuffer<SessionView>* session_view_buffer,
                           SoundQueue* sound_queue, SoundSceneQueue* scene_queue) {
-    (void)spool->muted_sounds.drain();
     LocalPlayerView const& local = live_view->current().local;
     bool const watching = !local.has_body && local.bodiless_kind == ui::BodilessKind::k_watching;
     std::optional<PlaybackCommand> command;
@@ -414,6 +413,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
             nextSpoolState(std::move(spool->state), command, watching, reader->start(), head, wall);
         if (spool->state.killcam_ended) ++spool->killcam_ends;
     }
+    if (was_spooled && !spool->state.clock) spool->live_epoch_ns = nowNs();
+    spool->gate.settle(!spool->state.clock.has_value(), spool->live_epoch_ns, sound_queue);
     KillCamView killcam;
     killcam.ends = spool->killcam_ends;
     if (spool->state.killcam) {
@@ -448,7 +449,6 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         return;
     }
     if (was_spooled) {
-        spool->live_epoch_ns = nowNs();
         live_view->resetRoundsAbove(spool->view.current().round_epoch);
     }
     PlaybackView playback;
@@ -1040,7 +1040,6 @@ WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t eg
     return input;
 }
 
-// ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled) {
@@ -1102,12 +1101,16 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 // always returns *something*; the render thread ages it out by hit_at_ns).
 /// \brief The authoritative paths' feedback and announcer cues of one tick, pushed to `queue`:
 ///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
-///   shield + armor after the tick, 0 when it was pruned) and one flag cue per match event with a
-///   flagCueFor cue, all at `now_ns` under `epoch_ns`.
-/// \todo ISSUE 26-07-09-02 Kill, death and melee sounds from the sim event stream
+///   shield + armor after the tick, 0 when it was pruned) and, per match event, its flagCueFor cue
+///   and its killSoundEvents (local agent k_ego_agent_id, victims placed from `last_positions`),
+///   all at `now_ns` under `epoch_ns`. Then `world`'s agent positions are observed into
+///   `last_positions`, so a victim pruned on a later tick is still placed.
+/// \pre last_positions and queue are non-null.
 void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
                                std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
-                               std::int64_t epoch_ns, SoundQueue* queue) {
+                               std::int64_t epoch_ns,
+                               std::map<std::uint64_t, SoundVec3>* last_positions,
+                               SoundQueue* queue) {
     for (SoundEvent const& event :
          authoritativeHitSounds(events, k_ego_agent_id, now_ns, epoch_ns)) {
         queue->push(event);
@@ -1125,7 +1128,12 @@ void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& 
         if (std::optional<SoundKind> const cue = flagCueFor(match_event)) {
             queue->push(SoundEvent{.kind = *cue, .play_at_ns = now_ns, .tape_epoch_ns = epoch_ns});
         }
+        for (SoundEvent const& event :
+             killSoundEvents(match_event, k_ego_agent_id, *last_positions, now_ns, epoch_ns)) {
+            queue->push(event);
+        }
     }
+    observeAgentPositions(world.agents, last_positions);
 }
 
 void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
@@ -1365,6 +1373,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // explosions above): the SAME server state feeds this regardless of k_networked, once per
     // tick.
     MineSoundEdges mine_sound_edges;
+    // Every agent's last observed position, where a k_kill's death cue is placed.
+    std::map<std::uint64_t, SoundVec3> kill_positions;
     std::int64_t const sound_epoch_ns = nowNs();
     // Projectile ids whose explosion sound the look-ahead already scheduled --
     // dedups it against the authoritative detonation (non-networked path only).
@@ -1415,6 +1425,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                           resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold));
         session_view.resetRounds();
         scheduled_explosions.clear();
+        kill_positions.clear();
         if (k_networked) rebuild_client();
         session_view.setWorld(rendered_world(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                               session_team);
@@ -1876,7 +1887,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
         pushAuthoritativeFeedback(server.events(), server.state(), server.matchEvents(),
-                                  sound_now_ns, sound_epoch_ns, sound_queue);
+                                  sound_now_ns, sound_epoch_ns, &kill_positions, sound_queue);
         // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
@@ -2071,6 +2082,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // One edge-detector pass over host.state().deployables per tick -- see runPhysicsThread's
     // identical field for why mines never need the fire/explosion path's own diffing.
     MineSoundEdges mine_sound_edges;
+    // Every agent's last observed position, where a k_kill's death cue is placed.
+    std::map<std::uint64_t, SoundVec3> kill_positions;
     session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                           host.localTeam());
     session_view.setPresentation(host.presentation());
@@ -2202,6 +2215,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             }
             if (outcome.world_rebuilt) {
                 session_view.resetRounds();
+                kill_positions.clear();
                 session_view.setSession(
                     SessionInfo{!session_constraint.clamped(), respawn_delay_s,
                                 spawn_reservation_distance_m, mapPathForStem(map_stem),
@@ -2274,13 +2288,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
         pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(), host_now_ns,
-                                  spool.live_epoch_ns, spool.liveSounds(sound_queue));
+                                  spool.live_epoch_ns, &kill_positions, spool.liveSounds());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, spool.live_epoch_ns,
-                          spool.liveSounds(sound_queue));
+                          spool.liveSounds());
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
                                    host_now_ns, spool.live_epoch_ns, &scheduled_explosions,
-                                   spool.liveSounds(sound_queue));
+                                   spool.liveSounds());
         SoundScene live_scene =
             collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns}, host_now_ns);
         session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
@@ -2610,7 +2624,26 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     // the reliable event stream and get a k_remote confirmation (so your disc
     // is a crisp local fire, and its blast the server confirms is a remote
     // explosion). Reset together on (re)spawn.
+    // Remote explosions this client already played at the reconstructor's detonation.
     LedExplosions led_explosions;
+    // Every agent's last observed position, where a k_kill's death cue is placed.
+    std::map<std::uint64_t, SoundVec3> kill_positions;
+    // Plays each detonation of the reconstructor's last step as a remote explosion now and holds
+    // it as led, so the server's own k_explosion for it does not play again.
+    auto const lead_detonations = [&] {
+        std::int64_t const now_ns = nowNs();
+        for (ExplosionEvent const& detonation : remote_reconstructor.detonations()) {
+            SoundVec3 const position = toSoundVec3(detonation.position);
+            spool.liveSounds()->push(SoundEvent{.kind = SoundKind::k_explosion,
+                                                .origin = SoundOrigin::k_remote,
+                                                .weapon = detonation.weapon,
+                                                .source_id = detonation.owner,
+                                                .source_position = position,
+                                                .play_at_ns = now_ns,
+                                                .tape_epoch_ns = spool.live_epoch_ns});
+            led_explosions.lead(detonation.projectile_id, position, now_ns);
+        }
+    };
     SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
     // than client->state()'s (which also carries local prediction) -- mines are never locally
@@ -2642,8 +2675,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         last_applied_snapshot_ns = snapshot_ns;
         pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
-                          SoundOrigin::k_remote, nowNs(), spool.live_epoch_ns,
-                          spool.liveSounds(sound_queue));
+                          SoundOrigin::k_remote, nowNs(), spool.live_epoch_ns, spool.liveSounds());
         // Lead resync: keep the predicted tick `lead_ticks` ahead of the
         // freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
@@ -2792,6 +2824,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // to also rebuild them the one time we learn our first real agent id.
                         if (was_reconnect || first_real_id || was_map_change) {
                             remote_reconstructor = RemoteProjectileReconstructor{local_id};
+                            led_explosions.clear();
+                            kill_positions.clear();
                             remote_explosions.reset();
                         }
                         // A genuine world reset (never an ordinary respawn, which leaves the
@@ -2895,10 +2929,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         MatchEventData const event = decodeMatchEvent(datagram);
                         pushMatchEvent(event, nowNs(), &match_event_ring);
                         if (std::optional<SoundKind> const cue = flagCueFor(event)) {
-                            spool.liveSounds(sound_queue)
-                                ->push(SoundEvent{.kind = *cue,
-                                                  .play_at_ns = nowNs(),
-                                                  .tape_epoch_ns = spool.live_epoch_ns});
+                            spool.liveSounds()->push(
+                                SoundEvent{.kind = *cue,
+                                           .play_at_ns = nowNs(),
+                                           .tape_epoch_ns = spool.live_epoch_ns});
+                        }
+                        for (SoundEvent const& kill_event :
+                             killSoundEvents(event,
+                                             local_id != k_unspawned_agent_id
+                                                 ? std::optional<std::uint64_t>{local_id}
+                                                 : std::nullopt,
+                                             kill_positions, nowNs(), spool.live_epoch_ns)) {
+                            spool.liveSounds()->push(kill_event);
                         }
                         std::optional<app::DeathCause> const cause =
                             local_id != k_unspawned_agent_id ? local_death.observe(event, local_id)
@@ -2923,14 +2965,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_hit_confirm: {
                         HitConfirmData const confirm = decodeHitConfirm(datagram);
                         session_view.setHit(HitConfirmation{true, nowNs()});
-                        spool.liveSounds(sound_queue)
-                            ->push(hitConfirmSoundEvent(confirm, nowNs(), spool.live_epoch_ns));
+                        spool.liveSounds()->push(
+                            hitConfirmSoundEvent(confirm, nowNs(), spool.live_epoch_ns));
                         break;
                     }
                     case MessageType::k_damage_taken:
-                        spool.liveSounds(sound_queue)
-                            ->push(hurtSoundEvent(decodeDamageTaken(datagram), nowNs(),
-                                                  spool.live_epoch_ns));
+                        spool.liveSounds()->push(hurtSoundEvent(decodeDamageTaken(datagram),
+                                                                nowNs(), spool.live_epoch_ns));
                         break;
                     case MessageType::k_pong: {
                         // RTT sample: our monotonic-clock stamp came back.
@@ -2969,7 +3010,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                  delivered, local_id,
                                  client ? client->state().agents : std::vector<PlayerState>{},
                                  nowNs(), spool.live_epoch_ns, &led_explosions)) {
-                            spool.liveSounds(sound_queue)->push(event);
+                            spool.liveSounds()->push(event);
                         }
                         break;
                     }
@@ -3202,8 +3243,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 // ISSUE 26-07-03-02 Predict own shots client-side and roll back rejected placements
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
                 if (predicted.local_hit) {
-                    spool.liveSounds(sound_queue)
-                        ->push(hitSoundEvent(SoundKind::k_hit_local, nowNs(), spool.live_epoch_ns));
+                    spool.liveSounds()->push(
+                        hitSoundEvent(SoundKind::k_hit_local, nowNs(), spool.live_epoch_ns));
+                }
+                for (SoundEvent const& event :
+                     meleeSwingSounds(predicted.melee_swings, client->state().agents,
+                                      SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
+                    spool.liveSounds()->push(event);
                 }
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
@@ -3216,6 +3262,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     remote_bounces.insert(remote_bounces.end(),
                                           remote_reconstructor.bounces().begin(),
                                           remote_reconstructor.bounces().end());
+                    lead_detonations();
                     WorldState observed;
                     observed.tick = predicted_world.tick;
                     observed.projectiles = remote_reconstructor.projectiles();
@@ -3271,7 +3318,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
         local_sound_differ.emit(own_shots, {}, render_world.agents, SoundOrigin::k_local, nowNs(),
-                                spool.live_epoch_ns, spool.liveSounds(sound_queue));
+                                spool.live_epoch_ns, spool.liveSounds());
         // Overwrite wholesale (never merged): the feed is the sole source of
         // remote explosions (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());
@@ -3284,15 +3331,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                       render_world.deployables, render_world.agents);
             remote_bounces.insert(remote_bounces.end(), remote_reconstructor.bounces().begin(),
                                   remote_reconstructor.bounces().end());
+            lead_detonations();
+            led_explosions.prune(nowNs());
         }
         recordDeducedBounces(own_bounces, remote_bounces, event_generation, replay);
         for (SoundEvent const& event :
              bounceSoundEvents(own_bounces, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
-            spool.liveSounds(sound_queue)->push(event);
+            spool.liveSounds()->push(event);
         }
         for (SoundEvent const& event : bounceSoundEvents(remote_bounces, SoundOrigin::k_remote,
                                                          nowNs(), spool.live_epoch_ns)) {
-            spool.liveSounds(sound_queue)->push(event);
+            spool.liveSounds()->push(event);
         }
         // Remote projectiles are the reconstructor's full-rate output; own
         // predicted shots come from GameClient.
@@ -3319,10 +3368,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 last_applied_snapshot_ns >= 0 ? last_applied_snapshot_ns : toNanos(client->tick()),
                 local_id, session_team, match_event_ring));
         }
-        // Continuous loops for every audible agent (ego predicted, remotes from
-        // their snapshot flags + interpolated position) -- no wire change.
-        SoundScene live_scene =
-            collectSoundScene(render_world, TapeState{1.0, spool.live_epoch_ns}, nowNs());
+        // Continuous loops for every audible agent: the ego predicted, the remotes' loop inputs
+        // from the newest applied snapshot (prediction runs them with empty controls) at their
+        // rendered position.
+        SoundScene live_scene = collectSoundScene(
+            withSnapshotLoopFields(render_world, client->lastSnapshot(), local_id),
+            TapeState{1.0, spool.live_epoch_ns}, nowNs());
+        observeAgentPositions(render_world.agents, &kill_positions);
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
