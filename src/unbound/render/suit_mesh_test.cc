@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <numbers>
 #include <optional>
@@ -689,7 +690,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         if (part.kind == BodyPartKind::k_head) {
             EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_primary),
                       m_layers[i].base.vertices.size());
-            EXPECT_TRUE(m_layers[i].armor.vertices.empty());
+            EXPECT_EQ(m_layers[i].armor.vertices.empty(), !armorLayout(GetParam()).chin_shell);
             EXPECT_EQ(toneCount(m, MeshTone::k_secondary), 0u);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
@@ -2566,7 +2567,7 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 // --- the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_head || k == BodyPartKind::k_jaw ||
+    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw ||
            k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
            k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
            k == BodyPartKind::k_ankle_joint;
@@ -2600,9 +2601,10 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
         bool const bare_pelvis = kind == BodyPartKind::k_pelvis && layout.pelvis_chevrons == 0 &&
                                  layout.hip_tasset_chevrons == 0;
         bool const bare_thigh = kind == BodyPartKind::k_thigh && layout.thigh_chevrons == 0;
+        bool const bare_head = kind == BodyPartKind::k_head && !layout.chin_shell;
         bool const empty = armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen ||
                            bare_shoulder || bare_foot || bare_upper_arm || bare_pelvis ||
-                           bare_thigh;
+                           bare_thigh || bare_head;
         EXPECT_EQ(m_layers[i].armor.vertices.empty(), empty);
         EXPECT_EQ(m_layers[i].armor.indices.empty(), empty);
     }
@@ -2706,13 +2708,18 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
         if (body()[i].kind != BodyPartKind::k_head) continue;
         FrameOffsetMm const joint = jointOf(body()[i]);
         ASSERT_FALSE(m_layers[i].base.vertices.empty());
-        for (EntityMeshData const* layer : {&m_layers[i].base, &m_layers[i].armor}) {
+        double const armour_reach =
+            static_cast<double>((k_plate_seat_gap + (2 * k_chest_shell_layer) + k_shell_layer_gap -
+                                 armorLayout(GetParam()).plate_thickness)
+                                    .numerical_value_in(mm));
+        for (auto const& [layer, allowed] : {std::pair{&m_layers[i].base, 0.5},
+                                             std::pair{&m_layers[i].armor, armour_reach + 0.5}}) {
             double worst = -1e18;
             for (EntityVertex const& v : layer->vertices) {
                 V3 const p = bodyFramePoint(v, joint);
                 worst = std::max(worst, helmetEnvelopeOutsideMm(GetParam(), p[0], p[1], p[2]));
             }
-            EXPECT_LE(worst, 0.5);
+            EXPECT_LE(worst, allowed);
         }
         return;
     }
@@ -3127,6 +3134,175 @@ TEST(SurfaceHitTest, IsDeterministic) {
     ASSERT_TRUE(b.has_value());
     EXPECT_EQ(a->point, b->point);
     EXPECT_EQ(a->normal, b->normal);
+}
+
+// --- surfaceHit over a signed function ---
+
+std::function<double(V3 const&)> sphereOutside(V3 const& c, double r) {
+    return [c, r](V3 const& p) { return dist(p, c) - r; };
+}
+
+TEST(SurfaceHitFunctionTest, ASphereHitHeadOnLiesOnItWithTheRadialNormal) {
+    auto const f = sphereOutside({0, 0, 100}, 50);
+    expectHit(surfaceHit(f, {0, 0, 1000}, {0, 0, -1}, 2000), {0, 0, 150}, {0, 0, 1});
+    expectHit(surfaceHit(f, {-800, 0, 100}, {1, 0, 0}, 2000), {-50, 0, 100}, {-1, 0, 0});
+}
+
+TEST(SurfaceHitFunctionTest, ABoxPartsOutsideFunctionHitHeadOnLiesOnItsFace) {
+    BodyPart const box = boxPart();
+    std::function<double(V3 const&)> const f = [&box](V3 const& p) {
+        return bodyPartOutsideMm(box, p[0], p[1], p[2]);
+    };
+    expectHit(surfaceHit(f, {0, 0, 1000}, {0, 0, -1}, 2000), {0, 0, 80}, {0, 0, 1});
+}
+
+TEST(SurfaceHitFunctionTest, ARayPassingOrLeavingTheSurfaceIsAMiss) {
+    auto const f = sphereOutside({0, 0, 0}, 50);
+    EXPECT_FALSE(surfaceHit(f, {200, 0, 1000}, {0, 0, -1}, 3000).has_value());
+    EXPECT_FALSE(surfaceHit(f, {0, 0, 1000}, {0, 0, 1}, 3000).has_value());
+}
+
+TEST(SurfaceHitFunctionTest, AMaximumShorterThanTheDistanceIsAMiss) {
+    auto const f = sphereOutside({0, 0, 0}, 50);
+    EXPECT_FALSE(surfaceHit(f, {0, 0, 1000}, {0, 0, -1}, 900).has_value());
+    EXPECT_TRUE(surfaceHit(f, {0, 0, 1000}, {0, 0, -1}, 975).has_value());
+}
+
+TEST(SurfaceHitFunctionTest, AnOriginInsideIsNoHitAndOneOnTheSurfaceIsItsOwnHit) {
+    auto const f = sphereOutside({0, 0, 0}, 50);
+    EXPECT_FALSE(surfaceHit(f, {0, 0, 10}, {0, 0, 1}, 1000).has_value());
+    expectHit(surfaceHit(f, {0, 50, 0}, {0, 1, 0}, 1000), {0, 50, 0}, {0, 1, 0});
+}
+
+TEST(SurfaceHitFunctionTest, ThePartsOverloadEqualsItOnTheLeastPartOutside) {
+    BodyPart const parts[] = {ellipsoidPart(), capsulePart()};
+    std::function<double(V3 const&)> const least = [&parts](V3 const& p) {
+        double f = 1e18;
+        for (BodyPart const& part : parts) {
+            f = std::min(f, bodyPartOutsideMm(part, p[0], p[1], p[2]));
+        }
+        return f;
+    };
+    std::pair<V3, V3> const rays[] = {{{400, 200, 150}, unit({-400, -200, -50})},
+                                      {{0, 0, 1000}, {0, 0, -1}},
+                                      {{0, 500, 0}, {0, -1, 0}},
+                                      {{500, 0, 1000}, {0, 0, -1}}};
+    for (auto const& [origin, dir] : rays) {
+        std::optional<SurfaceHit> const by_parts = surfaceHit(parts, origin, dir, 2000);
+        std::optional<SurfaceHit> const by_function = surfaceHit(least, origin, dir, 2000);
+        ASSERT_EQ(by_parts.has_value(), by_function.has_value());
+        if (!by_parts) continue;
+        EXPECT_EQ(by_parts->point, by_function->point);
+        EXPECT_EQ(by_parts->normal, by_function->normal);
+    }
+}
+
+// --- the helmet's chin plates (suits with `chin_shell`) ---
+
+// One chin plate: a `buildShellPlate` of 3 x 3 points, double layer, with standoffs.
+constexpr std::size_t k_chin_plate_layer_vertices = 2 * 36 * 4;
+constexpr std::size_t k_chin_plate_vertices = k_chin_plate_layer_vertices + 144;
+
+class ChinPlatesTest : public ::testing::TestWithParam<suit::SuitType> {
+   protected:
+    void SetUp() override {
+        if (!armorLayout(GetParam()).chin_shell) GTEST_SKIP() << "no chin shell";
+        std::span<BodyPart const> const body = suitCoreBody(GetParam());
+        std::size_t const head = partIndex(body, BodyPartKind::k_head);
+        ASSERT_LT(head, body.size());
+        m_armor = cachedLayers(GetParam())[head].armor;
+        m_joint = suitSkeleton(GetParam())
+                      .joint[static_cast<std::size_t>(
+                          bodyPartBones(BodyPartKind::k_head, body[head].side).bone)];
+    }
+    double shellOutside(std::size_t v) const {
+        V3 const p = bodyFramePoint(m_armor.vertices[v], m_joint);
+        return helmetShellOutsideMm(GetParam(), p[0], p[1], p[2]);
+    }
+    EntityMeshData m_armor;
+    FrameOffsetMm m_joint{};
+};
+
+INSTANTIATE_TEST_SUITE_P(EverySuit, ChinPlatesTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+TEST(ChinPlatesSuitsTest, SomeShippedSuitHasAChinShell) {
+    bool any = false;
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        any = any || armorLayout(t).chin_shell;
+    }
+    EXPECT_TRUE(any);
+}
+
+TEST_P(ChinPlatesTest, TheArmourIsTwoDoubleLayerPlatesOnUndersuitStandoffs) {
+    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
+    EXPECT_EQ(m_armor.indices.size(), m_armor.vertices.size());
+    for (std::size_t p = 0; p < 2; ++p) {
+        std::size_t const at = p * k_chin_plate_vertices;
+        for (std::size_t v = at; v < at + k_chin_plate_vertices; ++v) {
+            MeshTone const expected =
+                v < at + k_chin_plate_layer_vertices ? MeshTone::k_primary : MeshTone::k_undersuit;
+            EXPECT_EQ(m_armor.vertices[v].tone, static_cast<std::uint32_t>(expected))
+                << p << " " << v;
+        }
+    }
+    expectHardEdged(m_armor);
+}
+
+TEST_P(ChinPlatesTest, TheRightPlateComesFirstAndTheLeftIsItMirroredInX) {
+    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
+    V3 right_sum{0, 0, 0};
+    V3 left_sum{0, 0, 0};
+    for (std::size_t v = 0; v < k_chin_plate_vertices; ++v) {
+        right_sum = add(right_sum, v3(m_armor.vertices[v].position));
+        left_sum = add(left_sum, v3(m_armor.vertices[k_chin_plate_vertices + v].position));
+    }
+    EXPECT_GT(right_sum[0], 0.0);
+    EXPECT_LT(left_sum[0], 0.0);
+    // Every vertex of one plate has a vertex of the other at its mirror image in x.
+    auto const worst_mirror_gap = [this](std::size_t from, std::size_t into) {
+        double worst = 0.0;
+        for (std::size_t v = 0; v < k_chin_plate_vertices; ++v) {
+            V3 p = v3(m_armor.vertices[from + v].position);
+            p[0] = -p[0];
+            double best = 1e18;
+            for (std::size_t w = 0; w < k_chin_plate_vertices; ++w) {
+                best = std::min(best, dist(p, v3(m_armor.vertices[into + w].position)));
+            }
+            worst = std::max(worst, best);
+        }
+        return worst;
+    };
+    EXPECT_LE(worst_mirror_gap(0, k_chin_plate_vertices), k_tol);
+    EXPECT_LE(worst_mirror_gap(k_chin_plate_vertices, 0), k_tol);
+}
+
+TEST_P(ChinPlatesTest, EachPlatesInnerFaceSitsTheSeatGapOutOnTheHelmetShell) {
+    ASSERT_EQ(m_armor.vertices.size(), 2 * k_chin_plate_vertices);
+    double const gs = mmOf(k_plate_seat_gap);
+    for (std::size_t p = 0; p < 2; ++p) {
+        SCOPED_TRACE(p);
+        std::size_t const at = p * k_chin_plate_vertices;
+        double plate_least = 1e18;
+        for (std::size_t v = at; v < at + k_chin_plate_layer_vertices; ++v) {
+            plate_least = std::min(plate_least, shellOutside(v));
+        }
+        expectSeatedAt(plate_least, gs, "chin plate");
+    }
+}
+
+TEST_P(ChinPlatesTest, EveryChinVertexLiesBelowTheLowestOpticByAnOpticRadius) {
+    std::span<EyeOrb const> const optics = suitHelmetOptics(GetParam());
+    ASSERT_FALSE(optics.empty());
+    double lowest = 1e18;
+    for (EyeOrb const& o : optics) lowest = std::min(lowest, rfu(o.center)[2]);
+    double highest = -1e18;
+    for (EntityVertex const& v : m_armor.vertices) {
+        highest = std::max(highest, bodyFramePoint(v, m_joint)[2]);
+    }
+    EXPECT_LE(highest, lowest - mmOf(k_eye_orb_radius));
 }
 
 // --- the arm armour's seats, laps and the pauldron's bound ---

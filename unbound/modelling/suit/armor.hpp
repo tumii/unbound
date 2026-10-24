@@ -24,9 +24,10 @@ inline namespace modelling {
 ///   the shin's front; `boot_shell`: the shell plate on the boot's instep and toe; `chest_shell`:
 ///   the double-layer shell plate over the chest cascade. `upper_arm_chevrons`: down-pointing
 ///   chevrons on the outer upper arm; `shoulder_shell`: the double-layer shell plate over the
-///   shoulder cap. `pelvis_chevrons`: the front cascade's continuation on the pelvis, to the
-///   crotch; `hip_tasset_chevrons`: the chevron stack on each hip's outer side; `thigh_chevrons`:
-///   the chevron stack on each thigh's front-outer side.
+///   shoulder cap; `chin_shell`: the two double-layer plates on the helmet's chin and lower face.
+///   `pelvis_chevrons`: the front cascade's continuation on the pelvis, to the crotch;
+///   `hip_tasset_chevrons`: the chevron stack on each hip's outer side; `thigh_chevrons`: the
+///   chevron stack on each thigh's front-outer side.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     bool scale_mail;
@@ -48,6 +49,7 @@ struct ArmorLayout {
     bool boot_shell;
     bool chest_shell;
     bool shoulder_shell;
+    bool chin_shell;
     constexpr bool operator==(ArmorLayout const&) const = default;
 };
 
@@ -84,7 +86,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shin_shell = false,
                     .boot_shell = false,
                     .chest_shell = false,
-                    .shoulder_shell = false},
+                    .shoulder_shell = false,
+                    .chin_shell = false},
         ArmorLayout{.plate_thickness = 9 * mm,
                     .scale_mail = true,
                     .chest_chevrons = 5,
@@ -104,7 +107,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shin_shell = false,
                     .boot_shell = false,
                     .chest_shell = false,
-                    .shoulder_shell = false},
+                    .shoulder_shell = false,
+                    .chin_shell = false},
         ArmorLayout{.plate_thickness = 10 * mm,
                     .scale_mail = true,
                     .chest_chevrons = 5,
@@ -124,7 +128,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shin_shell = true,
                     .boot_shell = true,
                     .chest_shell = true,
-                    .shoulder_shell = true},
+                    .shoulder_shell = true,
+                    .chin_shell = true},
     }};
 
 /// \brief The Deep armour layout of `suit`: `k_armor_layouts[suit]`.
@@ -271,9 +276,8 @@ namespace detail {
 /// \brief Whether `heavier` extends `lighter`: `heavier` is at least as thick
 ///   (`plate_thickness`), has scale mail when `lighter` has, and at least as many chest, abdomen,
 ///   shoulder, upper-arm, shin, pelvis, hip-tasset and thigh chevrons and eyes per side, and has
-///   every shell plate
-///   (`shin_shell`, `boot_shell`, `chest_shell`, `shoulder_shell`) `lighter` has. Spans and
-///   overlaps are not compared. Pure.
+///   every shell plate (`shin_shell`, `boot_shell`, `chest_shell`, `shoulder_shell`, `chin_shell`)
+///   `lighter` has. Spans and overlaps are not compared. Pure.
 [[nodiscard]] constexpr bool armorLayoutExtends(ArmorLayout const& lighter,
                                                 ArmorLayout const& heavier) {
     return heavier.plate_thickness >= lighter.plate_thickness &&
@@ -290,7 +294,8 @@ namespace detail {
            (!lighter.shin_shell || heavier.shin_shell) &&
            (!lighter.boot_shell || heavier.boot_shell) &&
            (!lighter.chest_shell || heavier.chest_shell) &&
-           (!lighter.shoulder_shell || heavier.shoulder_shell);
+           (!lighter.shoulder_shell || heavier.shoulder_shell) &&
+           (!lighter.chin_shell || heavier.chin_shell);
 }
 
 }  // namespace detail

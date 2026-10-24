@@ -1,6 +1,6 @@
 # PLAN-armor-8-hips: the medium's cascade continued to the crotch, a chevron tasset on each hip, chevron plates on the thighs
 
-Status: ready
+Status: in-progress (parked: one art blocker for the developer, branch worktree-agent-a4edd10eb200d69db)
 Pair: normal (three new armour pieces on the shared seating and grid rules; one layout extension; presentation only)
 Backlog source:
 - docs/backlog/consolidate-armor-chapter.md, §2's carried-over decisions:
