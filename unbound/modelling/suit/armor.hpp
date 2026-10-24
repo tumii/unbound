@@ -24,7 +24,8 @@ inline namespace modelling {
 ///   percentage of its pitch. `eyes_per_side`: helmet optics on each side (`buildEyeOrbs`); the
 ///   suit has twice as many. `shin_shell`: the double-layer shell plate on the shin's front;
 ///   `boot_shell`: the shell plate on the boot's instep and toe; `chest_shell`: the double-layer
-///   shell plate over the chest cascade.
+///   shell plate over the chest cascade. `upper_arm_chevrons`: down-pointing chevrons on the outer
+///   upper arm; `shoulder_shell`: the double-layer shell plate over the shoulder cap.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     MilliMeterI32 scale_thickness;
@@ -37,11 +38,13 @@ struct ArmorLayout {
     U8 abdomen_top_span_percent;
     U8 abdomen_bottom_span_percent;
     U8 shoulder_chevrons;
+    U8 upper_arm_chevrons;
     U8 shin_chevrons;
     U8 eyes_per_side;
     bool shin_shell;
     bool boot_shell;
     bool chest_shell;
+    bool shoulder_shell;
     constexpr bool operator==(ArmorLayout const&) const = default;
 };
 
@@ -70,11 +73,13 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_top_span_percent = 70,
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 2,
+                    .upper_arm_chevrons = 0,
                     .shin_chevrons = 3,
                     .eyes_per_side = 3,
                     .shin_shell = false,
                     .boot_shell = false,
-                    .chest_shell = false},
+                    .chest_shell = false,
+                    .shoulder_shell = false},
         ArmorLayout{.plate_thickness = 9 * mm,
                     .scale_thickness = 3 * mm,
                     .scale_mail = true,
@@ -86,11 +91,13 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_top_span_percent = 70,
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
+                    .upper_arm_chevrons = 2,
                     .shin_chevrons = 4,
                     .eyes_per_side = 4,
                     .shin_shell = false,
                     .boot_shell = false,
-                    .chest_shell = false},
+                    .chest_shell = false,
+                    .shoulder_shell = false},
         ArmorLayout{.plate_thickness = 10 * mm,
                     .scale_thickness = 3 * mm,
                     .scale_mail = true,
@@ -102,11 +109,13 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_top_span_percent = 70,
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
+                    .upper_arm_chevrons = 2,
                     .shin_chevrons = 4,
                     .eyes_per_side = 5,
                     .shin_shell = true,
                     .boot_shell = true,
-                    .chest_shell = true},
+                    .chest_shell = true,
+                    .shoulder_shell = true},
     }};
 
 /// \brief The Deep armour layout of `suit`: `k_armor_layouts[suit]`.
@@ -115,7 +124,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   `chevron_overlap_percent <= 50` (a lower-outside lap needs it, see `armorReach`); every span
 ///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span;
 ///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
-///   `shin_chevrons >= 1`; `eyes_per_side` in [3, 5]. Across
+///   `upper_arm_chevrons <= 4`; `shin_chevrons >= 1`; `eyes_per_side` in [3, 5]. Across
 ///   suits: the light has no `scale_mail`, no chest or abdomen chevrons and fewer shoulder chevrons
 ///   than the medium; the medium has `scale_mail`, more shin chevrons and more eyes per side than
 ///   the light; every heavier suit's layout extends every lighter one's
@@ -234,14 +243,15 @@ namespace detail {
            layout.abdomen_bottom_span_percent <= layout.abdomen_top_span_percent &&
            layout.abdomen_top_span_percent <= layout.chest_chevron_span_percent &&
            (layout.abdomen_chevrons == 0 || layout.chest_chevrons > 0) &&
-           layout.shoulder_chevrons >= 1 && layout.shin_chevrons >= 1 &&
-           layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
+           layout.shoulder_chevrons >= 1 && layout.upper_arm_chevrons <= 4 &&
+           layout.shin_chevrons >= 1 && layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
 }
 
 /// \brief Whether `heavier` extends `lighter`: `heavier` is at least as thick
 ///   (`plate_thickness`), has scale mail when `lighter` has, and at least as many chest, abdomen,
-///   shoulder and shin chevrons and eyes per side, and has every shell plate (`shin_shell`,
-///   `boot_shell`, `chest_shell`) `lighter` has. Spans and overlaps are not compared. Pure.
+///   shoulder, upper-arm and shin chevrons and eyes per side, and has every shell plate
+///   (`shin_shell`, `boot_shell`, `chest_shell`, `shoulder_shell`) `lighter` has. Spans and
+///   overlaps are not compared. Pure.
 [[nodiscard]] constexpr bool armorLayoutExtends(ArmorLayout const& lighter,
                                                 ArmorLayout const& heavier) {
     return heavier.plate_thickness >= lighter.plate_thickness &&
@@ -249,11 +259,13 @@ namespace detail {
            heavier.chest_chevrons >= lighter.chest_chevrons &&
            heavier.abdomen_chevrons >= lighter.abdomen_chevrons &&
            heavier.shoulder_chevrons >= lighter.shoulder_chevrons &&
+           heavier.upper_arm_chevrons >= lighter.upper_arm_chevrons &&
            heavier.shin_chevrons >= lighter.shin_chevrons &&
            heavier.eyes_per_side >= lighter.eyes_per_side &&
            (!lighter.shin_shell || heavier.shin_shell) &&
            (!lighter.boot_shell || heavier.boot_shell) &&
-           (!lighter.chest_shell || heavier.chest_shell);
+           (!lighter.chest_shell || heavier.chest_shell) &&
+           (!lighter.shoulder_shell || heavier.shoulder_shell);
 }
 
 }  // namespace detail

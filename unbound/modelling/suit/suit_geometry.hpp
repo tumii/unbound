@@ -970,6 +970,22 @@ static_assert(chestShellFits(suit::SuitType::k_light));
 static_assert(chestShellFits(suit::SuitType::k_medium));
 static_assert(chestShellFits(suit::SuitType::k_heavy));
 
+/// \brief Whether the shoulder shell of `type` stays inside the full-inflation envelope:
+///   `k_plate_seat_gap + 5 plate_thickness + k_shell_gap + k_shell_layer_gap <= inflation` when
+///   `armorLayout(type).shoulder_shell`, true without a shoulder shell. Static_asserted for every
+///   suit. Pure.
+/// \pre `type` valid.
+[[nodiscard]] constexpr bool shoulderShellFits(suit::SuitType type) {
+    return !armorLayout(type).shoulder_shell || k_plate_seat_gap +
+                                                        (5 * armorLayout(type).plate_thickness) +
+                                                        k_shell_gap + k_shell_layer_gap <=
+                                                    suitGeometry(type).body_proportions.inflation;
+}
+
+static_assert(shoulderShellFits(suit::SuitType::k_light));
+static_assert(shoulderShellFits(suit::SuitType::k_medium));
+static_assert(shoulderShellFits(suit::SuitType::k_heavy));
+
 /// \brief Whether `eyeRestPoint(p)` lies strictly inside the helmet ellipsoid of `p` (semi-axes
 ///   `helmet_half` about `bodyLandmarks(p).head_center`). Pure, integer arithmetic.
 [[nodiscard]] constexpr bool eyeInsideHelmet(BodyProportions const& p) {
