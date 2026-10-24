@@ -47,6 +47,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/profile/profile_data.hpp"
@@ -56,6 +57,7 @@
 namespace unbound {
 
 static_assert(render::k_hud_max_team == k_max_teams);
+static_assert(render::k_hud_weapons_max_rows == k_inventory_slot_count);
 
 namespace {
 

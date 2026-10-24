@@ -1498,6 +1498,7 @@ cc_library(
         ":visuals",
         ":weapon_pips",
         "//src/unbound/overview",
+        "//unbound/game:loadout",
         "//unbound/game:game_mode",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",

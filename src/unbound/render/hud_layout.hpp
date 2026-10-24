@@ -289,11 +289,16 @@ struct HudFit {
 
 /// \brief Re-sizes and re-places the named elements of a player HUD layout so they fill the free
 ///   space of a `viewport_w` x `viewport_h` screen without overlapping their neighbours.
-/// \detail Every non-empty line is parsed with parseHudElement; only enabled elements that parse
-///   take part, and rects are `resolveHudRect(e, viewport_w, viewport_h, 0, 0)`. An element "named
-///   N" is the first enabled element (in line order) whose `name` is N. "Group X" is every enabled
-///   element whose `group` is X. The anchor point of an element is its anchor's screen reference
-///   plus its offset (the point resolveHudRect places its pivot on). g = 16 px.
+/// \detail `viewport_w`/`viewport_h` are the logical viewport (render/ui_scale.hpp's uiViewport
+///   of the screen). Every non-empty line is parsed with parseHudElement; only enabled elements
+///   that parse take part, and rects are `resolveHudRect(e, viewport_w, viewport_h, 0, 0)`. An
+///   element "named N" is the first enabled element (in line order) whose `name` is N. "Group X" is
+///   every enabled element whose `group` is X. The anchor point of an element is its anchor's
+///   screen reference plus its offset (the point resolveHudRect places its pivot on). g = 16 px. In
+///   every edge computation below (L, R, T, B), an enabled `panel` that shares a non-empty `group`
+///   with an enabled `weapons` element counts with height `max(h, k_hud_weapons_max_rows *
+///   k_hud_row_pitch_px + 2 * k_hud_row_backdrop_margin_px)`, its bottom edge fixed (the height
+///   render/hud.cpp grows a weapons backdrop to for the heavy's six rows).
 ///   - `compass`: width = 2*min(cx - L, R - cx) - 2g, where cx is its anchor point's x, L the max
 ///     right edge (x + w) of group `status` (0 if the group is empty) and R the min left edge of
 ///     group `weapons` (viewport_w if empty). Height unchanged.
@@ -302,9 +307,14 @@ struct HudFit {
 ///     bottom edge (y + h) of `minimap` (0 if absent) and B the min top edge of groups `status`
 ///     and `weapons` together (viewport_h if both are empty). Width unchanged.
 ///   - `chat`: offset_x moves so its rect's left edge = the fitted `speed_l` rect's right edge + g
-///     (only when `speed_l` is present). Size unchanged.
+///     (only when `speed_l` is present). Height unchanged.
 ///   - `eventlog`: offset_x moves so its rect's right edge = the fitted `speed_r` rect's left edge
-///     - g (only when `speed_r` is present). Size unchanged.
+///     - g (only when `speed_r` is present). Height unchanged.
+///   - Centre column: with an enabled element named `score` (rect S), after chat's move its width
+///     becomes `min(w, S.x - g - chat.x)`, and after the event log's move its width becomes
+///     `min(w, eventlog.x + eventlog.w - (S.x + S.w + g))`, keeping its right edge (its offset_x
+///     unchanged by this step). A width this step would make below 32 leaves that width unchanged
+///     and appends "<name>: no room at <w>x<h>". Without `score` neither width changes.
 ///   Anything a rule names but the layout lacks or has disabled is skipped silently. Compass and
 ///   bar lengths are computed from the input layout. A computed length below 32 px leaves that
 ///   element unchanged (for the bars: both bars) and appends "<name>: no room at <w>x<h>" (w, h
@@ -315,8 +325,10 @@ struct HudFit {
 ///   ones, is returned byte for byte. Idempotent: fitting the result again at the same viewport
 ///   returns the same lines. Pure.
 ///   For the layout the shipped configs/default.hud.cfg carries (status/weapons groups, minimap,
-///   `speed_l`/`speed_r`, chat, eventlog, keys above the compass), fitted at any 16:9 viewport of
-///   at least 1280x720, no two enabled sized elements that share no group intersect. The
+///   `speed_l`/`speed_r`, chat, eventlog, keys above the compass), fitted at any viewport of at
+///   least 1280x720 (any aspect), and also unfitted at any such viewport, no two enabled sized
+///   elements that share no group intersect, with every weapons backdrop panel taken at the
+///   height of the edge rule above. The
 ///   GameConfig schema's own hud_element defaults (one right-hand `speed` bar, keys bottom-right)
 ///   are outside this guarantee: neither a bar named `speed` nor `keys` is fitted.
 /// \pre viewport_w > 0 && viewport_h > 0.
@@ -406,14 +418,9 @@ struct CrosshairSet {
 ///   `minimap` top-left; a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
 ///   weapons box; the central `score` bar (team scores + match clock); the bottom `compass`
 ///   navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`); and
-///   `eventlog` top-right, fixed-pixel `offset=-16,88 size=520,360` -- at 1920x1080 that sits
-///   directly under the `score` bar's own bottom edge (a small, resolution-independent clearance)
-///   and ends above the vertical `speed` bar's own top edge; at 1280x720 the same fixed offsets
-///   place this reserved rect over the (shorter, vertically-centred) speed bar, though
-///   `render/hud.cpp`'s `drawEventLogElement` only ever plates the lines actually shown, so in
-///   practice the visible plate reaches only as far down as however many lines are on screen,
-///   rarely the full reserved height -- every one carrying a `name=`; lines 19..64 empty. Parses
-///   with zero errors.
+///   `eventlog` top-right, under the `score` bar -- every one carrying a `name=`; lines 19..64
+///   empty. Parses with zero errors. Already fitted at 1280x720:
+///   `fitHudLines(defaultHudLines(), 1280, 720).lines == defaultHudLines()` with no warnings.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render

@@ -553,7 +553,7 @@ struct GameConfig {
     std::string hud_element_9 =
         "type=weapons name=weapons group=weapons anchor=bottom-right offset=-24,-24 "
         "size=200,160";
-    std::string hud_element_10 = "type=chat name=chat anchor=top-left offset=16,212 size=520,240";
+    std::string hud_element_10 = "type=chat name=chat anchor=top-left offset=60,212 size=344,240";
     std::string hud_element_11 =
         "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     std::string hud_element_12 =
@@ -568,11 +568,11 @@ struct GameConfig {
         "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
         "team_border=1 team_bg=1";
     std::string hud_element_16 =
-        "type=compass name=compass anchor=bottom offset=0,-16 size=320,36 bg=#00000070 border=1 "
+        "type=compass name=compass anchor=bottom offset=0,-16 size=784,36 bg=#00000070 border=1 "
         "team_border=1 team_bg=1";
     std::string hud_element_17 = "type=announce name=announce anchor=top offset=0,200 font=20";
     std::string hud_element_18 =
-        "type=eventlog name=eventlog anchor=top-right offset=-16,88 size=520,360";
+        "type=eventlog name=eventlog anchor=top-right offset=-60,88 size=344,360";
     std::string hud_element_19;
     std::string hud_element_20;
     std::string hud_element_21;
@@ -640,11 +640,11 @@ struct GameConfig {
     std::string spectator_element_6 =
         "type=minimap name=minimap anchor=top-left offset=12,12 size=180,180";
     std::string spectator_element_7 =
-        "type=bar name=health anchor=bottom offset=-160,-110 size=100,10 stat=health";
+        "type=bar name=health anchor=top offset=-140,76 size=100,10 stat=health";
     std::string spectator_element_8 =
-        "type=bar name=shield anchor=bottom offset=0,-110 size=100,10 stat=shield";
+        "type=bar name=shield anchor=top offset=0,76 size=100,10 stat=shield";
     std::string spectator_element_9 =
-        "type=bar name=energy anchor=bottom offset=160,-110 size=100,10 stat=energy";
+        "type=bar name=energy anchor=top offset=140,76 size=100,10 stat=energy";
     std::string spectator_element_10 =
         "type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44";
     std::string spectator_element_11 =

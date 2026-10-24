@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+
 // The one row shape every HUD bar draws with: a status `bar` element and each row of a `weapons`
 // element share this exact caption/bar/value geometry, so a status bar and a weapon row read as the
 // same family. Plain data, no algorithm -- render/hud.cpp's drawBarElement and drawWeaponsElement
@@ -37,5 +39,10 @@ inline constexpr float k_hud_row_pitch_px = 32.0f;
 ///   content plus this margin on every edge (defaultHudLines' own sizes: 216x176 = 200x160 + 2*8,
 ///   186x112 = 170x96 + 2*8).
 inline constexpr float k_hud_row_backdrop_margin_px = 8.0f;
+
+/// \brief Rows a full weapons panel shows: melee, the four weapon positions and the arm row
+///   (the heavy's loadout); equal to game/loadout.hpp's k_inventory_slot_count (render/hud.cpp
+///   static_asserts it; this leaf may not depend on `game`).
+inline constexpr std::size_t k_hud_weapons_max_rows = 6;
 
 }  // namespace unbound::render
