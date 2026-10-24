@@ -24,7 +24,9 @@ inline namespace modelling {
 ///   the shin's front; `boot_shell`: the shell plate on the boot's instep and toe; `chest_shell`:
 ///   the double-layer shell plate over the chest cascade. `upper_arm_chevrons`: down-pointing
 ///   chevrons on the outer upper arm; `shoulder_shell`: the double-layer shell plate over the
-///   shoulder cap.
+///   shoulder cap. `pelvis_chevrons`: the front cascade's continuation on the pelvis, to the
+///   crotch; `hip_tasset_chevrons`: the chevron stack on each hip's outer side; `thigh_chevrons`:
+///   the chevron stack on each thigh's front-outer side.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     bool scale_mail;
@@ -38,6 +40,9 @@ struct ArmorLayout {
     U8 shoulder_chevrons;
     U8 upper_arm_chevrons;
     U8 shin_chevrons;
+    U8 pelvis_chevrons;
+    U8 hip_tasset_chevrons;
+    U8 thigh_chevrons;
     U8 eyes_per_side;
     bool shin_shell;
     bool boot_shell;
@@ -72,6 +77,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shoulder_chevrons = 2,
                     .upper_arm_chevrons = 0,
                     .shin_chevrons = 3,
+                    .pelvis_chevrons = 0,
+                    .hip_tasset_chevrons = 0,
+                    .thigh_chevrons = 0,
                     .eyes_per_side = 3,
                     .shin_shell = false,
                     .boot_shell = false,
@@ -89,6 +97,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shoulder_chevrons = 4,
                     .upper_arm_chevrons = 2,
                     .shin_chevrons = 4,
+                    .pelvis_chevrons = 2,
+                    .hip_tasset_chevrons = 2,
+                    .thigh_chevrons = 3,
                     .eyes_per_side = 4,
                     .shin_shell = false,
                     .boot_shell = false,
@@ -106,6 +117,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .shoulder_chevrons = 4,
                     .upper_arm_chevrons = 2,
                     .shin_chevrons = 4,
+                    .pelvis_chevrons = 2,
+                    .hip_tasset_chevrons = 2,
+                    .thigh_chevrons = 3,
                     .eyes_per_side = 5,
                     .shin_shell = true,
                     .boot_shell = true,
@@ -119,7 +133,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   `chevron_overlap_percent <= 50` (a lower-outside lap needs it, see `armorReach`); every span
 ///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span;
 ///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
-///   `upper_arm_chevrons <= 4`; `shin_chevrons >= 1`; `eyes_per_side` in [3, 5]. Across
+///   `upper_arm_chevrons <= 4`; `shin_chevrons >= 1`; `pelvis_chevrons`, `hip_tasset_chevrons` and
+///   `thigh_chevrons` each `<= 4`; `pelvis_chevrons > 0` only with `abdomen_chevrons > 0` (it
+///   continues that cascade); `eyes_per_side` in [3, 5]. Across
 ///   suits: the light has no `scale_mail`, no chest or abdomen chevrons and fewer shoulder chevrons
 ///   than the medium; the medium has `scale_mail`, more shin chevrons and more eyes per side than
 ///   the light; every heavier suit's layout extends every lighter one's
@@ -168,7 +184,11 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   `k_shoulder_joint` `g_s + 3 t` when `shoulder_chevrons > 0` (the pauldron), plus `k_shell_gap
 ///   + k_shell_layer_gap + 2 t` when `shoulder_shell`, else 0; for `k_upper_arm` `g_s + 3 t` when
 ///   `upper_arm_chevrons > 0`, else 0; for `k_forearm` `t` (the hull); for `k_shin` `4 t`, plus `2
-///   t + k_shell_gap + k_shell_layer_gap` when `shin_shell`; 0 for every other kind.
+///   t + k_shell_gap + k_shell_layer_gap` when `shin_shell`; for `k_pelvis` `g_s + 3 t` when
+///   `pelvis_chevrons > 0` or `hip_tasset_chevrons > 0` (the cascade and the tassets, measured
+///   against the union of the core pelvis and each side's core hip joint and thigh parts, onto
+///   which the tassets are cast), else 0; for `k_thigh` `g_s + 3 t` when `thigh_chevrons > 0`, else
+///   0; 0 for every other kind.
 /// \detail A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
 ///   further out than its lower), so the lower piece's inner face clears the upper piece's outer
 ///   face wherever they lap by at most half a piece; with the seat over a curved surface (at most
@@ -203,15 +223,18 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
             return layout.upper_arm_chevrons > 0 ? cast_chevrons : 0 * mm;
         case BodyPartKind::k_forearm:
             return t;
+        case BodyPartKind::k_pelvis:
+            return layout.pelvis_chevrons > 0 || layout.hip_tasset_chevrons > 0 ? cast_chevrons
+                                                                                : 0 * mm;
+        case BodyPartKind::k_thigh:
+            return layout.thigh_chevrons > 0 ? cast_chevrons : 0 * mm;
         case BodyPartKind::k_head:
         case BodyPartKind::k_jaw:
         case BodyPartKind::k_neck:
-        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
-        case BodyPartKind::k_thigh:
         case BodyPartKind::k_knee_joint:
         case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
@@ -239,12 +262,16 @@ namespace detail {
            layout.abdomen_top_span_percent <= layout.chest_chevron_span_percent &&
            (layout.abdomen_chevrons == 0 || layout.chest_chevrons > 0) &&
            layout.shoulder_chevrons >= 1 && layout.upper_arm_chevrons <= 4 &&
-           layout.shin_chevrons >= 1 && layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
+           layout.shin_chevrons >= 1 && layout.pelvis_chevrons <= 4 &&
+           layout.hip_tasset_chevrons <= 4 && layout.thigh_chevrons <= 4 &&
+           (layout.pelvis_chevrons == 0 || layout.abdomen_chevrons > 0) &&
+           layout.eyes_per_side >= 3 && layout.eyes_per_side <= 5;
 }
 
 /// \brief Whether `heavier` extends `lighter`: `heavier` is at least as thick
 ///   (`plate_thickness`), has scale mail when `lighter` has, and at least as many chest, abdomen,
-///   shoulder, upper-arm and shin chevrons and eyes per side, and has every shell plate
+///   shoulder, upper-arm, shin, pelvis, hip-tasset and thigh chevrons and eyes per side, and has
+///   every shell plate
 ///   (`shin_shell`, `boot_shell`, `chest_shell`, `shoulder_shell`) `lighter` has. Spans and
 ///   overlaps are not compared. Pure.
 [[nodiscard]] constexpr bool armorLayoutExtends(ArmorLayout const& lighter,
@@ -256,6 +283,9 @@ namespace detail {
            heavier.shoulder_chevrons >= lighter.shoulder_chevrons &&
            heavier.upper_arm_chevrons >= lighter.upper_arm_chevrons &&
            heavier.shin_chevrons >= lighter.shin_chevrons &&
+           heavier.pelvis_chevrons >= lighter.pelvis_chevrons &&
+           heavier.hip_tasset_chevrons >= lighter.hip_tasset_chevrons &&
+           heavier.thigh_chevrons >= lighter.thigh_chevrons &&
            heavier.eyes_per_side >= lighter.eyes_per_side &&
            (!lighter.shin_shell || heavier.shin_shell) &&
            (!lighter.boot_shell || heavier.boot_shell) &&
