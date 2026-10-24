@@ -2614,3 +2614,13 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "ui_scale_test",
+    srcs = ["ui_scale_test.cc"],
+    deps = [
+        ":ui_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
