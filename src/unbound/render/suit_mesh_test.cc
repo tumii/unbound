@@ -565,6 +565,16 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                     }
                 }
             }
+            if (part.kind == BodyPartKind::k_pelvis) {
+                // The tassets are cast onto the core hip joints and thighs as well: the union with
+                // the pelvis is the envelope.
+                for (BodyPart const& other : body()) {
+                    if (other.kind == BodyPartKind::k_hip_joint ||
+                        other.kind == BodyPartKind::k_thigh) {
+                        value = std::min(value, outside(other, p));
+                    }
+                }
+            }
             if (part.kind == BodyPartKind::k_yoke) {
                 // The straps run over the core chest, yoke and pack: their union is the envelope.
                 for (BodyPart const& other : body()) {
@@ -685,7 +695,7 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsArmour) {
                 EXPECT_EQ(armour == 0u, layout.upper_arm_chevrons == 0);
                 break;
             case BodyPartKind::k_thigh:
-                EXPECT_EQ(armour, 0u);
+                EXPECT_EQ(armour == 0u, layout.thigh_chevrons == 0);
                 break;
             case BodyPartKind::k_forearm:
                 EXPECT_GT(armour, 0u);
@@ -2292,7 +2302,6 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
         std::size_t const emissive = toneCount(m_meshes[i], MeshTone::k_emissive);
         switch (part.kind) {
             case BodyPartKind::k_neck:
-            case BodyPartKind::k_thigh:
             case BodyPartKind::k_forearm:
             case BodyPartKind::k_head:
             case BodyPartKind::k_foot:
@@ -2301,13 +2310,24 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
             case BodyPartKind::k_knee_joint:
             case BodyPartKind::k_jaw:
             case BodyPartKind::k_yoke:
-            case BodyPartKind::k_pelvis:
             case BodyPartKind::k_hand:
             case BodyPartKind::k_ankle_joint:
                 EXPECT_EQ(emissive, 0u);
                 break;
             case BodyPartKind::k_shoulder_joint:
                 EXPECT_EQ(emissive, k_torso_chevron_lips * (a.shoulder_chevrons - 1u));
+                break;
+            case BodyPartKind::k_thigh:
+                EXPECT_EQ(emissive, a.thigh_chevrons > 0
+                                        ? k_torso_chevron_lips * (a.thigh_chevrons - 1u)
+                                        : 0u);
+                break;
+            case BodyPartKind::k_pelvis:
+                // Every cascade chevron's lip; each tasset's but its first.
+                EXPECT_EQ(emissive, k_torso_chevron_lips * (a.pelvis_chevrons +
+                                                            (a.hip_tasset_chevrons > 0
+                                                                 ? 2u * (a.hip_tasset_chevrons - 1u)
+                                                                 : 0u)));
                 break;
             case BodyPartKind::k_upper_arm:
                 EXPECT_EQ(emissive, a.upper_arm_chevrons > 0
@@ -2531,14 +2551,12 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
 
 bool armourAlwaysEmpty(BodyPartKind k) {
     return k == BodyPartKind::k_backpack || k == BodyPartKind::k_head || k == BodyPartKind::k_jaw ||
-           k == BodyPartKind::k_pelvis || k == BodyPartKind::k_elbow_joint ||
-           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
-           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint;
+           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
+           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
+           k == BodyPartKind::k_ankle_joint;
 }
 
-bool armourBareLimbOrNeck(BodyPartKind k) {
-    return k == BodyPartKind::k_neck || k == BodyPartKind::k_thigh;
-}
+bool armourBareLimbOrNeck(BodyPartKind k) { return k == BodyPartKind::k_neck; }
 
 // No base vertex glows: the stalks on the pack slot and the shins have no emissive vertices.
 TEST_P(BuildSuitMeshesTest, EveryBaseIsNonEmptyAndNeitherEmissiveNorSecondary) {
@@ -2563,8 +2581,12 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
         bool const bare_foot = kind == BodyPartKind::k_foot && !layout.boot_shell;
         bool const bare_upper_arm =
             kind == BodyPartKind::k_upper_arm && layout.upper_arm_chevrons == 0;
+        bool const bare_pelvis = kind == BodyPartKind::k_pelvis && layout.pelvis_chevrons == 0 &&
+                                 layout.hip_tasset_chevrons == 0;
+        bool const bare_thigh = kind == BodyPartKind::k_thigh && layout.thigh_chevrons == 0;
         bool const empty = armourAlwaysEmpty(kind) || armourBareLimbOrNeck(kind) || bare_abdomen ||
-                           bare_shoulder || bare_foot || bare_upper_arm;
+                           bare_shoulder || bare_foot || bare_upper_arm || bare_pelvis ||
+                           bare_thigh;
         EXPECT_EQ(m_layers[i].armor.vertices.empty(), empty);
         EXPECT_EQ(m_layers[i].armor.indices.empty(), empty);
     }
