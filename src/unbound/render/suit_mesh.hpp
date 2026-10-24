@@ -323,7 +323,13 @@ struct SuitPartMeshes {
 ///     `g_s` along the normal; `thickness = k_chest_shell_layer`, `layer_gap = k_shell_layer_gap`,
 ///     double layer, `inset = k_shell_outer_inset`, `standoff = g_s`, `standoff_half =
 ///     k_shell_standoff_half_share k_chest_shell_layer`, tone `k_primary`, standoffs
-///     `k_undersuit` (`2 * 36 * 4 + 144` vertices each plate). Every armour vertex has
+///     `k_undersuit` (`2 * 36 * 4 + 144` vertices each plate, in `buildShellPlate`'s order: inner
+///     layer, outer layer, standoffs). Each standoff runs `g_s` along the inner normal from a grid
+///     point `g_s` off the shell, so its axis ends on the shell; its corners end up to about
+///     `standoff_half` plus the shell's curvature inside it (up to about 6.1 mm on the heavy,
+///     inside the opaque shell; `buildShellPlate`'s standoff bound). The left plate is the right
+///     plate mirrored in `x` as a point set (vertex order and winding are not mirrored). Every
+///     armour vertex has
 ///     `helmetEnvelopeOutsideMm <= g_s + 2 k_chest_shell_layer + k_shell_layer_gap -
 ///     plate_thickness + 0.5` (the plates reach past the envelope by up to
 ///     `g_s + 2 k_chest_shell_layer + k_shell_layer_gap - t` on the heavy) and lies below the
