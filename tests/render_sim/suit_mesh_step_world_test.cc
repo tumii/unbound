@@ -111,22 +111,6 @@ double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> con
                                        p.end_radius.numerical_value_in(mm));
 }
 
-// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin
-// core layer; the others are measured, not promised, and their worst excess is logged.
-// Whether armour vertex `v` of part `i` lies inside the integrated pack (the light harness's
-// buried ends: inside the chest envelope or inside the pack).
-bool insideIntegratedPack(suit::SuitType suit, std::size_t i, render3d::EntityVertex const& v) {
-    BodyPart const& part = suitCoreBody(suit)[i];
-    FrameOffsetMm const joint =
-        suitSkeleton(suit)
-            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
-    return bodyPartOutsideMm(
-               integratedPackPart(suit),
-               v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm)),
-               v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm)),
-               v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))) <= 0.5;
-}
-
 // How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: a shin base
 // vertex off the drawn shin, its side's stalks or its side's foot-orb housings (off the housing's
 // zero set by more than a housing cell), whichever is nearer; every other anatomy
@@ -170,9 +154,10 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
     return best;
 }
 
+// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin
+// core layer; the others are measured, not promised, and their worst excess is logged.
 bool envelopeHolds(BodyPartKind k) {
-    return k != BodyPartKind::k_head && k != BodyPartKind::k_chest &&
-           k != BodyPartKind::k_abdomen && k != BodyPartKind::k_backpack &&
+    return k != BodyPartKind::k_head && k != BodyPartKind::k_backpack &&
            k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
            k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
 }
@@ -236,10 +221,20 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 double worst = -1e9;
                 bool const anatomy = hasAnatomy(p.kind);
                 for (render3d::EntityVertex const& v : meshes[i].armor.vertices) {
-                    if (p.kind == BodyPartKind::k_chest && insideIntegratedPack(suit, i, v)) {
-                        continue;
+                    Vec3<double> const q = worldPoint(p, v);
+                    double value = outside(state, p, q, overshoot);
+                    if (p.kind == BodyPartKind::k_yoke) {
+                        // The straps run over the chest, yoke and pack: their union is the
+                        // envelope.
+                        for (std::size_t j = 0; j < poses.count; ++j) {
+                            BodyPartKind const other = poses.parts[j].kind;
+                            if (other == BodyPartKind::k_chest ||
+                                other == BodyPartKind::k_backpack) {
+                                value = std::min(value, outside(state, poses.parts[j], q, 0.0));
+                            }
+                        }
                     }
-                    worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
+                    worst = std::max(worst, value);
                 }
                 if (anatomy) {
                     double const cell = render3d::undersuitCellMm(suit, i);

@@ -62,7 +62,7 @@ With this plan no plate reads the mail seat offset any more, so `S`, `scale_thic
 - `unbound/modelling/suit/armor.hpp`: `shoulder_chevrons` 2/4/4; `armorReach(k_shoulder_joint) = S + 4t`, `(k_forearm) = S + t`; `scale_thickness` is read only by `S` and `armorReach` after PLAN-armor-6.
 - Issues:
   - 26-10-01-02 (a) "mushroom shoulder cap on the heavy", "upper-arm plates splay like feathers"; (b)(2) "the pauldron is a small slab with white dashes", (b)(3) "bare dark forearms in first person (the hull sits on the elbow side)". This plan answers these; the playtest judges them.
-  - 26-10-03-00 (a)(5) two slivers at the heavy's right elbow in first person.
+  - 26-10-03-00 (b) two slivers at the heavy's right elbow in first person.
   - 26-10-01-01 (b), its remaining tube-literal half (forearm hull constants are named; the shin's since PLAN-armor-4).
 
 ## Design
@@ -237,7 +237,7 @@ It runs after PLAN-armor-6-chest. PLAN-armor-8-hips can follow; PLAN-armor-9-hea
 
 Hand-over notes for the orchestrator:
 - 26-10-01-02 (a)'s cap and feather items and (b)(2), (b)(3) are answered (judged in P-REN-26);
-- 26-10-03-00 (a)(5) closes if the first-person shot shows no slivers;
+- 26-10-03-00 (b) closes if the first-person shot shows no slivers;
 - 26-10-01-01 (b) closes;
 - P-REN-26 is new.
 

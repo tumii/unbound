@@ -162,7 +162,7 @@ Do not test: the shares as literals; the look; clipping under strong thigh swing
 
 ## Playtest steps
 
-P-REN-03 (waist and hips; its "known: 26-10-11-00" note goes) and P-REN-05 (plates). Per suit, `--suit-model mesh --weapons melee,none,none,none,none,none --at 100 --size 1280x720`:
+P-REN-03 (waist and hips) and P-REN-05 (plates). Per suit, `--suit-model mesh --weapons melee,none,none,none,none,none --at 100 --size 1280x720`:
 - `--camera front --distance 2500`;
 - `--camera side --distance 2500`;
 - `--camera free --camera-frame body --camera-at 900,900,1000 --look-at 100,0,900` (hip three-quarter);
