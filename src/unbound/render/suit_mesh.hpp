@@ -84,7 +84,7 @@ struct ChevronShape {
 ///   The left wing is the right mirrored in `x` (winding kept outward). `vertices = 72 K`,
 ///   `triangles = 24 K`, `lip_tone` vertices `12 K`. Every vertex lies in `|x| <= span * half.x`,
 ///   `|y| <= half.y`, `z <= half.z (1 + max_k g_k) + lift + thickness`.
-/// \todo ISSUE 26-10-03-00 Fix heavy knee horns and elbow slivers
+/// \todo ISSUE 26-10-03-00 Fix heavy knee horns
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
 /// \brief A faceted partial tube on the segment `start` -> `end` (mm), centred around the unit
@@ -476,6 +476,8 @@ struct SuitPartMeshes {
 /// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 /// \todo ISSUE 26-10-24-02 Pack wings: shoulder orbs float, straps meet the wing post, waist cups
 /// read as pegs
+/// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
+/// columns
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d

@@ -1,9 +1,8 @@
-# Fix heavy knee horns and elbow slivers
+# Fix heavy knee horns
 
 Area: render-3d
-Where: heavy knee plates, heavy right elbow in first person
+Where: heavy knee plates
 
-Heavy-suit plate artifacts. Done when each item below is fixed or decided.
+Heavy-suit plate artifact. Done when the item below is fixed or decided.
 
 - [ ] (a) [heavy knee] Thin forward spikes above the knee ('horns').
-- [ ] (b) [heavy right elbow, first person] Two thin slivers at the heavy's right elbow in first person.
