@@ -28,6 +28,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // The client predicts locally and reconciles against server snapshots. Two
 // properties: (1) after reconciling to a *current* snapshot it is
@@ -162,6 +164,76 @@ TEST(GameClientSoundTest, OwnGrenadeBounceIsReportedOnceAndNotAfterAReconcile) {
             EXPECT_EQ(b.owner, 0U);
         }
     }
+}
+
+// ---- PredictedTick::melee_swings and lastSnapshot ----------------
+
+TEST(GameClientSoundTest, OwnSwingIsReportedOnceOnItsTickAndNotAfterAReconcile) {
+    GameClient client(makeFlatMap(), 0, twoAgents(), 512);
+    std::vector<WorldState> before;
+    int reported = 0;
+    int swing_step = -1;
+    for (int t = 0; t < 10; ++t) {
+        before.push_back(client.state());
+        PlayerInputState input;
+        input.intents.melee_pressed = t == 2;
+        PredictedTick const predicted = client.predict(input);
+        for (MeleeSwingEvent const& swing : predicted.melee_swings) {
+            EXPECT_EQ(swing.owner, 0U);
+            EXPECT_EQ(swing.tick, predicted.controls.tick);
+            ++reported;
+            swing_step = t;
+        }
+    }
+    ASSERT_EQ(reported, 1);
+    EXPECT_EQ(swing_step, 2);
+
+    client.applySnapshot(before[static_cast<std::size_t>(swing_step)]);
+    for (int t = 0; t < 5; ++t) {
+        EXPECT_TRUE(client.predict(PlayerInputState{}).melee_swings.empty()) << t;
+    }
+}
+
+TEST(GameClientSoundTest, ARemoteAgentsSwingIsNeverReported) {
+    WorldState initial = twoAgents();
+    GameClient client(makeFlatMap(), 1, initial, 512);
+    for (int t = 0; t < 10; ++t) {
+        PredictedTick const predicted = client.predict(PlayerInputState{});
+        for (MeleeSwingEvent const& swing : predicted.melee_swings) EXPECT_EQ(swing.owner, 1U);
+        EXPECT_TRUE(predicted.melee_swings.empty()) << t;
+    }
+}
+
+void expectSameAgents(WorldState const& got, WorldState const& want) {
+    ASSERT_EQ(got.agents.size(), want.agents.size());
+    for (std::size_t i = 0; i < want.agents.size(); ++i) {
+        EXPECT_EQ(got.agents[i].spawn.agent_id, want.agents[i].spawn.agent_id);
+        EXPECT_QUANTITY_EQ(got.agents[i].live.body.position.x, want.agents[i].live.body.position.x);
+        EXPECT_QUANTITY_EQ(got.agents[i].live.body.position.y, want.agents[i].live.body.position.y);
+        EXPECT_QUANTITY_EQ(got.agents[i].live.body.position.z, want.agents[i].live.body.position.z);
+        EXPECT_QUANTITY_EQ(got.agents[i].live.body.velocity.z, want.agents[i].live.body.velocity.z);
+        EXPECT_EQ(got.agents[i].live.vitals.armor, want.agents[i].live.vitals.armor);
+    }
+}
+
+TEST(GameClientTest, LastSnapshotIsNullBeforeTheFirstThenTheWorldAsPassed) {
+    GameClient client(makeFlatMap(), 0, twoAgents(), 512);
+    EXPECT_EQ(client.lastSnapshot(), nullptr);
+    for (int t = 0; t < 3; ++t) (void)client.predict(PlayerInputState{});
+
+    WorldState snapshot = twoAgents();
+    snapshot.agents[1].live.body.position.x += 700 * mm;
+    snapshot.agents[1].live.vitals.armor -= 3;
+    client.applySnapshot(snapshot, /*full=*/true);
+    ASSERT_NE(client.lastSnapshot(), nullptr);
+    expectSameAgents(*client.lastSnapshot(), snapshot);
+
+    for (int t = 0; t < 3; ++t) (void)client.predict(PlayerInputState{});
+    WorldState lean = twoAgents();
+    lean.agents[0].live.body.position.y -= 400 * mm;
+    client.applySnapshot(lean, /*full=*/false);
+    ASSERT_NE(client.lastSnapshot(), nullptr);
+    expectSameAgents(*client.lastSnapshot(), lean);
 }
 
 TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
