@@ -297,7 +297,7 @@ struct SuitPartMeshes {
 ///     that is outermost, otherwise on the upper arm's top, and no pauldron vertex lies more than
 ///     `g_s + 3 t` outside `{D, U}` (nor inside it). Envelope: the pauldron and shell are held to
 ///     `armorReach(A, k_shoulder_joint)` outside `{D, U}` (of the part's side), not outside the
-///     core joint part;
+///     core joint part; this envelope is stated at rest only;
 ///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
@@ -411,9 +411,9 @@ struct SuitPartMeshes {
 ///     outside every orb's cavity (`|v - c| >= R + k_pack_orb_gap_mm`, as the torso clause); its
 ///     column clearance is measured, not promised: the rest columns run through the arms' own
 ///     core parts (the undersuit of the upper arm and forearm lies up to 25.2 mm inside a firable
-///     column on every suit; the heavy's upper-arm chevrons up to 22.7 mm), and the heavy's
-///     pauldron lies up to 8.1 mm inside a shoulder orb's column (the light's and the medium's are
-///     clear);
+///     column on every suit; the heavy's upper-arm chevrons up to 22.7 mm), and the pauldron and
+///     shoulder shell lie up to 6.4 mm (light), 8.1 mm (medium) and 21.7 mm (heavy) inside a
+///     firable column;
 ///   - `k_shin` (`R_a` its radius, `R_b` its end radius, `L = |b - a|`, `u` the unit direction `a
 ///     -> b`, `r(x) = R_a + (R_b - R_a) x / L` the cone's radius at along-coordinate `x` from `a`,
 ///     `f` the frame's `+z` made orthogonal to `u`, `s = unit(cross(u, f))`, `n =
