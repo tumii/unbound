@@ -200,16 +200,19 @@ void beginAssemblyFrame(AssemblyState& state, SessionView const& view, ShellSess
 /// \brief The spectator HUD's pointer for one frame: a press on an action and the drags in
 ///   progress.
 /// \detail Nothing happens to a press while spectator_hud_active is false. A press is hit-tested
-///   (render::spectatorHudHit) against the active layout at the display size of `in` (each side
-///   at least 1 px) with last frame's spectator_rows and the view's playback when it is active.
+///   (render::spectatorHudHit) against the active layout at `in.display_width` x
+///   `in.display_height` (each side at least 1 px) at the press position divided by
+///   `in.ui_scale` (presses and `mouse_x` are window pixels, the layout is logical), with last
+///   frame's spectator_rows and the view's playback when it is active.
 ///   A hit sets `hit` and, by kind: k_follow sets follow_agent; k_seek issues a k_jump_to
 ///   PlaybackCommand and starts the timeline scrub on that element; k_jump_by, k_toggle_pause,
 ///   k_faster and k_slower issue the playback command of the same name, and
 ///   SpectatorHudActionKind::k_reset_speed issues PlaybackCommandKind::k_reset; k_set_speed issues
 ///   a k_set_speed command at playbackPercentAtFraction(fraction) and starts the speed-bar drag.
 ///   Without a press, a scrub in progress (spectator HUD on, playback active, element index inside
-///   the layout) issues k_jump_to at the time under mouse_x when it differs from the last sent, and
-///   a speed-bar drag issues k_set_speed the same way; a drag whose conditions fail ends.
+///   the layout) issues k_jump_to at the time under `mouse_x / in.ui_scale` when it differs from
+///   the last sent, and a speed-bar drag issues k_set_speed reading `mouse_x / in.ui_scale` the
+///   same way; a drag whose conditions fail ends.
 ///   spectator_rows are the ones the last assembleFrame built (the HUD hits what was drawn) and
 ///   spectator_hud_active the one beginAssemblyFrame set. stepShell runs this before the frame's
 ///   hot reload, so `reload` holds the layouts as last frame left them; a follow_agent is applied

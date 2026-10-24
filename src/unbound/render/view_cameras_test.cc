@@ -171,7 +171,7 @@ TEST(MakeMapSelectCameraTest, MapOriginProjectsLeftOfScreenCenterByHalfTheReserv
     GameMap const map = makeSquareTestMap();
     int const window_width = 1600;
     int const window_height = 900;
-    render3d::Camera3D const cam = makeMapSelectCamera(map, window_height);
+    render3d::Camera3D const cam = makeMapSelectCamera(map, window_height, 1.0F);
 
     // Orthographic projection: x/y screen position does not depend on depth,
     // so any z projects the map's true (0,0) center the same way.
@@ -189,7 +189,7 @@ TEST(MakeMapSelectCameraTest, MapOriginProjectsLeftOfScreenCenterByHalfTheReserv
 
 TEST(MakeMapSelectCameraTest, StaysOrthographicAndStraightDown) {
     GameMap const map = makeSquareTestMap();
-    render3d::Camera3D const cam = makeMapSelectCamera(map, 900);
+    render3d::Camera3D const cam = makeMapSelectCamera(map, 900, 1.0F);
     EXPECT_TRUE(cam.orthographic);
     render3d::CameraBasis const basis = render3d::cameraBasis(cam);
     // Straight down: forward has no horizontal component.
@@ -202,7 +202,7 @@ TEST(MakeMapSelectCameraTest, StaysOrthographicAndStraightDown) {
 // UP and world +x to screen RIGHT on the map-select camera.
 TEST(MakeMapSelectCameraTest, IsNorthUp) {
     GameMap const map = makeSquareTestMap();
-    render3d::Camera3D const cam = makeMapSelectCamera(map, 900);
+    render3d::Camera3D const cam = makeMapSelectCamera(map, 900, 1.0F);
     render3d::CameraBasis const basis = render3d::cameraBasis(cam);
     EXPECT_NEAR(basis.up.x, 0.0, 1e-9);
     EXPECT_NEAR(basis.up.y, 1.0, 1e-9);
@@ -214,7 +214,7 @@ TEST(MakeMapSelectCameraTest, IsNorthUp) {
 
 TEST(ApplyMapViewTest, IdentityStateReturnsTheFitCameraUnchanged) {
     GameMap const map = makeSquareTestMap();
-    render3d::Camera3D const fit = makeMapSelectCamera(map, 900);
+    render3d::Camera3D const fit = makeMapSelectCamera(map, 900, 1.0F);
     render3d::Camera3D const applied = applyMapView(fit, MapViewState{});
     EXPECT_DOUBLE_EQ(applied.ortho_half_height_mm, fit.ortho_half_height_mm);
     EXPECT_DOUBLE_EQ(applied.position.x, fit.position.x);
@@ -226,7 +226,7 @@ TEST(ApplyMapViewTest, IdentityStateReturnsTheFitCameraUnchanged) {
 
 TEST(ApplyMapViewTest, ZoomTwoHalvesOrthoHeightAndTheFitPositionsXY) {
     GameMap const map = makeSquareTestMap();
-    render3d::Camera3D const fit = makeMapSelectCamera(map, 900);
+    render3d::Camera3D const fit = makeMapSelectCamera(map, 900, 1.0F);
     MapViewState view;
     view.zoom = 2.0;
     view.center_x_mm = 500.0;
@@ -329,7 +329,7 @@ TEST(MakeMapSelectCameraTest, WithWindowWidthTheMapsOwnEdgesLandInsideTheUsableS
     int const window_width = 1200;   // width is the binder here
     int const window_height = 2000;  // (tall, narrow window)
 
-    render3d::Camera3D const cam = makeMapSelectCamera(map, window_height, window_width);
+    render3d::Camera3D const cam = makeMapSelectCamera(map, window_height, 1.0F, window_width);
     double const usable_width_px =
         window_width - static_cast<double>(k_funnel_dialog_reserved_width_px);
 
@@ -340,6 +340,49 @@ TEST(MakeMapSelectCameraTest, WithWindowWidthTheMapsOwnEdgesLandInsideTheUsableS
         ASSERT_FALSE(sp.behind);
         EXPECT_GE(sp.x, -1e-6);
         EXPECT_LE(sp.x, usable_width_px + 1e-6);
+    }
+}
+
+TEST(MakeMapSelectCameraTest, TheWholeMapStaysInsideTheUiScaledUsableStrip) {
+    GameMap map;
+    map.width_m = 800.0;
+    map.depth_m = 800.0;
+    map.cell_size_m = 4.0;
+    int const window_width = 1800;
+    int const window_height = 3000;
+    for (float const ui_scale : {1.0F, 1.5F, 2.0F}) {
+        render3d::Camera3D const cam =
+            makeMapSelectCamera(map, window_height, ui_scale, window_width);
+        double const usable_width_px =
+            window_width - static_cast<double>(k_funnel_dialog_reserved_width_px) * ui_scale;
+        for (double x_m : {-map.width_m / 2.0, map.width_m / 2.0}) {
+            render3d::ScreenPoint const sp = render3d::worldToScreen(
+                cam, static_cast<double>(window_width), static_cast<double>(window_height),
+                render3d::Vec3{x_m * 1000.0, 0.0, 0.0});
+            ASSERT_FALSE(sp.behind);
+            EXPECT_GE(sp.x, -1e-6) << ui_scale;
+            EXPECT_LE(sp.x, usable_width_px + 1e-6) << ui_scale;
+        }
+    }
+}
+
+TEST(MakeMapSelectCameraTest, ALargerUiScaleRecentresFurtherLeft) {
+    GameMap const map = makeSquareTestMap();
+    int const window_width = 1600;
+    int const window_height = 900;
+    double previous_x = window_width;
+    for (float const ui_scale : {1.0F, 1.5F, 2.0F}) {
+        render3d::Camera3D const cam = makeMapSelectCamera(map, window_height, ui_scale);
+        render3d::ScreenPoint const sp = render3d::worldToScreen(
+            cam, static_cast<double>(window_width), static_cast<double>(window_height),
+            render3d::Vec3{0.0, 0.0, 0.0});
+        EXPECT_NEAR(sp.x,
+                    window_width / 2.0 -
+                        static_cast<double>(k_funnel_dialog_reserved_width_px) * ui_scale / 2.0,
+                    1e-6)
+            << ui_scale;
+        EXPECT_LT(sp.x, previous_x);
+        previous_x = sp.x;
     }
 }
 

@@ -294,7 +294,9 @@ class Frame {
         auto const* const press = std::get_if<MouseButtonEvent>(&routed);
         if (press != nullptr && press->down && press->button == k_button_left) {
             context.over_spawn_button =
-                m_spawn_button_shown && app::rectContains(m_spawn_button_rect, press->x, press->y);
+                m_spawn_button_shown &&
+                app::rectContains(m_spawn_button_rect, press->x / m_in.ui_scale,
+                                  press->y / m_in.ui_scale);
             HudState hit_state;
             hit_state.spectator_rows = &m_s.assembly.spectator_rows;
             hit_state.playback = m_view.replay_playback.active ? &m_view.replay_playback : nullptr;
@@ -302,7 +304,7 @@ class Frame {
                 render::spectatorHudHit(m_s.reload.spectator_hud_layout, hit_state,
                                         std::max(1, static_cast<int>(m_in.display_width)),
                                         std::max(1, static_cast<int>(m_in.display_height)),
-                                        press->x, press->y)
+                                        press->x / m_in.ui_scale, press->y / m_in.ui_scale)
                     .has_value();
         }
         return context;

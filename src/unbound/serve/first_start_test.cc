@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -18,6 +19,8 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/hud_row_geometry.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 
 // first_start.hpp's contract: the first-start predicate, player-set creation, listing and
 // selection in a config dir, and the pure display/key presets of the setup wizard.
@@ -344,10 +347,10 @@ TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
     for (auto const [w, h] : std::vector<std::pair<int, int>>{{1280, 720}, {1920, 1080}}) {
         GameConfig const out =
             applyDisplaySetup(input, w, h, WindowMode::k_windowed, DetailLevel::k_high);
-        EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
-                  render::fitHudLines(linesWithPrefix(input, "hud_element_"), static_cast<float>(w),
-                                      static_cast<float>(h))
-                      .lines);
+        render::UiViewport const ui = render::uiViewport(w, h);
+        EXPECT_EQ(
+            linesWithPrefix(out, "hud_element_"),
+            render::fitHudLines(linesWithPrefix(input, "hud_element_"), ui.width, ui.height).lines);
         EXPECT_EQ(linesWithPrefix(out, "spectator_element_"),
                   linesWithPrefix(input, "spectator_element_"));
     }
@@ -362,6 +365,83 @@ TEST(ApplyDisplaySetupTest, BoundarySizesAreAccepted) {
                                                WindowMode::k_fullscreen, DetailLevel::k_high);
     EXPECT_EQ(large.window_width, k_setup_max_width);
     EXPECT_EQ(large.window_height, k_setup_max_height);
+}
+
+TEST(ApplyDisplaySetupTest, SixteenNineSizesGiveTheSameHudLinesAsTheReference) {
+    GameConfig const input = customized();
+    GameConfig const reference =
+        applyDisplaySetup(input, 1280, 720, WindowMode::k_borderless, DetailLevel::k_high);
+    for (auto const [w, h] : std::vector<std::pair<int, int>>{{1920, 1080}, {2560, 1440}}) {
+        GameConfig const out =
+            applyDisplaySetup(input, w, h, WindowMode::k_borderless, DetailLevel::k_high);
+        EXPECT_EQ(linesWithPrefix(out, "hud_element_"), linesWithPrefix(reference, "hud_element_"))
+            << w << "x" << h;
+    }
+}
+
+TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
+    GameConfig const input = customized();
+    GameConfig const out =
+        applyDisplaySetup(input, 1280, 1024, WindowMode::k_windowed, DetailLevel::k_low);
+    EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
+              render::fitHudLines(linesWithPrefix(input, "hud_element_"), 1280.0f, 1024.0f).lines);
+}
+
+// Smoke: the 1080p display step on the shipped default set (what a new player set starts from),
+// then the HUD the app lays out at that screen's logical viewport (weapons backdrop at a heavy's
+// six rows).
+TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
+    GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
+    GameConfig const out =
+        applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high);
+    render::UiViewport const ui = render::uiViewport(1920, 1080);
+    render::HudLayout const layout = render::parseHudLayout(linesWithPrefix(out, "hud_element_"));
+    EXPECT_TRUE(layout.errors.empty());
+    float const six_rows_h =
+        static_cast<float>(render::k_hud_weapons_max_rows) * render::k_hud_row_pitch_px +
+        2.0f * render::k_hud_row_backdrop_margin_px;
+    std::vector<std::string> weapons_groups;
+    for (render::HudElement const& e : layout.elements) {
+        if (e.enabled && e.type == render::HudElementType::k_weapons && !e.group.empty()) {
+            weapons_groups.push_back(e.group);
+        }
+    }
+    ASSERT_FALSE(weapons_groups.empty()) << "the shipped default set did not load";
+    auto const content_sized = [](render::HudElementType t) {
+        using T = render::HudElementType;
+        return t == T::k_fps || t == T::k_ping || t == T::k_text || t == T::k_line ||
+               t == T::k_circle || t == T::k_crosshair || t == T::k_announce;
+    };
+    std::vector<std::pair<render::HudElement, render::HudRect>> placed;
+    for (render::HudElement const& e : layout.elements) {
+        if (!e.enabled || content_sized(e.type)) continue;
+        render::HudRect r = render::resolveHudRect(e, ui.width, ui.height, 0, 0);
+        bool const backdrop = e.type == render::HudElementType::k_panel && !e.group.empty() &&
+                              std::find(weapons_groups.begin(), weapons_groups.end(), e.group) !=
+                                  weapons_groups.end();
+        if (backdrop && r.h < six_rows_h) {
+            r.y = r.y + r.h - six_rows_h;  // grows upward, bottom edge fixed
+            r.h = six_rows_h;
+        }
+        placed.emplace_back(e, r);
+    }
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        for (std::size_t j = i + 1; j < placed.size(); ++j) {
+            render::HudElement const& a = placed[i].first;
+            render::HudElement const& b = placed[j].first;
+            if (!a.group.empty() && a.group == b.group) continue;
+            render::HudRect const& p = placed[i].second;
+            render::HudRect const& q = placed[j].second;
+            bool const overlap =
+                p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+            EXPECT_FALSE(overlap) << a.name << " overlaps " << b.name;
+        }
+    }
+}
+
+TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
+    EXPECT_EQ(static_cast<float>(k_setup_min_width), render::k_ui_reference_width);
+    EXPECT_EQ(static_cast<float>(k_setup_min_height), render::k_ui_reference_height);
 }
 
 // -- applyKeyScheme ----------------------------------------------------------------------------

@@ -172,10 +172,10 @@ std::vector<ChatOverlayLine> chatOverlayLinesFrom(
             alpha = 1.0f;
         } else {
             double const age_s = static_cast<double>(now_ns - line.received_at_ns) / 1e9;
-            if (age_s <= k_chat_line_hold_s) {
+            if (age_s <= k_feed_line_hold_s) {
                 alpha = 1.0f;
             } else {
-                double const fade = 1.0 - (age_s - k_chat_line_hold_s) / k_chat_line_fade_s;
+                double const fade = 1.0 - (age_s - k_feed_line_hold_s) / k_feed_line_fade_s;
                 alpha = static_cast<float>(std::clamp(fade, 0.0, 1.0));
             }
         }

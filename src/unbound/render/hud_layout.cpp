@@ -745,6 +745,15 @@ float followAnnouncementCentreY(HudLayout const& layout, float viewport_w, float
     return ((viewport_h * 0.5f) + score_bottom) * 0.5f;
 }
 
+HudRect eventLogPlateRect(HudRect const& rect, std::span<float const> line_widths, float font_px) {
+    if (line_widths.empty()) return HudRect{rect.x + rect.w, rect.y, 0.0f, 0.0f};
+    float const widest = *std::ranges::max_element(line_widths);
+    float const w = std::min(rect.w, widest + (2.0f * k_event_log_plate_pad_x_px));
+    float const h = std::min(
+        rect.h, static_cast<float>(line_widths.size()) * (font_px + k_event_log_line_gap_px));
+    return HudRect{rect.x + rect.w - w, rect.y, w, h};
+}
+
 namespace {
 
 constexpr float k_hud_fit_gap_px = 16.0f;
@@ -798,6 +807,20 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
     auto const rect_of = [&](HudElement const& e) {
         return resolveHudRect(e, viewport_w, viewport_h, 0.0f, 0.0f);
     };
+    auto const is_weapons_backdrop = [&](HudElement const& e) {
+        if (e.type != HudElementType::k_panel || e.group.empty()) return false;
+        return std::ranges::any_of(input, [&](FitCandidate const& c) {
+            return c.element.type == HudElementType::k_weapons && c.element.group == e.group;
+        });
+    };
+    auto const edge_rect_of = [&](HudElement const& e) {
+        HudRect r = rect_of(e);
+        if (!is_weapons_backdrop(e)) return r;
+        float const full_h = (static_cast<float>(k_hud_weapons_max_rows) * k_hud_row_pitch_px) +
+                             (2.0f * k_hud_row_backdrop_margin_px);
+        float const h = std::max(r.h, full_h);
+        return HudRect{r.x, r.y + r.h - h, r.w, h};
+    };
 
     float status_right = 0.0f;
     float weapons_left = viewport_w;
@@ -805,7 +828,7 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
     bool any_status = false;
     bool any_weapons = false;
     for (FitCandidate const& c : input) {
-        HudRect const r = rect_of(c.element);
+        HudRect const r = edge_rect_of(c.element);
         if (c.element.group == "status") {
             status_right = any_status ? std::max(status_right, r.x + r.w) : r.x + r.w;
             any_status = true;
@@ -836,7 +859,7 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         std::optional<std::size_t> const minimap = findNamed(input, "minimap");
         float const top_limit = [&] {
             if (!minimap.has_value()) return 0.0f;
-            HudRect const r = rect_of(input[*minimap].element);
+            HudRect const r = edge_rect_of(input[*minimap].element);
             return r.y + r.h;
         }();
         float const cy =
@@ -854,16 +877,40 @@ HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w, f
         }
     }
 
-    // ISSUE 26-10-12-05 HUD fit can push chat and event log into each other on narrow screens
-    if (std::optional<std::size_t> const chat = findNamed(input, "chat"); chat && speed_l) {
-        HudRect const bar = rect_of(candidates[*speed_l].element);
-        HudRect const chat_rect = rect_of(candidates[*chat].element);
-        candidates[*chat].element.offset_x += (bar.x + bar.w + k_hud_fit_gap_px) - chat_rect.x;
+    std::optional<std::size_t> const score = findNamed(input, "score");
+    auto const shrink_to = [&](std::size_t index, float width) {
+        HudElement& e = candidates[index].element;
+        if (width >= e.width) return;
+        if (width < k_hud_fit_min_length_px) {
+            fit.warnings.push_back(noRoomWarning(e.name, viewport_w, viewport_h));
+            return;
+        }
+        e.width = width;
+    };
+    if (std::optional<std::size_t> const chat = findNamed(input, "chat")) {
+        if (speed_l.has_value()) {
+            HudRect const bar = rect_of(candidates[*speed_l].element);
+            HudRect const chat_rect = rect_of(candidates[*chat].element);
+            candidates[*chat].element.offset_x += (bar.x + bar.w + k_hud_fit_gap_px) - chat_rect.x;
+        }
+        if (score.has_value()) {
+            HudRect const s = rect_of(input[*score].element);
+            HudRect const chat_rect = rect_of(candidates[*chat].element);
+            shrink_to(*chat, s.x - k_hud_fit_gap_px - chat_rect.x);
+        }
     }
-    if (std::optional<std::size_t> const log = findNamed(input, "eventlog"); log && speed_r) {
-        HudRect const bar = rect_of(candidates[*speed_r].element);
-        HudRect const log_rect = rect_of(candidates[*log].element);
-        candidates[*log].element.offset_x += (bar.x - k_hud_fit_gap_px) - (log_rect.x + log_rect.w);
+    if (std::optional<std::size_t> const log = findNamed(input, "eventlog")) {
+        if (speed_r.has_value()) {
+            HudRect const bar = rect_of(candidates[*speed_r].element);
+            HudRect const log_rect = rect_of(candidates[*log].element);
+            candidates[*log].element.offset_x +=
+                (bar.x - k_hud_fit_gap_px) - (log_rect.x + log_rect.w);
+        }
+        if (score.has_value()) {
+            HudRect const s = rect_of(input[*score].element);
+            HudRect const log_rect = rect_of(candidates[*log].element);
+            shrink_to(*log, log_rect.x + log_rect.w - (s.x + s.w + k_hud_fit_gap_px));
+        }
     }
 
     for (std::size_t i = 0; i < candidates.size(); ++i) {
@@ -1191,14 +1238,16 @@ std::array<std::string, 64> defaultHudLines() {
     weapons.height = 160.0f;
     lines[next++] = serializeHudElement(weapons);
 
-    // Below the minimap's own top-left corner (16 + its 180px height + a 16px gap).
+    // Below the minimap's own top-left corner (16 + its 180px height + a 16px gap), in the left
+    // column: as fitted at 1280x720, from the left speed bar's edge + 16 to the score bar's left
+    // edge - 16.
     HudElement chat;
     chat.type = HudElementType::k_chat;
     chat.name = "chat";
     chat.anchor = HudAnchor::k_top_left;
-    chat.offset_x = 16.0f;
+    chat.offset_x = 60.0f;
     chat.offset_y = 212.0f;
-    chat.width = 520.0f;
+    chat.width = 344.0f;
     chat.height = 240.0f;
     lines[next++] = serializeHudElement(chat);
 
@@ -1307,20 +1356,17 @@ std::array<std::string, 64> defaultHudLines() {
     announce.font_px = 20.0f;
     lines[next++] = serializeHudElement(announce);
 
-    // The kill/join/flag event feed, top-right, sized to sit directly under the score bar's own
-    // height and end above the speed bar (1080p-optimised draft rule). The score bar's bottom edge
-    // is its own offset_y (8) + height (56) = 64; top = 64 + 2% of 1080 (~22, rounded to 24 here) =
-    // 88. The vertical speed bar's top edge at 1080p is (1080 - 144) / 2 = 468; bottom must clear
-    // it, so height=360 (bottom 448, 20 px clear). At 720p the speed bar's top (288) sits inside
-    // this band -- accepted by the draft as an overlap the user can resize away.
+    // The kill/join/flag event feed, top-right, in the right column as fitted at 1280x720: its top
+    // 24 px under the score bar's bottom edge (offset_y 8 + height 56 = 64), from the score bar's
+    // right edge + 16 to the right speed bar's edge - 16.
     HudElement eventlog;
     eventlog.type = HudElementType::k_eventlog;
     eventlog.name = "eventlog";
     eventlog.anchor = HudAnchor::k_top_right;
     eventlog.pivot = HudAnchor::k_top_right;
-    eventlog.offset_x = -16.0f;
+    eventlog.offset_x = -60.0f;
     eventlog.offset_y = 88.0f;
-    eventlog.width = 520.0f;
+    eventlog.width = 344.0f;
     eventlog.height = 360.0f;
     eventlog.font_px = 16.0f;
     lines[next++] = serializeHudElement(eventlog);

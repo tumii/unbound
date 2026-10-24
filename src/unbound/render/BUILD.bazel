@@ -189,6 +189,7 @@ cc_test(
         ":hud_layout",
         "//src/unbound/config",
         ":hud_row_geometry",
+        ":ui_scale",
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -199,6 +200,26 @@ cc_test(
 # drawers and render/hud_layout.cpp's defaultHudLines() can depend on it without an include cycle
 # (hud_bar_values depends on hud_layout, so hud_layout itself cannot depend on hud_bar_values --
 # this leaf sits below both instead).
+# The one UI scale: the logical viewport every ImGui surface is laid out in. Pure, no deps.
+cc_library(
+    name = "ui_scale",
+    srcs = ["ui_scale.cpp"],
+    hdrs = ["ui_scale.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# The ImGui side of the UI scale: each frame's logical viewport and the scalable UI font.
+cc_library(
+    name = "imgui_ui_scale",
+    srcs = ["imgui_ui_scale.cpp"],
+    hdrs = ["imgui_ui_scale.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ui_scale",
+        "@imgui",
+    ],
+)
+
 cc_library(
     name = "hud_row_geometry",
     hdrs = ["hud_row_geometry.hpp"],
@@ -1478,6 +1499,7 @@ cc_library(
         ":visuals",
         ":weapon_pips",
         "//src/unbound/overview",
+        "//unbound/game:loadout",
         "//unbound/game:game_mode",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
@@ -1534,6 +1556,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":api",
+        ":imgui_ui_scale",
+        ":ui_scale",
         ":bounds_grid_tuning",
         ":entity_visual_tuning",
         ":hover_mine_pose",
@@ -1683,6 +1707,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":anatomy_mesh",
+        ":imgui_ui_scale",
+        ":ui_scale",
         ":api",
         ":arm_mesh",
         ":bounds_grid_renderer",
@@ -2585,6 +2611,26 @@ cc_test(
         "//unbound/profile:thread_profile",
         "//unbound/state:agent",
         "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "hud_row_geometry_test",
+    srcs = ["hud_row_geometry_test.cc"],
+    deps = [
+        ":hud_row_geometry",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ui_scale_test",
+    srcs = ["ui_scale_test.cc"],
+    deps = [
+        ":ui_scale",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

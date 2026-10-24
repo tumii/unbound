@@ -239,7 +239,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   currently drawing. `now` is the published world tick those sim-timed cues read.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
-/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation). `name`,
+///   when non-null, is drawn as the agent's label; the 2D backend passes it for remote agents
+///   only, never for the ego.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, AgentPresentation const& presentation,
                 WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
@@ -279,11 +281,13 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
                          ColorPalette const& palette);
 
 /// \brief Draws the gravity/ground-friction/air-drag/thrust/net force vectors and the
-///   ground-normal vector as labeled arrows over the player, via ImGui's foreground draw list.
+///   ground-normal vector as labeled arrows over the player, via ImGui's background draw list.
 /// \detail `debug` is `state`'s force breakdown of the current tick (`FrameScene::agent_debug`).
-/// \pre Call between `ImGui::NewFrame()` and `ImGui::Render()`.
+///   `camera` projects to window pixels; every projected point is divided by `ui_scale` to land in
+///   the logical UI viewport ImGui draws in (render/ui_scale.hpp).
+/// \pre Call between `ImGui::NewFrame()` and `ImGui::Render()`; ui_scale > 0.
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
-                      PlayerDebugInfo const& debug);
+                      PlayerDebugInfo const& debug, float ui_scale);
 
 /// \brief Draws each projectile as a filled circle, sized per its own kind (weapon::describe) and
 ///   coloured `roundColor(palette, p.spawn.owner, p.spawn.owner_team, p.spawn.weapon)`.
@@ -316,7 +320,15 @@ struct BirdsEyeCamera {
 
 /// \brief A birds-eye camera fitting the whole of `map` into a `window_width` x `window_height`
 ///   window.
-BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height);
+/// \detail The reserved dialog column is `k_funnel_dialog_reserved_width_px * ui_scale` drawable
+///   pixels (the column is laid out in logical px, render/ui_scale.hpp); with ui_scale 1 the
+///   result equals the unscaled column's. With usable width `U = window_width -
+///   k_funnel_dialog_reserved_width_px * ui_scale`, the map's origin sits at `(U / 2,
+///   window_height / 2)` (centred in the usable width) and `pixels_per_mm` fits the whole map
+///   inside `U` x `window_height` less a 40 px margin on every side.
+/// \pre ui_scale > 0.
+BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height,
+                                  float ui_scale);
 
 /// \brief The bird's-eye camera for `view`: `pixels_per_mm = fit.pixels_per_mm * view.zoom`,
 ///   `origin_screen_x = fit.origin_screen_x - view.center_x_mm * pixels_per_mm`,

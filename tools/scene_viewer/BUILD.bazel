@@ -228,6 +228,7 @@ cc_binary(
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:speed_unit",
+        "//src/unbound/render:ui_scale",
         "//src/unbound/render:view_tuning",
         "//src/unbound/render:visuals",
         "//src/unbound/shell:connect_progress",

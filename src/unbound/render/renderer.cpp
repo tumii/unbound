@@ -1775,8 +1775,8 @@ void drawProjectileTrail(SDL_Renderer* renderer, Camera const& camera, Slice con
 }
 
 void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState const& state,
-                      PlayerDebugInfo const& debug) {
-    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+                      PlayerDebugInfo const& debug, float ui_scale) {
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
 
     Capsule const capsule = suitCapsule(state.spawn.suit_type);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1786,7 +1786,7 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
     double const center_z =
         static_cast<double>(state.live.body.position.z.numerical_value_in(mm)) + height_mm * 0.5;
     SDL_FPoint const origin_sdl = worldToScreen(camera, center_s, center_z);
-    ImVec2 const origin(origin_sdl.x, origin_sdl.y);
+    ImVec2 const origin(origin_sdl.x / ui_scale, origin_sdl.y / ui_scale);
 
     // Fixed screen-space scale (independent of camera zoom) so the
     // overlay stays legible at any zoom level: gravity always draws at
@@ -1836,8 +1836,8 @@ void drawDebugVectors(Camera const& camera, Slice const& slice, PlayerState cons
         SDL_FPoint const line_end_sdl =
             worldToScreen(camera, center_s + normal_horizontal * line_length_mm,
                           debug.ground_height_mm + debug.ground_normal.z * line_length_mm);
-        draw_list->AddLine(ImVec2(ground_point_sdl.x, ground_point_sdl.y),
-                           ImVec2(line_end_sdl.x, line_end_sdl.y),
+        draw_list->AddLine(ImVec2(ground_point_sdl.x / ui_scale, ground_point_sdl.y / ui_scale),
+                           ImVec2(line_end_sdl.x / ui_scale, line_end_sdl.y / ui_scale),
                            im_color(k_debug_ground_normal_color), 1.0f);
     }
 }
@@ -1951,14 +1951,16 @@ void drawExplosions(SDL_Renderer* renderer, Camera const& camera, Slice const& s
     }
 }
 
-BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height) {
+BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height,
+                                  float ui_scale) {
     double const margin_px = 40.0;
     // The funnel's fixed dialog column (main.cpp's Loadout panel + join
     // prompt, view_tuning.hpp) reserves a right-hand strip: fit and center the
     // map in what's left instead of the full window, so the column never
     // overlaps it. The 3D
     // counterpart is render/view_cameras.cpp's makeMapSelectCamera.
-    double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px);
+    double const reserved_px = static_cast<double>(render::k_funnel_dialog_reserved_width_px) *
+                               static_cast<double>(ui_scale);
     double const usable_width = window_width - reserved_px - 2.0 * margin_px;
     double const usable_height = window_height - 2.0 * margin_px;
     double const pixels_per_mm =

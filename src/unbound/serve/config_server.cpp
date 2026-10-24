@@ -244,7 +244,8 @@ an attach, no down-jet. Advanced: the default bindings.</p>
 <p class="dim" id="hud-help">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
 pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
 round); elements sharing `group=` move together; drag a box to move it (rewrites its `offset`);
-`undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
+`undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.
+Coordinates are logical pixels of a 1280x720 screen; the game scales them to the window.</p>
 <button class="small" id="hud-kind-player" onclick="setHudLayoutKind('player')">player HUD</button>
 <button class="small" id="hud-kind-spectator" onclick="setHudLayoutKind('spectator')">spectator HUD</button>
 <button class="small" id="hud-kind-crosshair" onclick="setHudLayoutKind('crosshair')">crosshairs</button>
@@ -418,7 +419,7 @@ function makeRow(parent, field, key, value) {
 // slider per #RRGGBB[AA] token found in it, and a live preview canvas the row edits and drags
 // both redraw. Mirrors src/unbound/render/hud_layout.hpp's grammar just enough for a box-level
 // preview -- pixel-exact drawing is the C++ side's job (renderer_test), not this JS.
-const k_hud_ref_w = 1920, k_hud_ref_h = 1080;  // the preview's reference viewport (16:9)
+const k_hud_ref_w = 1280, k_hud_ref_h = 720;  // the preview's reference viewport (16:9)
 const k_hud_color_re = /#([0-9a-fA-F]{6}([0-9a-fA-F]{2})?)/g;
 
 function parseHudLineTokens(line) {
@@ -3766,7 +3767,7 @@ SetupReply setupDisplay(std::string const& config_dir, std::string const& body) 
     if (!width || !height || !mode || !detail) return badSetup();
     if (*width < k_setup_min_width || *width > k_setup_max_width || *height < k_setup_min_height ||
         *height > k_setup_max_height) {
-        return badSetup();
+        return {.status = "400 Bad Request", .body = k_setup_display_range_text};
     }
     std::optional<std::string> const name = activePlayerSet(config_dir);
     if (!name) return noPlayerSelected();

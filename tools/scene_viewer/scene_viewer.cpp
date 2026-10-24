@@ -35,6 +35,7 @@
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/shell/frame_scene.hpp"
@@ -898,9 +899,13 @@ int main(int argc, char** argv) {
 
         if (want_screenshot) renderer.requestScreenshot();
         renderer.beginFrame();
+        unbound::render::UiViewport const ui =
+            unbound::render::uiViewport(script.width, script.height);
+        int const ui_w = static_cast<int>(ui.width);
+        int const ui_h = static_cast<int>(ui.height);
         switch (script.menu) {
             case SceneMenu::k_connecting:
-                unbound::app::drawConnectingBox("scene_viewer", 0, script.width, script.height,
+                unbound::app::drawConnectingBox("scene_viewer", 0, ui_w, ui_h,
                                                 unbound::ConnectProgress{});
                 break;
             case SceneMenu::k_config: {
@@ -922,8 +927,7 @@ int main(int argc, char** argv) {
             case SceneMenu::k_map_select: {
                 unbound::app::FunnelPanelActions const no_op_actions;
                 float const panel_h = unbound::app::drawFunnelPanel(
-                    join_funnel, config, /*selected_loadout=*/std::nullopt, script.width,
-                    no_op_actions);
+                    join_funnel, config, /*selected_loadout=*/std::nullopt, ui_w, no_op_actions);
                 float const anchor_y = unbound::ui::joinPromptAnchorY(
                     /*loadout_panel_shown=*/true, panel_h,
                     unbound::render::k_loadout_panel_margin_px,
@@ -933,7 +937,7 @@ int main(int argc, char** argv) {
                 unbound::render::drawJoinPrompt(
                     unbound::ui::spawnPickPromptFor(unbound::ui::joinStage(join_funnel), false,
                                                     unbound::SpawnPickRefusal::k_none),
-                    script.width, script.height, anchor_y, confirm_spec);
+                    ui_w, ui_h, anchor_y, confirm_spec);
                 break;
             }
             case SceneMenu::k_none:
