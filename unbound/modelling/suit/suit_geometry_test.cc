@@ -1335,5 +1335,25 @@ TEST(ChestShellFitsTest, TheBoundIsInclusiveAndEachTermCounts) {
     EXPECT_FALSE(detail::chestShellFitsIn(t, layer + 1 * mm, exact));
 }
 
+// --- shoulderShellFits ---
+
+TEST(ShoulderShellFitsTest, HoldsForEveryShippedSuit) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_TRUE(shoulderShellFits(t)) << static_cast<int>(t);
+    }
+}
+
+TEST(ShoulderShellFitsTest, EqualsTheDocumentedBoundOnEveryShippedSuit) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ArmorLayout const a = armorLayout(t);
+        bool const bound =
+            k_plate_seat_gap + (5 * a.plate_thickness) + k_shell_gap + k_shell_layer_gap <=
+            suitGeometry(t).body_proportions.inflation;
+        EXPECT_EQ(shoulderShellFits(t), !a.shoulder_shell || bound) << static_cast<int>(t);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

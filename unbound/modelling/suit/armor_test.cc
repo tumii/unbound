@@ -77,6 +77,16 @@ TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     EXPECT_FALSE(detail::armorLayoutValid(a));
 }
 
+TEST(ArmorLayoutTest, UpToFourUpperArmChevronsAreValidAndFiveAreNot) {
+    ArmorLayout a = armorLayout(suit::SuitType::k_medium);
+    a.upper_arm_chevrons = 0;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    a.upper_arm_chevrons = 4;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    a.upper_arm_chevrons = 5;
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+}
+
 TEST(ArmorLayoutTest, TheLightWearsNoScaleMailNoTorsoChevronsAndFewerShoulderChevrons) {
     ArmorLayout const light = armorLayout(suit::SuitType::k_light);
     EXPECT_FALSE(light.scale_mail);
@@ -124,6 +134,19 @@ TEST(ArmorLayoutExtendsTest, FailsWhenAnyComparedFieldOfTheHeavierFallsBelowTheL
     heavier = lighter;
     heavier.eyes_per_side = static_cast<U8>(lighter.eyes_per_side - 1);
     EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.upper_arm_chevrons = static_cast<U8>(lighter.upper_arm_chevrons - 1);
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    heavier = lighter;
+    heavier.shoulder_shell = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+}
+
+TEST(ArmorLayoutExtendsTest, AShoulderShellOrMoreUpperArmChevronsOnTheHeavierStillExtend) {
+    ArmorLayout lighter = armorLayout(suit::SuitType::k_heavy);
+    lighter.shoulder_shell = false;
+    lighter.upper_arm_chevrons = 0;
+    EXPECT_TRUE(detail::armorLayoutExtends(lighter, armorLayout(suit::SuitType::k_heavy)));
 }
 
 TEST(ArmorLayoutExtendsTest, IgnoresSpans) {
@@ -213,6 +236,40 @@ TEST(ArmorReachTest, EqualsTheDocumentedFormulaForEverySuitAndKind) {
             EXPECT_EQ(armorReach(armorLayout(s), k), expectedReach(armorLayout(s), k))
                 << static_cast<int>(s) << " " << static_cast<int>(k);
         }
+    }
+}
+
+TEST(ArmorReachTest, UpperArmPlatesCountOnlyWithChevrons) {
+    ArmorLayout none = armorLayout(suit::SuitType::k_medium);
+    none.upper_arm_chevrons = 0;
+    ArmorLayout some = none;
+    some.upper_arm_chevrons = 1;
+    EXPECT_EQ(armorReach(none, BodyPartKind::k_upper_arm), 0 * mm);
+    EXPECT_EQ(armorReach(some, BodyPartKind::k_upper_arm),
+              k_plate_seat_gap + (3 * some.plate_thickness));
+    some.upper_arm_chevrons = 4;
+    EXPECT_EQ(armorReach(some, BodyPartKind::k_upper_arm),
+              k_plate_seat_gap + (3 * some.plate_thickness));
+}
+
+TEST(ArmorReachTest, TheShoulderShellAddsItsGapsAndTwoLayersOverThePauldron) {
+    ArmorLayout without = armorLayout(suit::SuitType::k_heavy);
+    without.shoulder_shell = false;
+    ArmorLayout with = without;
+    with.shoulder_shell = true;
+    EXPECT_EQ(armorReach(with, BodyPartKind::k_shoulder_joint),
+              armorReach(without, BodyPartKind::k_shoulder_joint) + k_shell_gap +
+                  k_shell_layer_gap + (2 * with.plate_thickness));
+    // Without a pauldron the shell adds nothing.
+    with.shoulder_chevrons = 0;
+    EXPECT_EQ(armorReach(with, BodyPartKind::k_shoulder_joint), 0 * mm);
+}
+
+TEST(ArmorReachTest, TheForearmHullReachesOnePlateThickness) {
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ArmorLayout const a = armorLayout(t);
+        EXPECT_EQ(armorReach(a, BodyPartKind::k_forearm), a.plate_thickness);
     }
 }
 
