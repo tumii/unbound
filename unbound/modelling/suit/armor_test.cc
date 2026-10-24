@@ -87,6 +87,38 @@ TEST(ArmorLayoutTest, UpToFourUpperArmChevronsAreValidAndFiveAreNot) {
     EXPECT_FALSE(detail::armorLayoutValid(a));
 }
 
+TEST(ArmorLayoutTest, UpToFourPelvisTassetAndThighChevronsAreValidAndFiveAreNot) {
+    ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
+    ASSERT_GT(medium.abdomen_chevrons, 0);
+    for (U8 ArmorLayout::* field :
+         {&ArmorLayout::pelvis_chevrons, &ArmorLayout::hip_tasset_chevrons,
+          &ArmorLayout::thigh_chevrons}) {
+        ArmorLayout a = medium;
+        a.*field = 0;
+        EXPECT_TRUE(detail::armorLayoutValid(a));
+        a.*field = 4;
+        EXPECT_TRUE(detail::armorLayoutValid(a));
+        a.*field = 5;
+        EXPECT_FALSE(detail::armorLayoutValid(a));
+    }
+}
+
+TEST(ArmorLayoutTest, PelvisChevronsAreValidOnlyWithAnAbdomenCascadeToContinue) {
+    ArmorLayout a = armorLayout(suit::SuitType::k_medium);
+    a.abdomen_chevrons = 0;
+    a.pelvis_chevrons = 1;
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+    a.pelvis_chevrons = 0;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    // The tassets and the thigh chevrons do not continue the cascade.
+    a.hip_tasset_chevrons = 2;
+    a.thigh_chevrons = 2;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+    a.abdomen_chevrons = 1;
+    a.pelvis_chevrons = 1;
+    EXPECT_TRUE(detail::armorLayoutValid(a));
+}
+
 TEST(ArmorLayoutTest, TheLightWearsNoScaleMailNoTorsoChevronsAndFewerShoulderChevrons) {
     ArmorLayout const light = armorLayout(suit::SuitType::k_light);
     EXPECT_FALSE(light.scale_mail);
@@ -140,6 +172,43 @@ TEST(ArmorLayoutExtendsTest, FailsWhenAnyComparedFieldOfTheHeavierFallsBelowTheL
     heavier = lighter;
     heavier.shoulder_shell = false;
     EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+}
+
+TEST(ArmorLayoutExtendsTest, FailsWhenTheHeavierHasFewerPelvisTassetOrThighChevrons) {
+    ArmorLayout const lighter = armorLayout(suit::SuitType::k_heavy);
+    for (U8 ArmorLayout::* field :
+         {&ArmorLayout::pelvis_chevrons, &ArmorLayout::hip_tasset_chevrons,
+          &ArmorLayout::thigh_chevrons}) {
+        ASSERT_GT(lighter.*field, 0);
+        ArmorLayout heavier = lighter;
+        heavier.*field = static_cast<U8>(lighter.*field - 1);
+        EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+        // More on the heavier still extends.
+        ArmorLayout less = lighter;
+        less.*field = static_cast<U8>(lighter.*field - 1);
+        EXPECT_TRUE(detail::armorLayoutExtends(less, lighter));
+    }
+}
+
+TEST(ArmorReachTest, PelvisPlatesCountWithEitherTheCascadeOrTheTassetsAndThighPlatesWithChevrons) {
+    ArmorLayout a = armorLayout(suit::SuitType::k_medium);
+    MilliMeterI32 const cast = k_plate_seat_gap + (3 * a.plate_thickness);
+    a.pelvis_chevrons = 0;
+    a.hip_tasset_chevrons = 0;
+    a.thigh_chevrons = 0;
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_pelvis), 0 * mm);
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_thigh), 0 * mm);
+    a.pelvis_chevrons = 1;
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_pelvis), cast);
+    a.pelvis_chevrons = 0;
+    a.hip_tasset_chevrons = 1;
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_pelvis), cast);
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_thigh), 0 * mm);
+    a.thigh_chevrons = 1;
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_thigh), cast);
+    // The thigh chevrons do not reach the pelvis, nor the tassets the thigh.
+    a.hip_tasset_chevrons = 0;
+    EXPECT_EQ(armorReach(a, BodyPartKind::k_pelvis), 0 * mm);
 }
 
 TEST(ArmorLayoutExtendsTest, AShoulderShellOrMoreUpperArmChevronsOnTheHeavierStillExtend) {
