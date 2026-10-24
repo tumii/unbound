@@ -299,7 +299,11 @@ struct SuitPartMeshes {
 ///     casts at offset `g_s` (`36 * 5 * 6` vertices); then with `A.chest_chevrons > 0` the
 ///     cascade: `n = A.chest_chevrons` chevron plates from `top = hy - t` (the first one's ends)
 ///     to `bottom = -hy + 3 t` (the last one's lower edge at its point), chevron `k` of span
-///     `σ_k = 0.85 s_k` (inside the breastplate's span, so its edges show around the chevrons;
+///     `σ_k = 0.85 s_k` (every row of chevron `k` places its columns by the half width at its
+///     ends' height, `hx(y_e)`, while the chest tapers below; so a point of the chevron at height
+///     `y` lies inside the breastplate's span `0.85 hx(y)` exactly when `s_k hx(y_e) <= hx(y)`,
+///     which holds down to its lowest point `y_e - d_k - h` on the shipped layouts but not for
+///     every valid one, e.g. with `A.chest_chevron_span_percent` near 100;
 ///     `s_k = A.neck_chevron_span_percent / 100` for `k = 0`, else
 ///     `A.chest_chevron_span_percent / 100`), `o = A.chevron_overlap_percent / 100`, pitch `p`
 ///     solving `p (n + o) = top - bottom - 0.35 σ_(n-1) hx(top - (n - 1) p)`, height `h = p (1 +
@@ -328,14 +332,16 @@ struct SuitPartMeshes {
 ///     parts; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre): base as every anatomy part. Armour the two
 ///     shoulder straps, the right (`+x`) one first, the left one the right mirrored in `x`: 8 rows
-///     x 2 columns, columns at `x = x_s -+ 25 mm`; row 0 a front cast at the breastplate's top row
-///     height `hy - ρ / 4` with offset `g_s + t` (the strap starts lying on the breastplate's top
-///     edge); rows `i = 1 .. 6` cast at `θ_i = 30° i` (90 over the top, 180 the back) from `P + 600
-///     (0, sin θ_i, cos θ_i)` along `-(0, sin θ_i, cos θ_i)`, `P = (x, c.y + hy, Y.z)` (the chest's
-///     top-face height, the yoke's depth centre), offset `g_s`; row 7 cast from behind along `+z`
-///     at the pack's top face height (the yoke's bottom face) from `(x, Y.y - Y.hy, Y.z - 600)`,
-///     offset `g_s` (`2 * 36 * 7` vertices, none `k_emissive`): each strap starts on the
-///     breastplate's top edge, runs over the trapezius and ends on the pack's top edge;
+///     x 2 columns, columns at `x = x_s -+ 25 mm`; row 0 cast along `-z` from `(x, c.y + hy - ρ /
+///     4, Y.z + 600)` (from the yoke's depth, not the general front cast's `c.z + 1000`; `hy`, `ρ`
+///     the chest's), the breastplate's top row height, with offset `g_s + t` (the strap starts
+///     lying on the breastplate's top edge); rows `i = 1 .. 6` cast at `θ_i = 30° i` (90 over the
+///     top, 180 the back) from `P + 600 (0, sin θ_i, cos θ_i)` along `-(0, sin θ_i, cos θ_i)`, `P =
+///     (x, c.y + hy, Y.z)` (the chest's top-face height, the yoke's depth centre), offset `g_s`;
+///     row 7 cast from behind along `+z` at the pack's top face height (the yoke's bottom face)
+///     from `(x, Y.y - Y.hy, Y.z - 600)`, offset `g_s` (`2 * 36 * 7` vertices, none `k_emissive`):
+///     each strap starts on the breastplate's top edge, runs over the trapezius and ends on the
+///     pack's top edge;
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke` and `k_abdomen` armour vertex moved
 ///     into the body frame lies outside every firable column (`exhaustCarveMm(suitExhaustRays(
 ///     suit), v) <= 0`), at least `k_stow_gap - 1 mm` from every stow solid of

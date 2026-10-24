@@ -49,8 +49,8 @@ inline constexpr float k_shell_standoff_half_share = 0.4f;
 ///   `normal` the unit outward normal at each. `double_layer` false: the inner layer alone (a
 ///   single draped plate). `lip_tone`: the row-0 edge strip's tone (a chevron's lip);
 ///   `lip_share`: how much of the row-0 edge face, from its inner edge, is the lip;
-///   `lip_outer_face`: the outer face of every row-0 cell is lip too (a lip band seen from the
-///   front, as wide as row 0 is tall).
+///   `lip_outer_face`: the outer face of every inner-layer row-0 cell is lip too (a lip band seen
+///   from the front, as wide as row 0 is tall).
 struct ShellPlateShape {
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
