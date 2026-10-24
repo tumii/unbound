@@ -1695,13 +1695,14 @@ TEST_P(BuildSuitMeshesTest, TheUpperArmArmourIsItsSeatedChevronsByTheLayout) {
     EXPECT_EQ(checked, 2);
 }
 
-// The pauldron and shell are cast onto the core shoulder ball and upper arm from the cap side
-// (`n_c = unit(+x + y)`): no vertex lies inside that union and every one lies on the cap side of
-// the joint centre.
+// The pauldron and shell are cast onto the drawn shoulder ball and the core upper arm from the
+// cap side (`n_c` up, a little outward and forward): no vertex lies inside that union and every
+// one lies on the cap side of the joint centre.
 TEST_P(BuildSuitMeshesTest, TheRightShoulderArmourSitsOnTheCapSideOutsideTheCore) {
-    BodyPart const& shoulder = rightPart(GetParam(), BodyPartKind::k_shoulder_joint);
+    BodyPart shoulder = rightPart(GetParam(), BodyPartKind::k_shoulder_joint);
+    shoulder.radius = shoulder.radius * 3 / 5;
     BodyPart const& upper = rightPart(GetParam(), BodyPartKind::k_upper_arm);
-    V3 const n_c = unit(V3{1.0, 0.0, 1.0});  // body frame (right, forward, up)
+    V3 const n_c = unit(V3{0.5, 0.15, 1.0});  // body frame (right, forward, up)
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_shoulder_joint || part.side != BodySide::k_right) continue;
@@ -1739,7 +1740,7 @@ TEST_P(BuildSuitMeshesTest, TheRightUpperArmChevronsSitOnItsOuterSideOutsideTheC
             V3 const radial = orthogonalTo(sub(p, a), u);
             EXPECT_GT(dot(radial, o), 0.0) << v;
             double const along = dot(sub(p, a), u);
-            EXPECT_GE(along, (0.3 * length) - 0.5) << v;
+            EXPECT_GE(along, -0.5) << v;
             EXPECT_LE(along, length + 0.5) << v;
         }
         return;

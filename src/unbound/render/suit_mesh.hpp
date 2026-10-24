@@ -271,22 +271,27 @@ struct SuitPartMeshes {
 ///     `k_emissive`), an unlit plate is all `k_primary` (`36 * 2 * 2K` vertices); each lower
 ///     chevron's top edge lies `2 t` out over the upper one's lower edge where they lap;
 ///   - `k_shoulder_joint` armour (right part: `J` its centre, `r` its radius, in the upper-arm
-///     bone's frame; casts onto `{the core k_shoulder_joint, the core right k_upper_arm}`): with
-///     `n = A.shoulder_chevrons > 0` the pauldron, `n` seated chevrons in the cap frame `n_c =
-///     unit(+x + y)` (outward and up), `e_y = unit(y - x)` (toward the neck), `e_x = -z`, with `B =
-///     (3/4, 3/5, 4/5) r`, `o = A.chevron_overlap_percent / 100`, `top = B.y - 2 t`, pitch `p =
-///     (top + B.y) / (n + o + (1 + o) / 2)`, height `h = p (1 + o)`: chevron `k` has its ends at
+///     bone's frame; casts onto `{D, U}`, `D` the drawn shoulder ball (the core part with radius
+///     `⌊3 r / 5⌋`, `k_joint_draw_share`) and `U` the core right `k_upper_arm`): with `n =
+///     A.shoulder_chevrons > 0` the pauldron, `n` seated chevrons in the cap frame `n_c =
+///     unit(0.5, 1, 0.15)` (up over the shoulder's top, a little outward and forward; mesh axes),
+///     `e_x` = `-z` made orthogonal to `n_c` (backward), `e_y = cross(n_c, e_x)` (toward the neck),
+///     with `B_y = 3/5 r`, `o = A.chevron_overlap_percent / 100`, `top = B_y - 2 t`, pitch `p =
+///     (top + B_y) / (n + o + (1 + o) / 2)`, height `h = p (1 + o)`: chevron `k` has its ends at
 ///     `y_e = top - k p` and its point `h / 2` below them (down the cap, away from the neck);
-///     column `j` at `x_j = 0.8 B.x (j - K) / K`, row 0 at `y = y_e - (h / 2)(1 - |j - K| / K)`,
-///     rows 1 and 2 `b` and `h` below it in `y`; each grid point cast from `J + x_j e_x + y e_y +
-///     1000 n_c` along `-n_c`; base offset `g_s`; lit for `k > 0`. Then with `A.shoulder_shell`
-///     the shoulder shell, 4 rows x 5 columns, rows from `0.5 B.y` down to `-0.6 B.y`, column `j`
-///     at `x = (-1 + j / 2) 0.6 * 0.8 B.x`, the same casts at offset `g_s + 3 t + k_shell_gap`, two
-///     layers of `t` `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff = 2 t +
-///     k_shell_gap` (down to the chevrons' lower rows' outer face), `standoff_half =
+///     column `j` at the angle `ψ_j = 0.4 π (j - K) / K` about `e_y` (from `n_c` toward `e_x`, so
+///     the plates wrap over the shoulder's front and back), row 0 at `y = y_e - (h / 2)(1 - |j - K|
+///     / K)`, rows 1 and 2 `b` and `h` below it in `y`; each grid point cast from `J + y e_y + 1000
+///     d_j` along `-d_j`, `d_j = cos ψ_j n_c + sin ψ_j e_x`; base offset `g_s`; lit for `k > 0`.
+///     Then with `A.shoulder_shell` the shoulder shell, 4 rows x 5 columns, rows from `0.9 B_y`
+///     down to `-1.1 B_y`, column `j` at the angle `(-1 + j / 2) 0.4 π`, the same casts at offset
+///     `g_s + 3 t + k_shell_gap` (so it overhangs the pauldron's ends, its standoffs near its
+///     edges), two layers of `t` `k_shell_layer_gap` apart, inset `k_shell_outer_inset`, `standoff
+///     = 2 t + k_shell_gap` (down to the chevrons' lower rows' outer face), `standoff_half =
 ///     k_shell_standoff_half_share t`, tone `k_primary`, standoffs `k_undersuit` (`2 * 36 * 12 +
-///     144` vertices, none `k_emissive`). The pauldron sits on the core shoulder ball where that is
-///     outermost, otherwise on the upper arm's top;
+///     144` vertices, none `k_emissive`). The pauldron sits on the drawn ball where that is
+///     outermost, otherwise on the upper arm's top, and no pauldron vertex lies more than `g_s + 3
+///     t` outside `{D, U}` (nor inside it);
 ///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
@@ -370,33 +375,37 @@ struct SuitPartMeshes {
 ///   - torso clearance: at rest, every `k_chest`, `k_yoke` and `k_abdomen` armour vertex moved
 ///     into the body frame lies outside every firable column (`exhaustCarveMm(suitExhaustRays(
 ///     suit), v) <= 0`), at least `k_stow_gap - 1 mm` from every stow solid of
-///     `armLayoutStows(suit)` (`weaponBoxOutsideMm`) and outside every orb's cavity (it holds by
-///     the distances). The straps' clearance from the pack wings and the drawn pack shell
+///     `armLayoutStows(suit)` (`weaponBoxOutsideMm`) and outside every orb's cavity (`|v - c| >= R
+///     + k_pack_orb_gap_mm` for every orb of `suitThrusters(suit)`, centre `c`, radius `R`; it
+///     holds by the distances). The straps' clearance from the pack wings and the drawn pack shell
 ///     (`packShellOutsideMm`, animation/pack_wings.hpp) is measured, not promised: the light's
 ///     strap ends lie up to 12.4 mm inside the wing post where it enters the pack's top corner,
 ///     the medium's up to 0.43 mm, the heavy's are clear;
 ///   - `k_neck`, `k_pelvis`, `k_thigh`: armour empty (no plate band);
 ///   - `k_upper_arm` (`L = |b - a|`, `u` the unit direction `a -> b`, `R_b` its end radius, casts
 ///     onto `{the core part}`): armour empty when `m = A.upper_arm_chevrons == 0`, else `m`
-///     down-pointing seated chevrons on its outer side over `[x_0, x_1] = [0.3 L, L - min(R_b / 2,
-///     L / 3)]` along `u`: `l = (x_1 - x_0) / (3/2 + (m - 1) 2/3)`, chevron `k` (0 at the top) with
+///     down-pointing seated chevrons on its outer side over `[x_0, x_1] = [0, L - min(R_b / 2, L /
+///     3)]` along `u`: `l = (x_1 - x_0) / (3/2 + (m - 1) 2/3)`, chevron `k` (0 at the top) with
 ///     its ends at `x_0 + k 2l/3` and its point `l / 2` below them, `h = l`; column `j` at the
 ///     angle `φ_j = 0.35 π (j - K) / K` from `o` (`+x` made orthogonal to `u`) toward `w` (`+z`
 ///     made orthogonal to `u`), row 0 at along `x_0 + k 2l/3 + (l / 2)(1 - |j - K| / K)`, rows 1
 ///     and 2 `b` and `l` further along; each grid point cast from `a + along u + 1000 (cos φ_j o +
 ///     sin φ_j w)` toward the axis (`-(cos φ_j o + sin φ_j w)`); base offset `g_s`; lit for `k > 0`
-///     (chevron 0's top tucks under the pauldron);
+///     (chevron 0's ends start level with the shoulder joint's centre, right below the pauldron's
+///     lower edge, so no mail band shows between them at rest);
 ///   - `k_forearm` (`r` its radius, `R_b` its end radius, `L = |b - a|`, `e = L - min(R_b / 2, L /
 ///     3)`, `r(x) = r + (R_b - r) x / L`): armour `buildTubeShell({a, a + e u, side, r + t, 3/4, 6,
 ///     t, r_elbow, k_primary, r(e) + t})` with `side = unit(+x - y)` made orthogonal to `u`
 ///     (`r_elbow` the elbow joint part's radius): 144 vertices, conic, wrapping over the top of
 ///     the forearm; its tip vertex lies `r_elbow` behind `a` along `-u`;
-///   - arm clearance: the `k_shoulder_joint`, `k_upper_arm` and `k_forearm` armour keeps the
-///     torso clearance clause's stow and orb distances at rest; its column clearance is
-///     measured, not promised: the rest columns run through the arms' own core parts (the
-///     undersuit of the upper arm and forearm lies up to 25.2 mm inside a firable column on every
-///     suit), and the light's and heavy's pauldrons lie up to 4.2 mm and 18.9 mm inside a
-///     shoulder orb's column;
+///   - arm clearance: at rest every `k_shoulder_joint`, `k_upper_arm` and `k_forearm` armour
+///     vertex moved into the body frame lies at least `k_stow_gap - 1 mm` from every stow solid and
+///     outside every orb's cavity (`|v - c| >= R + k_pack_orb_gap_mm`, as the torso clause); its
+///     column clearance is measured, not promised: the rest columns run through the arms' own
+///     core parts (the undersuit of the upper arm and forearm lies up to 25.2 mm inside a firable
+///     column on every suit; the heavy's upper-arm chevrons up to 22.7 mm), and the heavy's
+///     pauldron lies up to 8.1 mm inside a shoulder orb's column (the light's and the medium's are
+///     clear);
 ///   - `k_shin` (`R_a` its radius, `R_b` its end radius, `L = |b - a|`, `u` the unit direction `a
 ///     -> b`, `r(x) = R_a + (R_b - R_a) x / L` the cone's radius at along-coordinate `x` from `a`,
 ///     `f` the frame's `+z` made orthogonal to `u`, `s = unit(cross(u, f))`, `n =
