@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -411,6 +412,8 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     overlays.ego_attach_face = ego_in_world ? context.ego_lock_face : std::nullopt;
     overlays.suit_model =
         render::suitModelFromToken(config.suit_model).value_or(render::SuitModel::k_body);
+    overlays.self_view =
+        render::selfViewFromToken(config.self_view).value_or(render::SelfView::k_med);
     overlays.body_motion = config.body_motion != "off";
     overlays.death_debris = config.death_debris != "off";
     overlays.glow_percent = config.glow_percent;
@@ -453,6 +456,7 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     SceneOverlays const& overlays = assembly.overlays;
     scene.ego_attach_face = overlays.ego_attach_face;
     scene.suit_model = overlays.suit_model;
+    scene.self_view = overlays.self_view;
     scene.body_motion = overlays.body_motion;
     scene.death_debris = overlays.death_debris;
     scene.glow_percent = overlays.glow_percent;

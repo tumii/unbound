@@ -353,6 +353,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"glow_percent", ConfigSection::k_graphics, IntField{&GameConfig::glow_percent, 0, 200}},
         {"first_person_tilt_percent", ConfigSection::k_graphics,
          IntField{&GameConfig::first_person_tilt_percent, 0, 100}},
+        {"self_view", ConfigSection::k_graphics,
+         EnumField{&GameConfig::self_view, {"none", "low", "med", "high"}}},
         {"third_1_enabled", ConfigSection::k_graphics, BoolField{&GameConfig::third_1_enabled}},
         {"third_1_distance_m", ConfigSection::k_graphics,
          DoubleField{&GameConfig::third_1_distance_m, 0.5, 20.0}},

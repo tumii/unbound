@@ -33,6 +33,26 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The first-person self-view level and its draw gate; a leaf so the frame, the backend and the
+# scene viewer can name it without pulling in render:api.
+cc_library(
+    name = "self_view",
+    hdrs = ["self_view.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":suit_model"],
+)
+
+cc_test(
+    name = "self_view_test",
+    srcs = ["self_view_test.cc"],
+    deps = [
+        ":self_view",
+        ":suit_model",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "suit_model_test",
     srcs = ["suit_model_test.cc"],
@@ -57,6 +77,7 @@ cc_library(
     deps = [
         ":ended_round",
         ":hud_layout",
+        ":self_view",
         ":spectator_row",
         ":speed_unit",
         ":suit_model",
@@ -1686,6 +1707,7 @@ cc_library(
         ":mannequin_mesh",
         ":minimap_layout",
         ":mount_mesh",
+        ":self_view",
         ":shield_flash",
         ":ski_dish",
         ":sky",
