@@ -684,8 +684,421 @@ TEST(ChaingunSpinLevelsTest, ContinuousFireSpinsUpEveryClusterTheSizeHas) {
         EXPECT_DOUBLE_EQ(levels.back()[0], 1.0) << static_cast<int>(w);
         EXPECT_DOUBLE_EQ(levels.back()[1], w == WeaponType::k_chaingun_l ? 1.0 : 0.0)
             << static_cast<int>(w);
-        EXPECT_LT(levels.at(static_cast<std::size_t>(ticksOf(w) / 2))[0], 1.0);
+        std::int64_t const spinup_ns = weaponSpinup(w).numerical_value_in(ns);
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            std::int64_t const elapsed_ns = static_cast<std::int64_t>(i + 1) * k_test_tick_ns;
+            if (elapsed_ns >= spinup_ns) break;
+            EXPECT_LT(levels[i][0], 1.0) << static_cast<int>(w) << " tick " << i;
+        }
     }
+}
+
+// ---- attachCarveLevel --------------------------------------------------------------------
+
+TEST(AttachCarveLevelTest, ZeroAtRestOneAtAndAboveTheReference) {
+    EXPECT_DOUBLE_EQ(attachCarveLevel(0), 0.0);
+    auto const reference = static_cast<std::uint16_t>(k_attach_work_reference_mm_s);
+    ASSERT_DOUBLE_EQ(static_cast<double>(reference), k_attach_work_reference_mm_s);
+    EXPECT_DOUBLE_EQ(attachCarveLevel(reference), 1.0);
+    EXPECT_DOUBLE_EQ(attachCarveLevel(static_cast<std::uint16_t>(reference + 1)), 1.0);
+    EXPECT_DOUBLE_EQ(attachCarveLevel(65'535), 1.0);
+}
+
+TEST(AttachCarveLevelTest, NonDecreasingAcrossTheWholeRange) {
+    double previous = attachCarveLevel(0);
+    for (int w = 1; w <= 65'535; w += 13) {
+        double const level = attachCarveLevel(static_cast<std::uint16_t>(w));
+        EXPECT_GE(level, previous) << w;
+        EXPECT_GE(level, 0.0) << w;
+        EXPECT_LE(level, 1.0) << w;
+        previous = level;
+    }
+}
+
+// ---- collectSoundScene carries no state ---------------------------------------------------
+
+TEST(CollectSoundSceneTest, TheSameWorldGivesTheSameSceneTwice) {
+    WorldState world;
+    PlayerState a = agentWith(3, WeaponType::k_chaingun_l, suit::SuitType::k_heavy);
+    a.live.body.ski_locked = true;
+    a.live.body.attach_work_mm_s = 900;
+    a.live.body.jetting = true;
+    world.agents.push_back(a);
+    world.projectiles.push_back(round(10, 3, WeaponType::k_disc_launcher_m));
+    SoundScene const first = collectSoundScene(world, TapeState{}, 10);
+    SoundScene const second = collectSoundScene(world, TapeState{}, 10);
+    ASSERT_EQ(first.loops.size(), second.loops.size());
+    ASSERT_FALSE(first.loops.empty());
+    for (std::size_t i = 0; i < first.loops.size(); ++i) {
+        LoopSource const& x = first.loops[i];
+        LoopSource const& y = second.loops[i];
+        EXPECT_EQ(x.kind, y.kind) << i;
+        EXPECT_EQ(x.source_id, y.source_id) << i;
+        EXPECT_EQ(x.weapon, y.weapon) << i;
+        expectVecEq(x.position, y.position);
+        expectVecEq(x.velocity, y.velocity);
+        EXPECT_DOUBLE_EQ(x.carve_work, y.carve_work) << i;
+        EXPECT_EQ(x.spin_levels, y.spin_levels) << i;
+    }
+}
+
+// ---- withSnapshotLoopFields -------------------------------------------------------------
+
+PlayerState withLoopFields(PlayerState p) {
+    p.live.body.jetting = true;
+    p.live.body.skiing = true;
+    p.live.body.ski_locked = true;
+    p.live.body.attach_work_mm_s = 1234;
+    p.live.vitals.overcharge_remaining_ns = 5'000'000 * ns;
+    p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    p.live.slots.spin_ns = 7'000'000 * ns;
+    p.live.body.position = pointMm(-9'000, -9'000, 9'000);
+    p.live.body.velocity = speedMm(-1, -2, -3);
+    return p;
+}
+
+void expectLoopFieldsOf(PlayerState const& got, PlayerState const& from) {
+    EXPECT_EQ(got.live.body.jetting, from.live.body.jetting);
+    EXPECT_EQ(got.live.body.skiing, from.live.body.skiing);
+    EXPECT_EQ(got.live.body.ski_locked, from.live.body.ski_locked);
+    EXPECT_EQ(got.live.body.attach_work_mm_s, from.live.body.attach_work_mm_s);
+    EXPECT_EQ(got.live.vitals.overcharge_remaining_ns, from.live.vitals.overcharge_remaining_ns);
+    EXPECT_EQ(got.live.slots.current, from.live.slots.current);
+    EXPECT_EQ(got.live.slots.spin_ns, from.live.slots.spin_ns);
+}
+
+void expectSameKinematics(PlayerState const& got, PlayerState const& want) {
+    expectVecEq(toSoundVec3(got.live.body.position), toSoundVec3(want.live.body.position));
+    expectVecEq(toSoundVelocity(got.live.body.velocity), toSoundVelocity(want.live.body.velocity));
+}
+
+TEST(WithSnapshotLoopFieldsTest, ARemoteAgentTakesTheSnapshotsLoopFieldsAndKeepsItsMotion) {
+    constexpr std::uint64_t k_local = 1;
+    WorldState world;
+    world.agents.push_back(agentWith(k_local, WeaponType::k_chaingun_m));
+    world.agents.push_back(agentWith(2, WeaponType::k_chaingun_m));
+    world.agents.push_back(agentWith(3, WeaponType::k_chaingun_m));
+    WorldState snapshot;
+    snapshot.agents.push_back(withLoopFields(world.agents[0]));
+    snapshot.agents.push_back(withLoopFields(world.agents[1]));
+
+    WorldState const out = withSnapshotLoopFields(world, &snapshot, k_local);
+    ASSERT_EQ(out.agents.size(), 3U);
+    expectLoopFieldsOf(out.agents[1], snapshot.agents[1]);
+    expectSameKinematics(out.agents[1], world.agents[1]);
+    for (std::size_t i : {std::size_t{0}, std::size_t{2}}) {
+        expectLoopFieldsOf(out.agents[i], world.agents[i]);
+        expectSameKinematics(out.agents[i], world.agents[i]);
+    }
+}
+
+TEST(WithSnapshotLoopFieldsTest, ANullSnapshotIsTheIdentity) {
+    WorldState world;
+    world.agents.push_back(withLoopFields(agentWith(2, WeaponType::k_chaingun_m)));
+    world.agents.push_back(agentWith(3, WeaponType::k_none));
+    WorldState const out = withSnapshotLoopFields(world, nullptr, 1);
+    ASSERT_EQ(out.agents.size(), world.agents.size());
+    for (std::size_t i = 0; i < out.agents.size(); ++i) {
+        expectLoopFieldsOf(out.agents[i], world.agents[i]);
+        expectSameKinematics(out.agents[i], world.agents[i]);
+    }
+}
+
+// ---- observeAgentPositions --------------------------------------------------------------
+
+TEST(ObserveAgentPositionsTest, InsertsOverwritesAndKeepsAbsentIds) {
+    std::map<std::uint64_t, SoundVec3> positions{{1, SoundVec3{9.0, 9.0, 9.0}},
+                                                 {5, SoundVec3{5.0, 5.0, 5.0}}};
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
+                                          agentWith(2, WeaponType::k_none)};
+    observeAgentPositions(agents, &positions);
+    ASSERT_EQ(positions.size(), 3U);
+    expectVecEq(positions.at(1), toSoundVec3(agents[0].live.body.position));
+    expectVecEq(positions.at(2), toSoundVec3(agents[1].live.body.position));
+    expectVecEq(positions.at(5), SoundVec3{5.0, 5.0, 5.0});
+}
+
+// ---- killSoundEvents --------------------------------------------------------------------
+
+MatchEventData killOf(std::uint64_t victim, std::uint64_t killer) {
+    return MatchEventData{
+        .kind = MatchEventKind::k_kill, .subject_agent = victim, .other_agent = killer};
+}
+
+void expectKillCommon(SoundEvent const& e) {
+    EXPECT_EQ(e.origin, SoundOrigin::k_local);
+    EXPECT_EQ(e.weapon, WeaponType::k_none);
+    EXPECT_EQ(e.play_at_ns, k_now);
+    EXPECT_EQ(e.tape_epoch_ns, k_epoch);
+    EXPECT_FALSE(e.reversed);
+}
+
+TEST(KillSoundEventsTest, ANonKillEventHasNoCues) {
+    std::map<std::uint64_t, SoundVec3> const positions{{2, SoundVec3{1.0, 2.0, 3.0}}};
+    for (MatchEventKind const kind :
+         {MatchEventKind::k_round_start, MatchEventKind::k_elimination,
+          MatchEventKind::k_flag_captured, MatchEventKind::k_player_left}) {
+        MatchEventData e = killOf(2, 1);
+        e.kind = kind;
+        EXPECT_TRUE(killSoundEvents(e, 1, positions, k_now, k_epoch).empty())
+            << static_cast<int>(kind);
+    }
+}
+
+TEST(KillSoundEventsTest, TheLocalAgentsKillIsTheVictimsDeathThenTheKillNote) {
+    SoundVec3 const at{100.0, 200.0, 300.0};
+    std::map<std::uint64_t, SoundVec3> const positions{{2, at}};
+    std::vector<SoundEvent> const out = killSoundEvents(killOf(2, 1), 1, positions, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 2U);
+    for (SoundEvent const& e : out) expectKillCommon(e);
+    EXPECT_EQ(out[0].kind, SoundKind::k_death);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{2});
+    expectVecEq(out[0].source_position, at);
+    EXPECT_EQ(out[1].kind, SoundKind::k_kill);
+    EXPECT_EQ(out[1].source_id, std::nullopt);
+    expectVecEq(out[1].source_position, k_zero);
+}
+
+TEST(KillSoundEventsTest, TheLocalAgentsDeathIsCentred) {
+    std::map<std::uint64_t, SoundVec3> const positions{{1, SoundVec3{100.0, 0.0, 0.0}}};
+    std::vector<SoundEvent> const out = killSoundEvents(killOf(1, 2), 1, positions, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 1U);
+    expectKillCommon(out[0]);
+    EXPECT_EQ(out[0].kind, SoundKind::k_death);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{1});
+    EXPECT_FALSE(isPositional(out[0], 1));
+}
+
+TEST(KillSoundEventsTest, ASuicideIsADeathWithoutTheKillNote) {
+    std::map<std::uint64_t, SoundVec3> const positions{{1, SoundVec3{100.0, 0.0, 0.0}}};
+    std::vector<SoundEvent> const out = killSoundEvents(killOf(1, 1), 1, positions, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_death);
+}
+
+TEST(KillSoundEventsTest, AKillBetweenTwoOthersIsTheirDeathOnly) {
+    SoundVec3 const at{100.0, 0.0, 0.0};
+    std::map<std::uint64_t, SoundVec3> const positions{{3, at}};
+    std::vector<SoundEvent> const out = killSoundEvents(killOf(3, 2), 1, positions, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_death);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{3});
+    expectVecEq(out[0].source_position, at);
+    EXPECT_TRUE(isPositional(out[0], 1));
+}
+
+TEST(KillSoundEventsTest, AnUnknownVictimPositionIsADeathWithoutSource) {
+    std::vector<SoundEvent> const out = killSoundEvents(killOf(3, 1), 1, {}, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_death);
+    EXPECT_EQ(out[0].source_id, std::nullopt);
+    expectVecEq(out[0].source_position, k_zero);
+    EXPECT_FALSE(isPositional(out[0], 1));
+    EXPECT_EQ(out[1].kind, SoundKind::k_kill);
+}
+
+TEST(KillSoundEventsTest, WithoutALocalAgentThereIsNeverAKillNote) {
+    std::map<std::uint64_t, SoundVec3> const positions{{2, SoundVec3{1.0, 0.0, 0.0}}};
+    for (std::uint64_t const killer : {std::uint64_t{0}, std::uint64_t{1}, std::uint64_t{2}}) {
+        std::vector<SoundEvent> const out =
+            killSoundEvents(killOf(2, killer), std::nullopt, positions, k_now, k_epoch);
+        ASSERT_EQ(out.size(), 1U) << killer;
+        EXPECT_EQ(out[0].kind, SoundKind::k_death);
+    }
+}
+
+// ---- meleeSwingSounds -------------------------------------------------------------------
+
+TEST(MeleeSwingSoundsTest, OneSwingCuePerEventWithItsSourceRules) {
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
+                                          agentWith(2, WeaponType::k_none)};
+    std::vector<MeleeSwingEvent> const swings{
+        MeleeSwingEvent{.owner = 2, .position = pointMm(1, 2, 3), .yaw = 100, .pitch = -50},
+        MeleeSwingEvent{.owner = 9, .position = pointMm(4, 5, 6)},
+    };
+    for (SoundOrigin const origin : {SoundOrigin::k_local, SoundOrigin::k_remote}) {
+        std::vector<SoundEvent> const out =
+            meleeSwingSounds(swings, agents, origin, k_now, k_epoch);
+        ASSERT_EQ(out.size(), 2U);
+        for (std::size_t i = 0; i < 2; ++i) {
+            expectCommon(out[i], origin, k_now);
+            EXPECT_EQ(out[i].kind, SoundKind::k_melee_swing);
+            EXPECT_EQ(out[i].weapon, WeaponType::k_none);
+            EXPECT_EQ(out[i].source_id, std::optional<std::uint64_t>{swings[i].owner});
+            expectVecEq(out[i].source_position, toSoundVec3(swings[i].position));
+            expectVecEq(out[i].source_velocity, ownerVelocity(agents, swings[i].owner));
+        }
+    }
+    EXPECT_TRUE(meleeSwingSounds({}, agents, SoundOrigin::k_local, k_now, k_epoch).empty());
+}
+
+// ---- LedExplosions ----------------------------------------------------------------------
+
+TEST(LedExplosionsTest, AMatchingConsumeIsTrueOnceThenForgotten) {
+    LedExplosions led;
+    SoundVec3 const at{1'000.0, 2'000.0, 3'000.0};
+    led.lead(7, at, k_now);
+    EXPECT_EQ(led.size(), 1U);
+    EXPECT_TRUE(led.consume(7, at));
+    EXPECT_EQ(led.size(), 0U);
+    EXPECT_FALSE(led.consume(7, at));
+}
+
+TEST(LedExplosionsTest, AMatchAtTheDistanceBoundIsTrueBeyondItFalseAndForgotten) {
+    LedExplosions led;
+    SoundVec3 const at{1'000.0, 0.0, 0.0};
+    led.lead(7, at, k_now);
+    EXPECT_TRUE(led.consume(7, SoundVec3{at.x + k_led_explosion_match_mm, 0.0, 0.0}));
+    led.lead(8, at, k_now);
+    EXPECT_FALSE(led.consume(8, SoundVec3{at.x, at.y + k_led_explosion_match_mm + 1.0, 0.0}));
+    EXPECT_EQ(led.size(), 0U);
+    EXPECT_FALSE(led.consume(8, at));
+}
+
+TEST(LedExplosionsTest, AnUnheldIdIsFalse) {
+    LedExplosions led;
+    led.lead(7, k_zero, k_now);
+    EXPECT_FALSE(led.consume(8, k_zero));
+    EXPECT_EQ(led.size(), 1U);
+}
+
+TEST(LedExplosionsTest, PruneForgetsStrictlyPastTheRetention) {
+    LedExplosions led;
+    led.lead(7, k_zero, k_now);
+    led.lead(8, k_zero, k_now + 1);
+    led.prune(k_now + k_led_explosion_retention_ns);
+    EXPECT_EQ(led.size(), 2U);
+    led.prune(k_now + k_led_explosion_retention_ns + 1);
+    EXPECT_EQ(led.size(), 1U);
+    EXPECT_FALSE(led.consume(7, k_zero));
+    EXPECT_TRUE(led.consume(8, k_zero));
+}
+
+TEST(LedExplosionsTest, ASecondLeadReplacesTheFirst) {
+    LedExplosions led;
+    SoundVec3 const first{0.0, 0.0, 0.0};
+    SoundVec3 const second{10.0 * k_led_explosion_match_mm, 0.0, 0.0};
+    led.lead(7, first, k_now);
+    led.lead(7, second, k_now + k_led_explosion_retention_ns);
+    EXPECT_EQ(led.size(), 1U);
+    led.prune(k_now + k_led_explosion_retention_ns + 1);
+    EXPECT_EQ(led.size(), 1U);
+    EXPECT_TRUE(led.consume(7, second));
+}
+
+TEST(LedExplosionsTest, ClearForgetsEveryLead) {
+    LedExplosions led;
+    EXPECT_EQ(led.size(), 0U);
+    led.lead(7, k_zero, k_now);
+    led.lead(8, k_zero, k_now);
+    EXPECT_EQ(led.size(), 2U);
+    led.clear();
+    EXPECT_EQ(led.size(), 0U);
+    EXPECT_FALSE(led.consume(7, k_zero));
+}
+
+// ---- liveNetEventSounds: swings and led explosions --------------------------------------
+
+TEST(LiveNetEventSoundsTest, SwingsOfRemoteOwnersOnly) {
+    constexpr std::uint64_t k_local = 1;
+    std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
+                                          agentWith(2, WeaponType::k_none)};
+    std::vector<NetGameEvent> const events{
+        netEvent(NetEventKind::k_melee_swing, 10, k_local, WeaponType::k_none),
+        netEvent(NetEventKind::k_melee_swing, 10, 2, WeaponType::k_none),
+    };
+    LedExplosions led;
+    std::vector<SoundEvent> const out =
+        liveNetEventSounds(events, k_local, agents, k_now, k_epoch, &led);
+    ASSERT_EQ(out.size(), 1U);
+    expectCommon(out[0], SoundOrigin::k_remote, k_now);
+    EXPECT_EQ(out[0].kind, SoundKind::k_melee_swing);
+    EXPECT_EQ(out[0].weapon, WeaponType::k_none);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{2});
+    expectVecEq(out[0].source_position, toSoundVec3(events[1].position));
+    expectVecEq(out[0].source_velocity, ownerVelocity(agents, 2));
+}
+
+TEST(LiveNetEventSoundsTest, ALedExplosionIsSilentAnUnledOnePlays) {
+    NetGameEvent const led_blast = netEvent(NetEventKind::k_explosion, 10, 2);
+    NetGameEvent const unled_blast = netEvent(NetEventKind::k_explosion, 11, 2);
+    LedExplosions led;
+    led.lead(led_blast.projectile_id, toSoundVec3(led_blast.position), k_now);
+    std::vector<SoundEvent> const out =
+        liveNetEventSounds({led_blast, unled_blast}, 1, {}, k_now, k_epoch, &led);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_explosion);
+    EXPECT_EQ(out[0].source_id, std::optional<std::uint64_t>{2});
+    EXPECT_EQ(led.size(), 0U);
+}
+
+// ---- playbackSoundEvents: swings, kills, direction -------------------------------------
+
+replay::TimedMessage killAt(std::int64_t t_ns, std::uint64_t victim, std::uint64_t killer) {
+    return replay::TimedMessage{.time = t_ns * ns,
+                                .datagram = encodeMatchEvent(killOf(victim, killer))};
+}
+
+TEST(PlaybackSoundEventsTest, SwingsTakeTheirOriginFromTheViewer) {
+    std::vector<PlayerState> const agents{agentWith(7, WeaponType::k_none),
+                                          agentWith(8, WeaponType::k_none)};
+    std::vector<NetGameEvent> const swings{
+        netEvent(NetEventKind::k_melee_swing, 1, 7, WeaponType::k_none),
+        netEvent(NetEventKind::k_melee_swing, 2, 8, WeaponType::k_none)};
+    std::vector<replay::TimedMessage> const messages{gameEventsAt(1'500 * k_ms_ns, swings)};
+    std::vector<SoundEvent> const out = playbackSoundEvents(
+        messages, 1 * k_s * ns, 2 * k_s * ns, 7, agents, {}, TapeState{.rate = 1.0}, k_now);
+    ASSERT_EQ(out.size(), 2U);
+    SoundOrigin const origins[] = {SoundOrigin::k_local, SoundOrigin::k_remote};
+    for (std::size_t i = 0; i < 2; ++i) {
+        EXPECT_EQ(out[i].kind, SoundKind::k_melee_swing);
+        EXPECT_EQ(out[i].origin, origins[i]);
+        EXPECT_EQ(out[i].weapon, WeaponType::k_none);
+        EXPECT_EQ(out[i].source_id, std::optional<std::uint64_t>{swings[i].owner});
+        expectVecEq(out[i].source_position, toSoundVec3(swings[i].position));
+        expectVecEq(out[i].source_velocity, ownerVelocity(agents, swings[i].owner));
+        EXPECT_EQ(out[i].play_at_ns, k_now + 500 * k_ms_ns);
+    }
+}
+
+TEST(PlaybackSoundEventsTest, AKillMatchEventPlaysItsKillCuesForTheViewer) {
+    SoundVec3 const at{3'000.0, 0.0, 0.0};
+    std::map<std::uint64_t, SoundVec3> const positions{{8, at}};
+    std::vector<replay::TimedMessage> const messages{killAt(1'500 * k_ms_ns, 8, 7)};
+    std::vector<SoundEvent> const out = playbackSoundEvents(
+        messages, 1 * k_s * ns, 2 * k_s * ns, 7, {}, positions, TapeState{.rate = 1.0}, k_now);
+    std::vector<SoundEvent> const expected =
+        killSoundEvents(killOf(8, 7), 7, positions, k_now + 500 * k_ms_ns, 0);
+    ASSERT_EQ(out.size(), expected.size());
+    ASSERT_EQ(out.size(), 2U);
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        EXPECT_EQ(out[i].kind, expected[i].kind);
+        EXPECT_EQ(out[i].source_id, expected[i].source_id);
+        expectVecEq(out[i].source_position, expected[i].source_position);
+        EXPECT_EQ(out[i].play_at_ns, expected[i].play_at_ns);
+    }
+}
+
+TEST(PlaybackSoundEventsTest, EveryEventIsReversedAtANegativeRateOnly) {
+    std::vector<PlayerState> const agents{agentWith(7, WeaponType::k_none)};
+    std::map<std::uint64_t, SoundVec3> const positions{{8, SoundVec3{1.0, 0.0, 0.0}}};
+    std::vector<replay::TimedMessage> const messages{
+        gameEventsAt(
+            1'500 * k_ms_ns,
+            {netEvent(NetEventKind::k_fire, 1, 8), netEvent(NetEventKind::k_explosion, 2, 8),
+             netEvent(NetEventKind::k_melee_swing, 3, 8, WeaponType::k_none)}),
+        matchEventAt(1'600 * k_ms_ns, MatchEventKind::k_flag_captured),
+        killAt(1'700 * k_ms_ns, 8, 7),
+    };
+    std::vector<SoundEvent> const forward = playbackSoundEvents(
+        messages, 1 * k_s * ns, 10 * k_s * ns, 7, agents, positions, TapeState{.rate = 1.0}, k_now);
+    std::vector<SoundEvent> const backward =
+        playbackSoundEvents(messages, 10 * k_s * ns, 1 * k_s * ns, 7, agents, positions,
+                            TapeState{.rate = -1.0}, k_now);
+    ASSERT_EQ(forward.size(), 6U);
+    ASSERT_EQ(backward.size(), 6U);
+    for (SoundEvent const& e : forward) EXPECT_FALSE(e.reversed) << static_cast<int>(e.kind);
+    for (SoundEvent const& e : backward) EXPECT_TRUE(e.reversed) << static_cast<int>(e.kind);
 }
 
 // ---- smoke: a busy world through the mixer ------------------------------------------------
