@@ -348,12 +348,15 @@ constexpr int k_breastplate_cols = 7;
 /// \brief The share of the chest's half width the breastplate covers on each side: it wraps onto
 ///   the chest's side roundings.
 constexpr double k_breastplate_span = 0.85;
-/// \brief A shoulder strap's rows (every 30 degrees from the front over the top to the back) and
-///   half width (mm).
-constexpr int k_strap_rows = 7;
+/// \brief A shoulder strap's fan rows (every 30 degrees from the front over the top to the back),
+///   its rows in all (the fan's first replaced by a front cast onto the breastplate, one back row
+///   onto the pack's top edge added) and half width (mm).
+constexpr int k_strap_fan_rows = 7;
+constexpr int k_strap_rows = k_strap_fan_rows + 1;
 constexpr double k_strap_half_width_mm = 25.0;
-/// \brief The share of a chevron plate's lip face, from its inner edge, that glows: a thin line.
-constexpr double k_chevron_lip_share = 0.3;
+/// \brief How tall (mm) a chevron plate's glowing lip band is: its row 0 to row 1 on the outer
+///   face, wide enough to stay an unbroken line of at least two pixels at 3 m at 720p.
+constexpr double k_chevron_lip_band_mm = 10.0;
 /// \brief The heavy's chest shell: its rows from and to these shares of the chest's half height,
 ///   its columns across this share of the half width at the row's height.
 constexpr double k_chest_shell_top_share = 0.55;
@@ -395,10 +398,11 @@ std::optional<SeatedPoint> seat(CastFrame const& frame, P3 const& origin, P3 con
 }
 
 /// \brief A single-layer `buildShellPlate` of `rows` x `cols` grid points `points` (row-major) of
-///   plate thickness `thickness`, every vertex `k_primary` but the row-0 lip (`lip_tone`, inner
-///   `lip_share` of the row-0 edge face); empty when a cast missed (a point is absent).
+///   plate thickness `thickness`, every vertex `k_primary` but the row-0 lip (`lip_tone`: the
+///   row-0 edge face and, with `lip_outer_face`, row 0's outer face); empty when a cast missed (a
+///   point is absent).
 EntityMeshData seatedPlate(std::vector<std::optional<SeatedPoint>> const& points, int rows,
-                           int cols, double thickness, MeshTone lip_tone, double lip_share) {
+                           int cols, double thickness, MeshTone lip_tone, bool lip_outer_face) {
     ShellPlateShape shape{
         .rows = rows,
         .cols = cols,
@@ -411,7 +415,8 @@ EntityMeshData seatedPlate(std::vector<std::optional<SeatedPoint>> const& points
         .standoff_tone = MeshTone::k_undersuit,
         .double_layer = false,
         .lip_tone = lip_tone,
-        .lip_share = static_cast<float>(lip_share),
+        .lip_share = 1.0f,
+        .lip_outer_face = lip_outer_face,
     };
     for (std::optional<SeatedPoint> const& point : points) {
         if (!point.has_value()) return {};
@@ -469,34 +474,49 @@ EntityMeshData breastplate(CastFrame const& frame, TorsoBox const& box, double t
         }
     }
     return seatedPlate(points, k_breastplate_rows, k_breastplate_cols, thickness,
-                       MeshTone::k_primary, 1.0);
+                       MeshTone::k_primary, false);
 }
 
-/// \brief The right shoulder strap at `strap_x` (the chest bone's frame): `k_strap_rows` x 2,
-///   columns at `strap_x -+ k_strap_half_width_mm`, row `i` cast at angle `i * 30` degrees from
-///   the front over the top toward `(x, top_y, depth_z)` onto `frame`'s parts, offset
-///   `k_plate_seat_gap`.
+/// \brief The right shoulder strap at `strap_x` (the chest bone's frame), `k_strap_rows` x 2,
+///   columns at `strap_x -+ k_strap_half_width_mm`, onto `frame`'s parts: row 0 a front cast at
+///   the breastplate's top row height `plate_top_y` at offset `k_plate_seat_gap + thickness` (the
+///   strap starts lying on the breastplate's top edge); rows `i = 1 .. k_strap_fan_rows - 1` cast
+///   at angle `i * 30` degrees from the front over the top toward `(x, top_y, depth_z)`, offset
+///   `k_plate_seat_gap`; then one row cast from behind along `+z` at the pack's top face height
+///   `pack_top_y`, offset `k_plate_seat_gap` (the strap ends on the pack's top edge).
 EntityMeshData shoulderStrap(CastFrame const& frame, double strap_x, double top_y, double depth_z,
-                             double thickness) {
+                             double plate_top_y, double pack_top_y, double thickness) {
+    double const gap = mmD(k_plate_seat_gap);
     std::vector<std::optional<SeatedPoint>> points;
     for (int i = 0; i < k_strap_rows; ++i) {
-        double const angle = std::numbers::pi * i / (k_strap_rows - 1);
-        P3 const out{0.0, std::sin(angle), std::cos(angle)};
         for (double const side : {-1.0, 1.0}) {
-            P3 const target{strap_x + (side * k_strap_half_width_mm), top_y, depth_z};
-            points.push_back(seat(frame, target + (out * k_strap_cast_distance_mm), out * -1.0,
-                                  mmD(k_plate_seat_gap)));
+            double const x = strap_x + (side * k_strap_half_width_mm);
+            if (i == 0) {
+                points.push_back(seat(frame, P3{x, plate_top_y, depth_z + k_strap_cast_distance_mm},
+                                      P3{0.0, 0.0, -1.0}, gap + thickness));
+            } else if (i < k_strap_fan_rows) {
+                double const angle = std::numbers::pi * i / (k_strap_fan_rows - 1);
+                P3 const out{0.0, std::sin(angle), std::cos(angle)};
+                points.push_back(seat(frame,
+                                      P3{x, top_y, depth_z} + (out * k_strap_cast_distance_mm),
+                                      out * -1.0, gap));
+            } else {
+                points.push_back(seat(frame, P3{x, pack_top_y, depth_z - k_strap_cast_distance_mm},
+                                      P3{0.0, 0.0, 1.0}, gap));
+            }
         }
     }
-    return seatedPlate(points, k_strap_rows, 2, thickness, MeshTone::k_primary, 1.0);
+    return seatedPlate(points, k_strap_rows, 2, thickness, MeshTone::k_primary, false);
 }
 
 /// \brief A cascade of `count` chevron plates down the front of `box`: the first one's ends at
 ///   `top`, the last one's lower edge at its point at `bottom` (relative to the centre), chevron
-///   `k` of span `span_of(k)` with its point `k_chevron_drop_slope * span * hx(y_e)` below its
-///   ends (`hx(y_e)` the half width at its ends' height), lapping the next by `overlap` of the
-///   pitch; row 0 (the top edge) offset `base + k_lap_lift_share thickness`, row 1 (the lower
-///   edge) `base`; every lip but the first chevron's `k_emissive` (`k_chevron_lip_share`).
+///   `k` of span `span_of(k)` (a share of the half width) with its point `k_chevron_drop_slope *
+///   span * hx(y_e)` below its ends (`hx(y_e)` the half width at its ends' height), lapping the
+///   next by `overlap` of the pitch; three rows: row 0 (the top edge) offset `base +
+///   k_lap_lift_share thickness`, row 1 `k_chevron_lip_band_mm` below it at the offset
+///   interpolated linearly toward row 2, row 2 (the lower edge) `base`; every lip (row 0's edge
+///   face and outer face) but the first chevron's `k_emissive`.
 template <typename SpanOf>
 EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double top, double bottom,
                              int count, double overlap, double thickness, double base,
@@ -508,24 +528,27 @@ EntityMeshData seatedCascade(CastFrame const& frame, TorsoBox const& box, double
     double const pitch = (top - bottom - (last_drop_share * halfWidthAt(box, top))) /
                          (count + overlap - (last_drop_share * taper * (count - 1)));
     double const height = pitch * (1.0 + overlap);
+    double const band = std::min(k_chevron_lip_band_mm, height / 3.0);
+    double const lift = k_lap_lift_share * thickness;
+    std::array<double, 3> const row_drop{0.0, band, height};
+    std::array<double, 3> const row_offset{base + lift, base + (lift * (1.0 - (band / height))),
+                                           base};
     int const columns = (2 * k_chevron_facets) + 1;
     for (int k = 0; k < count; ++k) {
         double const ends_y = top - (k * pitch);
         double const reach = span_of(k) * halfWidthAt(box, ends_y);
         double const drop = k_chevron_drop_slope * reach;
         std::vector<std::optional<SeatedPoint>> points;
-        for (int row = 0; row < 2; ++row) {
+        for (std::size_t row = 0; row < row_drop.size(); ++row) {
             for (int j = 0; j < columns; ++j) {
                 double const share = static_cast<double>(j - k_chevron_facets) / k_chevron_facets;
                 double const edge_y = ends_y - (drop * (1.0 - std::fabs(share)));
-                double const y = row == 0 ? edge_y : edge_y - height;
-                double const offset = row == 0 ? base + (k_lap_lift_share * thickness) : base;
-                points.push_back(frontSeat(frame, box, share * reach, y, offset));
+                points.push_back(
+                    frontSeat(frame, box, share * reach, edge_y - row_drop[row], row_offset[row]));
             }
         }
-        appendMesh(mesh, seatedPlate(points, 2, columns, thickness,
-                                     k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
-                                     k > 0 ? k_chevron_lip_share : 1.0));
+        appendMesh(mesh, seatedPlate(points, static_cast<int>(row_drop.size()), columns, thickness,
+                                     k > 0 ? MeshTone::k_emissive : MeshTone::k_primary, k > 0));
     }
     return mesh;
 }
@@ -573,11 +596,12 @@ EntityMeshData chestArmour(BodyPart const& part, FrameOffsetMm joint, ArmorLayou
     TorsoBox const box = torsoBox(part, joint);
     EntityMeshData mesh = breastplate(frame, box, thickness);
     int const count = layout.chest_chevrons;
-    appendMesh(mesh,
-               seatedCascade(frame, box, box.half.y - thickness, -box.half.y + (3.0 * thickness),
-                             count, layout.chevron_overlap_percent / 100.0, thickness,
-                             mmD(k_plate_seat_gap) + thickness,
-                             [&](int k) { return torsoChevronSpan(layout, true, k, count); }));
+    appendMesh(mesh, seatedCascade(
+                         frame, box, box.half.y - thickness, -box.half.y + (3.0 * thickness), count,
+                         layout.chevron_overlap_percent / 100.0, thickness,
+                         mmD(k_plate_seat_gap) + thickness, [&](int k) {
+                             return k_breastplate_span * torsoChevronSpan(layout, true, k, count);
+                         }));
     if (layout.chest_shell) appendMesh(mesh, chestShell(frame, box, thickness));
     return mesh;
 }
@@ -605,8 +629,11 @@ EntityMeshData yokeArmour(std::array<BodyPart, 3> const& strap_parts, FrameOffse
     CastFrame const frame{.parts = strap_parts, .joint = joint};
     TorsoBox const chest = torsoBox(strap_parts[0], joint);
     P3 const yoke_center = localPoint(strap_parts[1].a, joint);
-    EntityMeshData mesh = shoulderStrap(frame, strap_x, chest.center.y + chest.half.y,
-                                        yoke_center.z, thicknessMm(layout));
+    BodyPart const& yoke = strap_parts[1];
+    double const pack_top_y = yoke_center.y - mmD(yoke.half_extents.up);
+    EntityMeshData mesh = shoulderStrap(
+        frame, strap_x, chest.center.y + chest.half.y, yoke_center.z,
+        chest.center.y + chest.half.y - (chest.rounding / 4.0), pack_top_y, thicknessMm(layout));
     EntityMeshData const left = mirroredInX(mesh);
     appendMesh(mesh, left);
     return mesh;

@@ -51,6 +51,8 @@ constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
 
 /// \brief The bottom (`-y`) quad's index in `k_hexahedron_faces`.
 constexpr std::size_t k_hexahedron_bottom_face = 2;
+/// \brief The outer (`+z`) quad's index in `k_hexahedron_faces`.
+constexpr std::size_t k_hexahedron_outer_face = 5;
 
 void appendInto(EntityMeshData& into, EntityMeshData const& mesh) {
     auto const offset = static_cast<std::uint32_t>(into.vertices.size());
@@ -74,15 +76,21 @@ void appendQuadTriangles(std::vector<FacetedFace>& faces, std::array<P3, 4> q, P
 /// \brief A closed hexahedron of `corner[bits]` (bit 0: next column, bit 1: next row, bit 2:
 ///   outer) in `tone`, each side two triangles wound outward; when `lip_share` is set, its
 ///   row-side face (`k_hexahedron_bottom_face`) is split along the thickness at that share from
-///   its inner edge, the inner strip `lip_tone` (`lip_share == 1`: the whole face, unsplit).
+///   its inner edge, the inner strip `lip_tone` (`lip_share == 1`: the whole face, unsplit); with
+///   `lip_outer` set too, its outer face (`k_hexahedron_outer_face`) is `lip_tone`.
 EntityMeshData shellHexahedron(std::array<P3, 8> const& corner, MeshTone tone,
-                               std::optional<float> lip_share, MeshTone lip_tone) {
+                               std::optional<float> lip_share, MeshTone lip_tone,
+                               bool lip_outer = false) {
     P3 centroid{};
     for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
     std::vector<FacetedFace> faces;
     for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
         std::array<std::size_t, 4> const& q = k_hexahedron_faces[f];
         std::array<P3, 4> const quad{corner[q[0]], corner[q[1]], corner[q[2]], corner[q[3]]};
+        if (f == k_hexahedron_outer_face && lip_share.has_value() && lip_outer) {
+            appendQuadTriangles(faces, quad, centroid, lip_tone);
+            continue;
+        }
         if (f != k_hexahedron_bottom_face || !lip_share.has_value()) {
             appendQuadTriangles(faces, quad, centroid, tone);
             continue;
@@ -174,7 +182,7 @@ EntityMeshData buildShellPlate(ShellPlateShape const& shape) {
                 }
                 bool const lipped = with_lip && i == 0;
                 appendInto(mesh, shellHexahedron(corner, shape.tone, lipped ? lip : std::nullopt,
-                                                 shape.lip_tone));
+                                                 shape.lip_tone, shape.lip_outer_face));
             }
         }
     };
