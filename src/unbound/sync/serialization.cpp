@@ -596,6 +596,7 @@ void putBody(Bytes& b, AgentBody const& body) {
     putBool(b, body.skiing);
     putNormal(b, body.ski_heading);
     putBool(b, body.ski_locked);
+    putU16(b, body.attach_work_mm_s);
     putNanos(b, body.jump_cooldown_remaining);
 }
 AgentBody getBody(Reader& r) {
@@ -611,6 +612,7 @@ AgentBody getBody(Reader& r) {
     body.skiing = r.boolean();
     body.ski_heading = getNormal(r);
     body.ski_locked = r.boolean();
+    body.attach_work_mm_s = r.u16();
     body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     return body;
 }

@@ -217,19 +217,20 @@ struct AgentStep {
 ///   elapsed-time input at 0 and stall the shield at whatever value it started at. A body with
 ///   `prev. spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged,
 ///   velocity zeroed before integration (so an explosion impulse written between ticks never moves
-///   it), jetting/skiing/ski_locked false, `grounded`/`ski_normal`/`ski_heading` held at `prev`'s
-///   values (the presentation sample as `AgentStep` says), while
-///   timers (cooldowns, arm, grenade refill, melee) advance and shield regen runs as usual, the
-///   slot switch runs as usual, and the hold is decremented by one tick, floored at 0 -- or, while
-///   `prev.spawn.hold_until_release` is set, floored at one tick (`k_physics_tick_ns`), so such a
-///   body stays held for as long as the flag is set; the flag itself is carried to the output
-///   unchanged (a body with hold 0 is unaffected by the flag and stays live). The tick that brings
-///   it to 0 is still a held tick; the next one is live, so a flag cleared between ticks (hold at
-///   one tick) makes the body live on the second following step. With `prev.live.arm.item ==
-///   k_grapple` and `prev.live.grapple.target != k_none`, a tick with `input.throw_held` CUTS the
-///   cord instead of charging the arm: the three tether fields reset, `grapple.remaining_ns = 0`,
-///   the arm's charge is 0 and its cooldown at least `weapon::describe(k_grapple).cooldown`;
-///   `arm.items_ready` is untouched. Every inventory slot's magazine
+///   it), jetting/skiing/ski_locked false, attach_work_mm_s 0,
+///   `grounded`/`ski_normal`/`ski_heading` held at `prev`'s values (the presentation sample as
+///   `AgentStep` says), while timers (cooldowns, arm, grenade refill, melee) advance and shield
+///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
+///   floored at 0 -- or, while `prev.spawn.hold_until_release` is set, floored at one tick
+///   (`k_physics_tick_ns`), so such a body stays held for as long as the flag is set; the flag
+///   itself is carried to the output unchanged (a body with hold 0 is unaffected by the flag and
+///   stays live). The tick that brings it to 0 is still a held tick; the next one is live, so a
+///   flag cleared between ticks (hold at one tick) makes the body live on the second following
+///   step. With `prev.live.arm.item == k_grapple` and `prev.live.grapple.target != k_none`, a tick
+///   with `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields
+///   reset, `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
+///   `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is untouched. Every inventory slot's
+///   magazine
 ///   (`AgentLive::slots.magazine_rounds`/`magazine_reload_remaining`) advances via `stepMagazine`
 ///   from `prev`'s own values BEFORE the fire decision, which additionally requires the equipped
 ///   slot's `can_fire`; a fire that spends the last round starts that slot's reload only on the
@@ -383,7 +384,11 @@ struct AgentStep {
 ///      applied, else zero; the sample's `structure_supported` = a walkable structure top in
 ///      contact at the end feet (`classifyFaceSupport`); `grounded` = feet within
 ///      k_ground_epsilon_mm of the end-of-tick bearing ground, or that structure contact, or
-///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`.
+///      `skiing && s1.distance <= k_ski_layer + k_ski_layer_ramp`. `attach_work_mm_s` = on a
+///      tick that ends `ski_locked`, round(|edge hold's velocity change| + |layer acceleration| x
+///      tick while effectively skiing + sqrt(max(0, speed squared removed by this tick's wall and
+///      impact resolution))) in mm/s, saturated at 65535 (the lock assist excluded); 0 otherwise,
+///      and 0 on a held step. Never read by step().
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
 ///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
@@ -695,7 +700,6 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   (attackers, then targets, both in vector order).
 /// \todo ISSUE 26-09-20-16 Hurt ring, minimap and scene_viewer feed test nits
 /// \todo ISSUE 26-09-20-10 A downward melee hit pushes a grounded target into the floor
-/// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
 void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutput const> outputs,
                       TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire);
 
