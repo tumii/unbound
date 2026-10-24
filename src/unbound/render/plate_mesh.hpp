@@ -48,7 +48,9 @@ inline constexpr float k_shell_standoff_half_share = 0.4f;
 ///   the inner layer's inner face (mm), row-major (row `i`, column `j` at `i * cols + j`),
 ///   `normal` the unit outward normal at each. `double_layer` false: the inner layer alone (a
 ///   single draped plate). `lip_tone`: the row-0 edge strip's tone (a chevron's lip);
-///   `lip_share`: how much of the row-0 edge face, from its inner edge, is the lip.
+///   `lip_share`: how much of the row-0 edge face, from its inner edge, is the lip;
+///   `lip_outer_face`: the outer face of every row-0 cell is lip too (a lip band seen from the
+///   front, as wide as row 0 is tall).
 struct ShellPlateShape {
     std::vector<std::array<float, 3>> inner;
     std::vector<std::array<float, 3>> normal;
@@ -64,6 +66,7 @@ struct ShellPlateShape {
     bool double_layer = true;
     MeshTone lip_tone = MeshTone::k_primary;
     float lip_share = 1.0f;
+    bool lip_outer_face = false;
 };
 
 /// \brief The two layers and four standoffs of `shape`, each a closed hard-edged piece.
@@ -92,7 +95,9 @@ struct ShellPlateShape {
 ///   corners `p_0j`, `p_0(j+1)` and their outer corners) is split along the thickness at
 ///   `lip_share` from its inner edge: the inner strip has `lip_tone`, the outer strip `tone`
 ///   (each two triangles). With `lip_share == 1` the whole face is `lip_tone` and it is not
-///   split; with `lip_tone == tone` nothing is split. `vertices = 36 (rows - 1)(cols - 1) L + 6
+///   split; with `lip_tone == tone` nothing is split. With `lip_outer_face` (and `lip_tone !=
+///   tone`) the outer face of every inner-layer cell of row 0 (its six vertices) has `lip_tone`
+///   too; the vertex count is unchanged. `vertices = 36 (rows - 1)(cols - 1) L + 6
 ///   (cols - 1) [split] + 144 [standoff > 0]`, `L = 2` for a double layer and 1 otherwise; three
 ///   indices per three vertices (every triangle has its own vertices). Every vertex lies within
 ///   `standoff + standoff_half` inside and `2 thickness + layer_gap` (double layer) or `thickness`

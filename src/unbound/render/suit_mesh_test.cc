@@ -424,12 +424,12 @@ constexpr auto k_sphere_ring_points =
 // The vertices and the lip vertices of one suit-mesh chevron (`k_chevron_facets` per wing).
 constexpr std::size_t k_chevron_vertices = 72 * static_cast<std::size_t>(k_chevron_facets);
 constexpr std::size_t k_chevron_lips = 12 * static_cast<std::size_t>(k_chevron_facets);
-// A seated torso chevron (`buildSuitMeshes`, 2 rows x 2K + 1 columns): the first one's vertices,
-// a later one's vertices and a later one's lip vertices.
+// A seated torso chevron (`buildSuitMeshes`, 3 rows x 2K + 1 columns, unsplit lips): the first
+// one's vertices, a later one's vertices and a later one's lip vertices.
 constexpr std::size_t k_torso_k = static_cast<std::size_t>(k_chevron_facets);
-constexpr std::size_t k_torso_first_chevron_vertices = 72 * k_torso_k;
-constexpr std::size_t k_torso_chevron_vertices = (36 * 2 * k_torso_k) + (6 * 2 * k_torso_k);
-constexpr std::size_t k_torso_chevron_lips = 12 * k_torso_k;
+constexpr std::size_t k_torso_first_chevron_vertices = 36 * 2 * 2 * k_torso_k;
+constexpr std::size_t k_torso_chevron_vertices = 36 * 2 * 2 * k_torso_k;
+constexpr std::size_t k_torso_chevron_lips = 24 * k_torso_k;
 // The documented vertex count of a seated cascade of `n` chevrons.
 std::size_t torsoCascadeVertices(std::size_t n) {
     return n == 0 ? 0u : k_torso_first_chevron_vertices + ((n - 1) * k_torso_chevron_vertices);
@@ -2607,7 +2607,7 @@ TEST_P(BuildSuitMeshesTest, TheTorsoArmourCountsFollowTheLayout) {
     EXPECT_EQ(m_layers[chest].armor.vertices.size(),
               breastplate + torsoCascadeVertices(a.chest_chevrons) + (a.chest_shell ? shell : 0u));
     EXPECT_EQ(m_layers[abdomen].armor.vertices.size(), torsoCascadeVertices(a.abdomen_chevrons));
-    EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 2u * 36 * 6);
+    EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 2u * 36 * 7);
     EXPECT_EQ(toneCount(m_layers[yoke].armor, MeshTone::k_emissive), 0u);
     // Only the shell's standoffs (its last 144 vertices) are undersuit-toned.
     EntityMeshData const& c = m_layers[chest].armor;
@@ -2689,7 +2689,7 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
 
     EntityMeshData const& y = m_layers[yoke].armor;
     std::vector<BodyPart> const on_union{body()[chest], body()[yoke], body()[pack]};
-    std::size_t const strap = 36 * 6;
+    std::size_t const strap = 36 * 7;
     ASSERT_EQ(y.vertices.size(), 2 * strap);
     expectSeatedAt(minOutside(y, 0, strap, on_union, chest_joint), gs, "right strap");
     expectSeatedAt(minOutside(y, strap, strap, on_union, chest_joint), gs, "left strap");
@@ -2697,7 +2697,7 @@ TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
 
 TEST_P(BuildSuitMeshesTest, TheRightStrapComesFirstAndTheLeftIsItMirroredInX) {
     EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
-    std::size_t const strap = 36 * 6;
+    std::size_t const strap = 36 * 7;
     ASSERT_EQ(y.vertices.size(), 2 * strap);
     for (std::size_t i = 0; i < strap; ++i) {
         EXPECT_GE(y.vertices[i].position[0], -1e-3) << i;

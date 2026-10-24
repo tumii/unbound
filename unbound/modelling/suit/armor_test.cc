@@ -204,7 +204,7 @@ MilliMeterI32 expectedReach(ArmorLayout const& a, BodyPartKind k) {
     if (k == BodyPartKind::k_abdomen && a.abdomen_chevrons > 0) {
         plate = k_plate_seat_gap + (3 * a.plate_thickness);
     }
-    if (k == BodyPartKind::k_yoke) plate = k_plate_seat_gap + a.plate_thickness;
+    if (k == BodyPartKind::k_yoke) plate = k_plate_seat_gap + (2 * a.plate_thickness);
     if (k == BodyPartKind::k_shoulder_joint && a.shoulder_chevrons > 0) {
         plate = 4 * a.plate_thickness;
     }
@@ -263,7 +263,7 @@ TEST(ArmorReachTest, ShinCarriesALappedPlateChestABreastplateAndTheForearmOnePla
         a.chest_shell = false;
         EXPECT_EQ(armorReach(a, BodyPartKind::k_shin), 4 * a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_chest), k_plate_seat_gap + a.plate_thickness);
-        EXPECT_EQ(armorReach(a, BodyPartKind::k_yoke), k_plate_seat_gap + a.plate_thickness);
+        EXPECT_EQ(armorReach(a, BodyPartKind::k_yoke), k_plate_seat_gap + (2 * a.plate_thickness));
         EXPECT_EQ(armorReach(a, BodyPartKind::k_forearm), a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_head), 0 * mm);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_foot), 0 * mm);

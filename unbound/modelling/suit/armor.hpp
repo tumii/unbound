@@ -159,13 +159,14 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   `k_chest` `g_s + t` (the breastplate), plus `3 t` when `chest_chevrons > 0` (the cascade lies
 ///   `t` out on the breastplate and lifts `2 t`), plus `k_shell_gap + k_shell_layer_gap + 2
 ///   k_chest_shell_layer` when `chest_shell`; for `k_abdomen` `g_s + 3 t` when `abdomen_chevrons >
-///   0`, else 0; for `k_yoke` `g_s + t` (the shoulder straps, measured against the union of the
-///   core chest, yoke and pack parts). The other kinds add the scale layer `4 * scale_thickness`
-///   when `layout.scale_mail && scaleMailCovers(kind)`, else 0, to their plate layer:
-///   `4 * plate_thickness` for `k_shoulder_joint` when `shoulder_chevrons > 0`; `plate_thickness`
-///   for `k_forearm`; 0 for every other kind. `k_shin` has no scale layer (its plates sit on the
-///   undersuit): `4 * plate_thickness`, plus `2 * plate_thickness + k_shell_gap +
-///   k_shell_layer_gap` when `shin_shell`.
+///   0`, else 0; for `k_yoke` `g_s + 2 t` (the shoulder straps, whose front ends lie on the
+///   breastplate, measured against the union of the core chest, yoke and pack parts). The other
+///   kinds add the scale layer `4 * scale_thickness` when `layout.scale_mail &&
+///   scaleMailCovers(kind)`, else 0, to their plate layer: `4 * plate_thickness` for
+///   `k_shoulder_joint` when `shoulder_chevrons > 0`; `plate_thickness` for `k_forearm`; 0 for
+///   every other kind. `k_shin` has no scale layer (its plates sit on the undersuit): `4 *
+///   plate_thickness`, plus `2 * plate_thickness + k_shell_gap + k_shell_layer_gap` when
+///   `shin_shell`.
 /// \detail The torso plates are seated by casting onto the core surface, so they carry no scale
 ///   layer. A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
 ///   further out than its lower), so the lower piece's inner face clears the upper piece's outer
@@ -192,7 +193,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
             return layout.abdomen_chevrons > 0 ? k_plate_seat_gap + (3 * layout.plate_thickness)
                                                : 0 * mm;
         case BodyPartKind::k_yoke:
-            return seated_plate;
+            return seated_plate + layout.plate_thickness;
         case BodyPartKind::k_shoulder_joint:
             return scale_layer + (layout.shoulder_chevrons > 0 ? lapped_plate : 0 * mm);
         case BodyPartKind::k_forearm:
