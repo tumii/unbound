@@ -227,6 +227,12 @@ MilliMeterI32 expectedReach(ArmorLayout const& a, BodyPartKind k) {
         plate = k_plate_seat_gap + (3 * a.plate_thickness);
     }
     if (k == BodyPartKind::k_forearm) plate = a.plate_thickness;
+    if (k == BodyPartKind::k_pelvis && (a.pelvis_chevrons > 0 || a.hip_tasset_chevrons > 0)) {
+        plate = k_plate_seat_gap + (3 * a.plate_thickness);
+    }
+    if (k == BodyPartKind::k_thigh && a.thigh_chevrons > 0) {
+        plate = k_plate_seat_gap + (3 * a.plate_thickness);
+    }
     return plate;
 }
 
