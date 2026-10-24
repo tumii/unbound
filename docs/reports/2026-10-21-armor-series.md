@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D18, O12
+Next: D19, O13
 
 ## Decisions taken without the developer
 
@@ -21,6 +21,7 @@ Next: D18, O12
 - D15: armor-6 round 2 spent on the art critic's should-fix that the bold lip band reads as painted stripes, against the plan's goal of thin lines marking layered plates: band thinned or dimmed so the plate steps show, kept unbroken at 1.5-3 m. Taste items (abdomen lips drawing the eye, white rather than a faction tone) go to the merge summary.
 - D16: armor-5 resumed with its coder_high in parallel with armor-6's last round (disjoint files: pack wings and shell against the chest plates), on the developer's O11 answer. The plan's design changed, so its review starts a fresh budget of two rounds. armor-6 merges first; armor-5 then merges main into its branch and is checked for wings crossing the straps.
 - D17: under the O11 rule (the carve wins) no wing material survives near the shoulder orb: it floats 31-42 mm clear on every suit, with nothing visible holding it. Read the developer's "stems are acceptable" as permission for a minimal stem along the orb's exhaust-free cone (32-39°), keeping every firing direction; if none fits, armor-5 merges with the floating orb filed as an issue rather than blocking.
+- D18: no stem fits on any suit: every point within 50-60 mm of a shoulder orb's centre (the orb itself included) lies in one of its own firable columns, and mesh mode draws no mount for an orb. armor-5 goes ahead at ec2cb68 with the floating shoulder orbs as a known issue (O12). After armor-6 merges it merges main in, and the tester, reviewer and art critic check it with that issue excluded.
 
 ## Open points for the developer
 
@@ -35,6 +36,7 @@ Next: D18, O12
 - O9: For the planner (armor-4 review): the greave's cone is offset from the shin's (wider by up to ~3 mm at its top on the medium, its front corner poking ~1 mm into the lowest chevrons); the boot's base guarantee was loosened from "inside the drawn foot" to within 0.5 mm though the base did not change; the two-layer shell plates' outer layer floats `layer_gap` above the inner with nothing joining them.
 - O10 (answered: no orb loses a firing direction; D11 is withdrawn): D11 trades part of the shoulder orbs' firing directions (those pointing back into their own wing) for a wing that holds the orb; confirm or ask for a different rule (the coder's alternative was carving only along the 15 allowed jets).
 - O11 (answered: keep every firing direction and let the exhaust carve the wing; a remaining stem or partial cup is accepted for now, deeper articulation of the outer thrusters comes with the faction armour differentiation; armor-5 resumes after armor-6 with that rule, recorded in the plan): armor-5 needs a design decision before it can finish. At ec2cb68 the shoulder orbs float free (art critic blocker): the orb's own firable exhaust carves away its wing and cup. Round 2 tried D11 and found (1) the shoulder orb loses ~465 of ~650 firable cells (all jets kept except the heavy's straight-down), (2) the heavy's wing is still cut by 1-2 sliver cells of other orbs (main_lower, main_rear, ~17° off straight up), which must be dropped too, (3) the cup is too thin (8 mm) to mesh at the pack's 6 mm cell, so it needs its own 4 mm mesh or more thickness, (4) the heavy pack mesh still folds after that, cause unknown. Coder's journal: `.handover/armor-5-pack.md` in the worktree. My recommendation: re-plan the shoulder mount with the planner (accept the cell loss or narrow the cup region; cups as their own meshes); the round-1 start-up fix (heavy mesh build 4.6 s to 1.2 s) is only on that branch.
+- O12: the shoulder orbs float 21-37 mm clear of their wings on every suit and nothing visibly holds them; under "no orb loses a firing direction" no armour can come within 50-60 mm of the orb's centre. Three ways out, each your call: drop the orb's near-inward columns (about 465 of 650 cells), exempt a mount from the clearance (a flame passes through it), or draw a mount that moves with the orb (fits your faction articulation idea). Filed as an issue at the merge.
 
 ## Plans
 
