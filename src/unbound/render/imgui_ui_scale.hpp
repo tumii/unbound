@@ -14,7 +14,9 @@ namespace unbound::render {
 void applyUiViewport(UiViewport const& ui);
 
 /// \brief Makes ImGui's scalable default font (AddFontDefaultVector, 13 px) the context's font
-///   and sets `style.FontSizeBase` to 13, so `ImGui::GetFontSize()` is 13 logical px.
+///   and sets `style.FontSizeBase` to 13, so `ImGui::GetFontSize()` is 13 logical px. The
+///   no-break, thin and narrow no-break spaces (U+00A0, U+2009, U+202F), which the font lacks,
+///   draw as a plain space instead of the fallback glyph.
 /// \pre An ImGui context exists, no font was added and no frame has started.
 void installUiFont();
 
