@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 
 // The field-kind -> widget-kind mapping, headless: no ImGui context needed
@@ -210,6 +211,36 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
         return;
     }
     FAIL() << "suit_model missing from the descriptor table";
+}
+
+// self_view is read off `config` into every frame's scene, so it is live despite the graphics
+// section (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, SelfViewIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "self_view") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "self_view missing from the descriptor table";
+}
+
+// The config's self_view choices and render::selfViewToken spell the same words, in the
+// SelfView order (render/self_view.hpp: config and render may not depend on each other).
+TEST(SelfViewTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "self_view") continue;
+        EnumField const* const enum_field = std::get_if<EnumField>(&field.spec);
+        ASSERT_NE(enum_field, nullptr);
+        std::vector<std::string_view> const expected = {
+            render::selfViewToken(render::SelfView::k_none),
+            render::selfViewToken(render::SelfView::k_low),
+            render::selfViewToken(render::SelfView::k_med),
+            render::selfViewToken(render::SelfView::k_high)};
+        EXPECT_EQ(enum_field->choices, expected);
+        return;
+    }
+    FAIL() << "self_view missing from the descriptor table";
 }
 
 // The five fov_* fields are another live exception in the otherwise restart-only

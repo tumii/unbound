@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
@@ -145,6 +146,46 @@ TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
         parseSceneArgs({"--out", "/tmp/s", "--suit-model", "x"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_EQ(std::get<std::string>(result), "unknown --suit-model 'x'");
+}
+
+// --self-view picks how much of the ego's own suit first person draws; the default is the game's.
+TEST(ParseSceneArgsTest, SelfViewDefaultsToMed) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_med);
+}
+
+TEST(ParseSceneArgsTest, SelfViewParsesEveryToken) {
+    using unbound::render::SelfView;
+    for (auto const& [token, want] :
+         {std::pair{"none", SelfView::k_none}, std::pair{"low", SelfView::k_low},
+          std::pair{"med", SelfView::k_med}, std::pair{"high", SelfView::k_high}}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--self-view", token});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << token;
+        EXPECT_EQ(std::get<SceneScript>(result).self_view, want) << token;
+    }
+}
+
+TEST(ParseSceneArgsTest, UnknownSelfViewIsAnError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--self-view", "bogus"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --self-view 'bogus'");
+}
+
+TEST(ParseSceneArgsTest, ARepeatedSelfViewTakesTheLastOccurrence) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--self-view", "high", "--out", "/tmp/s", "--self-view", "none"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_none);
+}
+
+TEST(ParseSceneArgsTest, SelfViewIsAcceptedWithTheThirdPersonCamera) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--camera", "third", "--self-view", "low"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).self_view, unbound::render::SelfView::k_low);
 }
 
 // --body-motion on|off; the game's default is on.

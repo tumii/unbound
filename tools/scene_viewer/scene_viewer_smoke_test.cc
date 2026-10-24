@@ -239,6 +239,25 @@ TEST(SceneViewerSmokeTest, EverySuitInMeshModeFromTheSideWhileJettingExitsZero) 
     }
 }
 
+// The heavy in mesh mode from first person at self_view high and none each writes its shot and
+// exits 0. Same GPU-less skip as above.
+TEST(SceneViewerSmokeTest, FirstPersonSelfViewHighAndNoneEachWriteAShotAndExitZero) {
+    for (char const* level : {"high", "none"}) {
+        SCOPED_TRACE(level);
+        std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_self_view_" + level;
+        std::filesystem::remove_all(out_dir);
+        int const status =
+            runSceneViewer({"--out", out_dir, "--camera", "first", "--suit", "heavy",
+                            "--suit-model", "mesh", "--self-view", level, "--at", "0"});
+        if (status == 3) {
+            GTEST_SKIP() << "no GPU/display available here: scene_viewer exited 3 (its documented "
+                            "no-device path)";
+        }
+        EXPECT_EQ(status, 0);
+        EXPECT_TRUE(std::filesystem::exists(out_dir + "/0.png"));
+    }
+}
+
 // Two runs of the same script produce byte-identical PNGs -- the determinism the fixed `--at` times
 // and tick stepping (no wall clock in the scene) are supposed to buy. Same GPU-less skip as above.
 TEST(SceneViewerSmokeTest, TwoRunsOfTheSameScriptAreByteIdentical) {
