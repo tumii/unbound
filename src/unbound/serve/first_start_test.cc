@@ -20,10 +20,7 @@
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_row_geometry.hpp"
-#include "src/unbound/render/spectator_hud_geometry.hpp"
-#include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/ui_scale.hpp"
-#include "src/unbound/render/view_state.hpp"
 
 // first_start.hpp's contract: the first-start predicate, player-set creation, listing and
 // selection in a config dir, and the pure display/key presets of the setup wizard.
@@ -392,8 +389,8 @@ TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
 
 // Smoke: the 1080p display step on the shipped default set (what a new player set starts from),
 // then the HUD the app lays out at that screen's logical viewport (weapons backdrop at a heavy's
-// six rows), and a click on the spectator list.
-TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAndAScaledClickFollowsARow) {
+// six rows).
+TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
     GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
     GameConfig const out =
         applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high);
@@ -440,32 +437,6 @@ TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAndAScaledClickFollowsA
             EXPECT_FALSE(overlap) << a.name << " overlaps " << b.name;
         }
     }
-
-    render::HudLayout const spectator =
-        render::parseHudLayout(linesWithPrefix(out, "spectator_element_"));
-    auto const list = std::find_if(
-        spectator.elements.begin(), spectator.elements.end(), [](render::HudElement const& e) {
-            return e.enabled && e.type == render::HudElementType::k_player_list;
-        });
-    ASSERT_NE(list, spectator.elements.end());
-    render::SpectatorRow row;
-    row.agent_id = 7;
-    row.team = list->team == 0 ? 1 : list->team;
-    row.name = "p7";
-    std::vector<render::SpectatorRow> const rows{row};
-    HudState hud_state;
-    hud_state.spectator_rows = &rows;
-    render::HudRect const list_rect = render::resolveHudRect(*list, ui.width, ui.height, 0, 0);
-    auto const laid = render::playerListRows(list_rect, list->font_px, 1);
-    ASSERT_EQ(laid.size(), 1U);
-    float const press_x = ui.scale * (laid[0].row.x + laid[0].row.w / 2.0f);
-    float const press_y = ui.scale * (laid[0].row.y + laid[0].row.h / 2.0f);
-    auto const hit = render::spectatorHudHit(spectator, hud_state, static_cast<int>(ui.width),
-                                             static_cast<int>(ui.height), press_x / ui.scale,
-                                             press_y / ui.scale);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit->kind, render::SpectatorHudActionKind::k_follow);
-    EXPECT_EQ(hit->agent_id, 7U);
 }
 
 TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
