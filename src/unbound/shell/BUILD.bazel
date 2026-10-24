@@ -897,6 +897,7 @@ cc_library(
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/render:spectator_row",
+        "//src/unbound/render:self_view",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:suit_model",
         "//src/unbound/replay:status",
