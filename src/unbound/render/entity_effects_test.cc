@@ -722,7 +722,8 @@ void expectDrawOnFrame(SuitMeshDraw const& draw, std::size_t mesh, Vec3<Length> 
 }
 
 bool isArmPart(BodyPartKind kind) {
-    return kind == BodyPartKind::k_elbow_joint || kind == BodyPartKind::k_forearm;
+    return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_upper_arm ||
+           kind == BodyPartKind::k_elbow_joint || kind == BodyPartKind::k_forearm;
 }
 
 // The documented draw sequence of `scope`, checked entry by entry against `draws`.
