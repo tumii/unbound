@@ -84,7 +84,7 @@ struct ChevronShape {
 ///   The left wing is the right mirrored in `x` (winding kept outward). `vertices = 72 K`,
 ///   `triangles = 24 K`, `lip_tone` vertices `12 K`. Every vertex lies in `|x| <= span * half.x`,
 ///   `|y| <= half.y`, `z <= half.z (1 + max_k g_k) + lift + thickness`.
-/// \todo ISSUE 26-10-03-00 Fix heavy plate artifacts and glow lips
+/// \todo ISSUE 26-10-03-00 Fix heavy knee horns and elbow slivers
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
 /// \brief A faceted partial tube on the segment `start` -> `end` (mm), centred around the unit
@@ -420,6 +420,8 @@ struct SuitPartMeshes {
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
+/// \todo ISSUE 26-10-24-00 Torso chevron lips and wing ends read poorly from above and far
+/// \todo ISSUE 26-10-24-01 Torso armour contract and tests loose off the shipped layouts
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d
