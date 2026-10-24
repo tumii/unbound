@@ -228,13 +228,17 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                         }
                     }
                     if (p.kind == BodyPartKind::k_pelvis) {
-                        // The tassets are cast onto the hip joints and thighs as well: their
-                        // union with the pelvis is the envelope.
+                        // The cascade and the tassets are cast onto the drawn pelvis, hip
+                        // joints and thighs: the posed drawn union is the envelope.
                         for (std::size_t j = 0; j < poses.count; ++j) {
                             BodyPartKind const other = poses.parts[j].kind;
-                            if (other == BodyPartKind::k_hip_joint ||
+                            if (other == BodyPartKind::k_pelvis ||
+                                other == BodyPartKind::k_hip_joint ||
                                 other == BodyPartKind::k_thigh) {
-                                value = std::min(value, outside(state, poses.parts[j], q, 0.0));
+                                value = std::min(value,
+                                                 posedBodyPartOutsideMm(
+                                                     state, BodyLayer::k_drawn, poses.parts[j],
+                                                     Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}));
                             }
                         }
                     }

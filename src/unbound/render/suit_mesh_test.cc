@@ -566,14 +566,27 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
                 }
             }
             if (part.kind == BodyPartKind::k_pelvis) {
-                // The tassets are cast onto the core hip joints and thighs as well: the union with
-                // the pelvis is the envelope.
-                for (BodyPart const& other : body()) {
-                    if (other.kind == BodyPartKind::k_hip_joint ||
-                        other.kind == BodyPartKind::k_thigh) {
-                        value = std::min(value, outside(other, p));
+                // The cascade and the tassets are cast onto the drawn pelvis, the drawn hip balls
+                // and the drawn thighs: their union is the envelope.
+                value = outside(suitBody(GetParam())[i], p);
+                for (std::size_t j = 0; j < k_body_part_max; ++j) {
+                    BodyPart const& other = body()[j];
+                    if (other.kind == BodyPartKind::k_hip_joint) {
+                        BodyPart ball = other;
+                        // The drawn hip ball is as thick as the core thigh, which follows it.
+                        ball.radius = static_cast<int>(std::floor(std::min(
+                                          mmOf(other.radius), mmOf(body()[j + 1].radius)))) *
+                                      mm;
+                        value = std::min(value, outside(ball, p));
+                    }
+                    if (other.kind == BodyPartKind::k_thigh) {
+                        value = std::min(value, outside(suitBody(GetParam())[j], p));
                     }
                 }
+            }
+            if (part.kind == BodyPartKind::k_thigh) {
+                // The chevrons are cast onto the drawn thigh.
+                value = outside(suitBody(GetParam())[i], p);
             }
             if (part.kind == BodyPartKind::k_yoke) {
                 // The straps run over the core chest, yoke and pack: their union is the envelope.
