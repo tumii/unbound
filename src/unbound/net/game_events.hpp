@@ -16,13 +16,17 @@ namespace unbound {
 /// \brief Wire-neutral event taxonomy -- one enum for all game events the server reliably
 ///   streams to each client.
 /// \detail `k_bounce` is RECORD-ONLY: written into replay files (bounceNetEvents), never sent to
-///   a joiner; every live consumer ignores one received from a peer.
+///   a joiner; every live consumer ignores one received from a peer. `k_melee_swing`: one per
+///   MeleeSwingEvent; tick, owner and position (the swinger's) are the event's; weapon k_none,
+///   projectile_id 0, velocity, attached_agent and attach_offset zero. Its direction is not
+///   carried.
 enum class NetEventKind : std::uint8_t {
     k_fire = 0,
     k_explosion = 1,
     k_despawn = 2,
     k_attach = 3,
     k_bounce = 4,
+    k_melee_swing = 5,
 };
 
 /// \brief A single game event in its wire-neutral form.
@@ -46,7 +50,8 @@ struct NetGameEvent {
 };
 
 /// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
-///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns order.
+///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns -> melee swings order
+///   (one k_melee_swing per MeleeSwingEvent, fields as NetEventKind documents).
 [[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
 
 /// \brief The damage `agent_id` took in `events`: nullopt when no DamageEvent with that
@@ -87,7 +92,7 @@ inline constexpr std::size_t k_max_game_events_per_message = 255;
 
 /// \brief Decodes k_game_events. Throws std::runtime_error on a wrong type tag, a truncated
 ///   payload (the map generation or the count byte missing, or any event cut short), a kind byte
-///   past `k_bounce`, a
+///   past `k_melee_swing`, a
 ///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or a `position` or
 ///   `attach_offset` component whose magnitude exceeds `k_max_wire_attach_offset_mm`.
 ///   `attached_agent` is taken as sent for every kind. Bytes after the last event are ignored.
