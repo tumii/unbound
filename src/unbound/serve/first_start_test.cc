@@ -365,6 +365,31 @@ TEST(ApplyDisplaySetupTest, BoundarySizesAreAccepted) {
     EXPECT_EQ(large.window_height, k_setup_max_height);
 }
 
+TEST(ApplyDisplaySetupTest, SixteenNineSizesGiveTheSameHudLinesAsTheReference) {
+    GameConfig const input = customized();
+    GameConfig const reference =
+        applyDisplaySetup(input, 1280, 720, WindowMode::k_borderless, DetailLevel::k_high);
+    for (auto const [w, h] : std::vector<std::pair<int, int>>{{1920, 1080}, {2560, 1440}}) {
+        GameConfig const out =
+            applyDisplaySetup(input, w, h, WindowMode::k_borderless, DetailLevel::k_high);
+        EXPECT_EQ(linesWithPrefix(out, "hud_element_"), linesWithPrefix(reference, "hud_element_"))
+            << w << "x" << h;
+    }
+}
+
+TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
+    GameConfig const input = customized();
+    GameConfig const out =
+        applyDisplaySetup(input, 1280, 1024, WindowMode::k_windowed, DetailLevel::k_low);
+    EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
+              render::fitHudLines(linesWithPrefix(input, "hud_element_"), 1280.0f, 1024.0f).lines);
+}
+
+TEST(ApplyDisplaySetupTest, TheSetupMinimumIsTheUiReferenceSize) {
+    EXPECT_EQ(static_cast<float>(k_setup_min_width), render::k_ui_reference_width);
+    EXPECT_EQ(static_cast<float>(k_setup_min_height), render::k_ui_reference_height);
+}
+
 // -- applyKeyScheme ----------------------------------------------------------------------------
 
 GameConfig keyDefaults() {
