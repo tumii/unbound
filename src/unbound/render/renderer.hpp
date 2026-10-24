@@ -239,7 +239,9 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   currently drawing. `now` is the published world tick those sim-timed cues read.
 /// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
 ///   call that reads it.
-/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation).
+/// \detail `flag_presentation` is parallel to `flags` (FrameScene::flag_presentation). `name`,
+///   when non-null, is drawn as the agent's label; the 2D backend passes it for remote agents
+///   only, never for the ego.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, AgentPresentation const& presentation,
                 WeaponAim const& aim, TickPoint now, std::span<FlagState const> flags,
@@ -320,7 +322,10 @@ struct BirdsEyeCamera {
 ///   window.
 /// \detail The reserved dialog column is `k_funnel_dialog_reserved_width_px * ui_scale` drawable
 ///   pixels (the column is laid out in logical px, render/ui_scale.hpp); with ui_scale 1 the
-///   result equals the unscaled column's.
+///   result equals the unscaled column's. With usable width `U = window_width -
+///   k_funnel_dialog_reserved_width_px * ui_scale`, the map's origin sits at `(U / 2,
+///   window_height / 2)` (centred in the usable width) and `pixels_per_mm` fits the whole map
+///   inside `U` x `window_height` less a 40 px margin on every side.
 /// \pre ui_scale > 0.
 BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int window_height,
                                   float ui_scale);

@@ -1335,7 +1335,7 @@ std::array<std::string, 64> defaultHudLines() {
     compass.pivot = HudAnchor::k_bottom;
     compass.offset_x = 0.0f;
     compass.offset_y = -16.0f;
-    compass.width = 784.0f;
+    compass.width = 320.0f;
     compass.height = 36.0f;
     compass.bg = HudColor{0, 0, 0, 0x70};
     compass.border_px = 1.0f;
