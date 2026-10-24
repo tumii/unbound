@@ -243,7 +243,7 @@ class Renderer2d final : public Renderer {
                 // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 drawPlayer(m_renderer, m_camera, s.slice, *m_map, snapshot, s.ego_presentation,
                            ego_aim, tickFromNanos(s.pose_ns), s.flags, s.flag_presentation,
-                           m_ski_dish_hold, s.ego_colors, s.ego_name.c_str());
+                           m_ski_dish_hold, s.ego_colors);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             for (auto const& [id, entries] : m_projectile_trails) {

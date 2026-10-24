@@ -341,7 +341,8 @@ struct HudFit {
 ///   changed element at its own line index. Every other line, including empty and unparsable
 ///   ones, is returned byte for byte. Idempotent: fitting the result again at the same viewport
 ///   returns the same lines. Pure.
-///   For the layout the shipped configs/default.hud.cfg carries (status/weapons groups, minimap,
+///   Guarantee, for the hud_element lines of the shipped file configs/default.hud.cfg only (not
+///   defaultHudLines()): for that layout (status/weapons groups, minimap,
 ///   `speed_l`/`speed_r`, chat, eventlog, keys above the compass), fitted at any viewport of at
 ///   least 1280x720 (any aspect), and also unfitted at any such viewport, no two enabled sized
 ///   elements that share no group intersect, with every weapons backdrop panel taken at the
@@ -436,8 +437,10 @@ struct CrosshairSet {
 ///   weapons box; the central `score` bar (team scores + match clock); the bottom `compass`
 ///   navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`); and
 ///   `eventlog` top-right, under the `score` bar -- every one carrying a `name=`; lines 19..64
-///   empty. Parses with zero errors. Already fitted at 1280x720:
-///   `fitHudLines(defaultHudLines(), 1280, 720).lines == defaultHudLines()` with no warnings.
+///   empty. Parses with zero errors. These are the GameConfig schema seed (hud_element_1..64's
+///   literal defaults), not the shipped configs/default.hud.cfg: they are not pre-fitted to any
+///   viewport (only chat and eventlog carry the 1280x720-fitted lines of that file) and are not
+///   covered by fitHudLines' no-overlap guarantee.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 }  // namespace unbound::render
