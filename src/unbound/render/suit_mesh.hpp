@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -187,6 +188,16 @@ struct SurfaceHit {
                                                    std::array<double, 3> const& direction,
                                                    double max_mm);
 
+/// \brief As the parts overload, on the signed function `outside` (mm, negative inside, never
+///   above the Euclidean distance to its zero set), in the frame `outside` reads: the same sphere
+///   tracing, step budget, epsilon, normal and miss rules with `F = outside`. The parts overload
+///   calls this with the least `bodyPartOutsideMm` over its parts.
+/// \pre `direction` unit; `max_mm > 0`; `outside` a lower bound as stated (otherwise a step may
+///   cross the surface and the hit is unspecified).
+[[nodiscard]] std::optional<SurfaceHit> surfaceHit(
+    std::function<double(std::array<double, 3> const&)> const& outside,
+    std::array<double, 3> const& origin, std::array<double, 3> const& direction, double max_mm);
+
 /// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
@@ -210,13 +221,13 @@ struct SuitPartMeshes {
 ///   that the `k_shin` base carries its ankle housings (below); the joint sphere lofts, the ankle,
 ///   jaw and hand stand-ins, the helmet shell, the boot and the pack slot's shell and mounts as
 ///   stated per kind below. Armour: the plates stated per kind below, in that order; empty (no
-///   vertices) exactly when the per-kind rule adds nothing: always for `k_head`, `k_jaw`, `k_neck`,
-///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_foot`
-///   without `A.boot_shell`; for `k_abdomen` with `A.abdomen_chevrons == 0` (the light); for
-///   `k_shoulder_joint` with `A.shoulder_chevrons == 0`; for `k_upper_arm` with
-///   `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with `A.pelvis_chevrons == 0 &&
-///   A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with `A.thigh_chevrons == 0` (the
-///   light).
+///   vertices) exactly when the per-kind rule adds nothing: always for `k_jaw`, `k_neck`,
+///   `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`; for `k_head`
+///   without `A.chin_shell`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
+///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons ==
+///   0`; for `k_upper_arm` with `A.upper_arm_chevrons == 0` (the light); for `k_pelvis` with
+///   `A.pelvis_chevrons == 0 && A.hip_tasset_chevrons == 0` (the light); for `k_thigh` with
+///   `A.thigh_chevrons == 0` (the light).
 ///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
 ///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings keep their
 ///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
@@ -307,7 +318,28 @@ struct SuitPartMeshes {
 ///   - `k_head`: base `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
-///     apply); armour empty, so no `k_head` vertex is `k_secondary`;
+///     apply); armour empty unless `A.chin_shell`, then the two chin plates, right side first, each
+///     a `buildShellPlate` (render/plate_mesh.hpp) of 3 rows x 3 columns, `y_i = y_b + (y_t - y_b)
+///     i / 2`, `y_b = chin_up + k_chin_plate_bottom_mm`, `y_t` the lowest `suitHelmetOptics(suit)`
+///     centre's height `- k_eye_orb_radius - k_shell_gap`; column `j` of row `i` at `x = σ (x_in
+///     + (x_out - x_in) j / 2)`, `x_in = (k_mandible_gap_mm + k_mandible_flare_mm i) / 2` (the
+///     gap between the plates widens upward), `x_out = k_mandible_span (jaw_half.right +
+///     inflation - t)`, `σ` the side's sign; each point cast from `(x, helmet_forward + 1000,
+///     y_i)` along `-forward` by `surfaceHit` onto `helmetShellOutsideMm(suit, ·)` and moved
+///     `g_s` along the normal; `thickness = k_chest_shell_layer`, `layer_gap = k_shell_layer_gap`,
+///     double layer, `inset = k_shell_outer_inset`, `standoff = g_s`, `standoff_half =
+///     k_shell_standoff_half_share k_chest_shell_layer`, tone `k_primary`, standoffs
+///     `k_undersuit` (`2 * 36 * 4 + 144` vertices each plate, in `buildShellPlate`'s order: inner
+///     layer, outer layer, standoffs). Each standoff runs `g_s` along the inner normal from a grid
+///     point `g_s` off the shell, so its axis ends on the shell; its corners end up to about
+///     `standoff_half` plus the shell's curvature inside it (up to about 6.1 mm on the heavy,
+///     inside the opaque shell; `buildShellPlate`'s standoff bound). The left plate is the right
+///     plate mirrored in `x` as a point set (vertex order and winding are not mirrored). Every
+///     armour vertex has
+///     `helmetEnvelopeOutsideMm <= g_s + 2 k_chest_shell_layer + k_shell_layer_gap -
+///     plate_thickness + 0.5` (the plates reach past the envelope by up to
+///     `g_s + 2 k_chest_shell_layer + k_shell_layer_gap - t` on the heavy) and lies below the
+///     lowest optic by at least `k_eye_orb_radius`; no `k_head` vertex is `k_secondary`;
 ///   - `k_backpack` (in the chest bone's frame, `chest_joint =
 ///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackShellMesh(suit, chest_joint)`
 ///     (render/mount_mesh.hpp, the pack shell: spine, cowls, socket bosses, shoulder wings), then
@@ -538,6 +570,7 @@ struct SuitPartMeshes {
 /// read as pegs
 /// \todo ISSUE 26-10-24-04 Arm armour: medium cap reads as a decal, shoulder armour in firable
 /// columns
+/// \todo ISSUE 26-10-18-13 Heavy silhouette and scene-viewer shot gaps
 [[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d

@@ -218,6 +218,15 @@ TEST(ArmorLayoutExtendsTest, AShoulderShellOrMoreUpperArmChevronsOnTheHeavierSti
     EXPECT_TRUE(detail::armorLayoutExtends(lighter, armorLayout(suit::SuitType::k_heavy)));
 }
 
+TEST(ArmorLayoutExtendsTest, ALighterChinShellTheHeavierLacksFailsAndTheConverseExtends) {
+    ArmorLayout lighter = armorLayout(suit::SuitType::k_medium);
+    ArmorLayout heavier = lighter;
+    lighter.chin_shell = true;
+    heavier.chin_shell = false;
+    EXPECT_FALSE(detail::armorLayoutExtends(lighter, heavier));
+    EXPECT_TRUE(detail::armorLayoutExtends(heavier, lighter));
+}
+
 TEST(ArmorLayoutExtendsTest, IgnoresSpans) {
     ArmorLayout const lighter = armorLayout(suit::SuitType::k_medium);
     ArmorLayout heavier = lighter;
