@@ -358,6 +358,7 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int /*window
                     float column_anchor_top_y, SpawnConfirmSpec const& confirm) {
     if (!prompt.show && !confirm.show) return;
 
+    // ISSUE 26-10-25-01 Join prompt "no button on steps 1 and 2" rule has no test
     bool const team_or_loadout_step = prompt.show && (prompt.step == 1 || prompt.step == 2);
     bool const show_confirm = confirm.show && !team_or_loadout_step;
     bool const takes_input = show_confirm;
