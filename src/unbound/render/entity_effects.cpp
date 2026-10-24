@@ -238,12 +238,6 @@ void addArmMeshDraws(unbound::render3d::EntityRenderer& entity_renderer, ArmMesh
     }
 }
 
-/// \brief Whether `kind` is a part drawn in first person in mesh mode (`suitMeshDraws`'
-///   `k_first_person_arms`; the hands are drawn as their boxes).
-bool firstPersonMeshPart(unbound::BodyPartKind kind) {
-    return kind == unbound::BodyPartKind::k_elbow_joint || kind == unbound::BodyPartKind::k_forearm;
-}
-
 /// \brief The mannequin mesh indices of `suit_type`'s parts in `meshes`.
 std::array<std::size_t, unbound::k_body_part_max> const& mannequinMeshesOf(
     SuitMeshTable const& meshes, unbound::suit::SuitType suit_type) {
@@ -259,7 +253,14 @@ void addMannequinPart(unbound::render3d::EntityRenderer& entity_renderer, std::s
                                  toRenderDir(part.frame_forward), palette, 0.0f);
 }
 
-/// \brief Whether `kind` is an arm-side part (`k_shoulder_joint` through the hand).
+/// \brief Whether `kind` is the head or the jaw: the parts the first-person body leaves out.
+bool isHeadPart(unbound::BodyPartKind kind) {
+    return kind == unbound::BodyPartKind::k_head || kind == unbound::BodyPartKind::k_jaw;
+}
+
+/// \brief Whether `kind` is an arm-side part (`k_shoulder_joint` through the hand): the parts
+///   the first-person arms draw in every model (`suitMeshDraws`' `k_first_person_arms`, where the
+///   hands are drawn as their boxes).
 bool isArmSidePart(unbound::BodyPartKind kind) {
     return kind == unbound::BodyPartKind::k_shoulder_joint ||
            kind == unbound::BodyPartKind::k_upper_arm ||
@@ -1111,9 +1112,8 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
         if (part.kind == unbound::BodyPartKind::k_hand) continue;
-        if (scope == SuitMeshScope::k_first_person_arms && !firstPersonMeshPart(part.kind)) {
-            continue;
-        }
+        if (scope == SuitMeshScope::k_first_person_arms && !isArmSidePart(part.kind)) continue;
+        if (scope == SuitMeshScope::k_first_person_body && isHeadPart(part.kind)) continue;
         auto const on_part = [&](std::size_t mesh) {
             return SuitMeshDraw{.mesh = mesh,
                                 .origin = part.frame_origin,
@@ -1292,6 +1292,33 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         for (std::size_t i = 0; i < poses.count; ++i) {
             unbound::BodyPartPose const& part = poses.parts[i];
             if (!isArmSidePart(part.kind)) continue;
+            addMannequinPart(entity_renderer, part_meshes[i], part, palette);
+        }
+    }
+    addWristLaserBox(entity_renderer, state, presentation, aim, now, effect_color, motion);
+}
+
+void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
+                        unbound::PlayerState const& state,
+                        unbound::AgentPresentation const& presentation,
+                        unbound::WeaponAim const& aim, unbound::TickPoint now, SuitModel model,
+                        SuitMeshTable const& meshes, SDL_FColor body_color, SDL_FColor armor_color,
+                        SDL_FColor effect_color, unbound::BodyMotion const& motion,
+                        bool mesh_armor) {
+    if (model == SuitModel::k_mesh) {
+        addSuitMeshDraws(entity_renderer,
+                         suitMeshDraws(state, presentation, aim, now, motion, meshes,
+                                       SuitMeshScope::k_first_person_body, mesh_armor),
+                         suitMeshPalette(armor_color, body_color, effect_color));
+    } else {
+        unbound::BodyPartPoses const poses =
+            unbound::posedBodyPartPoses(state, aim, now, motion, presentation);
+        std::array<SDL_FColor, 4> const palette = mannequinPalette(armor_color, body_color);
+        std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
+            mannequinMeshesOf(meshes, state.spawn.suit_type);
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            unbound::BodyPartPose const& part = poses.parts[i];
+            if (part.kind == unbound::BodyPartKind::k_backpack || isHeadPart(part.kind)) continue;
             addMannequinPart(entity_renderer, part_meshes[i], part, palette);
         }
     }

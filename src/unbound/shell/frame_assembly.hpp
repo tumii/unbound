@@ -16,6 +16,7 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/status.hpp"
@@ -135,6 +136,7 @@ struct AssemblyContext {
 struct SceneOverlays {
     std::optional<Vec3<double>> ego_attach_face;
     render::SuitModel suit_model = render::SuitModel::k_body;
+    render::SelfView self_view = render::SelfView::k_med;
     bool body_motion = true;
     bool death_debris = true;
     int glow_percent = 0;
@@ -266,18 +268,19 @@ void endHudDrags(AssemblyState& state);
 ///   is set, scene.camera_override = ui::deathZoomPose(death_zoom->start, context.top_view_pose,
 ///   in.now_ns - death_zoom->started_ns) and scene.fly_active = true), the third-person rig of the
 ///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the others
-///   and the world lists. The overlays: the config's suit model, body motion, death debris, glow
-///   and tilt; the live spawn pick; the spawn zones off play and connecting (the picking team's,
-///   dimmed while the exit refusal blinks off); the view's spawn markers (roster colours and name,
-///   else grey "player"; an exclusion ring of reservation_distance_mm on the picking team's side)
-///   plus, in local play off play, the remembered spawn in the player's colours; the tutorial's
-///   checkpoint marker in its own fixed hue, chosen so the marker never reads as a team, a spawn
-///   zone or a deployable; the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is
-///   held at the pump; and `*context.match` copied (a default MatchHudView, and hud.match null,
-///   when context.match is null). The hit marker and the death prompt are not assembled here. Runs
-///   after every other module's update of the frame and after the hot reload: it reads `funnel`,
-///   `death`, `cameras` and `reload` as this frame left them; spectator_hud_active is the value
-///   beginAssemblyFrame took from last frame's death state.
+///   and the world lists. The overlays: the config's suit model, self view (an unparseable
+///   `self_view` token falls back to k_med), body motion, death debris, glow and tilt; the live
+///   spawn pick; the spawn zones off play and connecting (the picking team's, dimmed while the exit
+///   refusal blinks off); the view's spawn markers (roster colours and name, else grey "player"; an
+///   exclusion ring of reservation_distance_mm on the picking team's side) plus, in local play off
+///   play, the remembered spawn in the player's colours; the tutorial's checkpoint marker in its
+///   own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable; the
+///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump; and
+///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
+///   null). The hit marker and the death prompt are not assembled here. Runs after every other
+///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`
+///   and `reload` as this frame left them; spectator_hud_active is the value beginAssemblyFrame
+///   took from last frame's death state.
 /// \pre in.view, in.config and in.session are non-null; context.map, context.overview_terrain,
 ///   context.overview_structures and context.flag_stands are non-null.
 [[nodiscard]] FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
