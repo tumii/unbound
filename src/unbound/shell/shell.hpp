@@ -201,7 +201,9 @@ struct ShellOutputs {
 ///      and updateControls (ControlsContext from the cameras, the active slice and
 ///      debugSpectateRoute), both after updateWatching so the debug-spectate body route is the
 ///      one of the spectator mode this frame's keys left; then updateDeath, updateListener (with
-///      updateDeath's request), endFunnelFrame.
+///      updateDeath's request and, while death.death_zoom is set, the zoom-out camera
+///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one
+///      assembleFrame gets), endFunnelFrame.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:

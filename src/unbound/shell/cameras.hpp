@@ -325,11 +325,13 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 ///   excluded): the ego's pose (last_ego_pos_mm, the same yaw; `ego_velocity` and its id only
 ///   with a body, `ego_velocity` ignored without one) when not spectating; when spectating, the
 ///   followed agent, or the spectator camera's own pose. Debug spectate does not move the
-///   listener: it stays on the ego.
-/// \todo ISSUE 26-09-30-38 Sound mute off-by-one, reversed-event race, spin voice, zoom listener
+///   listener: it stays on the ego. When `death_zoom_camera` is set, the returned listener is
+///   instead {position = its position_mm, velocity zero, facing_yaw = its yaw_rad, agent_id
+///   nullopt}, whatever else holds; the zoom request and the ego pose tracking still apply.
 [[nodiscard]] ListenerPose updateListener(CameraState& state, FrameInputs const& in,
                                           CameraRequest const& request, Slice const& active_slice,
-                                          SoundVec3 const& ego_velocity);
+                                          SoundVec3 const& ego_velocity,
+                                          std::optional<CameraPose> const& death_zoom_camera);
 
 /// \brief Steps the spectator camera and the followed-name announcement.
 /// \pre `in.view` and `in.config` are non-null.

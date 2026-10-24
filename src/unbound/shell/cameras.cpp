@@ -473,7 +473,8 @@ WatchOutput updateWatching(CameraState& state, FrameInputs const& in, CameraRequ
 }
 
 ListenerPose updateListener(CameraState& state, FrameInputs const& in, CameraRequest const& request,
-                            Slice const& active_slice, SoundVec3 const& ego_velocity) {
+                            Slice const& active_slice, SoundVec3 const& ego_velocity,
+                            std::optional<CameraPose> const& death_zoom_camera) {
     if (request.kind == CameraRequest::Kind::k_start_death_zoom) {
         state.spectator_camera.freeFly();
         state.spectate = ui::SpectateState{};
@@ -494,6 +495,12 @@ ListenerPose updateListener(CameraState& state, FrameInputs const& in, CameraReq
     if (local.has_body) {
         ego_pose.velocity = ego_velocity;
         ego_pose.agent_id = local.state.spawn.agent_id;
+    }
+    if (death_zoom_camera.has_value()) {
+        return ListenerPose{.position = SoundVec3{death_zoom_camera->position_mm.x,
+                                                  death_zoom_camera->position_mm.y,
+                                                  death_zoom_camera->position_mm.z},
+                            .facing_yaw = death_zoom_camera->yaw_rad};
     }
     CameraPose const free_pose = state.spectator_camera.pose();
     ListenerPose const fly_listener{
