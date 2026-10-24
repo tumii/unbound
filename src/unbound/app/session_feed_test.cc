@@ -1053,5 +1053,101 @@ TEST(SessionViewBuilderSetReplayPlaybackTest, SetsTheSpeedFractionFromThePercent
     }
 }
 
+// --- LiveSoundGate ---------------------------------------------------------------------------
+
+SoundEvent gateEvent(SoundKind kind, std::int64_t play_at, std::int64_t epoch) {
+    return SoundEvent{.kind = kind,
+                      .source_id = 4,
+                      .source_position = {1.0, 2.0, 3.0},
+                      .intensity = 0.5,
+                      .play_at_ns = play_at,
+                      .tape_epoch_ns = epoch};
+}
+
+TEST(LiveSoundGateTest, SettlingLiveForwardsInOrderWithTheLiveEpoch) {
+    LiveSoundGate gate;
+    gate.sink()->push(gateEvent(SoundKind::k_fire, 10, 1));
+    gate.sink()->push(gateEvent(SoundKind::k_explosion, 20, 2));
+    SoundQueue out;
+    gate.settle(true, 777, &out);
+    std::vector<SoundEvent> const got = out.drain();
+    ASSERT_EQ(got.size(), 2u);
+    EXPECT_EQ(got[0].kind, SoundKind::k_fire);
+    EXPECT_EQ(got[0].play_at_ns, 10);
+    EXPECT_EQ(got[1].kind, SoundKind::k_explosion);
+    EXPECT_EQ(got[1].play_at_ns, 20);
+    for (SoundEvent const& e : got) {
+        EXPECT_EQ(e.tape_epoch_ns, 777);
+        EXPECT_EQ(e.source_id, std::optional<std::uint64_t>{4});
+        EXPECT_DOUBLE_EQ(e.source_position.y, 2.0);
+        EXPECT_DOUBLE_EQ(e.intensity, 0.5);
+    }
+}
+
+TEST(LiveSoundGateTest, SettlingNotLiveDiscardsAndNothingLeaksIntoALaterSettle) {
+    LiveSoundGate gate;
+    gate.sink()->push(gateEvent(SoundKind::k_fire, 10, 1));
+    SoundQueue out;
+    gate.settle(false, 777, &out);
+    EXPECT_TRUE(out.drain().empty());
+    gate.settle(true, 778, &out);
+    EXPECT_TRUE(out.drain().empty());
+
+    gate.sink()->push(gateEvent(SoundKind::k_bounce, 30, 1));
+    gate.settle(true, 779, &out);
+    std::vector<SoundEvent> const got = out.drain();
+    ASSERT_EQ(got.size(), 1u);
+    EXPECT_EQ(got[0].kind, SoundKind::k_bounce);
+    gate.settle(true, 780, &out);
+    EXPECT_TRUE(out.drain().empty());
+}
+
+// --- deducedBounceDatagrams ------------------------------------------------------------------
+
+BounceEvent deducedBounce(std::uint64_t owner, std::uint64_t id) {
+    return BounceEvent{.tick = tickFromNanos(0),
+                       .owner = owner,
+                       .projectile_id = id,
+                       .weapon = weapon::WeaponType::k_grenade_bouncy_explosive};
+}
+
+TEST(DeducedBounceDatagramsTest, NothingToRecordIsNoDatagram) {
+    EXPECT_TRUE(deducedBounceDatagrams({}, {}, 3).empty());
+}
+
+TEST(DeducedBounceDatagramsTest, OwnThenRemoteSplitAtTheMessageCapWithTheGeneration) {
+    std::size_t const n = 2 * k_max_game_events_per_message + 1;
+    std::vector<BounceEvent> own;
+    std::vector<BounceEvent> remote;
+    for (std::uint64_t i = 0; i < n; ++i) {
+        if (i < k_max_game_events_per_message + 3) {
+            own.push_back(deducedBounce(1, i));
+        } else {
+            remote.push_back(deducedBounce(2, i));
+        }
+    }
+    std::vector<std::vector<std::byte>> const datagrams = deducedBounceDatagrams(own, remote, 9);
+    ASSERT_EQ(datagrams.size(), 3u);
+    std::vector<NetGameEvent> all;
+    for (std::vector<std::byte> const& d : datagrams) {
+        EXPECT_EQ(decodeGameEventsMapGeneration(d), 9u);
+        std::vector<NetGameEvent> const events = decodeGameEvents(d);
+        EXPECT_LE(events.size(), k_max_game_events_per_message);
+        for (NetGameEvent const& e : events) EXPECT_EQ(e.kind, NetEventKind::k_bounce);
+        all.insert(all.end(), events.begin(), events.end());
+    }
+    ASSERT_EQ(all.size(), n);
+    for (std::size_t i = 0; i < n; ++i) EXPECT_EQ(all[i].projectile_id, i) << i;
+}
+
+TEST(DeducedBounceDatagramsTest, OnlyRemoteBouncesStillRecord) {
+    std::vector<std::vector<std::byte>> const datagrams =
+        deducedBounceDatagrams({}, {deducedBounce(2, 5)}, 1);
+    ASSERT_EQ(datagrams.size(), 1u);
+    std::vector<NetGameEvent> const events = decodeGameEvents(datagrams[0]);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0].owner, 2u);
+}
+
 }  // namespace
 }  // namespace unbound
