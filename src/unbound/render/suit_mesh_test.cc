@@ -17,8 +17,10 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
@@ -2607,24 +2609,144 @@ TEST_P(BuildSuitMeshesTest, TheTorsoArmourCountsFollowTheLayout) {
     EXPECT_EQ(m_layers[abdomen].armor.vertices.size(), torsoCascadeVertices(a.abdomen_chevrons));
     EXPECT_EQ(m_layers[yoke].armor.vertices.size(), 2u * 36 * 6);
     EXPECT_EQ(toneCount(m_layers[yoke].armor, MeshTone::k_emissive), 0u);
-    // Only the shell's standoffs are undersuit-toned.
-    EXPECT_EQ(toneCount(m_layers[chest].armor, MeshTone::k_undersuit) > 0, a.chest_shell);
+    // Only the shell's standoffs (its last 144 vertices) are undersuit-toned.
+    EntityMeshData const& c = m_layers[chest].armor;
+    EXPECT_EQ(toneCount(c, MeshTone::k_undersuit), a.chest_shell ? 144u : 0u);
+    if (a.chest_shell) {
+        for (std::size_t v = c.vertices.size() - 144; v < c.vertices.size(); ++v) {
+            EXPECT_EQ(c.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_undersuit)) << v;
+        }
+    }
 }
 
-TEST_P(BuildSuitMeshesTest, TheChestAndAbdomenPlatesSitAtLeastTheSeatGapOffTheCorePart) {
-    double const gap = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm));
-    for (BodyPartKind const kind : {BodyPartKind::k_chest, BodyPartKind::k_abdomen}) {
-        std::size_t const i = partIndex(body(), kind);
-        ASSERT_LT(i, k_body_part_max);
-        if (m_layers[i].armor.vertices.empty()) continue;
-        BodyPart const& part = body()[i];
-        double worst = 1e9;
-        for (EntityVertex const& v : m_layers[i].armor.vertices) {
-            V3 const p = bodyFramePoint(v, jointOf(part));
-            worst = std::min(worst, bodyPartOutsideMm(part, p[0], p[1], p[2]));
-        }
-        EXPECT_GE(worst, gap - 0.05) << static_cast<int>(kind);
+// The least `bodyPartOutsideMm` over `parts` of vertices `[begin, begin + count)` of `m`.
+double minOutside(EntityMeshData const& m, std::size_t begin, std::size_t count,
+                  std::vector<BodyPart> const& parts, FrameOffsetMm const& joint) {
+    double worst = 1e9;
+    for (std::size_t v = begin; v < begin + count; ++v) {
+        V3 const p = bodyFramePoint(m.vertices[v], joint);
+        double f = 1e9;
+        for (BodyPart const& part : parts)
+            f = std::min(f, bodyPartOutsideMm(part, p[0], p[1], p[2]));
+        worst = std::min(worst, f);
     }
+    return worst;
+}
+
+// The seated plate's inner face lies at its documented offset off the parts it was cast onto
+// (bodyPartOutsideMm is a lower bound on distance: a band of half a millimetre each way).
+void expectSeatedAt(double observed, double offset_mm, char const* what) {
+    EXPECT_GE(observed, offset_mm - 0.5) << what;
+    EXPECT_LE(observed, offset_mm + 0.5) << what;
+}
+
+TEST_P(BuildSuitMeshesTest, EachTorsoPlatesInnerFaceSitsAtItsDocumentedOffset) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const gs = static_cast<double>(k_plate_seat_gap.numerical_value_in(mm));
+    double const t = static_cast<double>(a.plate_thickness.numerical_value_in(mm));
+    std::size_t const chest = partIndex(body(), BodyPartKind::k_chest);
+    std::size_t const abdomen = partIndex(body(), BodyPartKind::k_abdomen);
+    std::size_t const yoke = partIndex(body(), BodyPartKind::k_yoke);
+    std::size_t const pack = partIndex(body(), BodyPartKind::k_backpack);
+    ASSERT_LT(pack, k_body_part_max);
+    FrameOffsetMm const chest_joint =
+        suitSkeleton(GetParam()).joint[static_cast<std::size_t>(Bone::k_chest)];
+
+    EntityMeshData const& c = m_layers[chest].armor;
+    std::vector<BodyPart> const on_chest{body()[chest]};
+    std::size_t at = 0;
+    std::size_t const breastplate = 36 * 5 * 6;
+    ASSERT_GE(c.vertices.size(), breastplate);
+    expectSeatedAt(minOutside(c, at, breastplate, on_chest, jointOf(body()[chest])), gs,
+                   "breastplate");
+    at += breastplate;
+    for (std::size_t k = 0; k < a.chest_chevrons; ++k) {
+        std::size_t const n = k == 0 ? k_torso_first_chevron_vertices : k_torso_chevron_vertices;
+        ASSERT_LE(at + n, c.vertices.size());
+        SCOPED_TRACE(k);
+        expectSeatedAt(minOutside(c, at, n, on_chest, jointOf(body()[chest])), gs + t,
+                       "chest chevron");
+        at += n;
+    }
+    if (a.chest_shell) {
+        std::size_t const shell = c.vertices.size() - at;
+        // The standoffs reach down to the breastplate's outer face.
+        expectSeatedAt(minOutside(c, at, shell, on_chest, jointOf(body()[chest])), gs + t,
+                       "chest shell");
+    }
+
+    EntityMeshData const& b = m_layers[abdomen].armor;
+    std::vector<BodyPart> const on_abdomen{body()[abdomen]};
+    at = 0;
+    for (std::size_t k = 0; k < a.abdomen_chevrons; ++k) {
+        std::size_t const n = k == 0 ? k_torso_first_chevron_vertices : k_torso_chevron_vertices;
+        ASSERT_LE(at + n, b.vertices.size());
+        SCOPED_TRACE(k);
+        expectSeatedAt(minOutside(b, at, n, on_abdomen, jointOf(body()[abdomen])), gs,
+                       "abdomen chevron");
+        at += n;
+    }
+
+    EntityMeshData const& y = m_layers[yoke].armor;
+    std::vector<BodyPart> const on_union{body()[chest], body()[yoke], body()[pack]};
+    std::size_t const strap = 36 * 6;
+    ASSERT_EQ(y.vertices.size(), 2 * strap);
+    expectSeatedAt(minOutside(y, 0, strap, on_union, chest_joint), gs, "right strap");
+    expectSeatedAt(minOutside(y, strap, strap, on_union, chest_joint), gs, "left strap");
+}
+
+TEST_P(BuildSuitMeshesTest, TheRightStrapComesFirstAndTheLeftIsItMirroredInX) {
+    EntityMeshData const& y = m_layers[partIndex(body(), BodyPartKind::k_yoke)].armor;
+    std::size_t const strap = 36 * 6;
+    ASSERT_EQ(y.vertices.size(), 2 * strap);
+    for (std::size_t i = 0; i < strap; ++i) {
+        EXPECT_GE(y.vertices[i].position[0], -1e-3) << i;
+        V3 const p = v3(y.vertices[i].position);
+        V3 const n = v3(y.vertices[i].normal);
+        bool found = false;
+        for (std::size_t j = strap; j < 2 * strap && !found; ++j) {
+            found = dist(v3(y.vertices[j].position), V3{-p[0], p[1], p[2]}) < 1e-3 &&
+                    dist(v3(y.vertices[j].normal), V3{-n[0], n[1], n[2]}) < 1e-4;
+        }
+        EXPECT_TRUE(found) << "right strap vertex " << i << " has no mirror";
+    }
+}
+
+// The torso clearance clause: at rest no chest, yoke or abdomen armour vertex lies in a firable
+// column, within the stow gap of a stowed gun, or in an orb's cavity.
+TEST_P(BuildSuitMeshesTest, NoTorsoArmourVertexMeetsAnExhaustAStowOrAnOrb) {
+    suit::SuitType const suit = GetParam();
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const stow_gap = static_cast<double>((k_stow_gap - 1 * mm).numerical_value_in(mm));
+    FrameOffsetMm const chest_joint =
+        suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_chest)];
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest && part.kind != BodyPartKind::k_yoke &&
+            part.kind != BodyPartKind::k_abdomen) {
+            continue;
+        }
+        ++checked;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = part.kind == BodyPartKind::k_yoke ? chest_joint : jointOf(part);
+        for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
+            V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            EXPECT_LE(exhaustCarveMm(m_rays, q), 0.0) << v;
+            for (ArmLayoutStow const& s : stows) {
+                for (std::size_t k = 0; k < s.solid_count; ++k) {
+                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << v;
+                }
+            }
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                    << v;
+            }
+        }
+    }
+    EXPECT_EQ(checked, 3);
 }
 
 // --- surfaceHit ---
