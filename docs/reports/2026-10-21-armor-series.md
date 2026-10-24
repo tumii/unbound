@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D26, O15
+Next: D26, O16
 
 ## Decisions taken without the developer
 
@@ -46,6 +46,7 @@ Next: D26, O15
 - O12 (filed as issue 26-10-24-02 (a)): the shoulder orbs float 21-37 mm clear of their wings on every suit and nothing visibly holds them; under "no orb loses a firing direction" no armour can come within 50-60 mm of the orb's centre. Three ways out, each your call: drop the orb's near-inward columns (about 465 of 650 cells), exempt a mount from the clearance (a flame passes through it), or draw a mount that moves with the orb (fits your faction articulation idea). Filed as an issue at the merge.
 - O13: arm armour and exhaust (D19, D21): should arm armour join the arms' exemption from the rest exhaust rule, or should the shoulder orbs' columns or the cap be changed? Today the caps sit up to 6-22 mm inside firable columns at rest, with no visible flame through a plate.
 - O14: armor-8 (hips) is ready except for one art blocker: the hip tasset's top crinkles where it crosses onto the hip ball (`generated/sv/armor-8-hips/r2x/close/medium/pelvis_profile`, `r2/views/medium/side`). Everything else is fixed and reviewed (the pelvis cascade continues the abdomen line, tassets and thigh chevrons on medium and heavy, no flame through a plate). My recommendation: merge it as it is and file the crinkle (it replaced the far worse hip ball showing through), unless you want one more round now; the coder's note on the cheapest fix is in the branch's `.handover/armor-8-hips.md`. Say "merge armor-8" or "one more round".
+- O15: the heavy's chin guard is in and clean, but it reads faintly: same tone as the helmet and a 16 mm standoff, so the helmet still reads round from front and side at 1.2-5 m (`generated/sv/armor-9-heavy-head/r0/heavy/front_1200`, `r1/heavy/front_5000`; readable from below and three-quarter). Plates stepped proud of the dome, a darker or lighter tone, or a lit edge? Filed as issue 26-10-18-13 (c). Also O4: judge the optics again now that the chin plates sit below them.
 
 ## Plans
 
@@ -93,3 +94,21 @@ Checklist: STATUS touched: thrusters bullet (pack wings, no stalks) and `suit_mo
 Shoulder caps are cast over the drawn shoulder ball and arm and face up and out; the heavy wears a two-layer shoulder shell over them, the medium and heavy have upper-arm chevrons from the joint down, every suit a conic forearm hull; the box cascade, the mail seat offset and `scale_thickness` are gone. Two counted rounds (round 1: caps sat on the back-outer shoulder facing backward, cast onto an undrawn sphere; round 2: the medium's cap hidden under the drawn mail, a false standoff sentence) plus a headers-only re-measurement that did not count; the 50 m breadth line dropped (D20), the column overlap accepted as measured (D19, D21). Reviewer mergeable, art critic mergeable; the medium cap from the front at 2 m still reads as a decal (filed).
 MERGED e6a8466, 455 tests + smoke 2/2, gates green.
 Checklist: STATUS touched: `suit_model` bullet (arms), profiling bullet condensed to stay under 45 KB; issues touched: 26-10-03-00 (b) elbow slivers closed (file now the knee horns), 26-10-01-02 (a)(b) cap and forearm items dropped, 26-10-24-04 (arm look, columns, contract) filed with a link at `buildSuitMeshes`; PLAYTEST touched: P-REN-26 new, P-REN-05 arm text moved there; KEYS unchanged (no bindings); MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; journals none.
+
+### PLAN-armor-8-hips (parked)
+The medium and heavy get a pelvis cascade continuing the abdomen line, a chevron tasset on each hip and front-outer thigh chevrons; the light stays bare. Two counted rounds (round 1: the pelvis plate shattered the abdomen lips and a heavy waist-orb flame ran through the tasset; round 2: the hip ball showed through the tasset) after a pre-test send-back (D22, reversed by D23 on measurement); reviewer mergeable, art critic one blocker left from round 2 (the tasset's top crinkles where it crosses onto the hip ball). Parked for the developer (D25, O14) on branch `worktree-agent-a4edd10eb200d69db` at 8dad8a0 (it carries a force-added `.handover/armor-8-hips.md` to delete at merge); the plan's status says so.
+
+### PLAN-armor-9-heavy-head
+The heavy's helmet carries a two-plate, double-layer chin guard cast onto the helmet shell below the optics; light and medium unchanged; arm-layout head residuals unchanged (the animation module does not read the armour). No counted round: one headers-only round (where the standoffs end, vertex order, point-set mirror). reviewer_low mergeable, art critic no blockers; the guard reads faintly (O15, filed).
+MERGED 1ae5d4e, 455 tests + smoke 2/2, gates green.
+Checklist: STATUS touched: `suit_model` bullet (chin guard), knowledge and profiling bullets condensed to stay under 45 KB; issues touched: 26-10-18-13 (c) chin guard read added with a link at `buildSuitMeshes`; PLAYTEST touched: P-REN-04 heavy chin guard sub-step; KEYS unchanged (no bindings); MAP unchanged (no header added, moved or deleted); plan deleted; worktree and branch removed; journals none.
+
+## Points of attention
+
+- Lost hand-backs: a resumed coder's final report repeatedly never reached the orchestrator (armor-6 rounds 1-2), and the run sat idle about five hours waiting for it. A background watcher on the branch head and shot directory, started with every resume, closed the gap; the agent files or the harness should make a refused hand-back loud, and the coder brief now asks for the report in `.handover/` when a hand-back is refused.
+- Cast target per part: the arms needed the drawn surface (the core sphere was larger than the drawn ball), the hips the core one (the visible undersuit sits on the core). My blanket brief "cast onto the drawn parts" was wrong for the hips and cost a send-back (D22, D23). Plans that seat plates should name the visible surface per part, measured, not assume one.
+- Three-row seated grids cut through convex bulges between rows (the tasset over the hip ball) and copy normal jumps across part seams (the tasset's crinkle). Vertex-only seat tests miss both; sampling triangle centroids and edge midpoints caught the first. Worth a shared seat helper that samples faces and a grid density rule tied to curvature.
+- Measured numbers in headers go stale when a later round moves the geometry (armor-7's column overlap after round 2). The coder brief now says re-measure on the final geometry; a test that logs each "measured, not promised" figure would make staleness visible.
+- Plates against firable columns: the shoulder orbs float, the arms' armour sits in columns, the hips needed care. The exhaust rule and the armour need one design pass together (O12, O13), as the developer anticipated for the faction differentiation.
+- Art critics are most useful with targeted extra batches; every plan used one. The orchestrator's own shot scripts per plan (`generated/sv/<slug>/shots.sh`, `extra.sh`) were reused across rounds and should stay the pattern.
+- The sandbox guards `.git/config` with a read-only empty `config.lock`; deleting it is wrong and it reappears. Branch deletion prints a harmless config warning.
