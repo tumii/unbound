@@ -11,15 +11,13 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/animation/arm_layout.hpp"
-#include "src/unbound/animation/thruster_layout_check.hpp"
+#include "src/unbound/animation/thruster_exhaust.hpp"
 #include "src/unbound/animation/thruster_mount.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_proportions.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
@@ -75,18 +73,6 @@ std::vector<JetRay> chestJetRays(suit::SuitType suit) {
         }
     }
     return rays;
-}
-
-double flameCutRadius(double orb_radius) {
-    return (k_pod_outlet_radius_share * orb_radius) + k_pack_carve_extra_mm;
-}
-
-double capsuleMm(V const& p, V const& a, V const& b, double r) {
-    V const ab = b - a;
-    double const len2 = dot(ab, ab);
-    double t = len2 > 0.0 ? dot(p - a, ab) / len2 : 0.0;
-    t = std::clamp(t, 0.0, 1.0);
-    return magnitude(p - (a + (ab * t))) - r;
 }
 
 // A grid over `bounds` grown by `pad` on every side, `n` samples per axis.
@@ -208,6 +194,41 @@ TEST(PackBracketsTest, MirrorPairsGiveMirroredBrackets) {
             }
         }
     }
+}
+
+TEST(PackBracketsTest, TheWebIsOrbElbowKneeOrOrbElbowFootWithoutADrop) {
+    std::size_t dropped = 0;
+    std::size_t straight = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (PackBracket const& b : packBrackets(suit)) {
+            bool const drop = b.knee != b.elbow;
+            (drop ? dropped : straight) += 1;
+            EXPECT_EQ(b.web[0], b.orb) << suit::name(suit);
+            EXPECT_EQ(b.web[1], b.elbow) << suit::name(suit);
+            EXPECT_EQ(b.web[2], drop ? b.knee : b.foot) << suit::name(suit);
+        }
+    }
+    EXPECT_GT(dropped, 0U) << "a bracket with a drop is exercised";
+    EXPECT_GT(straight, 0U) << "a bracket without a drop is exercised";
+}
+
+TEST(PackBracketsTest, MirrorPairsGiveMirroredWebs) {
+    std::size_t pairs = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<PackBracket> const brackets = packBrackets(suit);
+        for (PackBracket const& a : brackets) {
+            for (PackBracket const& b : brackets) {
+                if (b.pod != (a.pod ^ std::size_t{1})) continue;
+                ++pairs;
+                for (std::size_t k = 0; k < 3; ++k) {
+                    EXPECT_DOUBLE_EQ(a.web[k][0], -b.web[k][0]) << suit::name(suit);
+                    EXPECT_DOUBLE_EQ(a.web[k][1], b.web[k][1]) << suit::name(suit);
+                    EXPECT_DOUBLE_EQ(a.web[k][2], b.web[k][2]) << suit::name(suit);
+                }
+            }
+        }
+    }
+    EXPECT_GT(pairs, 0U);
 }
 
 TEST(PackBracketsTest, TheElbowClearsTheOrbSilhouetteOrTheArmRootOnItsSide) {
@@ -332,149 +353,38 @@ TEST(PackBodyOutsideTest, EverySocketCupBottomIsBuriedInTheYokeTheIntegratedPack
     }
 }
 
-TEST(PackShellOutsideTest, NoPointNearAStowSolidIsInsideTheShell) {
-    double const gap = mmOf(k_stow_gap) - 1.0;
-    for (suit::SuitType const suit : k_suits) {
-        std::size_t checked = 0;
-        for (ArmLayoutStow const& stow : armLayoutStows(suit)) {
-            for (std::size_t s = 0; s < stow.solid_count; ++s) {
-                WeaponBoxPose const& box = stow.solids[s];
-                V const c{mmOf(box.center.x), mmOf(box.center.y), mmOf(box.center.z)};
-                std::array<V, 3> const axes{box.right, box.up, box.forward};
-                std::array<double, 3> const half{mmOf(box.half_extents.x), mmOf(box.half_extents.y),
-                                                 mmOf(box.half_extents.z)};
-                // A 9 x 9 grid on every face of the box; each grid point `q` is moved `gap` out
-                // along every normal of its normal cone (the face normal inside a face, a sweep
-                // between the two face normals on an edge, over the octant at a corner), so each
-                // sample lies exactly `gap` from the box (its Euclidean offset surface).
-                for (int axis = 0; axis < 3; ++axis) {
-                    int const u = (axis + 1) % 3;
-                    int const v = (axis + 2) % 3;
-                    for (double const side : {-1.0, 1.0}) {
-                        for (int i = 0; i <= 8; ++i) {
-                            for (int j = 0; j <= 8; ++j) {
-                                std::array<double, 3> local{};
-                                local[axis] = side;
-                                local[u] = (i / 4.0) - 1.0;
-                                local[v] = (j / 4.0) - 1.0;
-                                V q = c;
-                                for (int k = 0; k < 3; ++k)
-                                    q = q + (axes[k] * (local[k] * half[k]));
-                                // Weights 0, 0.5, 1 on each extreme axis, the face axis never 0.
-                                for (int wu = 0; wu <= 2; ++wu) {
-                                    for (int wv = 0; wv <= 2; ++wv) {
-                                        bool const eu = std::abs(local[u]) == 1.0;
-                                        bool const ev = std::abs(local[v]) == 1.0;
-                                        if ((!eu && wu > 0) || (!ev && wv > 0)) continue;
-                                        V n = axes[axis] * side;
-                                        n = n + (axes[u] * (local[u] * wu / 2.0));
-                                        n = n + (axes[v] * (local[v] * wv / 2.0));
-                                        V const p = q + (normalized(n) * gap);
-                                        ASSERT_NEAR(weaponBoxOutsideMm(box, p), gap, 1e-6)
-                                            << "the sample is on the Euclidean offset";
-                                        ++checked;
-                                        EXPECT_GE(packShellOutsideMm(suit, p.x, p.y, p.z), 0.0)
-                                            << suit::name(suit) << " stow solid " << s << " at "
-                                            << p.x << ", " << p.y << ", " << p.z;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        EXPECT_GT(checked, 0U) << suit::name(suit);
-    }
-}
+// --- packHasCowl ---
 
-// --- packBracketsOutsideMm ---
-
-TEST(PackBracketsOutsideTest, TheElbowAndFootOfEveryBracketAreInside) {
-    for (suit::SuitType const suit : k_suits) {
-        for (PackBracket const& b : packBrackets(suit)) {
-            EXPECT_LT(packBracketsOutsideMm(suit, b.elbow[0], b.elbow[1], b.elbow[2]), 0.0)
-                << suit::name(suit);
-            EXPECT_LT(packBracketsOutsideMm(suit, b.knee[0], b.knee[1], b.knee[2]), 0.0)
-                << suit::name(suit);
-            EXPECT_LT(packBracketsOutsideMm(suit, b.foot[0], b.foot[1], b.foot[2]), 0.0)
-                << suit::name(suit);
-        }
-    }
-}
-
-TEST(PackBracketsOutsideTest, NoAllowedChestFlameEntersABracket) {
-    for (suit::SuitType const suit : k_suits) {
-        for (JetRay const& ray : chestJetRays(suit)) {
-            for (double along = 0.0; along <= 3000.0; along += 10.0) {
-                V const p = ray.outlet + (ray.dir * along);
-                EXPECT_GE(packBracketsOutsideMm(suit, p.x, p.y, p.z),
-                          flameCutRadius(ray.radius) - 1e-9)
-                    << suit::name(suit) << " along " << along;
-            }
-        }
-    }
-}
-
-TEST(PackBracketsOutsideTest, IsMirrorSymmetricExactly) {
-    for (suit::SuitType const suit : k_suits) {
-        forGrid(packShellBounds(suit), 10.0, 14, [&](V const& p) {
-            EXPECT_EQ(packBracketsOutsideMm(suit, p.x, p.y, p.z),
-                      packBracketsOutsideMm(suit, -p.x, p.y, p.z))
-                << suit::name(suit);
-        });
-    }
-}
-
-TEST(PackBracketsOutsideTest, AFlameRunningPastAnUncutPostStaysClearThroughItsGroove) {
-    std::size_t grooved = 0;
-    for (suit::SuitType const suit : k_suits) {
-        std::vector<PackBracket> const brackets = packBrackets(suit);
-        for (JetRay const& ray : chestJetRays(suit)) {
-            double const cut = flameCutRadius(ray.radius);
-            for (double along = 0.0; along <= 3000.0; along += 5.0) {
-                V const p = ray.outlet + (ray.dir * along);
-                for (PackBracket const& b : brackets) {
-                    double const post =
-                        std::min(capsuleMm(p, vecOf(b.elbow), vecOf(b.knee), b.radius_mm),
-                                 capsuleMm(p, vecOf(b.knee), vecOf(b.foot), b.radius_mm));
-                    if (post >= cut) continue;
-                    ++grooved;
-                    EXPECT_GE(packBracketsOutsideMm(suit, p.x, p.y, p.z), cut - 1e-9)
-                        << suit::name(suit) << " along " << along;
-                }
-            }
-        }
-    }
-    if (grooved == 0) GTEST_SKIP() << "no allowed chest flame passes within reach of a post";
-}
-
-// --- packShellOutsideMm ---
-
-TEST(PackShellOutsideTest, LiesWithinAQuarterShellOfTheMinimumOfBodyAndBrackets) {
+TEST(PackHasCowlTest, AChestMainHasACowlExactlyWhenItsUpIntervalIsAtLeastAShellLong) {
     double const t = k_pack_shell_mm;
+    std::size_t with = 0;
     for (suit::SuitType const suit : k_suits) {
-        forGrid(packShellBounds(suit), 5.0, 16, [&](V const& p) {
-            double const m = std::min(packBodyOutsideMm(suit, p.x, p.y, p.z),
-                                      packBracketsOutsideMm(suit, p.x, p.y, p.z));
-            double const v = packShellOutsideMm(suit, p.x, p.y, p.z);
-            EXPECT_LE(v, m + 1e-9) << suit::name(suit);
-            EXPECT_GE(v, m - (t / 4.0) - 1e-9) << suit::name(suit);
-        });
-    }
-}
-
-TEST(PackShellOutsideTest, NoAllowedChestFlameEntersTheShell) {
-    for (suit::SuitType const suit : k_suits) {
-        for (JetRay const& ray : chestJetRays(suit)) {
-            for (double along = 0.0; along <= 3000.0; along += 10.0) {
-                V const p = ray.outlet + (ray.dir * along);
-                EXPECT_GE(packShellOutsideMm(suit, p.x, p.y, p.z),
-                          flameCutRadius(ray.radius) - 1e-9)
-                    << suit::name(suit) << " along " << along;
-            }
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        double const floor = mmOf(suitGeometry(suit).stow_floor_up);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (!isChestMain(pods[i])) continue;
+            double const cu = centerOf(pods[i]).z;
+            double const lo = cu + (2.0 * t);
+            double const hi = std::min(cu + mmOf(pods[i].radius) + k_pack_orb_gap_mm + t, floor);
+            bool const expected = hi - lo >= t;
+            with += expected ? 1 : 0;
+            EXPECT_EQ(packHasCowl(suit, i), expected) << suit::name(suit) << " pod " << i;
         }
     }
+    EXPECT_GT(with, 0U) << "a cowled main is exercised";
+}
+
+TEST(PackHasCowlTest, EveryOrbThatIsNotAChestMainHasNoCowl) {
+    std::size_t checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            if (isChestMain(pods[i])) continue;
+            ++checked;
+            EXPECT_FALSE(packHasCowl(suit, i)) << suit::name(suit) << " pod " << i;
+        }
+    }
+    EXPECT_GT(checked, 0U);
 }
 
 // --- packShellBounds ---
@@ -509,25 +419,23 @@ TEST(PackShellBoundsTest, ContainsTheSpineBoxAndEveryBracketsElbowAndFoot) {
     }
 }
 
-TEST(PackShellBoundsTest, NothingJustOutsideTheBoundsIsInsideAnyOfTheThreeSolids) {
+TEST(PackShellBoundsTest, ContainsEveryWebTriangleAndShoulderCupBallGrown) {
     for (suit::SuitType const suit : k_suits) {
         PackBounds const b = packShellBounds(suit);
-        for (int axis = 0; axis < 3; ++axis) {
-            int const u = (axis + 1) % 3;
-            int const v = (axis + 2) % 3;
-            for (int side = 0; side < 2; ++side) {
-                for (int i = 0; i <= 10; ++i) {
-                    for (int j = 0; j <= 10; ++j) {
-                        std::array<double, 3> q{};
-                        q[axis] = side == 0 ? b.low[axis] - 0.5 : b.high[axis] + 0.5;
-                        q[u] = b.low[u] + ((b.high[u] - b.low[u]) * i / 10.0);
-                        q[v] = b.low[v] + ((b.high[v] - b.low[v]) * j / 10.0);
-                        EXPECT_GE(packShellOutsideMm(suit, q[0], q[1], q[2]), 0.0);
-                        EXPECT_GE(packBodyOutsideMm(suit, q[0], q[1], q[2]), 0.0);
-                        EXPECT_GE(packBracketsOutsideMm(suit, q[0], q[1], q[2]), 0.0);
-                    }
-                }
-            }
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        auto expect_inside = [&](V const& p, double grow) {
+            EXPECT_LE(b.low[0], p.x - grow) << suit::name(suit);
+            EXPECT_LE(b.low[1], p.y - grow) << suit::name(suit);
+            EXPECT_LE(b.low[2], p.z - grow) << suit::name(suit);
+            EXPECT_GE(b.high[0], p.x + grow) << suit::name(suit);
+            EXPECT_GE(b.high[1], p.y + grow) << suit::name(suit);
+            EXPECT_GE(b.high[2], p.z + grow) << suit::name(suit);
+        };
+        for (PackBracket const& br : packBrackets(suit)) {
+            for (std::array<double, 3> const& q : br.web)
+                expect_inside(vecOf(q), k_wing_web_half_mm);
+            ThrusterGeometry const& pod = pods[br.pod];
+            expect_inside(centerOf(pod), mmOf(pod.radius) + k_pack_orb_gap_mm + k_pack_shell_mm);
         }
     }
 }

@@ -1291,7 +1291,7 @@ cc_test(
     ],
 )
 
-# The thruster mounts as meshes (stalk tubes, arm sockets, the pack shell).
+# The thruster mounts as meshes (arm sockets, the pack shell, the orb housings; a tube builder).
 cc_library(
     name = "mount_mesh",
     srcs = ["mount_mesh.cpp"],
@@ -1302,6 +1302,7 @@ cc_library(
         ":loft_mesh",
         ":surface_nets",
         "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_mount",
@@ -1320,13 +1321,16 @@ cc_test(
         ":entity_vertex",
         ":mount_mesh",
         ":suit_mesh",
-        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
+        "//src/unbound/animation:thruster_layout_check",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -1351,6 +1355,7 @@ cc_library(
         ":mount_mesh",
         ":plate_mesh",
         ":surface_nets",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_mount",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1373,6 +1378,7 @@ cc_test(
         ":mount_mesh",
         ":suit_mesh",
         "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:thruster_housing",
         "//src/unbound/animation:thruster_layout_check",

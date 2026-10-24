@@ -215,7 +215,7 @@ struct SuitPartMeshes {
 ///   `k_knee_joint`, `k_ankle_joint`; for `k_foot` without `A.boot_shell`; for `k_abdomen` with
 ///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`.
 ///   Scale mail: with `A.scale_mail && scaleMailCovers(kind)`, every vertex of the part's anatomy
-///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings and stalks keep their
+///   undersuit (the `buildUndersuitPartMesh` vertices; the shin's housings keep their
 ///   tones) has tone `mailTone(k_undersuit, axis)`: `axis` `k_neg_y` for `k_neck`, `k_yoke`,
 ///   `k_chest`, `k_abdomen`, `k_pelvis`; for `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin` the
 ///   signed model axis nearest the part's rest direction `b - a` in its bone frame (ties: `y`
@@ -275,14 +275,14 @@ struct SuitPartMeshes {
 ///     chin guard blended in), every vertex `k_primary` (the team-colour shell) and
 ///     `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp; the armour-reach envelope above does not
 ///     apply); armour empty, so no `k_head` vertex is `k_secondary`;
-///   - `k_backpack` (`M = thrusterStalks(suit)`, in the chest bone's frame, `chest_joint =
+///   - `k_backpack` (in the chest bone's frame, `chest_joint =
 ///     suitSkeleton(suit).joint[Bone::k_chest]`): base `buildPackShellMesh(suit, chest_joint)`
-///     (render/mount_mesh.hpp, the pack shell: spine,
-///     cowls, socket boss, shoulder brackets), then, for every pair `q` in table order whose orbs
-///     ride `k_chest` and whose role is not `k_shoulder` (the brackets carry those), the right
-///     orb's then the left orb's stalk `buildTubeMesh(from, to, radius_mm)` (no emissive
-///     vertices), then `buildArmSocketMesh` of every `armSockets(suit)` entry; armour empty (the
-///     pack part stays the landmark the orbs, carrier roots and arm roots ride);
+///     (render/mount_mesh.hpp, the pack shell: spine, cowls, socket bosses, shoulder wings), then
+///     `buildThrusterHousingMesh(suit, pod, chest_joint)` for every `pod` of
+///     `packChestHousings(suit)` (animation/pack_wings.hpp) in that order, then
+///     `buildArmSocketMesh` of every `armSockets(suit)` entry; no stalk tube (no emissive
+///     vertices; no other clause draws a stalk either); armour empty (the pack part stays the
+///     landmark the orbs, carrier roots and arm roots ride);
 ///   - torso plates: every torso plate below is a `buildShellPlate` grid (render/plate_mesh.hpp)
 ///     seated by casting: a cast is `surfaceHit` onto the named core parts of `suitCoreBody(suit)`
 ///     in the body frame, its point and normal then moved into the part's bone rest frame; a
@@ -355,7 +355,10 @@ struct SuitPartMeshes {
 ///     into the body frame lies outside every firable column (`exhaustCarveMm(suitExhaustRays(
 ///     suit), v) <= 0`), at least `k_stow_gap - 1 mm` from every stow solid of
 ///     `armLayoutStows(suit)` (`weaponBoxOutsideMm`) and outside every orb's cavity (it holds by
-///     the distances);
+///     the distances). The straps' clearance from the pack wings and the drawn pack shell
+///     (`packShellOutsideMm`, animation/pack_wings.hpp) is measured, not promised: the light's
+///     strap ends lie up to 12.4 mm inside the wing post where it enters the pack's top corner,
+///     the medium's up to 0.43 mm, the heavy's are clear;
 ///   - `k_neck`, `k_pelvis`, `k_upper_arm`, `k_thigh`: armour empty (no plate band);
 ///   - `k_forearm` (`r` its radius, `L = |b - a|`): armour
 ///     `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r + S + t, 1/2, 6, t, r_elbow,
@@ -389,11 +392,10 @@ struct SuitPartMeshes {
 ///     `R`), every armour vertex moved into the body frame has `exhaustCarveMm(rays, v) <= 0` and
 ///     `|v - c| >= R + k_pack_orb_gap_mm` (animation/thruster_housing.hpp; it holds by the
 ///     distances, nothing is carved). Base the undersuit followed by, for each pod riding this
-///     shin's bone, in suit order, `buildThrusterHousingMesh(suit, pod, shin_joint)` when its role
-///     is `k_foot_rear` or `k_foot_outer`, else its stalk's `buildTubeMesh` (`M` as for
-///     `k_backpack`); so no foot-role stalk tube is drawn; on every shipped suit each foot-role
-///     housing touches the leg (some of its vertices lie inside the drawn `k_shin`,
-///     `k_ankle_joint` or `k_foot` part of `suitBody(suit)`; measured, not implied by the
+///     shin's bone, in suit order, `buildThrusterHousingMesh(suit, pod, shin_joint)` (only the
+///     foot roles ride a shin, `thrusterBone`), so no stalk tube is drawn; on every shipped suit
+///     each foot-role housing touches the leg (some of its vertices lie inside the drawn
+///     `k_shin`, `k_ankle_joint` or `k_foot` part of `suitBody(suit)`; measured, not implied by the
 ///     housing's construction alone);
 ///   - `k_foot` (every suit): base `k_primary` vertices, a closed `buildFacetedLoft` boot
 ///     shell (8 points per ring) through rings inscribed in the core foot box with half sizes

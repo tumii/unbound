@@ -64,6 +64,7 @@ cc_test(
     deps = [
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:skeleton",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
@@ -207,6 +208,7 @@ cc_test(
         "//src/unbound/animation:arm_ready",
         "//src/unbound/animation:large_arm",
         "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
@@ -241,7 +243,7 @@ cc_test(
     deps = [
         "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:large_arm",
-        "//src/unbound/animation:pack_shell",
+        "//src/unbound/animation:pack_wings",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",

@@ -869,15 +869,13 @@ cc_test(
     name = "pack_shell_test",
     srcs = ["pack_shell_test.cc"],
     deps = [
-        ":arm_layout",
         ":pack_shell",
-        ":thruster_layout_check",
+        ":thruster_exhaust",
         ":thruster_mount",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
-        "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
@@ -890,11 +888,61 @@ cc_test(
     srcs = ["pack_shell_smoke_test.cc"],
     deps = [
         ":pack_shell",
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        ":thruster_firing",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The pack's shoulder wings, the drawn pack shell (the pack body and the wings, carved by every
+# firable rest exhaust, the stowed guns' gap and the shoulder orbs' cavities) and the chest orbs
+# drawn with a generic housing. Presentation only; above :thruster_firing and
+# :thruster_layout_check, nothing in the animation module depends on it.
+cc_library(
+    name = "pack_wings",
+    srcs = ["pack_wings.cpp"],
+    hdrs = ["pack_wings.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":pack_shell",
+        ":thruster_clearance",
+        ":thruster_exhaust",
+        ":thruster_firing",
+        ":thruster_housing",
+        ":thruster_layout_check",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "pack_wings_test",
+    size = "medium",
+    srcs = ["pack_wings_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":pack_shell",
+        ":pack_wings",
+        ":thruster_firing",
+        ":thruster_housing",
+        ":thruster_layout_check",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
