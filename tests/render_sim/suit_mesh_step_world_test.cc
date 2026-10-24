@@ -148,8 +148,9 @@ double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
 // core layer; the others are measured, not promised, and their worst excess is logged.
 bool envelopeHolds(BodyPartKind k) {
     return k != BodyPartKind::k_head && k != BodyPartKind::k_backpack &&
-           k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
-           k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
+           k != BodyPartKind::k_pelvis && k != BodyPartKind::k_upper_arm &&
+           k != BodyPartKind::k_forearm && k != BodyPartKind::k_thigh &&
+           k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
 }
 
 TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWhileMoving) {
@@ -223,6 +224,17 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                                                  posedBodyPartOutsideMm(
                                                      state, BodyLayer::k_drawn, poses.parts[j],
                                                      Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}));
+                            }
+                        }
+                    }
+                    if (p.kind == BodyPartKind::k_pelvis) {
+                        // The tassets are cast onto the hip joints and thighs as well: their
+                        // union with the pelvis is the envelope.
+                        for (std::size_t j = 0; j < poses.count; ++j) {
+                            BodyPartKind const other = poses.parts[j].kind;
+                            if (other == BodyPartKind::k_hip_joint ||
+                                other == BodyPartKind::k_thigh) {
+                                value = std::min(value, outside(state, poses.parts[j], q, 0.0));
                             }
                         }
                     }
