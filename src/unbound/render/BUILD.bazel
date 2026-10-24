@@ -1696,6 +1696,7 @@ cc_library(
         ":mannequin_mesh",
         ":minimap_layout",
         ":mount_mesh",
+        ":self_view",
         ":shield_flash",
         ":ski_dish",
         ":sky",

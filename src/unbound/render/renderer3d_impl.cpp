@@ -47,6 +47,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/sky.hpp"
@@ -1515,7 +1516,9 @@ class Renderer3d final : public Renderer {
             phase.emplace("render.ego");
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = egoMotion(s);
-            if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
+            bool const ego_first_person = s.view_mode == ViewMode::k_first;
+            render::SelfViewDraws const fp = render::selfViewDraws(s.self_view, s.suit_model);
+            if (!ego_first_person && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 // ISSUE 26-07-20-00 Tilt capsule to half the attachment angle when wall-attached
                 render::addSuitBody(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
@@ -1549,6 +1552,27 @@ class Renderer3d final : public Renderer {
                                       player_effect_color,
                                       /*draw_capsule=*/true);
                 }
+            } else if (s.ego_has_body) {
+                if (fp.body) {
+                    beginSuitLighting(s.suit_model);
+                    render::addFirstPersonBody(*m_entity, s.ego, s.ego_presentation, ego_aim,
+                                               frame_tick, s.suit_model, m_suit_meshes,
+                                               player_color, player_armor_color,
+                                               player_effect_color, ego_motion, s.mesh_armor);
+                    endSuitLighting();
+                }
+                if (fp.body_effects) {
+                    addContactShadow(s.ego, s.suit_model);
+                    render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
+                                       player_effect_color,
+                                       skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
+                    render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
+                                         agentDebugOf(s.agent_debug, s.ego.spawn.agent_id),
+                                         frame_tick, ego_aim, player_color, player_armor_color,
+                                         player_effect_color, ego_motion, s.suit_model,
+                                         m_suit_meshes);
+                    render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
+                }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
             phase.emplace("render.debris");
@@ -1559,43 +1583,49 @@ class Renderer3d final : public Renderer {
             // (the held box sits inside the frustum by construction) -- unlike the capsule body
             // above, which the first-person view hides.
             if (s.ego_has_body) {
+                bool const draw_held = !ego_first_person || fp.held_items;
                 beginSuitLighting(s.suit_model);
-                // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
-                render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
-                                       weaponColor, ego_motion);
-                if (s.view_mode == ViewMode::k_first &&
-                    s.suit_model != render::SuitModel::k_capsule) {
+                if (draw_held) {
+                    // ISSUE 26-10-18-05 Capsule suit model: held items float outside the capsule
+                    render::addWeaponBoxes(*m_entity, s.ego, s.ego_presentation, ego_aim,
+                                           frame_tick, weaponColor, ego_motion);
+                }
+                if (ego_first_person && fp.arms) {
                     // ISSUE 26-09-07-00 Polish ego first-person beam, ports and arms
                     render::addFirstPersonArms(*m_entity, s.ego, s.ego_presentation, ego_aim,
                                                frame_tick, s.suit_model, m_suit_meshes,
                                                player_color, player_armor_color,
                                                player_effect_color, ego_motion, s.mesh_armor);
                 }
-                render::addArmWeaponBox(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
-                                        weaponColor, ego_motion);
-                // ISSUE 26-09-19-01 Fix held weapon and pose art defects
-                render::addArm(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick, s.flags,
-                               s.flag_presentation, player_color, player_effect_color, ego_motion,
-                               s.suit_model, m_suit_meshes, player_armor_color);
+                if (draw_held) {
+                    render::addArmWeaponBox(*m_entity, s.ego, s.ego_presentation, ego_aim,
+                                            frame_tick, weaponColor, ego_motion);
+                    // ISSUE 26-09-19-01 Fix held weapon and pose art defects
+                    render::addArm(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
+                                   s.flags, s.flag_presentation, player_color, player_effect_color,
+                                   ego_motion, s.suit_model, m_suit_meshes, player_armor_color);
+                }
                 endSuitLighting();
-                render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion,
-                                         player_armor_color, player_color);
-                // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses throw
-                render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
-                                         ego_motion);
-                beginSuitLighting(s.suit_model);
-                render::addCarrierArms(*m_entity, s.ego, s.ego_presentation, ego_aim, frame_tick,
-                                       player_color, ego_motion, s.suit_model, m_suit_meshes,
-                                       player_armor_color, player_effect_color);
-                endSuitLighting();
+                if (draw_held) {
+                    render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion,
+                                             player_armor_color, player_color);
+                    // ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses
+                    // throw
+                    render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick,
+                                             colorForProjectile, ego_motion);
+                    beginSuitLighting(s.suit_model);
+                    render::addCarrierArms(*m_entity, s.ego, s.ego_presentation, ego_aim,
+                                           frame_tick, player_color, ego_motion, s.suit_model,
+                                           m_suit_meshes, player_armor_color, player_effect_color);
+                    endSuitLighting();
+                }
                 // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
                 render::addGrappleLine(*m_entity, s.ego, s.ego_presentation, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
                 // sitting inside it.
-                if (s.view_mode == ViewMode::k_first &&
-                    toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
+                if (ego_first_person && toNanos(s.ego.live.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.spawn.suit_type, ego_pos, player_color,
                                       player_effect_color,
                                       /*draw_capsule=*/false);
