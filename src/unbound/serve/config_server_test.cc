@@ -2037,6 +2037,25 @@ TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
     });
 }
 
+TEST(SetupRoutesTest, PostSetupDisplayBelowTheMinimumAnswersTheRangeText) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_display_range");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        auto const before = snapshotConfigFiles(config_dir);
+        for (std::string const body :
+             {std::string("width=1279\nheight=720\nwindow_mode=windowed\ndetail=low\n"),
+              std::string("width=1280\nheight=719\nwindow_mode=windowed\ndetail=low\n")}) {
+            auto const rejected = httpRequest(port, "POST", "/setup/display", body);
+            EXPECT_EQ(statusOf(rejected), 400) << body;
+            EXPECT_EQ(responseBody(rejected), k_setup_display_range_text) << body;
+        }
+        auto const malformed = httpRequest(port, "POST", "/setup/display", "width=wide\n");
+        EXPECT_EQ(statusOf(malformed), 400);
+        EXPECT_EQ(responseBody(malformed), "bad setup\n");
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+    });
+}
+
 TEST(SetupRoutesTest, PostSetupKeysSavesEitherSchemeAndRejectsOthers) {
     std::string const config_dir = firstStartDir("config_server_test_setup_keys");
     withPanel(config_dir, [&](std::uint16_t port) {
