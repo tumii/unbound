@@ -943,6 +943,7 @@ cc_test(
         "//src/unbound/input:bindings",
         "//src/unbound/render:api",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/render:self_view",
         "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/render:spectator_row",
         "//src/unbound/replay:status",

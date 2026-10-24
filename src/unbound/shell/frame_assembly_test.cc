@@ -15,6 +15,7 @@
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/spectator_row.hpp"
 #include "src/unbound/replay/status.hpp"
@@ -691,6 +692,20 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     FrameScene const scene = buildAssembledScene(a, ColorPalette{});
     EXPECT_EQ(scene.glow_percent, 37);
     EXPECT_TRUE(scene.show_spawn_zones);
+}
+
+TEST_F(FrameAssemblyTest, TheConfigsSelfViewReachesTheScene) {
+    m_view->local.has_body = true;
+    m_config.self_view = "high";
+    begin();
+    EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).self_view, render::SelfView::k_high);
+}
+
+TEST_F(FrameAssemblyTest, AnUnparseableSelfViewFallsBackToMed) {
+    m_view->local.has_body = true;
+    m_config.self_view = "medium";
+    begin();
+    EXPECT_EQ(buildAssembledScene(assemble(), ColorPalette{}).self_view, render::SelfView::k_med);
 }
 
 // Smoke: a dead player's own turret/protector (owner = its id and team) keeps its ego colours.
