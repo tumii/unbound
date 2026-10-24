@@ -1,6 +1,6 @@
 # Armour series run (PLAN-armor-0 .. PLAN-armor-9)
 
-Next: D16, O12
+Next: D17, O12
 
 ## Decisions taken without the developer
 
@@ -19,6 +19,7 @@ Next: D16, O12
 - D13: armor-6 round 1 replaced the plan's thin lip (0.3 of the top edge face, which breaks into dots seen edge-on from the front) with the top edge plus a ~10 mm front-facing band, three rows per chevron; accepted on the reviewer's check, the art critic judges whether it still reads as a lip.
 - D14: armor-6 round 1 narrowed the chest chevrons to 0.85 of their plan spans so the breastplate shows at their sides, and ran the straps from the breastplate's top row onto the pack's top face (one more row; the yoke's armour reach grows by one plate thickness); accepted as plan corrections, both are in the headers.
 - D15: armor-6 round 2 spent on the art critic's should-fix that the bold lip band reads as painted stripes, against the plan's goal of thin lines marking layered plates: band thinned or dimmed so the plate steps show, kept unbroken at 1.5-3 m. Taste items (abdomen lips drawing the eye, white rather than a faction tone) go to the merge summary.
+- D16: armor-5 resumed with its coder_high in parallel with armor-6's last round (disjoint files: pack wings and shell against the chest plates), on the developer's O11 answer. The plan's design changed, so its review starts a fresh budget of two rounds. armor-6 merges first; armor-5 then merges main into its branch and is checked for wings crossing the straps.
 
 ## Open points for the developer
 
