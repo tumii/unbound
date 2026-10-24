@@ -2012,9 +2012,9 @@ TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
         std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
         auto const before = snapshotConfigFiles(config_dir);
         for (std::string const body :
-             {std::string("width=639\nheight=480\nwindow_mode=windowed\ndetail=low\n"),
+             {std::string("width=1279\nheight=720\nwindow_mode=windowed\ndetail=low\n"),
               std::string("width=7681\nheight=1080\nwindow_mode=windowed\ndetail=low\n"),
-              std::string("width=1920\nheight=479\nwindow_mode=windowed\ndetail=low\n"),
+              std::string("width=1920\nheight=719\nwindow_mode=windowed\ndetail=low\n"),
               std::string("width=1920\nheight=4321\nwindow_mode=windowed\ndetail=low\n"),
               std::string("width=1920\nheight=1080\nwindow_mode=tiny\ndetail=low\n"),
               std::string("width=1920\nheight=1080\nwindow_mode=windowed\ndetail=ultra\n"),
@@ -2025,13 +2025,13 @@ TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
         EXPECT_EQ(snapshotConfigFiles(config_dir), before);
 
         auto const saved = httpRequest(port, "POST", "/setup/display",
-                                       "detail=low\r\nwindow_mode=fullscreen\r\nheight=480\r\n"
-                                       "width=640\r\n");
+                                       "detail=low\r\nwindow_mode=fullscreen\r\nheight=720\r\n"
+                                       "width=1280\r\n");
         EXPECT_EQ(statusOf(saved), 200) << *saved;
         EXPECT_EQ(responseBody(saved), "saved\n");
         GameConfig const set = loadGameConfigNamedSet(config_dir, slug);
-        EXPECT_EQ(set.window_width, 640);
-        EXPECT_EQ(set.window_height, 480);
+        EXPECT_EQ(set.window_width, 1280);
+        EXPECT_EQ(set.window_height, 720);
         EXPECT_EQ(set.window_mode, "fullscreen");
         EXPECT_EQ(set.suit_model, "capsule");
     });

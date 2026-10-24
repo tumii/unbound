@@ -29,11 +29,16 @@ struct PlayerEntry {
     std::array<int, 3> effect_rgb{};  ///< effect_color channels 0..255
 };
 
-/// \brief The smallest and largest window size the display step accepts (VGA to 8K).
-inline constexpr int k_setup_min_width = 640;
+/// \brief The smallest and largest window size the display step accepts (the UI reference size,
+///   render/ui_scale.hpp, to 8K).
+inline constexpr int k_setup_min_width = 1280;  ///< = k_ui_reference_width
 inline constexpr int k_setup_max_width = 7680;
-inline constexpr int k_setup_min_height = 480;
+inline constexpr int k_setup_min_height = 720;  ///< = k_ui_reference_height
 inline constexpr int k_setup_max_height = 4320;
+
+/// \brief The body of POST /setup/display's 400 reply for a size outside the accepted range.
+inline constexpr char const* k_setup_display_range_text =
+    "the display must be between 1280x720 and 7680x4320\n";
 
 /// \brief Whether `dir` has no player selection yet: true exactly when `dir`/active.cfg does not
 ///   exist (a missing dir counts as missing). An existing active.cfg, even one naming "default"
@@ -65,9 +70,10 @@ inline constexpr int k_setup_max_height = 4320;
 ///   - k_low: glow_percent 0, suit_model "capsule", death_debris "off";
 ///   - k_medium: glow_percent = GameConfig{}.glow_percent, suit_model "body", death_debris "on";
 ///   - k_high: glow_percent = GameConfig{}.glow_percent, suit_model "mesh", death_debris "on".
-///   The hud_element_1..64 fields are replaced by fitHudLines(their current values, width,
-///   height).lines. Every other field (spectator_element_* included) is returned unchanged.
-///   Pure.
+///   The hud_element_1..64 fields are replaced by fitHudLines(their current values,
+///   uiViewport(width, height).width, uiViewport(width, height).height).lines (the logical
+///   viewport, render/ui_scale.hpp). Every other field (spectator_element_* included) is returned
+///   unchanged. Pure.
 /// \pre k_setup_min_width <= width <= k_setup_max_width && k_setup_min_height <= height <=
 ///   k_setup_max_height.
 [[nodiscard]] GameConfig applyDisplaySetup(GameConfig config, int width, int height,

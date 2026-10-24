@@ -396,6 +396,8 @@ serve -> platform
 # the config server validates crosshair files with the same parser the game uses; hud_layout is a
 # data leaf
 serve -> render:hud_layout
+# The display step fits the HUD at the logical UI viewport.
+serve -> render:ui_scale
 serve -> world
 # The configure panel's replays tab lists and previews recordings.
 serve -> replay

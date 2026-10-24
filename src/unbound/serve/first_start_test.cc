@@ -18,6 +18,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/window_mode.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 
 // first_start.hpp's contract: the first-start predicate, player-set creation, listing and
 // selection in a config dir, and the pure display/key presets of the setup wizard.
@@ -344,10 +345,10 @@ TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
     for (auto const [w, h] : std::vector<std::pair<int, int>>{{1280, 720}, {1920, 1080}}) {
         GameConfig const out =
             applyDisplaySetup(input, w, h, WindowMode::k_windowed, DetailLevel::k_high);
-        EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
-                  render::fitHudLines(linesWithPrefix(input, "hud_element_"), static_cast<float>(w),
-                                      static_cast<float>(h))
-                      .lines);
+        render::UiViewport const ui = render::uiViewport(w, h);
+        EXPECT_EQ(
+            linesWithPrefix(out, "hud_element_"),
+            render::fitHudLines(linesWithPrefix(input, "hud_element_"), ui.width, ui.height).lines);
         EXPECT_EQ(linesWithPrefix(out, "spectator_element_"),
                   linesWithPrefix(input, "spectator_element_"));
     }

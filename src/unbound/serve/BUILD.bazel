@@ -118,6 +118,7 @@ cc_library(
         "//src/unbound/config:player_set",
         "//src/unbound/config:window_mode",
         "//src/unbound/render:hud_layout",
+        "//src/unbound/render:ui_scale",
     ],
 )
 
@@ -128,6 +129,7 @@ cc_test(
         ":first_start",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
+        "//src/unbound/render:ui_scale",
         "//src/unbound/render:hud_layout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
