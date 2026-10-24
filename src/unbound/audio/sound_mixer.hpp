@@ -47,7 +47,8 @@ class SoundMixer {
     ///   one-shot stops with a 10 ms fade and every loop releases. The tape (rate) becomes
     ///   scene.tape. Loops: candidates are the scene's sources minus k_flyby sources whose owner
     ///   equals the listener's agent_id or whose weapon has no fly-by (hasFlyby), and minus k_spin
-    ///   sources whose spin levels are all 0 and that have no voice; audible gain = spatialize
+    ///   sources whose spin levels are all 0 (whether or not they have a voice: such a voice is not
+    ///   picked and sustains its grace, then releases); audible gain = spatialize
     ///   gain (for k_flyby: flybyGain of closestApproachMm from the listener to the source's path
     ///   from its position to extrapolatePosition(position, velocity, rate, 10 ms)); selectLoops
     ///   picks; a picked source gets or keeps its voice (attack(), carve work, spin levels). A
@@ -79,7 +80,7 @@ class SoundMixer {
     ///   started_ns = max(play_at_ns, cursorNs()), against the admitted voices that are not
     ///   stopping, decides; a stolen voice stops with a 5 ms fade. An admitted voice plays
     ///   renderRecipe(cueRecipe(event with intensity clamped to [0, 1] and rounded to 1/16)) from
-    ///   play_at_ns, reversed when the current tape rate is negative. Rendered cues are cached by
+    ///   play_at_ns, reversed when event.reversed. Rendered cues are cached by
     ///   (kind, origin, weapon, rounded intensity); the cache is cleared when it exceeds 512
     ///   entries.
     void push(SoundEvent const& event);
@@ -141,5 +142,13 @@ class SoundMixer {
     std::map<LoopKey, Loop> m_loops;
     std::map<CueKey, std::shared_ptr<std::vector<float> const>> m_cache;
 };
+
+/// \brief One sound-thread poll on `mixer`, in this order: setListener(listener),
+///   setScene(scene), setKindVolumes(volumes), then push(e) for every element of `events` in
+///   order. So an event produced under a scene's new epoch is never dropped as older than the
+///   mixer's epoch, and every event is placed against `listener`.
+/// \pre mixer is non-null.
+void applySoundPoll(SoundMixer* mixer, std::vector<SoundEvent> const& events,
+                    ListenerPose const& listener, SoundScene scene, SoundKindVolumes volumes);
 
 }  // namespace unbound

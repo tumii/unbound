@@ -25,6 +25,8 @@ constexpr double k_chaingun_cue_margin_ms = 0.01;
 constexpr double k_explosion_reference_load = 500.0;
 constexpr double k_explosion_gain_cap = 0.6;
 constexpr double k_mine_alert_scale = 1.5;
+constexpr double k_mine_armed_hz = 740.0;
+constexpr double k_kill_ratio = 0.75;
 constexpr double k_duo_ratio = 32.0;
 constexpr double k_midair_ratio = 48.0;
 
@@ -322,6 +324,25 @@ SynthRecipe hitMidairRecipe() {
                        fundamental};
 }
 
+/// \brief The kill note: a rising two-note a fourth below the pling, then the pling's pitch.
+SynthRecipe killRecipe() {
+    double const fundamental = hitConfirmedRecipe().nominal_hz * k_kill_ratio;
+    SynthLayer second =
+        tone(Waveform::k_sine, fundamental * 4.0 / 3.0, fundamental * 4.0 / 3.0, 0.0, 160.0, 0.8);
+    second.delay_ms = 80.0;
+    return SynthRecipe{{tone(Waveform::k_sine, fundamental, fundamental, 0.0, 90.0, 1.0), second},
+                       0.22,
+                       fundamental};
+}
+
+/// \brief The death cue: a heavy falling triangle over a low-passed thud.
+SynthRecipe deathRecipe() {
+    return SynthRecipe{{tone(Waveform::k_triangle, 300.0, 90.0, 450.0, 500.0, 1.0),
+                        noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 250.0, 0.3)},
+                       0.35,
+                       300.0};
+}
+
 /// \brief The hurt cue, louder, longer and brighter with `severity` in [0, 1].
 SynthRecipe hurtRecipe(double severity) {
     double const length = 120.0 + 180.0 * severity;
@@ -409,13 +430,16 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
                             320.0};
             break;
         case SoundKind::k_mine_armed:
-            recipe = SynthRecipe{{tone(Waveform::k_sine, 880.0, 880.0, 0.0, 58.0)}, 0.25, 880.0};
+            recipe =
+                SynthRecipe{{tone(Waveform::k_sine, k_mine_armed_hz, k_mine_armed_hz, 0.0, 58.0)},
+                            0.25,
+                            k_mine_armed_hz};
             break;
         case SoundKind::k_mine_alert:
-            recipe = SynthRecipe{{tone(Waveform::k_sine, 880.0 * k_mine_alert_scale,
-                                       880.0 * k_mine_alert_scale, 0.0, 58.0)},
+            recipe = SynthRecipe{{tone(Waveform::k_sine, k_mine_armed_hz * k_mine_alert_scale,
+                                       k_mine_armed_hz * k_mine_alert_scale, 0.0, 58.0)},
                                  0.25,
-                                 880.0 * k_mine_alert_scale};
+                                 k_mine_armed_hz * k_mine_alert_scale};
             break;
         case SoundKind::k_bounce:
             recipe = bounceRecipe(event.weapon, intensity);
@@ -444,6 +468,12 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
         case SoundKind::k_flag_capture:
             recipe = flagCaptureRecipe();
             break;
+        case SoundKind::k_death:
+            recipe = deathRecipe();
+            break;
+        case SoundKind::k_kill:
+            recipe = killRecipe();
+            break;
     }
     if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) {
         scaleFrequencies(&recipe, k_remote_freq_scale);
@@ -464,7 +494,11 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
         case SoundKind::k_flag_capture:
+        case SoundKind::k_kill:
             return false;
+        case SoundKind::k_death:
+            return event.source_id.has_value() &&
+                   !(listener_agent && *event.source_id == *listener_agent);
         case SoundKind::k_fire:
         case SoundKind::k_melee_swing:
             return !(event.source_id && listener_agent && *event.source_id == *listener_agent);
@@ -484,12 +518,14 @@ VoiceClass voiceClass(SoundKind kind) {
             return VoiceClass::k_explosion;
         case SoundKind::k_mine_armed:
         case SoundKind::k_mine_alert:
+        case SoundKind::k_death:
             return VoiceClass::k_alert;
         case SoundKind::k_hit_local:
         case SoundKind::k_hit_confirmed:
         case SoundKind::k_hit_midair:
         case SoundKind::k_hurt:
         case SoundKind::k_crash:
+        case SoundKind::k_kill:
             return VoiceClass::k_feedback;
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
