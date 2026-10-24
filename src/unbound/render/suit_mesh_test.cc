@@ -1657,6 +1657,168 @@ TEST_P(BuildSuitMeshesTest, TheShinCarriesItsGreaveItsChevronStackOverTheKneeAnd
     }
 }
 
+// --- the arm armour: pauldron, shoulder shell, upper-arm chevrons, forearm hull ---
+
+TEST_P(BuildSuitMeshesTest, TheShoulderArmourIsThePauldronThenTheShellByTheLayout) {
+    ArmorLayout const a = armorLayout(GetParam());
+    std::size_t const n = a.shoulder_chevrons;
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_shoulder_joint) continue;
+        ++checked;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_layers[i].armor;
+        std::size_t const shell = a.shoulder_shell ? k_shell_plate_vertices : 0u;
+        std::size_t const standoffs = a.shoulder_shell ? k_shell_standoff_vertices : 0u;
+        std::size_t const lips = n > 0 ? k_torso_chevron_lips * (n - 1) : 0u;
+        ASSERT_EQ(m.vertices.size(), torsoCascadeVertices(n) + shell);
+        EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
+        EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), standoffs);
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size() - lips - standoffs);
+    }
+    EXPECT_EQ(checked, 2);
+}
+
+TEST_P(BuildSuitMeshesTest, TheUpperArmArmourIsItsSeatedChevronsByTheLayout) {
+    std::size_t const m_count = armorLayout(GetParam()).upper_arm_chevrons;
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_upper_arm) continue;
+        ++checked;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_layers[i].armor;
+        std::size_t const lips = m_count > 0 ? k_torso_chevron_lips * (m_count - 1) : 0u;
+        ASSERT_EQ(m.vertices.size(), torsoCascadeVertices(m_count));
+        EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size() - lips);
+    }
+    EXPECT_EQ(checked, 2);
+}
+
+// The pauldron and shell are cast onto the core shoulder ball and upper arm from the cap side
+// (`n_c = unit(+x + y)`): no vertex lies inside that union and every one lies on the cap side of
+// the joint centre.
+TEST_P(BuildSuitMeshesTest, TheRightShoulderArmourSitsOnTheCapSideOutsideTheCore) {
+    BodyPart const& shoulder = rightPart(GetParam(), BodyPartKind::k_shoulder_joint);
+    BodyPart const& upper = rightPart(GetParam(), BodyPartKind::k_upper_arm);
+    V3 const n_c = unit(V3{1.0, 0.0, 1.0});  // body frame (right, forward, up)
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shoulder_joint || part.side != BodySide::k_right) continue;
+        EntityMeshData const& m = m_layers[i].armor;
+        ASSERT_FALSE(m.vertices.empty());
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const centre = rfu(part.a);
+        for (std::size_t v = 0; v < m.vertices.size(); ++v) {
+            V3 const p = bodyFramePoint(m.vertices[v], joint);
+            EXPECT_GE(std::min(outside(shoulder, p), outside(upper, p)), -0.5) << v;
+            EXPECT_GT(dot(sub(p, centre), n_c), 0.0) << v;
+        }
+        return;
+    }
+    ADD_FAILURE() << "no right shoulder";
+}
+
+// The upper-arm chevrons are cast onto the core upper arm from its outer side (`+x` made
+// orthogonal to the bone, within 0.35 pi of it) along the documented range of the bone.
+TEST_P(BuildSuitMeshesTest, TheRightUpperArmChevronsSitOnItsOuterSideOutsideTheCore) {
+    if (armorLayout(GetParam()).upper_arm_chevrons == 0) GTEST_SKIP() << "no upper-arm chevrons";
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_upper_arm || part.side != BodySide::k_right) continue;
+        EntityMeshData const& m = m_layers[i].armor;
+        ASSERT_FALSE(m.vertices.empty());
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = rfu(part.a);
+        V3 const u = unit(sub(rfu(part.b), a));
+        V3 const o = orthogonalTo(V3{1.0, 0.0, 0.0}, u);
+        double const length = dist(a, rfu(part.b));
+        for (std::size_t v = 0; v < m.vertices.size(); ++v) {
+            V3 const p = bodyFramePoint(m.vertices[v], joint);
+            EXPECT_GE(outside(part, p), -0.5) << v;
+            V3 const radial = orthogonalTo(sub(p, a), u);
+            EXPECT_GT(dot(radial, o), 0.0) << v;
+            double const along = dot(sub(p, a), u);
+            EXPECT_GE(along, (0.3 * length) - 0.5) << v;
+            EXPECT_LE(along, length + 0.5) << v;
+        }
+        return;
+    }
+    ADD_FAILURE() << "no right upper arm";
+}
+
+TEST_P(BuildSuitMeshesTest, TheForearmHullIsItsDocumentedConicShellWithItsTipBehindTheElbow) {
+    double const t = plateThickness(GetParam());
+    double const r_elbow = mmOf(rightPart(GetParam(), BodyPartKind::k_elbow_joint).radius);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_forearm || part.side != BodySide::k_right) continue;
+        EntityMeshData const& m = m_layers[i].armor;
+        FrameOffsetMm const joint = jointOf(part);
+        double const r = mmOf(part.radius);
+        double const r_b = mmOf(part.end_radius);
+        double const length = dist(rfu(part.a), rfu(part.b));
+        double const e = length - std::min(r_b / 2.0, length / 3.0);
+        double const r_e = r + ((r_b - r) * e / length);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const u = unit(sub(meshLocal(rfu(part.b), joint), a));
+        TubeShellShape const documented{.start = f3(a),
+                                        .end = f3(add(a, scale(u, e))),
+                                        .side = f3(orthogonalTo(V3{1.0, -1.0, 0.0}, u)),
+                                        .radius = static_cast<float>(r + t),
+                                        .arc = 0.75f,
+                                        .facets = 6,
+                                        .thickness = static_cast<float>(t),
+                                        .start_point = static_cast<float>(r_elbow),
+                                        .tone = MeshTone::k_primary,
+                                        .end_radius = static_cast<float>(r_e + t)};
+        EntityMeshData const shell = buildTubeShell(documented);
+        ASSERT_EQ(shell.vertices.size(), 144u);
+        expectSameVerticesNear(shell, m);
+        double least = 1e9;
+        for (EntityVertex const& v : m.vertices) {
+            least = std::min(least, dot(sub(v3(v.position), a), u));
+        }
+        EXPECT_NEAR(least, -r_elbow, k_tol);
+        return;
+    }
+    ADD_FAILURE() << "no right forearm";
+}
+
+// The arm clearance clause: at rest no shoulder, upper-arm or forearm armour vertex lies within
+// the stow gap of a stowed gun or in an orb's cavity (the column clearance is measured only).
+TEST_P(BuildSuitMeshesTest, NoArmArmourVertexMeetsAStowOrAnOrb) {
+    suit::SuitType const suit = GetParam();
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const stow_gap = static_cast<double>((k_stow_gap - 1 * mm).numerical_value_in(mm));
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shoulder_joint && part.kind != BodyPartKind::k_upper_arm &&
+            part.kind != BodyPartKind::k_forearm) {
+            continue;
+        }
+        ++checked;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = jointOf(part);
+        for (std::size_t v = 0; v < m_layers[i].armor.vertices.size(); ++v) {
+            V3 const p = bodyFramePoint(m_layers[i].armor.vertices[v], joint);
+            Vec3<double> const q{p[0], p[1], p[2]};
+            for (ArmLayoutStow const& s : stows) {
+                for (std::size_t k = 0; k < s.solid_count; ++k) {
+                    EXPECT_GE(weaponBoxOutsideMm(s.solids[k], q), stow_gap - k_tol) << v;
+                }
+            }
+            for (ThrusterGeometry const& pod : pods) {
+                EXPECT_GE(dist(p, rfu(pod.center)), mmOf(pod.radius) + k_pack_orb_gap_mm - k_tol)
+                    << v;
+            }
+        }
+    }
+    EXPECT_EQ(checked, 6);
+}
+
 TEST_P(BuildSuitMeshesTest, AJointSpheresRingsLieOnItsDrawnRadius) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
