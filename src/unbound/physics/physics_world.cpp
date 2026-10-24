@@ -912,7 +912,21 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // Duration is a Speed (the compiler rejects any unit slip here).
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
 
-    if (ski_steered) new_v = applySkiEdge(new_v, normal0, ski_heading, up, lock);
+    /// \brief The magnitude of `v` in mm/s.
+    auto const magnitude_mm_s = [](Vec3<Speed> const& v) {
+        double const x = v.x.numerical_value_in(mm / s);
+        double const y = v.y.numerical_value_in(mm / s);
+        double const z = v.z.numerical_value_in(mm / s);
+        return std::sqrt(x * x + y * y + z * z);
+    };
+    double edge_dv_mm_s = 0.0;
+    if (ski_steered) {
+        Vec3<Speed> const before_edge = new_v;
+        new_v = applySkiEdge(new_v, normal0, ski_heading, up, lock);
+        edge_dv_mm_s = magnitude_mm_s(new_v - before_edge);
+    }
+    double const layer_dv_mm_s =
+        effective_skiing ? magnitude_mm_s(movement_accel * k_physics_tick) : 0.0;
 
     Speed lock_assist_applied = 0.0 * mm / s;
     Speed lock_assist_wanted = 0.0 * mm / s;
@@ -1848,6 +1862,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.body.skiing = skiing_out;
     out.live.body.ski_heading = toStoredNormal(ski_heading);
     out.live.body.ski_locked = ski_locked_out;
+    double const impact_dv_mm_s =
+        std::sqrt(std::max(0.0, removed_speed_squared.numerical_value_in(mm * mm / (s * s))));
+    out.live.body.attach_work_mm_s =
+        ski_locked_out ? static_cast<std::uint16_t>(std::min<long long>(
+                             65'535, std::llround(edge_dv_mm_s + layer_dv_mm_s + impact_dv_mm_s)))
+                       : std::uint16_t{0};
     out.live.body.jump_cooldown_remaining = new_jump_cooldown;
     out.spawn.loadout.weapons = prev.spawn.loadout.weapons;
     out.live.slots.current = new_current_slot;
@@ -1924,6 +1944,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.live.body.ski_normal = prev.live.body.ski_normal;
         out.live.body.ski_heading = prev.live.body.ski_heading;
         out.live.body.ski_locked = false;
+        out.live.body.attach_work_mm_s = 0;
         out.live.body.jetting = false;
         out.live.body.skiing = false;
     }

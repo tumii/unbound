@@ -214,21 +214,18 @@ struct AttachEvent {
 
 /// \brief A melee swing was committed this tick.
 /// \detail `owner` is the attacker's stable agent id, `position` its own position at the commit
-///   tick (the sound origin), and `yaw` the same quantized heading step() wrote to
-///   AgentLive::melee.swing_yaw (see resolveMeleeHits's own doc, physics_world.hpp, for the
-///   yaw-to-direction decode). One per commit, the local/host sound path's trigger; the wedge
-///   visual itself is drawn from AgentLive::melee.swing_remaining_ns/melee.swing_yaw directly,
-///   not from this event, so a joined client sees it without ever seeing this.
-/// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
+///   tick (the sound origin), and `yaw`/`pitch` the same quantized view angles step() wrote to
+///   AgentLive::melee.swing_yaw/swing_pitch (pitch clamped to +/-pi/2, same quantum as
+///   PlayerInputState::view_pitch). One per commit. Consumers that need the wedge's direction
+///   decode it with meleeSwingDirection/meleeSwingNormal (kinematics/weapon_pose.hpp).
 struct MeleeSwingEvent {
     TickPoint tick = tickFromNanos(0);
     std::uint64_t owner = 0;
     Vec3Point<ExactLength> position;
     std::uint16_t yaw = 0;
+    std::int16_t pitch = 0;
 };
 
-/// \brief `source_owner` (attacker agent id) removed `amount` hitpoints (shield + hitpoints)
-///   from deployable `deployable_id`.
 struct DeployableDamageEvent {
     std::uint64_t source_owner = 0;
     std::uint64_t deployable_id = 0;
