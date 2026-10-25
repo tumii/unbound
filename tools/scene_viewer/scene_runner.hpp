@@ -103,7 +103,10 @@ struct SceneSetup {
 ///   this function returns the map too. Finally, one carried flag per agent whose `flag_team != 0`:
 ///   `arm_item` becomes `k_flag` (a release restores `armItemForWeapon(arm_weapon)`),
 ///   `arm.items_ready = 1`, and a `FlagState{k_carried, holder = agent_id, position = stand = the
-///   agent's own spawn position}` is appended to `world.flags`.
+///   agent's own spawn position}` is appended to `world.flags`. Last, one `RubberPatch{center =
+///   the point rounded to whole mm, source_weapon = k_grenade_impact_rubber, spawn_tick =
+///   world.tick}` per `script.rubber_patches` entry, in order, is appended to
+///   `world.rubber_patches`.
 /// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
                                          GameConfig const& config);
