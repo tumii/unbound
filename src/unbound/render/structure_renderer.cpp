@@ -41,7 +41,7 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    info.num_uniform_buffers = 1;
+    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 2 : 1;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -239,7 +239,8 @@ StructureRenderer::~StructureRenderer() {
 
 void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                float const mvp[16], float camera_x_mm, float camera_y_mm,
-                               float camera_z_mm, bool overview) {
+                               float camera_z_mm, bool overview,
+                               render::RubberPatchFragUniforms const& rubber) {
     if (m_pipeline == nullptr || m_draws.empty()) return;
 
     VertUniforms vert_uniforms;
@@ -247,6 +248,7 @@ void StructureRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
     vbind.offset = 0;

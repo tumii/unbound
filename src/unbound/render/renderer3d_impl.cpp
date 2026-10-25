@@ -48,6 +48,7 @@
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/ski_dish.hpp"
@@ -1304,6 +1305,9 @@ class Renderer3d final : public Renderer {
         float const cam_x = static_cast<float>(cam.position.x);
         float const cam_y = static_cast<float>(cam.position.y);
         float const cam_z = static_cast<float>(cam.position.z);
+        render::RubberPatchFragUniforms const rubber = render::makeRubberPatchFragUniforms(
+            s.rubber_patches, Vec3d{cam.position.x, cam.position.y, cam.position.z}, s.pose_ns,
+            map_select);
         // The boundary grid's fade centre: the ego when it has a body, else the followed agent
         // (today's spectator rule), else the camera itself.
         Vec3 const bounds_focus = s.ego_has_body ? ego_pos
@@ -1668,8 +1672,8 @@ class Renderer3d final : public Renderer {
                     if (m_skybox) m_skybox->render(cmd, pass, skybox_view, proj);
                     m_star->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z);
                 }
-                m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
-                m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
+                m_terrain->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
+                m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select, rubber);
                 if (map_select && s.show_spawn_zones) {
                     m_spawn_zones->render(cmd, pass, mvp_f, palette, s.spawn_zone_team,
                                           s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed);

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/world/map_data.hpp"
 
@@ -105,10 +106,12 @@ class TerrainRenderer {
     ///   upload-ready). `camera_x_mm`/`camera_y_mm`/`camera_z_mm` is the camera world position in
     ///   millimetres, used for distance fog. Pushes the vertex + fragment uniforms on `cmd`, binds
     ///   the pipeline/buffers, and issues one indexed draw per chunk. `overview` selects the
-    ///   shadeless grayscale-by-height, fog-free look for the map-select camera.
+    ///   shadeless grayscale-by-height, fog-free look for the map-select camera. `rubber` is pushed
+    ///   as fragment uniform slot 1 for every draw this frame (the shader's `RubberParams`).
     /// \todo ISSUE 26-07-19-01 Terrain renderer culling, vertex waste, far edge and AA
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview = false);
+                float camera_x_mm, float camera_y_mm, float camera_z_mm, bool overview,
+                render::RubberPatchFragUniforms const& rubber);
 
    private:
     // A contiguous index range within the shared buffers, drawn with a base
