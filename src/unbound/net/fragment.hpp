@@ -52,9 +52,8 @@ class FragmentAssembler {
     /// \brief Takes one received datagram (any transport trailer already removed); returns the
     ///   message it completes, if any.
     /// \detail
-    ///   - Empty, or not starting with k_fragment_tag: a whole message, returned unchanged; no
-    ///   state
-    ///     change.
+    ///   - Empty, or not starting with k_fragment_tag: a whole message, returned unchanged
+    ///     (no state change).
     ///   - A fragment shorter than k_fragment_header_bytes + 1, with count 0 or above
     ///     k_max_fragments, with index >= count, or with a chunk longer than
     ///     k_fragment_chunk_bytes: malformed; nullopt; no state change.

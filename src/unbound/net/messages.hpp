@@ -626,7 +626,7 @@ inline constexpr std::size_t k_max_actions_per_message = 16;
 /// \brief A complete k_actions datagram: the type byte, `u8 count`, then per action `u8 kind,
 ///   i64 tick_ns, u64 seq, u8 slot, u64 first_projectile_id`, the basis (`3 x i64` origin mm,
 ///   `3 x i64` aim target mm, `3 x i64` shooter velocity mm/s, `u16 yaw`, `i16 pitch`) and `3 x
-///   i8` thrust, every multi-byte field little-endian.
+///   i8` thrust, every multi-byte field little-endian. Values are written verbatim (never clamped).
 /// \pre `1 <= actions.size() <= k_max_actions_per_message`.
 std::vector<std::byte> encodeActions(std::vector<AgentAction> const& actions);
 /// \brief Decodes k_actions. Throws std::runtime_error on a wrong type tag, a truncated payload,
