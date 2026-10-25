@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -225,10 +224,12 @@ double pointSegmentDistance(Vec3<double> const& point, Vec3<double> const& a,
 
 /// \brief The best-holding insertion solve of a `kind` pivot on feature `feature` of
 ///   `structures[index]` for a rope from `far_side_mm` to `owner_side_mm`, or nullopt.
+/// \detail A `k_edge` solution counts only when both its legs (far side to its far contact, its
+///   owner contact to the owner side), swept against `structures[index]` alone, stay clear of it.
 std::optional<RopePivot> insertionSolve(std::span<StructurePrimitive const> structures,
                                         std::size_t index, RopePivotKind kind, std::uint8_t feature,
                                         Vec3<double> const& far_side_mm,
-                                        Vec3<double> const& owner_side_mm, double max_wrapped) {
+                                        Vec3<double> const& owner_side_mm) {
     std::optional<RopeAxis> const axis = ropePivotAxis(
         structures[index], kind, feature, far_side_mm, owner_side_mm, k_rope_radius_mm);
     if (!axis.has_value()) return std::nullopt;
@@ -239,7 +240,14 @@ std::optional<RopePivot> insertionSolve(std::span<StructurePrimitive const> stru
         if (sphere && winding < 0) continue;
         PivotSolution const solution = solvePivot(*axis, winding, 0.0, far_side_mm, owner_side_mm,
                                                   kind == RopePivotKind::k_edge);
-        if (!solution.holds || solution.wrapped_rad >= max_wrapped) continue;
+        if (!solution.holds) continue;
+        if (kind == RopePivotKind::k_edge) {
+            auto const own = [index](std::size_t j) { return j == index; };
+            if (sweepLeg(structures, far_side_mm, solution.far_point_mm, own).has_value() ||
+                sweepLeg(structures, solution.owner_point_mm, owner_side_mm, own).has_value()) {
+                continue;
+            }
+        }
         if (!best.has_value() || solution.wrapped_rad < best->wrapped_rad) {
             best = solution;
             best_winding = winding;
@@ -275,7 +283,6 @@ std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> str
                                          Vec3<double> const& owner_side_mm) {
     if (index >= structures.size()) return std::nullopt;
     StructurePrimitive const& structure = structures[index];
-    double const any_angle = std::numeric_limits<double>::infinity();
     switch (structure.kind) {
         case StructureKind::k_box:
         case StructureKind::k_wedge: {
@@ -291,9 +298,8 @@ std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> str
             }
             std::ranges::sort(edges);
             for (auto const& [distance, feature] : edges) {
-                std::optional<RopePivot> const pivot =
-                    insertionSolve(structures, index, RopePivotKind::k_edge, feature, far_side_mm,
-                                   owner_side_mm, std::numbers::pi);
+                std::optional<RopePivot> const pivot = insertionSolve(
+                    structures, index, RopePivotKind::k_edge, feature, far_side_mm, owner_side_mm);
                 if (pivot.has_value()) return pivot;
             }
             return std::nullopt;
@@ -303,13 +309,13 @@ std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> str
             double const top = structure.center_z_mm + structure.half_z_mm;
             if (contact_mm.z > bottom + k_rope_radius_mm && contact_mm.z < top - k_rope_radius_mm) {
                 return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                      owner_side_mm, any_angle);
+                                      owner_side_mm);
             }
             return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
         }
         case StructureKind::k_sphere:
             return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
-                                  owner_side_mm, any_angle);
+                                  owner_side_mm);
         case StructureKind::k_arc:
         case StructureKind::k_bend:
             return pointPivot(index, contact_mm + normal * k_rope_radius_mm);

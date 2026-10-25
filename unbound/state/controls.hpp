@@ -101,10 +101,11 @@ struct PlayerInputState {
 ///   a melee swing was committed. `k_arm_commit`: the arm committed a charge. `k_arm_release`: the
 ///   arm launched a throw item (the pouch is paid, the throw swing starts). `k_arm_throw`: the
 ///   throw swing reached its release -- a thrown projectile, a placement or a flag throw spawned.
-///   `k_grapple_cast`: the grapple launched and its hook was cast. `k_grapple_cut`: an attached
-///   cord was cut. `k_dash`: a dash impulse. `k_jump`: a jump impulse. The enumerator values are
-///   wire bytes (k_actions); step() itself evaluates them in the order dash, jump, slot switch,
-///   melee swing, reload, fire, grapple cut, arm commit, arm release / grapple cast, arm throw.
+///   `k_grapple_cast`: the grapple launched and its hook was cast. `k_grapple_cut`: a flying or
+///   attached grapple's rope was cut. `k_dash`: a dash impulse. `k_jump`: a jump impulse. The
+///   enumerator values are wire bytes (k_actions); step() itself evaluates them in the order dash,
+///   jump, slot switch, melee swing, reload, fire, grapple cut, arm commit, arm release / grapple
+///   cast, arm throw.
 enum class ActionKind : std::uint8_t {
     k_slot_switch,
     k_reload,

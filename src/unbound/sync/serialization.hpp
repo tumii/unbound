@@ -26,7 +26,7 @@ namespace unbound {
 ///   changes,
 ///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
 ///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
-/// serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
+///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
 ///   (agent count and ids, flag count and ids, bounces); no other round carries those bytes.
 ///   An agent's `AgentGrapple` is encoded as `u8 phase, u8 target, u64 target_id, i32
 ///   attach_length_mm, anchor (i64 per axis), hook_velocity (i32 mm/s per axis), remaining_ns
