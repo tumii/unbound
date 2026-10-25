@@ -1,6 +1,7 @@
 #include "src/unbound/server/game_server.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <optional>
@@ -16,6 +17,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/voice_rate.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -89,6 +91,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_late_controls_dropped = 0;
     m_late_actions_applied = 0;
     m_actions_rejected = 0;
+    m_voice_rate.clear();
     m_stats.clear();
     for (std::uint64_t const departed_id : m_departed) {
         m_names.erase(departed_id);
@@ -316,6 +319,67 @@ bool GameServer::chatVisibleTo(ChatLine const& line, std::uint64_t viewer_agent)
     // player is gated to its own team below.
     if (teamOf(viewer_agent) == k_spectator_team) return true;
     return teamOf(viewer_agent) == teamOf(line.from_agent);
+}
+
+namespace {
+
+/// \brief The body of `agent_id` in `world`; nullptr without one.
+PlayerState const* voiceBodyOf(WorldState const& world, std::uint64_t agent_id) {
+    auto const found = std::ranges::find_if(
+        world.agents, [agent_id](PlayerState const& a) { return a.spawn.agent_id == agent_id; });
+    return found != world.agents.end() ? &*found : nullptr;
+}
+
+}  // namespace
+
+bool GameServer::acceptsVoiceCall(std::uint64_t speaker, VoiceCall call) const {
+    if (teamOf(speaker) == k_spectator_team) return false;
+    bool const needs_body =
+        call.placement == VoicePlacement::k_positional || call.audience == VoiceAudience::k_nearby;
+    return !needs_body || voiceBodyOf(m_world, speaker) != nullptr;
+}
+
+GameServer::VoiceAdmission GameServer::admitVoiceCall(std::uint64_t speaker, VoiceCall call) {
+    if (!acceptsVoiceCall(speaker, call)) return {VoiceAdmissionKind::k_refused, 0};
+    std::int64_t const now_ns = toNanos(m_world.tick);
+    VoiceRateState& rate = m_voice_rate[speaker];
+    std::int64_t const wait_ns = voiceRateWaitNs(rate, now_ns);
+    if (wait_ns > 0) return {VoiceAdmissionKind::k_rate_limited, wait_ns};
+    recordVoiceLine(rate, now_ns);
+    return {VoiceAdmissionKind::k_said, 0};
+}
+
+bool GameServer::voiceReaches(VoiceDelivery const& delivery, std::uint64_t viewer) const {
+    switch (delivery.call.audience) {
+        case VoiceAudience::k_all:
+            return true;
+        case VoiceAudience::k_team:
+            return chatVisibleTo(ChatLine{delivery.speaker, ChatScope::k_team, {}}, viewer);
+        case VoiceAudience::k_nearby:
+        case VoiceAudience::k_count:
+            break;
+    }
+    if (viewer == delivery.speaker || teamOf(viewer) == k_spectator_team) return true;
+    PlayerState const* const speaker_body = voiceBodyOf(m_world, delivery.speaker);
+    PlayerState const* const viewer_body = voiceBodyOf(m_world, viewer);
+    if (speaker_body == nullptr || viewer_body == nullptr) return false;
+    Vec3Point<ExactLength> const& a = speaker_body->live.body.position;
+    Vec3Point<ExactLength> const& b = viewer_body->live.body.position;
+    std::array<std::int64_t, 3> const delta{toMillimeters(a.x) - toMillimeters(b.x),
+                                            toMillimeters(a.y) - toMillimeters(b.y),
+                                            toMillimeters(a.z) - toMillimeters(b.z)};
+    std::int64_t distance_sq = 0;
+    for (std::int64_t const d : delta) {
+        if (d > k_voice_hearing_radius_mm || d < -k_voice_hearing_radius_mm) return false;
+        distance_sq += d * d;
+    }
+    return distance_sq <= k_voice_hearing_radius_mm * k_voice_hearing_radius_mm;
+}
+
+std::string GameServer::voiceBlockedLine(std::int64_t wait_ns) {
+    constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+    std::int64_t const seconds = (wait_ns + k_ns_per_s - 1) / k_ns_per_s;
+    return "voice lines blocked, wait " + std::to_string(seconds) + " s";
 }
 
 void GameServer::removeAgent(std::uint64_t agent_id) {

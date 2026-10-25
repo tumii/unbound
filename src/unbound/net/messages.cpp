@@ -577,6 +577,72 @@ DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram) {
     return DamageTakenData{get_i32(1), get_i32(5), static_cast<DamageSource>(source_raw)};
 }
 
+namespace {
+
+/// \brief Appends a call's line, audience and placement bytes.
+void putVoiceCall(std::vector<std::byte>& out, VoiceCall const& call) {
+    out.push_back(static_cast<std::byte>(call.line));
+    out.push_back(static_cast<std::byte>(call.audience));
+    out.push_back(static_cast<std::byte>(call.placement));
+}
+
+/// \brief The call in the three bytes at `at`; throws on a byte >= its enum's k_count.
+/// \pre at + 3 <= datagram.size().
+VoiceCall getVoiceCall(std::vector<std::byte> const& datagram, std::size_t at) {
+    auto const line = static_cast<std::uint8_t>(datagram[at]);
+    auto const audience = static_cast<std::uint8_t>(datagram[at + 1]);
+    auto const placement = static_cast<std::uint8_t>(datagram[at + 2]);
+    if (line >= static_cast<std::uint8_t>(VoiceLineId::k_count) ||
+        audience >= static_cast<std::uint8_t>(VoiceAudience::k_count) ||
+        placement >= static_cast<std::uint8_t>(VoicePlacement::k_count)) {
+        throw std::runtime_error("net message: voice: bad enum byte");
+    }
+    return VoiceCall{static_cast<VoiceLineId>(line), static_cast<VoiceAudience>(audience),
+                     static_cast<VoicePlacement>(placement)};
+}
+
+constexpr std::size_t k_voice_call_bytes = 3;
+constexpr std::size_t k_voice_speaker_bytes = 8;
+
+}  // namespace
+
+std::vector<std::byte> encodeVoiceCall(VoiceCall const& call) {
+    std::vector<std::byte> payload;
+    putVoiceCall(payload, call);
+    return withType(MessageType::k_voice_call, std::move(payload));
+}
+
+std::vector<std::byte> encodeVoiceLine(VoiceDelivery const& delivery) {
+    std::vector<std::byte> payload;
+    for (std::size_t i = 0; i < k_voice_speaker_bytes; ++i) {
+        payload.push_back(static_cast<std::byte>((delivery.speaker >> (8 * i)) & 0xFFU));
+    }
+    putVoiceCall(payload, delivery.call);
+    return withType(MessageType::k_voice_line, std::move(payload));
+}
+
+VoiceCall decodeVoiceCall(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_voice_call);
+    if (datagram.size() < 1 + k_voice_call_bytes) {
+        throw std::runtime_error("net message: voice call: truncated");
+    }
+    return getVoiceCall(datagram, 1);
+}
+
+VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_voice_line);
+    if (datagram.size() < 1 + k_voice_speaker_bytes + k_voice_call_bytes) {
+        throw std::runtime_error("net message: voice line: truncated");
+    }
+    VoiceDelivery delivery;
+    for (std::size_t i = 0; i < k_voice_speaker_bytes; ++i) {
+        delivery.speaker |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(datagram[1 + i]))
+                            << (8 * i);
+    }
+    delivery.call = getVoiceCall(datagram, 1 + k_voice_speaker_bytes);
+    return delivery;
+}
+
 std::vector<std::byte> encodeSuicideRequest() {
     return {static_cast<std::byte>(MessageType::k_suicide_request)};
 }
