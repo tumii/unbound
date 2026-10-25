@@ -413,11 +413,11 @@ struct FlagReach {
 ///   up from the claws) at `tau == 0` and exactly the held pose at `tau == 1`: `firingWeaponPose(
 ///   state, aim, k_arm)` for `k_weapon`, for `k_grapple` the launcher's firing pose
 ///   `detail::grappleLauncherHeldPose(state, aim)` (the launcher held by the arm's hold curve, its
-///   muzzle end on `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and
-///   while the cord is attached, the box is exactly it). In between the gun pitches over and slides
-///   through the claws as `armReadySolve` documents; clearance, rail contact, evenness and detour
-///   over that path are promised as `armReadyViolationAsserted` states (see `armReadyViolations`).
-///   Pure.
+///   muzzle end on `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick, while
+///   the hook flies and while the rope is attached, the box is exactly it). In between the gun
+///   pitches over and slides through the claws as `armReadySolve` documents; clearance, rail
+///   contact, evenness and detour over that path are promised as `armReadyViolationAsserted` states
+///   (see `armReadyViolations`). Pure.
 /// \pre `aim.frame` unit; `state.live.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow

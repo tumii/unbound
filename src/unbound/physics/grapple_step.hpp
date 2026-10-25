@@ -64,7 +64,9 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 /// \brief One tick of wrap, unwrap and snap rules for `grapple`'s rope from `owner_end` to
 ///   `far_end`; writes `grapple->pivots`/`pivot_count` (and nothing else).
 /// \pre `grapple` non-null; `grapple->phase` is `k_flying` or `k_attached`; `pivot_count <=
-///   k_rope_max_pivots`; `solids` is `worldSolids(map, deployables)`.
+///   k_rope_max_pivots`; `solids` is `worldSolids(map, deployables)`: the map structures first, in
+///   `map.structures` order (so index j < `map.structures.size()` is `map.structures[j]`), then one
+///   solid per live deployable.
 /// \detail "Sweep X->Y" = a sphere of `Grapple::rope_radius / 2` swept from X to Y against
 ///   `solids` (exact to within a fraction of that radius over any leg length); its contact is the
 ///   first solid touched along the way (lower index on a tie), with a contact point c and an
@@ -86,16 +88,18 @@ enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 ///      contact (solid index j, point c, normal n), classify j:
 ///      - j >= map.structures.size() (a deployable): snap.
 ///      - box/wedge: `k_edge`; candidates are its edges ordered by the distance between the edge
-///        segment and the leg X->`owner_end` (ties by feature index); the first one whose
-///        insertion solve holds with a wrapped angle below pi (a rope bends less than a half turn
-///        over one convex edge).
+///        segment and the leg X->`owner_end` (ties by feature index); the first one with a
+///        holding insertion solve wins.
 ///      - frustum: `k_round` feature 0 when c.z lies more than `rope_radius` inside its z-range,
 ///        else `k_point` at round(c + n * rope_radius).
 ///      - sphere: `k_round` feature 0.
 ///      - arc, bend: `k_point` at round(c + n * rope_radius).
 ///      - Insertion solve: `solvePivot` with previous 0 and A = X, P = `owner_end`, for winding
-///        +1 and -1 (sphere +1 only); the one that holds with the smaller wrapped angle wins. No
-///        holding candidate: snap.
+///        +1 and -1 (sphere +1 only); the one that holds with the smaller wrapped angle wins. A
+///        `k_edge` solution holds only when both its legs (A to its far contact, its owner
+///        contact to P), swept against the edge's own structure alone, stay clear of it: an
+///        inserted edge never leaves a leg through its own box or wedge. No holding candidate
+///        (for a box or wedge: no edge whose legs stay clear): snap.
 ///      - `pivot_count == k_rope_max_pivots`, or a new `k_edge` while one exists: snap.
 ///      - Else insert at the front (`pivots[0]`).
 ///   4. Far leg, when the far end moves and at least one pivot exists: the same as 3 with the
