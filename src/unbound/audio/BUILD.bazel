@@ -140,3 +140,14 @@ cc_library(
         "//third_party/sdl3",
     ],
 )
+
+cc_test(
+    name = "sample_bank_test",
+    srcs = ["sample_bank_test.cc"],
+    deps = [
+        ":sound",
+        ":sound_types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
