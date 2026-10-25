@@ -2287,6 +2287,11 @@ TEST(VoiceMenuElementTest, ALayoutsVoiceMenuElementIsUsedEvenWhenDisabled) {
     EXPECT_EQ(serializeHudElement(e), serializeHudElement(layout.elements[0]));
 }
 
+TEST(VoiceMenuElementTest, AVoiceMenuLineRequiresSize) {
+    auto const parsed = parseHudElement("type=voice_menu name=v anchor=top-left offset=0,0", 0);
+    ASSERT_TRUE(std::holds_alternative<HudParseError>(parsed));
+}
+
 TEST(VoiceMenuElementTest, ALayoutWithoutOneGetsTheDefaultLine) {
     std::array<std::string, 64> lines{};
     // No elements at all: no voice_menu among them.

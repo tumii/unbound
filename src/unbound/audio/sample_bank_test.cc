@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -125,6 +128,23 @@ TEST(DecodeWavTest, RejectsAnotherFormat) {
     EXPECT_FALSE(decode(wav({fmtChunk({.bits = 8}), dataChunk({1})})).has_value());
     EXPECT_FALSE(decode(wav({fmtChunk({.bits = 24}), dataChunk({1, 2, 3})})).has_value());
     EXPECT_FALSE(decode(wav({fmtChunk({.rate = 0}), dataChunk({1})})).has_value());
+    EXPECT_FALSE(decode(wav({fmtChunk({.rate = 0x80000000U}), dataChunk({1})})).has_value())
+        << "a rate above INT_MAX";
+    EXPECT_TRUE(decode(wav({fmtChunk({.rate = 0x7FFFFFFFU}), dataChunk({1})})).has_value())
+        << "INT_MAX itself is a valid rate";
+}
+
+TEST(DecodeWavTest, AcceptsTheShippedVoiceSample) {
+    std::ifstream file("sounds/voice/shazbot.wav", std::ios::binary);
+    ASSERT_TRUE(file.good()) << "sounds/voice/shazbot.wav missing from the runfiles";
+    std::vector<char> const raw{std::istreambuf_iterator<char>(file),
+                                std::istreambuf_iterator<char>()};
+    Bytes bytes(raw.size());
+    std::memcpy(bytes.data(), raw.data(), raw.size());
+    std::optional<PcmClip> const clip = decode(bytes);
+    ASSERT_TRUE(clip.has_value());
+    EXPECT_GT(clip->sample_rate, 0);
+    EXPECT_FALSE(clip->samples.empty());
 }
 
 TEST(DecodeWavTest, RejectsAChunkRunningPastTheEnd) {

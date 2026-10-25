@@ -813,5 +813,23 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseInOrderToCompletionWithEveryGateOpe
                 gates.throw_grenade && gates.side_view && gates.attach);
 }
 
+TEST(TutorialDirectorTest, View3dCompletesOnAnyViewButTheFlatSideView) {
+    for (TutorialViewKind kind :
+         {TutorialViewKind::k_side_3d, TutorialViewKind::k_third, TutorialViewKind::k_first}) {
+        Harness h;
+        advanceTo(h, tutorial::Phase::k_view_3d);
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_3d);
+        h.app_state.view = kind;
+        h.tick();
+        EXPECT_NE(h.director.phase(), tutorial::Phase::k_view_3d) << static_cast<int>(kind);
+    }
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_3d);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_3d);
+    h.app_state.view = TutorialViewKind::k_side_2d;
+    for (int t = 0; t < 5; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_3d);
+}
+
 }  // namespace
 }  // namespace unbound::app

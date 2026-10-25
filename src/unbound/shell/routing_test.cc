@@ -1029,6 +1029,22 @@ TEST_F(VoiceMenuRoutingTest, AKeyUpReleasesAHeldKeyAndAKeyIsHeldOnce) {
     EXPECT_TRUE(m_state.voice_menu.has_value()) << "a key up leaves the menu open";
 }
 
+TEST_F(VoiceMenuRoutingTest, AKeyUpReleasesTheKeyEvenWhenTheChatFieldConsumesIt) {
+    openAtRoot();
+    m_state.chat_input_open = true;  // the chat field takes the key up
+    EventRoute const r = route(up(k_v));
+    EXPECT_EQ(r.consumer, RouteConsumer::k_chat_field);
+    EXPECT_FALSE(holdsKey(k_v));
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeyUpReleasesTheKeyEvenWhenATutorialDialogConsumesIt) {
+    openAtRoot();
+    m_context.panels.tutorial_dialog_open = true;
+    EventRoute const r = route(up(k_v));
+    EXPECT_EQ(r.consumer, RouteConsumer::k_dialog);
+    EXPECT_FALSE(holdsKey(k_v));
+}
+
 TEST_F(VoiceMenuRoutingTest, AMissedKeyClosesTheMenuAndStillDoesItsJob) {
     openAtRoot();
     EventRoute const r = route(down(k_z));  // the toggle-view key, not a root child
