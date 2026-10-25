@@ -122,6 +122,7 @@ struct ShellBindings {
     ResolvedKey loadout_screen;
     ResolvedKey chat;
     ResolvedKey chat_team;
+    ResolvedKey voice_menu;
     ResolvedKey respawn;
     ResolvedKey map;
     ResolvedKey toggle_view;

@@ -369,7 +369,7 @@ TEST(GameConfigTest, DeathDebrisRoundTripsThroughTheGraphicsDomain) {
 
 TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "C");
     EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_view.secondary.empty());
     // Key-down-edge driven like the weapon slots, so keyboard names only.
     GameConfig const config = parseGameConfig("bind_toggle_view = X, Keypad 5\n", &warnings);
@@ -409,9 +409,9 @@ TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
 TEST(GameConfigTest, PreviewBindingsAndTogglesDefaultAndParse) {
     std::vector<std::string> warnings;
     GameConfig const defaults = parseGameConfig("", &warnings);
-    EXPECT_EQ(defaults.bind_trajectory_preview.primary, "C");
+    EXPECT_EQ(defaults.bind_trajectory_preview.primary, "Left Alt");
     EXPECT_TRUE(defaults.bind_trajectory_preview.secondary.empty());
-    EXPECT_EQ(defaults.bind_marker_laser.primary, "V");
+    EXPECT_EQ(defaults.bind_marker_laser.primary, "Left Shift");
     EXPECT_TRUE(defaults.bind_marker_laser.secondary.empty());
     EXPECT_FALSE(defaults.trajectory_preview_toggle);
     EXPECT_FALSE(defaults.marker_laser_toggle);
@@ -568,7 +568,7 @@ TEST(GameConfigTest, DashWhileCarryingSerializesAndRoundTripsThroughTheInputDoma
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     // Provisional default V (the user picks the final side-switch bind).
-    EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_slice_view.primary, "X");
+    EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_slice_view.primary.empty());
     EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_slice_view.secondary.empty());
     GameConfig const config = parseGameConfig("bind_toggle_slice_view = B, Keypad 6\n", &warnings);
     EXPECT_EQ(config.bind_toggle_slice_view.primary, "B");
@@ -626,7 +626,7 @@ TEST(GameConfigTest, FovDefaultsMatchTheHeaderConstantsAndBindings) {
     EXPECT_EQ(defaults.fov_transition_ms, 100);
     EXPECT_EQ(defaults.bind_fov_hold_in.primary, "Mouse Middle");
     EXPECT_TRUE(defaults.bind_fov_hold_in.secondary.empty());
-    EXPECT_EQ(defaults.bind_fov_hold_out.primary, "Left Alt");
+    EXPECT_TRUE(defaults.bind_fov_hold_out.primary.empty());
     EXPECT_TRUE(defaults.bind_fov_hold_out.secondary.empty());
     EXPECT_TRUE(defaults.bind_fov_step_in.primary.empty());
     EXPECT_TRUE(defaults.bind_fov_step_out.primary.empty());
