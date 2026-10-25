@@ -148,6 +148,7 @@ cc_test(
         ":serve",
         "//src/unbound/config",
         "//src/unbound/config:window_mode",
+        "//src/unbound/net:messages",
         "//src/unbound/overview",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",

@@ -20,6 +20,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/config/window_mode.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
@@ -1322,6 +1323,29 @@ TEST(ConfigServerTest, LoadoutTablesSuitNumbersMatchWhatLoadoutStatsComputes) {
                 << static_cast<int>(stats.weapon_slot_count);
         }
     });
+}
+
+// -- Server query answer -------------------------------------------------
+
+// Three newline-terminated lines; the first line's prefix follows serverFull.
+TEST(ServerInfoTextTest, ThreeLinesWithAFullOrOnlinePrefix) {
+    ServerInfoData info;
+    info.server_name = "den";
+    info.map_name = "flat";
+    info.max_players = 4;
+    for (int const count : {0, 3, 4, 6}) {
+        info.player_count = static_cast<std::uint8_t>(count);
+        std::string const prefix = serverFull(info) ? "full: " : "online: ";
+        EXPECT_EQ(serverInfoText(info),
+                  prefix + "den\nmap: flat\nplayers: " + std::to_string(count) + "/4\n");
+    }
+    info.max_players = 0;
+    info.player_count = 200;
+    EXPECT_FALSE(serverFull(info));
+    EXPECT_EQ(serverInfoText(info), "online: den\nmap: flat\nplayers: 200/0\n");
+    info.max_players = 4;
+    info.player_count = 4;
+    EXPECT_EQ(serverInfoText(info).rfind("full: den\n", 0), 0U);
 }
 
 // -- Replay browser ------------------------------------------------------
