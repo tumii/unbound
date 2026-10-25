@@ -21,6 +21,17 @@ cc_library(
 )
 
 cc_library(
+    name = "rope",
+    srcs = ["rope.cpp"],
+    hdrs = ["rope.hpp"],
+    deps = [
+        "//unbound/common:vec3",
+        "//unbound/state:rope",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_library(
     name = "constraint",
     hdrs = ["constraint.hpp"],
     deps = [

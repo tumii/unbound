@@ -10,9 +10,10 @@ namespace unbound {
 inline namespace common {
 namespace weapon {
 
-/// @brief The grapple's cast and rope; its cast cooldown is \ref WeaponDescription::cooldown, the
-///        drawn line's life \ref WeaponDescription::lifetime, the hook radius
-///        \ref ProjectileType::k_grapple_hook's radius
+/// @brief The grapple's hook and rope; its cast cooldown is \ref WeaponDescription::cooldown, the
+///        hook's launch speed \ref WeaponDescription::launch_speed (engineering choice: 40 m in
+///        the 0.5 s spin-up), its flight time limit \ref WeaponDescription::lifetime, the hook
+///        radius \ref ProjectileType::k_grapple_hook's radius
 struct Grapple {
     /// refill of one pouch shot, as the railgun (30 s)
     NanosecondI64 pouch_reload = 0 * ns;
@@ -39,6 +40,17 @@ struct Grapple {
     /// Baumgarte fraction of the over-length removed per tick at the hard stop; engineering
     /// choice (10 cm over corrects at 2 m/s)
     double constraint_bias = 0.0;
+    /// rest length of the band as a fraction of the attach length; the band is pre-tensioned from
+    /// the first tick
+    double rest_ratio = 0.0;
+    /// closing acceleration of the two rope ends at the attach length (3 g), whatever their masses:
+    /// the force scales with the reduced mass
+    Acceleration full_stretch_accel = 0.0 * mm / (s * s);
+    /// radius of the cord; engineering choice: a 30 mm cord, pivots sit this far off a surface
+    MilliMeterF64 rope_radius = 0.0 * mm;
+    /// rope length at each end the terrain check skips; engineering choice: an anchor at a
+    /// structure's foot and the owner's feet do not read as terrain contact
+    MilliMeterF64 end_skip = 0.0 * mm;
     /// radius swept against a flag's pole capsule; engineering choice: half the 1 m patch, so
     /// pole and patch are hookable without the 1.5 m grab cylinder's generosity
     MilliMeterF64 flag_hit_radius = 0.0 * mm;
@@ -59,6 +71,10 @@ inline constexpr std::array k_grapple_extensions =
                        .min_stretch = 1000.0 * mm,
                        .full_stretch_force = 3000.0 * N,
                        .constraint_bias = 0.2,
+                       .rest_ratio = 0.5,
+                       .full_stretch_accel = 29'430.0 * mm / (s * s),
+                       .rope_radius = 15.0 * mm,
+                       .end_skip = 500.0 * mm,
                        .flag_hit_radius = 500.0 * mm}},
         });
 

@@ -25,6 +25,15 @@ cc_library(
 )
 
 cc_library(
+    name = "rope",
+    hdrs = ["rope.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
+cc_library(
     name = "agent_presentation",
     hdrs = ["agent_presentation.hpp"],
     deps = [
