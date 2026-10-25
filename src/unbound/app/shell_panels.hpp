@@ -37,9 +37,9 @@ void drawModalDim();
 ///   enabled, with resolveHudRect of that element; by the scene viewer the same way.
 void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
 
-/// \brief Submits the centred "Connecting to <host>:<port> ..." auto-sized box shown while
-///   `AppMode::k_connecting`, followed by `connectHintLines(progress, port)` (one line per
-///   entry, empty once `progress.connected`).
+/// \brief Submits the centred auto-sized connecting box: `connectBoxTitle(progress, host, port)`,
+///   then `connectHintLines(progress, port)` (one line per entry). Drawn while
+///   `AppMode::k_connecting` or whenever `progress.refusal != ConnectRefusal::k_none`.
 /// \pre window_width > 0 && window_height > 0.
 /// \todo ISSUE 26-09-21-03 Connecting box: checklist reads as a claim, width jump, no dim
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,

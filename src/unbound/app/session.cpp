@@ -174,6 +174,12 @@ class CorrectionSmoother {
     double m_z = 0.0;
 };
 
+/// \brief The connecting box's refusal for a k_join_refused reason.
+ConnectRefusal connectRefusalFor(JoinRefusalReason reason) {
+    return reason == JoinRefusalReason::k_kicked ? ConnectRefusal::k_kicked
+                                                 : ConnectRefusal::k_server_full;
+}
+
 /// \brief The console wording of a join refusal: "kicked by the server" for k_kicked, "the
 ///   server is full" for k_server_full.
 char const* joinRefusalText(JoinRefusalReason reason) {
@@ -2541,8 +2547,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 } else if (messageType(datagram) == MessageType::k_join_refused) {
                     // The host declined us (server full, or kicked): retrying would just
                     // spin, so say why and give the port back.
+                    JoinRefusalReason const reason = decodeJoinRefused(datagram);
                     std::printf("[net] %s:%u refused the join -- %s\n", host_address.c_str(), port,
-                                joinRefusalText(decodeJoinRefused(datagram)));
+                                joinRefusalText(reason));
+                    connect_progress.refusal = connectRefusalFor(reason);
+                    session_view.setConnectProgress(connect_progress);
+                    session_view.publish(session_view_buffer);
                     return;
                 }
             } catch (std::exception const&) {
@@ -3094,9 +3104,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Refused mid-session (a reconnect into a now-full
                         // server): the session is over, so stop rather than
                         // re-Hello forever.
-                        std::printf("[net] %s:%u ended the session -- %s\n", host_address.c_str(),
-                                    port, joinRefusalText(decodeJoinRefused(datagram)));
-                        return;
+                        {
+                            JoinRefusalReason const reason = decodeJoinRefused(datagram);
+                            std::printf("[net] %s:%u ended the session -- %s\n",
+                                        host_address.c_str(), port, joinRefusalText(reason));
+                            connect_progress.refusal = connectRefusalFor(reason);
+                            session_view.setConnectProgress(connect_progress);
+                            session_view.publish(session_view_buffer);
+                            return;
+                        }
                     default:
                         break;  // client never receives hello/input/spawn_request
                 }

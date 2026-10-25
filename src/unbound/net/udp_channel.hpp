@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "src/unbound/net/channel.hpp"
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/peer.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 
@@ -18,10 +19,17 @@ namespace unbound {
 /// \brief A real, non-blocking UDP socket behind the Channel interface -- the
 ///   production transport that LoopbackLink stands in for during tests and local
 ///   simulated-ping play.
-/// \detail One datagram per message (UDP preserves message boundaries); a
-///   serialized WorldState / PlayerInputState is expected to fit a single
-///   datagram, which holds for the prototype's small worlds. MTU fragmentation
-///   and large-snapshot chunking are a later concern.
+/// \detail
+///   Datagram size: every outgoing payload goes through fragmentPayload (net/fragment.hpp) with a
+///   per-channel message id counter that starts at a random value: up to k_max_whole_payload_bytes
+///   it is one datagram, unchanged; a larger one travels as fragments. No datagram on the wire
+///   exceeds k_max_datagram_bytes, admission token included (the token is appended to EACH
+///   fragment, and checked and stripped per datagram before reassembly). receive() passes every
+///   datagram from a known peer through that peer's FragmentAssembler and returns only whole
+///   messages, so the Channel contract holds for any payload up to k_max_message_bytes, both ways.
+///   Out-of-band query replies are fragmented the same way; a connectTo channel reassembles them.
+///   A fragment never admits a peer. disconnect() discards the peer's partials. A payload over
+///   k_max_message_bytes is not sent (oversizeDrops).
 ///
 ///   Peering, via sendto/recvfrom (the socket is never connect()ed):
 ///   - Client side: connectTo(host, port) fixes the single peer (k_server_peer)
@@ -129,17 +137,31 @@ class UdpChannel : public Channel {
     std::vector<Datagram> receive() override;
     void disconnect(PeerId peer) override;
 
+    /// \brief Outgoing payloads (sendTo, broadcast, query replies) not sent because they exceed
+    ///   k_max_message_bytes, since construction.
+    /// \detail The first such drop also prints one line to stdout, "[net] dropped an outgoing
+    ///   message of <n> bytes: over the <k_max_message_bytes>-byte limit"; later drops only count.
+    ///   A broadcast counts once, however many peers it targeted.
+    [[nodiscard]] std::uint64_t oversizeDrops() const { return m_oversize_drops; }
+
     std::uint64_t bytesSent() const { return m_bytes_sent.load(std::memory_order_relaxed); }
     std::uint64_t bytesReceived() const { return m_bytes_received.load(std::memory_order_relaxed); }
 
    private:
     struct Peer {
         PeerId id = PeerId::k_none;
-        std::uint32_t addr = 0;  // network byte order
-        std::uint16_t port = 0;  // network byte order
+        std::uint32_t addr = 0;       // network byte order
+        std::uint16_t port = 0;       // network byte order
+        FragmentAssembler assembler;  ///< this peer's incomplete incoming messages
     };
 
     void sendToAddress(std::uint32_t addr, std::uint16_t port, std::vector<std::byte> const& bytes);
+    /// \brief The wire datagrams for one outgoing payload (fragmentPayload with the next message
+    ///   id), each with the learned admission token appended when `with_token` and one is known
+    ///   (client side); empty for a payload over k_max_message_bytes, which counts and logs the
+    ///   drop (oversizeDrops).
+    std::vector<std::vector<std::byte>> wireDatagrams(std::vector<std::byte> const& payload,
+                                                      bool with_token);
 
     platform::SocketHandle m_fd = platform::k_invalid_socket;
     std::vector<Peer> m_peers;
@@ -168,6 +190,9 @@ class UdpChannel : public Channel {
     // every outgoing datagram from then on. Unset until the first reply
     // arrives.
     std::optional<std::uint64_t> m_learned_token;
+    std::uint32_t m_next_message_id = 0;  ///< the next fragmentPayload id; random at construction
+    std::uint64_t m_oversize_drops = 0;   ///< see oversizeDrops
+    bool m_oversize_logged = false;       ///< the first oversize drop has printed its line
     std::atomic<std::uint64_t> m_bytes_sent{0};
     std::atomic<std::uint64_t> m_bytes_received{0};
 };

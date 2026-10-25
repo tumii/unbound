@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 
@@ -33,6 +34,11 @@ struct ModelRenderResult {
 ///   ".ubreplay", and no '/', '\\' or ".." anywhere in it. Pure; says nothing about whether
 ///   the file exists.
 [[nodiscard]] bool isReplayFileName(std::string_view name);
+
+/// \brief The Play tab's answer to a server query: three lines, each ending in '\n':
+///   "full: <server_name>" when serverFull(info), else "online: <server_name>"; then
+///   "map: <map_name>"; then "players: <player_count>/<max_players>" (decimal). Pure.
+[[nodiscard]] std::string serverInfoText(ServerInfoData const& info);
 
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against

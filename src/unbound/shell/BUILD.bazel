@@ -305,6 +305,7 @@ cc_library(
         "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
+        "//src/unbound/world:chat_rate",
         "//unbound/common:vec3",
         "//unbound/game:game_mode",
     ],
@@ -1088,6 +1089,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":color_settings",
+        "//src/unbound/world:chat_rate",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
         ":cameras",
@@ -1172,6 +1174,7 @@ cc_test(
         ":color_settings",
         ":frame_assembly",
         ":frame_inputs",
+        "//src/unbound/world:chat_rate",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
         "//src/unbound/world:team_palette",

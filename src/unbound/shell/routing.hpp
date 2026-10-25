@@ -15,6 +15,7 @@
 #include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "unbound/common/vec3.hpp"
 
 // Input routing: which modal owner consumes each window event of a frame, whether ImGui sees it,
@@ -231,6 +232,9 @@ struct RoutingState {
     /// The keys the voice menu took (its open key and every letter it captured), each removed on
     /// its key up; updateControls masks their actions (dropKeyLevels) meanwhile.
     std::vector<KeyCode> voice_menu_keys;
+    /// \brief The local sender's copy of its chat rate state (world/chat_rate.hpp), judged with
+    ///   tolerance 0 at FrameInputs::now_ns; read by the app to grey the chat field.
+    ChatCooldown chat_cooldown;
 };
 
 /// \brief What the router reads besides the event and the frame: the live panel flags and the

@@ -14,9 +14,11 @@
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/score_rules.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound {
@@ -332,6 +334,21 @@ std::vector<VoiceDelivery> GameHost::takeLocalVoiceLines() {
     return std::exchange(m_local_voice, {});
 }
 
+std::string GameHost::chatBlockedLine(std::int64_t wait_ns) {
+    constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+    std::int64_t const seconds = std::max<std::int64_t>(1, (wait_ns + k_ns_per_s - 1) / k_ns_per_s);
+    return "chat blocked, wait " + std::to_string(seconds) + " s";
+}
+
+void GameHost::sendTeamBacklog(Joiner& joiner) {
+    if (!joiner.agent_id) return;
+    for (ChatLine const& line : m_server.recentChat()) {
+        if (line.scope == ChatScope::k_all) continue;
+        if (!m_server.chatVisibleTo(line, *joiner.agent_id)) continue;
+        joiner.reliable.send(encodeChatLine(line));
+    }
+}
+
 void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines) {
     if (agent == k_ego_agent_id) {
         for (std::string const& line : lines) {
@@ -507,9 +524,7 @@ void GameHost::onHello(PeerId peer) {
         // Admission: max_players counts the host's own ego on a listen-server,
         // so a full session refuses in a way the client can act on instead of
         // leaving it Helloing into silence. 0 = no limit.
-        int const limit = m_server_info_base.max_players;
-        if (limit > 0 && occupiedSlots() >= limit) {
-            // ISSUE 26-08-04-01 Join refusal (server full) is console-only
+        if (serverFull(serverInfo())) {
             m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_server_full));
             m_link->disconnect(peer);
             return;
@@ -627,6 +642,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // A joiner is a human entrant: on a ladder mode it lands in
                     // spectators until a warmup promotes it.
                     m_server.joinQueue(*joiner->agent_id);
+                    sendTeamBacklog(*joiner);
                 } else {
                     spawn.spawn.hold_until_release = request.hold_until_release;
                     m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
@@ -730,14 +746,23 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             // or a body not held until release, changes nothing.
             if (joiner->agent_id) (void)m_server.releaseSpawnHold(*joiner->agent_id);
             break;
-        // ISSUE 26-08-03-06 Chat rate limit and mute/backlog
         case MessageType::k_chat: {
             // A joiner's line (reliable). The SERVER decides the scope's
             // recipients and owns the sanitized text -- the client's own bytes
             // are never forwarded verbatim. A leading '/' is a server command,
             // answered privately to this joiner alone (see routeChatOrCommand).
+            // The joiner's own cooldown judges every non-empty line first.
             if (!joiner->agent_id) break;
             ChatMessage const message = decodeChat(datagram);
+            if (message.text.empty()) break;
+            std::int64_t const now_ns =
+                static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+            if (!tryChatLine(joiner->chat_cooldown, now_ns, k_chat_server_tolerance_ns)) {
+                std::string const wait_line =
+                    chatBlockedLine(chatCooldownRemainingNs(joiner->chat_cooldown, now_ns));
+                deliverPrivateChat(*joiner->agent_id, std::span<std::string const>(&wait_line, 1));
+                break;
+            }
             routeChatOrCommand(*joiner->agent_id, message.scope, message.text);
             break;
         }
@@ -1092,13 +1117,13 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         for (Joiner& joiner : m_joiners) {
             sendSnapshotTo(joiner, full_bytes, lean_bytes);
             // The accumulated game events on the snapshot cadence, through this client's
-            // reliable stream (at most 255 per k_game_events message). NOT gated on agent_id: a
-            // bodiless spectator's backlog is fed above just like anyone else's.
+            // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
+            // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
             std::vector<NetGameEvent>& pending = joiner.pending_events;
             for (std::size_t first = 0; first < pending.size();
-                 first += k_max_game_events_per_message) {
+                 first += k_game_events_per_datagram) {
                 std::size_t const last =
-                    std::min(first + k_max_game_events_per_message, pending.size());
+                    std::min(first + k_game_events_per_datagram, pending.size());
                 joiner.reliable.send(encodeGameEvents(
                     std::vector<NetGameEvent>(pending.begin() + static_cast<std::ptrdiff_t>(first),
                                               pending.begin() + static_cast<std::ptrdiff_t>(last)),

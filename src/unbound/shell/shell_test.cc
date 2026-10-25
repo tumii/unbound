@@ -23,6 +23,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -323,6 +324,39 @@ TEST_F(StepShellTest, EmptyChatSendClosesTheFieldWithoutARequest) {
     in.panel_actions.chat_send = std::string();
     ShellOutputs const out = step(in);
     EXPECT_FALSE(out.requests.chat.has_value());
+    EXPECT_FALSE(m_state.routing.chat_input_open);
+}
+
+// The local chat gate: a second line inside the sender's own cooldown issues nothing and keeps
+// the field open; once the silence has passed a line goes out again.
+TEST_F(StepShellTest, ChatSendInsideTheCooldownIsHeldAndTheFieldStaysOpen) {
+    frame(view(false), {keyDown(k_chat_key)});
+    ASSERT_TRUE(m_state.routing.chat_input_open);
+
+    FrameInputs first = inputs(view(false));
+    std::int64_t const t = first.now_ns;
+    first.panel_actions.chat_send = std::string("a");
+    ShellOutputs const sent = step(first);
+    ASSERT_TRUE(sent.requests.chat.has_value());
+    EXPECT_FALSE(m_state.routing.chat_input_open);
+
+    frame(view(false), {keyDown(k_chat_key)});
+    ASSERT_TRUE(m_state.routing.chat_input_open);
+    FrameInputs early = inputs(view(false));
+    early.now_ns = t + 1'000'000;
+    early.epoch_now_ns = early.now_ns;
+    early.panel_actions.chat_send = std::string("b");
+    ShellOutputs const held = step(early);
+    EXPECT_FALSE(held.requests.chat.has_value());
+    EXPECT_TRUE(m_state.routing.chat_input_open);
+
+    FrameInputs later = inputs(view(false));
+    later.now_ns = t + k_chat_base_cooldown_ns;
+    later.epoch_now_ns = later.now_ns;
+    later.panel_actions.chat_send = std::string("b");
+    ShellOutputs const resent = step(later);
+    ASSERT_TRUE(resent.requests.chat.has_value());
+    EXPECT_EQ(resent.requests.chat->text, "b");
     EXPECT_FALSE(m_state.routing.chat_input_open);
 }
 

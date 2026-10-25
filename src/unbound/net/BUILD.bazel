@@ -5,6 +5,25 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # stand-in a real UDP/WebSocket socket will later replace, letting the
 # server<->client rollback loop run under adverse network conditions in a plain
 # headless unit test. No SDL, no OS sockets, no wall clock.
+# Pure fragment codec: splits a payload over one datagram into fragments and reassembles them
+# per sending peer. Std only.
+cc_library(
+    name = "fragment",
+    srcs = ["fragment.cpp"],
+    hdrs = ["fragment.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "fragment_test",
+    srcs = ["fragment_test.cc"],
+    deps = [
+        ":fragment",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "net",
@@ -22,6 +41,7 @@ cc_library(
     ],
     visibility = ["//visibility:public"],
     deps = [
+        ":fragment",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
     ],
@@ -123,6 +143,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        ":fragment",
         ":messages",
         "//src/unbound/overview",
         "//src/unbound/world:chat",
@@ -141,6 +162,8 @@ cc_test(
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:rope",
         "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
@@ -158,6 +181,7 @@ cc_test(
     # GTEST_SKIPs), but tagged so it can be filtered in a no-network sandbox.
     tags = ["requires-network"],
     deps = [
+        ":fragment",
         ":net",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
@@ -174,13 +198,14 @@ cc_library(
     hdrs = ["game_events.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":fragment",
         ":messages",
+        "//src/unbound/sync:serialization",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/state:events",
-        "//unbound/state:projectile",
     ],
 )
 
@@ -188,8 +213,10 @@ cc_test(
     name = "game_events_test",
     srcs = ["game_events_test.cc"],
     deps = [
+        ":fragment",
         ":game_events",
         ":messages",
+        "//src/unbound/sync:serialization",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:events",
@@ -237,6 +264,7 @@ cc_test(
     srcs = ["action_messages_test.cc"],
     deps = [
         ":messages",
+        "//src/unbound/sync:serialization",
         "//unbound/common:angle",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -367,6 +395,7 @@ cc_test(
     srcs = ["udp_session_test.cc"],
     tags = ["requires-network"],
     deps = [
+        ":fragment",
         ":messages",
         ":net",
         ":reliable_stream",
@@ -375,6 +404,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//src/unbound/world:chat",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
