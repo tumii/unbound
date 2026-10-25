@@ -169,22 +169,6 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
     world.tick = tickFromNanos(0);
     world.rules.constraint = freeHeading();
 
-    if (script.pole.has_value()) {
-        PlayerState const& ego = world.agents[0];
-        StructurePrimitive pole;
-        pole.kind = StructureKind::k_frustum;
-        pole.center_x_mm =
-            static_cast<double>(toMillimeters(ego.live.body.position.x)) + script.pole->distance_mm;
-        pole.center_y_mm = static_cast<double>(toMillimeters(ego.live.body.position.y));
-        pole.half_z_mm = script.pole->height_mm * 0.5;
-        pole.center_z_mm =
-            static_cast<double>(toMillimeters(ego.live.body.position.z)) + pole.half_z_mm;
-        pole.radius_mm = script.pole->radius_mm;
-        pole.top_radius_mm = script.pole->radius_mm;
-        pole.style = setup.map.structure_style;
-        setup.map.structures.push_back(pole);
-    }
-
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];
         Loadout const loadout =
@@ -252,6 +236,22 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         ahead_flag.spawn.stand = stand_point;
         ahead_flag.live.position = stand_point;
         world.flags.push_back(ahead_flag);
+    }
+
+    if (script.pole.has_value()) {
+        PlayerState const& ego = world.agents[0];
+        StructurePrimitive pole;
+        pole.kind = StructureKind::k_frustum;
+        pole.center_x_mm =
+            static_cast<double>(toMillimeters(ego.live.body.position.x)) + script.pole->distance_mm;
+        pole.center_y_mm = static_cast<double>(toMillimeters(ego.live.body.position.y));
+        pole.half_z_mm = script.pole->height_mm * 0.5;
+        pole.center_z_mm =
+            static_cast<double>(toMillimeters(ego.live.body.position.z)) + pole.half_z_mm;
+        pole.radius_mm = script.pole->radius_mm;
+        pole.top_radius_mm = script.pole->radius_mm;
+        pole.style = setup.map.structure_style;
+        setup.map.structures.push_back(pole);
     }
 
     if (script.box_ahead_mm.has_value()) {
