@@ -1537,7 +1537,7 @@ int main(int argc, char** argv) {
         phase.emplace("main.panels");
         renderer->beginFrame();
 
-        if (connecting) {
+        if (connecting || view->connect.refusal != unbound::ConnectRefusal::k_none) {
             unbound::app::drawConnectingBox(net.host_address, net.port, ui_w, ui_h, view->connect);
         }
 

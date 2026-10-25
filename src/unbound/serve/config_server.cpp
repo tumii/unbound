@@ -56,6 +56,14 @@
 
 namespace unbound {
 
+std::string serverInfoText(ServerInfoData const& info) {
+    std::ostringstream out;
+    out << (serverFull(info) ? "full: " : "online: ") << info.server_name
+        << "\nmap: " << info.map_name << "\nplayers: " << static_cast<int>(info.player_count) << "/"
+        << static_cast<int>(info.max_players) << "\n";
+    return out.str();
+}
+
 namespace {
 
 constexpr std::size_t k_max_request_bytes = 128 * 1024;  // config text is tiny; be generous
@@ -315,7 +323,7 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <img id="model-view" alt="" style="width:100%;aspect-ratio:16/9;background:#0a0a12;border:1px solid #334;display:block">
 </div>
 <div class="tab" id="tab-play">
-<div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port"></div>
+<div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port" oninput="serverFullLock = false; refreshPlayButtons()"></div>
 <div class="row"><label></label><button class="small" onclick="queryServer()">query</button></div>
 <pre id="play-info" class="dim">enter an address and query it.</pre>
 <div class="row"><label></label><label><input type="checkbox" id="play-watch" onchange="toggleWatch()"> watch</label></div>
@@ -325,6 +333,7 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <button class="action" id="btn-play-host" onclick="start('host')">Host &amp; play</button>
 <button class="action" id="btn-play-connect" onclick="startConnect()">Connect</button>
 <p class="dim" id="play-locked-note" style="display:none">finish the tutorial to unlock (player tab: tutorial_completed)</p>
+<p class="dim" id="play-full-note" style="display:none">server full: Connect is off until a query finds a free slot</p>
 </div>
 <div class="tab" id="tab-serve">
 <div class="cfgbar" id="cfg-server"></div>
@@ -1936,16 +1945,20 @@ function renderLoadoutsTab() {
 // The three ordinary Play buttons grey out until the player's own
 // tutorial_completed field reads 1: the core tutorials are
 // "kind-of obligatory". Re-run after the player form renders
-// and on every edit of that one field.
+// and on every edit of that one field. Connect also greys while the last
+// query of the current address answered "full:" (serverFullLock).
+let serverFullLock = false;
 function refreshPlayButtons() {
   const field = document.getElementById('k_tutorial_completed');
   const locked = !field || field.value !== '1';
   for (const id of ['btn-play-local', 'btn-play-host', 'btn-play-connect']) {
     const button = document.getElementById(id);
-    if (button) button.disabled = locked;
+    if (button) button.disabled = locked || (id === 'btn-play-connect' && serverFullLock);
   }
   const note = document.getElementById('play-locked-note');
   if (note) note.style.display = locked ? '' : 'none';
+  const fullNote = document.getElementById('play-full-note');
+  if (fullNote) fullNote.style.display = serverFullLock ? '' : 'none';
 }
 
 async function loadDomainConfig(domain, name) {
@@ -2055,7 +2068,10 @@ async function queryServer() {
   if (address.length === 0) { info.textContent = 'enter an address first.'; return; }
   info.textContent = 'querying ' + address + ' ...';
   const r = await fetch('/query', { method: 'POST', body: address });
-  info.textContent = await r.text();
+  const text = await r.text();
+  info.textContent = text;
+  serverFullLock = text.startsWith('full:');
+  refreshPlayButtons();
 }
 // Low-tick-rate "watch" canvas: a minimap of a running server, polled out-of-band from this
 // panel process -- the browser-side form of the HUD minimap (overview/overview.hpp), same terrain
@@ -3185,12 +3201,7 @@ std::string queryGameServer(std::string const& address, int default_port) {
             for (auto const& [from, datagram] : channel.receive()) {
                 try {
                     if (messageType(datagram) != MessageType::k_server_info) continue;
-                    ServerInfoData const info = decodeServerInfo(datagram);
-                    std::ostringstream out;
-                    out << "online: " << info.server_name << "\nmap: " << info.map_name
-                        << "\nplayers: " << static_cast<int>(info.player_count) << "/"
-                        << static_cast<int>(info.max_players) << "\n";
-                    return out.str();
+                    return serverInfoText(decodeServerInfo(datagram));
                 } catch (std::exception const&) {
                     // stray datagram: keep waiting
                 }

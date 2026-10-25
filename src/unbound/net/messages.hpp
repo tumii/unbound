@@ -196,6 +196,12 @@ struct ServerInfoData {
     std::uint8_t max_players = 0;
 };
 
+/// \brief Whether a server answering `info` refuses a new joiner: max_players > 0 and
+///   player_count >= max_players (max_players 0 = no limit). The rule GameHost's admission applies.
+[[nodiscard]] constexpr bool serverFull(ServerInfoData const& info) {
+    return info.max_players > 0 && info.player_count >= info.max_players;
+}
+
 /// \brief GameServer's match state (mode, phase clock, per-team scores, round
 ///   index) -- broadcast as metadata beside k_roster/k_stats, never in a
 ///   snapshot.

@@ -59,7 +59,8 @@ void drawConnectingBox(std::string const& host, std::uint16_t port, int window_w
     ImGui::Begin("Connecting", nullptr,
                  ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
-    ImGui::Text("Connecting to %s:%u ...", host.c_str(), port);
+    std::string const title = connectBoxTitle(progress, host, port);
+    ImGui::TextUnformatted(title.c_str());
     for (std::string const& line : connectHintLines(progress, port)) {
         ImGui::TextUnformatted(line.c_str());
     }
