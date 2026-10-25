@@ -36,6 +36,7 @@
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -2830,6 +2831,116 @@ TEST(SerializationTest, PlayerAndWorldInputsRoundTripAnAbsentAimPointAndRejectPr
     ASSERT_LT(w_at, world.size());
     world[w_at] = std::byte{2};
     EXPECT_THROW((void)deserializeWorldInput(world), std::runtime_error);
+}
+
+// --- rubber patches ---
+
+RubberPatch rubberPatch(std::int64_t x_mm, weapon::WeaponType w, std::int64_t spawn_ns) {
+    RubberPatch p;
+    p.center = Vec3Point<ExactLength>{exactLengthFromMm(x_mm), exactLengthFromMm(-2'345),
+                                      exactLengthFromMm(678)};
+    p.source_weapon = w;
+    p.spawn_tick = tickFromNanos(spawn_ns);
+    return p;
+}
+
+std::vector<RubberPatch> rubberPatches(std::size_t n) {
+    std::vector<RubberPatch> const all{
+        rubberPatch(1'000, weapon::WeaponType::k_grenade_impact_rubber, 1'230'000'000),
+        rubberPatch(-7'654, weapon::WeaponType::k_mine_rubber, 2'000'000'000),
+        rubberPatch(42, weapon::WeaponType::k_ground_mine_rubber, 2'010'000'000)};
+    return {all.begin(), all.begin() + static_cast<std::ptrdiff_t>(n)};
+}
+
+void expectSamePatches(std::vector<RubberPatch> const& got, std::vector<RubberPatch> const& want) {
+    ASSERT_EQ(got.size(), want.size());
+    for (std::size_t i = 0; i < got.size(); ++i) {
+        EXPECT_EQ(got[i].center.x, want[i].center.x) << i;
+        EXPECT_EQ(got[i].center.y, want[i].center.y) << i;
+        EXPECT_EQ(got[i].center.z, want[i].center.z) << i;
+        EXPECT_EQ(got[i].source_weapon, want[i].source_weapon) << i;
+        EXPECT_EQ(got[i].spawn_tick, want[i].spawn_tick) << i;
+    }
+}
+
+TEST(SerializationTest, RubberPatchesRoundTripThroughLeanAndFullSnapshots) {
+    for (std::size_t const n : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
+        for (SnapshotSections const sections :
+             {SnapshotSections::k_agents_only,
+              SnapshotSections::k_agents_only | SnapshotSections::k_deployables,
+              SnapshotSections::k_full}) {
+            WorldState world = makeVariedWorld();
+            world.rubber_patches = rubberPatches(n);
+            WorldState const restored = deserializeWorldState(serializeWorldState(world, sections));
+            expectSamePatches(restored.rubber_patches, world.rubber_patches);
+        }
+    }
+}
+
+TEST(SerializationTest, RubberPatchesRoundTripThroughAByteDelta) {
+    for (std::size_t const base_n : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
+        for (std::size_t const target_n : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
+            WorldState base = makeVariedWorld();
+            base.rubber_patches = rubberPatches(base_n);
+            WorldState target = base;
+            target.rubber_patches = rubberPatches(target_n);
+            std::vector<std::byte> const base_bytes = serializeWorldState(base);
+            std::vector<std::byte> const delta =
+                encodeByteDelta(base_bytes, serializeWorldState(target));
+            WorldState const restored = deserializeWorldState(decodeByteDelta(base_bytes, delta));
+            expectSamePatches(restored.rubber_patches, target.rubber_patches);
+        }
+    }
+}
+
+// The patch's weapon byte is found by diffing two snapshots that differ only in it; a weapon
+// whose payload is not rubber (or that has no blast) is rejected there, another rubber row is not.
+TEST(SerializationTest, RubberPatchWeaponThatIsNotRubberThrows) {
+    WorldState first = makeVariedWorld();
+    first.rubber_patches = {rubberPatch(1'000, weapon::WeaponType::k_grenade_impact_rubber, 5)};
+    WorldState second = first;
+    second.rubber_patches.front().source_weapon = weapon::WeaponType::k_grenade_bouncy_rubber;
+    std::vector<std::byte> const bytes = serializeWorldState(first);
+    std::vector<std::byte> const probe = serializeWorldState(second);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t at = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            at = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the patch weapon is one wire byte";
+    for (weapon::WeaponType const bad :
+         {weapon::WeaponType::k_grenade_impact_explosive, weapon::WeaponType::k_mine_shock,
+          weapon::WeaponType::k_none}) {
+        std::vector<std::byte> forged = bytes;
+        forged[at] = static_cast<std::byte>(toUnderlying(bad));
+        EXPECT_THROW((void)deserializeWorldState(forged), std::runtime_error) << weapon::name(bad);
+    }
+    std::vector<std::byte> other = bytes;
+    other[at] = static_cast<std::byte>(toUnderlying(weapon::WeaponType::k_ground_mine_rubber));
+    WorldState const restored = deserializeWorldState(other);
+    ASSERT_EQ(restored.rubber_patches.size(), 1U);
+    EXPECT_EQ(restored.rubber_patches.front().source_weapon,
+              weapon::WeaponType::k_ground_mine_rubber);
+}
+
+TEST(SerializationTest, RubberMineDeployableRoundTrips) {
+    for (bool const hovers : {true, false}) {
+        WorldState world = makeVariedWorld();
+        DeployableState mine = makeDeployableAlpha();
+        mine.spawn.kind = DeployableKind::k_mine;
+        mine.spawn.payload = weapon::PayloadType::k_rubber;
+        mine.spawn.mine_hovers = hovers;
+        world.deployables = {mine};
+        WorldState const restored = deserializeWorldState(serializeWorldState(world));
+        ASSERT_EQ(restored.deployables.size(), 1U);
+        EXPECT_EQ(restored.deployables[0].spawn.kind, DeployableKind::k_mine);
+        EXPECT_EQ(restored.deployables[0].spawn.payload, weapon::PayloadType::k_rubber);
+        EXPECT_EQ(restored.deployables[0].spawn.mine_hovers, hovers);
+    }
 }
 
 }  // namespace
