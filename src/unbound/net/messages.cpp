@@ -1175,6 +1175,7 @@ std::vector<ActionVerdict> decodeActionVerdicts(std::vector<std::byte> const& da
     return verdicts;
 }
 
+// ISSUE 26-10-26-06 Spawn request coordinates are not range-checked on decode
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_spawn_request);
     // type(1) + suit(1) + weapons(k_inventory_slot_count, the arm slot included) + x_mm(8) +

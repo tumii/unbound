@@ -30,7 +30,7 @@ A version of the prototype that ships to **Linux and Windows machines as a clien
 | 7 | Playtest confirmations that gate combat legibility on a joined client | PLAYTEST.md §L steps 55–66, §N 19–21, 54 | human, any time on `main` |
 | 8 | Movement work landed but unconfirmed | PLAYTEST.md §M 14–18 | human |
 | 9 | Attach hum continuity + authoritative pitch input | ISSUES "Sound" (user-high) | not planned; follow-up of #1 (the grip's exerted rate is the metric) |
-| 10 | UDP snapshot fragmentation bound | ISSUES "Netcode polish" | check snapshot size vs MTU before shipping bigger maps; not planned |
+| 10 | UDP snapshot fragmentation bound | STATUS "Netcode" | **landed 2026-10-26** (fragmentation, wire bounds, chat cooldown); open before a public v0: issue 26-10-26-01 (out-of-band reflection amplification) |
 
 Nice-to-have, judged after #7: trajectory traces (ISSUES "Projectile/trail rendering rework").
 

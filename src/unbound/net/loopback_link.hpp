@@ -31,6 +31,7 @@ struct LinkConditions {
 ///   them), subject to the conditions above. Constructed with one client already
 ///   attached; addClient() attaches more, which is how a multi-joiner host is
 ///   driven deterministically in tests.
+/// \todo ISSUE 26-10-26-04 LoopbackLink has no MTU or fragment loss
 class LoopbackLink {
    public:
     explicit LoopbackLink(LinkConditions conditions = {});
