@@ -623,8 +623,10 @@ std::vector<std::byte> encodeActions(std::vector<AgentAction> const& actions);
 /// \brief Decodes k_actions. Throws std::runtime_error on a wrong type tag, a truncated payload,
 ///   a count of 0 or above `k_max_actions_per_message`, a kind byte at/past
 ///   `k_action_kind_count`, a seq of 0, a slot at/past `k_inventory_slot_count`, a thrust
-///   component outside {-1, 0, 1}, or a basis pitch outside [-k_pitch_quarter_turn_units,
-///   +k_pitch_quarter_turn_units]. Bytes after the last action are ignored.
+///   component outside {-1, 0, 1}, a basis pitch outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units], an origin or aim_target component beyond
+///   k_max_wire_coordinate_mm, or a shooter_velocity component beyond k_max_wire_speed_mm_s
+///   (sync/serialization.hpp). Bytes after the last action are ignored.
 std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram);
 
 /// \brief A complete k_action_verdicts datagram: the type byte, `u8 count`, then per verdict
