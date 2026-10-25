@@ -143,6 +143,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        ":fragment",
         ":messages",
         "//src/unbound/overview",
         "//src/unbound/world:chat",
@@ -161,6 +162,8 @@ cc_test(
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:projectile",
+        "//unbound/state:rope",
         "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
@@ -209,6 +212,7 @@ cc_test(
     name = "game_events_test",
     srcs = ["game_events_test.cc"],
     deps = [
+        ":fragment",
         ":game_events",
         ":messages",
         "//src/unbound/sync:serialization",
@@ -259,6 +263,7 @@ cc_test(
     srcs = ["action_messages_test.cc"],
     deps = [
         ":messages",
+        "//src/unbound/sync:serialization",
         "//unbound/common:angle",
         "//unbound/common:units",
         "//unbound/common:weapon",
