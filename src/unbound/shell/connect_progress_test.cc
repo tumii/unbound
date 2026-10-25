@@ -76,5 +76,53 @@ TEST(ConnectHintLinesTest, WaitingLineFloorsSecondsWaiting) {
     }
 }
 
+// k_none: the title is the connecting line naming host and port, connected or not.
+TEST(ConnectBoxTitleTest, NoRefusalTitleIsTheConnectingLine) {
+    ConnectProgress progress;
+    for (bool const connected : {false, true}) {
+        progress.connected = connected;
+        EXPECT_EQ(connectBoxTitle(progress, "example.org", k_port),
+                  "Connecting to example.org:7777 ...");
+    }
+}
+
+// Each refusal crossed with connected/not connected: the refused/ended title and exactly the
+// refusal's two lines, whatever seconds_waiting holds.
+TEST(ConnectBoxTitleTest, RefusalGivesItsTitleAndExactlyTwoLines) {
+    struct Case {
+        ConnectRefusal refusal;
+        char const* reason;
+    };
+    for (Case const c : {Case{ConnectRefusal::k_server_full, "the server is full"},
+                         Case{ConnectRefusal::k_kicked, "you were kicked"}}) {
+        for (bool const connected : {false, true}) {
+            for (double const seconds : {0.0, 4.0, 5.0, 120.0}) {
+                ConnectProgress progress;
+                progress.refusal = c.refusal;
+                progress.connected = connected;
+                progress.seconds_waiting = seconds;
+                progress.hellos_sent = 9;
+                EXPECT_EQ(connectBoxTitle(progress, "h", 4242),
+                          connected ? "h:4242 ended the session" : "h:4242 refused the join");
+                std::vector<std::string> const lines = connectHintLines(progress, 4242);
+                ASSERT_EQ(lines.size(), 2U) << "connected=" << connected << " s=" << seconds;
+                EXPECT_EQ(lines[0], c.reason);
+                EXPECT_EQ(lines[1], "quit from the menu or close the window");
+            }
+        }
+    }
+}
+
+// k_none keeps the waiting classes; the port sits in the second checklist entry (index 2 of the
+// five: the waiting line, then "host running", then "port forwarded").
+TEST(ConnectHintLinesTest, NoRefusalPortIsInTheForwardingLine) {
+    ConnectProgress progress;
+    progress.refusal = ConnectRefusal::k_none;
+    progress.seconds_waiting = 5.0;
+    std::vector<std::string> const lines = connectHintLines(progress, 54321);
+    ASSERT_EQ(lines.size(), 5U);
+    EXPECT_NE(lines[2].find("54321"), std::string::npos) << lines[2];
+}
+
 }  // namespace
 }  // namespace unbound

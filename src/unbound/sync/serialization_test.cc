@@ -1207,6 +1207,108 @@ TEST(SerializationTest, AttachOffsetBeyondTheWireBoundThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// --- Wire range bounds: +-bound decodes, +-(bound + 1) throws, on every axis ---------------
+
+// Calls `decode_with(v)` for v in {+bound, -bound} (expects no throw) and {+(bound+1),
+// -(bound+1)} (expects std::runtime_error), on each axis 0..2.
+template <typename DecodeWith>
+void expectBoundOnEveryAxis(std::int64_t bound, DecodeWith decode_with) {
+    for (int axis = 0; axis < 3; ++axis) {
+        for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
+            EXPECT_NO_THROW(decode_with(axis, sign * bound)) << "axis " << axis << " sign " << sign;
+            EXPECT_THROW(decode_with(axis, sign * (bound + 1)), std::runtime_error)
+                << "axis " << axis << " sign " << sign;
+        }
+    }
+}
+
+Vec3Point<ExactLength> pointWith(int axis, std::int64_t v) {
+    Vec3Point<ExactLength> p{10 * mm, -20 * mm, 30 * mm};
+    (axis == 0 ? p.x : axis == 1 ? p.y : p.z) = v * mm;
+    return p;
+}
+
+Vec3<ExactLength> offsetWith(int axis, std::int64_t v) {
+    Vec3<ExactLength> p{10 * mm, -20 * mm, 30 * mm};
+    (axis == 0 ? p.x : axis == 1 ? p.y : p.z) = v * mm;
+    return p;
+}
+
+Vec3<ExactSpeed> velocityWith(int axis, std::int64_t v) {
+    Vec3<ExactSpeed> p{10 * (mm / s), -20 * (mm / s), 30 * (mm / s)};
+    (axis == 0 ? p.x : axis == 1 ? p.y : p.z) = v * (mm / s);
+    return p;
+}
+
+TEST(SerializationTest, AgentPositionComponentIsBoundedOnTheWire) {
+    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
+        WorldState world = makeVariedWorld();
+        world.agents[0].live.body.position = pointWith(axis, v);
+        (void)deserializeWorldState(serializeWorldState(world));
+    });
+}
+
+TEST(SerializationTest, ProjectileVelocityComponentIsBoundedOnTheWire) {
+    expectBoundOnEveryAxis(k_max_wire_speed_mm_s, [](int axis, std::int64_t v) {
+        WorldState world = makeVariedWorld();
+        world.projectiles[1].live.velocity = velocityWith(axis, v);
+        (void)deserializeWorldState(serializeWorldState(world));
+    });
+}
+
+TEST(SerializationTest, AttachOffsetComponentIsBoundedOnTheWire) {
+    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
+        WorldState world = makeVariedWorld();
+        world.projectiles[0].live.motion = ProjectileMotion::k_attached;
+        world.projectiles[0].live.attach_offset = offsetWith(axis, v);
+        (void)deserializeWorldState(serializeWorldState(world));
+    });
+}
+
+TEST(SerializationTest, ControlsAimTargetComponentIsBoundedInEveryInputDecoder) {
+    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
+        PlayerControls c;
+        c.aim_target = pointWith(axis, v);
+        (void)deserializePlayerControls(serializePlayerControls({c}));
+    });
+    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
+        PlayerInputState in;
+        in.controls.aim_target = pointWith(axis, v);
+        (void)deserializePlayerInput(serializePlayerInput(in));
+    });
+    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
+        PlayerInputState in;
+        in.controls.aim_target = pointWith(axis, v);
+        WorldInput w;
+        w.agent_inputs.push_back(in);
+        (void)deserializeWorldInput(serializeWorldInput(w));
+    });
+}
+
+// A WorldInput carrying one authored k_fire action with the given basis.
+WorldInput inputWithAction(LaunchBasis const& basis) {
+    AgentAction a;
+    a.kind = ActionKind::k_fire;
+    a.seq = 1;
+    a.basis = basis;
+    WorldInput w;
+    w.agent_inputs.emplace_back(PlayerControls{}, std::vector<AgentAction>{a});
+    return w;
+}
+
+TEST(SerializationTest, ActionBasisOriginAndShooterVelocityAreBoundedInAWorldInput) {
+    expectBoundOnEveryAxis(k_max_wire_coordinate_mm, [](int axis, std::int64_t v) {
+        LaunchBasis b;
+        b.origin = pointWith(axis, v);
+        (void)deserializeWorldInput(serializeWorldInput(inputWithAction(b)));
+    });
+    expectBoundOnEveryAxis(k_max_wire_speed_mm_s, [](int axis, std::int64_t v) {
+        LaunchBasis b;
+        b.shooter_velocity = velocityWith(axis, v);
+        (void)deserializeWorldInput(serializeWorldInput(inputWithAction(b)));
+    });
+}
+
 TEST(SerializationTest, ExplosionSourceWeaponRoundTrips) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.explosions.empty());
