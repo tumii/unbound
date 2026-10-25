@@ -109,6 +109,11 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
         flyby.velocity = toSoundVelocity(projectile.live.velocity);
         scene.loops.push_back(flyby);
     }
+    for (PlayerState const& agent : world.agents) {
+        scene.agents.push_back(SourcePose{agent.spawn.agent_id,
+                                          toSoundVec3(agent.live.body.position),
+                                          toSoundVelocity(agent.live.body.velocity)});
+    }
     return scene;
 }
 

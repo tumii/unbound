@@ -56,7 +56,9 @@ inline constexpr double k_attach_work_reference_mm_s = 1'500.0;
 ///   spin_levels = chaingunSpinLevels(agent, current slot), weapon = that chaingun. All with
 ///   source_id = owner = agent_id, position = body.position (mm), velocity = body.velocity (mm/s).
 ///   Then per projectile, in world order, with motion k_free and hasFlyby(weapon): k_flyby with
-///   source_id = id, owner, weapon, position, velocity. No state is carried between calls. Pure.
+///   source_id = id, owner, weapon, position, velocity. Then per agent, in world order:
+///   SourcePose{agent_id, body.position, body.velocity} in `agents`. No state is carried between
+///   calls. Pure.
 [[nodiscard]] SoundScene collectSoundScene(WorldState const& world, TapeState tape,
                                            std::int64_t stamp_ns);
 

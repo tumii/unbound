@@ -3,7 +3,8 @@
 
 Opens the Linux-buildable :data_zip and checks its entry list is exactly:
 unbound/README.txt, unbound/unbound.portable, one unbound/maps/<name>.fpsmap
-per file the test's own //maps:all_fpsmaps data dep provides, and one
+per file the test's own //maps:all_fpsmaps data dep provides, one
+unbound/sounds/<path> per file its own //sounds:voice_samples data dep provides, and one
 unbound/configs/<name> per file its own //configs:default_cfgs data dep
 provides -- so the expected list tracks those targets instead of being
 pinned here.
@@ -24,10 +25,14 @@ class LayoutTest(unittest.TestCase):
             for name in os.listdir("configs")
             if name.startswith("default.") and name.endswith(".cfg")
         }
+        expected_sounds = {
+            "unbound/sounds/voice/" + name for name in os.listdir("sounds/voice") if name.endswith(".wav")
+        }
         self.assertTrue(expected_maps, "maps/ data dep produced no .fpsmap files")
+        self.assertTrue(expected_sounds, "sounds/ data dep produced no .wav files")
         self.assertTrue(expected_configs, "configs/ data dep produced no default.*.cfg files")
 
-        expected = expected_maps | expected_configs | {"unbound/README.txt", "unbound/unbound.portable"}
+        expected = expected_maps | expected_sounds | expected_configs | {"unbound/README.txt", "unbound/unbound.portable"}
         self.assertEqual(entries, expected)
 
 

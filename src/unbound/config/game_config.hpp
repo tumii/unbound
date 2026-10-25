@@ -39,10 +39,12 @@ struct GameConfig {
     // Per-cue volumes as a PERCENT, 0 (silent) to 100 (full), applied live and
     // scaled by master_volume_percent: hit_sound_percent is the instant local
     // hit tick, hit_confirm_sound_percent the server's confirmation (ka-tching
-    // for a midair included), getting_hit_sound_percent the hurt cue.
+    // for a midair included), getting_hit_sound_percent the hurt cue,
+    // voice_line_sound_percent every voice-command line.
     int hit_sound_percent = 100;
     int hit_confirm_sound_percent = 100;
     int getting_hit_sound_percent = 100;
+    int voice_line_sound_percent = 100;
     // Render backend: "2d" (the SDL_Renderer slice view) or "3d" (the SDL_GPU
     // path). Default "2d" pending an explicit switch-over.
     // Any other value warns and keeps the default.

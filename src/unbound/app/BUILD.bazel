@@ -1317,7 +1317,10 @@ cc_library(
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
-    data = ["//maps:all_fpsmaps"],
+    data = [
+        "//maps:all_fpsmaps",
+        "//sounds:voice_samples",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:imgui_ui_scale",
@@ -1353,6 +1356,7 @@ cc_binary(
         ":session",
         ":shell_panels",
         ":sound_feed",
+        ":voice_samples",
         ":tutorial",
         ":tutorial_channels",
         ":tutorial_shell",
@@ -2133,5 +2137,18 @@ cc_test(
         "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# Loads every voice line's WAV sample from the sounds data directory into the bank the mixer plays.
+cc_library(
+    name = "voice_samples",
+    srcs = ["voice_samples.cpp"],
+    hdrs = ["voice_samples.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//unbound/game:voice_line",
     ],
 )

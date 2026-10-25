@@ -341,6 +341,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          IntField{&GameConfig::hit_confirm_sound_percent, 0, 100}},
         {"getting_hit_sound_percent", ConfigSection::k_graphics,
          IntField{&GameConfig::getting_hit_sound_percent, 0, 100}},
+        {"voice_line_sound_percent", ConfigSection::k_graphics,
+         IntField{&GameConfig::voice_line_sound_percent, 0, 100}},
         {"render_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::render_mode, {"2d", "3d"}}},
         {"view_mode", ConfigSection::k_graphics,

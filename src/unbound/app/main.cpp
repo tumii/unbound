@@ -56,6 +56,7 @@
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/audio/sound_player.hpp"
@@ -863,21 +864,23 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<float> master_volume_buffer;
     master_volume_buffer.publish(volume_gain(config.master_volume_percent));
     auto const kind_volumes_of = [&volume_gain](unbound::GameConfig const& c) {
-        return unbound::SoundKindVolumes{volume_gain(c.hit_sound_percent),
-                                         volume_gain(c.hit_confirm_sound_percent),
-                                         volume_gain(c.getting_hit_sound_percent)};
+        return unbound::SoundKindVolumes{
+            volume_gain(c.hit_sound_percent), volume_gain(c.hit_confirm_sound_percent),
+            volume_gain(c.getting_hit_sound_percent), volume_gain(c.voice_line_sound_percent)};
     };
     unbound::SnapshotBuffer<unbound::SoundKindVolumes> kind_volumes_buffer;
     kind_volumes_buffer.publish(kind_volumes_of(config));
+    unbound::VoiceSampleBank const voice_samples =
+        unbound::app::loadVoiceSamples(unbound::platform::resolveRuntimePath("sounds"));
     std::jthread sound_thread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                              &master_volume_buffer, &kind_volumes_buffer);
+                              &master_volume_buffer, &kind_volumes_buffer, &voice_samples);
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
     // edit the same way it detects an identity edit below.
     int local_master_volume_percent = config.master_volume_percent;
-    std::array<int, 3> local_kind_percents{config.hit_sound_percent,
-                                           config.hit_confirm_sound_percent,
-                                           config.getting_hit_sound_percent};
+    std::array<int, 4> local_kind_percents{
+        config.hit_sound_percent, config.hit_confirm_sound_percent,
+        config.getting_hit_sound_percent, config.voice_line_sound_percent};
     // Mutable: tracks the last identity PUBLISHED to the session thread (see
     // identity_buffer below), so the render loop can detect a config-menu edit
     // by diffing it against the live `config` fields every frame.
@@ -1797,9 +1800,11 @@ int main(int argc, char** argv) {
         }
         if (config.hit_sound_percent != local_kind_percents[0] ||
             config.hit_confirm_sound_percent != local_kind_percents[1] ||
-            config.getting_hit_sound_percent != local_kind_percents[2]) {
+            config.getting_hit_sound_percent != local_kind_percents[2] ||
+            config.voice_line_sound_percent != local_kind_percents[3]) {
             local_kind_percents = {config.hit_sound_percent, config.hit_confirm_sound_percent,
-                                   config.getting_hit_sound_percent};
+                                   config.getting_hit_sound_percent,
+                                   config.voice_line_sound_percent};
             kind_volumes_buffer.publish(kind_volumes_of(config));
         }
 

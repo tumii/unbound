@@ -56,22 +56,25 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///   [0, 1] (so -1 equals 0, 2 equals 1) and ignored where it has no meaning; weapon is ignored
 ///   for kinds that do not name one. Every result has 1..k_max_synth_layers layers and
 ///   0 < recipeDurationNs <= k_max_cue_duration_ns. Pure.
+/// \pre event.kind != SoundKind::k_voice_line (a sample has no recipe).
 [[nodiscard]] SynthRecipe cueRecipe(SoundEvent const& event);
 
 /// \brief recipeDurationNs(cueRecipe(event)). Pure.
+/// \pre event.kind != SoundKind::k_voice_line (a sample has no recipe).
 [[nodiscard]] std::int64_t cueDurationNs(SoundEvent const& event);
 
 /// \brief Whether `event` is placed in the world.
 /// \detail false for k_hit_local, k_hit_confirmed, k_hit_midair, k_hurt, k_crash, k_flag_grab,
 ///   k_flag_drop, k_flag_capture and k_kill; false for k_fire, k_melee_swing and k_death whose
 ///   source_id is set and equals `listener_agent`; false for k_death without a source_id; true
-///   otherwise (origin plays no part). Pure.
+///   otherwise (origin plays no part). k_voice_line: true exactly when voice_placement is
+///   k_positional, source_id is set and source_id != listener_agent. Pure.
 [[nodiscard]] bool isPositional(SoundEvent const& event,
                                 std::optional<std::uint64_t> listener_agent);
 
 /// \brief k_bounce, k_melee_swing -> k_impact; k_fire -> k_fire; k_explosion -> k_explosion;
 ///   mine cues, k_death -> k_alert; hit duo, k_hit_midair, k_hurt, k_crash, k_kill -> k_feedback;
-///   flag cues -> k_announcer.
+///   flag cues, k_voice_line -> k_announcer.
 [[nodiscard]] VoiceClass voiceClass(SoundKind kind);
 
 /// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is

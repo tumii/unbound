@@ -1,0 +1,7 @@
+# Recorded sound assets, found at run time under platform::resolveRuntimePath("sounds")
+# (the binaries' runfiles carry them as data, the dist zip as unbound/sounds/).
+filegroup(
+    name = "voice_samples",
+    srcs = glob(["voice/*.wav"]),
+    visibility = ["//visibility:public"],
+)

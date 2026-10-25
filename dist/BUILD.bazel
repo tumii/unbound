@@ -16,6 +16,13 @@ pkg_files(
     strip_prefix = strip_prefix.from_pkg(),
 )
 
+pkg_files(
+    name = "data_sounds",
+    srcs = ["//sounds:voice_samples"],
+    prefix = "unbound/sounds",
+    strip_prefix = strip_prefix.from_pkg(),
+)
+
 # Only the shared default.*.cfg files -- personal configs (tester*, mr_spec*)
 # and any active.cfg selection are never inputs to this filegroup, so they
 # can never end up in a shipped zip; see configs/BUILD.bazel's :default_cfgs.
@@ -45,6 +52,7 @@ pkg_filegroup(
         ":data_configs",
         ":data_docs",
         ":data_maps",
+        ":data_sounds",
     ],
 )
 
@@ -89,8 +97,8 @@ pkg_zip(
     srcs = [":data"],
 )
 
-# Asserts :data_zip's entry list against the same //maps:all_fpsmaps and
-# //configs:default_cfgs labels the packaging rules above read, rather than a
+# Asserts :data_zip's entry list against the same //maps:all_fpsmaps,
+# //sounds:voice_samples and //configs:default_cfgs labels the packaging rules above read, rather than a
 # hard-coded file list -- see the test's own docstring.
 py_test(
     name = "layout_test",
@@ -99,6 +107,7 @@ py_test(
         ":data_zip",
         "//configs:default_cfgs",
         "//maps:all_fpsmaps",
+        "//sounds:voice_samples",
     ],
     legacy_create_init = False,
     main = "layout_test.py",

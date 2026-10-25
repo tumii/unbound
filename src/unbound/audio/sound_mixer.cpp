@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/audio/sample_bank.hpp"
 #include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/spatial.hpp"
 #include "src/unbound/audio/synth.hpp"
@@ -34,7 +35,16 @@ bool flybyAllowed(LoopSource const& source, ListenerPose const& listener) {
 
 }  // namespace
 
-SoundMixer::SoundMixer(int sample_rate) : m_sample_rate(sample_rate) {}
+SoundMixer::SoundMixer(int sample_rate, VoiceSampleBank const& samples)
+    : m_sample_rate(sample_rate) {
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        if (!samples[i].has_value()) continue;
+        std::vector<float> clip =
+            resampleLinear(samples[i]->samples, samples[i]->sample_rate, sample_rate);
+        for (float& sample : clip) sample *= k_voice_line_gain;
+        m_voice_clips[i] = std::make_shared<std::vector<float> const>(std::move(clip));
+    }
+}
 
 void SoundMixer::setListener(ListenerPose const& listener) { m_listener = listener; }
 
@@ -55,6 +65,7 @@ void SoundMixer::setScene(SoundScene scene) {
     if (scene.tape.epoch_ns > m_epoch_ns) adoptEpoch(scene.tape.epoch_ns);
     m_tape = scene.tape;
     m_scene_stamp_ns = scene.stamp_ns;
+    m_scene_agents = scene.agents;
 
     std::vector<std::size_t> source_of;
     std::vector<LoopCandidate> candidates;
@@ -171,6 +182,8 @@ float kindVolume(SoundKindVolumes const& volumes, SoundKind kind) {
             return volumes.hit_confirmed;
         case SoundKind::k_hurt:
             return volumes.hurt;
+        case SoundKind::k_voice_line:
+            return volumes.voice_line;
         default:
             return 1.0F;
     }
@@ -181,6 +194,11 @@ float kindVolume(SoundKindVolumes const& volumes, SoundKind kind) {
 void SoundMixer::push(SoundEvent const& event) {
     if (event.tape_epoch_ns < m_epoch_ns) return;
     if (event.tape_epoch_ns > m_epoch_ns) adoptEpoch(event.tape_epoch_ns);
+    std::shared_ptr<std::vector<float> const> pcm;
+    if (event.kind == SoundKind::k_voice_line) {
+        pcm = m_voice_clips[static_cast<std::size_t>(event.voice_line)];
+        if (pcm == nullptr) return;
+    }
     bool const positional = isPositional(event, m_listener.agent_id);
     double const audible_gain =
         positional ? spatialize(m_listener, event.source_position).gain : 1.0;
@@ -209,7 +227,8 @@ void SoundMixer::push(SoundEvent const& event) {
     one_shot.audible_gain = audible_gain;
     one_shot.play_at_ns = event.play_at_ns;
     one_shot.started_ns = started_ns;
-    one_shot.voice = std::make_unique<OneShotVoice>(cuePcm(event), m_sample_rate, event.reversed);
+    one_shot.voice = std::make_unique<OneShotVoice>(pcm != nullptr ? pcm : cuePcm(event),
+                                                    m_sample_rate, event.reversed);
     m_one_shots.push_back(std::move(one_shot));
 }
 
@@ -233,6 +252,9 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
         if (offset >= samples) continue;
         one_shot.begun = true;
         int const start = static_cast<int>(std::max<std::int64_t>(0, offset));
+        if (one_shot.positional && one_shot.event.kind == SoundKind::k_voice_line) {
+            followSource(&one_shot.event);
+        }
         if (one_shot.positional) {
             one_shot.voice->setPlacement(
                 stereoGainFrom(spatialize(m_listener, one_shot.event.source_position)));
@@ -275,6 +297,16 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
     for (float& v : out) v = std::clamp(v, -1.0F, 1.0F);
     m_cursor_ns += chunk_ns;
     return out;
+}
+
+void SoundMixer::followSource(SoundEvent* event) const {
+    auto const pose = std::ranges::find_if(m_scene_agents, [event](SourcePose const& candidate) {
+        return event->source_id && candidate.source_id == *event->source_id;
+    });
+    if (pose == m_scene_agents.end()) return;
+    event->source_position = extrapolatePosition(pose->position, pose->velocity, m_tape.rate,
+                                                 m_cursor_ns - m_scene_stamp_ns);
+    event->source_velocity = pose->velocity;
 }
 
 std::int64_t SoundMixer::cursorNs() const { return m_cursor_ns; }
