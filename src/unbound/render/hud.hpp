@@ -65,7 +65,8 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   clipped horizontally to the x-extent of the first enabled `score` element of the layout
 ///   (resolveHudRect at the same viewport), not clipped without one. A `k_chat` element is skipped
 ///   -- main.cpp draws the chat log/input itself (an interactive ImGui window, not a draw-list
-///   overlay) using the first enabled `k_chat` element's own resolved rect. `hud_state.layout ==
+///   overlay) using the first enabled `k_chat` element's own resolved rect; a `k_voice_menu`
+///   element is skipped likewise (main.cpp draws the open voice menu). `hud_state.layout ==
 ///   nullptr` draws nothing. Dispatches by HudElement::type to an internal drawer per type
 ///   (panel/bar/weapons/fps/ping/debug_vectors/text/line/circle/keymap/minimap/crosshair); `bar`
 ///   reads

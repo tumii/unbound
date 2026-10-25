@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <optional>
 #include <sstream>
+#include <variant>
 
 #include "src/unbound/render/hud_row_geometry.hpp"
 
@@ -193,6 +194,7 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "timeline") return HudElementType::k_timeline;
     if (s == "transport") return HudElementType::k_transport;
     if (s == "speed_dial") return HudElementType::k_speed_dial;
+    if (s == "voice_menu") return HudElementType::k_voice_menu;
     return std::nullopt;
 }
 
@@ -240,6 +242,8 @@ std::string_view typeToString(HudElementType t) {
             return "transport";
         case HudElementType::k_speed_dial:
             return "speed_dial";
+        case HudElementType::k_voice_menu:
+            return "voice_menu";
     }
     return "text";
 }
@@ -250,6 +254,7 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_bar:
         case HudElementType::k_weapons:
         case HudElementType::k_chat:
+        case HudElementType::k_voice_menu:
         case HudElementType::k_debug_vectors:
         case HudElementType::k_keymap:
         case HudElementType::k_minimap:
@@ -1372,6 +1377,14 @@ std::array<std::string, 64> defaultHudLines() {
     lines[next++] = serializeHudElement(eventlog);
 
     return lines;
+}
+
+HudElement voiceMenuElement(HudLayout const& layout) {
+    auto const found = std::ranges::find_if(layout.elements, [](HudElement const& element) {
+        return element.type == HudElementType::k_voice_menu;
+    });
+    if (found != layout.elements.end()) return *found;
+    return std::get<HudElement>(parseHudElement(k_default_voice_menu_line, 0));
 }
 
 }  // namespace unbound::render

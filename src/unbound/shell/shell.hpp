@@ -21,6 +21,7 @@
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "unbound/common/types.hpp"
 
@@ -134,6 +135,8 @@ struct FrameLabels {
     bool spawning_in_flight = false;  ///< a confirmed spawn waits for its first body
     bool spawn_exit_nagging = false;  ///< a refused spawn-screen exit nags
     std::uint8_t chat_own_team = 0;   ///< the viewer's team for the chat colours
+    /// The open voice menu, ui::voiceMenuView of RoutingState::voice_menu; nullopt while closed.
+    std::optional<ui::VoiceMenuView> voice_menu;
 };
 
 /// \brief One frame's results for the app to act on.

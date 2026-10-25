@@ -1123,6 +1123,7 @@ cc_library(
         "//src/unbound/ui:spectate",
         "//src/unbound/ui:spectator_camera",
         "//src/unbound/ui:tutorial_view",
+        "//src/unbound/ui:voice_menu",
         "//src/unbound/world",
         "//unbound/common:types",
         "//unbound/kinematics:tuning",

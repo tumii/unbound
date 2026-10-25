@@ -1664,6 +1664,18 @@ int main(int argc, char** argv) {
             }
         }
 
+        // The open voice menu, in the layout's voice_menu element (or the shipped default one).
+        if (labels.voice_menu.has_value()) {
+            unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
+                unbound::shell::activeHudLayout(shell.assembly, shell.reload));
+            if (voice_element.enabled) {
+                ImVec2 const display_size = ImGui::GetIO().DisplaySize;
+                unbound::app::drawVoiceMenu(*labels.voice_menu, unbound::render::resolveHudRect(
+                                                                    voice_element, display_size.x,
+                                                                    display_size.y, 0.0f, 0.0f));
+            }
+        }
+
         // Map-select loadout picker: a clickable alternative to the 1-9 keys (a click reaches the
         // funnel next frame as the same saved-row pick the keys make). Anchored by its top-right
         // corner to the viewport's top-right at the funnel dialog column's fixed width.
