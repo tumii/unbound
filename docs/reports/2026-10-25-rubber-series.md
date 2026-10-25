@@ -9,14 +9,12 @@ Plans: `PLAN-rubber-patch-sim.md`, then `PLAN-rubber-patch-render.md` (requires 
 - D1: Deleted the superseded `PLAN-rubber-payload-loadout.md` (planning artifact, marked "Superseded: folded into PLAN-rubber-patch-sim.md") and committed the two ready plans to `main` before the first coder.
 - D2: The rubber readout's "Blast 0 hp, knockback 0 N·s, splash 2.0 m" line (art critic should-fix; the plan does not cover the generic blast line) went into the loadout-text cluster as item (h) of issue 26-09-20-08 instead of a fix round.
 - D3: The tester's unrelated observation of a ~483 m/s upward velocity on an impact round's burst tick (reviewer: likely self-push, not reproduced) is filed as issue 26-10-25-04 rather than investigated now.
-
 - D4: The render coder's rim fix differs from the plan's shader text: the rim band is full payload pink in every phase (emissive only when on) and at least 2 px wide on screen (`k_rubber_rim_min_px` 2.0 in both shaders, not in the plan's numbers table). Taken because acceptance 2 asks for a pink rim in off-phases and the 150 mm rim broke into dashes at ~20 m.
 
 ## Open points for the developer
 
 - O1: Taste items from the art critic on rubber: the burst flash is smaller than the 2 m patch it leaves; rubber pink equals the grapple line's pink; a player colour override for enemy projectiles would hide the difference between a harmless rubber burst and a lethal one (true of every payload today).
 - O2: Untested beyond the predicate: a rubber burst in a mine chain reaction, and a slab underside or a thin wall's far side driven through `stepWorld` (plan acceptance 6). Reviewer rated both nits.
-
 - O3: Taste items on the drawn patch (art critic), for P-REN-31: fill is candy pink on light surfaces and mauve on grass; the steady rim clips toward lilac/white; overlapping patches show inner rings and a darker pink; the 1/8 blinks are barely brighter than the border; patch colour ignores a player's colour override (a colour-handling backlog line, if wanted).
 - O4: A stale, empty, read-only `.git/config.lock` dated 2026-10-24 23:49 makes every git config write fail (branch deletion left no config behind, so no harm yet). Not created by this run; delete it when nothing git is running.
 
@@ -48,4 +46,4 @@ MERGED fb506d7, 465 tests + 2 smoke.
 - The first tester pass left a third of the plan's test contract unwritten (net, replay, late round, mine smokes) without being asked; a second pass was needed.
 - Coders report a gate as passing from the tail of its output; the dependency gate failed on both plans. The reviewer catches it, but a coder brief could ask for the gate's exit code.
 - The scene viewer's `--camera-at`/`--look-at` are read in `--camera-frame` (agent-relative by default); the orchestrator's world-coordinate free shots missed their targets. Brief the critic and myself on the frame before free-camera batches.
-- Running the art critic in parallel with the coder's fix round saved a round: its findings rode with the reviewer's gate fix.
+- Running the art critic right after the reviewer, before the fix round, saved a round: its findings rode with the reviewer's gate fix.
