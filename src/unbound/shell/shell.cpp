@@ -36,6 +36,7 @@
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -442,11 +443,13 @@ class Frame {
                                 m_s.request_ids, m_out.requests);
         applyFunnelEffects();
         if (m_in.panel_actions.chat_send.has_value()) {
-            if (!m_in.panel_actions.chat_send->empty()) {
+            if (m_in.panel_actions.chat_send->empty()) {
+                m_s.routing.chat_input_open = false;
+            } else if (tryChatLine(m_s.routing.chat_cooldown, m_in.now_ns)) {
                 issue(m_s.request_ids, m_out.requests,
                       ChatRequest{0, m_s.routing.chat_scope, *m_in.panel_actions.chat_send});
+                m_s.routing.chat_input_open = false;
             }
-            m_s.routing.chat_input_open = false;
         }
         m_out.routes.reserve(m_in.events.size());
         m_voice_masked_keys = m_s.routing.voice_menu_keys;
