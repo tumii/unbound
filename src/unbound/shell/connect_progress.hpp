@@ -30,8 +30,8 @@ struct ConnectProgress {
 
 /// \brief The lines the connecting box shows under its title.
 /// \detail refusal other than k_none: exactly two lines whatever the other fields hold: "the server
-///   is full" (k_server_full) or "you were kicked" (k_kicked), then "quit from the menu or close
-///   the window". refusal k_none: connected: empty, regardless of every other field's value.
+///   is full" (k_server_full) or "you were kicked" (k_kicked), then "close the window to
+///   quit". refusal k_none: connected: empty, regardless of every other field's value.
 ///   seconds_waiting < 5.0: one line, "waiting for the host (N s)". Otherwise that same line plus
 ///   exactly four checklist lines, in this order: host running and on the same release; UDP port
 ///   \p port forwarded on the host's router; host firewall allows unbound; you are not connecting
