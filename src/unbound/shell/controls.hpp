@@ -24,8 +24,8 @@ struct ControlsState {
     KeyMapper key_mapper;                      ///< edge and latch state of the gameplay keys
     ActionLevels prev_action_levels{};         ///< the FOV keys' edge-detection frame
     bool prev_ego_has_body = false;            ///< whether the ego had a body last frame
-    app::HoldOrToggle trajectory_preview_key;  ///< C: the own path tube
-    app::HoldOrToggle marker_laser_key;        ///< V: the marker laser
+    app::HoldOrToggle trajectory_preview_key;  ///< Left Alt: the own path tube
+    app::HoldOrToggle marker_laser_key;        ///< Left Shift: the marker laser
     render::FovControlState fov_state;         ///< the stepped FOV base the player dialled in
     int fov_rest_seen = 0;                     ///< the config.fov_deg the base was last seeded from
     double look_fov_deg = 0.0;            ///< the FOV the last frame targeted (mouse look scaling)

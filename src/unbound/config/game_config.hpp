@@ -383,12 +383,12 @@ struct GameConfig {
     Binding bind_reload{"R", ""};
     // Cycles first person and the enabled third-person ports live, mid-life (no respawn); from
     // side it enters the last-used mouselook view (default the lowest enabled port). 3D only.
-    Binding bind_toggle_view{"Z", ""};
+    Binding bind_toggle_view{"C", ""};
     // Toggles side <-> the last-used mouselook view (third/first) live.
     // (Pressing it again is also meant to flip the side view between the 2D
     // and 3D render backends -- blocked on the runtime backend swap, see
-    // ISSUE 26-07-19-00.)
-    Binding bind_toggle_slice_view{"X", ""};
+    // ISSUE 26-07-19-00.) Unbound by default.
+    Binding bind_toggle_slice_view{"", ""};
     // Direct view keys: first person and third-person ports 1..3, even a
     // port disabled in bind_toggle_view's cycle. Unbound by default.
     Binding bind_view_first{"", ""};
@@ -416,16 +416,16 @@ struct GameConfig {
     // value); step/min/max/reset are presses. The unbound mouse wheel steps the FOV in first
     // person without any binding.
     Binding bind_fov_hold_in{"Mouse Middle", ""};
-    Binding bind_fov_hold_out{"Left Alt", ""};
+    Binding bind_fov_hold_out{"", ""};
     Binding bind_fov_step_in{"", ""};
     Binding bind_fov_step_out{"", ""};
     Binding bind_fov_min{"", ""};
     Binding bind_fov_max{"", ""};
     Binding bind_fov_reset{"", ""};
-    // C shows the own 2 s trajectory tube, V shines the marker laser.
+    // Left Alt shows the own 2 s trajectory tube, Left Shift shines the marker laser.
     // Both are held keys unless their toggle below turns them into press-to-toggle.
-    Binding bind_trajectory_preview{"C", ""};
-    Binding bind_marker_laser{"V", ""};
+    Binding bind_trajectory_preview{"Left Alt", ""};
+    Binding bind_marker_laser{"Left Shift", ""};
     bool trajectory_preview_toggle = false;
     bool marker_laser_toggle = false;
     // Whether the down action (elemental bind_down, or bind_ski_down while
@@ -473,6 +473,9 @@ struct GameConfig {
     Binding bind_chat{"Y", ""};
     // The same input, addressed to your own team only.
     Binding bind_chat_team{"U", ""};
+    // Opens the voice-command menu (ui/voice_menu.hpp) in play; its letters then select a
+    // category and a line.
+    Binding bind_voice_menu{"V", ""};
     Binding bind_screenshot{"PrintScreen", ""};
     // The development time scale of a local session (faster / slower by
     // 5 %, reset to 100 %, pause toggle). Only the bindings are config; the scale itself is not.

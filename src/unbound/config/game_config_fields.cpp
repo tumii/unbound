@@ -572,6 +572,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BindingField{&GameConfig::bind_loadout_screen}},
         {"bind_chat", ConfigSection::k_input, BindingField{&GameConfig::bind_chat}},
         {"bind_chat_team", ConfigSection::k_input, BindingField{&GameConfig::bind_chat_team}},
+        {"bind_voice_menu", ConfigSection::k_input, BindingField{&GameConfig::bind_voice_menu}},
         {"bind_screenshot", ConfigSection::k_input, BindingField{&GameConfig::bind_screenshot}},
         {"bind_time_faster", ConfigSection::k_input, BindingField{&GameConfig::bind_time_faster}},
         {"bind_time_slower", ConfigSection::k_input, BindingField{&GameConfig::bind_time_slower}},

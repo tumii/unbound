@@ -87,7 +87,8 @@ TEST(KeyPickerTableTest, TheTwentyFiveConfigKeysAreDistinctAndExcludeBindOpenMen
 // and bind_marker_laser, and the four development
 // time-scale bindings, the two replay keys, the
 // four replay playback jumps, the ten spectator camera keys
-// and the nine loadout picks.
+// and the nine loadout picks, and bind_voice_menu. bind_toggle_slice_view and
+// bind_fov_hold_out are asked although unbound by default.
 TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBoundInputBinding) {
     std::set<std::string_view> walkthrough_keys;
     for (KeyPickerStep const& s : keyPickerEssentials()) walkthrough_keys.insert(s.config_key);
@@ -125,6 +126,9 @@ TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBound
     walkthrough_keys.insert("bind_loadout_7");
     walkthrough_keys.insert("bind_loadout_8");
     walkthrough_keys.insert("bind_loadout_9");
+    walkthrough_keys.insert("bind_voice_menu");
+    walkthrough_keys.erase("bind_toggle_slice_view");
+    walkthrough_keys.erase("bind_fov_hold_out");
 
     GameConfig const defaults;
     std::set<std::string_view> default_bound_input_bindings;
