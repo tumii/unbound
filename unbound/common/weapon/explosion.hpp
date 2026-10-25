@@ -26,7 +26,8 @@ struct Explosion {
 /// @details every row keeps its blast-centre damage and its push follows
 ///          from the blunt constant (unbound/game/damage.hpp); the arm impulse rows push twice and
 ///          deal half the explosive rows', the arm shock rows push half; mines explode like
-///          grenades
+///          grenades; the rubber rows neither push nor damage, their radius is the radius of the
+///          rubber patch their burst leaves
 inline constexpr std::array k_explosion_extensions =
     std::to_array<ExtensionEntry<WeaponType, Explosion>>(  //
         {
@@ -85,6 +86,9 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_grenade_impact_shock,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
             {//
+             .key = WeaponType::k_grenade_impact_rubber,
+             .value = {.radius = 2'000.0 * mm}},
+            {//
              .key = WeaponType::k_grenade_bouncy_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 600'000.0 * kg * mm / s,
@@ -95,6 +99,9 @@ inline constexpr std::array k_explosion_extensions =
             {//
              .key = WeaponType::k_grenade_bouncy_shock,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+            {//
+             .key = WeaponType::k_grenade_bouncy_rubber,
+             .value = {.radius = 2'000.0 * mm}},
             {//
              .key = WeaponType::k_grenade_sticky_explosive,
              .value = {.radius = 6'000.0 * mm,
@@ -107,6 +114,9 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_grenade_sticky_shock,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
             {//
+             .key = WeaponType::k_grenade_sticky_rubber,
+             .value = {.radius = 2'000.0 * mm}},
+            {//
              .key = WeaponType::k_mine_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 600'000.0 * kg * mm / s,
@@ -118,6 +128,9 @@ inline constexpr std::array k_explosion_extensions =
              .key = WeaponType::k_mine_shock,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
             {//
+             .key = WeaponType::k_mine_rubber,
+             .value = {.radius = 2'000.0 * mm}},
+            {//
              .key = WeaponType::k_ground_mine_explosive,
              .value = {.radius = 6'000.0 * mm,
                        .peak_impulse = 600'000.0 * kg * mm / s,
@@ -128,6 +141,9 @@ inline constexpr std::array k_explosion_extensions =
             {//
              .key = WeaponType::k_ground_mine_shock,
              .value = {.radius = 6'000.0 * mm, .peak_impulse = 300'000.0 * kg * mm / s}},
+            {//
+             .key = WeaponType::k_ground_mine_rubber,
+             .value = {.radius = 2'000.0 * mm}},
         });
 
 }  // namespace weapon
@@ -141,12 +157,13 @@ struct ExtensionTable<weapon::Explosion> {
 namespace weapon {
 
 namespace detail {
-/// @brief explosive and impulse payloads always explode, shock only when something flies or is
-///        placed (not the shock lance)
+/// @brief explosive, impulse and rubber payloads always explode, shock only when something flies
+///        or is placed (not the shock lance)
 consteval bool payloadExplodes(WeaponDescription const& w) {
     switch (w.payload) {
         case PayloadType::k_explosive:
         case PayloadType::k_impulse:
+        case PayloadType::k_rubber:
             return true;
         case PayloadType::k_shock:
             return w.category != WeaponCategoryType::k_melee;
@@ -170,9 +187,13 @@ static_assert(detail::exactlyExplodingWeaponsHaveExplosion(),
 namespace detail {
 consteval bool everyExplosionPushesAndDamagesNonNegatively() {
     for (auto const& e : k_explosion_extensions) {
-        if (e.value.peak_impulse <= 0.0 * kg * mm / s || e.value.explosive_damage < 0.0) {
+        bool const rubber = payload(e.key) == PayloadType::k_rubber;
+        if (rubber &&
+            (e.value.peak_impulse != 0.0 * kg * mm / s || e.value.explosive_damage != 0.0)) {
             return false;
         }
+        if (!rubber && e.value.peak_impulse <= 0.0 * kg * mm / s) return false;
+        if (e.value.explosive_damage < 0.0) return false;
     }
     return true;
 }
@@ -187,7 +208,8 @@ consteval bool onlyExplosivePayloadsCarryExplosiveDamage() {
 }
 }  // namespace detail
 static_assert(detail::everyExplosionPushesAndDamagesNonNegatively(),
-              "every Explosion has peak_impulse > 0 and explosive_damage >= 0");
+              "every non-rubber Explosion has peak_impulse > 0 and explosive_damage >= 0; "
+              "every rubber Explosion pushes and damages 0");
 static_assert(detail::onlyExplosivePayloadsCarryExplosiveDamage(),
               "explosive_damage > 0 only on rows whose payload is k_explosive");
 

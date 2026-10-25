@@ -28,7 +28,7 @@ namespace unbound {
 ///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
 ///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
 ///   (agent count and ids, flag count and ids, bounces); no other round carries those bytes.
-inline constexpr std::uint8_t k_snapshot_format_version = 65;
+inline constexpr std::uint8_t k_snapshot_format_version = 66;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -36,7 +36,7 @@ inline constexpr std::uint8_t k_snapshot_format_version = 65;
 ///   loadout (`AgentLoadout{}`). `k_full` is projectiles | explosions | deployables and does NOT
 ///   include `k_loadouts` (only the Welcome carries loadouts; `k_agent_loadouts` messages carry
 ///   later changes). `k_presentation` (replay only: the recorder sets it, the network never does):
-///   a `WorldPresentation` follows the flags (see `serializeWorldState`).
+///   a `WorldPresentation` follows the rubber patches (see `serializeWorldState`).
 enum class SnapshotSections : std::uint8_t {
     k_agents_only = 0,
     k_projectiles = 0b0001,
@@ -69,7 +69,12 @@ enum class SnapshotSections : std::uint8_t {
 /// present) and, when present, the tick, encoded like `spawn_timestamp`.
 // Netcode identity: ids are encoded as-is. The local-ego (0) <-> server-
 // assigned-id remap is a caller concern at this boundary, not baked in here.
-/// With `k_presentation` in `sections`, `*presentation` follows the flags: `u32` agent count, then
+/// After the flags, every snapshot (no section bit) carries `u32` rubber patch count and per patch
+/// its `center` (encoded like every other point), `source_weapon` (u8) and `spawn_tick` (encoded
+/// like every other tick). The decoder throws `std::runtime_error` for a `source_weapon` whose
+/// payload is not `k_rubber` or that has no `weapon::Explosion`.
+/// With `k_presentation` in `sections`, `*presentation` follows the rubber patches: `u32` agent
+/// count, then
 /// per entry in ascending agent id `u64 agent_id`, `ski_axis` (as `ski_normal`), the
 /// `ski_preparing`, `ski_lock_assisting` and `structure_supported` bytes, `last_dash_at` and
 /// `last_shield_block` (presence byte + tick), `u16 last_damage_yaw`, `u8 previous_slot`, the

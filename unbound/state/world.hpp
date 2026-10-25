@@ -10,6 +10,7 @@
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 
 // The simulated world at one tick, as pure data.
@@ -51,6 +52,10 @@ struct WorldState {
     /// and the pass a no-op. Rides every snapshot, including lean ones (a carried flag moves every
     /// tick).
     std::vector<FlagState> flags;
+    /// Rubber patches, in spawn order: `stepWorld` appends one per rubber explosion and drops each
+    /// at the first tick with `tick - spawn_tick >= k_rubber_patch_lifetime_ns`. Rides every
+    /// snapshot, lean or full.
+    std::vector<RubberPatch> rubber_patches;
 };
 
 }  // namespace unbound

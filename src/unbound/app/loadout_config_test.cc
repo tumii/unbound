@@ -147,7 +147,8 @@ TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntr
 TEST(GrenadeConfigChoicesTest, ChassisAndPayloadChoicesAreTheFixedLiteralTokens) {
     std::vector<std::string_view> const expected_chassis = {"impact", "bouncy", "sticky", "mine",
                                                             "ground_mine"};
-    std::vector<std::string_view> const expected_payload = {"explosive", "impulse", "shock"};
+    std::vector<std::string_view> const expected_payload = {"explosive", "impulse", "shock",
+                                                            "rubber"};
     std::vector<std::string_view> const expected_arm_item = {"grenade", "protector", "marker",
                                                              "weapon", "grapple"};
     EXPECT_EQ(choicesFor("loadout_1_grenade_chassis"), expected_chassis);

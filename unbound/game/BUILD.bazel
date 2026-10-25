@@ -107,6 +107,12 @@ cc_test(
 )
 
 cc_library(
+    name = "rubber_patch",
+    hdrs = ["rubber_patch.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_library(
     name = "shock",
     hdrs = ["shock.hpp"],
     deps = ["//unbound/common:units"],
@@ -250,6 +256,7 @@ cc_library(
         ":damage",
         ":flag",
         ":loadout",
+        ":rubber_patch",
         ":shield",
         ":shock",
         ":weapon_rating",

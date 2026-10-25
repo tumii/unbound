@@ -3257,7 +3257,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     WorldState const& predicted_world = client->state();
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),
-                                              predicted_world.deployables, predicted_world.agents);
+                                              predicted_world.deployables, predicted_world.agents,
+                                              predicted_world.rubber_patches);
                     remote_bounces.insert(remote_bounces.end(),
                                           remote_reconstructor.bounces().begin(),
                                           remote_reconstructor.bounces().end());
@@ -3327,7 +3328,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             MovementConstraint const constraint =
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *active_map, constraint,
-                                      render_world.deployables, render_world.agents);
+                                      render_world.deployables, render_world.agents,
+                                      client->state().rubber_patches);
             remote_bounces.insert(remote_bounces.end(), remote_reconstructor.bounces().begin(),
                                   remote_reconstructor.bounces().end());
             lead_detonations();

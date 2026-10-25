@@ -1009,6 +1009,25 @@ weapon::WeaponType checkedExplosionWeapon(Reader& r) {
     }
     return w;
 }
+void putRubberPatch(Bytes& b, RubberPatch const& patch) {
+    putPoint(b, patch.center);
+    putU8(b, static_cast<std::uint8_t>(patch.source_weapon));
+    putTick(b, patch.spawn_tick);
+}
+/// \brief Reads one `RubberPatch`; throws `std::runtime_error` for a `source_weapon` whose payload
+///   is not `k_rubber` or that has no `weapon::Explosion`.
+RubberPatch getRubberPatch(Reader& r) {
+    RubberPatch patch;
+    patch.center = getPoint(r);
+    weapon::WeaponType const w = checkedWeapon(r);
+    if (weapon::payload(w) != weapon::PayloadType::k_rubber ||
+        !yieldPropertiesForWeapon(w).has_explosion) {
+        throw std::runtime_error("deserialize: bad rubber patch");
+    }
+    patch.source_weapon = w;
+    patch.spawn_tick = getTick(r);
+    return patch;
+}
 Explosion getExplosion(Reader& r) {
     Explosion e;
     e.position = getPoint(r);
@@ -1116,6 +1135,8 @@ std::vector<std::byte> serializeWorldState(WorldState const& state, SnapshotSect
     // the heavier sections.
     putU32(b, static_cast<std::uint32_t>(state.flags.size()));
     for (FlagState const& f : state.flags) putFlag(b, f);
+    putU32(b, static_cast<std::uint32_t>(state.rubber_patches.size()));
+    for (RubberPatch const& patch : state.rubber_patches) putRubberPatch(b, patch);
     if (hasSection(sections, SnapshotSections::k_presentation)) putPresentation(b, *presentation);
     return b;
 }
@@ -1159,6 +1180,11 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
     std::uint32_t const flag_count = checkedCount(r);
     state.flags.reserve(flag_count);
     for (std::uint32_t i = 0; i < flag_count; ++i) state.flags.push_back(getFlag(r));
+    std::uint32_t const rubber_patch_count = checkedCount(r);
+    state.rubber_patches.reserve(rubber_patch_count);
+    for (std::uint32_t i = 0; i < rubber_patch_count; ++i) {
+        state.rubber_patches.push_back(getRubberPatch(r));
+    }
     if (hasSection(sections, SnapshotSections::k_presentation)) {
         WorldPresentation presentation = getPresentation(r);
         if (presentation_out != nullptr) *presentation_out = std::move(presentation);
