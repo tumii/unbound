@@ -20,6 +20,7 @@
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
@@ -36,6 +37,7 @@
 #include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -688,6 +690,34 @@ TEST(SceneShotsInTickTest, EachShotLandsInExactlyOneTick) {
         for (std::int64_t const m : sceneShotsInTick(script, tick)) all.push_back(m);
     }
     EXPECT_EQ(all, script.shots_ms);
+}
+
+// --rubber-patch seeding: one k_grenade_impact_rubber patch per point, at the first tick, in order.
+TEST(BuildSceneSetupTest, NoRubberPatchesByDefault) {
+    SceneScript script;
+    script.agents.resize(1);
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_TRUE(setup.world.rubber_patches.empty());
+}
+
+TEST(BuildSceneSetupTest, SeedsEachRubberPatchAtTheFirstTickInOrder) {
+    SceneScript script;
+    script.agents.resize(1);
+    script.rubber_patches = {unbound::Vec3d{0.0, 2000.0, 500.0}, unbound::Vec3d{-300.4, 10.6, 7.0}};
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    auto const& patches = setup.world.rubber_patches;
+    ASSERT_EQ(patches.size(), 2u);
+    for (auto const& p : patches) {
+        EXPECT_EQ(p.source_weapon, WeaponType::k_grenade_impact_rubber);
+        EXPECT_EQ(p.spawn_tick, setup.world.tick);
+    }
+    EXPECT_QUANTITY_EQ(patches[0].center.x, 0 * mm);
+    EXPECT_QUANTITY_EQ(patches[0].center.y, 2000 * mm);
+    EXPECT_QUANTITY_EQ(patches[0].center.z, 500 * mm);
+    // Rounded to whole mm.
+    EXPECT_QUANTITY_EQ(patches[1].center.x, -300 * mm);
+    EXPECT_QUANTITY_EQ(patches[1].center.y, 11 * mm);
+    EXPECT_QUANTITY_EQ(patches[1].center.z, 7 * mm);
 }
 
 }  // namespace
