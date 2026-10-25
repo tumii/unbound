@@ -145,6 +145,7 @@ struct LegHit {
 ///   earliest contact along the leg wins, the lower index on a tie. Each solid is swept only over
 ///   the stretch of the leg inside its bounding sphere, in pieces of at most
 ///   `k_leg_sweep_piece_mm`.
+// ISSUE 26-10-25-07 Per-tick cost of the rope sweeps is unmeasured
 template <typename Keep>
 std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
                                Vec3<double> const& from_mm, Vec3<double> const& to_mm,
@@ -541,6 +542,7 @@ RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end
         auto const keep = [&](std::size_t j) {
             return !(from_far_end && anchor_structure.has_value() && j == *anchor_structure);
         };
+        // ISSUE 26-10-25-05 An attached rope's far leg is not re-swept when a pivot shifts
         if (std::optional<LegHit> const hit = sweepLeg(solids, x, owner_mm, keep)) {
             std::optional<RopePivot> const pivot = classifyContact(
                 structures, hit->solid_index, hit->point_mm, hit->normal, x, owner_mm);

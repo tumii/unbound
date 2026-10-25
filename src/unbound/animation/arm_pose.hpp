@@ -427,6 +427,7 @@ struct FlagReach {
 ///   `presentation`: the agent's presentation (kinematics/presentation_fold.hpp); only its
 ///   `previous_slot` (the outgoing slot of a swap) is read, through the swap rules above. The
 ///   default is the presentation of an agent that never switched (`previous_slot` 0).
+/// \todo ISSUE 26-10-25-13 Heavy suit: the arm launcher clips the shoulder weapon, a white line...
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
                                                     TickPoint now, BodyMotion const& motion = {},
                                                     AgentPresentation const& presentation = {}) {

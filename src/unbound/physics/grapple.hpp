@@ -87,6 +87,7 @@ struct HookFlightTick {
 ///   segment shorter than 1 mm, `position` = end, `velocity` = velocity', no hit. So a hook falls
 ///   by exactly g * tick of vertical speed per tick, attaches on structures, deployables, agents
 ///   (not `self`) and free flags, and stops on terrain and region walls. Pure.
+/// \todo ISSUE 26-10-25-11 Decide: should the grapple hook's ballistic arc be visible?
 [[nodiscard]] HookFlightTick stepHookFlight(Vec3Point<ExactLength> const& position,
                                             Vec3<ExactSpeed> const& velocity, GameMap const& map,
                                             std::span<StructurePrimitive const> solids,

@@ -22,6 +22,7 @@
 // is measured from the owner's capsule centre (`position + (0,0,suit height/2)`) through the same
 // stored pivots, which does not turn with the view: a view flick never changes the band's length
 // or pull, only a change of pivots does.
+// ISSUE 26-10-25-08 The band length still moves with the view through pivots
 namespace unbound {
 
 struct GameMap;
@@ -161,6 +162,7 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///   anchor kept, and the owner's `arm.charge_ns = 0`, `arm.cooldown_remaining =
 ///   max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`. No force acts on the
 ///   owner during flight. Writes only the owner's grapple and arm.
+/// \todo ISSUE 26-09-26-01 Projectile table duplication, stuck rounds, crossing velocity
 GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
                                         GameMap const& map,
                                         std::span<StructurePrimitive const> solids);
@@ -208,6 +210,7 @@ void applyGrappleTethers(WorldState* next, GameMap const& map,
 ///   A touch clears the rope (with the arm floor, as `advanceGrappleHook`). Owner, team and
 ///   friendly fire are not consulted: the rope owner's own rounds cut it. Rubber, shockwave and
 ///   flag rounds never cut.
+/// \todo ISSUE 26-10-25-10 Grapple rope test and contract gaps
 void cutRopesByDamage(WorldState* next, GameMap const& map);
 
 }  // namespace unbound

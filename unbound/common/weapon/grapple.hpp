@@ -50,6 +50,7 @@ struct Grapple {
 };
 
 /// @brief \ref Grapple of the grapple (one row, \ref WeaponType::k_grapple)
+/// \todo ISSUE 26-10-25-12 Decide: grapple shots per life, 1/2/2 or the grenade slots
 inline constexpr std::array k_grapple_extensions =
     std::to_array<ExtensionEntry<WeaponType, Grapple>>(  //
         {
