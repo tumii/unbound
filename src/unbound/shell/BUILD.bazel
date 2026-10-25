@@ -66,6 +66,7 @@ cc_library(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:chat",
         "//unbound/common:types",
+        "//unbound/game:voice_line",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/game:loadout",

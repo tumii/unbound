@@ -352,6 +352,12 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   live(k_live_window_ns, k_live_history_frames) goes to SessionView::session_profile after the
 ///   first frame and then whenever k_live_publish_period_ns of wall time have passed since the last
 ///   publish. Null: no profiling, session_profile stays null.
+///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
+///   request_id is handled once. GameServer::admitVoiceCall(k_ego_agent_id, call) decides: k_said
+///   publishes voiceChatLine of VoiceDelivery{k_ego_agent_id, call} through publishChatLine and
+///   pushes its voiceLineSound over the server's agents to `sound_queue`; k_rate_limited publishes
+///   GameServer::voiceBlockedLine(wait_ns) as a k_server_chat_agent_id chat line; k_refused does
+///   nothing.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -366,7 +372,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       int bots, int bot_team, app::TutorialChannels tutorial = {},
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer = nullptr,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
-                      profile::ThreadProfile* profile = nullptr);
+                      profile::ThreadProfile* profile = nullptr,
+                      SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
 
 /// \brief Listen-server host: play locally (ego = k_ego_agent_id) AND serve joiners over
 ///   UDP; renders the authoritative world directly (zero self-latency).
@@ -446,6 +453,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   to SessionView::session_profile after the first frame and then whenever
 ///   k_live_publish_period_ns of wall time have passed since the last publish. Null: no profiling,
 ///   session_profile stays null.
+///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
+///   request_id is handled once. It goes to GameHost::postLocalVoiceCall; every iteration, each
+///   VoiceDelivery of GameHost::takeLocalVoiceLines publishes voiceChatLine through publishChatLine
+///   and pushes its voiceLineSound over the host's agents to the live spool's sounds.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -463,7 +474,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PlaybackCommand> const* playback_commands,
                    SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                    SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
-                   profile::ThreadProfile* profile = nullptr);
+                   profile::ThreadProfile* profile = nullptr,
+                   SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
@@ -554,6 +566,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   k_live_history_frames) goes to SessionView::session_profile after the first frame and then
 ///   whenever k_live_publish_period_ns of wall time have passed since the last publish. Null: no
 ///   profiling, session_profile stays null.
+///   `voice_buffer` (nullable: no voice requests) carries the player's VoiceRequests; a new
+///   request_id is handled once. It is sent as a reliable k_voice_call; each received k_voice_line
+///   publishes voiceChatLine through publishChatLine and pushes its voiceLineSound over the
+///   client's current world agents to the live spool's sounds.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -567,6 +583,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                      SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
-                     profile::ThreadProfile* profile = nullptr);
+                     profile::ThreadProfile* profile = nullptr,
+                     SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
 
 }  // namespace unbound

@@ -834,6 +834,9 @@ int main(int argc, char** argv) {
     // typed; the session thread republishes the whole recent-lines ring (SessionView::chat) the
     // server delivered back.
     unbound::SnapshotBuffer<unbound::ChatRequest> chat_buffer;
+    // Voice request channel (session_datums.hpp's VoiceRequest): the voice menu's calls; the
+    // session thread routes them through the server and shows and plays what comes back.
+    unbound::SnapshotBuffer<unbound::VoiceRequest> voice_buffer;
     // Replay key channel (session.hpp's ReplayRequest): F9/F10 presses for the host and client
     // threads, which own the recording; local play has no reader.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
@@ -960,7 +963,7 @@ int main(int argc, char** argv) {
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
                 effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
-                &spawn_release_buffer, &session_profile);
+                &spawn_release_buffer, &session_profile, &voice_buffer);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -973,7 +976,8 @@ int main(int argc, char** argv) {
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
+                &voice_buffer);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -984,7 +988,8 @@ int main(int argc, char** argv) {
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                 &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
                 &replay_buffer, client_replay_settings, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
+                &voice_buffer);
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:
@@ -1019,6 +1024,7 @@ int main(int argc, char** argv) {
         if (requests.suicide) suicide_buffer.publish(*requests.suicide);
         if (requests.identity) identity_buffer.publish(*requests.identity);
         if (requests.chat) chat_buffer.publish(*requests.chat);
+        if (requests.voice) voice_buffer.publish(*requests.voice);
         if (requests.replay) replay_buffer.publish(*requests.replay);
         if (requests.playback) playback_command_buffer.publish(*requests.playback);
         if (requests.spawn_release) spawn_release_buffer.publish(*requests.spawn_release);
