@@ -4,11 +4,18 @@
 
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
+#include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/types.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/kinematics/rubber_patch.hpp"
+#include "unbound/state/rubber_patch.hpp"
 
 namespace unbound {
 
@@ -450,6 +457,19 @@ TEST(SliceProjectileDrawRadiusTest, ARadiusExactlyAtTheFloorIsTheFloor) {
     double const pixels_per_mm = 0.25;
     double const floor_mm = k_min_slice_projectile_radius_px / pixels_per_mm;
     EXPECT_DOUBLE_EQ(sliceProjectileDrawRadiusMm(floor_mm, pixels_per_mm), floor_mm);
+}
+
+// The rubber slice circle shares the 2D renderer's horizontal coordinate.
+TEST(RubberPatchSliceCircleTest, AlongIsTheSliceCoordinateOfTheCentre) {
+    Slice const slice{Vec3d{-700.0, 1200.0, 0.0}, Vec3d{0.6, 0.8, 0.0}};
+    RubberPatch patch;
+    patch.source_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    // On the plane: origin + 2500 mm along the direction.
+    patch.center = Vec3Point<ExactLength>{800 * mm, 3200 * mm, 450 * mm};
+    std::optional<render::RubberSliceCircle> const c = render::rubberPatchSliceCircle(patch, slice);
+    ASSERT_TRUE(c.has_value());
+    EXPECT_NEAR(c->along_mm, sliceCoordinate(slice, 800.0, 3200.0), 1e-9);
+    EXPECT_NEAR(c->radius_mm, rubberPatchRadius(patch).numerical_value_in(mm), 1e-9);
 }
 
 }  // namespace unbound

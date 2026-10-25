@@ -725,6 +725,7 @@ int main(int argc, char** argv) {
         scene_input.deployables = scene_deployables;
         scene_input.deployables.insert(scene_input.deployables.end(), world.deployables.begin(),
                                        world.deployables.end());
+        scene_input.rubber_patches = world.rubber_patches;
         scene_input.flags = world.flags;
         scene_input.presentation = presentation;
         scene_input.agent_debug = agent_debug;

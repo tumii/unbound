@@ -20,6 +20,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/knowledge.hpp"
@@ -31,6 +32,7 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound::app {
@@ -735,6 +737,33 @@ TEST(BuildFrameSceneTest, WithoutKnowledgeEveryAgentIsUnrestricted) {
     ASSERT_EQ(scene.agents.size(), k.input.bots.size());
     for (RenderAgent const& a : scene.agents) {
         EXPECT_FALSE(a.info.has_value()) << a.state.spawn.agent_id;
+    }
+}
+
+// Rubber patches are copied straight through like deployables.
+TEST(BuildFrameSceneTest, RubberPatchesPassThroughUnchanged) {
+    FrameSceneInput input;
+    input.agent_frac = 0.5;
+    RubberPatch a;
+    a.center = Vec3Point<ExactLength>{100 * mm, -200 * mm, 300 * mm};
+    a.source_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    a.spawn_tick = tickFromNanos(4'000'000'000);
+    RubberPatch b = a;
+    b.center = Vec3Point<ExactLength>{-5 * mm, 6 * mm, 7 * mm};
+    b.spawn_tick = tickFromNanos(9'000'000'000);
+    input.rubber_patches = {a, b};
+
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+    ASSERT_EQ(scene.rubber_patches.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i) {
+        RubberPatch const& want = input.rubber_patches[i];
+        RubberPatch const& got = scene.rubber_patches[i];
+        EXPECT_QUANTITY_EQ(want.center.x, got.center.x);
+        EXPECT_QUANTITY_EQ(want.center.y, got.center.y);
+        EXPECT_QUANTITY_EQ(want.center.z, got.center.z);
+        EXPECT_EQ(want.source_weapon, got.source_weapon);
+        EXPECT_EQ(want.spawn_tick, got.spawn_tick);
     }
 }
 

@@ -78,6 +78,7 @@ cc_library(
         "//unbound/state:explosion",
         "//unbound/state:flag",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
     ],
 )
@@ -806,6 +807,7 @@ cc_library(
         "//unbound/state:flag",
         "//unbound/state:knowledge",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
     ],
 )
 
@@ -825,6 +827,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:flag",
         "//unbound/game:knowledge",
@@ -836,6 +839,7 @@ cc_test(
         "//unbound/state:flag",
         "//unbound/state:knowledge",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
