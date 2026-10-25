@@ -105,9 +105,11 @@ enum class SnapshotSections : std::uint8_t {
 /// agent count, that many `u64` agent ids, `u8` flag count, that many `u64` flag ids, `u8`
 /// bounces. A count above its array's capacity is written as the capacity (only the first
 /// capacity ids), so the encoder never writes a record the decoder rejects.
-/// Every value is written verbatim (never clamped), so a state holding an out-of-range component
-/// serializes into bytes deserializeWorldState rejects. A deployable's half extents travel as i32
-/// per axis (a non-positive one throws on decode), so their width alone keeps them inside
+/// Every i64 length and velocity component is written verbatim (never clamped), so a state
+/// holding one out of range serializes into bytes deserializeWorldState rejects. Two fields are
+/// not written as held: a ShockwaveHits count above its capacity is written as the capacity (see
+/// above), and a deployable's half extents are narrowed to i32 per axis (a value outside i32
+/// wraps; a non-positive decoded one throws), so their width alone keeps them inside
 /// k_max_wire_coordinate_mm.
 /// \pre `presentation != nullptr` when `sections` has `k_presentation`.
 std::vector<std::byte> serializeWorldState(WorldState const& state,
