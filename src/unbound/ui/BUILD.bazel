@@ -517,3 +517,14 @@ cc_library(
     hdrs = ["voice_menu.hpp"],
     deps = ["//unbound/game:voice_line"],
 )
+
+cc_test(
+    name = "voice_menu_test",
+    srcs = ["voice_menu_test.cc"],
+    deps = [
+        ":voice_menu",
+        "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
