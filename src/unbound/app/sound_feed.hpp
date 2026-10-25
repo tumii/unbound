@@ -78,8 +78,7 @@ void observeAgentPositions(std::vector<PlayerState> const& agents,
 /// \brief The cues of one match event, all play_at `play_at_ns`, epoch `epoch_ns`, reversed false.
 /// \detail Empty unless event.kind == k_kill. Then, in order:
 ///   1. k_death, origin k_local, weapon k_none: when `last_positions` holds event.subject_agent
-///   (the
-///      victim), source_id = the victim and source_position = that position; otherwise no
+///      (the victim), source_id = the victim and source_position = that position; otherwise no
 ///      source_id and a zero position (isPositional then centres it).
 ///   2. k_kill, origin k_local, no source_id, zero position: only when `local_agent` is set,
 ///      event.other_agent == *local_agent and event.other_agent != event.subject_agent.
