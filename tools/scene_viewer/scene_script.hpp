@@ -37,6 +37,8 @@ namespace unbound::tools {
 /// \todo ISSUE 26-09-03-14 Scene viewer: real side, back and profile cameras
 /// \todo ISSUE 26-09-03-15 Scene viewer: top camera, distance clamp, camera offset
 /// \todo ISSUE 26-09-03-16 scene_viewer heavy first-person switch shows no held box
+/// \todo ISSUE 26-10-25-16 Scene viewer first-person shots at spawn show the flag stand and a body
+/// column
 enum class SceneCamera { k_front, k_side, k_back, k_top, k_first, k_third, k_free };
 
 /// \brief How `--camera free`'s two points are read.

@@ -31,15 +31,15 @@ Two mechanisms exist:
 | Ski (elemental) | `bind_ski` | unbound |
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
 | Attach (elemental; read only with input setting `attach_mode = hold` or `toggle`. In the default `side` mode, ski + the side key toward a face of 60 degrees or more locks; the away key or releasing ski unlocks) | `bind_attach` | unbound |
-| View cycle: first person, each enabled third-person port (graphics `third_1..3_enabled`), first person. A following spectator cycles the same | `bind_toggle_view` | Z |
+| View cycle: first person, each enabled third-person port (graphics `third_1..3_enabled`), first person. A following spectator cycles the same | `bind_toggle_view` | C |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port) | `bind_view_first`, `bind_view_third_1` .. `_3` | unbound |
-| Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | X |
+| Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | unbound |
 | Weapon slot 1-4 (the n-th occupied weapon position of the loadout, empty positions skipped) | `bind_weapon_slot_1` .. `_4` | 1/Delete, 2/End, 3/PageDown, 4/Insert |
 | Equip melee | `bind_weapon_slot_melee` | unbound |
 | Equip the arm weapon slot (weapon arm only) | `bind_weapon_slot_arm` | unbound |
 | Weapon next / prev (one change per wheel notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | unbound |
 | Weapon last | `bind_weapon_last` | Q |
-| FOV hold zoom in (to `fov_min_deg`) / hold wide (to `fov_max_deg`) | `bind_fov_hold_in` / `bind_fov_hold_out` | Mouse Middle / Left Alt |
+| FOV hold zoom in (to `fov_min_deg`) / hold wide (to `fov_max_deg`) | `bind_fov_hold_in` / `bind_fov_hold_out` | Mouse Middle / unbound |
 | FOV step in / out by `fov_step_deg` | `bind_fov_step_in` / `bind_fov_step_out` | unbound |
 | FOV set to min / max / reset to `fov_deg` | `bind_fov_min` / `bind_fov_max` / `bind_fov_reset` | unbound |
 | Open config menu | `bind_open_menu` | Escape |
@@ -51,8 +51,9 @@ Two mechanisms exist:
 | Time scale faster / slower by 5 % of normal (max 400 %, min 5 %); local sessions only | `bind_time_faster` / `bind_time_slower` | Keypad + / Keypad - |
 | Time scale reset to 100 % and running / pause and resume; local only | `bind_time_reset` / `bind_time_pause` | Keypad * / Keypad / |
 | Pick saved loadout 1..9 for the next spawn; alive or on the map screen. Inert while spectating or watching, in a replay or live rewind, and in the kill-cam | `bind_loadout_1` .. `_9` | Keypad 1 .. Keypad 9 |
-| Trajectory preview: your own path for the next 2 s as a translucent tube (hold; toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | C |
-| Marker laser: a beam from the left wrist to the crosshair point (hold; toggle with `marker_laser_toggle = true`). With the large weapon current, a press toggles its always-on laser (dumb fire) whatever `marker_laser_toggle` says | `bind_marker_laser` | V |
+| Trajectory preview: your own path for the next 2 s as a translucent tube (hold; toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | Left Alt |
+| Marker laser: a beam from the left wrist to the crosshair point (hold; toggle with `marker_laser_toggle = true`). With the large weapon current, a press toggles its always-on laser (dumb fire) whatever `marker_laser_toggle` says | `bind_marker_laser` | Left Shift |
+| Voice menu (VGS): opens the on-screen menu; then G Global or V Vicinity, then S Shazbot says the line (V G S to all, centred; V V S from your body, heard within hearing range). Menu letters are fixed, not bindable. A key not in the menu closes it and does its own job; Escape closes it; captured keys stay off for gameplay until released. Opens only in play: not in a replay or playback, spectating, the kill-cam or death zoom, an open panel or tutorial dialog, or the chat field | `bind_voice_menu` | V |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`): back 5 s (Shift: 30 s) / forward 5 s (Shift: 30 s) | `bind_replay_back` / `bind_replay_forward` | Left / Right |
