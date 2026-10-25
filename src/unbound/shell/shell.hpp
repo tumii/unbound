@@ -182,8 +182,9 @@ struct ShellOutputs {
 ///      spawn a first spawn again (had_real_spawn and the kill-cam grace cleared);
 ///      followSessionMap; beginCameraFrame.
 ///   2. Routing: beginRouteFrame, then last frame's panel actions (applyFunnelPanelActions; a
-///      chat send issues its ChatRequest in the field's scope when not empty and closes the
-///      field), then
+///      non-empty chat send that tryChatLine(routing.chat_cooldown, now_ns) accepts issues its
+///      ChatRequest in the field's scope and closes the field; a non-empty one it refuses issues
+///      nothing and leaves the field open; an empty one issues nothing and closes the field), then
 ///      every event handler by handler (routeEventStep). Between two steps the RouteContext is
 ///      rebuilt from the live state, so a later handler sees what an earlier one changed (never the
 ///      frozen routeEvents form). Each step's commands go, in order, to the death module
