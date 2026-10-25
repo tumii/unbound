@@ -258,6 +258,14 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# One chat sender's escalating cooldown (server enforcement, client field greying). Std only.
+cc_library(
+    name = "chat_rate",
+    srcs = ["chat_rate.cpp"],
+    hdrs = ["chat_rate.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The canonical team colours and names, SDL-free, so the dedicated server and the browser
 # panel (neither links SDL) can name the same colours the renderers draw.
 cc_library(
