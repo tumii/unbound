@@ -1514,6 +1514,23 @@ TEST(SerializationTest, ANonPositiveHalfExtentThrows) {
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
+// Half extents travel as i32 per axis: the largest i32 decodes on every axis.
+TEST(SerializationTest, DeployableHalfExtentAtTheI32LimitRoundTrips) {
+    constexpr std::int64_t k_max = std::numeric_limits<std::int32_t>::max();
+    for (int axis = 0; axis < 3; ++axis) {
+        WorldState world = makeVariedWorld();
+        DeployableState d = makeDeployableAlpha();
+        (axis == 0   ? d.spawn.half_extents.x
+         : axis == 1 ? d.spawn.half_extents.y
+                     : d.spawn.half_extents.z) = k_max * mm;
+        world.deployables = {d};
+        WorldState const got = deserializeWorldState(serializeWorldState(world));
+        ASSERT_EQ(got.deployables.size(), 1U);
+        Vec3<ExactLength> const& h = got.deployables[0].spawn.half_extents;
+        EXPECT_EQ(toMillimeters(axis == 0 ? h.x : axis == 1 ? h.y : h.z), k_max) << axis;
+    }
+}
+
 // DeployableSpawn::payload: the three grenade payloads are the only values the decoder accepts.
 TEST(SerializationTest, DeployablePayloadAcceptsTheGrenadePayloadsAndRejectsAnyOther) {
     WorldState world = makeVariedWorld();

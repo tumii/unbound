@@ -643,6 +643,74 @@ TEST(UdpChannelTest, FragmentsFromAnUnknownSenderNeverAdmitAPeer) {
     }
 }
 
+// The token is checked per datagram before reassembly: an admitted raw peer's fragments carrying
+// a wrong token deliver nothing; the same fragments with its own token deliver the message.
+TEST(UdpChannelTest, FragmentsWithABadTokenFromAnAdmittedPeerAreDropped) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setLatchFilter(k_hello_byte);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    platform::initSockets();
+    platform::SocketHandle const fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    ASSERT_TRUE(platform::isValidSocket(fd));
+    ASSERT_TRUE(platform::setReceiveTimeout(fd, std::chrono::milliseconds{200}));
+    sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(server->localPort());
+    ASSERT_EQ(::inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr), 1);
+    auto const send_raw = [&](std::vector<std::byte> const& d) {
+        ASSERT_GE(::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
+                           reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+                  0);
+    };
+
+    send_raw({std::byte{k_hello_byte}});
+    for (int i = 0; i < 50; ++i) {
+        (void)server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::vector<std::byte> buf(64);
+    sockaddr_in from{};
+    platform::SocketLen from_len = sizeof(from);
+    platform::SocketSSize const n =
+        ::recvfrom(fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
+                   reinterpret_cast<sockaddr*>(&from), &from_len);
+    ASSERT_GT(n, static_cast<platform::SocketSSize>(k_transport_trailer_bytes));
+    std::vector<std::byte> const token(buf.begin() + n - k_transport_trailer_bytes,
+                                       buf.begin() + n);
+    std::vector<std::byte> hello{std::byte{k_hello_byte}};
+    hello.insert(hello.end(), token.begin(), token.end());
+    send_raw(hello);
+    bool admitted = false;
+    for (int i = 0; i < 1000 && !admitted; ++i) {
+        (void)server->receive();
+        admitted = server->peerCount() == 1;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(admitted);
+
+    std::vector<std::byte> const message = payloadOf(3 * k_fragment_chunk_bytes, 4);
+    std::vector<std::byte> bad = token;
+    for (std::byte& b : bad) b ^= std::byte{0x5A};
+    auto const send_fragments = [&](std::vector<std::byte> const& trailer, std::uint32_t id) {
+        for (std::vector<std::byte> d : fragmentPayload(message, id)) {
+            d.insert(d.end(), trailer.begin(), trailer.end());
+            send_raw(d);
+        }
+    };
+    send_fragments(bad, 11);
+    EXPECT_TRUE(collect(*server, 1).empty()) << "fragments with a bad token were reassembled";
+
+    send_fragments(token, 12);
+    std::vector<Datagram> const good = collect(*server, 1);
+    ASSERT_EQ(good.size(), 1U) << "positive control: the right token delivers";
+    EXPECT_EQ(good[0].bytes, message);
+    platform::closeSocket(fd);
+}
+
 }  // namespace
 
 }  // namespace unbound

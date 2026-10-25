@@ -107,7 +107,7 @@ TEST(ConnectBoxTitleTest, RefusalGivesItsTitleAndExactlyTwoLines) {
                 std::vector<std::string> const lines = connectHintLines(progress, 4242);
                 ASSERT_EQ(lines.size(), 2U) << "connected=" << connected << " s=" << seconds;
                 EXPECT_EQ(lines[0], c.reason);
-                EXPECT_EQ(lines[1], "quit from the menu or close the window");
+                EXPECT_EQ(lines[1], "close the window to quit");
             }
         }
     }
