@@ -357,3 +357,21 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# GameServer's voice-line admission, rate limit and recipients.
+cc_test(
+    name = "game_server_voice_test",
+    srcs = ["game_server_voice_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rate",
+        "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

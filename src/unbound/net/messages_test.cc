@@ -1,5 +1,6 @@
 #include "src/unbound/net/messages.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -14,6 +15,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
@@ -1622,6 +1624,92 @@ TEST(MessagesTest, HitConfirmIgnoresTrailingBytes) {
     dg.push_back(std::byte{0xEE});
     dg.push_back(std::byte{0x01});
     EXPECT_EQ(decodeHitConfirm(dg), sent);
+}
+
+// ---- voice calls and lines --------------------------------------------------------
+
+std::vector<VoiceCall> everyVoiceCall() {
+    std::vector<VoiceCall> calls;
+    for (int l = 0; l < static_cast<int>(VoiceLineId::k_count); ++l) {
+        for (int a = 0; a < static_cast<int>(VoiceAudience::k_count); ++a) {
+            for (int p = 0; p < static_cast<int>(VoicePlacement::k_count); ++p) {
+                calls.push_back(VoiceCall{static_cast<VoiceLineId>(l),
+                                          static_cast<VoiceAudience>(a),
+                                          static_cast<VoicePlacement>(p)});
+            }
+        }
+    }
+    return calls;
+}
+
+TEST(MessagesVoiceTest, VoiceCallRoundTripsEveryAudienceAndPlacement) {
+    for (VoiceCall const& call : everyVoiceCall()) {
+        std::vector<std::byte> const dg = encodeVoiceCall(call);
+        EXPECT_EQ(messageType(dg), MessageType::k_voice_call);
+        EXPECT_EQ(decodeVoiceCall(dg), call);
+    }
+}
+
+TEST(MessagesVoiceTest, VoiceLineRoundTripsEveryCallAndALargeSpeaker) {
+    for (VoiceCall const& call : everyVoiceCall()) {
+        for (std::uint64_t speaker :
+             {std::uint64_t{0}, std::uint64_t{7}, std::uint64_t{0xFEDCBA9876543210ULL}}) {
+            VoiceDelivery const sent{speaker, call};
+            std::vector<std::byte> const dg = encodeVoiceLine(sent);
+            EXPECT_EQ(messageType(dg), MessageType::k_voice_line);
+            EXPECT_EQ(decodeVoiceLine(dg), sent);
+        }
+    }
+}
+
+TEST(MessagesVoiceTest, VoiceDecodersRejectTheWrongType) {
+    VoiceCall const call{};
+    EXPECT_THROW(decodeVoiceCall(encodeVoiceLine(VoiceDelivery{1, call})), std::runtime_error);
+    EXPECT_THROW(decodeVoiceLine(encodeVoiceCall(call)), std::runtime_error);
+    EXPECT_THROW(decodeVoiceCall(encodeHello()), std::runtime_error);
+}
+
+TEST(MessagesVoiceTest, VoiceDecodersRejectEveryTruncation) {
+    std::vector<std::byte> const call = encodeVoiceCall(VoiceCall{});
+    ASSERT_EQ(call.size(), 1U + 3U);
+    for (std::size_t n = 0; n < call.size(); ++n) {
+        EXPECT_THROW(decodeVoiceCall(std::vector<std::byte>(call.begin(), call.begin() + n)),
+                     std::runtime_error)
+            << n;
+    }
+    std::vector<std::byte> const line = encodeVoiceLine(VoiceDelivery{5, VoiceCall{}});
+    ASSERT_EQ(line.size(), 1U + 8U + 3U);
+    for (std::size_t n = 0; n < line.size(); ++n) {
+        EXPECT_THROW(decodeVoiceLine(std::vector<std::byte>(line.begin(), line.begin() + n)),
+                     std::runtime_error)
+            << n;
+    }
+}
+
+TEST(MessagesVoiceTest, VoiceDecodersRejectEachEnumByteAtItsCount) {
+    std::array<std::byte, 3> const counts{static_cast<std::byte>(VoiceLineId::k_count),
+                                          static_cast<std::byte>(VoiceAudience::k_count),
+                                          static_cast<std::byte>(VoicePlacement::k_count)};
+    for (std::size_t field = 0; field < counts.size(); ++field) {
+        std::vector<std::byte> call = encodeVoiceCall(VoiceCall{});
+        call[1 + field] = counts[field];
+        EXPECT_THROW(decodeVoiceCall(call), std::runtime_error) << field;
+        std::vector<std::byte> line = encodeVoiceLine(VoiceDelivery{5, VoiceCall{}});
+        line[1 + 8 + field] = counts[field];
+        EXPECT_THROW(decodeVoiceLine(line), std::runtime_error) << field;
+    }
+}
+
+TEST(MessagesVoiceTest, VoiceDecodersIgnoreTrailingBytes) {
+    VoiceCall const call{VoiceLineId::k_shazbot, VoiceAudience::k_nearby,
+                         VoicePlacement::k_positional};
+    std::vector<std::byte> dg = encodeVoiceCall(call);
+    dg.push_back(std::byte{0xFF});
+    EXPECT_EQ(decodeVoiceCall(dg), call);
+    std::vector<std::byte> line = encodeVoiceLine(VoiceDelivery{42, call});
+    line.push_back(std::byte{0xFF});
+    line.push_back(std::byte{0x01});
+    EXPECT_EQ(decodeVoiceLine(line), (VoiceDelivery{42, call}));
 }
 
 }  // namespace
