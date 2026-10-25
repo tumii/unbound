@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace unbound::shell {
 
@@ -97,6 +98,13 @@ inline constexpr MouseButton k_button_x2 = 5;
 ///   k_button_none and for any button above 32, which has no bit in a 32-bit mask.
 [[nodiscard]] constexpr std::uint32_t buttonMask(MouseButton button) {
     return button == k_button_none || button > 32u ? 0u : (1u << (button - 1u));
+}
+
+/// \brief The letter of a letter key: 'A' + (key - k_key_a) for SDL_SCANCODE_A..SDL_SCANCODE_Z
+///   (4..29); nullopt for every other key. Pure.
+[[nodiscard]] constexpr std::optional<char> letterOf(KeyCode key) {
+    if (key < k_key_a || key > k_key_a + 25u) return std::nullopt;
+    return static_cast<char>('A' + (key - k_key_a));
 }
 
 /// \brief One shell binding resolved to codes: two key slots and a mouse-button mask.

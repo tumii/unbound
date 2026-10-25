@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "src/unbound/input/keymap.hpp"
 
@@ -46,5 +47,12 @@ void applyWheelNotches(InputBindings const& bindings, WheelNotches notches, Acti
 /// \brief Whether any action binds wheel direction `bit` (k_wheel_up_bit or k_wheel_down_bit).
 /// \pre `bit` is exactly one of the two bits.
 [[nodiscard]] bool wheelDirectionBound(InputBindings const& bindings, std::uint8_t bit);
+
+/// \brief Sets false the level of every action one of whose two key slots equals a key of
+///   `keys`. Mouse and wheel bindings are not read; an unbound slot (0) and a key 0 in `keys`
+///   match nothing; an empty `keys` changes nothing. Pure.
+/// \pre levels is non-null.
+void dropKeyLevels(InputBindings const& bindings, std::span<std::uint32_t const> keys,
+                   ActionLevels* levels);
 
 }  // namespace unbound
