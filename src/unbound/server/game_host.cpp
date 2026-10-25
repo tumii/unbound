@@ -1092,13 +1092,13 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         for (Joiner& joiner : m_joiners) {
             sendSnapshotTo(joiner, full_bytes, lean_bytes);
             // The accumulated game events on the snapshot cadence, through this client's
-            // reliable stream (at most 255 per k_game_events message). NOT gated on agent_id: a
-            // bodiless spectator's backlog is fed above just like anyone else's.
+            // reliable stream, in batches that each fit one unfragmented datagram. NOT gated on
+            // agent_id: a bodiless spectator's backlog is fed above just like anyone else's.
             std::vector<NetGameEvent>& pending = joiner.pending_events;
             for (std::size_t first = 0; first < pending.size();
-                 first += k_max_game_events_per_message) {
+                 first += k_game_events_per_datagram) {
                 std::size_t const last =
-                    std::min(first + k_max_game_events_per_message, pending.size());
+                    std::min(first + k_game_events_per_datagram, pending.size());
                 joiner.reliable.send(encodeGameEvents(
                     std::vector<NetGameEvent>(pending.begin() + static_cast<std::ptrdiff_t>(first),
                                               pending.begin() + static_cast<std::ptrdiff_t>(last)),

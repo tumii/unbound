@@ -54,10 +54,9 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
-    /// \todo ISSUE 26-07-19-04 Keep snapshot, stats and game-event datagrams within one MTU
-    k_stats = 14,         ///< server -> client: per-agent scoreboard stats
-    k_session_info = 15,  ///< server -> client: movement clamp + shared respawn delay
-    k_hit_confirm = 16,   ///< server -> client: your shot damaged another agent
+    k_stats = 14,                ///< server -> client: per-agent scoreboard stats
+    k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
+    k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
     // 17 retired: k_spawn_request is the reservation announcement itself,
     // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
     // renumber a retired value.
@@ -582,6 +581,10 @@ struct ReliableEnvelope {
     std::uint64_t seq = 0;
     std::vector<std::byte> inner;
 };
+
+/// \brief Bytes encodeReliable puts before the inner datagram: the k_reliable type byte and u64
+/// seq.
+inline constexpr std::size_t k_reliable_envelope_header_bytes = 9;
 
 /// \brief The reliable sub-stream's two wire messages (net/reliable_stream
 ///   drives them): a sequenced envelope, and the cumulative ack naming the

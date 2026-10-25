@@ -184,6 +184,7 @@ cc_library(
     hdrs = ["game_events.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":fragment",
         ":messages",
         "//src/unbound/sync:serialization",
         "//unbound/common:types",
