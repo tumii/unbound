@@ -376,12 +376,12 @@ struct FlagReach {
 
 /// \brief How far the grapple launcher is swung from its hang to the ready pose, in [0, 1]:
 ///   charging (`arm.charge_ns > 0`) -> `clamp(arm.charge_ns / armSpinupNs(k_grapple), 0, 1)`;
-///   else a cord attached (`grapple.target != k_none`) -> 1; else a cord still drawn
-///   (`grapple.remaining_ns > 0`) -> `clamp(remaining_ns / Grapple::retract, 0, 1)`; else 0.
+///   else by `grapple.phase`: `k_flying`/`k_attached` -> 1; `k_retracting` -> `clamp(remaining_ns
+///   / Grapple::retract, 0, 1)`; `k_idle` -> 0.
 /// \detail So the launcher is ready from the tick the charge reaches the spin-up (the only ticks
-///   a cast can happen on) for as long as the cord holds, swings back over the last
-///   `Grapple::retract` of a miss line or ground retract, and is back in the hang the frame after
-///   a cord ends without a drawn remainder (a cut; the one-frame snap is accepted).
+///   a cast can happen on) while the hook flies and the rope holds, swings back over a retract,
+///   and is back in the hang the frame after a rope clears (a cut or snap; the one-frame snap is
+///   accepted).
 ///   Read only for `arm.item == k_grapple`, but defined for every state. Pure.
 [[nodiscard]] inline double grappleReadyWeight(PlayerState const& state) {
     if (state.live.arm.charge_ns > 0 * ns) {
@@ -389,8 +389,9 @@ struct FlagReach {
                               static_cast<double>(toNanos(armSpinupNs(ArmItem::k_grapple))),
                           0.0, 1.0);
     }
-    if (state.live.grapple.target != GrappleTargetKind::k_none) return 1.0;
-    if (state.live.grapple.remaining_ns > 0 * ns) {
+    GrapplePhase const phase = state.live.grapple.phase;
+    if (phase == GrapplePhase::k_flying || phase == GrapplePhase::k_attached) return 1.0;
+    if (phase == GrapplePhase::k_retracting) {
         NanosecondI64 const retract =
             extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
         return std::clamp(static_cast<double>(toNanos(state.live.grapple.remaining_ns)) /
@@ -412,11 +413,11 @@ struct FlagReach {
 ///   up from the claws) at `tau == 0` and exactly the held pose at `tau == 1`: `firingWeaponPose(
 ///   state, aim, k_arm)` for `k_weapon`, for `k_grapple` the launcher's firing pose
 ///   `detail::grappleLauncherHeldPose(state, aim)` (the launcher held by the arm's hold curve, its
-///   muzzle end on `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and
-///   while the cord is attached, the box is exactly it). In between the gun pitches over and slides
-///   through the claws as `armReadySolve` documents; clearance, rail contact, evenness and detour
-///   over that path are promised as `armReadyViolationAsserted` states (see `armReadyViolations`).
-///   Pure.
+///   muzzle end on `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick, while
+///   the hook flies and while the rope is attached, the box is exactly it). In between the gun
+///   pitches over and slides through the claws as `armReadySolve` documents; clearance, rail
+///   contact, evenness and detour over that path are promised as `armReadyViolationAsserted` states
+///   (see `armReadyViolations`). Pure.
 /// \pre `aim.frame` unit; `state.live.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow

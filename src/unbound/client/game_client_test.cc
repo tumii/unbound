@@ -15,11 +15,9 @@
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
-#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
-#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -632,10 +630,6 @@ AgentPresentation shown(GameClient const& client, std::uint64_t id) {
     return presentationOf(client.presentation(), id);
 }
 
-NanosecondI64 grappleRetract() {
-    return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-}
-
 TEST(GameClientPresentationTest, ARemoteOverchargeRiseWithoutAHitShowsADashAtTheSnapshotTick) {
     WorldState previous;
     GameClient client = baselinedClient(&previous);
@@ -710,34 +704,6 @@ TEST(GameClientPresentationTest, AShieldBlockIsNotReStampedByLaterSnapshotsOfThe
     EXPECT_EQ(shown(client, k_remote).last_shield_block, hit);
 }
 
-TEST(GameClientPresentationTest, ARemoteUnattachedGrappleTimerRiseShowsAMissByRemainingTime) {
-    for (bool long_cord : {true, false}) {
-        WorldState previous;
-        GameClient client = baselinedClient(&previous);
-        WorldState snap = nextSnapshotBase(client);
-        PlayerState& remote = agentIn(snap, k_remote);
-        remote.live.grapple.target = GrappleTargetKind::k_none;
-        remote.live.grapple.remaining_ns =
-            long_cord ? grappleRetract() + 500'000'000 * ns : grappleRetract() / 2;
-        ASSERT_GT(remote.live.grapple.remaining_ns,
-                  agentIn(previous, k_remote).live.grapple.remaining_ns);
-        client.applySnapshot(snap);
-        EXPECT_EQ(shown(client, k_remote).grapple_miss,
-                  long_cord ? GrappleMissKind::k_flying_off : GrappleMissKind::k_retracting);
-    }
-}
-
-TEST(GameClientPresentationTest, TheLocalAgentsGrappleTimerRiseIsNotAMiss) {
-    WorldState previous;
-    GameClient client = baselinedClient(&previous);
-    WorldState snap = nextSnapshotBase(client);
-    PlayerState& ego = agentIn(snap, 0);
-    ego.live.grapple.target = GrappleTargetKind::k_none;
-    ego.live.grapple.remaining_ns = grappleRetract() + 500'000'000 * ns;
-    client.applySnapshot(snap);
-    EXPECT_EQ(shown(client, 0).grapple_miss, GrappleMissKind::k_none);
-}
-
 TEST(GameClientPresentationTest, AnUnpredictedHitsYawIsTheHorizontalVelocityLoss) {
     WorldState previous;
     GameClient client(makeFlatMap(), 0, twoAgents(), 512);
@@ -760,14 +726,12 @@ TEST(GameClientPresentationTest, TheFirstSnapshotDerivesNothing) {
     WorldState snap = nextSnapshotBase(client);
     PlayerState& remote = agentIn(snap, k_remote);
     remote.live.vitals.overcharge_remaining_ns = 500'000'000 * ns;
-    remote.live.grapple.remaining_ns = grappleRetract() + 500'000'000 * ns;
     remote.live.vitals.shield -= 100;
     remote.live.vitals.last_damage = snap.tick;
     client.applySnapshot(snap);
     AgentPresentation const p = shown(client, k_remote);
     EXPECT_FALSE(p.last_dash_at.has_value());
     EXPECT_FALSE(p.last_shield_block.has_value());
-    EXPECT_EQ(p.grapple_miss, GrappleMissKind::k_none);
 }
 
 TEST(GameClientPresentationTest, ANewAgentDerivesNothingFromItsFirstSnapshot) {
@@ -776,7 +740,6 @@ TEST(GameClientPresentationTest, ANewAgentDerivesNothingFromItsFirstSnapshot) {
     WorldState snap = nextSnapshotBase(client);
     PlayerState newcomer = makeAgent(-6000.0, 0.0, /*id=*/2);
     newcomer.live.vitals.overcharge_remaining_ns = 500'000'000 * ns;
-    newcomer.live.grapple.remaining_ns = grappleRetract() + 500'000'000 * ns;
     newcomer.live.vitals.shield -= 100;
     newcomer.live.vitals.last_damage = snap.tick;
     snap.agents.push_back(newcomer);
@@ -785,7 +748,6 @@ TEST(GameClientPresentationTest, ANewAgentDerivesNothingFromItsFirstSnapshot) {
     AgentPresentation const p = shown(client, 2);
     EXPECT_FALSE(p.last_dash_at.has_value());
     EXPECT_FALSE(p.last_shield_block.has_value());
-    EXPECT_EQ(p.grapple_miss, GrappleMissKind::k_none);
 }
 
 TEST(GameClientPresentationTest, APredictedHitKeepsItsStepsYawOverTheVelocityLoss) {

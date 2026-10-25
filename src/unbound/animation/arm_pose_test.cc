@@ -685,6 +685,7 @@ TEST(ArmWeaponBoxPoseTest, GrappleLauncherIsItsHeldPoseForAnOffRayAimPoint) {
         PlayerState state;
         state.spawn.suit_type = suit;
         state.live.arm.item = ArmItem::k_grapple;
+        state.live.grapple.phase = GrapplePhase::k_attached;
         state.live.grapple.target = GrappleTargetKind::k_world;
         Vec3<double> const view{1.0, 0.0, 0.0};
         WeaponAim const aim = weaponAim(
@@ -705,6 +706,7 @@ TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheCastOriginForEverySuit)
         PlayerState state;
         state.spawn.suit_type = suit;
         state.live.arm.item = ArmItem::k_grapple;
+        state.live.grapple.phase = GrapplePhase::k_attached;
         state.live.grapple.target = GrappleTargetKind::k_world;
         for (Vec3<double> const& aim : k_launcher_aims) {
             WeaponAim const launcher_aim = along(state, aim);
@@ -2235,13 +2237,15 @@ TEST(GrappleReadyWeightTest, ChargingRisesWithTheChargeToOneAtTheSpinupAndClamps
 
 TEST(GrappleReadyWeightTest, AnAttachedCordIsOne) {
     PlayerState state = idleGrappler(suit::SuitType::k_light);
+    state.live.grapple.phase = GrapplePhase::k_attached;
     state.live.grapple.target = GrappleTargetKind::k_world;
     state.live.grapple.remaining_ns = grappleRetract() / 4;
     EXPECT_EQ(grappleReadyWeight(state), 1.0);
 }
 
-TEST(GrappleReadyWeightTest, ADrawnRemainderBlendsBackOverTheRetract) {
+TEST(GrappleReadyWeightTest, ARetractBlendsBackOverTheRetract) {
     PlayerState state = idleGrappler(suit::SuitType::k_light);
+    state.live.grapple.phase = GrapplePhase::k_retracting;
     state.live.grapple.remaining_ns = grappleRetract() * 3;
     EXPECT_EQ(grappleReadyWeight(state), 1.0);
     state.live.grapple.remaining_ns = grappleRetract();
@@ -2249,6 +2253,15 @@ TEST(GrappleReadyWeightTest, ADrawnRemainderBlendsBackOverTheRetract) {
     state.live.grapple.remaining_ns = grappleRetract() / 2;
     EXPECT_NEAR(grappleReadyWeight(state), 0.5, 1e-12);
     state.live.grapple.remaining_ns = 0 * ns;
+    EXPECT_EQ(grappleReadyWeight(state), 0.0);
+}
+
+TEST(GrappleReadyWeightTest, AFlyingHookIsOneAndAnIdleOneIsZero) {
+    PlayerState state = idleGrappler(suit::SuitType::k_light);
+    state.live.grapple.phase = GrapplePhase::k_flying;
+    state.live.grapple.remaining_ns = grappleRetract() / 4;
+    EXPECT_EQ(grappleReadyWeight(state), 1.0);
+    state.live.grapple.phase = GrapplePhase::k_idle;
     EXPECT_EQ(grappleReadyWeight(state), 0.0);
 }
 
@@ -2283,6 +2296,7 @@ TEST(ArmWeaponBoxPoseGrappleTest, AtTheSpinupTheLauncherIsAtItsFiringPose) {
         PlayerState charged = idleGrappler(suit);
         charged.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
         PlayerState attached = idleGrappler(suit);
+        attached.live.grapple.phase = GrapplePhase::k_attached;
         attached.live.grapple.target = GrappleTargetKind::k_world;
         for (Vec3<double> const& dir : k_launcher_aims) {
             WeaponAim const aim = along(charged, dir);

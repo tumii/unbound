@@ -830,6 +830,45 @@ TEST(ParseSceneArgsTest, NonPositiveBoxIsAnError) {
     EXPECT_NE(std::get<std::string>(result).find("--box"), std::string::npos);
 }
 
+// -- --pole ------------------------------------------------------------
+
+TEST(ParseSceneArgsTest, PoleDefaultsToNullopt) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_FALSE(std::get<SceneScript>(result).pole.has_value());
+}
+
+TEST(ParseSceneArgsTest, PoleWithOnlyADistanceKeepsTheDefaultRadiusAndHeight) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--pole", "8000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    std::optional<unbound::tools::PoleSpec> const& pole = std::get<SceneScript>(result).pole;
+    ASSERT_TRUE(pole.has_value());
+    EXPECT_DOUBLE_EQ(pole->distance_mm, 8000.0);
+    EXPECT_DOUBLE_EQ(pole->radius_mm, unbound::tools::PoleSpec{}.radius_mm);
+    EXPECT_DOUBLE_EQ(pole->height_mm, unbound::tools::PoleSpec{}.height_mm);
+}
+
+TEST(ParseSceneArgsTest, PoleWithThreeValuesSetsAll) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--pole", "6000,250,5000"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    std::optional<unbound::tools::PoleSpec> const& pole = std::get<SceneScript>(result).pole;
+    ASSERT_TRUE(pole.has_value());
+    EXPECT_DOUBLE_EQ(pole->distance_mm, 6000.0);
+    EXPECT_DOUBLE_EQ(pole->radius_mm, 250.0);
+    EXPECT_DOUBLE_EQ(pole->height_mm, 5000.0);
+}
+
+TEST(ParseSceneArgsTest, MalformedPoleIsAnError) {
+    for (char const* value : {"0", "8000,250", "8000,-1,5000", "abc", "8000,250,5000,1"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--pole", value});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << value;
+        EXPECT_NE(std::get<std::string>(result).find("invalid --pole"), std::string::npos) << value;
+    }
+}
+
 // -- --box-style --------------------------------------------------------
 
 TEST(ParseSceneArgsTest, BoxStyleDefaultsToAllThreeAbsent) {

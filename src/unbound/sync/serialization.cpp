@@ -262,31 +262,45 @@ GrappleTargetKind checkedGrappleTargetKind(Reader& r) {
     return static_cast<GrappleTargetKind>(raw);
 }
 
-// AgentLive::grapple.rest_length_mm is a rounded centre-to-anchor
-// distance, never negative on any legitimately produced state.
-std::int32_t checkedGrappleRestLengthMm(Reader& r) {
+// AgentLive::grapple.attach_length_mm is a rounded rope path length, never negative on any
+// legitimately produced state.
+std::int32_t checkedGrappleAttachLengthMm(Reader& r) {
     std::int32_t const raw = r.i32();
-    if (raw < 0) throw std::runtime_error("deserialize: bad grapple.rest_length_mm");
+    if (raw < 0) throw std::runtime_error("deserialize: bad grapple.attach_length_mm");
     return raw;
 }
 
-// AgentLive::grapple.bend_count never legitimately exceeds
-// k_grapple_max_bends -- reject any raw value past it, same spirit as the checked* enum readers
-// above.
-std::uint8_t checkedGrappleBendCount(Reader& r) {
+// AgentLive::grapple.phase is a GrapplePhase byte -- reject any raw value at/past
+// k_grapple_phase_count.
+GrapplePhase checkedGrapplePhase(Reader& r) {
     std::uint8_t const raw = r.u8();
-    if (raw > k_grapple_max_bends) throw std::runtime_error("deserialize: bad grapple.bend_count");
+    if (raw >= k_grapple_phase_count) throw std::runtime_error("deserialize: bad grapple.phase");
+    return static_cast<GrapplePhase>(raw);
+}
+
+// AgentLive::grapple.pivot_count never legitimately exceeds k_rope_max_pivots.
+std::uint8_t checkedGrapplePivotCount(Reader& r) {
+    std::uint8_t const raw = r.u8();
+    if (raw > k_rope_max_pivots) throw std::runtime_error("deserialize: bad grapple.pivot_count");
     return raw;
 }
 
-// AgentPresentation::grapple_miss is a GrappleMissKind byte -- reject any raw value
-// at/past k_grapple_miss_kind_count, same spirit as the checked* enum readers above.
-GrappleMissKind checkedGrappleMissKind(Reader& r) {
-    std::uint8_t const raw = r.u8();
-    if (raw >= k_grapple_miss_kind_count) {
-        throw std::runtime_error("deserialize: bad grapple_miss");
+// One live RopePivot's scalar fields: its kind byte below k_rope_pivot_kind_count, a winding of
+// -1, 0 or +1 and a non-negative wrapped angle.
+RopePivot checkedRopePivot(Reader& r) {
+    RopePivot pivot;
+    std::uint8_t const kind = r.u8();
+    if (kind >= k_rope_pivot_kind_count) throw std::runtime_error("deserialize: bad pivot.kind");
+    pivot.kind = static_cast<RopePivotKind>(kind);
+    pivot.structure = r.u16();
+    pivot.feature = r.u8();
+    pivot.winding = r.i8();
+    if (pivot.winding < -1 || pivot.winding > 1) {
+        throw std::runtime_error("deserialize: bad pivot.winding");
     }
-    return static_cast<GrappleMissKind>(raw);
+    pivot.wrapped_urad = r.i32();
+    if (pivot.wrapped_urad < 0) throw std::runtime_error("deserialize: bad pivot.wrapped_urad");
+    return pivot;
 }
 
 // Shared by AgentLive::look.view_pitch and AgentLive::melee.swing_pitch, both of which mirror
@@ -320,9 +334,9 @@ Vec3Point<ExactLength> getPoint(Reader& r) {
     return Vec3Point<ExactLength>{x, y, z};
 }
 
-// A narrower point encoding (i32 per axis) for AgentLive::grapple.bends and
-// AgentPresentation::grapple_cast_origin -- these never legitimately leave a map's own +-2.1km-plus
-// range, so the wider i64 putPoint/getPoint pair would only spend bytes a live rope never needs.
+// A narrower point encoding (i32 per axis) for the rope pivots' contact points
+// (AgentLive::grapple.pivots) -- these never legitimately leave a map's own +-2.1km-plus range, so
+// the wider i64 putPoint/getPoint pair would only spend bytes a live rope never needs.
 void putI32Point(Bytes& b, Vec3Point<ExactLength> const& p) {
     putI32(b, static_cast<std::int32_t>(toMillimeters(p.x)));
     putI32(b, static_cast<std::int32_t>(toMillimeters(p.y)));
@@ -681,23 +695,46 @@ AgentArm getArm(Reader& r, weapon::WeaponType* arm_weapon) {
 }
 
 void putGrapple(Bytes& b, AgentGrapple const& grapple) {
-    putPoint(b, grapple.anchor);
-    putNanos(b, grapple.remaining_ns);
+    putU8(b, static_cast<std::uint8_t>(grapple.phase));
     putU8(b, static_cast<std::uint8_t>(grapple.target));
     putU64(b, grapple.target_id);
-    putI32(b, grapple.rest_length_mm);
-    putU8(b, grapple.bend_count);
-    for (Vec3Point<ExactLength> const& bend : grapple.bends) putI32Point(b, bend);
+    putI32(b, grapple.attach_length_mm);
+    putPoint(b, grapple.anchor);
+    putI32(b, static_cast<std::int32_t>(grapple.hook_velocity.x.numerical_value_in(mm / s)));
+    putI32(b, static_cast<std::int32_t>(grapple.hook_velocity.y.numerical_value_in(mm / s)));
+    putI32(b, static_cast<std::int32_t>(grapple.hook_velocity.z.numerical_value_in(mm / s)));
+    putNanos(b, grapple.remaining_ns);
+    putU8(b, grapple.pivot_count);
+    for (std::uint8_t i = 0; i < grapple.pivot_count; ++i) {
+        RopePivot const& pivot = grapple.pivots[i];
+        putU8(b, static_cast<std::uint8_t>(pivot.kind));
+        putU16(b, pivot.structure);
+        putU8(b, pivot.feature);
+        putI8(b, pivot.winding);
+        putI32(b, pivot.wrapped_urad);
+        putI32Point(b, pivot.far_point);
+        putI32Point(b, pivot.owner_point);
+    }
 }
 AgentGrapple getGrapple(Reader& r) {
     AgentGrapple grapple;
-    grapple.anchor = getPoint(r);
-    grapple.remaining_ns = checkedGrappleRemainingNs(r);
+    grapple.phase = checkedGrapplePhase(r);
     grapple.target = checkedGrappleTargetKind(r);
     grapple.target_id = r.u64();
-    grapple.rest_length_mm = checkedGrappleRestLengthMm(r);
-    grapple.bend_count = checkedGrappleBendCount(r);
-    for (Vec3Point<ExactLength>& bend : grapple.bends) bend = getI32Point(r);
+    grapple.attach_length_mm = checkedGrappleAttachLengthMm(r);
+    grapple.anchor = getPoint(r);
+    std::int32_t const vx = r.i32();
+    std::int32_t const vy = r.i32();
+    std::int32_t const vz = r.i32();
+    grapple.hook_velocity = Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
+    grapple.remaining_ns = checkedGrappleRemainingNs(r);
+    grapple.pivot_count = checkedGrapplePivotCount(r);
+    for (std::uint8_t i = 0; i < grapple.pivot_count; ++i) {
+        RopePivot pivot = checkedRopePivot(r);
+        pivot.far_point = getI32Point(r);
+        pivot.owner_point = getI32Point(r);
+        grapple.pivots[i] = pivot;
+    }
     return grapple;
 }
 
@@ -1047,8 +1084,6 @@ void putAgentPresentation(Bytes& b, std::uint64_t agent_id, AgentPresentation co
     putU16(b, p.last_damage_yaw);
     putU8(b, p.previous_slot);
     putBool(b, p.spin_rising);
-    putU8(b, static_cast<std::uint8_t>(p.grapple_miss));
-    putI32Point(b, p.grapple_cast_origin);
 }
 AgentPresentation getAgentPresentation(Reader& r) {
     AgentPresentation p;
@@ -1061,8 +1096,6 @@ AgentPresentation getAgentPresentation(Reader& r) {
     p.last_damage_yaw = r.u16();
     p.previous_slot = checkedInventorySlot(r);
     p.spin_rising = r.boolean();
-    p.grapple_miss = checkedGrappleMissKind(r);
-    p.grapple_cast_origin = getI32Point(r);
     return p;
 }
 

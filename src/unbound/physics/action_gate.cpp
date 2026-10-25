@@ -209,7 +209,8 @@ bool fireGate(FireGateInputs const& inputs) {
 
 bool grappleCutGate(PlayerState const& prev) {
     return prev.live.arm.item == ArmItem::k_grapple &&
-           prev.live.grapple.target != GrappleTargetKind::k_none;
+           (prev.live.grapple.phase == GrapplePhase::k_flying ||
+            prev.live.grapple.phase == GrapplePhase::k_attached);
 }
 
 bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown) {

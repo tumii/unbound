@@ -36,9 +36,11 @@
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rope.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly. A deliberately
@@ -2166,8 +2168,6 @@ TEST(SerializationTest, PresentationSectionRoundTrips) {
     alpha.last_damage_yaw = yawToQuantum(std::numbers::pi / 3.0);
     alpha.previous_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     alpha.spin_rising = true;
-    alpha.grapple_miss = GrappleMissKind::k_flying_off;
-    alpha.grapple_cast_origin = Vec3Point<ExactLength>{111 * mm, -222 * mm, 333 * mm};
     AgentPresentation& beta = presentation.agents[world.agents[1].spawn.agent_id];
     beta.ski_lock_assisting = true;
     presentation.flags.resize(2);
@@ -2194,10 +2194,6 @@ TEST(SerializationTest, PresentationSectionRoundTrips) {
     EXPECT_EQ(got.last_damage_yaw, alpha.last_damage_yaw);
     EXPECT_EQ(got.previous_slot, alpha.previous_slot);
     EXPECT_TRUE(got.spin_rising);
-    EXPECT_EQ(got.grapple_miss, GrappleMissKind::k_flying_off);
-    EXPECT_EQ(toMillimeters(got.grapple_cast_origin.x), 111);
-    EXPECT_EQ(toMillimeters(got.grapple_cast_origin.y), -222);
-    EXPECT_EQ(toMillimeters(got.grapple_cast_origin.z), 333);
     AgentPresentation const& got_beta = restored.agents.at(world.agents[1].spawn.agent_id);
     EXPECT_TRUE(got_beta.ski_lock_assisting);
     EXPECT_FALSE(got_beta.last_dash_at.has_value());
@@ -2220,18 +2216,13 @@ TEST(SerializationTest, ASnapshotWithoutThePresentationSectionDecodesNone) {
     EXPECT_TRUE(restored.flags.empty());
 }
 
-// A recorded presentation's previous_slot and grapple_miss are range-checked like their state
-// counterparts.
-TEST(SerializationTest, PresentationOutOfRangeSlotOrMissThrows) {
+// A recorded presentation's previous_slot is range-checked like its state counterpart.
+TEST(SerializationTest, PresentationOutOfRangeSlotThrows) {
     WorldState const world = makeVariedWorld();
     SnapshotSections const sections = SnapshotSections::k_full | SnapshotSections::k_presentation;
     WorldPresentation presentation;
     AgentPresentation& alpha = presentation.agents[world.agents[0].spawn.agent_id];
     alpha.previous_slot = static_cast<std::uint8_t>(k_inventory_slot_count);
-    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world, sections, &presentation)),
-                 std::runtime_error);
-    alpha.previous_slot = 0;
-    alpha.grapple_miss = static_cast<GrappleMissKind>(k_grapple_miss_kind_count);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world, sections, &presentation)),
                  std::runtime_error);
 }
@@ -2242,7 +2233,6 @@ WorldPresentation somePresentation(WorldState const& world) {
     AgentPresentation& p = presentation.agents[world.agents[0].spawn.agent_id];
     p.last_dash_at = tickFromNanos(1'200'000'000);
     p.spin_rising = true;
-    p.grapple_miss = GrappleMissKind::k_retracting;
     presentation.flags.resize(1);
     presentation.flags[0].grabbed_at = tickFromNanos(900'000'000);
     return presentation;
@@ -2365,22 +2355,22 @@ TEST(SerializationTest, AFlagThrowProjectileWithANonFlagIdThrows) {
 }
 
 // ---------------------------------------------------------------------------
-// AgentLive::grapple.target/grapple.target_id/ grapple.rest_length_mm -- landing right after
-// grapple.remaining_ns. ---------------------------------------------------------------------------
+// AgentLive::grapple.target/grapple.target_id/grapple.attach_length_mm.
+// ---------------------------------------------------------------------------
 
 TEST(SerializationTest, GrappleTetherFieldsRoundTripForAnAgentTarget) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].live.grapple.target = GrappleTargetKind::k_agent;
     world.agents[0].live.grapple.target_id = 7;
-    world.agents[0].live.grapple.rest_length_mm = 12345;
+    world.agents[0].live.grapple.attach_length_mm = 12345;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     PlayerState const& agent = restored.agents.front();
     EXPECT_EQ(agent.live.grapple.target, GrappleTargetKind::k_agent);
     EXPECT_EQ(agent.live.grapple.target_id, 7u);
-    EXPECT_EQ(agent.live.grapple.rest_length_mm, 12345);
+    EXPECT_EQ(agent.live.grapple.attach_length_mm, 12345);
 }
 
 TEST(SerializationTest, GrappleTetherFieldsRoundTripForAFlagTarget) {
@@ -2388,14 +2378,14 @@ TEST(SerializationTest, GrappleTetherFieldsRoundTripForAFlagTarget) {
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].live.grapple.target = GrappleTargetKind::k_flag;
     world.agents[0].live.grapple.target_id = 2;
-    world.agents[0].live.grapple.rest_length_mm = 8000;
+    world.agents[0].live.grapple.attach_length_mm = 8000;
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
     PlayerState const& agent = restored.agents.front();
     EXPECT_EQ(agent.live.grapple.target, GrappleTargetKind::k_flag);
     EXPECT_EQ(agent.live.grapple.target_id, 2u);
-    EXPECT_EQ(agent.live.grapple.rest_length_mm, 8000);
+    EXPECT_EQ(agent.live.grapple.attach_length_mm, 8000);
 }
 
 // grapple_state.hpp's own range check: k_flag (3) is the last legal GrappleTargetKind value, so it
@@ -2412,46 +2402,145 @@ TEST(SerializationTest, GrappleTargetAcceptsFlagAndRejectsKGrappleTargetKindCoun
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
-TEST(SerializationTest, NegativeGrappleRestLengthThrows) {
+TEST(SerializationTest, NegativeGrappleAttachLengthThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].live.grapple.rest_length_mm = -1;
+    world.agents[0].live.grapple.attach_length_mm = -1;
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 
 // ---------------------------------------------------------------------------
-// AgentLive::grapple.bend_count/grapple.bends -- landing right
-// after grapple.rest_length_mm.
+// AgentLive::grapple.pivot_count/grapple.pivots.
 // ---------------------------------------------------------------------------
 
-TEST(SerializationTest, GrappleBendFieldsRoundTrip) {
+TEST(SerializationTest, GrapplePivotFieldsRoundTrip) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].live.grapple.bend_count = 2;
-    world.agents[0].live.grapple.bends[0] =
-        Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 3000 * mm};
-    world.agents[0].live.grapple.bends[1] =
-        Vec3Point<ExactLength>{4000 * mm, 5000 * mm, -6000 * mm};
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_attached;
+    grapple.pivot_count = 2;
+    grapple.pivots[0] = RopePivot{RopePivotKind::k_edge,
+                                  3,
+                                  7,
+                                  -1,
+                                  1'570'796,
+                                  Vec3Point<ExactLength>{1000 * mm, -2000 * mm, 3000 * mm},
+                                  Vec3Point<ExactLength>{1010 * mm, -2000 * mm, 2990 * mm}};
+    grapple.pivots[1] = RopePivot{RopePivotKind::k_round,
+                                  1,
+                                  0,
+                                  1,
+                                  12'566'371,
+                                  Vec3Point<ExactLength>{4000 * mm, 5000 * mm, -6000 * mm},
+                                  Vec3Point<ExactLength>{4100 * mm, 5000 * mm, -6000 * mm}};
 
     WorldState const restored = deserializeWorldState(serializeWorldState(world));
     ASSERT_FALSE(restored.agents.empty());
-    PlayerState const& agent = restored.agents.front();
-    EXPECT_EQ(agent.live.grapple.bend_count, 2);
-    EXPECT_EQ(toMillimeters(agent.live.grapple.bends[0].x), 1000);
-    EXPECT_EQ(toMillimeters(agent.live.grapple.bends[0].y), -2000);
-    EXPECT_EQ(toMillimeters(agent.live.grapple.bends[0].z), 3000);
-    EXPECT_EQ(toMillimeters(agent.live.grapple.bends[1].x), 4000);
-    EXPECT_EQ(toMillimeters(agent.live.grapple.bends[1].y), 5000);
-    EXPECT_EQ(toMillimeters(agent.live.grapple.bends[1].z), -6000);
+    AgentGrapple const& got = restored.agents.front().live.grapple;
+    EXPECT_EQ(got.phase, GrapplePhase::k_attached);
+    EXPECT_EQ(got.pivot_count, 2);
+    EXPECT_TRUE(got.pivots[0] == grapple.pivots[0]);
+    EXPECT_TRUE(got.pivots[1] == grapple.pivots[1]);
 }
 
-// serialization.hpp's own doc comment: a decoded grapple.bend_count above k_grapple_max_bends (2)
-// throws. The boundary itself (== k_grapple_max_bends) is exercised by the round-trip above.
-TEST(SerializationTest, GrappleBendCountAboveMaxBendsThrows) {
+// serialization.hpp's own doc comment: a decoded grapple.pivot_count above k_rope_max_pivots
+// throws. The boundary itself (== k_rope_max_pivots) is exercised by the round-trip above.
+TEST(SerializationTest, GrapplePivotCountAboveMaxPivotsThrows) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].live.grapple.bend_count = static_cast<std::uint8_t>(k_grapple_max_bends + 1);
+    world.agents[0].live.grapple.pivot_count = static_cast<std::uint8_t>(k_rope_max_pivots + 1);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, FlyingHookRoundTripsItsVelocityAndTimer) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_flying;
+    grapple.anchor = Vec3Point<ExactLength>{1234 * mm, -5678 * mm, 910 * mm};
+    grapple.hook_velocity = Vec3<ExactSpeed>{-80'000 * mm / s, 12'345 * mm / s, -987 * mm / s};
+    grapple.remaining_ns = 250'000'000 * ns;
+
+    AgentGrapple const got =
+        deserializeWorldState(serializeWorldState(world)).agents[0].live.grapple;
+    EXPECT_EQ(got.phase, GrapplePhase::k_flying);
+    EXPECT_QUANTITY_EQ(grapple.anchor.x, got.anchor.x);
+    EXPECT_QUANTITY_EQ(grapple.anchor.y, got.anchor.y);
+    EXPECT_QUANTITY_EQ(grapple.anchor.z, got.anchor.z);
+    EXPECT_QUANTITY_EQ(grapple.hook_velocity.x, got.hook_velocity.x);
+    EXPECT_QUANTITY_EQ(grapple.hook_velocity.y, got.hook_velocity.y);
+    EXPECT_QUANTITY_EQ(grapple.hook_velocity.z, got.hook_velocity.z);
+    EXPECT_EQ(got.remaining_ns, grapple.remaining_ns);
+}
+
+TEST(SerializationTest, RetractingHookRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_retracting;
+    grapple.anchor = Vec3Point<ExactLength>{-300 * mm, 400 * mm, 500 * mm};
+    grapple.remaining_ns = 100'000'000 * ns;
+
+    AgentGrapple const got =
+        deserializeWorldState(serializeWorldState(world)).agents[0].live.grapple;
+    EXPECT_EQ(got.phase, GrapplePhase::k_retracting);
+    EXPECT_QUANTITY_EQ(grapple.anchor.x, got.anchor.x);
+    EXPECT_EQ(got.remaining_ns, grapple.remaining_ns);
+}
+
+TEST(SerializationTest, GrapplePhaseAtOrPastTheCountThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].live.grapple.phase = static_cast<GrapplePhase>(k_grapple_phase_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+namespace {
+
+WorldState worldWithOnePivot(RopePivot const& pivot) {
+    WorldState world = makeVariedWorld();
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_attached;
+    grapple.pivot_count = 1;
+    grapple.pivots[0] = pivot;
+    return world;
+}
+
+RopePivot validEdgePivot() {
+    return RopePivot{RopePivotKind::k_edge,
+                     0,
+                     4,
+                     1,
+                     500'000,
+                     Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                     Vec3Point<ExactLength>{10 * mm, 0 * mm, 0 * mm}};
+}
+
+}  // namespace
+
+TEST(SerializationTest, PivotKindAtOrPastTheCountThrows) {
+    RopePivot pivot = validEdgePivot();
+    ASSERT_NO_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))));
+    pivot.kind = static_cast<RopePivotKind>(k_rope_pivot_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))),
+                 std::runtime_error);
+}
+
+TEST(SerializationTest, PivotWindingOutsideMinusOneToOneThrows) {
+    for (std::int8_t const winding : {std::int8_t{2}, std::int8_t{-2}}) {
+        RopePivot pivot = validEdgePivot();
+        pivot.winding = winding;
+        EXPECT_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))),
+                     std::runtime_error)
+            << int{winding};
+    }
+}
+
+TEST(SerializationTest, NegativePivotWrappedAngleThrows) {
+    RopePivot pivot = validEdgePivot();
+    pivot.wrapped_urad = -1;
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))),
+                 std::runtime_error);
 }
 
 // ---------------------------------------------------------------------------

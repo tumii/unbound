@@ -26,18 +26,23 @@ struct GrappleAimPreview {
     GrappleHit hit;
 };
 
-/// \brief The grapple cast `ego` would make if it released the throw key this tick, or nullopt
+/// \brief The hook flight `ego` would launch if it released the throw key this tick, or nullopt
 ///   when it is not charging a grapple (`ego.live.arm.item != ArmItem::k_grapple` or
 ///   `ego.live.arm.charge_ns <= 0`).
 /// \pre `ego` is in `world.agents` or is the ego of a preview world built by previewWorld.
-/// \detail The same composition stepWorld's cast uses (world_step.cpp's decidingAimTarget +
-///   grapple pass): aim target = effectiveAimTarget(ego, held_aim_target); basis =
-///   grappleLaunchBasis(ego, aim target); dir = basisViewAimDirection(basis); hit =
-///   grappleCast(basis.origin, dir, Grapple::range, map, worldSolids(map, world.deployables),
-///   world.agents, ego.spawn.agent_id, world.flags). origin = basis.origin. range = Grapple::range.
-///   The sim casts from the release tick's post-step state, so the orb leads the real cast by at
-///   most one tick of the ego's own motion. It is identical for an agent that does not move in
-///   that tick. Pure.
+/// \detail The same launch stepWorld's cast uses (world_step.cpp's decidingAimTarget + grapple
+///   pass): aim target = effectiveAimTarget(ego, held_aim_target); basis =
+///   grappleLaunchBasis(ego, aim target); position = basis.origin, velocity =
+///   `hookLaunchVelocity(basis)`. Then `stepHookFlight` against `worldSolids(map,
+///   world.deployables)`, `world.agents` (ego excluded by `ego.spawn.agent_id`) and `world.flags`
+///   is repeated at most `k_grapple lifetime / k_physics_tick` times:
+///   - a hit ends it with that hit (`k_attached` or `k_ground`);
+///   - a straight distance from basis.origin above `Grapple::range` ends it as `k_miss` (`kind
+///     k_none`) with the anchor at that position;
+///   - running out of steps ends it as `k_miss` with the anchor at the last position.
+///   origin = basis.origin, range = `Grapple::range`. The preview ignores the ego's own motion
+///   during the flight and rope wrapping; the sim launches from the release tick's post-step
+///   state, so the orb leads the real flight by at most one tick of the ego's own motion. Pure.
 [[nodiscard]] std::optional<GrappleAimPreview> previewGrappleAim(
     WorldState const& world, GameMap const& map, PlayerState const& ego,
     std::optional<Vec3Point<ExactLength>> const& held_aim_target);

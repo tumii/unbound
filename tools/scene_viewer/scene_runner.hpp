@@ -99,14 +99,16 @@ struct SceneSetup {
 ///   `return_remaining_ns` 42s; `--flag-ahead <mm>` appends a team-2 `k_home` flag on a stand that
 ///   many mm (rounded to whole mm) along +x from the ego's spawn, at its height, the ego not
 ///   carrying it; `--box` appends one 2m-cube `StructurePrimitive` to (a copy of) `map.structures`,
-///   ahead of the ego along its own +x/view_yaw-0 facing, styled per `script.box_style` -- hence
-///   this function returns the map too. Finally, one carried flag per agent whose `flag_team != 0`:
-///   `arm_item` becomes `k_flag` (a release restores `armItemForWeapon(arm_weapon)`),
-///   `arm.items_ready = 1`, and a `FlagState{k_carried, holder = agent_id, position = stand = the
-///   agent's own spawn position}` is appended to `world.flags`. Last, one `RubberPatch{center =
-///   the point rounded to whole mm, source_weapon = k_grenade_impact_rubber, spawn_tick =
-///   world.tick}` per `script.rubber_patches` entry, in order, is appended to
-///   `world.rubber_patches`.
+///   ahead of the ego along its own +x/view_yaw-0 facing, styled per `script.box_style`, and
+///   `--pole` one upright `k_frustum` cylinder (`script.pole`'s radius, from the ego's spawn height
+///   up to its height) centred its distance ahead the same way, in the map's own structure style
+///   -- hence this function returns the map too. Finally, one carried flag per agent whose
+///   `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
+///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
+///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
+///   Last, one `RubberPatch{center = the point rounded to whole mm, source_weapon =
+///   k_grenade_impact_rubber, spawn_tick = world.tick}` per `script.rubber_patches` entry, in
+///   order, is appended to `world.rubber_patches`.
 /// \pre `script.agents` is non-empty (`parseSceneArgs` guarantees it).
 [[nodiscard]] SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
                                          GameConfig const& config);

@@ -354,6 +354,11 @@ inline constexpr SDL_FColor k_grapple_line_color{1.0f, 0.2f, 0.8f, 1.0f};  // dr
 inline constexpr double k_grapple_line_target_px = 2.5;  // desired on-screen full width
 inline constexpr double k_grapple_line_min_radius_mm = 2.0;
 inline constexpr double k_grapple_line_min_camera_distance_mm = 600.0;  // ~0.6m
+// The hook head drawn at the rope's far end while the hook flies or holds: a sphere (3D) or disc
+// (2D) in a lighter pink than the cord, at least the hook's own body radius and at least
+// k_grapple_hook_target_px full width on screen, so it reads at 720p next to the thin cord.
+inline constexpr SDL_FColor k_grapple_hook_color{1.0f, 0.7f, 0.95f, 1.0f};
+inline constexpr double k_grapple_hook_target_px = 9.0;
 
 // --- Map-screen spawn markers -------------------------------------------------
 namespace render {

@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
@@ -14,6 +15,7 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 
@@ -70,7 +72,9 @@ std::optional<SegmentHit> searchSegment(Vec3<Length> const& seg_start, Vec3<Leng
         std::vector<SurfaceContact> const contacts = sweptStructureContacts(
             solids, seg_start, seg_start, seg_end, seg_end, k_hook_radius_mm, &struct_hit_t);
         if (!contacts.empty()) {
-            best = SegmentHit{struct_hit_t, GrappleTargetKind::k_world, 0, Vec3<Length>{}};
+            best = SegmentHit{struct_hit_t, GrappleTargetKind::k_world,
+                              static_cast<std::uint64_t>(contacts.front().solid_index),
+                              Vec3<Length>{}};
         }
     }
 
@@ -159,7 +163,7 @@ GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const&
         if (hit->kind == GrappleTargetKind::k_world) {
             Vec3<Length> const anchor = p0 + (p1 - p0) * global_t;
             attach = AttachCandidate{distance_mm, toExactLengthPoint(anchor),
-                                     GrappleTargetKind::k_world, 0};
+                                     GrappleTargetKind::k_world, hit->target_id};
         } else {
             attach = AttachCandidate{distance_mm, toExactLengthPoint(hit->center), hit->kind,
                                      hit->target_id};
@@ -184,6 +188,49 @@ GrappleHit grappleCast(Vec3Point<ExactLength> const& origin, Vec3<double> const&
     }
     return GrappleHit{toExactLengthPoint(p1), GrappleTargetKind::k_none, 0,
                       GrappleCastOutcome::k_miss};
+}
+
+Vec3<ExactSpeed> hookLaunchVelocity(LaunchBasis const& basis) {
+    double const speed_mm_s = static_cast<double>(
+        weapon::describe(weapon::WeaponType::k_grapple).launch_speed.numerical_value_in(mm / s));
+    Vec3<double> const dir = basisViewAimDirection(basis);
+    auto const component = [&](ExactSpeed shooter, double aim) {
+        double const total =
+            static_cast<double>(shooter.numerical_value_in(mm / s)) + aim * speed_mm_s;
+        return static_cast<std::int64_t>(std::llround(total)) * (mm / s);
+    };
+    return {component(basis.shooter_velocity.x, dir.x), component(basis.shooter_velocity.y, dir.y),
+            component(basis.shooter_velocity.z, dir.z)};
+}
+
+HookFlightTick stepHookFlight(Vec3Point<ExactLength> const& position,
+                              Vec3<ExactSpeed> const& velocity, GameMap const& map,
+                              std::span<StructurePrimitive const> solids,
+                              std::vector<PlayerState> const& agents, std::uint64_t self,
+                              std::span<FlagState const> flags) {
+    double const tick_s = k_physics_tick.numerical_value_in(s);
+    double const gravity_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
+    Vec3<ExactSpeed> next_velocity = velocity;
+    next_velocity.z =
+        static_cast<std::int64_t>(std::llround(
+            static_cast<double>(velocity.z.numerical_value_in(mm / s)) - gravity_mm_s2 * tick_s)) *
+        (mm / s);
+    auto const advance = [&](ExactLength p, ExactSpeed v) {
+        double const moved = static_cast<double>(v.numerical_value_in(mm / s)) * tick_s;
+        return p + roundToMm(moved) * mm;
+    };
+    Vec3Point<ExactLength> const end{advance(position.x, next_velocity.x),
+                                     advance(position.y, next_velocity.y),
+                                     advance(position.z, next_velocity.z)};
+    Vec3<Length> const segment = toLengthVec(end) - toLengthVec(position);
+    Length const segment_length = magnitude(segment);
+    if (segment_length < 1.0 * mm) return HookFlightTick{end, next_velocity, std::nullopt};
+    GrappleHit const hit = grappleCast(position, normalized(segment), segment_length, map, solids,
+                                       agents, self, flags);
+    if (hit.outcome == GrappleCastOutcome::k_miss) {
+        return HookFlightTick{end, next_velocity, std::nullopt};
+    }
+    return HookFlightTick{hit.anchor, next_velocity, hit};
 }
 
 }  // namespace unbound

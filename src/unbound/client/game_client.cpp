@@ -7,7 +7,6 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -239,8 +238,6 @@ void GameClient::notePredictedDamage(WorldStepEvents const& events, TickPoint ti
 
 void GameClient::foldAuthoritativeChanges(WorldState const& authoritative) {
     if (m_last_authoritative.has_value()) {
-        NanosecondI64 const retract =
-            extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
         for (PlayerState const& now : authoritative.agents) {
             std::uint64_t const id = now.spawn.agent_id;
             auto const was_it = std::ranges::find_if(
@@ -257,14 +254,6 @@ void GameClient::foldAuthoritativeChanges(WorldState const& authoritative) {
             if (remote && !hit &&
                 now.live.vitals.overcharge_remaining_ns > was.live.vitals.overcharge_remaining_ns) {
                 presentation.last_dash_at = authoritative.tick;
-            }
-            if (remote && now.live.grapple.target == GrappleTargetKind::k_none &&
-                now.live.grapple.remaining_ns > was.live.grapple.remaining_ns) {
-                presentation.grapple_miss = now.live.grapple.remaining_ns > retract
-                                                ? GrappleMissKind::k_flying_off
-                                                : GrappleMissKind::k_retracting;
-                presentation.grapple_cast_origin =
-                    grappleLaunchBasis(now, now.live.grapple.anchor).origin;
             }
             if (!hit) continue;
             if (now.live.vitals.shield < was.live.vitals.shield &&

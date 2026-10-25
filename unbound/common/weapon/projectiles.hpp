@@ -110,8 +110,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .affected_by_gravity = false,
          .beam = true},
         {//
-         // no mass or drag: the hook has no ballistic flight, grappleCast sweeps its radius
-         // along the aim ray within the cast tick
+         // no mass or drag: the hook never flies as a ProjectileState; it flies under gravity in
+         // the owner's AgentGrapple, grappleCast sweeping this radius along each tick's segment
          .type = ProjectileType::k_grapple_hook,
          .name = "grapple_hook",
          .display_name = "Grapple Hook",

@@ -20,6 +20,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
@@ -32,6 +33,7 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rope.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -175,6 +177,55 @@ TEST(BuildFrameSceneTest, DefaultAgentFracLeavesPositionAtTheLiveValue) {
     EXPECT_QUANTITY_EQ(now.x, scene.ego.live.body.position.x);
     EXPECT_QUANTITY_EQ(now.y, scene.ego.live.body.position.y);
     EXPECT_QUANTITY_EQ(now.z, scene.ego.live.body.position.z);
+}
+
+PlayerState egoWithHook(GrapplePhase phase) {
+    Vec3Point<ExactLength> const at{0 * mm, 0 * mm, 0 * mm};
+    PlayerState state = makeState(5, at, at);
+    state.live.grapple.phase = phase;
+    state.live.grapple.anchor = Vec3Point<ExactLength>{10'000 * mm, 0 * mm, 2000 * mm};
+    state.live.grapple.hook_velocity =
+        Vec3<ExactSpeed>{80'000 * mm / s, 0 * mm / s, -1000 * mm / s};
+    return state;
+}
+
+TEST(BuildFrameSceneTest, AFlyingHookIsDrawnBackAlongItsVelocityBeforeTheTickEnds) {
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = egoWithHook(GrapplePhase::k_flying);
+    input.agent_frac = 0.25;
+
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+    AgentGrapple const& hook = input.ego.live.grapple;
+    double const back_s = (0.25 - 1.0) * k_physics_tick.numerical_value_in(s);
+    Length const expected_x = Length{hook.anchor.x} + Speed{hook.hook_velocity.x} * (back_s * s);
+    Length const expected_z = Length{hook.anchor.z} + Speed{hook.hook_velocity.z} * (back_s * s);
+    EXPECT_QUANTITY_NEAR(expected_x, Length{scene.ego.live.grapple.anchor.x}, 0.6 * mm);
+    EXPECT_QUANTITY_NEAR(expected_z, Length{scene.ego.live.grapple.anchor.z}, 0.6 * mm);
+}
+
+TEST(BuildFrameSceneTest, AFlyingHookIsUnchangedAtTheEndOfTheTick) {
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = egoWithHook(GrapplePhase::k_flying);
+    input.agent_frac = 1.0;
+
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+    EXPECT_QUANTITY_EQ(input.ego.live.grapple.anchor.x, scene.ego.live.grapple.anchor.x);
+    EXPECT_QUANTITY_EQ(input.ego.live.grapple.anchor.z, scene.ego.live.grapple.anchor.z);
+}
+
+TEST(BuildFrameSceneTest, AnAttachedAnchorIsNotMovedByTheBlend) {
+    FrameSceneInput input;
+    input.ego_has_body = true;
+    input.ego = egoWithHook(GrapplePhase::k_attached);
+    input.agent_frac = 0.25;
+
+    FrameScene const scene = buildFrameScene(input, ColorPalette{});
+
+    EXPECT_QUANTITY_EQ(input.ego.live.grapple.anchor.x, scene.ego.live.grapple.anchor.x);
 }
 
 // The spectator follow target is blended exactly like the ego.

@@ -13,6 +13,7 @@ cc_library(
     name = "agent",
     hdrs = ["agent.hpp"],
     deps = [
+        ":rope",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -21,6 +22,15 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:loadout",
         "//unbound/game:shield",
+    ],
+)
+
+cc_library(
+    name = "rope",
+    hdrs = ["rope.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:vec3",
     ],
 )
 

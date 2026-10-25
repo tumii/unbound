@@ -15,26 +15,19 @@ TEST(AgentQueriesTest, CurrentWeaponIsTheLoadoutEntryOfTheCurrentSlot) {
     EXPECT_EQ(currentWeapon(s), weapon::WeaponType::k_mortar);
 }
 
-TEST(AgentQueriesTest, GrappleCordHiddenWhenDetachedAndNoMissLine) {
-    PlayerState const s;
-    EXPECT_FALSE(grappleCordVisible(s));
-}
-
-TEST(AgentQueriesTest, GrappleCordVisibleWhileAttached) {
-    for (GrappleTargetKind kind :
-         {GrappleTargetKind::k_world, GrappleTargetKind::k_agent, GrappleTargetKind::k_flag}) {
-        PlayerState s;
-        s.live.grapple.target = kind;
-        EXPECT_TRUE(grappleCordVisible(s));
-    }
-}
-
-TEST(AgentQueriesTest, GrappleCordVisibleWhileMissLineRemains) {
+TEST(AgentQueriesTest, GrappleCordHiddenWhileIdle) {
     PlayerState s;
     s.live.grapple.remaining_ns = 1 * ns;
-    EXPECT_TRUE(grappleCordVisible(s));
-    s.live.grapple.remaining_ns = 0 * ns;
     EXPECT_FALSE(grappleCordVisible(s));
+}
+
+TEST(AgentQueriesTest, GrappleCordVisibleInEveryOtherPhase) {
+    for (GrapplePhase const phase :
+         {GrapplePhase::k_flying, GrapplePhase::k_attached, GrapplePhase::k_retracting}) {
+        PlayerState s;
+        s.live.grapple.phase = phase;
+        EXPECT_TRUE(grappleCordVisible(s));
+    }
 }
 
 TEST(AgentQueriesTest, OverchargedExactlyWhileRemainingIsPositive) {

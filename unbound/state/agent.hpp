@@ -14,24 +14,21 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/state/rope.hpp"
 
 // One agent as pure data: its body, vitals, slots, arm, grapple, melee and look.
 namespace unbound {
 
-/// \brief What a grapple cord is attached to -- see `AgentLive::grapple.target`. `k_none`: no
-///   cord. `k_world`: a fixed point on a map structure or deployable (immovable, infinite mass).
-///   `k_agent`: another agent's capsule centre (`grapple.target_id` = its `agent_id`). `k_flag`:
-///   a `k_dropped`/`k_flying` flag's pole midpoint (`grapple.target_id` = index into
-///   `WorldState::flags`).
+/// \brief What a grapple rope is attached to -- see `AgentLive::grapple.target`. `k_none`: no
+///   rope holds anything. `k_world`: a fixed point on a map structure or deployable (immovable,
+///   infinite mass). `k_agent`: another agent's capsule centre (`grapple.target_id` = its
+///   `agent_id`). `k_flag`: a `k_dropped`/`k_flying` flag's pole midpoint (`grapple.target_id` =
+///   index into `WorldState::flags`).
 enum class GrappleTargetKind : std::uint8_t { k_none, k_world, k_agent, k_flag };
 
 /// \brief Number of `GrappleTargetKind` values -- the wire-decode range check rejects any raw
 ///   byte at/past this.
 inline constexpr std::size_t k_grapple_target_kind_count = 4;
-
-/// \brief Maximum number of solids a live tether may bend around before the cord is cut. See
-///   `physics/grapple_step.hpp`'s `updateGrappleBends`.
-inline constexpr std::uint8_t k_grapple_max_bends = 2;
 
 /// \brief Where an agent looks: the input's view angles and aim point at this tick
 ///   (`PlayerControls::view_yaw`/`view_pitch`/`aim_target`, same units), copied verbatim by
@@ -224,39 +221,37 @@ struct AgentArm {
     NanosecondI64 refill_remaining_ns = 0 * ns;
 };
 
-/// \brief The grappling hook's cord.
+/// \brief The grappling hook and its rope. Every field rides every snapshot.
+/// \detail Field meanings per `phase`:
+///   - `target`: what the rope holds (`k_world`, `k_agent`, `k_flag`) while `k_attached`; `k_none`
+///     in every other phase.
+///   - `target_id`: `k_world`: the index into `worldSolids(map, deployables)` at attach (below
+///     `map.structures.size()` for a map structure); `k_agent`: the hooked agent's `agent_id`;
+///     `k_flag`: the index into `WorldState::flags`; 0 otherwise.
+///   - `attach_length_mm`: the band's rope path length at attach (measured from the owner's
+///     capsule centre, physics/grapple_step.hpp), rounded to mm; the band's rest length
+///     is a fixed share of it and `grappleMaxLength(attach_length)` its hard stop
+///     (physics/grapple_step.hpp); 0 outside `k_attached`.
+///   - `anchor`: `k_flying`: the hook's centre; `k_attached`: the far end (the hit point for
+///     `k_world`, rewritten every tick to the hooked agent's capsule centre or flag's pole midpoint
+///     by `applyGrappleTethers`); `k_retracting`: where the hook turned back; kept as it was when
+///     the rope clears to `k_idle`.
+///   - `hook_velocity`: the flying hook's velocity, zero in every other phase.
+///   - `remaining_ns`: `k_flying`: the hook's flight time left; `k_retracting`: the retract time
+///     left; 0 otherwise. step() decays it by the tick in both phases, and a `k_retracting` hook
+///     that reaches 0 becomes `k_idle`.
+///   - `pivots`/`pivot_count`: where the rope bends around map structures, owner side first
+///     (`pivots[0]` nearest the owner); entries at or past `pivot_count` are `RopePivot{}`.
 struct AgentGrapple {
-    /// What the cord is attached to: `k_none` (no cord; `remaining_ns` alone may still draw the
-    /// 1 s miss line), `k_world` (a structure or deployable: the fixed point `anchor`, immovable),
-    /// `k_agent` (`target_id` is the hooked agent's `agent_id`; the anchor is its capsule
-    /// centre), `k_flag` (`target_id` is the index into `WorldState::flags`; the anchor is the
-    /// pole's midpoint). Set by stepWorld's cast, cleared by step()'s cut rule or
-    /// applyGrappleTethers's detach rules (physics/grapple_step.hpp).
+    GrapplePhase phase = GrapplePhase::k_idle;
     GrappleTargetKind target = GrappleTargetKind::k_none;
-    /// See `target`; meaningless (and 0) while `k_none`/`k_world`.
     std::uint64_t target_id = 0;
-    /// The band's rest length: the centre-to-anchor distance at attach, rounded to mm. Below it
-    /// the cord is slack; `grappleMaxLength(rest)` (physics/grapple_step.hpp) is the hard stop.
-    /// 0 while `k_none`.
-    std::int32_t rest_length_mm = 0;
-    /// The cast's hit point (`k_world`), the target's live centre / pole midpoint (rewritten by
-    /// `applyGrappleTethers` every tick while `k_agent`/`k_flag`), or the range end of a miss.
-    /// Meaningful while `target != k_none` or `remaining_ns > 0`; both renderers draw the cord to
-    /// it in either case (`grappleCordVisible`).
+    std::int32_t attach_length_mm = 0;
     Vec3Point<ExactLength> anchor;
-    /// Time the post-miss cord stays drawn: set by stepWorld's cast to
-    /// `weapon::describe(k_grapple).lifetime` (1s, also the k_flying_off
-    /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
-    /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise. The look of a cord
-    /// that did not attach is presentation (`AgentPresentation::grapple_miss`).
+    Vec3<ExactSpeed> hook_velocity{};
     NanosecondI64 remaining_ns = 0 * ns;
-    /// The rope's own bend points against solids between the owner and the far end, nearest the
-    /// owner first (`bends[0]`) -- see `physics/grapple_step.hpp`'s `updateGrappleBends`. Entries
-    /// at/past `bend_count` are meaningless and kept zeroed for a deterministic wire encoding.
-    std::array<Vec3Point<ExactLength>, 2> bends{};
-    /// Number of live entries in `bends`, `0..k_grapple_max_bends`. A wrap that would need a
-    /// third bend cuts the cord instead (`updateGrappleBends`).
-    std::uint8_t bend_count = 0;
+    std::array<RopePivot, k_rope_max_pivots> pivots{};
+    std::uint8_t pivot_count = 0;
 };
 
 /// \brief The melee slot's swing state (see physics_world.hpp's melee commit rule in step()).

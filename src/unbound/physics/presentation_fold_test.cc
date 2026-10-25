@@ -1,6 +1,6 @@
 // The presentation a world step reports (WorldStepEvents::presentation), folded with
 // foldWorldPresentation (kinematics/presentation_fold.hpp) over a two-agent scenario: a dash, a
-// shield block, a slot switch, a chaingun spin and a grapple miss.
+// shield block, a slot switch and a chaingun spin.
 
 #include "unbound/kinematics/presentation_fold.hpp"
 
@@ -122,7 +122,6 @@ struct Observed {
     bool switched = false;
     bool spin_rising = false;
     bool spin_falling = false;
-    bool grapple_missed = false;
 };
 
 TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
@@ -158,14 +157,6 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
                 observed.damaged_with_yaw = true;
                 EXPECT_EQ(folded.last_damage_yaw, *sample.damage_yaw);
             }
-            if (sample.grapple_miss != GrappleMissKind::k_none) {
-                observed.grapple_missed = true;
-                EXPECT_EQ(folded.grapple_miss, sample.grapple_miss);
-                // The only cast aims straight up over flatFloor, which has nothing above it: a
-                // k_miss cast (GrappleCastOutcome), so the cord flies off.
-                EXPECT_EQ(sample.agent_id, k_runner);
-                EXPECT_EQ(sample.grapple_miss, GrappleMissKind::k_flying_off);
-            }
         }
         for (std::size_t a = 0; a < next.agents.size(); ++a) {
             PlayerState const& agent = next.agents[a];
@@ -185,9 +176,6 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
                 observed.spin_falling = true;
                 EXPECT_FALSE(folded.spin_rising);
             }
-            if (toNanos(agent.live.grapple.remaining_ns) == 0) {
-                EXPECT_EQ(folded.grapple_miss, GrappleMissKind::k_none);
-            }
         }
         world = next;
     }
@@ -197,7 +185,6 @@ TEST(PresentationFoldScenarioTest, FoldedPresentationFollowsTheStepEveryTick) {
     EXPECT_TRUE(observed.switched);
     EXPECT_TRUE(observed.spin_rising);
     EXPECT_TRUE(observed.spin_falling);
-    EXPECT_TRUE(observed.grapple_missed);
 }
 
 // --- stepWorld's per-agent sample aggregation (world_state.hpp) ---------------------------------
