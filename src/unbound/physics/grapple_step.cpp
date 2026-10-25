@@ -25,6 +25,7 @@
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/rope.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound {
 
@@ -85,6 +86,13 @@ Vec3<double> unit(Vec3<double> const& v) {
 Vec3<Length> agentCenter(PlayerState const& agent) {
     return toLengthVec(agent.live.body.position) +
            Vec3<Length>{0.0 * mm, 0.0 * mm, suit::describe(agent.spawn.suit_type).height * 0.5};
+}
+
+/// \brief The rope's owner end: the grapple launcher's muzzle, `grappleMuzzlePoint(owner,
+///   weaponAimOf(owner).frame)` -- where the hook launches from and where both renderers draw the
+///   rope from.
+Vec3<Length> ropeOwnerEnd(PlayerState const& owner) {
+    return grappleMuzzlePoint(owner, weaponAimOf(owner).frame);
 }
 
 PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent_id) {
@@ -625,7 +633,7 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
     }
     HookFlightTick const flight = stepHookFlight(grapple.anchor, grapple.hook_velocity, map, solids,
                                                  world->agents, owner.spawn.agent_id, world->flags);
-    Vec3<Length> const owner_end = agentCenter(owner);
+    Vec3<Length> const owner_end = ropeOwnerEnd(owner);
     if (flight.hit.has_value() && flight.hit->outcome == GrappleCastOutcome::k_ground) {
         grapple.anchor = flight.hit->anchor;
         retract(grapple);
@@ -773,14 +781,14 @@ void applyGrappleTethers(WorldState* next, GameMap const& map,
             clearRope(owner.live.grapple);
             continue;
         }
-        Vec3<Length> const owner_center = agentCenter(owner);
-        if (updateRopePivots(&owner.live.grapple, owner_center, far_end->center, map, solids) ==
+        Vec3<Length> const owner_end = ropeOwnerEnd(owner);
+        if (updateRopePivots(&owner.live.grapple, owner_end, far_end->center, map, solids) ==
             RopeUpdate::k_snapped) {
             clearRopeWithArmFloor(owner);
             continue;
         }
         RopePath const path =
-            ropePath(owner.live.grapple, toMm(owner_center), toMm(far_end->center), map.structures);
+            ropePath(owner.live.grapple, toMm(owner_end), toMm(far_end->center), map.structures);
         std::size_t const n = path.points_mm.size();
         RopeEnd const owner_rope_end{Vec3<Speed>{owner.live.body.velocity},
                                      suit::describe(owner.spawn.suit_type).mass,
@@ -802,7 +810,7 @@ void cutRopesByDamage(WorldState* next, GameMap const& map) {
     for (PlayerState& owner : next->agents) {
         GrapplePhase const phase = owner.live.grapple.phase;
         if (phase != GrapplePhase::k_flying && phase != GrapplePhase::k_attached) continue;
-        RopePath const path = ropePath(owner.live.grapple, toMm(agentCenter(owner)),
+        RopePath const path = ropePath(owner.live.grapple, toMm(ropeOwnerEnd(owner)),
                                        toMm(owner.live.grapple.anchor), map.structures);
         bool cut = false;
         for (ProjectileState const& round : next->projectiles) {

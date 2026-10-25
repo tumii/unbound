@@ -667,17 +667,20 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The grapple rope (a polyline with a screen-space width bound): draws
 ///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, ropePath(state.live.grapple,
-///   capsule centre, state.live.grapple.anchor, map.structures).points_mm,
-///   grappleMuzzlePoint(state, aim.frame))` (kinematics/rope.hpp; the capsule centre is `position +
-///   (0,0,suit height/2)`, the sim's owner end; the drawn player end is the launcher's own muzzle,
-///   the same point the sim launches from) as a chain of opaque cylinders (one per consecutive
-///   point pair) in `k_grapple_line_color`. So the rope wraps the same edges and round pivots,
-///   with their arcs, as the sim's. Draws nothing when `grappleRopeGeometry` returns fewer than
-///   two points (a `k_idle` grapple) or for a segment whose own two points coincide (a degenerate,
-///   zero-length leg -- skipped, not a reason to skip the rest of the polyline). From state alone,
-///   so a joined client draws a remote hook in flight, its pivots and its retract identically --
-///   an attached rope's anchor follows a hooked agent/flag every tick (`applyGrappleTethers`), so
-///   the last leg stays attached to it, not a fixed cast point.
+///   muzzle, state.live.grapple.anchor, map.structures).points_mm, muzzle)` with muzzle =
+///   `grappleMuzzlePoint(state, aim.frame)` (kinematics/rope.hpp; the launcher's own muzzle, the
+///   point the sim launches the hook from and its rope's owner end) as a chain of opaque cylinders
+///   (one per consecutive point pair) in `k_grapple_line_color`. So the rope wraps the same edges
+///   and round pivots, with their arcs, as the sim's. While the hook flies or holds (`k_flying`,
+///   `k_attached`) a hook head is added at the rope's last point: an opaque sphere in
+///   `k_grapple_hook_color` of radius max(the `k_grapple_hook` body radius, its camera distance *
+///   `k_grapple_hook_target_px` / 2 / `viewport_px_per_radian`). Draws nothing when
+///   `grappleRopeGeometry` returns fewer than two points (a `k_idle` grapple) or for a segment
+///   whose own two points coincide (a degenerate, zero-length leg -- skipped, not a reason to skip
+///   the rest of the polyline). From state alone, so a joined client draws a remote hook in flight,
+///   its pivots and its retract identically -- an attached rope's anchor follows a hooked
+///   agent/flag every tick (`applyGrappleTethers`), so the last leg stays attached to it, not a
+///   fixed cast point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
 ///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on. Two
 ///   corrections per segment, both keyed off `camera_pos_mm`: (1) the near end is pushed out along

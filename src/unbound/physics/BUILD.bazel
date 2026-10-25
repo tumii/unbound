@@ -948,6 +948,7 @@ cc_test(
         "//unbound/kinematics:rope",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
+        "//unbound/kinematics:weapon_pose",
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:rope",
