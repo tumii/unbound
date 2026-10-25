@@ -1583,27 +1583,36 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
 }
 
 // The grapple rope (2D, polyline): draws animation/grapple_pose.hpp's
-// grappleRopeGeometry(state, ropePath(grapple, muzzle, anchor, map.structures).points_mm, muzzle)
-// with muzzle = grappleMuzzlePoint(state, aim.frame) -- the rope's player end is the launcher's own
-// muzzle, the same point the sim launches from and pulls at -- as a chain of line segments, each
-// pair of consecutive points projected the same way drawArm's segments are (sliceCoordinate for the
-// horizontal axis, z as-is), in k_grapple_line_color -- the same geometry, pivots and arcs the 3D
-// backend's addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg follows a
-// hooked agent/flag every tick, so it stays attached to it, not a fixed cast point. While the hook
-// flies or holds, a hook head disc in k_grapple_hook_color sits on the last point: at least
-// k_grapple_hook_target_px wide and at least the hook body's own radius. ISSUE 26-09-16-04 Grapple
-// grip reach and cord anchor
+// grappleRopeGeometry(state, ropePath(grapple, muzzle, anchor, map.structures).points_mm, hand)
+// with muzzle = grappleMuzzlePoint(state, aim.frame) (the sim's rope owner end) and hand = the
+// front-face centre of the launcher drawArmWeaponBox draws (armWeaponBoxPose with BodyMotion{}),
+// so the rope leaves the drawn launcher also while it swings back -- as a chain of line segments,
+// each pair of consecutive points projected the same way drawArm's segments are (sliceCoordinate
+// for the horizontal axis, z as-is), in k_grapple_line_color -- the same geometry, pivots and arcs
+// the 3D backend's addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg
+// follows a hooked agent/flag every tick, so it stays attached to it, not a fixed cast point. While
+// the hook flies or holds, a hook head disc in k_grapple_hook_color sits on the last point: at
+// least k_grapple_hook_target_px wide and at least the hook body's own radius. ISSUE 26-09-16-04
+// Grapple grip reach and cord anchor
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     GameMap const& map, PlayerState const& state, WeaponAim const& aim) {
+                     GameMap const& map, PlayerState const& state,
+                     AgentPresentation const& presentation, WeaponAim const& aim, TickPoint now) {
     if (state.live.grapple.phase == GrapplePhase::k_idle) return;
     Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
-    Vec3<double> const hand_mm{muzzle.x.numerical_value_in(mm), muzzle.y.numerical_value_in(mm),
-                               muzzle.z.numerical_value_in(mm)};
+    Vec3<double> const owner_end_mm{muzzle.x.numerical_value_in(mm),
+                                    muzzle.y.numerical_value_in(mm),
+                                    muzzle.z.numerical_value_in(mm)};
+    WeaponBoxPose const launcher = armWeaponBoxPose(state, aim, now, BodyMotion{}, presentation);
+    Vec3<Length> const launcher_front =
+        launcher.center + launcher.forward * launcher.half_extents.z;
+    Vec3<double> const hand_mm{launcher_front.x.numerical_value_in(mm),
+                               launcher_front.y.numerical_value_in(mm),
+                               launcher_front.z.numerical_value_in(mm)};
     Vec3<double> const anchor_mm{
         static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(mm)),
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(mm)),
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(mm))};
-    RopePath const path = ropePath(state.live.grapple, hand_mm, anchor_mm, map.structures);
+    RopePath const path = ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
     GrappleRope const rope = grappleRopeGeometry(state, path.points_mm, hand_mm);
     if (rope.points_mm.size() < 2) return;
 
@@ -1710,7 +1719,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawHeldPlaceable(renderer, camera, slice, state, aim, now, color);
     drawArm(renderer, camera, slice, state, presentation, aim, now, flags, flag_presentation,
             player_color, effect_color);
-    drawGrappleLine(renderer, camera, slice, map, state, aim);
+    drawGrappleLine(renderer, camera, slice, map, state, presentation, aim, now);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name,
                           player_color, effect_color);
 }

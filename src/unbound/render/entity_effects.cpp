@@ -913,23 +913,36 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::GameMap const& map,
-                    unbound::WeaponAim const& aim, unbound::render3d::Vec3 const& camera_pos_mm,
-                    double viewport_px_per_radian) {
+                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
+                    unbound::TickPoint now, unbound::BodyMotion const& motion,
+                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
     if (state.live.grapple.phase == unbound::GrapplePhase::k_idle) return;
     unbound::Vec3<unbound::Length> const muzzle = unbound::grappleMuzzlePoint(state, aim.frame);
-    unbound::Vec3<double> const hand_mm{muzzle.x.numerical_value_in(unbound::mm),
-                                        muzzle.y.numerical_value_in(unbound::mm),
-                                        muzzle.z.numerical_value_in(unbound::mm)};
+    unbound::Vec3<double> const owner_end_mm{muzzle.x.numerical_value_in(unbound::mm),
+                                             muzzle.y.numerical_value_in(unbound::mm),
+                                             muzzle.z.numerical_value_in(unbound::mm)};
+    unbound::WeaponBoxPose const launcher =
+        unbound::armWeaponBoxPose(state, aim, now, motion, presentation);
+    unbound::Vec3<unbound::Length> const launcher_front =
+        launcher.center + launcher.forward * launcher.half_extents.z;
+    unbound::Vec3<double> const hand_mm{launcher_front.x.numerical_value_in(unbound::mm),
+                                        launcher_front.y.numerical_value_in(unbound::mm),
+                                        launcher_front.z.numerical_value_in(unbound::mm)};
     unbound::Vec3<double> const anchor_mm{
         static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(unbound::mm)),
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(unbound::mm)),
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(unbound::mm))};
     unbound::RopePath const path =
-        unbound::ropePath(state.live.grapple, hand_mm, anchor_mm, map.structures);
+        unbound::ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
     unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, path.points_mm, hand_mm);
     if (rope.points_mm.size() < 2) return;
 
     SDL_FColor const color = k_grapple_line_color;
+    double const half_angle_rad = (k_grapple_line_target_px * 0.5) / viewport_px_per_radian;
+    auto const camera_distance = [&](unbound::render3d::Vec3 const& p) {
+        return unbound::render3d::length(
+            {camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
+    };
 
     // Per-segment treatment applied to each leg of
     // the polyline in turn: a first-person view's eye sits right next to the rope's own near end,
@@ -948,41 +961,39 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         // Push the near end out along `dir` until it is at least
         // k_grapple_line_min_camera_distance_mm from the camera (a no-op once it already is, e.g.
         // every remote agent's own cord), never past the segment's own midpoint.
-        unbound::render3d::Vec3 near_to_camera = {camera_pos_mm.x - near_point.x,
-                                                  camera_pos_mm.y - near_point.y,
-                                                  camera_pos_mm.z - near_point.z};
-        double near_camera_distance_mm = unbound::render3d::length(near_to_camera);
-        if (near_camera_distance_mm < k_grapple_line_min_camera_distance_mm) {
-            double const push_mm =
-                std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
-            near_point = {near_point.x + dir.x * push_mm, near_point.y + dir.y * push_mm,
-                          near_point.z + dir.z * push_mm};
-            near_to_camera = {camera_pos_mm.x - near_point.x, camera_pos_mm.y - near_point.y,
-                              camera_pos_mm.z - near_point.z};
-            near_camera_distance_mm = unbound::render3d::length(near_to_camera);
+        double travelled = 0.0;
+        if (camera_distance(near_point) < k_grapple_line_min_camera_distance_mm) {
+            travelled = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
         }
 
-        unbound::render3d::Vec3 const delta = {
-            far_point.x - near_point.x, far_point.y - near_point.y, far_point.z - near_point.z};
-        double const length = unbound::render3d::length(delta);
-        if (length < 1e-6) continue;
-        unbound::render3d::Vec3 const midpoint = {(near_point.x + far_point.x) * 0.5,
-                                                  (near_point.y + far_point.y) * 0.5,
-                                                  (near_point.z + far_point.z) * 0.5};
-
-        // Screen-space width bound: size the radius from the near end's own distance to the
-        // camera (the segment's worst -- closest -- point, so this bounds the apparent width
-        // everywhere along it), so the cord subtends a near-constant k_grapple_line_target_px
-        // full width on screen regardless of range. Small-angle approximation (radius = distance
-        // * half_angle_rad), safe at the sub-degree angles a 2-3px target implies at any sane
-        // viewport height.
-        double const half_angle_rad = (k_grapple_line_target_px * 0.5) / viewport_px_per_radian;
-        double const radius_mm =
-            std::max(k_grapple_line_min_radius_mm,
-                     std::max(near_camera_distance_mm, k_grapple_line_min_camera_distance_mm) *
-                         half_angle_rad);
-
-        entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+        // Screen-space width bound, piece by piece: each piece's radius is sized from its own
+        // closer end's distance to the camera, and a piece is at most a quarter of that distance
+        // long, so the cord subtends close to k_grapple_line_target_px along its whole length --
+        // a single radius for a long leg seen from one end would fall below a pixel toward the far
+        // end and the drawn cord would stop short of the hook. Small-angle approximation (radius
+        // = distance * half_angle_rad).
+        while (full_length - travelled > 1e-6) {
+            unbound::render3d::Vec3 const piece_start = {near_point.x + dir.x * travelled,
+                                                         near_point.y + dir.y * travelled,
+                                                         near_point.z + dir.z * travelled};
+            double const start_distance =
+                std::max(camera_distance(piece_start), k_grapple_line_min_camera_distance_mm);
+            double const piece_length = std::min(full_length - travelled, start_distance * 0.25);
+            unbound::render3d::Vec3 const piece_end = {piece_start.x + dir.x * piece_length,
+                                                       piece_start.y + dir.y * piece_length,
+                                                       piece_start.z + dir.z * piece_length};
+            double const closer_distance =
+                std::max(std::min(camera_distance(piece_start), camera_distance(piece_end)),
+                         k_grapple_line_min_camera_distance_mm);
+            double const radius_mm =
+                std::max(k_grapple_line_min_radius_mm, closer_distance * half_angle_rad);
+            unbound::render3d::Vec3 const midpoint = {(piece_start.x + piece_end.x) * 0.5,
+                                                      (piece_start.y + piece_end.y) * 0.5,
+                                                      (piece_start.z + piece_end.z) * 0.5};
+            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, piece_length * 0.5,
+                                                color);
+            travelled += piece_length;
+        }
     }
 
     unbound::GrapplePhase const phase = state.live.grapple.phase;
@@ -990,8 +1001,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
         return;
     }
     unbound::render3d::Vec3 const hook = toRenderVec3(rope.points_mm.back());
-    double const hook_camera_distance_mm = unbound::render3d::length(
-        {camera_pos_mm.x - hook.x, camera_pos_mm.y - hook.y, camera_pos_mm.z - hook.z});
+    double const hook_camera_distance_mm = camera_distance(hook);
     double const hook_body_radius_mm =
         unbound::weapon::describe(unbound::weapon::ProjectileType::k_grapple_hook)
             .radius.numerical_value_in(unbound::mm);

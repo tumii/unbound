@@ -1505,7 +1505,8 @@ class Renderer3d final : public Renderer {
                                        frame_tick, color, motion, s.suit_model, m_suit_meshes,
                                        armor, effect);
                 endSuitLighting();
-                render::addGrappleLine(*m_entity, agent.state, *m_map, remote_aim, cam.position,
+                render::addGrappleLine(*m_entity, agent.state, *m_map, agent.presentation,
+                                       remote_aim, frame_tick, motion, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
                 // view mode (a peer's own first-person view is irrelevant here).
@@ -1627,7 +1628,8 @@ class Renderer3d final : public Renderer {
                     endSuitLighting();
                 }
                 // ISSUE 26-09-13-01 Fix grapple cord visibility, origin and colour
-                render::addGrappleLine(*m_entity, s.ego, *m_map, ego_aim, cam.position,
+                render::addGrappleLine(*m_entity, s.ego, *m_map, s.ego_presentation, ego_aim,
+                                       frame_tick, ego_motion, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
                 // today, but the shell still draws -- the cull-none pipeline handles the eye
