@@ -31,6 +31,11 @@ layout(set = 3, binding = 1) uniform RubberParams {
     vec4 color;              // rgb: payload colour
     vec4 params;             // x: count, y: rim width (mm), z: fill strength
 } rubber;
+// The rim band is never narrower than this many screen pixels (fwidth of the distance to the
+// centre), so it stays a solid ring at range and at grazing angles; up close it is the block's rim
+// width. The band is the full lit payload colour, so it reads as a border even while its glow is
+// off.
+const float k_rubber_rim_min_px = 2.0;
 
 // ---------------------------------------------------------------------------
 // Tuning constants (k_...): hand-edited between sessions -- do not silently
@@ -124,9 +129,14 @@ void main() {
         vec3 to_c = rubber.center_radius[i].xyz - v_world_pos;
         float d = length(to_c);
         float r = rubber.center_radius[i].w;
+        float rim_width = max(rubber.params.y, fwidth(d) * k_rubber_rim_min_px);
         if (d <= r && dot(rubber_n, to_c) >= 0.0) {
-            lit = mix(lit, rubber.color.rgb * light, rubber.params.z);
-            if (d >= r - rubber.params.y) emissive += rubber.color.rgb * rubber.rim[i].x;
+            if (d >= r - rim_width) {
+                lit = rubber.color.rgb * light;
+                emissive += rubber.color.rgb * rubber.rim[i].x;
+            } else {
+                lit = mix(lit, rubber.color.rgb * light, rubber.params.z);
+            }
         }
     }
 
