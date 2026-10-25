@@ -414,6 +414,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .behavior = ImpactBehavior::k_sticky,
          .payload = PayloadType::k_none,
          .cooldown = 1'500'000'000 * ns,
+         .launch_speed = 80'000 * mm / s,
          .lifetime = 1'000'000'000 * ns},
         {//
          .type = WeaponType::k_protector,
