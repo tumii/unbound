@@ -2660,3 +2660,22 @@ cc_library(
         "//unbound/state:rubber_patch",
     ],
 )
+
+cc_test(
+    name = "rubber_patch_visual_test",
+    srcs = ["rubber_patch_visual_test.cc"],
+    deps = [
+        ":glow",
+        ":glow_tuning",
+        ":rubber_patch_visual",
+        "//unbound/common:color",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:rubber_patch",
+        "//unbound/kinematics:rubber_patch",
+        "//unbound/state:rubber_patch",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
