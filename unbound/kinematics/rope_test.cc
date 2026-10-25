@@ -23,7 +23,7 @@ namespace {
 using namespace mp_units::si::unit_symbols;
 
 constexpr double k_pi = std::numbers::pi;
-constexpr double k_rope_mm = 15.0;  // an arbitrary rope radius for the axis kernel
+constexpr double k_rope_mm = 15.0;
 constexpr double k_eps = 1e-6;
 
 using V = Vec3<double>;
@@ -135,9 +135,9 @@ TEST(RopePivotAxisTest, TaperedBoxTopCornersApplyTheInsets) {
 
 TEST(RopePivotAxisTest, YawedBoxCornersAreRotatedAboutTheCentre) {
     StructurePrimitive s = box(100, 200, 0, 400, 300, 200);
-    s.yaw_rad = k_pi / 2;                    // local (x, y) -> (-y, x)
-    V const b0{100 + 300, 200 - 400, -200};  // local (-400, -300)
-    V const b1{100 + 300, 200 + 400, -200};  // local (+400, -300)
+    s.yaw_rad = k_pi / 2;
+    V const b0{100 + 300, 200 - 400, -200};
+    V const b1{100 + 300, 200 + 400, -200};
     V const t1{100 + 300, 200 + 400, 200};
     expectEdge(s, 0, b0, b1);
     expectEdge(s, 9, b1, t1);
@@ -365,7 +365,7 @@ TEST(RopePathTest, OneEdgePivotListsItsContactsAndAddsItsArc) {
     RopePivot& pv = g.pivots[0];
     pv.kind = RopePivotKind::k_edge;
     pv.structure = 0;
-    pv.feature = 10;  // b2 -> t2, the vertical edge at (+1000, +1000)
+    pv.feature = 10;
     pv.winding = 1;
     pv.wrapped_urad = static_cast<std::int32_t>(std::lround(k_pi / 2 * 1e6));
     V const owner_pt{1000 + rr, 1000, 800}, far_pt{1000, 1000 + rr, 900};
@@ -404,7 +404,7 @@ TEST(RopePathTest, TwoTurnsOnAPoleEmitInteriorArcPointsAtTheAxisRadius) {
     V const owner{big_r, -5000, 1000}, far{big_r, 5000, 2000};
 
     RopePath const path = ropePath(g, owner, far, structures);
-    double const wq = pv.wrapped_urad * 1e-6;  // the stored, quantized angle
+    double const wq = pv.wrapped_urad * 1e-6;
     int const interior =
         static_cast<int>(std::ceil(wq / (2 * k_pi) * k_rope_arc_samples_per_turn)) - 1;
     ASSERT_EQ(path.points_mm.size(), static_cast<std::size_t>(4 + interior));

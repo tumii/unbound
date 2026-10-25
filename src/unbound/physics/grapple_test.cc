@@ -45,7 +45,7 @@ using namespace mp_units::si::unit_symbols;
 
 Vec3Point<ExactLength> const k_k_origin{0 * mm, 0 * mm, 1000 * mm};
 Vec3<double> const k_k_dir_plus_x{1.0, 0.0, 0.0};
-MilliMeterF64 const k_k_short_range = 12000.0 * mm;  // see the file's own top comment
+MilliMeterF64 const k_k_short_range = 12000.0 * mm;
 
 // A flat floor at z = 0, well below every horizontal cast in this file (k_k_origin sits at z =
 // 1000mm) -- the ground-outcome check (clearanceAlong) never fires for a
@@ -189,8 +189,8 @@ TEST(GrappleCastTest, AimingDownAtOpenGroundStopsAtTheGroundAsAGroundHit) {
 // where in the span it sits.
 TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
     std::vector<StructurePrimitive> const solids = {
-        makeBox(20500.0, 500.0, 1000.0, 1000.0),  // stands in for a farther map structure
-        makeBox(8500.0, 500.0, 1000.0, 1000.0),   // stands in for a nearer deployable
+        makeBox(20500.0, 500.0, 1000.0, 1000.0),
+        makeBox(8500.0, 500.0, 1000.0, 1000.0),
     };
     std::vector<PlayerState> const agents;
 
@@ -423,7 +423,7 @@ TEST(HookLaunchVelocityTest, IsTheShooterVelocityPlusTheAimTimesTheRowLaunchSpee
 
     Vec3<ExactSpeed> const v = hookLaunchVelocity(basis);
 
-    Speed const one = 1.0 * mm / s;  // the whole-mm/s rounding
+    Speed const one = 1.0 * mm / s;
     EXPECT_QUANTITY_NEAR(Speed{basis.shooter_velocity.x} + launch * 0.6, Speed{v.x}, one);
     EXPECT_QUANTITY_NEAR(Speed{basis.shooter_velocity.y} + launch * 0.8, Speed{v.y}, one);
     EXPECT_QUANTITY_NEAR(Speed{basis.shooter_velocity.z}, Speed{v.z}, one);
