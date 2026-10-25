@@ -82,7 +82,8 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
 void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                                          MovementConstraint const& constraint,
                                          std::vector<DeployableState> const& deployables,
-                                         std::vector<PlayerState> const& agents) {
+                                         std::vector<PlayerState> const& agents,
+                                         std::span<RubberPatch const> rubber_patches) {
     // Defensive: cap catch-up to avoid runaway if a fire event is absurdly old.
     constexpr int k_max_catchup_ticks = 500;
     std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
@@ -99,7 +100,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
         while (steps < k_max_catchup_ticks &&
                (t.stepped_to < now_tick || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
-            t.state = stepProjectile(t.state, map, next, constraint, solids);
+            t.state = stepProjectile(t.state, map, next, constraint, solids, rubber_patches);
             if (t.state.scratch.bounced_this_tick) {
                 m_bounces.push_back(BounceEvent{next, t.state.spawn.owner, t.state.spawn.id,
                                                 t.state.spawn.weapon, t.state.live.position,

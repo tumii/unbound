@@ -3090,9 +3090,7 @@ std::string loadoutTablesJson() {
     }
     out << "],\"payloads\":[";
     bool first_payload = true;
-    for (weapon::PayloadType const payload :
-         {weapon::PayloadType::k_explosive, weapon::PayloadType::k_impulse,
-          weapon::PayloadType::k_shock}) {
+    for (weapon::PayloadType const payload : armThrowPayloads()) {
         if (!first_payload) out << ",";
         first_payload = false;
         out << "{\"token\":" << jsonString(std::string(weapon::name(payload)))

@@ -13,6 +13,7 @@
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "unbound/common/angle.hpp"
@@ -245,7 +246,8 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint,
-                               std::span<StructurePrimitive const> solids) {
+                               std::span<StructurePrimitive const> solids,
+                               std::span<RubberPatch const> rubber_patches) {
     NanosecondI64 const tick = k_physics_tick_ns * ns;
     bool const countdown_running = prev.live.armed_remaining_ns > 0 * ns;
     NanosecondI64 const counted_down =
@@ -272,12 +274,25 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     weapon::ProjectileDescription const physics = weapon::describe(projectileBody(prev));
     bool const shockwave = projectileBody(prev) == weapon::ProjectileType::k_shockwave;
     Length const radius = shockwave ? Length{physics.radius * 0.0} : Length{physics.radius};
+    Vec3<Length> new_pos;
+    /// \brief The rubber reflection of `v` off `n` when the round, at the current `new_pos`, is on
+    ///   an active rubber patch and fast enough to bounce; nullopt otherwise and for shockwave
+    ///   parts.
+    auto const rubber_response = [&](Vec3<Speed> const& v,
+                                     Vec3<double> const& n) -> std::optional<Vec3<Speed>> {
+        if (shockwave || rubber_patches.empty()) return std::nullopt;
+        if (!touchesRubberPatch(rubber_patches, now, new_pos, new_pos, radius, n)) {
+            return std::nullopt;
+        }
+        return rubberBounce(v, n);
+    };
     auto const bounced = [&](Vec3<Speed> const& v, Vec3<double> const& n, bool wall) {
         if (shockwave) {
             Speed const into = v.x * n.x + v.y * n.y + v.z * n.z;
             if (into >= 0.0 * mm / s) return v;
             return v - n * (into * 2.0);
         }
+        if (std::optional<Vec3<Speed>> const rubber = rubber_response(v, n)) return *rubber;
         return wall ? resolveWallImpact(v, n, physics.restitution)
                     : resolveImpactVelocity(v, n, physics.restitution);
     };
@@ -296,7 +311,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         physics.affected_by_gravity ? k_gravity_accel + air_drag_accel : air_drag_accel;
 
     Vec3<Speed> new_v = prev_v + accel * k_physics_tick;
-    Vec3<Length> new_pos = prev_pos + new_v * k_physics_tick;
+    new_pos = prev_pos + new_v * k_physics_tick;
 
     bool const walled_by_edge = projectileBehavior(prev) == weapon::ImpactBehavior::k_landing;
     if (!walled_by_edge && prev.live.left_map_at.has_value()) {
@@ -319,6 +334,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         if (into > max_into_face_speed) max_into_face_speed = into;
     };
     auto const note_contact_normal = [&](Vec3<double> const& normal) {
+        if (should_bounce && rubber_response(new_v, normal)) return;
         if (rule.lands && normal.z >= k_walk_support_cos) landed = true;
     };
 

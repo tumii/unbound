@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "src/unbound/net/game_events.hpp"
@@ -11,6 +12,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 
 namespace unbound {
@@ -93,9 +95,14 @@ class RemoteProjectileReconstructor {
     ///   `GameClient::state()`'s own `WorldState::agents`) or detaches it into free flight when
     ///   that agent is missing, dead or spawn-held. A step call that takes no catch-up tick moves
     ///   no attached round.
+    /// \detail `rubber_patches` is the client's current world's (`GameClient::state()`'s own
+    ///   `WorldState::rubber_patches`), forwarded to every `stepProjectile` catch-up call, so a
+    ///   reconstructed bouncing round bounces on a patch exactly as `stepProjectile` with those
+    ///   patches does; empty (the default) steps as without patches.
     void step(TickPoint now_tick, GameMap const& map, MovementConstraint const& constraint,
               std::vector<DeployableState> const& deployables,
-              std::vector<PlayerState> const& agents);
+              std::vector<PlayerState> const& agents,
+              std::span<RubberPatch const> rubber_patches = {});
 
     /// Current reconstructed remote projectiles for rendering.
     [[nodiscard]] std::vector<ProjectileState> const& projectiles() const;

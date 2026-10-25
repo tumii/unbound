@@ -23,6 +23,7 @@
 #include "unbound/kinematics/volume.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -459,9 +460,18 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 ///   no structure/deployable contact at all. `solids` is not defaulted: `stepWorld` always builds
 ///   and forwards it (worldSolids(map, next.deployables)) so a solids-empty session is
 ///   byte-identical to `map.structures` alone.
+/// \detail `rubber_patches`: a round whose contact rule bounces this tick, on a face contact (map
+///   edge, region wall, pinch, floor, ceiling, structure or deployable face) for which
+///   `touchesRubberPatch(rubber_patches, now, centre, centre, body radius, n)`
+///   (physics/rubber_patch.hpp) holds and `rubberBounce(velocity, n)` has a value, takes that
+///   reflection instead of its restitution response, and a landing round (`k_landing`) does not
+///   land on that contact. The centre is the round's position resolved for that contact. Rounds
+///   that do not bounce and shockwave parts are unaffected. An empty span (the default) gives
+///   exactly the result without patches.
 ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, TickPoint now,
                                MovementConstraint const& constraint,
-                               std::span<StructurePrimitive const> solids);
+                               std::span<StructurePrimitive const> solids,
+                               std::span<RubberPatch const> rubber_patches = {});
 
 /// \brief Whether `projectile_state` has outlived its weapon's lifetime at `now` -- the pure
 ///   lifetime backstop for a round that flew off without ever hitting anything.

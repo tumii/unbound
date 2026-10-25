@@ -15,6 +15,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -172,11 +173,14 @@ struct FireGateInputs {
 ///   spawn of this tick) -- a late spawn whose ids a later spawn already used is refused. A
 ///   refused spawn is dropped from the list and the step rerun without it, so it has no effect;
 ///   its `RejectedAction` joins the result's `output.rejected`.
+///   `rubber_patches` is forwarded to every `step` it runs (physics_world.hpp), so a contact on an
+///   active rubber patch resolves there exactly as in `step`; empty (the default) changes nothing.
 [[nodiscard]] AgentStep stepAuthored(PlayerState const& prev, PlayerControls const& controls,
                                      std::vector<AgentAction> actions, TickPoint now,
                                      GameMap const& map, MovementConstraint const& constraint,
                                      std::span<StructurePrimitive const> solids,
-                                     std::uint8_t live_owned_placed_count);
+                                     std::uint8_t live_owned_placed_count,
+                                     std::span<RubberPatch const> rubber_patches = {});
 
 /// \brief Judges one tick's authored actions of one author, in list order, exactly as stepWorld's
 ///   in-time apply path would at that tick: one entry per action, nullopt = passes.

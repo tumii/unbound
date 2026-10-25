@@ -1130,6 +1130,35 @@ TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
     });
 }
 
+// The payload list is built from armThrowPayloads(), so rubber is offered and every chassis has a
+// rubber blast entry; the tokens are exactly the payload names, in that order.
+TEST(ConfigServerTest, LoadoutTablesOfferRubberOnEveryChassis) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_rubber");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const at = response->find("\"payloads\":[");
+        ASSERT_NE(at, std::string::npos) << *response;
+        std::string const payloads = response->substr(at, response->find(']', at) - at);
+        std::vector<std::string> tokens;
+        for (std::size_t p = payloads.find("\"token\":\""); p != std::string::npos;
+             p = payloads.find("\"token\":\"", p + 1)) {
+            std::size_t const from = p + 9;
+            tokens.push_back(payloads.substr(from, payloads.find('"', from) - from));
+        }
+        EXPECT_EQ(tokens, (std::vector<std::string>{"explosive", "impulse", "shock", "rubber"}))
+            << payloads;
+        std::size_t const begin = response->find("\"grenade_blasts\":[");
+        ASSERT_NE(begin, std::string::npos);
+        std::string const blasts = response->substr(begin, response->find(']', begin) - begin);
+        for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
+            std::string const key = "{\"chassis\":\"" + std::string(weapon::name(c)) +
+                                    "\",\"payload\":\"rubber\",\"line\":";
+            EXPECT_NE(blasts.find(key), std::string::npos) << key << "\n" << blasts;
+        }
+    });
+}
+
 // The endpoint's Doxygen: each arm item's "capacity" object holds armCapacity(suit, item) per
 // suit, keyed "light", "medium", "heavy".
 TEST(ConfigServerTest, LoadoutTablesArmItemCapacityMatchesArmCapacityPerSuit) {
