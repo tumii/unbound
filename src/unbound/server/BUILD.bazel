@@ -248,6 +248,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:voice_line",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",

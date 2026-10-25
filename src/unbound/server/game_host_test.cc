@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <optional>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
@@ -3715,6 +3717,202 @@ TEST(GameHostSpawnHoldTest, TheHostsOwnReleaseFreesTheEgoOnce) {
     PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
     ASSERT_NE(a, nullptr);
     EXPECT_EQ(a->live.vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
+// --- Voice lines -----------------------------------------------------------
+
+// One joiner as the voice tests see it: its endpoint, reliable stream, id, and the voice lines
+// and chat lines it received.
+struct VoiceJoiner {
+    Channel* link = nullptr;
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::uint64_t agent_id = k_unspawned_agent_id;
+    std::vector<VoiceDelivery> voice;
+    std::vector<ChatLine> chat;
+};
+
+void pumpVoiceJoiner(VoiceJoiner& joiner) {
+    std::vector<std::vector<std::byte>> inner;
+    for (auto& [from, dg] : joiner.link->receive()) {
+        try {
+            joiner.stream.unwrap(std::move(dg), &inner);
+        } catch (std::exception const&) {
+        }
+    }
+    for (std::vector<std::byte> const& dg : inner) {
+        if (messageType(dg) == MessageType::k_voice_line)
+            joiner.voice.push_back(decodeVoiceLine(dg));
+        if (messageType(dg) == MessageType::k_chat_line) joiner.chat.push_back(decodeChatLine(dg));
+    }
+    for (std::vector<std::byte>& out : joiner.stream.drainOutgoing(++joiner.now_ticks)) {
+        joiner.link->send(std::move(out));
+    }
+}
+
+constexpr VoiceCall k_voice_all{VoiceLineId::k_shazbot, VoiceAudience::k_all,
+                                VoicePlacement::k_radio};
+constexpr VoiceCall k_voice_nearby{VoiceLineId::k_shazbot, VoiceAudience::k_nearby,
+                                   VoicePlacement::k_positional};
+
+// A host whose ego stands at the origin's row and whose joiners spawn, in join order, next to the
+// ego (`near`) and three hearing radii away (`far`), ignoring the spawn point.
+struct VoiceSession {
+    LoopbackLink link;
+    int spawns = 0;
+    GameHost host;
+    VoiceJoiner near;
+    VoiceJoiner far;
+
+    explicit VoiceSession(bool listen_host)
+        : host(
+              makeFlatMap(), egoWorld(listen_host), &link.server(),
+              [this](Loadout const&, double, double) {
+                  double const x = spawns++ == 0
+                                       ? 1'000.0
+                                       : 3.0 * static_cast<double>(k_voice_hearing_radius_mm);
+                  return makeAgent(x, 5'000.0, 0);
+              },
+              256, 5) {
+        host.configureServerInfo("voice", "maps/testbed.fpsmap", 8, listen_host);
+        near.link = &link.client();
+        far.link = &link.addClient();
+        near.agent_id = handshakeOn(host, link, *near.link, &near.stream);
+        far.agent_id = handshakeOn(host, link, *far.link, &far.stream);
+        pump(4);
+        near.voice.clear();
+        far.voice.clear();
+        near.chat.clear();
+        far.chat.clear();
+        (void)host.takeLocalVoiceLines();
+        (void)host.takeLocalChat();
+    }
+
+    static WorldState egoWorld(bool listen_host) {
+        WorldState initial;
+        if (listen_host) initial.agents = {makeAgent(0.0, 5'000.0, k_ego_agent_id)};
+        return initial;
+    }
+
+    void pump(int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            link.advance();
+            host.poll();
+            host.tick();
+            link.advance();
+            pumpVoiceJoiner(near);
+            pumpVoiceJoiner(far);
+        }
+    }
+};
+
+TEST(GameHostVoiceTest, AnAllCallReachesEveryJoinerOnceAndTheListenHostsEgo) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.far.agent_id, k_unspawned_agent_id);
+    s.host.postLocalVoiceCall(k_voice_all);
+    s.pump(6);
+    VoiceDelivery const expected{k_ego_agent_id, k_voice_all};
+    EXPECT_EQ(s.near.voice, std::vector<VoiceDelivery>{expected});
+    EXPECT_EQ(s.far.voice, std::vector<VoiceDelivery>{expected});
+    EXPECT_EQ(s.host.takeLocalVoiceLines(), std::vector<VoiceDelivery>{expected});
+    EXPECT_TRUE(s.host.takeLocalVoiceLines().empty()) << "drained";
+}
+
+TEST(GameHostVoiceTest, ADedicatedServerQueuesNoLocalVoiceLine) {
+    VoiceSession s(/*listen_host=*/false);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
+    s.pump(6);
+    EXPECT_EQ(s.near.voice.size(), 1u);
+    EXPECT_EQ(s.far.voice.size(), 1u);
+    EXPECT_TRUE(s.host.takeLocalVoiceLines().empty());
+}
+
+TEST(GameHostVoiceTest, ANearbyCallReachesTheNearJoinerOnly) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(s.far.agent_id, k_unspawned_agent_id);
+    s.host.postLocalVoiceCall(k_voice_nearby);
+    s.pump(6);
+    EXPECT_EQ(s.near.voice.size(), 1u);
+    EXPECT_TRUE(s.far.voice.empty());
+    EXPECT_EQ(s.host.takeLocalVoiceLines().size(), 1u) << "the speaker hears itself";
+}
+
+TEST(GameHostVoiceTest, ADroppedCallSendsNothing) {
+    VoiceSession s(/*listen_host=*/true);
+    s.host.requestLocalSpectate();  // a spectator's call is refused
+    s.host.postLocalVoiceCall(k_voice_all);
+    s.pump(6);
+    EXPECT_TRUE(s.near.voice.empty());
+    EXPECT_TRUE(s.far.voice.empty());
+    EXPECT_TRUE(s.host.takeLocalVoiceLines().empty());
+    EXPECT_TRUE(s.host.takeLocalChat().empty());
+}
+
+TEST(GameHostVoiceTest, ARateLimitedCallTellsOnlyTheSpeakerAndSendsNoLine) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    for (std::size_t i = 0; i < k_voice_rate_max_lines; ++i) {
+        s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
+    }
+    s.pump(6);
+    ASSERT_EQ(s.far.voice.size(), k_voice_rate_max_lines);
+    s.near.voice.clear();
+    s.far.voice.clear();
+    s.near.chat.clear();
+    s.far.chat.clear();
+    (void)s.host.takeLocalVoiceLines();
+    (void)s.host.takeLocalChat();
+
+    s.host.routeVoiceCall(s.near.agent_id, k_voice_all);
+    s.pump(6);
+    EXPECT_TRUE(s.near.voice.empty());
+    EXPECT_TRUE(s.far.voice.empty());
+    EXPECT_TRUE(s.host.takeLocalVoiceLines().empty());
+    ASSERT_EQ(s.near.chat.size(), 1u);
+    EXPECT_EQ(s.near.chat[0].from_agent, k_server_chat_agent_id);
+    EXPECT_TRUE(s.far.chat.empty());
+    EXPECT_TRUE(s.host.takeLocalChat().empty());
+}
+
+TEST(GameHostVoiceTest, AJoinersVoiceCallRoutesUnderItsOwnAgentId) {
+    VoiceSession s(/*listen_host=*/true);
+    ASSERT_NE(s.near.agent_id, k_unspawned_agent_id);
+    s.near.stream.send(encodeVoiceCall(k_voice_all));
+    s.pump(8);
+    VoiceDelivery const expected{s.near.agent_id, k_voice_all};
+    EXPECT_EQ(s.far.voice, std::vector<VoiceDelivery>{expected});
+    EXPECT_EQ(s.near.voice, std::vector<VoiceDelivery>{expected});
+    EXPECT_EQ(s.host.takeLocalVoiceLines(), std::vector<VoiceDelivery>{expected});
+}
+
+TEST(GameHostVoiceTest, AJoinerWithoutAnAgentIdIsIgnored) {
+    VoiceSession s(/*listen_host=*/true);
+    VoiceJoiner lurker;
+    lurker.link = &s.link.addClient();
+    lurker.link->send(encodeHello());  // never asks to spawn: no agent id
+    s.pump(4);
+    lurker.stream.send(encodeVoiceCall(k_voice_all));
+    for (std::vector<std::byte>& out : lurker.stream.drainOutgoing(++lurker.now_ticks)) {
+        lurker.link->send(std::move(out));
+    }
+    s.pump(6);
+    EXPECT_TRUE(s.near.voice.empty());
+    EXPECT_TRUE(s.far.voice.empty());
+    EXPECT_TRUE(s.host.takeLocalVoiceLines().empty());
+}
+
+TEST(GameHostVoiceTest, TheRecordFeedCarriesNoVoiceLine) {
+    VoiceSession s(/*listen_host=*/true);
+    s.host.setRecordFeed(true);
+    s.host.postLocalVoiceCall(k_voice_all);
+    s.pump(6);
+    ASSERT_EQ(s.near.voice.size(), 1u);
+    for (std::vector<std::byte> const& dg : s.host.takeRecordFeed()) {
+        EXPECT_NE(messageType(dg), MessageType::k_voice_line);
+    }
 }
 
 }  // namespace
