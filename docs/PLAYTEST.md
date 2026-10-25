@@ -390,6 +390,7 @@ Settings: `./play --host`, `game_mode = ctf`, `team_count = 2`, `bots = 3`, your
 - P-COLOR-05 Deployables and beams: as heavy place a protector, a mine and a marker turret, then shoot your protector: bodies in your team colour at full health, redden as damaged; the mine keeps its red payload plate and blinks red on alert; the protector shell in your effect colour (green). Hold V near a bot: your beam magenta; a CORE bot's beam cyan, a DEEP bot's orange, also side-on at 30 m. Wrong: a beam reads white. Over: beams so thin and dim without glow that they are lost at 30 m.
 - P-COLOR-06 2D (`--//src/unbound/render:backend=2d`): capsules in team colours, nameplates in player colours, shield border in effect colour; capsules readable against the slice background.
 - P-COLOR-07 FFA (`game_mode = roam`), two humans with different colours: under `canonical` each keeps their own thrusters and emissives on gunmetal plates. Under `override` with `color_own_effect = #FFFFFF` at 100 and `color_enemy_effect = #FF0000` at 100, on the host: your own thrusters white, the other player's red. Wrong: your own suit red.
+- P-COLOR-09 2D mine: `--//src/unbound/render:backend=2d`, place a mine as heavy and let a bot trigger the alert; PrintScreen the armed and the alerting mine for the art critic. The alert red stays by decision.
 - P-COLOR-08 Joining client: `./play --host`, place a protector and a mine as the host on DEEP; `./play --connect 127.0.0.1` with different colours, and before ever spawning, watch (F8) and look at the host's deployables and wrist beam: host's DEEP colours, not the joiner's. Wrong: the host's mine body in the joiner's team colour.
 
 ## AUD Audio
@@ -403,6 +404,7 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
 - P-AUD-06 Getting hit: chaingun graze, direct disc, near-lethal mortar: louder, longer, harsher with severity; a fall from height and a crash into a player give an "oomph", not the hit sound; same on the joiner.
 - P-AUD-07 Bounces: bouncy grenades on rock and a structure, thrown flag against a wall, hover mine before settling. One tock per bounce, louder for harder, silent once rolling. Joiner: own grenade bounces with no delay; another player's where it visibly bounces.
 - P-AUD-08 Loops: ski a long slope, ride an attach face for 10 s, dash into overcharge (and get shocked). Low warm ski hum, steady attach hum without breaks (hold continuity), low electric buzz while overcharged, jet noise normal.
+  - Also as a joiner (`--connect 127.0.0.1`), watch the host ride an attach face for 10 s: hum present and steady, rising with harder carves as on the host. Over: pinned at the top; under: barely moves (tune `k_attach_work_reference_mm_s`). Known: on a plumb wall, turning the view against the run may not raise the hum (issue 26-10-25-03).
 - P-AUD-09 Flags (ctf, map with stands): grab, drop (die carrying), throw, capture. Rising swoosh, falling swoosh (also for a throw), fanfare, all centred.
 - P-AUD-10 Replay tape: record 2 min with fights (`--host`, F9), `./play --replay replays/<file>`.
   - Keypad - to 50 %, 25 %, 5 %: lower and slower, a playing sound bends with the key press.
@@ -410,9 +412,14 @@ Settings: headphones, default `master_volume_percent`, 3D view. Nothing in the s
   - Keypad / mid-explosion: silence; again: explosion continues.
   - Right (jump): instant silence, no stuck sounds.
   - Keypad + to 400 %: high, short, no pile-up. Wrong: doubled sounds after a direction change, sounds continuing after a jump.
-  - Live spool (`spectator_rewind_buffer = true`, watch, Left to rewind, End to go live): old sounds cut cleanly both ways.
+  - Live spool (`spectator_rewind_buffer = true`, watch, Left to rewind, End to go live): old sounds cut cleanly both ways; rewind while a fight goes on: no live sound in the frame you rewind; End: live sounds resume on the first frame back.
+  - Kill and swing on the tape: forward, a swing and a death play once each; backwards, both play reversed.
 
-- P-AUD-11 Chaingun fire (S, M, L): hold fire at a wall in first and third person, then a bot firing at you from 20 m: a deep, punchy "brrrt", louder than before but not over disc fire or explosions; L deepest, S tightest; remote fire duller and quieter (Wrong: the old hiss/click; Over: a boomy rumble that masks other cues, or barely audible on laptop speakers; name the speaker type).
+- P-AUD-11 Chaingun fire (S, M, L): hold fire at a wall in first and third person, then a bot firing at you from 20 m: a deep, punchy "brrrt", louder than before but not over disc fire or explosions; L deepest, S tightest; remote fire duller and quieter (Wrong: the old hiss/click; Over: a boomy rumble that masks other cues, or barely audible on laptop speakers; name the speaker type).- P-AUD-12 Kill and death: `bots = 6`, `game_mode = tdm`, `--host`. Kill a bot, die to a bot, press K, crater from a height. Correct: on your kill a short rising two-note plus the bot's falling death sound from where it died; on your own deaths the death sound centred (K and crater too, without the kill note); bot-on-bot deaths faint from their place. Repeat as a joiner at 50-150 ms ping: same cues, one round trip later. Over: the death sound masks fire and explosions, or the kill note is louder than the hit pling. Expected: the kill-cam replays your death sound at the replayed moment.
+- P-AUD-13 Swings: as a joiner, swing the blade and the lance (light and heavy) near a host bot that swings at you. Your swing is instant; the bot's is heard from its side when its wedge shows; replay the recording and hear both. Wrong: silent remote swings.
+- P-AUD-14 Joiner explosion lead: joiner at 100-150 ms ping, host fires discs and mortars into terrain near you. Correct: the blast sounds when the round visibly hits the ground, not a beat later, never doubled; shots that hit an agent still sound at the server's word.
+- P-AUD-15 Zoom listener: crater from a height (or K). During the 4 s zoom-out, sounds follow the camera upward: nearby fights fade and pan with the camera's yaw. Wrong: sound stuck at the previous pose.
+
 ## NET Netcode
 Settings: two real machines on a LAN where possible, else `--host` + `--connect 127.0.0.1`; local `./play` runs the 60 ms simulated-ping client path. Two instances on one machine need different configs (`UNBOUND_CONFIG_DIR=/tmp/ub2 ./play --connect ...`).
 

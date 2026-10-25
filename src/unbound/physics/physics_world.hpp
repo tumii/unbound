@@ -436,6 +436,7 @@ struct AgentStep {
 ///   the line, outside the play area (a slice at y = 30 m over a 20 m circle leaves it at
 ///   y = 30000 mm), so containment is NOT guaranteed for such a line.
 /// \todo ISSUE 26-08-03-02 Capsule and projectile map-collision backstop and ordering
+/// \todo ISSUE 26-10-25-03 Attach hum stays silent when the heading turns against the run
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 
