@@ -238,6 +238,7 @@ cc_test(
     srcs = ["game_host_test.cc"],
     deps = [
         ":game_host",
+        ":server_command",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/client:game_client",
         "//src/unbound/net",

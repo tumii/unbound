@@ -15,6 +15,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -2998,6 +2999,41 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, k_period);
     ReliableStream stream;
     ASSERT_NE(handshake(host, link, &stream), k_unspawned_agent_id);
+    // A second joiner that moves to spectators: it gets the same events.
+    Channel& spectator_link = link.addClient();
+    ReliableStream spectator_stream;
+    ASSERT_NE(handshakeOn(host, link, spectator_link, &spectator_stream), k_unspawned_agent_id);
+    spectator_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
+    std::int64_t spectator_now = 1000;
+    std::vector<NetGameEvent> spectator_received;
+    auto const drain_spectator = [&] {
+        for (std::vector<std::byte>& out : spectator_stream.drainOutgoing(++spectator_now)) {
+            spectator_link.send(std::move(out));
+        }
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : spectator_link.receive()) {
+            spectator_stream.unwrap(std::move(dg), &inner);
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
+            spectator_received.insert(spectator_received.end(), batch.begin(), batch.end());
+        }
+    };
+    for (int t = 0; t < 2 * k_period; ++t) {  // settle the spectate and flush join-time events
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        drain_spectator();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+    }
+    std::vector<CommandPlayer> const players = host.commandPlayers();
+    ASSERT_TRUE(std::any_of(players.begin(), players.end(), [](CommandPlayer const& p) {
+        return p.team == k_spectator_team;
+    })) << "test setup: the second joiner did not spectate";
+    spectator_received.clear();
 
     std::vector<NetGameEvent> produced;
     std::vector<NetGameEvent> received;
@@ -3031,6 +3067,7 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
                 received.insert(received.end(), batch.begin(), batch.end());
             }
             largest_flush = std::max(largest_flush, flushed);
+            drain_spectator();
         }
     };
     run(6 * k_period, true);
@@ -3044,6 +3081,12 @@ TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
         EXPECT_EQ(received[i].tick, produced[i].tick) << i;
         EXPECT_EQ(received[i].projectile_id, produced[i].projectile_id) << i;
         EXPECT_EQ(received[i].owner, produced[i].owner) << i;
+        EXPECT_NE(received[i].kind, NetEventKind::k_bounce) << i;
+    }
+    ASSERT_EQ(spectator_received.size(), produced.size()) << "the spectator missed events";
+    for (std::size_t i = 0; i < produced.size(); ++i) {
+        EXPECT_EQ(spectator_received[i].kind, produced[i].kind) << i;
+        EXPECT_EQ(spectator_received[i].projectile_id, produced[i].projectile_id) << i;
     }
 }
 
