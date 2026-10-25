@@ -36,9 +36,11 @@
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rope.hpp"
 #include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // Round-trip: serialize -> deserialize must reproduce every authoritative
 // field exactly. A deliberately
@@ -2448,6 +2450,97 @@ TEST(SerializationTest, GrapplePivotCountAboveMaxPivotsThrows) {
     ASSERT_FALSE(world.agents.empty());
     world.agents[0].live.grapple.pivot_count = static_cast<std::uint8_t>(k_rope_max_pivots + 1);
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+TEST(SerializationTest, FlyingHookRoundTripsItsVelocityAndTimer) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_flying;
+    grapple.anchor = Vec3Point<ExactLength>{1234 * mm, -5678 * mm, 910 * mm};
+    grapple.hook_velocity = Vec3<ExactSpeed>{-80'000 * mm / s, 12'345 * mm / s, -987 * mm / s};
+    grapple.remaining_ns = 250'000'000 * ns;
+
+    AgentGrapple const got =
+        deserializeWorldState(serializeWorldState(world)).agents[0].live.grapple;
+    EXPECT_EQ(got.phase, GrapplePhase::k_flying);
+    EXPECT_QUANTITY_EQ(grapple.anchor.x, got.anchor.x);
+    EXPECT_QUANTITY_EQ(grapple.anchor.y, got.anchor.y);
+    EXPECT_QUANTITY_EQ(grapple.anchor.z, got.anchor.z);
+    EXPECT_QUANTITY_EQ(grapple.hook_velocity.x, got.hook_velocity.x);
+    EXPECT_QUANTITY_EQ(grapple.hook_velocity.y, got.hook_velocity.y);
+    EXPECT_QUANTITY_EQ(grapple.hook_velocity.z, got.hook_velocity.z);
+    EXPECT_EQ(got.remaining_ns, grapple.remaining_ns);
+}
+
+TEST(SerializationTest, RetractingHookRoundTrips) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_retracting;
+    grapple.anchor = Vec3Point<ExactLength>{-300 * mm, 400 * mm, 500 * mm};
+    grapple.remaining_ns = 100'000'000 * ns;
+
+    AgentGrapple const got =
+        deserializeWorldState(serializeWorldState(world)).agents[0].live.grapple;
+    EXPECT_EQ(got.phase, GrapplePhase::k_retracting);
+    EXPECT_QUANTITY_EQ(grapple.anchor.x, got.anchor.x);
+    EXPECT_EQ(got.remaining_ns, grapple.remaining_ns);
+}
+
+TEST(SerializationTest, GrapplePhaseAtOrPastTheCountThrows) {
+    WorldState world = makeVariedWorld();
+    ASSERT_FALSE(world.agents.empty());
+    world.agents[0].live.grapple.phase = static_cast<GrapplePhase>(k_grapple_phase_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
+}
+
+namespace {
+
+WorldState worldWithOnePivot(RopePivot const& pivot) {
+    WorldState world = makeVariedWorld();
+    AgentGrapple& grapple = world.agents[0].live.grapple;
+    grapple.phase = GrapplePhase::k_attached;
+    grapple.pivot_count = 1;
+    grapple.pivots[0] = pivot;
+    return world;
+}
+
+RopePivot validEdgePivot() {
+    return RopePivot{RopePivotKind::k_edge,
+                     0,
+                     4,
+                     1,
+                     500'000,
+                     Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm},
+                     Vec3Point<ExactLength>{10 * mm, 0 * mm, 0 * mm}};
+}
+
+}  // namespace
+
+TEST(SerializationTest, PivotKindAtOrPastTheCountThrows) {
+    RopePivot pivot = validEdgePivot();
+    ASSERT_NO_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))));
+    pivot.kind = static_cast<RopePivotKind>(k_rope_pivot_kind_count);
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))),
+                 std::runtime_error);
+}
+
+TEST(SerializationTest, PivotWindingOutsideMinusOneToOneThrows) {
+    for (std::int8_t const winding : {std::int8_t{2}, std::int8_t{-2}}) {
+        RopePivot pivot = validEdgePivot();
+        pivot.winding = winding;
+        EXPECT_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))),
+                     std::runtime_error)
+            << int{winding};
+    }
+}
+
+TEST(SerializationTest, NegativePivotWrappedAngleThrows) {
+    RopePivot pivot = validEdgePivot();
+    pivot.wrapped_urad = -1;
+    EXPECT_THROW((void)deserializeWorldState(serializeWorldState(worldWithOnePivot(pivot))),
+                 std::runtime_error);
 }
 
 // ---------------------------------------------------------------------------
