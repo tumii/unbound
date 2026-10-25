@@ -205,6 +205,10 @@ TEST(RubberSmokeTest, ARubberGroundMineSetOffByAnAgentLeavesAPatchThatBouncesAnA
         stepUntilBurst(w, map, 20, [](WorldState const& at, int) { return idleInput(at); });
     ASSERT_TRUE(b.has_value()) << "the mine never detonated";
     expectOneRubberBurst(*b);
+    ASSERT_EQ(b->world.rubber_patches.size(), 1U);
+    EXPECT_EQ(
+        b->world.rubber_patches.front().source_weapon,
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_rubber));
     EXPECT_TRUE(b->world.deployables.empty());
 
     Drop const d = dropOnto(b->world, map, pointAt(1000, 0, 0));
@@ -225,6 +229,10 @@ TEST(RubberSmokeTest, ARubberHoverMineBurstFarFromEverySurfaceChangesNoContact) 
         stepUntilBurst(w, map, 20, [](WorldState const& at, int) { return idleInput(at); });
     ASSERT_TRUE(b.has_value()) << "the hover mine never detonated";
     expectOneRubberBurst(*b);
+    ASSERT_EQ(b->world.rubber_patches.size(), 1U);
+    EXPECT_EQ(
+        b->world.rubber_patches.front().source_weapon,
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_hover, weapon::PayloadType::k_rubber));
 
     // The floor straight below the burst lands exactly as without the patch.
     WorldState without = b->world;
