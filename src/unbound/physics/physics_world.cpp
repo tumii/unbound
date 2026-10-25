@@ -1018,11 +1018,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     ///   lies on an active rubber patch and is fast enough to bounce; false otherwise.
     auto const rubber_contact = [&](Vec3<double> const& n) {
         if (rubber_patches.empty()) return false;
-        Capsule const body = suitCapsule(prev.spawn.suit_type);
-        Length const body_radius{body.radiusMm()};
+        Length const body_radius{volume.radiusMm()};
         Vec3<Length> const axis_a{new_pos.x, new_pos.y, new_pos.z + body_radius};
         Vec3<Length> const axis_b{new_pos.x, new_pos.y,
-                                  new_pos.z + Length{body.heightMm()} - body_radius};
+                                  new_pos.z + Length{volume.heightMm()} - body_radius};
         if (!touchesRubberPatch(rubber_patches, now, axis_a, axis_b, body_radius, n)) return false;
         std::optional<Vec3<Speed>> const bounce = rubberBounce(new_v, n);
         if (!bounce) return false;
