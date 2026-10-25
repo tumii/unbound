@@ -8,11 +8,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/voice_line.hpp"
@@ -22,6 +24,8 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/projectile.hpp"
+#include "unbound/state/rope.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -40,6 +44,58 @@ WorldState makeWorld() {
     bot.live.body.position = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 5000 * mm};
     w.agents = {ego, bot};
     return w;
+}
+
+// No message type byte collides with the fragment tag, and the tag is not the zero byte.
+TEST(MessagesTest, FragmentTagIsNoMessageType) {
+    EXPECT_LE(toUnderlying(MessageType::k_num_messages),
+              std::to_integer<std::uint8_t>(k_fragment_tag));
+    EXPECT_NE(k_fragment_tag, std::byte{0});
+}
+
+TEST(MessagesTest, ServerFullFollowsTheCountAgainstTheLimit) {
+    ServerInfoData info;
+    info.max_players = 0;
+    for (int const count : {0, 1, 255}) {
+        info.player_count = static_cast<std::uint8_t>(count);
+        EXPECT_FALSE(serverFull(info)) << "no limit, count " << count;
+    }
+    info.max_players = 8;
+    info.player_count = 7;
+    EXPECT_FALSE(serverFull(info));
+    info.player_count = 8;
+    EXPECT_TRUE(serverFull(info));
+    info.player_count = 9;
+    EXPECT_TRUE(serverFull(info));
+}
+
+// The largest Welcome the game builds (16 agents, each with every rope pivot live, and 128
+// projectiles) fits one fragmented message.
+TEST(MessagesTest, AFullWelcomeFitsTheMessageBudget) {
+    WorldState w = makeWorld();
+    w.agents.clear();
+    for (std::uint64_t i = 0; i < 16; ++i) {
+        PlayerState p;
+        p.spawn.agent_id = i + 1;
+        p.live.body.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * 1000 * mm, 0 * mm, 5000 * mm};
+        p.live.grapple.pivot_count = k_rope_max_pivots;
+        w.agents.push_back(p);
+    }
+    for (std::uint64_t i = 0; i < 128; ++i) {
+        ProjectileState pr;
+        pr.spawn.id = (std::uint64_t{1} << 32) | i;
+        pr.spawn.owner = 1;
+        pr.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
+        pr.live.position =
+            Vec3Point<ExactLength>{static_cast<std::int64_t>(i) * mm, 0 * mm, 0 * mm};
+        w.projectiles.push_back(pr);
+    }
+    std::vector<std::byte> const dg = encodeWelcome(1, w);
+    EXPECT_LE(dg.size(), k_max_message_bytes);
+    WorldState const got = decodeWelcomeWorld(dg);
+    EXPECT_EQ(got.agents.size(), 16U);
+    EXPECT_EQ(got.projectiles.size(), 128U);
 }
 
 TEST(MessagesTest, HelloTypeRoundTrips) {

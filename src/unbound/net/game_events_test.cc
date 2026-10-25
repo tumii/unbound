@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/units.hpp"
@@ -167,6 +168,55 @@ TEST(GameEventsCodecTest, DecodeRejectsAPositionBeyondTheWireBound) {
                 << "axis " << axis << " sign " << sign;
         }
     }
+}
+
+// position and attach_offset against k_max_wire_coordinate_mm, velocity against
+// k_max_wire_speed_mm_s: +-bound decodes, +-(bound + 1) throws. Forged by encoding the value.
+TEST(GameEventsCodecTest, DecodeBoundsPositionVelocityAndAttachOffsetComponents) {
+    enum class Field { k_position, k_velocity, k_attach_offset };
+    for (Field const field : {Field::k_position, Field::k_velocity, Field::k_attach_offset}) {
+        std::int64_t const bound =
+            field == Field::k_velocity ? k_max_wire_speed_mm_s : k_max_wire_coordinate_mm;
+        for (int axis = 0; axis < 3; ++axis) {
+            for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
+                auto const encode_with = [&](std::int64_t v) {
+                    NetGameEvent e = eventOf(NetEventKind::k_attach, 3);
+                    e.attach_offset = Vec3<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+                    if (field == Field::k_velocity) {
+                        (axis == 0   ? e.velocity.x
+                         : axis == 1 ? e.velocity.y
+                                     : e.velocity.z) = v * (mm / s);
+                    } else if (field == Field::k_position) {
+                        (axis == 0   ? e.position.x
+                         : axis == 1 ? e.position.y
+                                     : e.position.z) = v * mm;
+                    } else {
+                        (axis == 0   ? e.attach_offset.x
+                         : axis == 1 ? e.attach_offset.y
+                                     : e.attach_offset.z) = v * mm;
+                    }
+                    return encodeGameEvents({e});
+                };
+                EXPECT_NO_THROW((void)decodeGameEvents(encode_with(sign * bound)))
+                    << static_cast<int>(field) << " axis " << axis << " sign " << sign;
+                EXPECT_THROW((void)decodeGameEvents(encode_with(sign * (bound + 1))),
+                             std::runtime_error)
+                    << static_cast<int>(field) << " axis " << axis << " sign " << sign;
+            }
+        }
+    }
+}
+
+// A live batch of k_game_events_per_datagram events, in a reliable envelope, is one unfragmented
+// datagram; one more event is not.
+TEST(GameEventsCodecTest, PerDatagramBatchFitsOneWholeDatagramAndOneMoreDoesNot) {
+    std::vector<NetGameEvent> events;
+    for (std::size_t i = 0; i < k_game_events_per_datagram; ++i) {
+        events.push_back(eventOf(NetEventKind::k_fire, i));
+    }
+    EXPECT_LE(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
+    events.push_back(eventOf(NetEventKind::k_fire, k_game_events_per_datagram));
+    EXPECT_GT(encodeReliable(1, encodeGameEvents(events)).size(), k_max_whole_payload_bytes);
 }
 
 // ---- k_bounce (record-only) -------------------------------------------------------
