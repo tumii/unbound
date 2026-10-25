@@ -38,10 +38,10 @@ cc_library(
     hdrs = ["scene_script.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/ui:voice_menu",
         "//src/unbound/render:glow_tuning",
         "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
+        "//src/unbound/ui:voice_menu",
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -206,7 +206,6 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/ui:voice_menu",
         ":scene_map",
         "//src/unbound/world:color_palette",
         "//src/unbound/world:color_scheme",
@@ -243,6 +242,7 @@ cc_binary(
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:spectator_rows",
+        "//src/unbound/ui:voice_menu",
         "//src/unbound/visibility:knowledge",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",

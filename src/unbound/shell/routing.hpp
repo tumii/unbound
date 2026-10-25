@@ -367,13 +367,14 @@ void beginRouteFrame(RoutingState& state);
 /// \pre in.session and in.bindings are non-null; context.killcam_bindings and
 ///   context.play_release_bindings are non-null.
 /// \detail The handlers, in order (each `continue`s to the next unless it says it ends the event):
-///   - k_start: a QuitEvent goes to k_quit and ends. A text event after a chat key opened the
-///     field this frame has forward_to_imgui false, consumer k_none, and ends. A capturing key
-///     walkthrough (panels.key_walkthrough_capturing) takes every event (k_key_walkthrough, no
-///     command). An open chat field takes key downs and ups, text and button downs
-///     (k_chat_field); Escape down closes it (chat_input_open false, CloseChat). An open tutorial
-///     dialog takes the same kinds except an Escape down (k_dialog, no command).
-///   - k_voice_menu: a key up whose key is in voice_menu_keys removes it and goes on. While the
+///   - k_start: first, a key up removes its key from voice_menu_keys, whichever later handler
+///     (chat field, dialog, walkthrough, ...) consumes it. A QuitEvent goes to k_quit and ends. A
+///     text event after a chat key opened the field this frame has forward_to_imgui false, consumer
+///     k_none, and ends. A capturing key walkthrough (panels.key_walkthrough_capturing) takes every
+///     event (k_key_walkthrough, no command). An open chat field takes key downs and ups, text and
+///     button downs (k_chat_field); Escape down closes it (chat_input_open false, CloseChat). An
+///     open tutorial dialog takes the same kinds except an Escape down (k_dialog, no command).
+///   - k_voice_menu: a key up goes on (k_start already released it). While the
 ///     menu is open: a repeat key down whose key is in voice_menu_keys ends the event (no
 ///     command), any other repeat goes on; a non-repeat Escape down closes the menu and ends the
 ///     event; a non-repeat key down whose letterOf gives a letter that stepVoiceMenu turns into

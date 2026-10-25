@@ -124,6 +124,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     while (stage != RouteStage::k_end) {
         switch (stage) {
             case RouteStage::k_start: {
+                if (key_up) std::erase(state.voice_menu_keys, key_event->key);
                 if (std::holds_alternative<QuitEvent>(event)) {
                     return fired(RouteConsumer::k_quit, {}, std::nullopt);
                 }
@@ -151,10 +152,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_voice_menu: {
                 stage = RouteStage::k_chat_open;
-                if (key_up) {
-                    std::erase(state.voice_menu_keys, key_event->key);
-                    break;
-                }
                 if (!state.voice_menu.has_value() || !key_down) break;
                 if (key_event->repeat) {
                     if (std::ranges::find(state.voice_menu_keys, key_event->key) !=
