@@ -23,13 +23,11 @@ Vec3Point<ExactLength> pointMm(std::int64_t x, std::int64_t y, std::int64_t z) {
     return Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
 }
 
-/// An agent with damage history (so `last_shield_block` is not cleared) and a live grapple timer
-/// (so `grapple_miss` is not cleared), on slot 1 with no spin.
+/// An agent with damage history (so `last_shield_block` is not cleared), on slot 1 with no spin.
 PlayerState agent() {
     PlayerState a;
     a.spawn.agent_id = k_id;
     a.live.vitals.last_damage = tickAt(1);
-    a.live.grapple.remaining_ns = 100'000'000 * ns;
     a.live.slots.current = 1;
     return a;
 }
@@ -46,8 +44,6 @@ AgentPresentation filled() {
     p.last_damage_yaw = 1234;
     p.previous_slot = 2;
     p.spin_rising = true;
-    p.grapple_miss = GrappleMissKind::k_flying_off;
-    p.grapple_cast_origin = pointMm(10, 20, 30);
     return p;
 }
 
@@ -69,8 +65,6 @@ void expectSame(AgentPresentation const& a, AgentPresentation const& b) {
     EXPECT_EQ(a.last_damage_yaw, b.last_damage_yaw);
     EXPECT_EQ(a.previous_slot, b.previous_slot);
     EXPECT_EQ(a.spin_rising, b.spin_rising);
-    EXPECT_EQ(a.grapple_miss, b.grapple_miss);
-    expectPointEq(a.grapple_cast_origin, b.grapple_cast_origin);
 }
 
 PresentationSample sampleOf() {
@@ -105,8 +99,6 @@ TEST(FoldPresentationTest, SampleWithoutEventsKeepsTheEventFields) {
     EXPECT_EQ(next.last_dash_at, prev.last_dash_at);
     EXPECT_EQ(next.last_shield_block, prev.last_shield_block);
     EXPECT_EQ(next.last_damage_yaw, prev.last_damage_yaw);
-    EXPECT_EQ(next.grapple_miss, prev.grapple_miss);
-    expectPointEq(next.grapple_cast_origin, prev.grapple_cast_origin);
 }
 
 TEST(FoldPresentationTest, DashAndShieldBlockStampNow) {
@@ -124,26 +116,6 @@ TEST(FoldPresentationTest, DamageYawIsTakenFromTheSample) {
     PresentationSample sample = sampleOf();
     sample.damage_yaw = std::uint16_t{4321};
     EXPECT_EQ(foldPresentation(filled(), s, s, &sample, tickAt(10)).last_damage_yaw, 4321);
-}
-
-TEST(FoldPresentationTest, MissedCastSetsKindAndOrigin) {
-    PlayerState const s = agent();
-    PresentationSample sample = sampleOf();
-    sample.grapple_miss = GrappleMissKind::k_retracting;
-    sample.grapple_cast_origin = pointMm(-5, 6, 7);
-    AgentPresentation const next = foldPresentation(filled(), s, s, &sample, tickAt(10));
-    EXPECT_EQ(next.grapple_miss, GrappleMissKind::k_retracting);
-    expectPointEq(next.grapple_cast_origin, pointMm(-5, 6, 7));
-}
-
-TEST(FoldPresentationTest, MissClearsWhenTheCordTimerIsZeroButKeepsTheOrigin) {
-    PlayerState const before = agent();
-    PlayerState after = agent();
-    after.live.grapple.remaining_ns = 0 * ns;
-    AgentPresentation const prev = filled();
-    AgentPresentation const next = foldPresentation(prev, before, after, nullptr, tickAt(10));
-    EXPECT_EQ(next.grapple_miss, GrappleMissKind::k_none);
-    expectPointEq(next.grapple_cast_origin, prev.grapple_cast_origin);
 }
 
 TEST(FoldPresentationTest, ShieldBlockClearsWhenTheLifeHasNoDamage) {

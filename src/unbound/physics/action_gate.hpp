@@ -71,7 +71,8 @@ struct FireGateInputs {
 ///   up (`spun_up`) and the energy covering the shot (`energy_covers`).
 [[nodiscard]] bool fireGate(FireGateInputs const& inputs);
 
-/// \brief The grapple-cut gate: the arm holds the grapple and its cord is attached.
+/// \brief The grapple-cut gate: `prev.live.arm.item == k_grapple` and `prev.live.grapple.phase`
+///   is `k_flying` or `k_attached`.
 [[nodiscard]] bool grappleCutGate(PlayerState const& prev);
 
 /// \brief The arm-throw gate: the throw swing reaches its release this tick -- `prev`'s arm

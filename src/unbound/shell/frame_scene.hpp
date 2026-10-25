@@ -152,7 +152,10 @@ struct FrameSceneInput {
 ///   (animation/sub_tick.hpp) after the position blend. The blend moves each agent's
 ///   `look.aim_target`, when set, by the same whole-mm offset as its position (`aim_target -
 ///   position` is unchanged for every `agent_frac`, so the drawn eye-to-target geometry, and with
-///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. The ego,
+///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. An
+///   agent whose `grapple.phase` is `k_flying` also has its `grapple.anchor` (the hook) moved to
+///   round(anchor + hook_velocity * (agent_frac - 1) * k_physics_tick), so the drawn hook flies
+///   smoothly between ticks (unchanged at `agent_frac` 1, one tick back at 0). The ego,
 ///   the follow target and every agent get their presentation from `input.presentation` by agent
 ///   id, and `flag_presentation` is `input.presentation.flags`. Colours: `ego_colors` is
 ///   `paletteAgent(palette, {id, team, input.ego_player, input.ego_effect})` converted with

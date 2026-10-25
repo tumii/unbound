@@ -6,13 +6,24 @@
 #include <limits>
 #include <numbers>
 
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/grapple.hpp"
+
 namespace unbound {
 
 namespace {
 
 constexpr double k_two_pi = 2.0 * std::numbers::pi;
 
+constexpr int k_max_arc_points = 64;
+
 double length(Vec3<double> const& v) { return std::sqrt(dot(v, v)); }
+
+Vec3<double> toMm(Vec3Point<ExactLength> const& p) {
+    return {static_cast<double>(p.x.numerical_value_in(mm)),
+            static_cast<double>(p.y.numerical_value_in(mm)),
+            static_cast<double>(p.z.numerical_value_in(mm))};
+}
 
 Vec3<double> unit(Vec3<double> const& v) {
     double const l = length(v);
@@ -203,6 +214,66 @@ PivotSolution solvePivot(RopeAxis const& axis, int winding, double previous_wrap
                               length(solution.owner_point_mm - owner_side_mm);
     solution.holds = wrapped > 0.0 && (clamp_to_extent || inside_extent);
     return solution;
+}
+
+RopePath ropePath(AgentGrapple const& grapple, Vec3<double> const& owner_end_mm,
+                  Vec3<double> const& far_end_mm, std::span<StructurePrimitive const> structures) {
+    double const rope_radius_mm = extension<weapon::Grapple>(weapon::WeaponType::k_grapple)
+                                      ->rope_radius.numerical_value_in(mm);
+    std::size_t const count = grapple.pivot_count;
+    RopePath path;
+    path.points_mm.push_back(owner_end_mm);
+    Vec3<double> leg_start = owner_end_mm;
+    for (std::size_t i = 0; i < count; ++i) {
+        RopePivot const& pivot = grapple.pivots[i];
+        Vec3<double> const owner_point = toMm(pivot.owner_point);
+        Vec3<double> const far_point = toMm(pivot.far_point);
+        path.length_mm += length(owner_point - leg_start);
+        path.points_mm.push_back(owner_point);
+
+        Vec3<double> const far_neighbour =
+            i + 1 < count ? toMm(grapple.pivots[i + 1].owner_point) : far_end_mm;
+        Vec3<double> const owner_neighbour =
+            i > 0 ? toMm(grapple.pivots[i - 1].far_point) : owner_end_mm;
+        std::optional<RopeAxis> axis;
+        if (pivot.structure < structures.size()) {
+            axis = ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature,
+                                 far_neighbour, owner_neighbour, rope_radius_mm);
+        }
+        bool const distinct = length(far_point - owner_point) > 0.0;
+        if (!axis.has_value()) {
+            path.length_mm += length(far_point - owner_point);
+        } else {
+            double const wrapped = static_cast<double>(pivot.wrapped_urad) * 1e-6;
+            double const z_owner = dot(owner_point - axis->origin_mm, axis->direction);
+            double const z_far = dot(far_point - axis->origin_mm, axis->direction);
+            path.length_mm += std::hypot(axis->radius_mm * wrapped, z_far - z_owner);
+            if (pivot.kind == RopePivotKind::k_round) {
+                int const samples = std::clamp(
+                    static_cast<int>(std::ceil(wrapped / k_two_pi * k_rope_arc_samples_per_turn)),
+                    1, k_max_arc_points);
+                Vec3<double> const far_perp = far_point - axis->origin_mm - axis->direction * z_far;
+                Vec3<double> e1 = unit(far_perp);
+                if (length(far_perp) <= 0.0)
+                    e1 = unit(cross(axis->direction, Vec3<double>{1, 0, 0}));
+                Vec3<double> const e2 = cross(axis->direction, e1);
+                double const turn = static_cast<double>(pivot.winding) * wrapped;
+                for (int k = 1; k < samples; ++k) {
+                    double const s = static_cast<double>(k) / samples;
+                    double const angle = turn * (1.0 - s);
+                    double const z = z_owner + (z_far - z_owner) * s;
+                    path.points_mm.push_back(axis->origin_mm + axis->direction * z +
+                                             (e1 * std::cos(angle) + e2 * std::sin(angle)) *
+                                                 axis->radius_mm);
+                }
+            }
+        }
+        if (distinct) path.points_mm.push_back(far_point);
+        leg_start = far_point;
+    }
+    path.length_mm += length(far_end_mm - leg_start);
+    path.points_mm.push_back(far_end_mm);
+    return path;
 }
 
 }  // namespace unbound

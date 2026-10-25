@@ -2886,10 +2886,10 @@ WorldState taughtRopeOnAPlantedFlag() {
     grappler.spawn.team_id = 1;
     grappler.spawn.suit_type = suit::SuitType::k_heavy;
     grappler.live.arm.item = ArmItem::k_grapple;
+    grappler.live.grapple.phase = GrapplePhase::k_attached;
     grappler.live.grapple.target = GrappleTargetKind::k_flag;
     grappler.live.grapple.target_id = 0;
-    grappler.live.grapple.rest_length_mm = 2000;  // 6 m away: taut
-    grappler.live.grapple.remaining_ns = 60'000'000'000 * ns;
+    grappler.live.grapple.attach_length_mm = 2000;  // 6 m away: taut
     world.agents = {grappler};
     return world;
 }
@@ -2920,10 +2920,7 @@ TEST(StepWorldFlagIntegrationTest, AFlagDraggedByATautRopeAlternatesFlyingAndPla
 
     // Release the grapple: the flag plants and stays planted.
     ASSERT_FALSE(world.agents.empty());
-    world.agents[0].live.grapple.target = GrappleTargetKind::k_none;
-    world.agents[0].live.grapple.target_id = 0;
-    world.agents[0].live.grapple.rest_length_mm = 0;
-    world.agents[0].live.grapple.remaining_ns = 0 * ns;
+    world.agents[0].live.grapple = AgentGrapple{};
     for (int t = 0; t < 100; ++t) world = stepWorld(world, WorldInput{}, map);
     ASSERT_EQ(world.flags[0].live.phase, FlagPhase::k_dropped);
     std::int64_t const rest_x = toMillimeters(world.flags[0].live.position.x);

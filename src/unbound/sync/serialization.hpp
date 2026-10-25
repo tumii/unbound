@@ -26,9 +26,15 @@ namespace unbound {
 ///   changes,
 ///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
 ///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
-///   serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
+/// serialization.cpp. A shockwave part's projectile record ends with its `ShockwaveHits`
 ///   (agent count and ids, flag count and ids, bounces); no other round carries those bytes.
-inline constexpr std::uint8_t k_snapshot_format_version = 66;
+///   An agent's `AgentGrapple` is encoded as `u8 phase, u8 target, u64 target_id, i32
+///   attach_length_mm, anchor (i64 per axis), hook_velocity (i32 mm/s per axis), remaining_ns
+///   (i64), u8 pivot_count`, then per live pivot (index below `pivot_count`) `u8 kind, u16
+///   structure, u8 feature, i8 winding, i32 wrapped_urad, far_point (i32 per axis), owner_point
+///   (i32 per axis)`; entries at or past `pivot_count` are not written and decode as
+///   `RopePivot{}`.
+inline constexpr std::uint8_t k_snapshot_format_version = 67;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -78,7 +84,7 @@ enum class SnapshotSections : std::uint8_t {
 /// per entry in ascending agent id `u64 agent_id`, `ski_axis` (as `ski_normal`), the
 /// `ski_preparing`, `ski_lock_assisting` and `structure_supported` bytes, `last_dash_at` and
 /// `last_shield_block` (presence byte + tick), `u16 last_damage_yaw`, `u8 previous_slot`, the
-/// `spin_rising` byte, `u8 grapple_miss` and `grapple_cast_origin` (i32 per axis); then `u32` flag
+/// `spin_rising` byte; then `u32` flag
 /// count and per flag `grabbed_at` (presence byte + tick) and `grabbed_from` (i64 per axis). No
 /// other section ever carries presentation.
 /// A projectile whose body is `k_shockwave` ends its record with its `ShockwaveHits`: `u8`
@@ -124,9 +130,11 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// `AgentLive::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded
 /// `DeployableLive::burst_remaining` above `Protector::burst_shots_after_target_lost`, a
-/// `AgentLive::grapple.target` at/past `k_grapple_target_kind_count`, a negative
-/// `grapple.rest_length_mm`, a decoded `grapple.bend_count` above `k_grapple_max_bends`, a
-/// presentation's `grapple_miss` at/past `k_grapple_miss_kind_count` or `previous_slot` at/past
+/// `AgentLive::grapple.phase` at/past `k_grapple_phase_count`, a `grapple.target` at/past
+/// `k_grapple_target_kind_count`, a negative `grapple.attach_length_mm` or
+/// `grapple.remaining_ns`, a `grapple.pivot_count` above `k_rope_max_pivots`, a live pivot's
+/// `kind` at/past `k_rope_pivot_kind_count`, `winding` outside {-1, 0, 1} or negative
+/// `wrapped_urad`, a presentation's `previous_slot` at/past
 /// `k_inventory_slot_count`, a `DeployableSpawn::payload` other than
 /// `k_explosive`, `k_impulse` or `k_shock` (`armThrowPayloads()`), a `AgentSpawn::arm_weapon`
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs

@@ -1,21 +1,31 @@
 #include "src/unbound/physics/grapple_step.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <numbers>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_step.hpp"
+#include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/kinematics/explosion.hpp"
+#include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/rope.hpp"
 
 namespace unbound {
 
@@ -24,17 +34,38 @@ namespace {
 constexpr weapon::Grapple const& k_grapple_spec =
     *extension<weapon::Grapple>(weapon::WeaponType::k_grapple);
 
-constexpr MilliMeterF64 k_hook_radius_mm =
-    weapon::describe(weapon::ProjectileType::k_grapple_hook).radius;
+double const k_rope_radius_mm = k_grapple_spec.rope_radius.numerical_value_in(mm);
 
-// State<->math boundary conversions, same local per-TU copy convention as every other physics TU
-// (grapple.cpp/physics_world.cpp/projectile.cpp/explosion.cpp keep their own).
+// The leg sweep's sphere radius: half the rope radius, so a pivot point stored a rope radius off
+// a surface (rounded to whole mm) never reads as touching it.
+double const k_leg_sweep_radius_mm = k_rope_radius_mm * 0.5;
+
+// How far from the anchor the search for the anchor structure's nearest surface reaches; any
+// structure an anchor sits on is far closer.
+constexpr double k_anchor_search_mm = 1.0e6;
+
+// Longest piece one sweptStructureContacts call covers: its substep count is capped, so short
+// pieces keep the stride below the sweep sphere's diameter.
+constexpr double k_leg_sweep_piece_mm = 500.0;
+
 Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
 
-Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
-    return {static_cast<std::int64_t>(std::llround(v.x.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.y.numerical_value_in(mm))) * mm,
-            static_cast<std::int64_t>(std::llround(v.z.numerical_value_in(mm))) * mm};
+Vec3<double> toMm(Vec3<Length> const& v) {
+    return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+Vec3<double> toMm(Vec3Point<ExactLength> const& p) {
+    return {static_cast<double>(p.x.numerical_value_in(mm)),
+            static_cast<double>(p.y.numerical_value_in(mm)),
+            static_cast<double>(p.z.numerical_value_in(mm))};
+}
+
+Vec3<Length> fromMm(Vec3<double> const& v) { return {v.x * mm, v.y * mm, v.z * mm}; }
+
+Vec3Point<ExactLength> toExactPoint(Vec3<double> const& v_mm) {
+    return {static_cast<std::int64_t>(std::llround(v_mm.x)) * mm,
+            static_cast<std::int64_t>(std::llround(v_mm.y)) * mm,
+            static_cast<std::int64_t>(std::llround(v_mm.z)) * mm};
 }
 
 Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
@@ -45,23 +76,11 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
     return {round_component(v.x), round_component(v.y), round_component(v.z)};
 }
 
-// tetherImpulse's own boundary: the constraint algebra (an impulse split by inverse mass, the
-// hard-stop's Baumgarte bias) mixes velocity, momentum and inverse-mass in ways this project's
-// named mp-units aliases don't cover (no PerKilogramF64/MomentumF64-with-metres alias exists), so
-// the kernel works in raw SI-base-unit doubles (metre, kilogram, second, newton -- exactly the
-// units every relevant mp-units alias already canonicalizes to) and only the typed TetherEnd/
-// TetherImpulse boundary carries mp-units types.
-Vec3d toRawMeters(Vec3<Length> const& v) {
-    return {v.x.numerical_value_in(m), v.y.numerical_value_in(m), v.z.numerical_value_in(m)};
-}
+double length(Vec3<double> const& v) { return std::sqrt(dot(v, v)); }
 
-Vec3d toRawMetersPerSecond(Vec3<Speed> const& v) {
-    return {v.x.numerical_value_in(m / s), v.y.numerical_value_in(m / s),
-            v.z.numerical_value_in(m / s)};
-}
-
-Vec3<Speed> fromRawMetersPerSecond(Vec3d const& v) {
-    return {v.x * (m / s), v.y * (m / s), v.z * (m / s)};
+Vec3<double> unit(Vec3<double> const& v) {
+    double const l = length(v);
+    return l > 0.0 ? v / l : Vec3<double>{};
 }
 
 Vec3<Length> agentCenter(PlayerState const& agent) {
@@ -76,70 +95,573 @@ PlayerState* findAgentById(std::vector<PlayerState>& agents, std::uint64_t agent
     return nullptr;
 }
 
-void detach(PlayerState& owner) {
-    owner.live.grapple.target = GrappleTargetKind::k_none;
-    owner.live.grapple.target_id = 0;
-    owner.live.grapple.rest_length_mm = 0;
-    owner.live.grapple.remaining_ns = 0 * ns;
-    owner.live.grapple.bends = {};
-    owner.live.grapple.bend_count = 0;
+void clearRope(AgentGrapple& grapple) {
+    grapple.phase = GrapplePhase::k_idle;
+    grapple.target = GrappleTargetKind::k_none;
+    grapple.target_id = 0;
+    grapple.attach_length_mm = 0;
+    grapple.hook_velocity = Vec3<ExactSpeed>{};
+    grapple.remaining_ns = 0 * ns;
+    grapple.pivots = {};
+    grapple.pivot_count = 0;
 }
 
-// queryStructureContacts/capsuleStructureOverlap only ever report a contact for STRICT
-// penetration (dist < radius; see collision.cpp's capsuleBoxOverlap: "if (!inside && dist >=
-// radius_mm) return false"), so a probe at exactly the query radius from a surface -- precisely
-// where updateGrappleBends places every bend it inserts (contact.point + normal *
-// k_hook_radius_mm, an exact tangent, zero penetration by construction) -- is reported as
-// NOT touching anything. solidsNotTouching below must therefore probe with a strictly LARGER
-// radius than the sweep itself uses, or it would never exclude the very bend point it is meant to
-// exclude. The margin only has to clear rounding noise (grapple.bends is stored rounded to whole
-// mm), so a small fixed pad is enough; solids are never packed closer than that around a live
-// bend in practice.
-inline constexpr MilliMeterF64 k_touch_probe_pad_mm = 1.0 * mm;
+void clearRopeWithArmFloor(PlayerState& owner) {
+    clearRope(owner.live.grapple);
+    owner.live.arm.charge_ns = 0 * ns;
+    owner.live.arm.cooldown_remaining =
+        std::max<NanosecondI64>(owner.live.arm.cooldown_remaining,
+                                weapon::describe(weapon::WeaponType::k_grapple).cooldown);
+}
 
-// `solids` with every element currently touching (within k_hook_radius_mm of) `point`
-// removed -- every updateGrappleBends sweep below starts at a point (far_end or an existing bend)
-// that is ITSELF already resting exactly one hook radius off the surface of the solid it is
-// attached to/wraps around (grappleCast's own anchor rule; this function's own inserted bend
-// points). Sweeping the full solids span from that exact point would immediately re-detect that
-// SAME solid as a spurious contact at (or within rounding of) hit_t == 0 -- not a new obstruction
-// found "along the way" but the tangent point the rope already rests at. Excluding whatever is
-// already touching the start point (by index, from a static query padded past the sweep's own
-// radius, see k_touch_probe_pad_mm) before sweeping keeps a genuinely different solid anywhere
-// along the segment detectable while never re-triggering on the one the rope already rests
-// against.
-std::vector<StructurePrimitive> solidsNotTouching(std::span<StructurePrimitive const> solids,
-                                                  Vec3<Length> const& point) {
-    std::vector<SurfaceContact> const touching =
-        queryStructureContacts(solids, point, point, k_hook_radius_mm + k_touch_probe_pad_mm);
-    if (touching.empty()) return {solids.begin(), solids.end()};
-    std::vector<StructurePrimitive> out;
-    out.reserve(solids.size());
+void retract(AgentGrapple& grapple) {
+    grapple.phase = GrapplePhase::k_retracting;
+    grapple.target = GrappleTargetKind::k_none;
+    grapple.target_id = 0;
+    grapple.attach_length_mm = 0;
+    grapple.hook_velocity = Vec3<ExactSpeed>{};
+    grapple.remaining_ns = k_grapple_spec.retract;
+    grapple.pivots = {};
+    grapple.pivot_count = 0;
+}
+
+/// \brief The first solid a sphere of `k_leg_sweep_radius_mm` swept from `from_mm` to `to_mm`
+///   touches: its index in the swept span, the contact point and the outward normal.
+struct LegHit {
+    std::size_t solid_index = 0;
+    Vec3<double> point_mm;
+    Vec3<double> normal;
+};
+
+/// \brief Sweeps the leg `from_mm`->`to_mm` against every solid `solids[i]` with `keep(i)`; the
+///   earliest contact along the leg wins, the lower index on a tie. Each solid is swept only over
+///   the stretch of the leg inside its bounding sphere, in pieces of at most
+///   `k_leg_sweep_piece_mm`.
+template <typename Keep>
+std::optional<LegHit> sweepLeg(std::span<StructurePrimitive const> solids,
+                               Vec3<double> const& from_mm, Vec3<double> const& to_mm,
+                               Keep const& keep) {
+    Vec3<double> const span = to_mm - from_mm;
+    double const leg_length = length(span);
+    Vec3<double> const dir = leg_length > 0.0 ? span / leg_length : Vec3<double>{1.0, 0.0, 0.0};
+    std::optional<LegHit> best;
+    double best_along = std::numeric_limits<double>::infinity();
     for (std::size_t i = 0; i < solids.size(); ++i) {
-        bool const touched =
-            std::any_of(touching.begin(), touching.end(),
-                        [i](SurfaceContact const& c) { return c.solid_index == i; });
-        if (!touched) out.push_back(solids[i]);
+        if (!keep(i)) continue;
+        BoundingSphere const bound = boundingSphere(solids[i]);
+        Vec3<double> const centre = toMm(bound.center);
+        double const reach = bound.radius.numerical_value_in(mm) + k_leg_sweep_radius_mm;
+        double const along_centre = dot(centre - from_mm, dir);
+        Vec3<double> const offset = centre - from_mm - dir * along_centre;
+        double const off_axis_sq = dot(offset, offset);
+        if (off_axis_sq > reach * reach) continue;
+        double const half_chord = std::sqrt(reach * reach - off_axis_sq);
+        double const enter = std::max(0.0, along_centre - half_chord);
+        double const leave = std::min(leg_length, along_centre + half_chord);
+        if (enter > leave || enter >= best_along) continue;
+        int const pieces =
+            std::max(1, static_cast<int>(std::ceil((leave - enter) / k_leg_sweep_piece_mm)));
+        for (int piece = 0; piece < pieces; ++piece) {
+            double const a = enter + (leave - enter) * piece / pieces;
+            double const b = enter + (leave - enter) * (piece + 1) / pieces;
+            if (a >= best_along) break;
+            Vec3<Length> const pa = fromMm(from_mm + dir * a);
+            Vec3<Length> const pb = fromMm(from_mm + dir * b);
+            double hit_t = 0.0;
+            std::vector<SurfaceContact> const contacts = sweptStructureContacts(
+                solids.subspan(i, 1), pa, pa, pb, pb, k_leg_sweep_radius_mm * mm, &hit_t);
+            if (contacts.empty()) continue;
+            double const along = a + (b - a) * hit_t;
+            if (along < best_along) {
+                best_along = along;
+                best = LegHit{i, toMm(contacts.front().point), contacts.front().normal};
+            }
+            break;
+        }
     }
-    return out;
+    return best;
 }
 
-// True when a k_hook_radius_mm sphere swept from `from` to `to` finds no solid in the
-// way (excluding whatever `from` already rests against) -- shared by updateGrappleBends's own
-// unwrap and wrap checks below.
-bool sweepIsClear(std::span<StructurePrimitive const> solids, Vec3<Length> const& from,
-                  Vec3<Length> const& to) {
-    std::vector<StructurePrimitive> const others = solidsNotTouching(solids, from);
-    double hit_t = 0.0;
-    std::vector<SurfaceContact> const contacts =
-        sweptStructureContacts(others, from, from, to, to, k_hook_radius_mm, &hit_t);
-    return contacts.empty();
+/// \brief The distance between the segments p0->p1 and q0->q1 (closest points clamped to both).
+double segmentDistance(Vec3<double> const& p0, Vec3<double> const& p1, Vec3<double> const& q0,
+                       Vec3<double> const& q1) {
+    Vec3<double> const d1 = p1 - p0;
+    Vec3<double> const d2 = q1 - q0;
+    Vec3<double> const r = p0 - q0;
+    double const a = dot(d1, d1);
+    double const e = dot(d2, d2);
+    double const f = dot(d2, r);
+    double sc = 0.0;
+    double tc = 0.0;
+    if (a <= 1e-12 && e <= 1e-12) return length(r);
+    if (a <= 1e-12) {
+        tc = std::clamp(f / e, 0.0, 1.0);
+    } else {
+        double const c = dot(d1, r);
+        if (e <= 1e-12) {
+            sc = std::clamp(-c / a, 0.0, 1.0);
+        } else {
+            double const b = dot(d1, d2);
+            double const denom = a * e - b * b;
+            sc = denom > 1e-12 ? std::clamp((b * f - c * e) / denom, 0.0, 1.0) : 0.0;
+            tc = (b * sc + f) / e;
+            if (tc < 0.0) {
+                tc = 0.0;
+                sc = std::clamp(-c / a, 0.0, 1.0);
+            } else if (tc > 1.0) {
+                tc = 1.0;
+                sc = std::clamp((b - c) / a, 0.0, 1.0);
+            }
+        }
+    }
+    return length((p0 + d1 * sc) - (q0 + d2 * tc));
 }
+
+/// \brief The distance from `point` to the segment a->b.
+double pointSegmentDistance(Vec3<double> const& point, Vec3<double> const& a,
+                            Vec3<double> const& b) {
+    return segmentDistance(point, point, a, b);
+}
+
+/// \brief The best-holding insertion solve of a `kind` pivot on feature `feature` of
+///   `structures[index]` for a rope from `far_side_mm` to `owner_side_mm`, or nullopt.
+std::optional<RopePivot> insertionSolve(std::span<StructurePrimitive const> structures,
+                                        std::size_t index, RopePivotKind kind, std::uint8_t feature,
+                                        Vec3<double> const& far_side_mm,
+                                        Vec3<double> const& owner_side_mm, double max_wrapped) {
+    std::optional<RopeAxis> const axis = ropePivotAxis(
+        structures[index], kind, feature, far_side_mm, owner_side_mm, k_rope_radius_mm);
+    if (!axis.has_value()) return std::nullopt;
+    bool const sphere = structures[index].kind == StructureKind::k_sphere;
+    std::optional<PivotSolution> best;
+    int best_winding = 0;
+    for (int const winding : {1, -1}) {
+        if (sphere && winding < 0) continue;
+        PivotSolution const solution = solvePivot(*axis, winding, 0.0, far_side_mm, owner_side_mm,
+                                                  kind == RopePivotKind::k_edge);
+        if (!solution.holds || solution.wrapped_rad >= max_wrapped) continue;
+        if (!best.has_value() || solution.wrapped_rad < best->wrapped_rad) {
+            best = solution;
+            best_winding = winding;
+        }
+    }
+    if (!best.has_value()) return std::nullopt;
+    RopePivot pivot;
+    pivot.kind = kind;
+    pivot.structure = static_cast<std::uint16_t>(index);
+    pivot.feature = feature;
+    pivot.winding = static_cast<std::int8_t>(best_winding);
+    pivot.wrapped_urad = static_cast<std::int32_t>(std::llround(best->wrapped_rad * 1e6));
+    pivot.far_point = toExactPoint(best->far_point_mm);
+    pivot.owner_point = toExactPoint(best->owner_point_mm);
+    return pivot;
+}
+
+RopePivot pointPivot(std::size_t index, Vec3<double> const& point_mm) {
+    RopePivot pivot;
+    pivot.kind = RopePivotKind::k_point;
+    pivot.structure = static_cast<std::uint16_t>(index);
+    pivot.far_point = toExactPoint(point_mm);
+    pivot.owner_point = pivot.far_point;
+    return pivot;
+}
+
+/// \brief The pivot a rope from `far_side_mm` to `owner_side_mm` takes on map structure
+///   `index`, met at `contact_mm` with outward normal `normal`; nullopt snaps the rope.
+std::optional<RopePivot> classifyContact(std::span<StructurePrimitive const> structures,
+                                         std::size_t index, Vec3<double> const& contact_mm,
+                                         Vec3<double> const& normal,
+                                         Vec3<double> const& far_side_mm,
+                                         Vec3<double> const& owner_side_mm) {
+    if (index >= structures.size()) return std::nullopt;
+    StructurePrimitive const& structure = structures[index];
+    double const any_angle = std::numeric_limits<double>::infinity();
+    switch (structure.kind) {
+        case StructureKind::k_box:
+        case StructureKind::k_wedge: {
+            std::uint8_t const edge_count = structure.kind == StructureKind::k_box ? 12 : 9;
+            std::vector<std::pair<double, std::uint8_t>> edges;
+            for (std::uint8_t feature = 0; feature < edge_count; ++feature) {
+                std::optional<RopeAxis> const axis =
+                    ropePivotAxis(structure, RopePivotKind::k_edge, feature, far_side_mm,
+                                  owner_side_mm, k_rope_radius_mm);
+                Vec3<double> const end = axis->origin_mm + axis->direction * axis->extent_max_mm;
+                edges.emplace_back(
+                    segmentDistance(axis->origin_mm, end, far_side_mm, owner_side_mm), feature);
+            }
+            std::ranges::sort(edges);
+            for (auto const& [distance, feature] : edges) {
+                std::optional<RopePivot> const pivot =
+                    insertionSolve(structures, index, RopePivotKind::k_edge, feature, far_side_mm,
+                                   owner_side_mm, std::numbers::pi);
+                if (pivot.has_value()) return pivot;
+            }
+            return std::nullopt;
+        }
+        case StructureKind::k_frustum: {
+            double const bottom = structure.center_z_mm - structure.half_z_mm;
+            double const top = structure.center_z_mm + structure.half_z_mm;
+            if (contact_mm.z > bottom + k_rope_radius_mm && contact_mm.z < top - k_rope_radius_mm) {
+                return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
+                                      owner_side_mm, any_angle);
+            }
+            return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
+        }
+        case StructureKind::k_sphere:
+            return insertionSolve(structures, index, RopePivotKind::k_round, 0, far_side_mm,
+                                  owner_side_mm, any_angle);
+        case StructureKind::k_arc:
+        case StructureKind::k_bend:
+            return pointPivot(index, contact_mm + normal * k_rope_radius_mm);
+    }
+    return std::nullopt;
+}
+
+/// \brief Whether `pivot` may join `grapple`'s pivots: room left and no second `k_edge`.
+bool admits(AgentGrapple const& grapple, RopePivot const& pivot) {
+    if (grapple.pivot_count >= k_rope_max_pivots) return false;
+    if (pivot.kind != RopePivotKind::k_edge) return true;
+    return std::none_of(grapple.pivots.begin(), grapple.pivots.begin() + grapple.pivot_count,
+                        [](RopePivot const& p) { return p.kind == RopePivotKind::k_edge; });
+}
+
+void insertFront(AgentGrapple& grapple, RopePivot const& pivot) {
+    for (std::size_t i = grapple.pivot_count; i > 0; --i) grapple.pivots[i] = grapple.pivots[i - 1];
+    grapple.pivots[0] = pivot;
+    ++grapple.pivot_count;
+}
+
+void appendBack(AgentGrapple& grapple, RopePivot const& pivot) {
+    grapple.pivots[grapple.pivot_count] = pivot;
+    ++grapple.pivot_count;
+}
+
+/// \brief The arc length the rope runs over `pivot` (0 for a pivot without an axis).
+double pivotArcLength(RopePivot const& pivot, Vec3<double> const& far_neighbour,
+                      Vec3<double> const& owner_neighbour,
+                      std::span<StructurePrimitive const> structures) {
+    if (pivot.structure >= structures.size()) return 0.0;
+    std::optional<RopeAxis> const axis =
+        ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_neighbour,
+                      owner_neighbour, k_rope_radius_mm);
+    if (!axis.has_value()) return length(toMm(pivot.far_point) - toMm(pivot.owner_point));
+    double const wrapped = static_cast<double>(pivot.wrapped_urad) * 1e-6;
+    double const axial = dot(toMm(pivot.far_point) - toMm(pivot.owner_point), axis->direction);
+    return std::hypot(axis->radius_mm * wrapped, axial);
+}
+
+/// \brief Step 5 of `updateRopePivots`: the rope entering the anchor's own structure.
+/// \detail The rope enters it when Y lies behind the face plane at the anchor and the leg from the
+///   anchor to Y, swept against that structure alone, touches it. Returns false when the rope
+///   snaps.
+bool wrapAnchorStructure(AgentGrapple& grapple, std::size_t anchor_structure,
+                         Vec3<double> const& anchor_mm, Vec3<double> const& owner_end_mm,
+                         GameMap const& map) {
+    std::span<StructurePrimitive const> const structures = map.structures;
+    StructurePrimitive const& structure = structures[anchor_structure];
+    Vec3<double> const y = grapple.pivot_count > 0
+                               ? toMm(grapple.pivots[grapple.pivot_count - 1].far_point)
+                               : owner_end_mm;
+    NearestSurface const surface = nearestStructureSurface(
+        structures.subspan(anchor_structure, 1), fromMm(anchor_mm), k_anchor_search_mm * mm);
+    if (!surface.found) return true;
+    Vec3<double> const surface_mm = toMm(surface.point);
+    if (dot(y - surface_mm, surface.normal) >= 0.0) return true;
+    std::optional<LegHit> const entry =
+        sweepLeg(structures, anchor_mm, y,
+                 [anchor_structure](std::size_t j) { return j == anchor_structure; });
+    if (!entry.has_value()) return true;
+    std::optional<RopePivot> pivot;
+    switch (structure.kind) {
+        case StructureKind::k_arc:
+        case StructureKind::k_bend:
+            return false;
+        case StructureKind::k_frustum:
+            if (std::abs(surface.normal.z) > 0.999) {
+                double const face_sign = surface.normal.z > 0.0 ? 1.0 : -1.0;
+                double const face_z = structure.center_z_mm + face_sign * structure.half_z_mm;
+                double const rim = face_sign > 0.0 ? structure.top_radius_mm : structure.radius_mm;
+                Vec3<double> outward{y.x - structure.center_x_mm, y.y - structure.center_y_mm, 0.0};
+                if (length(outward) <= 0.0) {
+                    outward = {anchor_mm.x - structure.center_x_mm,
+                               anchor_mm.y - structure.center_y_mm, 0.0};
+                }
+                if (length(outward) <= 0.0) outward = {1.0, 0.0, 0.0};
+                Vec3<double> const rim_point =
+                    Vec3<double>{structure.center_x_mm, structure.center_y_mm,
+                                 face_z + face_sign * k_rope_radius_mm} +
+                    unit(outward) * (rim + k_rope_radius_mm);
+                pivot = pointPivot(anchor_structure, rim_point);
+                break;
+            }
+            [[fallthrough]];
+        case StructureKind::k_box:
+        case StructureKind::k_wedge:
+        case StructureKind::k_sphere:
+            pivot = classifyContact(structures, anchor_structure, entry->point_mm, entry->normal,
+                                    anchor_mm, y);
+            break;
+    }
+    if (!pivot.has_value() || !admits(grapple, *pivot)) return false;
+    appendBack(grapple, *pivot);
+    return true;
+}
+
+}  // namespace
+
+Length grappleMaxLength(Length attach_length) {
+    Length const stretch =
+        std::max<Length>(attach_length * k_grapple_spec.stretch_ratio, k_grapple_spec.min_stretch);
+    return attach_length + stretch;
+}
+
+RopeImpulse ropeImpulse(RopeEnd const& owner, RopeEnd const& far, Length length,
+                        Length attach_length, SecondF64 dt) {
+    double const w_o = owner.mass.has_value() ? 1.0 / owner.mass->numerical_value_in(kg) : 0.0;
+    double const w_f = far.mass.has_value() ? 1.0 / far.mass->numerical_value_in(kg) : 0.0;
+    double const w = w_o + w_f;
+    if (w <= 0.0) return {};
+
+    double const length_m = length.numerical_value_in(m);
+    double const attach_m = attach_length.numerical_value_in(m);
+    double const rest_m = attach_m * k_grapple_spec.rest_ratio;
+    double const dt_s = dt.numerical_value_in(s);
+    Vec3d const owner_toward{owner.toward.x, owner.toward.y, owner.toward.z};
+    Vec3d const far_toward{far.toward.x, far.toward.y, far.toward.z};
+
+    double spring_impulse = 0.0;
+    if (rest_m < length_m && rest_m < attach_m) {
+        double const fraction = std::clamp((length_m - rest_m) / (attach_m - rest_m), 0.0, 1.0);
+        double const accel =
+            k_grapple_spec.full_stretch_accel.numerical_value_in(m / (s * s)) * fraction;
+        spring_impulse = accel / w * dt_s;
+    }
+    Vec3d delta_owner = owner_toward * (spring_impulse * w_o);
+    Vec3d delta_far = far_toward * (spring_impulse * w_f);
+
+    double const max_m = grappleMaxLength(attach_length).numerical_value_in(m);
+    if (length_m >= max_m) {
+        Vec3d const owner_velocity{owner.velocity.x.numerical_value_in(m / s),
+                                   owner.velocity.y.numerical_value_in(m / s),
+                                   owner.velocity.z.numerical_value_in(m / s)};
+        Vec3d const far_velocity{far.velocity.x.numerical_value_in(m / s),
+                                 far.velocity.y.numerical_value_in(m / s),
+                                 far.velocity.z.numerical_value_in(m / s)};
+        double const v_sep = -dot(owner_velocity + delta_owner, owner_toward) -
+                             dot(far_velocity + delta_far, far_toward);
+        double const bias = k_grapple_spec.constraint_bias * (length_m - max_m) / dt_s;
+        double const total = v_sep + bias;
+        if (total > 0.0) {
+            double const j = total / w;
+            delta_owner = delta_owner + owner_toward * (j * w_o);
+            delta_far = delta_far + far_toward * (j * w_f);
+        }
+    }
+    return {Vec3<Speed>{delta_owner.x * (m / s), delta_owner.y * (m / s), delta_owner.z * (m / s)},
+            Vec3<Speed>{delta_far.x * (m / s), delta_far.y * (m / s), delta_far.z * (m / s)}};
+}
+
+RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
+                            Vec3<Length> const& far_end, GameMap const& map,
+                            std::span<StructurePrimitive const> solids) {
+    std::span<StructurePrimitive const> const structures = map.structures;
+    std::size_t const structure_count = structures.size();
+    Vec3<double> const owner_mm = toMm(owner_end);
+    Vec3<double> const far_mm = toMm(far_end);
+    bool const anchored =
+        grapple->phase == GrapplePhase::k_attached && grapple->target == GrappleTargetKind::k_world;
+    bool const far_moves = !anchored;
+    std::optional<std::size_t> const anchor_structure =
+        anchored && grapple->target_id < structure_count
+            ? std::optional<std::size_t>{static_cast<std::size_t>(grapple->target_id)}
+            : std::nullopt;
+
+    for (std::size_t i = 0; i < grapple->pivot_count; ++i) {
+        RopePivot const& pivot = grapple->pivots[i];
+        if (pivot.structure >= structure_count) return RopeUpdate::k_snapped;
+        if (pivot.kind == RopePivotKind::k_point) continue;
+        if (!ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_mm, owner_mm,
+                           k_rope_radius_mm)
+                 .has_value()) {
+            return RopeUpdate::k_snapped;
+        }
+    }
+
+    AgentGrapple updated = *grapple;
+    std::array<RopePivot, k_rope_max_pivots> kept{};
+    std::size_t kept_count = 0;
+    Vec3<double> far_side = far_mm;
+    for (std::size_t n = grapple->pivot_count; n > 0; --n) {
+        std::size_t const i = n - 1;
+        RopePivot pivot = grapple->pivots[i];
+        Vec3<double> const owner_side = i > 0 ? toMm(grapple->pivots[i - 1].far_point) : owner_mm;
+        if (pivot.kind == RopePivotKind::k_point) {
+            bool const clear = !sweepLeg(solids, far_side, owner_side, [](std::size_t) {
+                                    return true;
+                                }).has_value();
+            if (clear) continue;
+        } else {
+            std::optional<RopeAxis> const axis =
+                ropePivotAxis(structures[pivot.structure], pivot.kind, pivot.feature, far_side,
+                              owner_side, k_rope_radius_mm);
+            PivotSolution const solution =
+                solvePivot(*axis, pivot.winding, static_cast<double>(pivot.wrapped_urad) * 1e-6,
+                           far_side, owner_side, pivot.kind == RopePivotKind::k_edge);
+            if (!solution.holds) continue;
+            pivot.far_point = toExactPoint(solution.far_point_mm);
+            pivot.owner_point = toExactPoint(solution.owner_point_mm);
+            pivot.wrapped_urad =
+                static_cast<std::int32_t>(std::llround(solution.wrapped_rad * 1e6));
+        }
+        kept[kept_count++] = pivot;
+        far_side = toMm(pivot.owner_point);
+    }
+    updated.pivots = {};
+    for (std::size_t k = 0; k < kept_count; ++k) updated.pivots[k] = kept[kept_count - 1 - k];
+    updated.pivot_count = static_cast<std::uint8_t>(kept_count);
+
+    {
+        bool const from_far_end = updated.pivot_count == 0;
+        Vec3<double> const x = from_far_end ? far_mm : toMm(updated.pivots[0].owner_point);
+        auto const keep = [&](std::size_t j) {
+            return !(from_far_end && anchor_structure.has_value() && j == *anchor_structure);
+        };
+        if (std::optional<LegHit> const hit = sweepLeg(solids, x, owner_mm, keep)) {
+            std::optional<RopePivot> const pivot = classifyContact(
+                structures, hit->solid_index, hit->point_mm, hit->normal, x, owner_mm);
+            if (!pivot.has_value() || !admits(updated, *pivot)) return RopeUpdate::k_snapped;
+            insertFront(updated, *pivot);
+        }
+    }
+
+    if (far_moves && updated.pivot_count > 0) {
+        Vec3<double> const x = toMm(updated.pivots[updated.pivot_count - 1].far_point);
+        if (std::optional<LegHit> const hit =
+                sweepLeg(solids, x, far_mm, [](std::size_t) { return true; })) {
+            std::optional<RopePivot> const pivot = classifyContact(
+                structures, hit->solid_index, hit->point_mm, hit->normal, far_mm, x);
+            if (!pivot.has_value() || !admits(updated, *pivot)) return RopeUpdate::k_snapped;
+            appendBack(updated, *pivot);
+        }
+    }
+
+    if (anchor_structure.has_value() &&
+        !wrapAnchorStructure(updated, *anchor_structure, far_mm, owner_mm, map)) {
+        return RopeUpdate::k_snapped;
+    }
+
+    std::vector<std::pair<Vec3<double>, Vec3<double>>> legs;
+    std::vector<double> leg_offsets;
+    double travelled = 0.0;
+    Vec3<double> leg_start = owner_mm;
+    for (std::size_t i = 0; i < updated.pivot_count; ++i) {
+        RopePivot const& pivot = updated.pivots[i];
+        Vec3<double> const owner_point = toMm(pivot.owner_point);
+        legs.emplace_back(leg_start, owner_point);
+        leg_offsets.push_back(travelled);
+        travelled += length(owner_point - leg_start);
+        Vec3<double> const far_neighbour =
+            i + 1 < updated.pivot_count ? toMm(updated.pivots[i + 1].owner_point) : far_mm;
+        Vec3<double> const owner_neighbour =
+            i > 0 ? toMm(updated.pivots[i - 1].far_point) : owner_mm;
+        travelled += pivotArcLength(pivot, far_neighbour, owner_neighbour, structures);
+        leg_start = toMm(pivot.far_point);
+    }
+    legs.emplace_back(leg_start, far_mm);
+    leg_offsets.push_back(travelled);
+    double const total = travelled + length(far_mm - leg_start);
+
+    double const step_mm = k_grapple_spec.ground_step.numerical_value_in(mm);
+    double const skip_mm = k_grapple_spec.end_skip.numerical_value_in(mm);
+    for (std::size_t k = 0; k < legs.size(); ++k) {
+        auto const& [from, to] = legs[k];
+        double const leg_length = length(to - from);
+        int const samples = static_cast<int>(std::floor(leg_length / step_mm));
+        for (int sample = 0; sample <= samples + 1; ++sample) {
+            double const along = std::min(sample * step_mm, leg_length);
+            double const on_path = leg_offsets[k] + along;
+            if (on_path <= skip_mm || total - on_path <= skip_mm) continue;
+            Vec3<double> const point =
+                leg_length > 0.0 ? from + (to - from) * (along / leg_length) : from;
+            if (pointInSolidColumn(map, point.x * mm, point.y * mm, point.z * mm)) {
+                return RopeUpdate::k_snapped;
+            }
+        }
+        bool const hits_deployable = sweepLeg(solids, from, to, [&](std::size_t j) {
+                                         return j >= structure_count;
+                                     }).has_value();
+        if (hits_deployable) return RopeUpdate::k_snapped;
+        bool const middle = k > 0 && k + 1 < legs.size();
+        if (middle) {
+            std::size_t const near_structure = updated.pivots[k - 1].structure;
+            std::size_t const far_structure = updated.pivots[k].structure;
+            bool const crossed =
+                sweepLeg(solids, from, to, [&](std::size_t j) {
+                    return j < structure_count && j != near_structure && j != far_structure;
+                }).has_value();
+            if (crossed) return RopeUpdate::k_snapped;
+        }
+    }
+
+    grapple->pivots = updated.pivots;
+    grapple->pivot_count = updated.pivot_count;
+    return RopeUpdate::k_intact;
+}
+
+GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
+                                        GameMap const& map,
+                                        std::span<StructurePrimitive const> solids) {
+    PlayerState& owner = world->agents[owner_index];
+    AgentGrapple& grapple = owner.live.grapple;
+    if (grapple.remaining_ns == 0 * ns) {
+        retract(grapple);
+        return GrappleFlightOutcome::k_retracting;
+    }
+    HookFlightTick const flight = stepHookFlight(grapple.anchor, grapple.hook_velocity, map, solids,
+                                                 world->agents, owner.spawn.agent_id, world->flags);
+    Vec3<Length> const owner_end = agentCenter(owner);
+    if (flight.hit.has_value() && flight.hit->outcome == GrappleCastOutcome::k_ground) {
+        grapple.anchor = flight.hit->anchor;
+        retract(grapple);
+        return GrappleFlightOutcome::k_retracting;
+    }
+    if (flight.hit.has_value()) {
+        grapple.phase = GrapplePhase::k_attached;
+        grapple.target = flight.hit->kind;
+        grapple.target_id = flight.hit->target_id;
+        grapple.anchor = flight.hit->anchor;
+        grapple.hook_velocity = Vec3<ExactSpeed>{};
+        grapple.remaining_ns = 0 * ns;
+        Vec3<Length> const far_end = toLengthVec(grapple.anchor);
+        if (updateRopePivots(&grapple, owner_end, far_end, map, solids) == RopeUpdate::k_snapped) {
+            clearRopeWithArmFloor(owner);
+            return GrappleFlightOutcome::k_cleared;
+        }
+        RopePath const path = ropePath(grapple, toMm(owner_end), toMm(far_end), map.structures);
+        grapple.attach_length_mm = static_cast<std::int32_t>(std::llround(path.length_mm));
+        return GrappleFlightOutcome::k_attached;
+    }
+    grapple.anchor = flight.position;
+    grapple.hook_velocity = flight.velocity;
+    Vec3<Length> const far_end = toLengthVec(grapple.anchor);
+    if (updateRopePivots(&grapple, owner_end, far_end, map, solids) == RopeUpdate::k_snapped) {
+        clearRopeWithArmFloor(owner);
+        return GrappleFlightOutcome::k_cleared;
+    }
+    RopePath const path = ropePath(grapple, toMm(owner_end), toMm(far_end), map.structures);
+    if (path.length_mm > k_grapple_spec.range.numerical_value_in(mm)) {
+        retract(grapple);
+        return GrappleFlightOutcome::k_retracting;
+    }
+    return GrappleFlightOutcome::k_flying;
+}
+
+namespace {
 
 /// \brief The flag projectile of `k_flying` flag `flag_index` of `world`
 ///   (`flagProjectileId(flag_index, launches)`), or null when the flag is not flying or its
 ///   projectile is missing.
-ProjectileState const* flagProjectileOf(WorldState const& world, std::size_t flag_index) {
+ProjectileState* flagProjectileOf(WorldState& world, std::size_t flag_index) {
     FlagState const& flag = world.flags[flag_index];
     if (flag.live.phase != FlagPhase::k_flying) return nullptr;
     std::uint64_t const id = flagProjectileId(flag_index, flag.live.launches);
@@ -148,218 +670,169 @@ ProjectileState const* flagProjectileOf(WorldState const& world, std::size_t fla
     return it != world.projectiles.end() ? &*it : nullptr;
 }
 
-}  // namespace
+/// \brief The far end of an attached rope: centre, velocity and mass (nullopt = immovable).
+struct FarEnd {
+    Vec3<Length> center;
+    Vec3<Speed> velocity;
+    std::optional<KilogramF64> mass;
+};
 
-Length grappleMaxLength(Length rest) {
-    Length const min_stretch = k_grapple_spec.min_stretch;
-    Length const stretch = std::max(rest * k_grapple_spec.stretch_ratio, min_stretch);
-    return rest + stretch;
+/// \brief The far end of `owner`'s attached rope in `next`, or nullopt when the rope detaches.
+std::optional<FarEnd> resolveFarEnd(WorldState& next, PlayerState const& owner) {
+    AgentGrapple const& grapple = owner.live.grapple;
+    if (grapple.target == GrappleTargetKind::k_world) {
+        return FarEnd{toLengthVec(grapple.anchor), Vec3<Speed>{}, std::nullopt};
+    }
+    if (grapple.target == GrappleTargetKind::k_agent) {
+        PlayerState const* const target = findAgentById(next.agents, grapple.target_id);
+        if (target == nullptr || target->live.vitals.spawn_hold_remaining_ns > 0 * ns ||
+            target->live.vitals.armor <= 0) {
+            return std::nullopt;
+        }
+        return FarEnd{agentCenter(*target), Vec3<Speed>{target->live.body.velocity},
+                      suit::describe(target->spawn.suit_type).mass};
+    }
+    if (grapple.target != GrappleTargetKind::k_flag) return std::nullopt;
+    std::size_t const flag_index = static_cast<std::size_t>(grapple.target_id);
+    if (flag_index >= next.flags.size()) return std::nullopt;
+    FlagState const& flag = next.flags[flag_index];
+    if (flag.live.phase != FlagPhase::k_dropped && flag.live.phase != FlagPhase::k_flying) {
+        return std::nullopt;
+    }
+    Vec3<Length> pole_base = toLengthVec(flag.live.position);
+    Vec3<Speed> velocity{flag.live.velocity};
+    if (ProjectileState const* const flying = flagProjectileOf(next, flag_index)) {
+        pole_base = toLengthVec(flying->live.position) -
+                    Vec3<Length>{0.0 * mm, 0.0 * mm,
+                                 weapon::describe(weapon::ProjectileType::k_flag).radius};
+        velocity = Vec3<Speed>{flying->live.velocity};
+    }
+    return FarEnd{pole_base + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5},
+                  velocity, weapon::describe(weapon::ProjectileType::k_flag).mass};
 }
 
-TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest, Length max,
-                            SecondF64 dt) {
-    Vec3d const pa = toRawMeters(a.center);
-    Vec3d const pb = toRawMeters(b.center);
-    Vec3d const d = pb - pa;
-    double const l = std::sqrt(dot(d, d));
-    if (l < 0.001) return {};
-
-    double const w_a = a.mass.has_value() ? 1.0 / a.mass->numerical_value_in(kg) : 0.0;
-    double const w_b = b.mass.has_value() ? 1.0 / b.mass->numerical_value_in(kg) : 0.0;
-    double const w = w_a + w_b;
-    if (w <= 0.0) return {};
-
-    double const rest_m = rest.numerical_value_in(m);
-    if (l <= rest_m) return {};
-
-    Vec3d const n = normalized(d);
-    double const max_m = max.numerical_value_in(m);
-    double const stretch_fraction = std::clamp((l - rest_m) / (max_m - rest_m), 0.0, 1.0);
-    double const force_n =
-        k_grapple_spec.full_stretch_force.numerical_value_in(N) * stretch_fraction;
-    double const dt_s = dt.numerical_value_in(s);
-    double const spring_impulse = force_n * dt_s;
-
-    Vec3d const va = toRawMetersPerSecond(a.velocity);
-    Vec3d const vb = toRawMetersPerSecond(b.velocity);
-
-    Vec3d delta_a = n * (spring_impulse * w_a);
-    Vec3d delta_b = n * (-(spring_impulse * w_b));
-
-    if (l >= max_m) {
-        Vec3d const post_a = va + delta_a;
-        Vec3d const post_b = vb + delta_b;
-        double const v_sep = dot(post_b - post_a, n);
-        double const bias = k_grapple_spec.constraint_bias * (l - max_m) / dt_s;
-        double const total = v_sep + bias;
-        if (total > 0.0) {
-            double const j = total / w;
-            delta_a = delta_a + n * (j * w_a);
-            delta_b = delta_b + n * (-(j * w_b));
-        }
+/// \brief Applies the far end's pull `delta` to the hooked agent or flag of `owner`'s rope.
+void pullFarEnd(WorldState& next, PlayerState const& owner, FarEnd const& far_end,
+                Vec3<Speed> const& delta) {
+    AgentGrapple const& grapple = owner.live.grapple;
+    if (grapple.target == GrappleTargetKind::k_agent) {
+        PlayerState* const target = findAgentById(next.agents, grapple.target_id);
+        target->live.body.velocity =
+            toExactSpeedVec(Vec3<Speed>{target->live.body.velocity} + delta);
+        return;
     }
-
-    return {fromRawMetersPerSecond(delta_a), fromRawMetersPerSecond(delta_b)};
+    if (grapple.target != GrappleTargetKind::k_flag) return;
+    std::size_t const flag_index = static_cast<std::size_t>(grapple.target_id);
+    FlagState& flag = next.flags[flag_index];
+    Vec3<ExactSpeed> const new_velocity = toExactSpeedVec(far_end.velocity + delta);
+    if (flag.live.phase == FlagPhase::k_dropped) {
+        if (magnitude(delta) > 0.0 * (m / s)) {
+            launchFlagProjectile(&next, flag_index, flag.live.position, new_velocity,
+                                 owner.spawn.agent_id, true);
+        }
+        return;
+    }
+    flag.live.velocity = new_velocity;
+    if (ProjectileState* const flying = flagProjectileOf(next, flag_index)) {
+        flying->live.velocity = new_velocity;
+    }
 }
 
-bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
-                        Vec3<Length> const& far_end, std::span<StructurePrimitive const> solids) {
-    if (owner->live.grapple.bend_count > 0) {
-        Vec3<Length> const beyond_bend0 = owner->live.grapple.bend_count > 1
-                                              ? toLengthVec(owner->live.grapple.bends[1])
-                                              : far_end;
-        if (sweepIsClear(solids, beyond_bend0, owner_end)) {
-            if (owner->live.grapple.bend_count == 2)
-                owner->live.grapple.bends[0] = owner->live.grapple.bends[1];
-            owner->live.grapple.bends[owner->live.grapple.bend_count - 1] =
-                Vec3Point<ExactLength>{};
-            owner->live.grapple.bend_count -= 1;
+/// \brief Whether the segment a->b passes within `reach_mm` of any leg of `path`.
+bool touchesPath(RopePath const& path, Vec3<double> const& a, Vec3<double> const& b,
+                 double reach_mm) {
+    for (std::size_t i = 0; i + 1 < path.points_mm.size(); ++i) {
+        if (segmentDistance(a, b, path.points_mm[i], path.points_mm[i + 1]) < reach_mm) {
+            return true;
         }
     }
-
-    Vec3<Length> const wrap_from =
-        owner->live.grapple.bend_count > 0 ? toLengthVec(owner->live.grapple.bends[0]) : far_end;
-    std::vector<StructurePrimitive> const wrap_solids = solidsNotTouching(solids, wrap_from);
-    double hit_t = 0.0;
-    std::vector<SurfaceContact> const contacts = sweptStructureContacts(
-        wrap_solids, wrap_from, wrap_from, owner_end, owner_end, k_hook_radius_mm, &hit_t);
-    if (contacts.empty()) return false;
-
-    Length const segment_length = magnitude(owner_end - wrap_from);
-    Length const hit_distance = segment_length * hit_t;
-    if (hit_distance >= segment_length - k_hook_radius_mm) return false;
-
-    SurfaceContact const& contact = contacts.front();
-    Vec3<Length> const bend_point = contact.point + contact.normal * k_hook_radius_mm;
-    if (owner->live.grapple.bend_count >= k_grapple_max_bends) return true;
-
-    if (owner->live.grapple.bend_count == 1)
-        owner->live.grapple.bends[1] = owner->live.grapple.bends[0];
-    owner->live.grapple.bends[0] = toExactLengthPoint(bend_point);
-    owner->live.grapple.bend_count += 1;
     return false;
 }
 
-// The polyline length from `owner->grapple.bends[0]` through every further bend to `far_end` --
-// applyGrappleTethers's own tail length, subtracted from the owner segment's rest/max. Requires
-// owner.grapple.bend_count > 0.
-Length bendTailLength(PlayerState const& owner, Vec3<Length> const& far_end) {
-    Vec3<Length> prev = toLengthVec(owner.live.grapple.bends[0]);
-    Length total = 0.0 * mm;
-    for (std::uint8_t i = 1; i < owner.live.grapple.bend_count; ++i) {
-        Vec3<Length> const next_point = toLengthVec(owner.live.grapple.bends[i]);
-        total = total + magnitude(next_point - prev);
-        prev = next_point;
-    }
-    return total + magnitude(far_end - prev);
-}
+}  // namespace
 
-void applyGrappleTethers(WorldState* next, SecondF64 dt,
-                         std::span<StructurePrimitive const> solids) {
-    for (PlayerState& owner : next->agents) {
-        if (owner.live.grapple.target == GrappleTargetKind::k_none) continue;
-
-        Vec3<Length> far_center{};
-        std::optional<KilogramF64> far_mass;
-        Vec3<Speed> far_velocity{};
-
-        if (owner.live.grapple.target == GrappleTargetKind::k_world) {
-            far_center = toLengthVec(owner.live.grapple.anchor);
-        } else if (owner.live.grapple.target == GrappleTargetKind::k_agent) {
-            PlayerState* target = findAgentById(next->agents, owner.live.grapple.target_id);
-            if (target == nullptr || target->live.vitals.spawn_hold_remaining_ns > 0 * ns ||
-                target->live.vitals.armor <= 0) {
-                detach(owner);
-                continue;
-            }
-            far_center = agentCenter(*target);
-            far_velocity = Vec3<Speed>{target->live.body.velocity};
-            far_mass = suit::describe(target->spawn.suit_type).mass;
-        } else {
-            std::size_t const flag_index = static_cast<std::size_t>(owner.live.grapple.target_id);
-            if (flag_index >= next->flags.size()) {
-                detach(owner);
-                continue;
-            }
-            FlagState& flag = next->flags[flag_index];
-            if (flag.live.phase != FlagPhase::k_dropped && flag.live.phase != FlagPhase::k_flying) {
-                detach(owner);
-                continue;
-            }
-            Vec3<Length> pole_base = toLengthVec(flag.live.position);
-            far_velocity = Vec3<Speed>{flag.live.velocity};
-            if (ProjectileState const* const flying = flagProjectileOf(*next, flag_index)) {
-                pole_base = toLengthVec(flying->live.position) -
-                            Vec3<Length>{0.0 * mm, 0.0 * mm,
-                                         weapon::describe(weapon::ProjectileType::k_flag).radius};
-                far_velocity = Vec3<Speed>{flying->live.velocity};
-            }
-            far_center = pole_base + Vec3<Length>{0.0 * mm, 0.0 * mm, k_flag_pole_height_mm * 0.5};
-            far_mass = weapon::describe(weapon::ProjectileType::k_flag).mass;
-        }
-
-        Vec3<Length> const owner_center = agentCenter(owner);
-        if (updateGrappleBends(&owner, owner_center, far_center, solids)) {
-            detach(owner);
-            owner.live.arm.charge_ns = 0 * ns;
-            owner.live.arm.cooldown_remaining =
-                std::max<NanosecondI64>(owner.live.arm.cooldown_remaining,
-                                        weapon::describe(weapon::WeaponType::k_grapple).cooldown);
+void applyGrappleTethers(WorldState* next, GameMap const& map,
+                         std::span<StructurePrimitive const> solids, SecondF64 dt) {
+    for (std::size_t index = 0; index < next->agents.size(); ++index) {
+        GrapplePhase const phase = next->agents[index].live.grapple.phase;
+        if (phase == GrapplePhase::k_flying) {
+            advanceGrappleHook(next, index, map, solids);
             continue;
         }
+        if (phase != GrapplePhase::k_attached) continue;
 
-        double const rest_total_mm = static_cast<double>(owner.live.grapple.rest_length_mm);
-        double const max_total_mm = grappleMaxLength(rest_total_mm * mm).numerical_value_in(mm);
-
-        double owner_rest_mm = rest_total_mm;
-        double owner_max_mm = max_total_mm;
-        TetherEnd far_end{far_center, far_velocity, far_mass};
-        if (owner.live.grapple.bend_count > 0) {
-            double const tail_mm = bendTailLength(owner, far_center).numerical_value_in(mm);
-            owner_rest_mm =
-                static_cast<double>(std::llround(std::max(0.0, rest_total_mm - tail_mm)));
-            owner_max_mm = std::max(max_total_mm - tail_mm, owner_rest_mm + 1.0);
-            far_end =
-                TetherEnd{toLengthVec(owner.live.grapple.bends[0]), Vec3<Speed>{}, std::nullopt};
+        PlayerState& owner = next->agents[index];
+        std::optional<FarEnd> const far_end = resolveFarEnd(*next, owner);
+        if (!far_end.has_value()) {
+            clearRope(owner.live.grapple);
+            continue;
         }
-
-        TetherEnd const owner_end{owner_center, Vec3<Speed>{owner.live.body.velocity},
-                                  suit::describe(owner.spawn.suit_type).mass};
-        TetherImpulse const impulse =
-            tetherImpulse(owner_end, far_end, owner_rest_mm * mm, owner_max_mm * mm, dt);
-
+        Vec3<Length> const owner_center = agentCenter(owner);
+        if (updateRopePivots(&owner.live.grapple, owner_center, far_end->center, map, solids) ==
+            RopeUpdate::k_snapped) {
+            clearRopeWithArmFloor(owner);
+            continue;
+        }
+        RopePath const path =
+            ropePath(owner.live.grapple, toMm(owner_center), toMm(far_end->center), map.structures);
+        std::size_t const n = path.points_mm.size();
+        RopeEnd const owner_rope_end{Vec3<Speed>{owner.live.body.velocity},
+                                     suit::describe(owner.spawn.suit_type).mass,
+                                     unit(path.points_mm[1] - path.points_mm[0])};
+        RopeEnd const far_rope_end{far_end->velocity, far_end->mass,
+                                   unit(path.points_mm[n - 2] - path.points_mm[n - 1])};
+        RopeImpulse const impulse =
+            ropeImpulse(owner_rope_end, far_rope_end, path.length_mm * mm,
+                        static_cast<double>(owner.live.grapple.attach_length_mm) * mm, dt);
         owner.live.body.velocity =
-            toExactSpeedVec(Vec3<Speed>{owner.live.body.velocity} + impulse.delta_a);
+            toExactSpeedVec(Vec3<Speed>{owner.live.body.velocity} + impulse.delta_owner);
+        pullFarEnd(*next, owner, *far_end, impulse.delta_far);
+        owner.live.grapple.anchor = toExactPoint(toMm(far_end->center));
+    }
+}
 
-        if (owner.live.grapple.bend_count == 0) {
-            if (owner.live.grapple.target == GrappleTargetKind::k_agent) {
-                PlayerState* target = findAgentById(next->agents, owner.live.grapple.target_id);
-                target->live.body.velocity =
-                    toExactSpeedVec(Vec3<Speed>{target->live.body.velocity} + impulse.delta_b);
-            } else if (owner.live.grapple.target == GrappleTargetKind::k_flag) {
-                std::size_t const flag_index =
-                    static_cast<std::size_t>(owner.live.grapple.target_id);
-                FlagState& flag = next->flags[flag_index];
-                Vec3<ExactSpeed> const new_velocity =
-                    toExactSpeedVec(far_velocity + impulse.delta_b);
-                bool const pulled = magnitude(impulse.delta_b) > 0.0 * (m / s);
-                if (flag.live.phase == FlagPhase::k_dropped) {
-                    if (pulled) {
-                        launchFlagProjectile(next, flag_index, flag.live.position, new_velocity,
-                                             owner.spawn.agent_id, /*keep_return_timer=*/true);
-                    }
-                } else {
-                    flag.live.velocity = new_velocity;
-                    auto const flying = std::ranges::find_if(
-                        next->projectiles,
-                        [id = flagProjectileId(flag_index, flag.live.launches)](
-                            ProjectileState const& p) { return p.spawn.id == id; });
-                    if (flying != next->projectiles.end()) flying->live.velocity = new_velocity;
-                }
+void cutRopesByDamage(WorldState* next, GameMap const& map) {
+    double const rope_radius_mm = k_rope_radius_mm;
+    for (PlayerState& owner : next->agents) {
+        GrapplePhase const phase = owner.live.grapple.phase;
+        if (phase != GrapplePhase::k_flying && phase != GrapplePhase::k_attached) continue;
+        RopePath const path = ropePath(owner.live.grapple, toMm(agentCenter(owner)),
+                                       toMm(owner.live.grapple.anchor), map.structures);
+        bool cut = false;
+        for (ProjectileState const& round : next->projectiles) {
+            Vec3<double> const from = toMm(round.live.prev_position);
+            Vec3<double> const to = toMm(round.live.position);
+            if (from.x == to.x && from.y == to.y && from.z == to.z) continue;
+            weapon::PayloadType const payload = projectilePayload(round);
+            if (payload != weapon::PayloadType::k_explosive &&
+                payload != weapon::PayloadType::k_kinetic &&
+                payload != weapon::PayloadType::k_impulse &&
+                payload != weapon::PayloadType::k_shock) {
+                continue;
+            }
+            double const body_radius_mm =
+                weapon::describe(projectileBody(round)).radius.numerical_value_in(mm);
+            if (touchesPath(path, from, to, body_radius_mm + rope_radius_mm)) {
+                cut = true;
+                break;
             }
         }
-
-        owner.live.grapple.anchor = toExactLengthPoint(far_center);
+        for (Explosion const& explosion : next->explosions) {
+            if (cut) break;
+            if (explosion.spawn_timestamp != next->tick) continue;
+            weapon::PayloadType const payload = explosionPayload(explosion);
+            if (payload != weapon::PayloadType::k_explosive &&
+                payload != weapon::PayloadType::k_impulse &&
+                payload != weapon::PayloadType::k_shock) {
+                continue;
+            }
+            Vec3<double> const centre = toMm(explosion.position);
+            if (touchesPath(path, centre, centre,
+                            explosionRadius(explosion).numerical_value_in(mm))) {
+                cut = true;
+            }
+        }
+        if (cut) clearRopeWithArmFloor(owner);
     }
 }
 

@@ -126,6 +126,7 @@ cc_library(
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag_standing_pose",
         "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:rope",
         "//unbound/kinematics:rubber_patch",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",

@@ -1424,7 +1424,7 @@ TEST(LateApplyTest, ALateGrappleCommitAndItsLaterInTimeCastBothApply) {
     EXPECT_FALSE(any_rejected);
     EXPECT_TRUE(commit_applied);
     EXPECT_TRUE(cast_applied);
-    EXPECT_NE(author(next).live.grapple.target, GrappleTargetKind::k_none);
+    EXPECT_EQ(author(next).live.grapple.phase, GrapplePhase::k_flying);
 }
 
 // --- stepWorld's debug_out ---

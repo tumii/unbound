@@ -142,7 +142,7 @@ class GameClient {
     ///   the step, state(), the step's events)` (kinematics/presentation_fold.hpp).
     /// \detail Each applySnapshot(authoritative) folds, in order: (1) the correction from the world
     ///   before the call to `authoritative`, with no samples (only the state-derived values follow:
-    ///   `previous_slot`, `spin_rising`, the end of a grapple miss, the respawn clears); (2) the
+    ///   `previous_slot`, `spin_rising`, the respawn clears); (2) the
     ///   authoritative changes below, for every agent present both in `authoritative` and in the
     ///   previously applied snapshot (nothing on the first snapshot, nothing for a new agent);
     ///   (3) every replayed step with its own events, exactly as predict() folds.
@@ -154,10 +154,6 @@ class GameClient {
     ///     own dashes). Accepted approximations: a 0-damage shock hit (it raises the overcharge
     ///     without touching `last_damage`) reads as a dash, a dash and a hit in the same snapshot
     ///     interval give no dash, and a dash while a longer overcharge is still running is missed.
-    ///   - grapple miss: `now.live.grapple.remaining_ns > was`'s with `now.live.grapple.target ==
-    ///     k_none` sets `grapple_miss` (`k_flying_off` while that remaining time exceeds the
-    ///     grapple's `Grapple::retract`, else `k_retracting`) and `grapple_cast_origin =
-    ///     grappleLaunchBasis(now, now.live.grapple.anchor).origin`. Not for the local agent.
     ///   - shield block: a hit with `now.live.vitals.shield < was`'s sets `last_shield_block =
     ///     *now.live.vitals.last_damage` when that moves it forward: `last_shield_block` advances
     ///     to the hit tick and never moves back. Every agent, the local one included.
@@ -166,8 +162,8 @@ class GameClient {
     ///     damageYawToward(was.velocity - now.velocity)` (mm/s, physics_world.hpp), the horizontal
     ///     velocity loss the way stepWorld's environment damage points its yaw; unchanged when that
     ///     loss has no horizontal length. Every agent.
-    /// \detail So for another agent a joined client shows: a dash, a grapple miss and a shield
-    ///   block when a snapshot reveals them (stamped at the snapshot's tick, a shield block at its
+    /// \detail So for another agent a joined client shows: a dash and a shield block when a
+    ///   snapshot reveals them (stamped at the snapshot's tick, a shield block at its
     ///   hit tick), a hit's direction approximated from the velocity it lost unless the client's
     ///   own prediction produced that hit, and the ski and support values of its neutral-input
     ///   prediction. Nothing extra rides the wire.

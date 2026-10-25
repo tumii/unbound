@@ -2,13 +2,17 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "unbound/common/vec3.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/rope.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // The rope's pure geometry over map structures in untyped millimetre doubles: the axis a pivot
-// wraps and the closed-form taut rope around it. Shared by the sim, both renderers and the preview.
+// wraps, the closed-form taut rope around it and the whole rope path. Shared by the sim, both
+// renderers and the preview.
 namespace unbound {
 
 /// \brief The line a pivot wraps around, in mm: `origin` + t * `direction` for t in
@@ -98,5 +102,39 @@ struct PivotSolution {
 [[nodiscard]] PivotSolution solvePivot(RopeAxis const& axis, int winding,
                                        double previous_wrapped_rad, Vec3<double> const& far_side_mm,
                                        Vec3<double> const& owner_side_mm, bool clamp_to_extent);
+
+/// \brief Arc samples `ropePath` emits per full turn of a `k_round` pivot.
+inline constexpr int k_rope_arc_samples_per_turn = 16;
+
+/// \brief The rope as drawn and as tested for cuts: points from the owner end to the far end,
+///   and its length.
+struct RopePath {
+    std::vector<Vec3<double>> points_mm;
+    double length_mm = 0.0;
+};
+
+/// \brief The rope path of `grapple` from `owner_end_mm` to `far_end_mm` over its stored pivots,
+///   reading round pivots' axes from `structures`.
+/// \pre `grapple.pivot_count <= k_rope_max_pivots`.
+/// \detail `points_mm` starts with `owner_end_mm`. Then, for pivot i = 0..pivot_count-1 (owner
+///   side first): `pivots[i].owner_point`; for a `k_round` pivot whose
+///   `ropePivotAxis(structures[structure], k_round, feature, its far neighbour, its owner
+///   neighbour, Grapple::rope_radius)` has a value,
+///   n = clamp(ceil(wrapped / (2 pi) * k_rope_arc_samples_per_turn), 1, 64) - 1 interior arc
+///   points. These are evenly spaced in angle and in axial coordinate from `owner_point` back to
+///   `far_point`, along the helix about that axis at its radius, turning by `winding` * wrapped in
+///   total. Then `pivots[i].far_point` when it differs from `owner_point`. The list ends with
+///   `far_end_mm`. A pivot's far neighbour is the next pivot's `owner_point` or `far_end_mm`; its
+///   owner neighbour is the previous pivot's `far_point` or `owner_end_mm`.
+///   `length_mm` = the sum of the straight legs (owner end to the first contact, between pivots,
+///   last contact to the far end) plus every pivot's arc length sqrt((r * wrapped)^2 + (axial
+///   distance between its two contact points)^2), r the axis radius; for an edge axis the same
+///   with the rope radius. `wrapped` = `wrapped_urad * 1e-6`. A pivot whose structure index is out
+///   of range, or whose axis is nullopt (every `k_point`), contributes its two points (one when
+///   they are equal) and the straight distance between them, no arc. With `pivot_count == 0`:
+///   `[owner_end_mm, far_end_mm]`, length = their distance. Pure.
+[[nodiscard]] RopePath ropePath(AgentGrapple const& grapple, Vec3<double> const& owner_end_mm,
+                                Vec3<double> const& far_end_mm,
+                                std::span<StructurePrimitive const> structures);
 
 }  // namespace unbound

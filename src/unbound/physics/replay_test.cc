@@ -225,10 +225,10 @@ TEST(ReplayTest, MultiAgentWorldReSimulatesIdentically) {
 // and a grapple-armed agent (throw held/released on a duty cycle) replay bit-for-bit identically,
 // including the fields the general signature()/appendAgent() above do not themselves fingerprint
 // (current_slot, arm.items_ready, arm_item, grapple.anchor/grapple.remaining_ns/grapple.target/
-// grapple.target_id/grapple.rest_length_mm). The grapple aims at the railgunner's own capsule
-// centre, so the throw_held duty cycle repeatedly attaches a k_agent tether
-// and cuts it again -- exercising applyGrappleTethers' pull and step()'s cut rule, not just a
-// miss-line timer, under the same replay-determinism check.
+// grapple.target_id/grapple.phase/grapple.attach_length_mm). The grapple aims at the
+// railgunner's own capsule centre, so the throw_held duty cycle repeatedly flies a hook onto it,
+// attaches a k_agent rope and cuts it again -- exercising the hook flight, applyGrappleTethers'
+// pull and step()'s cut rule under the same replay-determinism check.
 TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -241,13 +241,10 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
 
     PlayerState grappler = makeAgent(1, 2000.0, 0.0, 5000.0, suit::SuitType::k_light);
     grappler.live.arm.item = ArmItem::k_grapple;
-    // With both agents at rest, the horizontal separation never
-    // changes (the vertical free-fall is synchronized), so the tether stays exactly at its own
-    // rest length -- slack -- for the whole attached window, and tetherImpulse's spring/hard-stop
-    // arithmetic (the actual determinism risk this fixture exists to cover) never runs. A steady
-    // initial velocity straight away from the railgunner (not input-driven -- movement input is a
-    // no-op while airborne, see step()'s grounded-only ground/ski dispatch) keeps stretching the
-    // cord past its rest length for the whole attached window instead.
+    // A steady initial velocity straight away from the railgunner (not input-driven -- movement
+    // input is a no-op while airborne, see step()'s grounded-only ground/ski dispatch) keeps the
+    // rope stretched, so ropeImpulse's spring and hard-stop arithmetic (the actual determinism
+    // risk this fixture exists to cover) runs for the whole attached window.
     grappler.live.body.velocity = Vec3<ExactSpeed>{3000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
 
     initial.agents = {railgunner, grappler};
@@ -289,7 +286,8 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
             sig.push_back(toNanos(a.live.grapple.remaining_ns));
             sig.push_back(static_cast<std::int64_t>(a.live.grapple.target));
             sig.push_back(static_cast<std::int64_t>(a.live.grapple.target_id));
-            sig.push_back(a.live.grapple.rest_length_mm);
+            sig.push_back(static_cast<std::int64_t>(a.live.grapple.phase));
+            sig.push_back(a.live.grapple.attach_length_mm);
         }
         return sig;
     };
@@ -545,7 +543,8 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
             sig.push_back(toNanos(a.live.grapple.remaining_ns));
             sig.push_back(static_cast<std::int64_t>(a.live.grapple.target));
             sig.push_back(static_cast<std::int64_t>(a.live.grapple.target_id));
-            sig.push_back(a.live.grapple.rest_length_mm);
+            sig.push_back(static_cast<std::int64_t>(a.live.grapple.phase));
+            sig.push_back(a.live.grapple.attach_length_mm);
         }
         return sig;
     };
@@ -572,142 +571,144 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
     }
 }
 
-// Appends grapple.target/grapple.bend_count/grapple.bends to signature() -- shared by the two
-// replay pins below (wrap/unwrap and the three-pillar cut).
-std::vector<std::int64_t> bendSignature(WorldState const& w) {
+// Appends grapple.phase/grapple.target/grapple.pivot_count/grapple.pivots to signature() -- shared
+// by the two replay pins below (wrap/unwrap and the three-pillar cut).
+std::vector<std::int64_t> pivotSignature(WorldState const& w) {
     std::vector<std::int64_t> sig = signature(w);
     for (PlayerState const& a : w.agents) {
+        sig.push_back(static_cast<std::int64_t>(a.live.grapple.phase));
         sig.push_back(static_cast<std::int64_t>(a.live.grapple.target));
-        sig.push_back(a.live.grapple.bend_count);
-        for (Vec3Point<ExactLength> const& bend : a.live.grapple.bends) {
-            sig.push_back(toMillimeters(bend.x));
-            sig.push_back(toMillimeters(bend.y));
-            sig.push_back(toMillimeters(bend.z));
+        sig.push_back(a.live.grapple.pivot_count);
+        for (RopePivot const& pivot : a.live.grapple.pivots) {
+            sig.push_back(static_cast<std::int64_t>(pivot.kind));
+            sig.push_back(pivot.wrapped_urad);
+            sig.push_back(toMillimeters(pivot.far_point.x));
+            sig.push_back(toMillimeters(pivot.far_point.y));
+            sig.push_back(toMillimeters(pivot.far_point.z));
+            sig.push_back(toMillimeters(pivot.owner_point.x));
+            sig.push_back(toMillimeters(pivot.owner_point.y));
+            sig.push_back(toMillimeters(pivot.owner_point.z));
         }
     }
     return sig;
 }
 
-// A k_world tether wraps around a pillar as the owner drifts across the
-// straight owner->anchor line's own shadow of it, then unwraps again once clear -- the
-// "wrap then unwrap sequence" replay pin. The owner floats clear of the ground (z=5000, same
-// reasoning as GrappleWorldAnchorReSimulatesIdentically above) and carries a
-// steady lateral drift (not input-driven) that sweeps the owner->anchor line across the pillar.
-TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
-    GameMap map = makeFlatMap();
-    map.structures.push_back(boxStructure(10000.0, 0.0, 5000.0, 500.0, 500.0, 5000.0));  // wall
-    map.structures.push_back(boxStructure(5000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));   // pillar
-
+// An owner walking on the floor, already holding a slack rope on a wall (attached at a length
+// whose rest share exceeds the distance, so no pull), its owner->anchor line swept across a pole
+// and back by the walk.
+WorldState slackRopeOnTheWall(double wall_x_mm) {
     WorldState initial;
     initial.rules.slice = Slice{};
     initial.rules.constraint = freeHeading();
-    PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
+    PlayerState grappler = makeAgent(0, 0.0, 2500.0, 0.0, suit::SuitType::k_light);
     grappler.live.arm.item = ArmItem::k_grapple;
-    grappler.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
+    grappler.live.grapple.phase = GrapplePhase::k_attached;
+    grappler.live.grapple.target = GrappleTargetKind::k_world;
+    grappler.live.grapple.target_id = 0;
+    grappler.live.grapple.attach_length_mm = 60'000;
+    grappler.live.grapple.anchor = Vec3Point<ExactLength>{
+        static_cast<std::int64_t>(wall_x_mm - 550.0) * mm, 0 * mm,
+        static_cast<std::int64_t>(
+            suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm) / 2.0) *
+            mm};
     initial.agents = {grappler};
+    return initial;
+}
 
-    int const ticks = 500;
+// Walks right (toward -y) for `out_ticks`, then left for the rest of `ticks`.
+std::vector<WorldInput> walkAcrossAndBack(int ticks, int out_ticks) {
     std::vector<WorldInput> inputs;
     inputs.reserve(ticks);
     for (int t = 0; t < ticks; ++t) {
-        PlayerInputState grapple_in;
-        grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        grapple_in.intents.throw_held = (t == 0);
-        grapple_in.controls.aim_target =
-            Vec3Point<ExactLength>{10000 * mm, 0 * mm, 5000 * mm};  // the wall
+        PlayerInputState walk;
+        walk.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
+        walk.controls.move_right = t < out_ticks;
+        walk.controls.move_left = t >= out_ticks;
         WorldInput wi;
-        wi.agent_inputs.push_back(grapple_in);
+        wi.agent_inputs.push_back(walk);
         inputs.push_back(std::move(wi));
     }
+    return inputs;
+}
+
+// A k_world rope wraps a pole as the owner walks across the owner->anchor line's own shadow of it,
+// then unwraps again as it walks back -- the "wrap then unwrap sequence" replay pin.
+TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPoleReSimulatesIdentically) {
+    GameMap map = makeFlatMap();
+    map.structures.push_back(boxStructure(10000.0, 0.0, 5000.0, 500.0, 3000.0, 5000.0));  // wall
+    StructurePrimitive pole;
+    pole.kind = StructureKind::k_frustum;
+    pole.center_x_mm = 5000.0;
+    pole.center_z_mm = 3000.0;
+    pole.half_z_mm = 3000.0;
+    pole.radius_mm = 300.0;
+    pole.top_radius_mm = 300.0;
+    map.structures.push_back(pole);
+
+    WorldState const initial = slackRopeOnTheWall(10000.0);
+    int const ticks = 360;
+    std::vector<WorldInput> const inputs = walkAcrossAndBack(ticks, 150);
 
     std::vector<std::vector<std::int64_t>> trajectory_a;
     trajectory_a.reserve(ticks);
     WorldState a = initial;
-    bool ever_attached = false;
     bool ever_bent = false;
     bool unwrapped_after_bending = false;
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
-        trajectory_a.push_back(bendSignature(a));
+        trajectory_a.push_back(pivotSignature(a));
         ASSERT_FALSE(a.agents.empty()) << "tick " << t;
-        PlayerState const& agent = a.agents.front();
-        if (agent.live.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
-        if (agent.live.grapple.bend_count > 0) ever_bent = true;
-        if (ever_bent && agent.live.grapple.bend_count == 0 &&
-            agent.live.grapple.target == GrappleTargetKind::k_world) {
-            unwrapped_after_bending = true;
-        }
+        AgentGrapple const& grapple = a.agents.front().live.grapple;
+        ASSERT_EQ(grapple.phase, GrapplePhase::k_attached) << "tick " << t;
+        if (grapple.pivot_count > 0) ever_bent = true;
+        if (ever_bent && grapple.pivot_count == 0) unwrapped_after_bending = true;
     }
-    EXPECT_TRUE(ever_attached) << "test setup: the cast never actually hit the wall";
-    EXPECT_TRUE(ever_bent) << "test setup: the rope never wrapped the pillar";
+    EXPECT_TRUE(ever_bent) << "test setup: the rope never wrapped the pole";
     EXPECT_TRUE(unwrapped_after_bending) << "test setup: the rope never unwrapped again";
 
     WorldState b = initial;
     for (int t = 0; t < ticks; ++t) {
         b = stepWorld(b, inputs[t], map);
-        ASSERT_EQ(bendSignature(b), trajectory_a[t]) << "wrap/unwrap replay diverged at tick " << t;
+        ASSERT_EQ(pivotSignature(b), trajectory_a[t])
+            << "wrap/unwrap replay diverged at tick " << t;
     }
 }
 
-// Three pillars collinear with a k_world anchor, all straddled at once as the
-// owner's drift carries the owner->anchor line across every one of their shadows together --
-// updateGrappleBends latches the nearest-to-the-anchor pillar first, then the next nearer one
-// (pushing the first to bends[1]), then a third bend attempt cuts the cord exactly like an F-cut.
-// Same floating/drifting setup as the wrap/unwrap pin above, but the arm starts charged to the
-// grapple's spin-up, so the tick-0 tap casts on tick 1 while the drift still crosses all three.
+// Three box pillars collinear with a k_world anchor, all straddled at once as the owner's walk
+// carries the owner->anchor line across their shadows together: updateRopePivots wraps one
+// pillar's edge, and the next pillar's edge (a second k_edge) snaps the rope exactly like an F-cut.
 TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     GameMap map = makeFlatMap();
-    map.structures.push_back(boxStructure(16000.0, 0.0, 5000.0, 500.0, 500.0, 5000.0));  // wall
+    map.structures.push_back(boxStructure(16000.0, 0.0, 5000.0, 500.0, 3000.0, 5000.0));  // wall
     map.structures.push_back(boxStructure(4000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));   // pillar A
     map.structures.push_back(boxStructure(8000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));   // pillar B
     map.structures.push_back(boxStructure(13000.0, 0.0, 5000.0, 300.0, 300.0, 5000.0));  // pillar C
 
-    WorldState initial;
-    initial.rules.slice = Slice{};
-    initial.rules.constraint = freeHeading();
-    PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
-    grappler.live.arm.item = ArmItem::k_grapple;
-    grappler.live.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
-    grappler.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
-    initial.agents = {grappler};
-
-    int const ticks = 500;
-    std::vector<WorldInput> inputs;
-    inputs.reserve(ticks);
-    for (int t = 0; t < ticks; ++t) {
-        PlayerInputState grapple_in;
-        grapple_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-        grapple_in.intents.throw_held = (t == 0);
-        grapple_in.controls.aim_target =
-            Vec3Point<ExactLength>{16000 * mm, 0 * mm, 5000 * mm};  // the wall
-        WorldInput wi;
-        wi.agent_inputs.push_back(grapple_in);
-        inputs.push_back(std::move(wi));
-    }
+    WorldState const initial = slackRopeOnTheWall(16000.0);
+    int const ticks = 300;
+    std::vector<WorldInput> const inputs = walkAcrossAndBack(ticks, ticks);
 
     std::vector<std::vector<std::int64_t>> trajectory_a;
     trajectory_a.reserve(ticks);
     WorldState a = initial;
-    bool ever_attached = false;
+    bool ever_bent = false;
     bool ever_cut = false;
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
-        trajectory_a.push_back(bendSignature(a));
+        trajectory_a.push_back(pivotSignature(a));
         ASSERT_FALSE(a.agents.empty()) << "tick " << t;
-        PlayerState const& agent = a.agents.front();
-        if (agent.live.grapple.target == GrappleTargetKind::k_world) ever_attached = true;
-        if (ever_attached && agent.live.grapple.target == GrappleTargetKind::k_none)
-            ever_cut = true;
+        AgentGrapple const& grapple = a.agents.front().live.grapple;
+        if (grapple.pivot_count > 0) ever_bent = true;
+        if (grapple.phase == GrapplePhase::k_idle) ever_cut = true;
     }
-    EXPECT_TRUE(ever_attached) << "test setup: the cast never actually hit the wall";
-    EXPECT_TRUE(ever_cut) << "test setup: three pillars never actually cut the cord";
-    EXPECT_EQ(a.agents.front().live.grapple.target, GrappleTargetKind::k_none)
-        << "must end detached, not re-attached";
+    EXPECT_TRUE(ever_cut) << "test setup: three pillars never actually cut the rope";
+    EXPECT_EQ(a.agents.front().live.grapple.phase, GrapplePhase::k_idle)
+        << "must end cut, not re-attached";
 
     WorldState b = initial;
     for (int t = 0; t < ticks; ++t) {
         b = stepWorld(b, inputs[t], map);
-        ASSERT_EQ(bendSignature(b), trajectory_a[t])
+        ASSERT_EQ(pivotSignature(b), trajectory_a[t])
             << "three-pillar cut replay diverged at tick " << t;
     }
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 
@@ -9,123 +11,188 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
-// The grapple cord's per-tick pull: a rubber band below its rest length is
-// slack, between rest and its hard stop it is a linear spring, at the hard stop it is an
-// inextensible constraint. Lives in `:sim` beside flag_step.hpp/deployable_step.hpp since
-// applyGrappleTethers advances WorldState -- the kernel functions (grappleMaxLength/tetherImpulse)
-// are pure and independently testable.
+// The grappling hook's per-tick pass: the flying hook, the rope's pivots around map structures,
+// the pre-tensioned band with its hard stop, and the cuts by damage. Lives in `:sim` beside
+// flag_step.hpp/deployable_step.hpp since it advances WorldState; the kernels
+// (grappleMaxLength/ropeImpulse/updateRopePivots) are pure and independently testable.
 namespace unbound {
 
-/// \brief One end of a tether for `tetherImpulse`: a point mass. `mass == std::nullopt` means
-///   immovable (a structure/deployable anchor: infinite mass, never moves, absorbs any impulse).
-struct TetherEnd {
-    Vec3<Length> center;
+struct GameMap;
+
+/// \brief The hard stop of a rope attached at `attach_length`: `attach_length + max(attach_length
+///   * Grapple::stretch_ratio, Grapple::min_stretch)`. Strictly greater than `attach_length` for
+///   every `attach_length >= 0`. Pure.
+[[nodiscard]] Length grappleMaxLength(Length attach_length);
+
+/// \brief One rope end for `ropeImpulse`: its velocity, its mass (nullopt = immovable) and the
+///   unit direction from it along the rope (toward its first contact or the other end).
+struct RopeEnd {
     Vec3<Speed> velocity;
     std::optional<KilogramF64> mass;
+    Vec3<double> toward;
 };
 
-/// \brief The velocity changes `tetherImpulse` computes for its two ends this tick (zero for an
-///   immovable end).
-struct TetherImpulse {
-    Vec3<Speed> delta_a;
-    Vec3<Speed> delta_b;
+/// \brief The velocity change of each end for this tick (zero for an immovable end).
+struct RopeImpulse {
+    Vec3<Speed> delta_owner;
+    Vec3<Speed> delta_far;
 };
 
-/// \brief The hard stop of a band whose rest length is `rest`: `rest + max(rest *
-///   Grapple::stretch_ratio, Grapple::min_stretch)` ("+20 %, at least +1 m"). Strictly greater than
-///   `rest` for every `rest >= 0`. Pure.
-[[nodiscard]] Length grappleMaxLength(Length rest);
+/// \brief One tick of the pre-tensioned band with hard stop for a rope of path length `length`
+///   attached at `attach_length`.
+/// \pre `dt > 0`; `length >= 0`; `attach_length >= 0`; both `toward` are unit vectors; a present
+///   mass is > 0 kg.
+/// \detail w_o, w_f = inverse masses (0 for nullopt), w = w_o + w_f; `w == 0` returns zeros.
+///   rest = `attach_length * Grapple::rest_ratio`. Spring: for rest < length and rest <
+///   attach_length, the closing acceleration a = `Grapple::full_stretch_accel` * clamp((length -
+///   rest) / (attach_length - rest), 0, 1) acts through the force F = a / w, impulse P = F * dt.
+///   `delta_owner` = owner.toward * P * w_o and `delta_far` = far.toward * P * w_f. Otherwise the
+///   spring is zero. So a free owner on an immovable anchor gains exactly a * dt along `toward`
+///   whatever its mass, and two free ends close at a * dt (each its inverse-mass share).
+///   Hard stop, additionally when length >= max = `grappleMaxLength(attach_length)`:
+///   v_sep = -dot(owner.velocity + delta_owner, owner.toward) - dot(far.velocity + delta_far,
+///   far.toward) and bias = `Grapple::constraint_bias` * (length - max) / dt. If v_sep + bias > 0,
+///   J = (v_sep + bias) / w is added: owner.toward * J * w_o and far.toward * J * w_f. Only
+///   components along each `toward` are changed. With no pivots (far.toward = -owner.toward)
+///   momentum is conserved. Pure; no rounding.
+[[nodiscard]] RopeImpulse ropeImpulse(RopeEnd const& owner, RopeEnd const& far, Length length,
+                                      Length attach_length, SecondF64 dt);
 
-/// \brief One tick of the rubber-band-with-hard-stop between `a` and `b`: the velocity change
-///   each end receives so that, integrated over `dt`, the band pulls them together when
-///   stretched and never lets them separate past `max`.
-/// \pre `dt > 0`; `max > rest >= 0`; at least one end has a mass; a present `mass > 0 kg`.
-/// \detail With `d = b.center - a.center`, `L = |d|`, `n = d / L`, inverse masses `w_a`/`w_b`
-///   (0 for a nullopt mass), `w = w_a + w_b`: (1) `L < 1 mm` or `w == 0` returns zeros. (2) Slack,
-///   `L <= rest`: zeros. (3) Spring, `rest < L`: a force `F = Grapple::full_stretch_force *
-///   clamp((L - rest) / (max - rest), 0, 1)` along the cord for `dt` -- impulse `P = F * dt`,
-///   `delta_a = +n * P * w_a`, `delta_b = -n * P * w_b` (momentum is conserved; an immovable end
-///   receives nothing and the other end the whole pull). (4) Hard stop, additionally when `L >=
-///   max`: the post-spring separating speed `v_sep = dot((b.velocity + delta_b) - (a.velocity +
-///   delta_a), n)` plus the position-error bias `Grapple::constraint_bias * (L - max) / dt` is,
-///   if positive, removed by the impulse `J = (v_sep + bias) / w` split the same way (`delta_a +=
-///   n * J * w_a`, `delta_b -= n * J * w_b`). Only the radial component along `n` is ever
-///   touched: velocity tangential to the cord passes through unchanged (a body flying past a fixed
-///   anchor at the stop keeps its tangential speed and turns on a circle of radius `max`; two
-///   free bodies orbit their common centre of mass). An approaching pair (`v_sep <= -bias`) at the
-///   stop receives only the spring term. Pure; no rounding.
-[[nodiscard]] TetherImpulse tetherImpulse(TetherEnd const& a, TetherEnd const& b, Length rest,
-                                          Length max, SecondF64 dt);
+/// \brief Whether a rope survived `updateRopePivots`.
+enum class RopeUpdate : std::uint8_t { k_intact, k_snapped };
 
-/// \brief One wrap/unwrap pass over `owner`'s rope against `solids`: at most
-///   one unwrap then at most one wrap per call. Returns true when a third bend would have formed
-///   (the caller cuts the cord instead).
-/// \pre `owner` non-null; `owner->grapple.target != k_none`; `owner->grapple.bend_count <=
-///   k_grapple_max_bends`.
-/// \detail Unwrap: if `grapple.bend_count > 0`, sweep a sphere of radius
-///   `weapon::describe(k_grapple_hook).radius` from the point after `grapple.bends[0]`
-///   (`grapple.bends[1]` if `grapple.bend_count == 2`, else `far_end`) to `owner_end`; if the sweep
-///   finds no contact, drop `grapple.bends[0]` (shifting `grapple.bends[1]` down when there were
-///   two) and decrement `grapple.bend_count`. Wrap: sweep the same radius from the point after
-///   `owner_end` (`grapple.bends[0]` if any bend remains after the unwrap step, else `far_end`) to
-///   `owner_end`; a contact at point `c` with outward normal `n` strictly more than one hook radius
-///   short of `owner_end` inserts `round(c + n * weapon::describe(k_grapple_hook).radius)` at the
-///   front of `grapple.bends` (nearest the owner) and increments `grapple.bend_count` -- unless
-///   `grapple.bend_count` is already at `k_grapple_max_bends`, in which case the state is left
-///   untouched and this returns true. Both sweeps' own start point (`far_end`/an existing bend)
-///   already rests exactly one hook radius off the surface it came from (grappleCast's own anchor
-///   rule; this function's own inserted bend points), so whatever solid is already touching that
-///   exact point (a static query padded slightly past the sweep's own hook radius, since an
-///   exact-tangent probe at precisely that radius never reports a contact) is excluded from that
-///   sweep's own candidate solids -- otherwise it would immediately re-detect that same solid as a
-///   spurious contact at hit_t == 0. Pure apart from writing
-///   `owner->grapple.bends`/`grapple.bend_count`.
-[[nodiscard]] bool updateGrappleBends(PlayerState* owner, Vec3<Length> const& owner_end,
-                                      Vec3<Length> const& far_end,
-                                      std::span<StructurePrimitive const> solids);
+/// \brief One tick of wrap, unwrap and snap rules for `grapple`'s rope from `owner_end` to
+///   `far_end`; writes `grapple->pivots`/`pivot_count` (and nothing else).
+/// \pre `grapple` non-null; `grapple->phase` is `k_flying` or `k_attached`; `pivot_count <=
+///   k_rope_max_pivots`; `solids` is `worldSolids(map, deployables)`.
+/// \detail "Sweep X->Y" = a sphere of `Grapple::rope_radius / 2` swept from X to Y against
+///   `solids` (exact to within a fraction of that radius over any leg length); its contact is the
+///   first solid touched along the way (lower index on a tie), with a contact point c and an
+///   outward normal n. "Snap" = return `k_snapped` at once, the pivots as they were. The far end
+///   moves unless `phase == k_attached && target == k_world`; the anchor's structure is
+///   `target_id` when `phase == k_attached && target == k_world && target_id <
+///   map.structures.size()`. In order:
+///   1. Any pivot whose `structure` is out of range of `map.structures`, or whose (kind, feature)
+///      has no `ropePivotAxis` (`k_point` excepted): snap.
+///   2. Re-solve, far side first (i = pivot_count-1 .. 0), with A = the next kept pivot's
+///      `owner_point` or `far_end`, P = the previous pivot's stored `far_point` or `owner_end`:
+///      - `k_edge`: `solvePivot(axis, winding, wrapped, A, P, true)`;
+///      - `k_round`: `clamp_to_extent` false;
+///      - `holds` false removes the pivot (unwrap); else contact points are stored rounded to mm
+///        and `wrapped_urad = round(wrapped * 1e6)`;
+///      - `k_point`: removed when the sweep from A to P (excluding no solid) is clear.
+///   3. Owner leg: sweep X->`owner_end` with X = `pivots[0].owner_point`, or `far_end` when there
+///      are no pivots. The anchor's structure is excluded when X is the anchor. On the first
+///      contact (solid index j, point c, normal n), classify j:
+///      - j >= map.structures.size() (a deployable): snap.
+///      - box/wedge: `k_edge`; candidates are its edges ordered by the distance between the edge
+///        segment and the leg X->`owner_end` (ties by feature index); the first one whose
+///        insertion solve holds with a wrapped angle below pi (a rope bends less than a half turn
+///        over one convex edge).
+///      - frustum: `k_round` feature 0 when c.z lies more than `rope_radius` inside its z-range,
+///        else `k_point` at round(c + n * rope_radius).
+///      - sphere: `k_round` feature 0.
+///      - arc, bend: `k_point` at round(c + n * rope_radius).
+///      - Insertion solve: `solvePivot` with previous 0 and A = X, P = `owner_end`, for winding
+///        +1 and -1 (sphere +1 only); the one that holds with the smaller wrapped angle wins. No
+///        holding candidate: snap.
+///      - `pivot_count == k_rope_max_pivots`, or a new `k_edge` while one exists: snap.
+///      - Else insert at the front (`pivots[0]`).
+///   4. Far leg, when the far end moves and at least one pivot exists: the same as 3 with the
+///      sweep `pivots[last].far_point`->`far_end`, A = `far_end`, P = `pivots[last].far_point`;
+///      the new pivot is appended at the back.
+///   5. Anchor's own structure S (when there is one): Y = `pivots[last].far_point`, or
+///      `owner_end`. n_S = outward normal of S at the anchor and s_S the nearest point of S to the
+///      anchor. If dot(Y - s_S, n_S) < 0 (Y lies behind the face plane the anchor sits on) and the
+///      sweep anchor->Y against S alone touches S (at c with normal n), the rope enters S:
+///      - box/wedge/frustum side/sphere: classify as in 3 with that contact, A = anchor, P = Y,
+///        and append;
+///      - frustum top or bottom face (n_S vertical): `k_point` at the rim point toward Y, a rope
+///        radius outside the rim and beyond the face, appended;
+///      - arc/bend: snap.
+///   6. Every straight leg of the rope (owner end to the first contact, between pivots, last
+///      contact to the far end):
+///      - snap when a sample every `Grapple::ground_step` along it, more than `Grapple::end_skip`
+///        along the path from both rope ends, is `pointInSolidColumn` (terrain, region walls);
+///      - snap when a leg sweep hits a deployable;
+///      - snap when a middle leg (between two pivots) sweep hits a structure other than its two
+///        pivots' structures.
+///   At most one wrap per leg per call. Returns `k_intact` otherwise. Pure apart from the writes.
+[[nodiscard]] RopeUpdate updateRopePivots(AgentGrapple* grapple, Vec3<Length> const& owner_end,
+                                          Vec3<Length> const& far_end, GameMap const& map,
+                                          std::span<StructurePrimitive const> solids);
 
-/// \brief The per-tick tether pass of `stepWorld`: for every agent of `next->agents` with
-///   `grapple.target != k_none`, in vector order, resolves the far end, wraps/unwraps against
-///   `solids` (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites
-///   the owner's `grapple.anchor` to the far end's live centre.
-/// \pre `next` non-null; `dt > 0`.
-/// \detail Far end by `grapple.target`: `k_world` -- `grapple.anchor`, immovable. `k_agent` --
-///   the agent whose `agent_id == grapple.target_id`; absent, `spawn_hold_remaining_ns > 0` or
-///   `armor <= 0` DETACHES (the owner's `grapple.target = k_none`, `grapple.target_id = 0`,
-///   `grapple.rest_length_mm = 0`, `grapple.remaining_ns = 0`, `grapple.bend_count = 0`; the
-///   anchor is left as it was) -- otherwise its capsule centre (`position +
-///   (0,0,suit::describe(suit_type).height/2)`), its velocity and `suit::describe(suit_type).mass`.
-///   `k_flag` -- `next->flags[grapple.target_id]` if the index is in range and the phase is
-///   `k_dropped` or `k_flying`, else DETACHES (same fields); end = pole midpoint (pole base +
+/// \brief What `advanceGrappleHook` left the hook in.
+enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retracting, k_cleared };
+
+/// \brief One flight tick of `world->agents[owner_index]`'s hook with its end conditions.
+/// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
+///   is `worldSolids(map, world->deployables)`.
+/// \detail With g = the owner's grapple and the owner end its capsule centre (`position` + half
+///   the suit height):
+///   (1) `g.remaining_ns == 0`: retract (`phase k_retracting`, `remaining_ns =
+///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
+///   (2) `stepHookFlight(g.anchor, g.hook_velocity, map, solids, world->agents, owner id,
+///       world->flags)`:
+///       - hit `k_attached`: `target`/`target_id`/`anchor` from the hit, `hook_velocity` zero,
+///         `remaining_ns` 0, `phase k_attached`, then `updateRopePivots` with the anchor as the
+///         far end. A snap clears the rope -> `k_cleared`; else `attach_length_mm` = the
+///         `ropePath` length rounded to mm -> `k_attached`.
+///       - hit `k_ground`: retract from `hit.anchor` (the anchor moves there, pivots cleared)
+///         -> `k_retracting`.
+///       - no hit: `anchor`/`hook_velocity` advance, then `updateRopePivots` with the hook as the
+///         far end. A snap clears -> `k_cleared`. A `ropePath` length above `Grapple::range`
+///         retracts from the hook -> `k_retracting`. Else -> `k_flying`.
+///   "Clears" is the rope clear: `phase k_idle`, `target k_none`, `target_id`,
+///   `attach_length_mm`, `hook_velocity`, `remaining_ns`, `pivot_count` zero, `pivots = {}`,
+///   anchor kept, and the owner's `arm.charge_ns = 0`, `arm.cooldown_remaining =
+///   max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`. No force acts on the
+///   owner during flight. Writes only the owner's grapple and arm.
+GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_index,
+                                        GameMap const& map,
+                                        std::span<StructurePrimitive const> solids);
+
+/// \brief The per-tick hook and rope pass of `stepWorld`, every agent in vector order.
+/// \pre `next` non-null; `dt > 0`; `solids` is `worldSolids(map, next->deployables)`.
+/// \detail `k_flying`: `advanceGrappleHook` once. `k_attached`: the far end and its detach rules
+///   (`k_world` = `anchor`, immovable; `k_agent` = the agent whose `agent_id == target_id`: its
+///   capsule centre (`position + (0,0,suit height/2)`), velocity and suit mass, DETACHED when
+///   absent, spawn-held or armor <= 0; `k_flag` = `next->flags[target_id]` when the index is in
+///   range and the flag is `k_dropped`/`k_flying`, else DETACHED: the pole midpoint (pole base +
 ///   `(0,0,k_flag_pole_height_mm/2)`) with the pole base and velocity of its flag projectile
-///   (`flagProjectileId(grapple.target_id, launches)`, centre minus the `k_flag` body radius in z)
-///   while it is `k_flying` and that projectile exists, else
-///   `flag.live.position`/`flag.live.velocity`; mass the `k_flag` body's. Once the far end is
-///   resolved, `updateGrappleBends(owner, owner_end, far_end, solids)` runs; a true result CUTS the
-///   cord (same fields as the F-cut DETACHES above, plus `arm.charge_ns = 0` and
-///   `arm.cooldown_remaining = max(arm.cooldown_remaining, weapon::describe(k_grapple).cooldown)`,
-///   matching step()'s own F-cut) and skips the pull for this owner entirely. Otherwise: with
-///   `grapple.bend_count == 0` the pull is owner-centre to far-end (`rest =
-///   grapple.rest_length_mm`, `max = grappleMaxLength(rest)`, the far end's velocity/mass as
-///   resolved above). With `grapple.bend_count > 0` the pull is owner-centre to `grapple.bends[0]`
-///   as an immovable end (`mass = nullopt`); the owner's own rest/max are
-///   `grapple.rest_length_mm`/`grappleMaxLength(grapple.rest_length_mm)` each reduced by the
-///   polyline length from `grapple.bends[0]` through the intervening bends to the far end (floored
-///   at 0 for rest, at `rest + 1mm` for max) -- the far end itself (a hooked agent or flag)
-///   receives no impulse this tick while bent (deliberate simplification: the rope is pinned at the
-///   bend). Every velocity write is rounded through `toExactSpeedVec`. The flag's pulled velocity
-///   (far-end velocity plus its impulse) goes to a `k_flying` flag's `velocity` and to its flag
-///   projectile's (when present), whose `motion` is left as it is: a flag round that came to rest
-///   this tick stays `k_stuck` and is planted by `advanceFlags` (the pull is lost), and the next
-///   tick's pull relaunches the planted flag -- a flag dragged along the ground moves every other
-///   tick, and is `k_dropped` (touchable: a defender can return it) every other tick; a `k_dropped`
-///   flag receiving a non-zero impulse is launched with it through `launchFlagProjectile`
-///   (physics/flag_step.hpp) at its `position`, owner the grappling agent, keeping the return
-///   timer. `grapple.anchor` is always rewritten to the TRUE far end's live centre regardless of
-///   bends. Positions are never written. An owner hooked by another agent and hooking one itself is
-///   handled by two independent tethers in vector order. A map with no tethers is a no-op,
-///   byte-identical to a world without the tether pass (`replay_test`).
-void applyGrappleTethers(WorldState* next, SecondF64 dt,
-                         std::span<StructurePrimitive const> solids);
+///   (`flagProjectileId(target_id, launches)`, centre minus the `k_flag` body radius in z) while
+///   it is `k_flying` and that projectile exists, else `flag.live.position`/`velocity`; mass the
+///   `k_flag` body's). DETACHED is the rope clear without touching the arm. Then
+///   `updateRopePivots`; `k_snapped` clears the rope (with the arm floor, as
+///   `advanceGrappleHook`) and skips the pull. Else path = `ropePath(grapple, owner centre, far
+///   end, map.structures)`, owner `toward` = unit(path[1] - path[0]), far `toward` =
+///   unit(path[n-2] - path[n-1]), `ropeImpulse(owner end, far end, path length,
+///   attach_length_mm, dt)`. Both ends receive their delta, through pivots too; every velocity
+///   write is rounded through whole mm/s. A flag's pulled velocity (far-end velocity plus its
+///   delta) goes to a `k_flying` flag's `velocity` and to its flag projectile's (when present); a
+///   `k_dropped` flag receiving a non-zero delta is launched with it through
+///   `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the grappling agent,
+///   keeping the return timer. Then `anchor` = the far end's live centre rounded to mm. Positions
+///   are never written. `k_idle`/`k_retracting`: nothing. No grappling agent: byte-identical
+///   no-op.
+void applyGrappleTethers(WorldState* next, GameMap const& map,
+                         std::span<StructurePrimitive const> solids, SecondF64 dt);
+
+/// \brief Cuts every rope a damaging round or blast of this tick touches.
+/// \pre `next` non-null; `next->tick` is the tick being produced.
+/// \detail For every agent in vector order with `grapple.phase` `k_flying` or `k_attached`:
+///   path = `ropePath(grapple, owner capsule centre, grapple.anchor, map.structures)`; its legs
+///   are the segments between consecutive path points.
+///   - A round in `next->projectiles` with `live.prev_position != live.position` and
+///     `projectilePayload` in {`k_explosive`, `k_kinetic`, `k_impulse`, `k_shock`} touches the
+///     rope when the distance between its segment prev_position->position and any path leg is
+///     below its body radius + `Grapple::rope_radius`.
+///   - An explosion in `next->explosions` with `spawn_timestamp == next->tick` and
+///     `explosionPayload` in {`k_explosive`, `k_impulse`, `k_shock`} touches it when its centre
+///     lies within `explosionRadius` of any leg.
+///   A touch clears the rope (with the arm floor, as `advanceGrappleHook`). Owner, team and
+///   friendly fire are not consulted: the rope owner's own rounds cut it. Rubber, shockwave and
+///   flag rounds never cut.
+void cutRopesByDamage(WorldState* next, GameMap const& map);
 
 }  // namespace unbound

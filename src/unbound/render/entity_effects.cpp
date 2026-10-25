@@ -33,12 +33,14 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/sidearm_harness.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -909,18 +911,30 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state,
-                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
-                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
+                    unbound::PlayerState const& state, unbound::GameMap const& map,
+                    unbound::WeaponAim const& aim, unbound::render3d::Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian) {
+    if (state.live.grapple.phase == unbound::GrapplePhase::k_idle) return;
     unbound::Vec3<unbound::Length> const muzzle = unbound::grappleMuzzlePoint(state, aim.frame);
     unbound::Vec3<double> const hand_mm{muzzle.x.numerical_value_in(unbound::mm),
                                         muzzle.y.numerical_value_in(unbound::mm),
                                         muzzle.z.numerical_value_in(unbound::mm)};
-    unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, presentation, hand_mm);
+    unbound::Vec3<double> const owner_end_mm{
+        static_cast<double>(state.live.body.position.x.numerical_value_in(unbound::mm)),
+        static_cast<double>(state.live.body.position.y.numerical_value_in(unbound::mm)),
+        static_cast<double>(state.live.body.position.z.numerical_value_in(unbound::mm)) +
+            unbound::suit::describe(state.spawn.suit_type).height.numerical_value_in(unbound::mm) *
+                0.5};
+    unbound::Vec3<double> const anchor_mm{
+        static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(unbound::mm)),
+        static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(unbound::mm)),
+        static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(unbound::mm))};
+    unbound::RopePath const path =
+        unbound::ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
+    unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, path.points_mm, hand_mm);
     if (rope.points_mm.size() < 2) return;
 
-    SDL_FColor color = k_grapple_line_color;
-    color.a = static_cast<float>(color.a * rope.alpha);
+    SDL_FColor const color = k_grapple_line_color;
 
     // Per-segment treatment applied to each leg of
     // the polyline in turn: a first-person view's eye sits right next to the rope's own near end,
@@ -973,19 +987,7 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
                      std::max(near_camera_distance_mm, k_grapple_line_min_camera_distance_mm) *
                          half_angle_rad);
 
-        // A k_flying_off leg fades (rope.alpha < 1): addOrientedCylinder is the OPAQUE pass
-        // (entity_renderer.hpp's own doc), so its alpha is never blended -- route a genuinely
-        // translucent leg through addOrientedCylinder's translucent twin instead (same
-        // placement/validity rules, alpha-blended and depth-sorted with the other translucent
-        // draws), same convention as addThrusters' idle-outlet shells. The attached
-        // (alpha == 1, opaque colour) and k_retracting (alpha == 1 too) legs keep calling
-        // addOrientedCylinder unchanged -- byte-identical.
-        if (color.a < 1.0f) {
-            entity_renderer.addTranslucentOrientedCylinder(midpoint, dir, radius_mm, length * 0.5,
-                                                           color);
-        } else {
-            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
-        }
+        entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
     }
 }
 

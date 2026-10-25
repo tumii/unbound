@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -21,16 +22,14 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
-#include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
-#include "unbound/state/events.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
-// grapple_aim.hpp's contract: previewGrappleAim's hit is what a stepWorld tick
-// releasing the throw key produces in agent.grapple, for an agent that does not move that tick.
+// grapple_aim.hpp's contract: previewGrappleAim's hit is where the hook a stepWorld tick
+// releasing the throw key launches ends its flight, for an agent that does not move meanwhile.
 // The equivalence is asserted, never coordinates.
 namespace unbound {
 namespace {
@@ -119,31 +118,40 @@ void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point
     EXPECT_QUANTITY_EQ(preview->range,
                        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range);
 
-    WorldStepEvents events;
-    WorldState const released = stepWorld(charging, inputFor(n, aim, false), map, nullptr, &events);
-    PlayerState const& after = released.agents[0];
-    ASSERT_FALSE(events.presentation.empty());
-    GrappleMissKind const miss = events.presentation[0].grapple_miss;
-    ASSERT_TRUE(samePoint(after.live.body.position, ego.live.body.position))
+    WorldState released = stepWorld(charging, inputFor(n, aim, false), map);
+    ASSERT_TRUE(samePoint(released.agents[0].live.body.position, ego.live.body.position))
         << "the ego moved in the release tick";
+    std::int64_t const flight_ticks =
+        toNanos(weapon::describe(weapon::WeaponType::k_grapple).lifetime) / k_physics_tick_ns + 2;
+    for (std::int64_t t = 0;
+         t < flight_ticks && released.agents[0].live.grapple.phase == GrapplePhase::k_flying; ++t) {
+        released = stepWorld(released, inputFor(n, aim, false), map);
+    }
 
-    AgentGrapple const& g = after.live.grapple;
+    AgentGrapple const& g = released.agents[0].live.grapple;
     switch (preview->hit.outcome) {
         case GrappleCastOutcome::k_attached:
+            EXPECT_EQ(g.phase, GrapplePhase::k_attached);
             EXPECT_EQ(g.target, preview->hit.kind);
             EXPECT_EQ(g.target_id, preview->hit.target_id);
-            EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
+            if (preview->hit.kind == GrappleTargetKind::k_world) {
+                EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
+            }
             break;
         case GrappleCastOutcome::k_ground:
-            EXPECT_EQ(g.target, GrappleTargetKind::k_none);
-            EXPECT_EQ(miss, GrappleMissKind::k_retracting);
+            EXPECT_EQ(g.phase, GrapplePhase::k_retracting);
             EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
             break;
-        case GrappleCastOutcome::k_miss:
-            EXPECT_EQ(g.target, GrappleTargetKind::k_none);
-            EXPECT_EQ(miss, GrappleMissKind::k_flying_off);
-            EXPECT_TRUE(samePoint(g.anchor, preview->hit.anchor));
+        case GrappleCastOutcome::k_miss: {
+            EXPECT_EQ(g.phase, GrapplePhase::k_retracting);
+            Vec3<ExactLength> const apart = g.anchor - preview->hit.anchor;
+            double const dx = static_cast<double>(apart.x.numerical_value_in(mm));
+            double const dy = static_cast<double>(apart.y.numerical_value_in(mm));
+            double const dz = static_cast<double>(apart.z.numerical_value_in(mm));
+            EXPECT_LT(std::sqrt(dx * dx + dy * dy + dz * dz), 1000.0)
+                << "the flight turns back within about a tick of the preview's miss point";
             break;
+        }
     }
 }
 

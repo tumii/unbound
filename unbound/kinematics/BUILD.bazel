@@ -25,7 +25,10 @@ cc_library(
     srcs = ["rope.cpp"],
     hdrs = ["rope.hpp"],
     deps = [
+        "//unbound/common:units",
         "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
         "//unbound/state:rope",
         "//unbound/structure:structure_primitive",
     ],
