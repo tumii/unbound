@@ -92,7 +92,7 @@ TEST(SubTickPoseStateTest, NonTimerFieldsAreCopiedUnchanged) {
     in.live.arm.items_ready = 2;
     in.live.arm.refill_remaining_ns = 3 * k_tick;
     in.live.grapple.remaining_ns = 4 * k_tick;
-    in.live.grapple.rest_length_mm = 1234;
+    in.live.grapple.attach_length_mm = 1234;
     in.live.melee.swing_remaining_ns = 2 * k_tick;
     in.live.melee.swing_yaw = 999;
     in.live.melee.swing_pitch = -77;
@@ -117,7 +117,7 @@ TEST(SubTickPoseStateTest, NonTimerFieldsAreCopiedUnchanged) {
     EXPECT_EQ(out.live.arm.items_ready, in.live.arm.items_ready);
     EXPECT_QUANTITY_EQ(in.live.arm.refill_remaining_ns, out.live.arm.refill_remaining_ns);
     EXPECT_QUANTITY_EQ(in.live.grapple.remaining_ns, out.live.grapple.remaining_ns);
-    EXPECT_EQ(out.live.grapple.rest_length_mm, in.live.grapple.rest_length_mm);
+    EXPECT_EQ(out.live.grapple.attach_length_mm, in.live.grapple.attach_length_mm);
     EXPECT_QUANTITY_EQ(in.live.melee.swing_remaining_ns, out.live.melee.swing_remaining_ns);
     EXPECT_EQ(out.live.melee.swing_yaw, in.live.melee.swing_yaw);
     EXPECT_EQ(out.live.melee.swing_pitch, in.live.melee.swing_pitch);

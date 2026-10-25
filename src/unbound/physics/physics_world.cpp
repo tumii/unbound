@@ -1719,37 +1719,37 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // (weapon.hpp) read `prev.live.arm.item` the same way `armCapacity`/`armReloadNs` do above --
     // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
     // charge reaches the spin-up). While a grapple
-    // is attached (`prev.live.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead
+    // is flying or attached (`grappleCutGate`), a `throw_held` tick CUTS the rope instead
     // of charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
     // never also commit a fresh cast; the tether fields/arm charge/cooldown are reset in `out`
     // below, and `arm.items_ready` is left untouched (no launch happens on a cut tick, so the
     // ordinary decrement below never fires).
-    // While overcharged the arm is inert -- an attached cord is cut exactly
-    // like an explicit throw_held cut (`grapple_attached` alone is enough, no press needed), and
+    // While overcharged the arm is inert -- a flying or attached rope is cut exactly
+    // like an explicit throw_held cut (`grapple_out` alone is enough, no press needed), and
     // `arm_held` is forced false so no fresh commit ever starts. Any charge already in progress is
     // cancelled outright (not merely paused): `arm_charge_input` feeds stepArm a charge of 0 while
     // overcharged, so with `held` also false it can neither keep counting nor spuriously launch on
     // release -- the tick overcharge ends, the arm starts a genuinely fresh charge, never resumes
     // the cancelled one.
-    bool const grapple_attached = grappleCutGate(prev);
+    bool const grapple_out = grappleCutGate(prev);
     bool cut_requested = input.intents.throw_held;
     NanosecondI64 cut_lag = 0 * ns;
     if (authored.applying()) {
         cut_requested = false;
         for (AgentAction const* late_cut : authored.takeLate(ActionKind::k_grapple_cut)) {
-            if (authored.admit(late_cut, !held && grapple_attached && !cut_requested)) {
+            if (authored.admit(late_cut, !held && grapple_out && !cut_requested)) {
                 cut_requested = true;
                 cut_lag = authored.lagOf(late_cut);
             }
         }
         AgentAction const* const in_time_cut = authored.takeInTime(ActionKind::k_grapple_cut);
         if (authored.admit(in_time_cut,
-                           in_time_cut != nullptr && !held && grapple_attached && !cut_requested)) {
+                           in_time_cut != nullptr && !held && grapple_out && !cut_requested)) {
             cut_requested = true;
             cut_lag = 0 * ns;
         }
     }
-    bool const grapple_cut = grapple_attached && (cut_requested || overcharged);
+    bool const grapple_cut = grapple_out && (cut_requested || overcharged);
     ActionKind const release_kind = prev.live.arm.item == ArmItem::k_grapple
                                         ? ActionKind::k_grapple_cast
                                         : ActionKind::k_arm_release;
@@ -1912,20 +1912,18 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.vitals.overcharge_remaining_ns = new_overcharge;
     out.live.arm.items_ready = new_items_ready;
     out.live.arm.refill_remaining_ns = new_refill_remaining;
-    out.live.grapple.target = grapple_cut ? GrappleTargetKind::k_none : prev.live.grapple.target;
-    out.live.grapple.target_id = grapple_cut ? 0 : prev.live.grapple.target_id;
-    out.live.grapple.rest_length_mm = grapple_cut ? 0 : prev.live.grapple.rest_length_mm;
-    out.live.grapple.anchor = prev.live.grapple.anchor;
-    out.live.grapple.remaining_ns =
-        grapple_cut ? fromNanos(0)
-                    : std::max<NanosecondI64>(0 * ns, prev.live.grapple.remaining_ns - tick_dt);
-    // The bend list is part of the tether, so an F-cut clears it exactly like
-    // the other tether fields above (applyGrappleTethers's own third-bend cut clears it the same
-    // way, see grapple_step.cpp's detach()); otherwise it carries forward unchanged for
-    // applyGrappleTethers (world_step.cpp, after this agent loop) to wrap/unwrap in place.
-    out.live.grapple.bends =
-        grapple_cut ? std::array<Vec3Point<ExactLength>, 2>{} : prev.live.grapple.bends;
-    out.live.grapple.bend_count = grapple_cut ? 0 : prev.live.grapple.bend_count;
+    out.live.grapple = prev.live.grapple;
+    GrapplePhase const grapple_phase = prev.live.grapple.phase;
+    if (grapple_phase == GrapplePhase::k_flying || grapple_phase == GrapplePhase::k_retracting) {
+        out.live.grapple.remaining_ns =
+            std::max<NanosecondI64>(0 * ns, prev.live.grapple.remaining_ns - tick_dt);
+    }
+    bool const retract_done =
+        grapple_phase == GrapplePhase::k_retracting && out.live.grapple.remaining_ns == 0 * ns;
+    if (grapple_cut || retract_done) {
+        out.live.grapple = AgentGrapple{};
+        out.live.grapple.anchor = prev.live.grapple.anchor;
+    }
     out.live.melee.swing_remaining_ns = new_melee_swing;
     out.live.melee.cooldown_remaining = new_melee_cooldown;
     out.live.melee.swing_yaw = new_melee_swing_yaw;
@@ -2009,7 +2007,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         }
         if (manual_reload_started) record(ActionKind::k_reload).slot = new_current_slot;
         if (fire_requested) record(ActionKind::k_fire).slot = new_current_slot;
-        if (grapple_attached && input.intents.throw_held) record(ActionKind::k_grapple_cut);
+        if (grapple_out && input.intents.throw_held) record(ActionKind::k_grapple_cut);
         if (arm_committed) record(ActionKind::k_arm_commit);
         if (arm_tick.launch) {
             record(arm_launches_grapple ? ActionKind::k_grapple_cast : ActionKind::k_arm_release);

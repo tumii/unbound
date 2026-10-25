@@ -165,6 +165,7 @@ TEST(IsMidairHitTest, GroundedTargetIsNotAMidair) {
 
 TEST(IsMidairHitTest, GrappleSpawnHoldAndSuitPlayNoPart) {
     PlayerState grappled = airborneTarget();
+    grappled.live.grapple.phase = GrapplePhase::k_attached;
     grappled.live.grapple.target = GrappleTargetKind::k_world;
     PlayerState held = airborneTarget();
     held.live.vitals.spawn_hold_remaining_ns = 1'000'000 * ns;
@@ -422,9 +423,10 @@ TEST(MidairEventTest, GroundedTargetGetsNoMidair) {
 TEST(MidairEventTest, GrappleTetheredAirborneTargetIsStillMidair) {
     GameMap const map = flatFloor();
     PlayerState t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 4000.0, false);
+    t.live.grapple.phase = GrapplePhase::k_attached;
     t.live.grapple.target = GrappleTargetKind::k_world;
     t.live.grapple.anchor = pointAt(0.0, 0.0, 0.0);
-    t.live.grapple.rest_length_mm = 10'000;
+    t.live.grapple.attach_length_mm = 10'000;
     Outcome const r = runUntilBlast(sceneWith(t, discToward(t, k_disc)), map);
     std::vector<DamageEvent> const direct = eventsOn(r, k_target, DamageSource::k_projectile);
     ASSERT_EQ(direct.size(), 1U);

@@ -665,37 +665,34 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color);
 
-/// \brief The grapple cord (a polyline with a screen-space width bound and fade): draws
-///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
-///   aim.frame))` (the player end is the launcher's own muzzle -- the same point the sim casts
-///   from) as a chain of cylinders (one per consecutive point pair) in `k_grapple_line_color` with
-///   its own alpha applied. Draws nothing when `grappleRopeGeometry` returns fewer than two points
-///   (the `k_none`/not-attached case) or when a given segment's own two points coincide (a
-///   degenerate, zero-length leg -- skipped, not a reason to skip the rest of the polyline). From
-///   state alone, so a joined client draws a remote cast/tether/miss identically -- an attached
-///   rope's anchor follows a hooked agent/flag every tick (`applyGrappleTethers`), so the last leg
-///   stays attached to it, not a fixed cast point.
+/// \brief The grapple rope (a polyline with a screen-space width bound): draws
+///   `animation/grapple_pose.hpp`'s `grappleRopeGeometry(state, ropePath(state.live.grapple,
+///   capsule centre, state.live.grapple.anchor, map.structures).points_mm,
+///   grappleMuzzlePoint(state, aim.frame))` (kinematics/rope.hpp; the capsule centre is `position +
+///   (0,0,suit height/2)`, the sim's owner end; the drawn player end is the launcher's own muzzle,
+///   the same point the sim launches from) as a chain of opaque cylinders (one per consecutive
+///   point pair) in `k_grapple_line_color`. So the rope wraps the same edges and round pivots,
+///   with their arcs, as the sim's. Draws nothing when `grappleRopeGeometry` returns fewer than
+///   two points (a `k_idle` grapple) or for a segment whose own two points coincide (a degenerate,
+///   zero-length leg -- skipped, not a reason to skip the rest of the polyline). From state alone,
+///   so a joined client draws a remote hook in flight, its pivots and its retract identically --
+///   an attached rope's anchor follows a hooked agent/flag every tick (`applyGrappleTethers`), so
+///   the last leg stays attached to it, not a fixed cast point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
 ///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on. Two
 ///   corrections per segment, both keyed off `camera_pos_mm`: (1) the near end is pushed out along
 ///   that segment's own direction to at least `render::k_grapple_line_min_camera_distance_mm` from
-///   the camera before drawing (a no-op once it already is, e.g. every remote agent's own cord, and
+///   the camera before drawing (a no-op once it already is, e.g. every remote agent's own rope, and
 ///   never past the segment's own midpoint); (2) the cylinder's radius is derived from that
 ///   (possibly pushed) near end's own distance to the camera and `viewport_px_per_radian`
 ///   (`viewport_height_px / vertical_fov_rad` of the camera drawing this frame) so each leg
 ///   subtends a near-constant `render::k_grapple_line_target_px` on screen at any range, floored at
-///   `render::k_grapple_line_min_radius_mm`. A leg with `rope.alpha < 1` (the `k_flying_off` fade)
-///   is submitted through `EntityRenderer::addTranslucentOrientedCylinder` instead of
-///   `addOrientedCylinder` (the opaque pass never blends alpha, so a cord would pop out instead of
-///   fading) -- every other leg (`alpha == 1`: attached, `k_retracting`) keeps calling
-///   `addOrientedCylinder`.
+///   `render::k_grapple_line_min_radius_mm`.
 /// \pre `aim.frame` is a unit vector; `viewport_px_per_radian > 0`.
-/// \detail `presentation` is the agent's (kinematics/presentation_fold.hpp), passed to every pose
-///   call that reads it.
 void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
-                    unbound::PlayerState const& state,
-                    unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
-                    unbound::render3d::Vec3 const& camera_pos_mm, double viewport_px_per_radian);
+                    unbound::PlayerState const& state, unbound::GameMap const& map,
+                    unbound::WeaponAim const& aim, unbound::render3d::Vec3 const& camera_pos_mm,
+                    double viewport_px_per_radian);
 
 /// \brief Draws `tube` as one even translucent capsule tube: per consecutive centre pair farther
 ///   apart than 1 mm, an UNCAPPED translucent cylinder wall of `tube.radius_mm`

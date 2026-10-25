@@ -21,6 +21,16 @@ struct SurfaceContact {
     std::size_t solid_index = 0;
 };
 
+/// \brief A structure's world-space bounding sphere, `radius` in mm about `center`.
+struct BoundingSphere {
+    Vec3<Length> center;
+    Length radius;
+};
+
+/// \brief The bounding sphere of `s` the surface queries' broad phase rejects with: centred on
+///   the structure's centre, conservative (the whole shape lies inside it). Pure.
+[[nodiscard]] BoundingSphere boundingSphere(StructurePrimitive const& s);
+
 /// \brief Phase 1 surface query against `solids` for the UPRIGHT capsule (`capsule_bottom`/
 ///   `capsule_top` its axis endpoints) or a sphere (the degenerate bottom == top).
 /// \detail Every solid is an obstacle -- support-vs-obstacle classification (standing on a

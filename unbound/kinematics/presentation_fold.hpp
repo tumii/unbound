@@ -17,10 +17,8 @@ namespace unbound {
 /// \detail Starts from `prev`. With `sample`: copies `ski_axis`, `ski_preparing`,
 ///   `ski_lock_assisting` and `structure_supported`; sets `last_dash_at = now` when `dashed`,
 ///   `last_shield_block = now` when `shield_blocked`, `last_damage_yaw = *damage_yaw` when
-///   present; when `sample->grapple_miss != k_none` sets `grapple_miss` and `grapple_cast_origin`
-///   from it. Without a sample all of those keep `prev`'s values. Then, from the two states:
-///   `grapple_miss = k_none` when `after.live.grapple.remaining_ns` is 0 (the cord's timer ran out,
-///   it attached or it was cut; `grapple_cast_origin` is kept); `previous_slot =
+///   present. Without a sample all of those keep `prev`'s values. Then, from the two states:
+///   `previous_slot =
 ///   before.live.slots.current` when `after.live.slots.current` differs from it, else `prev`'s;
 ///   `spin_rising`: when the current slot changed, `after.live.slots.spin_ns > 0` (a switch
 ///   restarts the spin from 0); otherwise `after.live.slots.spin_ns > before.live.slots.spin_ns`
@@ -47,12 +45,7 @@ namespace unbound {
         if (sample->dashed) next.last_dash_at = now;
         if (sample->shield_blocked) next.last_shield_block = now;
         if (sample->damage_yaw.has_value()) next.last_damage_yaw = *sample->damage_yaw;
-        if (sample->grapple_miss != GrappleMissKind::k_none) {
-            next.grapple_miss = sample->grapple_miss;
-            next.grapple_cast_origin = sample->grapple_cast_origin;
-        }
     }
-    if (after.live.grapple.remaining_ns == 0 * ns) next.grapple_miss = GrappleMissKind::k_none;
     if (!after.live.vitals.last_damage.has_value()) next.last_shield_block.reset();
     if (after.live.vitals.spawn_hold_remaining_ns > 0 * ns) next.last_dash_at.reset();
     bool const slot_changed = after.live.slots.current != before.live.slots.current;

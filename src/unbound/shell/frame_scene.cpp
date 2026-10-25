@@ -1,12 +1,14 @@
 #include "src/unbound/shell/frame_scene.hpp"
 
 #include <cmath>
+#include <cstdint>
 
 #include "src/unbound/animation/sub_tick.hpp"
 #include "unbound/common/interp.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
 
 namespace unbound::app {
@@ -63,6 +65,17 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
                 *agent.live.look.aim_target + (blended - agent.live.body.position);
         }
         agent.live.body.position = blended;
+        if (agent.live.grapple.phase == GrapplePhase::k_flying) {
+            double const back_s = (frac - 1.0) * k_physics_tick.numerical_value_in(s);
+            AgentGrapple& hook = agent.live.grapple;
+            auto const back = [back_s](ExactLength p, ExactSpeed v) {
+                double const moved = static_cast<double>(v.numerical_value_in(mm / s)) * back_s;
+                return p + static_cast<std::int64_t>(std::llround(moved)) * mm;
+            };
+            hook.anchor = {back(hook.anchor.x, hook.hook_velocity.x),
+                           back(hook.anchor.y, hook.hook_velocity.y),
+                           back(hook.anchor.z, hook.hook_velocity.z)};
+        }
         return subTickPoseState(std::move(agent), ahead);
     };
 

@@ -141,7 +141,9 @@ struct WorldStepTiming {
 ///   `events_out->actions` (the server re-decides it), and the arm cooldown and
 ///   `refill_remaining_ns` stay as the charge commit set them; an unblocked protector placement
 ///   first destroys the placer's live protector, then appends the new one; a `k_grapple_cast` takes
-///   `grappleLaunchBasis` and casts from `basis.origin` along `basisViewAimDirection`. After a
+///   `grappleLaunchBasis` and launches a flying hook from `basis.origin` with
+///   `hookLaunchVelocity` (physics/grapple.hpp); a late cast's hook is caught up to the produced
+///   tick by one `advanceGrappleHook` per tick of lateness. After a
 ///   spawn `projectiles_spawned = low32(first_projectile_id) + rounds spawned`.
 ///   A deciding agent's `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point
 ///   (physics/ballistic_aim.hpp); an authored `k_fire` keeps its own basis.
@@ -183,9 +185,7 @@ struct WorldStepTiming {
 ///   the round's post-step position and velocity), in projectile order; the late-round catch-up
 ///   emits none.
 /// \detail `events_out->presentation` receives one `PresentationSample` per agent of the returned
-///   world, in agent order: its own step()'s `AgentStep::presentation` with `grapple_miss` and
-///   `grapple_cast_origin` set by this tick's grapple cast when it did not attach (`k_retracting`
-///   for `k_ground`, `k_flying_off` for `k_miss`, origin = the cast basis origin),
+///   world, in agent order: its own step()'s `AgentStep::presentation` with
 ///   `shield_blocked` = the OR of `shield_blocked` over this tick's `DamageEvent`s on it (false
 ///   when it took none), and `damage_yaw` = the `source_yaw` of the last of those events, in
 ///   `events_out->damage` order, that has one (empty when none has). An agent that died this

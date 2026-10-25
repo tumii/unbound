@@ -1039,7 +1039,7 @@ TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
     EXPECT_EQ(w.agents[0].live.arm.items_ready, initial_ready);
 }
 
-TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheSpinupTickAndSetsTheLineTimer) {
+TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheSpinupTickAndLaunchesAFlyingHook) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState agent = freshAgent();
@@ -1077,10 +1077,11 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheSpinupTickAndSetsTheLineTimer) {
     WorldState const after_release = stepWorld(before_launch, released_input, map);
 
     EXPECT_TRUE(stepOutputOf(before_launch, 0, released, map).grapple_launched);
+    EXPECT_EQ(after_release.agents[0].live.grapple.phase, GrapplePhase::k_flying);
     EXPECT_EQ(after_release.agents[0].live.grapple.remaining_ns,
               weapon::describe(weapon::WeaponType::k_grapple).lifetime);
-    // Open map, nothing in solids: a miss still lands the anchor well out along the aim (+x).
-    EXPECT_GT(after_release.agents[0].live.grapple.anchor.x, 30000.0 * mm);
+    // Open map, nothing in solids: the hook flies out along the aim (+x).
+    EXPECT_GT(after_release.agents[0].live.grapple.hook_velocity.x, 0 * mm / s);
     EXPECT_EQ(after_release.agents[0].live.arm.items_ready, agent.live.arm.items_ready - 1);
 }
 
@@ -8501,6 +8502,7 @@ TEST(ArmGrappleTest, HoldingFiftyTicksNeverLaunchesUntilRelease) {
 TEST(ArmGrappleTest, GrappleRemainingDecaysToZeroAndNeverBelow) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeGrapplerAtOrigin();
+    state.live.grapple.phase = GrapplePhase::k_flying;
     state.live.grapple.remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
 
     PlayerInputState const idle;  // never touches the arm
@@ -8547,7 +8549,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     // armInput()'s own default aim_target sits at ground level, which the
     // ground-outcome check legitimately stops on (a k_ground cast, its own
     // Grapple::retract timer) -- this test is
-    // about the k_miss/k_flying_off duration, so it aims somewhere the flat floor can never
+    // about the flight time a launch starts with, so it aims somewhere the flat floor can never
     // intercept.
     held.controls.aim_target = Vec3Point<ExactLength>{0 * mm, 0 * mm, 40'000 * mm};
     held.intents.throw_held = true;
@@ -8570,7 +8572,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
 
 // ---------------------------------------------------------------------------
 // step()'s cut rule -- a throw_held tick while attached
-// (prev.live.arm.item == k_grapple, prev.live.grapple.target != k_none) cuts the cord
+// (prev.live.arm.item == k_grapple, prev.live.grapple.phase k_attached) cuts the rope
 // instead of charging a new cast.
 // ---------------------------------------------------------------------------
 
@@ -8578,9 +8580,10 @@ namespace {
 
 PlayerState makeAttachedGrapplerAtOrigin() {
     PlayerState state = makeGrapplerAtOrigin();
+    state.live.grapple.phase = GrapplePhase::k_attached;
     state.live.grapple.target = GrappleTargetKind::k_world;
     state.live.grapple.target_id = 0;
-    state.live.grapple.rest_length_mm = 5000;
+    state.live.grapple.attach_length_mm = 5000;
     state.live.grapple.anchor = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 0 * mm};
     return state;
 }
@@ -8597,9 +8600,10 @@ TEST(StepGrappleCutTest, ThrowHeldWhileAttachedCutsTheCordAndSetsTheGrappleCoold
     AgentStep const next_step = step(prev, input, k_step_now, map);
     PlayerState const next = next_step.state;
 
+    EXPECT_EQ(next.live.grapple.phase, GrapplePhase::k_idle);
     EXPECT_EQ(next.live.grapple.target, GrappleTargetKind::k_none);
     EXPECT_EQ(next.live.grapple.target_id, 0u);
-    EXPECT_EQ(next.live.grapple.rest_length_mm, 0);
+    EXPECT_EQ(next.live.grapple.attach_length_mm, 0);
     EXPECT_EQ(next.live.grapple.remaining_ns, 0 * ns);
     EXPECT_EQ(next.live.arm.charge_ns, 0 * ns);
     EXPECT_GE(next.live.arm.cooldown_remaining,
@@ -8646,7 +8650,7 @@ TEST(StepGrappleCutTest, AGrenadeArmWithTheSameTetherFieldsNeverCuts) {
     EXPECT_EQ(next.live.grapple.target, GrappleTargetKind::k_world)
         << "fields must be carried, not cut";
     EXPECT_EQ(next.live.grapple.target_id, prev.live.grapple.target_id);
-    EXPECT_EQ(next.live.grapple.rest_length_mm, prev.live.grapple.rest_length_mm);
+    EXPECT_EQ(next.live.grapple.attach_length_mm, prev.live.grapple.attach_length_mm);
 }
 
 TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
@@ -8657,8 +8661,9 @@ TEST(StepGrappleCutTest, ThrowNotHeldCarriesEveryTetherFieldUnchanged) {
     PlayerState const next = step(prev, input, k_step_now, map).state;
 
     EXPECT_EQ(next.live.grapple.target, prev.live.grapple.target);
+    EXPECT_EQ(next.live.grapple.phase, prev.live.grapple.phase);
     EXPECT_EQ(next.live.grapple.target_id, prev.live.grapple.target_id);
-    EXPECT_EQ(next.live.grapple.rest_length_mm, prev.live.grapple.rest_length_mm);
+    EXPECT_EQ(next.live.grapple.attach_length_mm, prev.live.grapple.attach_length_mm);
 }
 
 // ---------------------------------------------------------------------------
@@ -8903,6 +8908,7 @@ TEST(StepArmOverchargeGateTest, AttachedGrappleIsCutTheTickItsOwnerIsOvercharged
     PlayerInputState const input;  // throw_held is false: not the ordinary cut path
     PlayerState const next = step(prev, input, k_step_now, map).state;
 
+    EXPECT_EQ(next.live.grapple.phase, GrapplePhase::k_idle);
     EXPECT_EQ(next.live.grapple.target, GrappleTargetKind::k_none);
     EXPECT_EQ(next.live.grapple.remaining_ns, 0 * ns);
 }
@@ -8936,24 +8942,19 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
 // both renderers gate the cord's draw on.
 // ---------------------------------------------------------------------------
 
-TEST(GrappleCordVisibleTest, AttachedIsVisibleEvenWithNoMissTimerLeft) {
+TEST(GrappleCordVisibleTest, EveryPhaseButIdleIsVisible) {
     PlayerState state = freshAgent();
-    state.live.grapple.target = GrappleTargetKind::k_world;
-    state.live.grapple.remaining_ns = 0 * ns;
-    EXPECT_TRUE(grappleCordVisible(state));
+    for (GrapplePhase const phase :
+         {GrapplePhase::k_flying, GrapplePhase::k_attached, GrapplePhase::k_retracting}) {
+        state.live.grapple.phase = phase;
+        EXPECT_TRUE(grappleCordVisible(state)) << static_cast<int>(phase);
+    }
 }
 
-TEST(GrappleCordVisibleTest, UnattachedWithTimeLeftOnTheMissLineIsVisible) {
+TEST(GrappleCordVisibleTest, IdleIsNotVisibleWhateverTheTimer) {
     PlayerState state = freshAgent();
-    state.live.grapple.target = GrappleTargetKind::k_none;
+    state.live.grapple.phase = GrapplePhase::k_idle;
     state.live.grapple.remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-    EXPECT_TRUE(grappleCordVisible(state));
-}
-
-TEST(GrappleCordVisibleTest, UnattachedWithNoMissTimeLeftIsNotVisible) {
-    PlayerState state = freshAgent();
-    state.live.grapple.target = GrappleTargetKind::k_none;
-    state.live.grapple.remaining_ns = 0 * ns;
     EXPECT_FALSE(grappleCordVisible(state));
 }
 
