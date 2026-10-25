@@ -8,12 +8,14 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -1004,6 +1006,67 @@ TEST(RemoteProjectileReconstructorDetonations, ResetClearsThem) {
     ASSERT_FALSE(reconstructor.detonations().empty());
     reconstructor.reset();
     EXPECT_TRUE(reconstructor.detonations().empty());
+}
+
+// Rubber patches: a reconstructed bouncing round steps exactly as stepProjectile with the same
+// patches, tick by tick, and the patch changes its flight.
+std::vector<ProjectileState> referenceFlight(NetGameEvent const& fire, GameMap const& map,
+                                             std::vector<RubberPatch> const& patches, int ticks) {
+    ProjectileState ref;
+    ref.spawn.id = fire.projectile_id;
+    ref.spawn.owner = fire.owner;
+    ref.spawn.weapon = fire.weapon;
+    ref.live.position = fire.position;
+    ref.live.prev_position = fire.position;
+    ref.live.velocity = fire.velocity;
+    ref.spawn.spawn_timestamp = fire.tick;
+    std::vector<ProjectileState> out;
+    for (int i = 0; i <= ticks; ++i) {
+        TickPoint const now = tickFromNanos(toNanos(fire.tick) + i * k_physics_tick_ns);
+        ref = stepProjectile(ref, map, now, MovementConstraint{}, map.structures, patches);
+        out.push_back(ref);
+        if (ref.live.should_despawn) break;
+    }
+    return out;
+}
+
+TEST(RemoteProjectileReconstructor, BouncingRoundOnARubberPatchMatchesStepProjectileTickByTick) {
+    GameMap const map = flatFloor();
+    MovementConstraint const constraint;
+    TickPoint const fire_tick = tickFromNanos(100 * k_physics_tick_ns);
+    NetGameEvent fire = makeFireEvent(fire_tick, k_remote_id, 77);
+    fire.weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
+    fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3'000 * mm};
+    fire.velocity = Vec3<ExactSpeed>{500 * mm / s, 0 * mm / s, -15'000 * mm / s};
+
+    RubberPatch patch;
+    patch.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 500 * mm};
+    patch.source_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    patch.spawn_tick = tickFromNanos(0);
+    std::vector<RubberPatch> const patches{patch};
+
+    constexpr int k_ticks = 40;
+    std::vector<ProjectileState> const ref = referenceFlight(fire, map, patches, k_ticks);
+    std::vector<ProjectileState> const plain = referenceFlight(fire, map, {}, k_ticks);
+    ASSERT_EQ(ref.size(), static_cast<std::size_t>(k_ticks + 1));
+    bool differs = false;
+    for (std::size_t i = 0; i < ref.size() && i < plain.size(); ++i) {
+        if (ref[i].live.velocity.z != plain[i].live.velocity.z) differs = true;
+    }
+    EXPECT_TRUE(differs) << "test setup: the patch must change the reference flight";
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    for (int i = 0; i <= k_ticks; ++i) {
+        TickPoint const now = tickFromNanos(toNanos(fire_tick) + i * k_physics_tick_ns);
+        reconstructor.step(now, map, constraint, {}, {}, patches);
+        ASSERT_EQ(reconstructor.projectiles().size(), 1U) << i;
+        ProjectileState const& recon = reconstructor.projectiles()[0];
+        EXPECT_EQ(recon.live.position.x, ref[i].live.position.x) << i;
+        EXPECT_EQ(recon.live.position.z, ref[i].live.position.z) << i;
+        EXPECT_EQ(recon.live.velocity.x, ref[i].live.velocity.x) << i;
+        EXPECT_EQ(recon.live.velocity.z, ref[i].live.velocity.z) << i;
+    }
 }
 
 }  // namespace
