@@ -8,12 +8,14 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/client/game_client.hpp"
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
@@ -642,6 +644,151 @@ TEST(UdpSessionTest, ThreeClientsOnRealSocketsGetDistinctIdsAndOwnStreams) {
     for (std::size_t i = 0; i < snapshots.size(); ++i) {
         EXPECT_GT(snapshots[i], 0) << "client " << i << " was starved of snapshots";
     }
+}
+
+// End to end over real sockets with the admission token on: a host with 15 bots serves a
+// Welcome larger than one datagram, the joiner keeps applying snapshots, nothing is dropped as
+// oversize, and three chat lines in one tick give one routed line and two private wait lines.
+TEST(UdpSessionTest, CrowdedSessionWelcomesAcrossFragmentsAndRateLimitsChat) {
+    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> client_link;
+    try {
+        host_link.emplace(0);
+        host_link->setLatchFilter(static_cast<std::uint8_t>(MessageType::k_hello));
+        client_link.emplace(0);
+        client_link->connectTo("127.0.0.1", host_link->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host(
+        map, initial, &*host_link,
+        [](Loadout const& loadout, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.spawn.suit_type = loadout.suit;
+            p.spawn.loadout.weapons = loadout.weapons;
+            return p;
+        },
+        512, 5);
+    for (int i = 0; i < 15; ++i) {
+        (void)host.addBot(makeAgent(2000.0 + 1500.0 * i, 5000.0, 0));
+    }
+
+    // The app's join order: Hello (retried until answered), Welcome, spawn request, Welcome.
+    ReliableStream stream;
+    std::int64_t now_ticks = 0;
+    std::optional<GameClient> client;
+    std::uint64_t my_id = k_unspawned_agent_id;
+    std::size_t welcome_bytes = 0;
+    bool connected = false;
+    bool spawn_requested = false;
+    std::vector<ChatLine> heard;
+    std::int64_t last_applied_ns = -1;
+    int snapshots_applied = 0;
+    auto const pump_client = [&] {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, raw] : client_link->receive()) stream.unwrap(std::move(raw), &inner);
+        for (std::vector<std::byte> const& dg : inner) {
+            switch (messageType(dg)) {
+                case MessageType::k_welcome: {
+                    connected = true;
+                    std::uint64_t const id = decodeWelcomeAgentId(dg);
+                    if (id == k_unspawned_agent_id) {
+                        if (!spawn_requested) {
+                            client_link->send(encodeSpawnRequest(SpawnRequestData{
+                                defaultLoadout(suit::SuitType::k_light), 3000, 0}));
+                            spawn_requested = true;
+                        }
+                    } else if (!client) {
+                        my_id = id;
+                        welcome_bytes = dg.size();
+                        client.emplace(map, id, decodeWelcomeWorld(dg), 512);
+                    }
+                    break;
+                }
+                case MessageType::k_snapshot: {
+                    if (!client) break;
+                    WorldState snap = decodeSnapshot(dg);
+                    std::int64_t const snap_ns = toNanos(snap.tick);
+                    if (snap_ns > last_applied_ns) {
+                        client->applySnapshot(snap);
+                        last_applied_ns = snap_ns;
+                        ++snapshots_applied;
+                    }
+                    break;
+                }
+                case MessageType::k_chat_line:
+                    heard.push_back(decodeChatLine(dg));
+                    break;
+                default:
+                    break;
+            }
+        }
+        for (std::vector<std::byte>& out : stream.drainOutgoing(++now_ticks)) {
+            client_link->send(std::move(out));
+        }
+    };
+    for (int t = 0; t < 1200 && !client; ++t) {
+        if (!connected) client_link->send(encodeHello());
+        host.poll();
+        host.tick();
+        pump_client();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(client.has_value()) << "the joiner never spawned";
+    EXPECT_GT(welcome_bytes, k_max_whole_payload_bytes)
+        << "test setup: the Welcome fit one datagram, so nothing was fragmented";
+    EXPECT_EQ(client->state().agents.size(), host.state().agents.size());
+
+    for (int t = 0; t < 200; ++t) {
+        PlayerInputState in;
+        in.controls.jet_held = (t % 2) == 0;
+        PredictedTick const predicted = client->predict(in);
+        client_link->send(encodeInputs({predicted.controls}));
+        if (!predicted.actions.empty()) client_link->send(encodeActions(predicted.actions));
+        host.poll();
+        host.tick();
+        pump_client();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_GT(snapshots_applied, 1) << "the joiner stopped applying snapshots";
+    EXPECT_TRUE(hasAgent(client->state(), my_id));
+    EXPECT_EQ(host_link->oversizeDrops(), 0U);
+
+    (void)host.takeLocalChat();
+    heard.clear();
+    for (char const* text : {"one", "two", "three"}) {
+        stream.send(encodeChat(ChatMessage{ChatScope::k_all, text}));
+    }
+    for (std::vector<std::byte>& out : stream.drainOutgoing(++now_ticks)) {
+        client_link->send(std::move(out));
+    }
+    for (int t = 0; t < 200; ++t) {
+        host.poll();
+        host.tick();
+        pump_client();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::vector<ChatLine> const host_heard = host.takeLocalChat();
+    ASSERT_EQ(host_heard.size(), 1U);
+    EXPECT_EQ(host_heard[0].text, "one");
+    int waits = 0;
+    int routed = 0;
+    for (ChatLine const& line : heard) {
+        if (line.from_agent == k_server_chat_agent_id &&
+            line.text.rfind("chat blocked, wait ", 0) == 0) {
+            ++waits;
+        } else if (line.text == "one" || line.text == "two" || line.text == "three") {
+            ++routed;
+            EXPECT_EQ(line.text, "one");
+        }
+    }
+    EXPECT_EQ(routed, 1);
+    EXPECT_EQ(waits, 2);
+    EXPECT_EQ(host_link->oversizeDrops(), 0U);
 }
 
 }  // namespace
