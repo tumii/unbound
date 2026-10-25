@@ -670,6 +670,37 @@ TEST(NetSessionTest, JoinerFallingOntoAHostRubberPatchReconcilesWithoutACorrecti
     EXPECT_GT(corrections_checked, 20);
 }
 
+// GameServer keeps `initial.rubber_patches` as given, through both its world constructor and
+// resetWorld.
+TEST(NetSessionTest, ServerKeepsTheInitialRubberPatchesThroughConstructorAndResetWorld) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0)};
+    RubberPatch patch;
+    patch.center = Vec3Point<ExactLength>{1234 * mm, -56 * mm, 789 * mm};
+    patch.source_weapon = weapon::WeaponType::k_mine_rubber;
+    patch.spawn_tick = initial.tick;
+    initial.rubber_patches = {patch, patch};
+    initial.rubber_patches.back().source_weapon = weapon::WeaponType::k_grenade_sticky_rubber;
+
+    auto const expect_kept = [&](WorldState const& w) {
+        ASSERT_EQ(w.rubber_patches.size(), 2U);
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(w.rubber_patches[i].center.x, initial.rubber_patches[i].center.x) << i;
+            EXPECT_EQ(w.rubber_patches[i].center.y, initial.rubber_patches[i].center.y) << i;
+            EXPECT_EQ(w.rubber_patches[i].center.z, initial.rubber_patches[i].center.z) << i;
+            EXPECT_EQ(w.rubber_patches[i].source_weapon, initial.rubber_patches[i].source_weapon)
+                << i;
+            EXPECT_EQ(w.rubber_patches[i].spawn_tick, initial.rubber_patches[i].spawn_tick) << i;
+        }
+    };
+    GameServer built(map, initial, 64);
+    expect_kept(built.state());
+    GameServer reset(map, Slice{}, 64);
+    reset.resetWorld(map, initial);
+    expect_kept(reset.state());
+}
+
 // An UNCLAMPED (free-heading) networked session must reconcile exactly like a
 // clamped one. The server runs unclamped; the joiner adopts the announced
 // constraint via setConstraintOverride (a snapshot never carries it, so without
