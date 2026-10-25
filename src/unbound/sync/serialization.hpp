@@ -34,7 +34,21 @@ namespace unbound {
 ///   structure, u8 feature, i8 winding, i32 wrapped_urad, far_point (i32 per axis), owner_point
 ///   (i32 per axis)`; entries at or past `pivot_count` are not written and decode as
 ///   `RopePivot{}`.
-inline constexpr std::uint8_t k_snapshot_format_version = 67;
+inline constexpr std::uint8_t k_snapshot_format_version = 68;
+
+/// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
+///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
+///   deserializePlayerControls read, and the points decodeActions (net/messages) and
+///   decodeGameEvents (net/game_events) read. A component beyond it throws std::runtime_error;
+///   +-k_max_wire_coordinate_mm itself decodes.
+/// \detail 2^31 mm, far beyond any map: with every wire coordinate and speed bounded, a sum the sim
+///   forms from them (a position plus an attach offset, a position plus one tick of travel) stays
+///   far inside int64 and inside the sim's double-to-integer rounding.
+inline constexpr std::int64_t k_max_wire_coordinate_mm = std::int64_t{1} << 31;
+/// \brief The largest magnitude (mm/s) a decoded i64 velocity component may have, for the same
+///   decoders (AgentBody::velocity, ProjectileLive::velocity, an action's shooter_velocity, a game
+///   event's velocity). A component beyond it throws std::runtime_error; the bound itself decodes.
+inline constexpr std::int64_t k_max_wire_speed_mm_s = std::int64_t{1} << 31;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
@@ -140,8 +154,9 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// at/past `weapon::WeaponType::k_count`, not `fitsArmSlot`, or whose `armItemForWeapon` differs
 /// from a decoded `arm_item` other than `k_flag`, a `ProjectileSpawn::weapon`
 /// at/past `weapon::WeaponType::k_count` or whose body is `k_none` (a weapon that fires no
-/// projectile: `k_none`, melee, the protector), a `ProjectileLive::attach_offset` component
-/// whose magnitude exceeds `k_max_wire_attach_offset_mm`, a `ProjectileState` with `weapon ==
+/// projectile: `k_none`, melee, the protector), any i64 length component (a point,
+/// an attach offset) beyond `k_max_wire_coordinate_mm`, any i64 velocity component beyond
+/// `k_max_wire_speed_mm_s`, a `ProjectileState` with `weapon ==
 /// k_flag_throw` whose `id` does not have bit 62 set and bit 63 clear (not a `flagProjectileId`,
 /// physics/flag.hpp), a shockwave part's `ShockwaveHits::agent_count` above
 /// `weapon::k_shockwave_max_pushes` or `flag_count` above `k_max_teams`, an
@@ -156,15 +171,18 @@ WorldState deserializeWorldState(std::vector<std::byte> const& bytes,
 ///   aim-target presence byte other than 0/1, a present
 ///   select slot at/past k_inventory_slot_count, or an action whose kind is at/past
 ///   k_action_kind_count, whose slot is at/past k_inventory_slot_count, whose basis pitch lies
-///   outside the view-pitch range or whose thrust has a component outside {-1, 0, 1}.
+///   outside the view-pitch range or whose thrust has a component outside {-1, 0, 1}, an aim
+///   target or action basis point component beyond k_max_wire_coordinate_mm, or an action
+///   shooter_velocity component beyond k_max_wire_speed_mm_s.
 WorldInput deserializeWorldInput(std::vector<std::byte> const& bytes);
-/// @throws std::runtime_error on a bad magic/version, a truncated buffer or a controls aim-target
-///   presence byte other than 0/1.
+/// @throws std::runtime_error on a bad magic/version, a truncated buffer, a controls aim-target
+///   presence byte other than 0/1, or an aim target component beyond k_max_wire_coordinate_mm.
 PlayerInputState deserializePlayerInput(std::vector<std::byte> const& bytes);
 /// \brief Decodes `serializePlayerControls`.
 /// @throws std::runtime_error on a bad magic/version, an implausible count, a truncated buffer,
 ///   a `thrust_z` outside {-1, 0, 1}, a `view_pitch` outside [-k_pitch_quarter_turn_units,
-///   +k_pitch_quarter_turn_units], or an aim-target presence byte other than 0/1.
+///   +k_pitch_quarter_turn_units], an aim-target presence byte other than 0/1, or an aim target
+///   component beyond k_max_wire_coordinate_mm.
 std::vector<PlayerControls> deserializePlayerControls(std::vector<std::byte> const& bytes);
 
 }  // namespace unbound

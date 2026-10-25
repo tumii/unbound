@@ -1040,10 +1040,31 @@ void putPointMm(std::vector<std::byte>& out, Vec3Point<ExactLength> const& p) {
     putI64le(out, toMillimeters(p.z));
 }
 
+/// \brief The next i64 length component (mm); throws when its magnitude exceeds
+///   `k_max_wire_coordinate_mm`.
+std::int64_t getCheckedMm(std::vector<std::byte> const& b, std::size_t* pos) {
+    std::int64_t const v = getI64le(b, pos);
+    if (v > k_max_wire_coordinate_mm || v < -k_max_wire_coordinate_mm) {
+        throw std::runtime_error("net message: coordinate out of range");
+    }
+    return v;
+}
+
+/// \brief The next i64 velocity component (mm/s); throws when its magnitude exceeds
+///   `k_max_wire_speed_mm_s`.
+std::int64_t getCheckedMmS(std::vector<std::byte> const& b, std::size_t* pos) {
+    std::int64_t const v = getI64le(b, pos);
+    if (v > k_max_wire_speed_mm_s || v < -k_max_wire_speed_mm_s) {
+        throw std::runtime_error("net message: velocity out of range");
+    }
+    return v;
+}
+
+/// \brief The next point of three range-checked i64 mm components (`getCheckedMm`).
 Vec3Point<ExactLength> getPointMm(std::vector<std::byte> const& b, std::size_t* pos) {
-    std::int64_t const x = getI64le(b, pos);
-    std::int64_t const y = getI64le(b, pos);
-    std::int64_t const z = getI64le(b, pos);
+    std::int64_t const x = getCheckedMm(b, pos);
+    std::int64_t const y = getCheckedMm(b, pos);
+    std::int64_t const z = getCheckedMm(b, pos);
     return Vec3Point<ExactLength>{exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
 }
 
@@ -1096,9 +1117,9 @@ std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram) {
         action.first_projectile_id = getU64le(datagram, &pos);
         action.basis.origin = getPointMm(datagram, &pos);
         action.basis.aim_target = getPointMm(datagram, &pos);
-        std::int64_t const vx = getI64le(datagram, &pos);
-        std::int64_t const vy = getI64le(datagram, &pos);
-        std::int64_t const vz = getI64le(datagram, &pos);
+        std::int64_t const vx = getCheckedMmS(datagram, &pos);
+        std::int64_t const vy = getCheckedMmS(datagram, &pos);
+        std::int64_t const vz = getCheckedMmS(datagram, &pos);
         action.basis.shooter_velocity =
             Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
         if (pos + 4 > datagram.size()) throw std::runtime_error("net message: truncated actions");

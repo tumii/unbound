@@ -1196,14 +1196,14 @@ TEST(SerializationTest, AttachOffsetBeyondTheWireBoundThrows) {
     ASSERT_FALSE(world.projectiles.empty());
     world.projectiles[0].live.motion = ProjectileMotion::k_attached;
     world.projectiles[0].live.attach_offset =
-        Vec3<ExactLength>{0 * mm, 0 * mm, k_max_wire_attach_offset_mm * mm};
+        Vec3<ExactLength>{0 * mm, 0 * mm, k_max_wire_coordinate_mm * mm};
     EXPECT_NO_THROW((void)deserializeWorldState(serializeWorldState(world)));
 
     world.projectiles[0].live.attach_offset =
-        Vec3<ExactLength>{0 * mm, 0 * mm, (k_max_wire_attach_offset_mm + 1) * mm};
+        Vec3<ExactLength>{0 * mm, 0 * mm, (k_max_wire_coordinate_mm + 1) * mm};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
     world.projectiles[0].live.attach_offset =
-        Vec3<ExactLength>{-(k_max_wire_attach_offset_mm + 1) * mm, 0 * mm, 0 * mm};
+        Vec3<ExactLength>{-(k_max_wire_coordinate_mm + 1) * mm, 0 * mm, 0 * mm};
     EXPECT_THROW((void)deserializeWorldState(serializeWorldState(world)), std::runtime_error);
 }
 

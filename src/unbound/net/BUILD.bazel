@@ -175,12 +175,12 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":messages",
+        "//src/unbound/sync:serialization",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
         "//unbound/state:events",
-        "//unbound/state:projectile",
     ],
 )
 
@@ -190,6 +190,7 @@ cc_test(
     deps = [
         ":game_events",
         ":messages",
+        "//src/unbound/sync:serialization",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/state:events",

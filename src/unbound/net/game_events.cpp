@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/state/events.hpp"
-#include "unbound/state/projectile.hpp"
 
 namespace unbound {
 
@@ -157,23 +157,22 @@ class Reader {
     std::size_t m_pos;
 };
 
-/// \brief The next attach-offset component; throws when its magnitude exceeds
-///   `k_max_wire_attach_offset_mm`.
-std::int64_t checkedOffset(Reader& r) {
+/// \brief The next length component (a position or attach-offset axis, mm); throws when its
+///   magnitude exceeds `k_max_wire_coordinate_mm`.
+std::int64_t checkedLength(Reader& r) {
     std::int64_t const v = r.i64();
-    if (v > k_max_wire_attach_offset_mm || v < -k_max_wire_attach_offset_mm) {
-        throw std::runtime_error("net message: attach offset out of range");
+    if (v > k_max_wire_coordinate_mm || v < -k_max_wire_coordinate_mm) {
+        throw std::runtime_error("net message: coordinate out of range");
     }
     return v;
 }
 
-/// \brief The next event-position component; throws when its magnitude exceeds
-///   `k_max_wire_attach_offset_mm`, the same bound the attach offset uses.
-/// \todo ISSUE 26-09-26-07 Carrier position + attach_offset not range-checked
-std::int64_t checkedPosition(Reader& r) {
+/// \brief The next velocity component (mm/s); throws when its magnitude exceeds
+///   `k_max_wire_speed_mm_s`.
+std::int64_t checkedSpeed(Reader& r) {
     std::int64_t const v = r.i64();
-    if (v > k_max_wire_attach_offset_mm || v < -k_max_wire_attach_offset_mm) {
-        throw std::runtime_error("net message: position out of range");
+    if (v > k_max_wire_speed_mm_s || v < -k_max_wire_speed_mm_s) {
+        throw std::runtime_error("net message: velocity out of range");
     }
     return v;
 }
@@ -231,19 +230,19 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
             throw std::runtime_error("net message: bad weapon");
         }
         ev.weapon = static_cast<weapon::WeaponType>(weapon);
-        std::int64_t const px = checkedPosition(r);
-        std::int64_t const py = checkedPosition(r);
-        std::int64_t const pz = checkedPosition(r);
+        std::int64_t const px = checkedLength(r);
+        std::int64_t const py = checkedLength(r);
+        std::int64_t const pz = checkedLength(r);
         ev.position = Vec3Point<ExactLength>{exactLengthFromMm(px), exactLengthFromMm(py),
                                              exactLengthFromMm(pz)};
-        std::int64_t const vx = r.i64();
-        std::int64_t const vy = r.i64();
-        std::int64_t const vz = r.i64();
+        std::int64_t const vx = checkedSpeed(r);
+        std::int64_t const vy = checkedSpeed(r);
+        std::int64_t const vz = checkedSpeed(r);
         ev.velocity = Vec3<ExactSpeed>{vx * (mm / s), vy * (mm / s), vz * (mm / s)};
         ev.attached_agent = r.u64();
-        std::int64_t const ox = checkedOffset(r);
-        std::int64_t const oy = checkedOffset(r);
-        std::int64_t const oz = checkedOffset(r);
+        std::int64_t const ox = checkedLength(r);
+        std::int64_t const oy = checkedLength(r);
+        std::int64_t const oz = checkedLength(r);
         ev.attach_offset =
             Vec3<ExactLength>{exactLengthFromMm(ox), exactLengthFromMm(oy), exactLengthFromMm(oz)};
         out.push_back(ev);
