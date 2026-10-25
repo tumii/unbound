@@ -19,7 +19,7 @@ inline namespace game {
 ///   resets it) and is set only by a grab (physics/flag_step.hpp's `resolveFlagTouches`), which
 ///   overwrites whatever the arm held -- release restores
 ///   `armItemForWeapon(AgentSpawn::arm_weapon)`. roughball later adds the ball the same way.
-/// \todo ISSUE 26-09-03-20 Ball arm item and emp/rubber grenade payloads
+/// \todo ISSUE 26-09-03-20 Ball arm item and emp grenade payload
 /// \todo ISSUE 26-09-03-19 Melee and grenade usable as equip slot or direct-use
 enum class ArmItem : std::uint8_t {
     k_grenade,
