@@ -482,6 +482,10 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<Vec3d> const point = parseTriple(value);
             if (!point) return "invalid --camera-at '" + std::string(value) + "'";
             script.camera_at = *point;
+        } else if (flag == "--rubber-patch") {
+            std::optional<Vec3d> const point = parseTriple(value);
+            if (!point) return "invalid --rubber-patch '" + std::string(value) + "'";
+            script.rubber_patches.push_back(*point);
         } else if (flag == "--look-at") {
             std::optional<Vec3d> const point = parseTriple(value);
             if (!point) return "invalid --look-at '" + std::string(value) + "'";

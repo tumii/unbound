@@ -330,6 +330,11 @@ struct SceneScript {
     /// default -- most scenes have no use for either).
     /// \todo ISSUE 26-09-07-17 Deployable scenes: camera range and cosmetic fixtures
     bool deployables = false;
+    /// `--rubber-patch X,Y,Z` (mm, repeatable, three comma-separated finite doubles): the scene
+    /// runner adds `RubberPatch{point, k_grenade_impact_rubber, first tick}` per point to the world
+    /// at the scene's first tick, in flag order. A malformed triple fails with
+    /// `"invalid --rubber-patch '<v>'"`. Empty by default.
+    std::vector<Vec3d> rubber_patches;
     /// `--flags`: scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the spawn and
     /// makes the agent (forced to `ego_team`) carry a second team-2 flag (`arm_item = k_flag`; a
     /// release restores the arm item of its own `arm_weapon`) -- off by default. With `--map

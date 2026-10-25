@@ -103,6 +103,7 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:events",
         "//unbound/state:flag",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
