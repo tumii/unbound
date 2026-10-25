@@ -629,7 +629,6 @@ TEST(StepWorldGrappleSmokeTest,
         PlayerState const& a = world.agents.front();
         double const dx = static_cast<double>(toMillimeters(a.live.body.position.x)) - anchor_x;
         double const dy = static_cast<double>(toMillimeters(a.live.body.position.y)) - anchor_y;
-        // The band and its hard stop are measured from the capsule centre, above the feet.
         EXPECT_LE(std::sqrt(dx * dx + dy * dy), max_len_mm + 200.0) << "tick " << t;
 
         double const vx = a.live.body.velocity.x.numerical_value_in(mm / s);
@@ -1216,6 +1215,10 @@ TEST(AdvanceGrappleHookTest, HittingABoxAttachesWithTheRopePathLengthAsAttachLen
                               static_cast<double>(toMillimeters(p.live.grapple.anchor.z))};
     RopePath const path =
         ropePath(p.live.grapple, mmDoubles(capsuleCenter(p)), anchor, map.structures);
+    RopePath const muzzle_path =
+        ropePath(p.live.grapple, mmDoubles(grappleMuzzlePoint(p, weaponAimOf(p).frame)), anchor,
+                 map.structures);
+    ASSERT_NE(std::llround(path.length_mm), std::llround(muzzle_path.length_mm));
     EXPECT_EQ(p.live.grapple.attach_length_mm, std::llround(path.length_mm));
 }
 
@@ -1745,6 +1748,48 @@ TEST(StepWorldGrapplePoleSmokeTest, ThePullClosesInThenAnOrbitWrapsThePoleAndATh
     cut_msg.agent_inputs = {cut};
     world = stepWorld(world, cut_msg, map);
     EXPECT_EQ(world.agents[0].live.grapple.phase, GrapplePhase::k_idle);
+}
+
+namespace {
+
+WorldState fullStretchWorld() {
+    WorldState world;
+    PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
+    double const centre_z = capsuleCenter(owner).z.numerical_value_in(mm);
+    owner.live.grapple.phase = GrapplePhase::k_attached;
+    owner.live.grapple.target = GrappleTargetKind::k_world;
+    owner.live.grapple.target_id = 999;
+    owner.live.grapple.attach_length_mm = 5000;
+    owner.live.grapple.anchor = pointAt(5000.0, 0.0, centre_z);
+    owner.live.look.view_yaw = 0;
+    world.agents = {owner};
+    return world;
+}
+
+Vec3<Speed> speedOf(PlayerState const& p) {
+    return {Speed{p.live.body.velocity.x}, Speed{p.live.body.velocity.y},
+            Speed{p.live.body.velocity.z}};
+}
+
+}  // namespace
+
+TEST(ApplyGrappleTethersTest, AHalfTurnOfTheViewAtFullStretchChangesVelocityByAtMostOneFullStep) {
+    GameMap const map = bigFlatMap();
+    WorldState world = fullStretchWorld();
+    applyGrappleTethers(&world, map, map.structures, k_dt);
+    Vec3<Speed> const before = speedOf(world.agents[0]);
+
+    WorldState steady = world;
+    WorldState flicked = world;
+    flicked.agents[0].live.look.view_yaw = 32768;
+    applyGrappleTethers(&steady, map, map.structures, k_dt);
+    applyGrappleTethers(&flicked, map, map.structures, k_dt);
+
+    Speed const rounding = 1.0 * mm / s;
+    EXPECT_LE(magnitude(speedOf(flicked.agents[0]) - before), fullStep() + rounding);
+    EXPECT_QUANTITY_NEAR(speedOf(steady.agents[0]).x, speedOf(flicked.agents[0]).x, rounding);
+    EXPECT_QUANTITY_NEAR(speedOf(steady.agents[0]).y, speedOf(flicked.agents[0]).y, rounding);
+    EXPECT_QUANTITY_NEAR(speedOf(steady.agents[0]).z, speedOf(flicked.agents[0]).z, rounding);
 }
 
 }  // namespace unbound
