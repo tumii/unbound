@@ -159,7 +159,7 @@ weapon::PayloadType checkedPayload(Reader& r) {
     return static_cast<weapon::PayloadType>(raw);
 }
 /// \brief Reads a mine's payload: `checkedPayload`, and one of `armThrowPayloads()` (explosive,
-///   impulse, shock), else throws `std::runtime_error`.
+///   impulse, shock, rubber), else throws `std::runtime_error`.
 weapon::PayloadType checkedMinePayload(Reader& r) {
     weapon::PayloadType const payload = checkedPayload(r);
     std::span<weapon::PayloadType const> const payloads = armThrowPayloads();

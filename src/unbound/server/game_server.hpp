@@ -59,7 +59,7 @@ class GameServer {
     ///   constructor. Every agent already in `initial.agents` gets the same default `nameOf` as
     ///   `addAgent` would give it (`botDisplayName` of its own `suit_type`, overridable by
     ///   `setAgentName`) and `isPresent` true, exactly as if it had just been added -- there is no
-    ///   "pre-composed and not yet counted" state.
+    ///   "pre-composed and not yet counted" state. `initial.rubber_patches` is kept as given.
     GameServer(GameMap map, WorldState initial, std::size_t history_capacity);
 
     /// \brief Replaces the map and world for a new match on `map`, keeping the session's roster
@@ -80,7 +80,8 @@ class GameServer {
     ///   ModeRules and the auto-join parity cursor. Finishes by calling
     ///   `setModeRules(modeRules())`, which re-seeds the phase clock (warmup, or live for k_roam),
     ///   `m_world.rules.friendly_fire`/`flag_return_ns`, the round index and the live zone owners
-    ///   against the NEW map's own zones.
+    ///   against the NEW map's own zones. `initial.rubber_patches` is kept as given (the
+    ///   flags rule above applies to flags only).
     /// \pre Between ticks, same discipline as setConstraint.
     /// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
     void resetWorld(GameMap map, WorldState initial);
