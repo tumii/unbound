@@ -72,6 +72,9 @@ inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<Wea
          .key = WeaponType::k_grenade_impact_shock,
          .value = {.hard_fuse = 5'000'000'000 * ns}},
         {//
+         .key = WeaponType::k_grenade_impact_rubber,
+         .value = {.hard_fuse = 5'000'000'000 * ns}},
+        {//
          .key = WeaponType::k_grenade_bouncy_explosive,
          .value = {.bounce_window = 1'000'000'000 * ns,
                    .hard_fuse = 2'000'000'000 * ns,
@@ -87,6 +90,11 @@ inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<Wea
                    .hard_fuse = 2'000'000'000 * ns,
                    .proximity_radius = 500.0 * mm}},
         {//
+         .key = WeaponType::k_grenade_bouncy_rubber,
+         .value = {.bounce_window = 1'000'000'000 * ns,
+                   .hard_fuse = 2'000'000'000 * ns,
+                   .proximity_radius = 500.0 * mm}},
+        {//
          .key = WeaponType::k_grenade_sticky_explosive,
          .value = {.fuse_after_impact = 2'000'000'000 * ns, .hard_fuse = 5'000'000'000 * ns}},
         {//
@@ -94,6 +102,9 @@ inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<Wea
          .value = {.fuse_after_impact = 2'000'000'000 * ns, .hard_fuse = 5'000'000'000 * ns}},
         {//
          .key = WeaponType::k_grenade_sticky_shock,
+         .value = {.fuse_after_impact = 2'000'000'000 * ns, .hard_fuse = 5'000'000'000 * ns}},
+        {//
+         .key = WeaponType::k_grenade_sticky_rubber,
          .value = {.fuse_after_impact = 2'000'000'000 * ns, .hard_fuse = 5'000'000'000 * ns}},
     });
 

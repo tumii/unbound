@@ -639,6 +639,7 @@ TEST(GrenadeDescriptionTest, EveryPayloadLineStartsWithItsName) {
             {weapon::PayloadType::k_explosive, "Explosive: "},
             {weapon::PayloadType::k_impulse, "Impulse: "},
             {weapon::PayloadType::k_shock, "Shock: "},
+            {weapon::PayloadType::k_rubber, "Rubber: "},
         }};
     for (auto const& [payload, prefix] : names) {
         std::string const line = grenadePayloadDescription(payload);

@@ -97,6 +97,7 @@ cc_library(
         "//unbound/state:deployable",
         "//unbound/state:events",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
     ],
 )

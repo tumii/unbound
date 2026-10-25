@@ -15,6 +15,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/movement.hpp"
+#include "src/unbound/physics/rubber_patch.hpp"
 #include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -625,7 +626,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 // ISSUE 26-09-20-15 Comment hygiene: physics inline comments
 AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint now,
                GameMap const& map, MovementConstraint const& constraint,
-               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count) {
+               std::span<StructurePrimitive const> solids, std::uint8_t live_owned_placed_count,
+               std::span<RubberPatch const> rubber_patches) {
     suit::SuitDescription const& suit_row = suit::describe(prev.spawn.suit_type);
     // A held (materialising) body ignores every command but the slot select --
     // physics_world.hpp's step() doc, heldInput() above. The rest of this function reads `input`
@@ -1012,17 +1014,34 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     Vec3<Length> new_pos = toLengthVec(prev.live.body.position) + new_v * k_physics_tick;
     SpeedSquaredF64 removed_speed_squared{};
+    /// \brief Reflects `new_v` off `n` and returns true when the contact at the current `new_pos`
+    ///   lies on an active rubber patch and is fast enough to bounce; false otherwise.
+    auto const rubber_contact = [&](Vec3<double> const& n) {
+        if (rubber_patches.empty()) return false;
+        Capsule const body = suitCapsule(prev.spawn.suit_type);
+        Length const body_radius{body.radiusMm()};
+        Vec3<Length> const axis_a{new_pos.x, new_pos.y, new_pos.z + body_radius};
+        Vec3<Length> const axis_b{new_pos.x, new_pos.y,
+                                  new_pos.z + Length{body.heightMm()} - body_radius};
+        if (!touchesRubberPatch(rubber_patches, now, axis_a, axis_b, body_radius, n)) return false;
+        std::optional<Vec3<Speed>> const bounce = rubberBounce(new_v, n);
+        if (!bounce) return false;
+        new_v = *bounce;
+        return true;
+    };
     /// \brief resolveLandingWallVelocity on `new_v` against `n`, adding the squared horizontal
-    ///   speed it removed to `removed_speed_squared`.
+    ///   speed it removed to `removed_speed_squared`; a rubber contact reflects instead.
     auto const resolve_wall = [&](Vec3<double> const& n) {
+        if (rubber_contact(n)) return;
         Vec3<Speed> const before{new_v.x, new_v.y, 0.0 * mm / s};
         new_v = resolveLandingWallVelocity(new_v, n);
         Vec3<Speed> const after{new_v.x, new_v.y, 0.0 * mm / s};
         removed_speed_squared += dot(before, before) - dot(after, after);
     };
     /// \brief resolveLandingVelocity on `new_v` against `n`, adding the squared speed it removed
-    ///   to `removed_speed_squared`.
+    ///   to `removed_speed_squared`; a rubber contact reflects instead.
     auto const resolve_impact = [&](Vec3<double> const& n) {
+        if (rubber_contact(n)) return;
         Vec3<Speed> const before = new_v;
         new_v = resolveLandingVelocity(new_v, n);
         removed_speed_squared += dot(before, before) - dot(new_v, new_v);

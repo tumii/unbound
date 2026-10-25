@@ -15,6 +15,8 @@ enum class PayloadType : U8 {
     k_deployable_protector,  ///< places a protector turret instead of hitting anything
     k_deployable_marker,     ///< places a marker turret instead of hitting anything
     k_shockwave,             ///< pushes only: no explosion, no direct hit
+    k_rubber,                ///< bursts with no push and no damage, leaving a rubber patch for
+                             ///< k_rubber_patch_lifetime_ns (unbound/game/rubber_patch.hpp)
     //
     k_count  ///< sentinel for size check (must stay last)
 };
