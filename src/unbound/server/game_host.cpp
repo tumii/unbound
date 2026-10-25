@@ -507,9 +507,7 @@ void GameHost::onHello(PeerId peer) {
         // Admission: max_players counts the host's own ego on a listen-server,
         // so a full session refuses in a way the client can act on instead of
         // leaving it Helloing into silence. 0 = no limit.
-        int const limit = m_server_info_base.max_players;
-        if (limit > 0 && occupiedSlots() >= limit) {
-            // ISSUE 26-08-04-01 Join refusal (server full) is console-only
+        if (serverFull(serverInfo())) {
             m_link->sendTo(peer, encodeJoinRefused(JoinRefusalReason::k_server_full));
             m_link->disconnect(peer);
             return;

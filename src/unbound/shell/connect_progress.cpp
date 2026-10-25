@@ -6,7 +6,19 @@
 
 namespace unbound {
 
+std::string connectBoxTitle(ConnectProgress const& progress, std::string const& host,
+                            std::uint16_t port) {
+    std::string const address = host + ":" + std::to_string(port);
+    if (progress.refusal == ConnectRefusal::k_none) return "Connecting to " + address + " ...";
+    return address + (progress.connected ? " ended the session" : " refused the join");
+}
+
 std::vector<std::string> connectHintLines(ConnectProgress const& progress, std::uint16_t port) {
+    if (progress.refusal != ConnectRefusal::k_none) {
+        return {
+            progress.refusal == ConnectRefusal::k_kicked ? "you were kicked" : "the server is full",
+            "quit from the menu or close the window"};
+    }
     if (progress.connected) return {};
     assert(progress.seconds_waiting >= 0.0);
     constexpr double k_hint_after_seconds = 5.0;
