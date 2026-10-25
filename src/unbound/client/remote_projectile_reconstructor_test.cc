@@ -963,6 +963,36 @@ TEST(RemoteProjectileReconstructorDetonations, AnIngestEndedRoundGivesNone) {
     EXPECT_TRUE(reconstructor.projectiles().empty());
 }
 
+TEST(RemoteProjectileReconstructorDetonations, IngestingAMeleeSwingChangesNothing) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent swing =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 0, weapon::WeaponType::k_none);
+    swing.kind = NetEventKind::k_melee_swing;
+    swing.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({swing}, constraint);
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    for (int i = 0; i <= 20; ++i) {
+        reconstructor.step(ticksAfter(swing.tick, i), map, constraint, {}, {});
+        EXPECT_TRUE(reconstructor.projectiles().empty()) << i;
+        EXPECT_TRUE(reconstructor.detonations().empty()) << i;
+    }
+
+    // A tracked round with the swing's id is left as it was.
+    NetGameEvent const fire = makeDownwardShot(ticksAfter(swing.tick, 30), 41, k_explosive);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(fire.tick, map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1U);
+    std::vector<ProjectileState> const before = reconstructor.projectiles();
+    NetGameEvent same_id = swing;
+    same_id.projectile_id = 41;
+    reconstructor.ingest({same_id}, constraint);
+    ASSERT_EQ(reconstructor.projectiles().size(), 1U);
+    EXPECT_QUANTITY_EQ(reconstructor.projectiles()[0].live.position.z, before[0].live.position.z);
+    EXPECT_TRUE(reconstructor.detonations().empty());
+}
+
 TEST(RemoteProjectileReconstructorDetonations, ResetClearsThem) {
     GameMap const map = makeFlatMap();
     MovementConstraint const constraint;

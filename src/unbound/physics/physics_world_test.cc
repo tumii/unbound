@@ -7332,11 +7332,13 @@ TEST(ResolveMeleeHitsTest,
             double const bound = heightOf(t) / 2.0 + radiusOf(a);
             double const centre_shift = (heightOf(t) - heightOf(a)) / 2.0;
             for (double const sign : {1.0, -1.0}) {
-                // The largest whole-mm feet offset whose centre offset stays within the bound.
+                // Whole-mm feet offsets whose centre offset is at least 1 mm inside / outside the
+                // bound (a target within rounding of the bound may fall either side).
                 double const limit = sign > 0 ? bound - centre_shift : bound + centre_shift;
-                auto const inside = static_cast<std::int64_t>(std::floor(limit));
-                double const outside_centre = static_cast<double>(inside + 1) + sign * centre_shift;
-                ASSERT_GT(outside_centre, bound);
+                auto const inside = static_cast<std::int64_t>(std::floor(limit - 1.0));
+                auto const outside = static_cast<std::int64_t>(std::ceil(limit + 1.0));
+                double const outside_centre = static_cast<double>(outside) + sign * centre_shift;
+                ASSERT_GE(outside_centre, bound + 1.0);
                 ASSERT_LE(std::hypot(static_cast<double>(k_dx), outside_centre),
                           reach_base + radiusOf(t))
                     << "setup: the miss must come from the thickness, not the reach";
@@ -7346,7 +7348,7 @@ TEST(ResolveMeleeHitsTest,
                 EXPECT_TRUE(levelSwingHits(a, t, k_dx, dz(inside)))
                     << suit::name(a) << " on " << suit::name(t) << " sign " << sign
                     << ", feet offset " << dz(inside) << " mm, bound " << bound << " mm";
-                EXPECT_FALSE(levelSwingHits(a, t, k_dx, dz(inside + 1)))
+                EXPECT_FALSE(levelSwingHits(a, t, k_dx, dz(outside)))
                     << suit::name(a) << " on " << suit::name(t) << " sign " << sign;
             }
         }
@@ -7359,12 +7361,15 @@ TEST(ResolveMeleeHitsTest, AtPitchZeroTheReachBoundIsTheRangePlusTheTargetsRadiu
         for (suit::SuitType const t : k_melee_suits) {
             double const reach = spec.range.numerical_value_in(mm) + radiusOf(t);
             double const dz_centre = (heightOf(t) - heightOf(a)) / 2.0;
+            double const in_r = reach - 1.0;
+            double const out_r = reach + 1.0;
             auto const inside = static_cast<std::int64_t>(
-                std::floor(std::sqrt(reach * reach - dz_centre * dz_centre)));
-            ASSERT_GT(std::hypot(static_cast<double>(inside + 1), dz_centre), reach);
+                std::floor(std::sqrt(in_r * in_r - dz_centre * dz_centre)));
+            auto const outside = static_cast<std::int64_t>(
+                std::ceil(std::sqrt(out_r * out_r - dz_centre * dz_centre)));
             EXPECT_TRUE(levelSwingHits(a, t, inside, 0))
                 << suit::name(a) << " on " << suit::name(t);
-            EXPECT_FALSE(levelSwingHits(a, t, inside + 1, 0))
+            EXPECT_FALSE(levelSwingHits(a, t, outside, 0))
                 << suit::name(a) << " on " << suit::name(t);
         }
     }
