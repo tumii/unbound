@@ -11,8 +11,9 @@
 # Cameras side and back, distance 9000, 1280x720, frames --at 1000 (steady rim, strong bloom),
 # 2100 (on, half), 2350 (off: pink rim, no glow), 3050 (on, a quarter), 4030 (on, an eighth),
 # 5100 (patch gone) ms. Correct: pink paint following the hills and the pipe's curve; the pillar
-# side facing the beside-patch painted, its far side not; the pillar top painted, the ground under
-# it not. Wrong: a flat disc; paint on the pillar's far side; a constant rim; any paint at 5100.
+# side facing the beside-patch painted, its far side not; the pillar top painted (and the ground
+# around the pillar foot within 1.5 m, which faces the burst). Wrong: a flat disc; paint on the
+# pillar's far side; a constant rim; any paint at 5100.
 # Over: paint hiding the terrain shading; a halo bigger than the patch. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
