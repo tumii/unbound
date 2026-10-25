@@ -34,6 +34,7 @@
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
@@ -919,18 +920,12 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::Vec3<double> const hand_mm{muzzle.x.numerical_value_in(unbound::mm),
                                         muzzle.y.numerical_value_in(unbound::mm),
                                         muzzle.z.numerical_value_in(unbound::mm)};
-    unbound::Vec3<double> const owner_end_mm{
-        static_cast<double>(state.live.body.position.x.numerical_value_in(unbound::mm)),
-        static_cast<double>(state.live.body.position.y.numerical_value_in(unbound::mm)),
-        static_cast<double>(state.live.body.position.z.numerical_value_in(unbound::mm)) +
-            unbound::suit::describe(state.spawn.suit_type).height.numerical_value_in(unbound::mm) *
-                0.5};
     unbound::Vec3<double> const anchor_mm{
         static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(unbound::mm)),
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(unbound::mm)),
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(unbound::mm))};
     unbound::RopePath const path =
-        unbound::ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
+        unbound::ropePath(state.live.grapple, hand_mm, anchor_mm, map.structures);
     unbound::GrappleRope const rope = unbound::grappleRopeGeometry(state, path.points_mm, hand_mm);
     if (rope.points_mm.size() < 2) return;
 
@@ -989,6 +984,21 @@ void addGrappleLine(unbound::render3d::EntityRenderer& entity_renderer,
 
         entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
     }
+
+    unbound::GrapplePhase const phase = state.live.grapple.phase;
+    if (phase != unbound::GrapplePhase::k_flying && phase != unbound::GrapplePhase::k_attached) {
+        return;
+    }
+    unbound::render3d::Vec3 const hook = toRenderVec3(rope.points_mm.back());
+    double const hook_camera_distance_mm = unbound::render3d::length(
+        {camera_pos_mm.x - hook.x, camera_pos_mm.y - hook.y, camera_pos_mm.z - hook.z});
+    double const hook_body_radius_mm =
+        unbound::weapon::describe(unbound::weapon::ProjectileType::k_grapple_hook)
+            .radius.numerical_value_in(unbound::mm);
+    double const hook_radius_mm =
+        std::max(hook_body_radius_mm, hook_camera_distance_mm * (k_grapple_hook_target_px * 0.5) /
+                                          viewport_px_per_radian);
+    entity_renderer.addSphere(hook, hook_radius_mm, k_grapple_hook_color);
 }
 
 void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,

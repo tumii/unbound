@@ -132,8 +132,9 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 /// \brief One flight tick of `world->agents[owner_index]`'s hook with its end conditions.
 /// \pre `owner_index < world->agents.size()`; that agent's `grapple.phase == k_flying`; `solids`
 ///   is `worldSolids(map, world->deployables)`.
-/// \detail With g = the owner's grapple and the owner end its capsule centre (`position` + half
-///   the suit height):
+/// \detail With g = the owner's grapple and the owner end the rope's owner end, the launcher
+///   muzzle `grappleMuzzlePoint(owner, weaponAimOf(owner).frame)` (kinematics/weapon_pose.hpp,
+///   the point the hook launches from and both renderers draw the rope from):
 ///   (1) `g.remaining_ns == 0`: retract (`phase k_retracting`, `remaining_ns =
 ///       Grapple::retract`, `hook_velocity` zero, pivots cleared, anchor kept) -> `k_retracting`.
 ///   (2) `stepHookFlight(g.anchor, g.hook_velocity, map, solids, world->agents, owner id,
@@ -168,24 +169,25 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   it is `k_flying` and that projectile exists, else `flag.live.position`/`velocity`; mass the
 ///   `k_flag` body's). DETACHED is the rope clear without touching the arm. Then
 ///   `updateRopePivots`; `k_snapped` clears the rope (with the arm floor, as
-///   `advanceGrappleHook`) and skips the pull. Else path = `ropePath(grapple, owner centre, far
-///   end, map.structures)`, owner `toward` = unit(path[1] - path[0]), far `toward` =
-///   unit(path[n-2] - path[n-1]), `ropeImpulse(owner end, far end, path length,
-///   attach_length_mm, dt)`. Both ends receive their delta, through pivots too; every velocity
-///   write is rounded through whole mm/s. A flag's pulled velocity (far-end velocity plus its
-///   delta) goes to a `k_flying` flag's `velocity` and to its flag projectile's (when present); a
-///   `k_dropped` flag receiving a non-zero delta is launched with it through
-///   `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the grappling agent,
-///   keeping the return timer. Then `anchor` = the far end's live centre rounded to mm. Positions
-///   are never written. `k_idle`/`k_retracting`: nothing. No grappling agent: byte-identical
-///   no-op.
+///   `advanceGrappleHook`) and skips the pull. Else path = `ropePath(grapple, owner end, far
+///   end, map.structures)` with the owner end the launcher muzzle as in `advanceGrappleHook`, owner
+///   `toward` = unit(path[1] - path[0]), far `toward` = unit(path[n-2] - path[n-1]),
+///   `ropeImpulse(owner end, far end, path length, attach_length_mm, dt)`. Both ends receive their
+///   delta, through pivots too; every velocity write is rounded through whole mm/s. A flag's pulled
+///   velocity (far-end velocity plus its delta) goes to a `k_flying` flag's `velocity` and to its
+///   flag projectile's (when present); a `k_dropped` flag receiving a non-zero delta is launched
+///   with it through `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the
+///   grappling agent, keeping the return timer. Then `anchor` = the far end's live centre rounded
+///   to mm. Positions are never written. `k_idle`/`k_retracting`: nothing. No grappling agent:
+///   byte-identical no-op.
 void applyGrappleTethers(WorldState* next, GameMap const& map,
                          std::span<StructurePrimitive const> solids, SecondF64 dt);
 
 /// \brief Cuts every rope a damaging round or blast of this tick touches.
 /// \pre `next` non-null; `next->tick` is the tick being produced.
 /// \detail For every agent in vector order with `grapple.phase` `k_flying` or `k_attached`:
-///   path = `ropePath(grapple, owner capsule centre, grapple.anchor, map.structures)`; its legs
+///   path = `ropePath(grapple, owner end, grapple.anchor, map.structures)` (owner end the
+///   launcher muzzle as in `advanceGrappleHook`); its legs
 ///   are the segments between consecutive path points.
 ///   - A round in `next->projectiles` with `live.prev_position != live.position` and
 ///     `projectilePayload` in {`k_explosive`, `k_kinetic`, `k_impulse`, `k_shock`} touches the

@@ -2889,7 +2889,7 @@ WorldState taughtRopeOnAPlantedFlag() {
     grappler.live.grapple.phase = GrapplePhase::k_attached;
     grappler.live.grapple.target = GrappleTargetKind::k_flag;
     grappler.live.grapple.target_id = 0;
-    grappler.live.grapple.attach_length_mm = 2000;  // 6 m away: taut
+    grappler.live.grapple.attach_length_mm = 5500;  // 6 m away: taut, short of the hard stop
     world.agents = {grappler};
     return world;
 }

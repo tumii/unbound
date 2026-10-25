@@ -29,6 +29,7 @@
 #include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rope.hpp"
@@ -628,7 +629,11 @@ TEST(StepWorldGrappleSmokeTest,
         PlayerState const& a = world.agents.front();
         double const dx = static_cast<double>(toMillimeters(a.live.body.position.x)) - anchor_x;
         double const dy = static_cast<double>(toMillimeters(a.live.body.position.y)) - anchor_y;
-        EXPECT_LE(std::sqrt(dx * dx + dy * dy), max_len_mm + 200.0) << "tick " << t;
+        // The rope holds the launcher muzzle (the rope's owner end), not the feet.
+        Vec3<Length> const rope_end = grappleMuzzlePoint(a, weaponAimOf(a).frame);
+        double const ex = rope_end.x.numerical_value_in(mm) - anchor_x;
+        double const ey = rope_end.y.numerical_value_in(mm) - anchor_y;
+        EXPECT_LE(std::sqrt(ex * ex + ey * ey), max_len_mm + 200.0) << "tick " << t;
 
         double const vx = a.live.body.velocity.x.numerical_value_in(mm / s);
         double const vy = a.live.body.velocity.y.numerical_value_in(mm / s);
@@ -1213,7 +1218,8 @@ TEST(AdvanceGrappleHookTest, HittingABoxAttachesWithTheRopePathLengthAsAttachLen
                               static_cast<double>(toMillimeters(p.live.grapple.anchor.y)),
                               static_cast<double>(toMillimeters(p.live.grapple.anchor.z))};
     RopePath const path =
-        ropePath(p.live.grapple, mmDoubles(capsuleCenter(p)), anchor, map.structures);
+        ropePath(p.live.grapple, mmDoubles(grappleMuzzlePoint(p, weaponAimOf(p).frame)), anchor,
+                 map.structures);
     EXPECT_EQ(p.live.grapple.attach_length_mm, std::llround(path.length_mm));
 }
 
@@ -1287,17 +1293,20 @@ struct CutScene {
     double centre_z_mm = 0.0;
 };
 
-// An owner at the origin with a straight rope level to an anchor 8 m along +x.
+// An owner at the origin with a straight rope, level along +x from its launcher muzzle (the rope's
+// owner end) to an anchor 8 m along +x; `centre_z_mm` is the rope's height.
 CutScene cutScene(GrapplePhase phase = GrapplePhase::k_attached) {
     CutScene scene;
     PlayerState owner = makeGrapplerAt(1, 0.0, 0.0, 0.0);
-    scene.centre_z_mm = capsuleCenter(owner).z.numerical_value_in(mm);
+    Vec3<Length> const rope_end = grappleMuzzlePoint(owner, weaponAimOf(owner).frame);
+    scene.centre_z_mm = rope_end.z.numerical_value_in(mm);
     owner.live.grapple.phase = phase;
     owner.live.grapple.target =
         phase == GrapplePhase::k_attached ? GrappleTargetKind::k_world : GrappleTargetKind::k_none;
     owner.live.grapple.target_id = 999;
     owner.live.grapple.attach_length_mm = 8000;
-    owner.live.grapple.anchor = pointAt(8000.0, 0.0, scene.centre_z_mm);
+    owner.live.grapple.anchor =
+        pointAt(8000.0, rope_end.y.numerical_value_in(mm), scene.centre_z_mm);
     owner.live.arm.cooldown_remaining = 0 * ns;
     scene.world.agents = {owner, agentAt(2, -5000.0, 0.0, 0.0)};
     scene.world.tick = tickFromNanos(5'000'000'000);

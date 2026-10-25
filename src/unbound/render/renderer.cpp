@@ -34,6 +34,7 @@
 #include "src/unbound/world/structure_footprint.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
@@ -1582,30 +1583,27 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
 }
 
 // The grapple rope (2D, polyline): draws animation/grapple_pose.hpp's
-// grappleRopeGeometry(state, ropePath(grapple, capsule centre, anchor, map.structures).points_mm,
-// grappleMuzzlePoint(state, aim.frame)) -- the rope's player end is the launcher's own muzzle, the
-// same point the sim launches from -- as a chain of line segments, each pair of consecutive points
-// projected the same way drawArm's segments are (sliceCoordinate for the horizontal axis, z as-is),
-// in k_grapple_line_color -- the same geometry, pivots and arcs the 3D backend's addGrappleLine
-// draws (as cylinders instead of lines); a rope's anchor leg follows a hooked agent/flag every
-// tick, so it stays attached to it, not a fixed cast point.
-// ISSUE 26-09-16-04 Grapple grip reach and cord anchor
+// grappleRopeGeometry(state, ropePath(grapple, muzzle, anchor, map.structures).points_mm, muzzle)
+// with muzzle = grappleMuzzlePoint(state, aim.frame) -- the rope's player end is the launcher's own
+// muzzle, the same point the sim launches from and pulls at -- as a chain of line segments, each
+// pair of consecutive points projected the same way drawArm's segments are (sliceCoordinate for the
+// horizontal axis, z as-is), in k_grapple_line_color -- the same geometry, pivots and arcs the 3D
+// backend's addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg follows a
+// hooked agent/flag every tick, so it stays attached to it, not a fixed cast point. While the hook
+// flies or holds, a hook head disc in k_grapple_hook_color sits on the last point: at least
+// k_grapple_hook_target_px wide and at least the hook body's own radius. ISSUE 26-09-16-04 Grapple
+// grip reach and cord anchor
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      GameMap const& map, PlayerState const& state, WeaponAim const& aim) {
     if (state.live.grapple.phase == GrapplePhase::k_idle) return;
     Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
     Vec3<double> const hand_mm{muzzle.x.numerical_value_in(mm), muzzle.y.numerical_value_in(mm),
                                muzzle.z.numerical_value_in(mm)};
-    Vec3<double> const owner_end_mm{
-        static_cast<double>(state.live.body.position.x.numerical_value_in(mm)),
-        static_cast<double>(state.live.body.position.y.numerical_value_in(mm)),
-        static_cast<double>(state.live.body.position.z.numerical_value_in(mm)) +
-            suit::describe(state.spawn.suit_type).height.numerical_value_in(mm) * 0.5};
     Vec3<double> const anchor_mm{
         static_cast<double>(state.live.grapple.anchor.x.numerical_value_in(mm)),
         static_cast<double>(state.live.grapple.anchor.y.numerical_value_in(mm)),
         static_cast<double>(state.live.grapple.anchor.z.numerical_value_in(mm))};
-    RopePath const path = ropePath(state.live.grapple, owner_end_mm, anchor_mm, map.structures);
+    RopePath const path = ropePath(state.live.grapple, hand_mm, anchor_mm, map.structures);
     GrappleRope const rope = grappleRopeGeometry(state, path.points_mm, hand_mm);
     if (rope.points_mm.size() < 2) return;
 
@@ -1621,6 +1619,17 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
         SDL_FPoint const to = worldToScreen(camera, to_s, to_mm.z);
         SDL_RenderLine(renderer, from.x, from.y, to.x, to.y);
     }
+
+    GrapplePhase const phase = state.live.grapple.phase;
+    if (phase != GrapplePhase::k_flying && phase != GrapplePhase::k_attached) return;
+    Vec3<double> const& hook_mm = rope.points_mm.back();
+    SDL_FPoint const hook =
+        worldToScreen(camera, sliceCoordinate(slice, hook_mm.x, hook_mm.y), hook_mm.z);
+    double const hook_body_radius_mm =
+        weapon::describe(weapon::ProjectileType::k_grapple_hook).radius.numerical_value_in(mm);
+    float const hook_radius_px = static_cast<float>(
+        std::max(k_grapple_hook_target_px * 0.5, hook_body_radius_mm * camera.pixels_per_mm));
+    drawScreenFilledCircle(renderer, hook, hook_radius_px, k_grapple_hook_color);
 }
 
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
