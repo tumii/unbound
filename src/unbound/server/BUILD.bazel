@@ -371,7 +371,6 @@ cc_test(
         "//unbound/game:game_mode",
         "//unbound/game:voice_line",
         "//unbound/game:voice_rate",
-        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -1,10 +1,12 @@
 #include "src/unbound/app/config_menu.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -249,6 +251,19 @@ TEST(SelfViewTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 // live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
 // suit_model is read off `config` into every frame's scene; body_motion,
 // death_debris, first_person_tilt_percent and self_view likewise.
+TEST(ConfigMenuFieldAppliesLiveTest, TheCueSoundPercentsAreLive) {
+    std::set<std::string_view> const live = {"hit_sound_percent", "hit_confirm_sound_percent",
+                                             "getting_hit_sound_percent",
+                                             "voice_line_sound_percent"};
+    std::size_t seen = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (!live.contains(field.key)) continue;
+        ++seen;
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_EQ(seen, live.size());
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
