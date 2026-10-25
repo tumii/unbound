@@ -1110,6 +1110,7 @@ cc_library(
         "//src/unbound/render:fov",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:spectator_hud_geometry",
+        "//src/unbound/ui:death_zoom",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:spectate",

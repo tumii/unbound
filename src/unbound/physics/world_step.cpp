@@ -261,9 +261,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         for (std::size_t i = 0; i < next.agents.size(); ++i) {
             PlayerState const& agent = next.agents[i];
             if (!outputs[i].melee_committed) continue;
-            events_out->melee_swings.push_back(MeleeSwingEvent{next.tick, agent.spawn.agent_id,
-                                                               agent.live.body.position,
-                                                               agent.live.melee.swing_yaw});
+            events_out->melee_swings.push_back(
+                MeleeSwingEvent{next.tick, agent.spawn.agent_id, agent.live.body.position,
+                                agent.live.melee.swing_yaw, agent.live.melee.swing_pitch});
         }
     }
 

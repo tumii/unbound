@@ -1,6 +1,7 @@
 #include "src/unbound/audio/sound_mixer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -92,7 +93,9 @@ TEST(SoundMixerTest, NewerEpochSceneStopsPlayingOneShotsWithin10Ms) {
 TEST(SoundMixerTest, ReverseTapePlaysTheReversedPcm) {
     SoundMixer mixer(k_rate);
     mixer.setScene(sceneOf({}, k_t0, -1.0));
-    mixer.push(hitLocal());
+    SoundEvent reversed = hitLocal();
+    reversed.reversed = true;
+    mixer.push(reversed);
     std::vector<float> const pcm = renderRecipe(cueRecipe(hitLocal()), k_rate);
     std::vector<float> const out = mixer.renderChunk(k_t0, static_cast<int>(pcm.size()));
     std::size_t const n = pcm.size();
@@ -422,6 +425,148 @@ TEST(SoundMixerTest, LoopVoicesPerKindNeverExceedTheCapAcrossChangingSelections)
         EXPECT_LE(countKind(mixer, LoopKind::k_jet), loopCap(LoopKind::k_jet)) << step;
         EXPECT_LE(countKind(mixer, LoopKind::k_ski), loopCap(LoopKind::k_ski)) << step;
     }
+}
+
+float peakOf(std::vector<float> const& v) {
+    float peak = 0.0F;
+    for (float const x : v) peak = std::max(peak, std::abs(x));
+    return peak;
+}
+
+// Renders `event` alone on a fresh mixer with `volumes`, long enough for the whole cue.
+std::vector<float> renderAlone(SoundEvent const& event, SoundKindVolumes volumes) {
+    SoundMixer mixer(k_rate);
+    mixer.setKindVolumes(volumes);
+    mixer.push(event);
+    int const samples = static_cast<int>(cueDurationNs(event) / (1'000'000'000 / k_rate)) + 100;
+    return mixer.renderChunk(k_t0, samples);
+}
+
+TEST(SoundMixerTest, HitConfirmedVolumeScalesTheKillNote) {
+    SoundEvent const kill{.kind = SoundKind::k_kill};
+    float const full = peakOf(renderAlone(kill, SoundKindVolumes{}));
+    float const half = peakOf(renderAlone(kill, SoundKindVolumes{.hit_confirmed = 0.5F}));
+    ASSERT_GT(full, 0.0F);
+    ASSERT_LT(full, 1.0F);
+    EXPECT_NEAR(half / full, 0.5F, 1e-3F);
+}
+
+TEST(SoundMixerTest, DeathIgnoresEveryKindVolume) {
+    SoundEvent const death{.kind = SoundKind::k_death};
+    std::vector<float> const full = renderAlone(death, SoundKindVolumes{});
+    std::vector<float> const quiet = renderAlone(
+        death, SoundKindVolumes{.hit_local = 0.25F, .hit_confirmed = 0.25F, .hurt = 0.25F});
+    ASSERT_GT(peakOf(full), 0.0F);
+    ASSERT_EQ(full.size(), quiet.size());
+    for (std::size_t i = 0; i < full.size(); ++i) ASSERT_FLOAT_EQ(full[i], quiet[i]) << i;
+}
+
+// The event's own flag decides the direction, not the tape rate when it was pushed.
+TEST(SoundMixerTest, AReversedEventPushedAtAPausedSceneOfItsEpochPlaysReversed) {
+    std::vector<float> const pcm = renderRecipe(cueRecipe(hitLocal()), k_rate);
+    std::size_t const n = pcm.size();
+    auto render = [&](bool reversed) {
+        SoundMixer mixer(k_rate);
+        mixer.setScene(sceneOf({}, k_t0, 0.0, 300));
+        SoundEvent e = hitLocal();
+        e.tape_epoch_ns = 300;
+        e.reversed = reversed;
+        mixer.push(e);
+        EXPECT_EQ(mixer.oneShotVoices().size(), 1u);
+        mixer.setScene(sceneOf({}, k_t0, 1.0, 300));
+        return mixer.renderChunk(k_t0, static_cast<int>(n));
+    };
+    std::vector<float> const backward = render(true);
+    std::vector<float> const forward = render(false);
+    ASSERT_GE(backward.size(), 2 * n);
+    ASSERT_GE(forward.size(), 2 * n);
+    bool differ = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        ASSERT_NEAR(forward[2 * i], pcm[i], 1e-5F) << i;
+        ASSERT_NEAR(backward[2 * i], pcm[n - 1 - i], 1e-5F) << i;
+        differ = differ || std::abs(forward[2 * i] - backward[2 * i]) > 1e-5F;
+    }
+    EXPECT_TRUE(differ);
+}
+
+// The crowd case: idle chaingun holders that once spun hold every k_spin slot; a far holder that
+// spins must still get a voice once their grace and release have run out.
+TEST(SoundMixerTest, IdleSpinHoldersYieldTheirSlotsToASpinningFarHolder) {
+    std::size_t const cap = loopCap(LoopKind::k_spin);
+    ASSERT_GE(cap, 1u);
+    for (WeaponType const w :
+         {WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l}) {
+        auto spin = [w](std::uint64_t id, SoundVec3 at, double level) {
+            return LoopSource{.source_id = id,
+                              .kind = LoopKind::k_spin,
+                              .weapon = w,
+                              .owner = id,
+                              .position = at,
+                              .spin_levels = {level, level}};
+        };
+        constexpr std::uint64_t k_far = 999;
+        SoundVec3 const far_at{30'000.0, 0.0, 0.0};
+        ASSERT_GT(spatialize(ListenerPose{}, far_at).gain, 0.0F);
+
+        SoundMixer mixer(k_rate);
+        std::vector<LoopSource> spinning;
+        for (std::uint64_t id = 1; id <= cap; ++id) {
+            spinning.push_back(spin(id, {500.0 * static_cast<double>(id), 0.0, 0.0}, 0.5));
+        }
+        mixer.setScene(sceneOf(spinning, k_t0));
+        ASSERT_EQ(countKind(mixer, LoopKind::k_spin), cap) << static_cast<int>(w);
+
+        std::vector<LoopSource> crowd;
+        for (std::uint64_t id = 1; id <= cap; ++id) {
+            crowd.push_back(spin(id, {500.0 * static_cast<double>(id), 0.0, 0.0}, 0.0));
+        }
+        crowd.push_back(spin(k_far, far_at, 1.0));
+        std::int64_t now = k_t0;
+        std::int64_t const until = k_t0 + k_loop_grace_ns + 3'000 * k_ms_ns;
+        bool far_voiced = false;
+        while (now < until && !far_voiced) {
+            now += 10 * k_ms_ns;
+            mixer.setScene(sceneOf(crowd, now));
+            EXPECT_LE(countKind(mixer, LoopKind::k_spin), cap);
+            (void)mixer.renderChunk(now, 10 * k_ms);
+            std::optional<LoopVoiceInfo> const far = voiceOf(mixer, k_far, LoopKind::k_spin);
+            far_voiced = far.has_value() && !far->releasing;
+        }
+        EXPECT_TRUE(far_voiced) << static_cast<int>(w);
+    }
+}
+
+// ---- applySoundPoll ----------------------------------------------------------------
+
+TEST(ApplySoundPollTest, AnEventOfTheScenesNewerEpochIsAdmitted) {
+    SoundMixer mixer(k_rate);
+    mixer.setScene(sceneOf({}, k_t0, 1.0, 100));
+    SoundEvent e = hitLocal();
+    e.tape_epoch_ns = 200;
+    applySoundPoll(&mixer, {e}, ListenerPose{}, sceneOf({}, k_t0, 1.0, 200), SoundKindVolumes{});
+    EXPECT_EQ(mixer.epochNs(), 200);
+    EXPECT_EQ(mixer.oneShotVoices().size(), 1u);
+}
+
+TEST(ApplySoundPollTest, AnEventOlderThanTheScenesEpochIsDropped) {
+    SoundMixer mixer(k_rate);
+    mixer.setScene(sceneOf({}, k_t0, 1.0, 100));
+    SoundEvent e = hitLocal();
+    e.tape_epoch_ns = 150;
+    applySoundPoll(&mixer, {e}, ListenerPose{}, sceneOf({}, k_t0, 1.0, 200), SoundKindVolumes{});
+    EXPECT_TRUE(mixer.oneShotVoices().empty());
+}
+
+TEST(ApplySoundPollTest, EventsArePlacedAgainstTheListenerOfTheSameCall) {
+    SoundVec3 const at{40'000.0, 0.0, 0.0};
+    ListenerPose const near{.position = {39'000.0, 0.0, 0.0}};
+    ASSERT_GT(spatialize(near, at).gain, spatialize(ListenerPose{}, at).gain);
+    SoundMixer mixer(k_rate);
+    mixer.setListener(ListenerPose{});
+    applySoundPoll(&mixer, {fireFrom(5, at)}, near, sceneOf({}, k_t0), SoundKindVolumes{});
+    std::vector<OneShotVoiceInfo> const voices = mixer.oneShotVoices();
+    ASSERT_EQ(voices.size(), 1u);
+    EXPECT_NEAR(voices[0].audible_gain, spatialize(near, at).gain, 1e-6);
 }
 
 }  // namespace

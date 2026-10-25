@@ -69,7 +69,8 @@ class RemoteProjectileReconstructor {
     ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
     ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
     ///   exactly one tick.
-    /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) is ignored.
+    /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) and a
+    ///   `k_melee_swing` event are ignored.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
 
     /// \brief Advances every tracked projectile from its stepped-to tick up to `now_tick` via
@@ -106,7 +107,16 @@ class RemoteProjectileReconstructor {
     ///   and after a step() without bounces. ingest() does not change it.
     [[nodiscard]] std::vector<BounceEvent> const& bounces() const;
 
-    /// \brief Clears every tracked round, the output and bounces(); on rejoin/respawn.
+    /// \brief The detonations of the last step() call: one ExplosionEvent (tick = the stepped tick,
+    ///   owner, projectile_id, weapon, position after that stepProjectile call) per stepProjectile
+    ///   call in that step() whose result set `should_despawn` and whose weapon has
+    ///   yieldPropertiesForWeapon(weapon).has_explosion, catch-up ticks included, in tracked order
+    ///   then tick order. A round removed by a lifetime expiry or by ingest() (the server's
+    ///   k_explosion/k_despawn) is not a detonation. Empty before the first step(), after reset(),
+    ///   and after a step() without one. ingest() does not change it.
+    [[nodiscard]] std::vector<ExplosionEvent> const& detonations() const;
+    /// \brief Clears every tracked round, the output, bounces() and detonations(); on
+    ///   rejoin/respawn.
     void reset();
 
    private:
@@ -125,6 +135,7 @@ class RemoteProjectileReconstructor {
     std::vector<Tracked> m_tracked;
     std::vector<ProjectileState> m_output;
     std::vector<BounceEvent> m_bounces;
+    std::vector<ExplosionEvent> m_detonations;
 };
 
 }  // namespace unbound

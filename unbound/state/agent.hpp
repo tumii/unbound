@@ -105,6 +105,11 @@ struct AgentBody {
     /// Whether this tick's step() ended with the ski field locked onto a face steeper than 60 deg
     ///   (the wall-run; physics_world.hpp's step()).
     bool ski_locked = false;
+    /// The attachment's work this tick, mm/s: on a tick that ends `ski_locked`, the speed the ski
+    ///   field's edge hold, its layer acceleration and this tick's wall/impact resolution changed
+    ///   (the lock assist excluded), rounded and saturated at 65535; 0 on every other tick. Written
+    ///   by step(), never read by it; drives the attach hum on every machine (snapshot-carried).
+    std::uint16_t attach_work_mm_s = 0;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (kinematics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally

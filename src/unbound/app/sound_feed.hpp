@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -29,11 +30,12 @@ namespace unbound {
 /// \brief A typed velocity as the audio layer's raw mm/s vector.
 [[nodiscard]] SoundVec3 toSoundVelocity(Vec3<ExactSpeed> const& v);
 
-/// \brief The normalized [0,1] "carve work" rate from two consecutive velocities (mm/s): the
-///   speed lost plus the direction change scaled by the current speed, over a reference rate,
-///   capped at 1. Lifts the attach hum's pitch.
-/// \todo ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
-[[nodiscard]] double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel);
+/// \brief Where the attach hum's carve level reaches 1 (engineering; tuned in playtest).
+inline constexpr double k_attach_work_reference_mm_s = 1'500.0;
+
+/// \brief min(1, attach_work_mm_s / k_attach_work_reference_mm_s): 0 at 0, non-decreasing,
+///   1 at and above the reference. Lifts the attach hum's pitch. Pure.
+[[nodiscard]] double attachCarveLevel(std::uint16_t attach_work_mm_s);
 
 /// \brief The sim's spin level of the chaingun in `slot`, per barrel cluster, in [0, 1]: 0 still,
 ///   1 fully spun up (the spin-up of continuous fire reached).
@@ -48,18 +50,51 @@ namespace unbound {
 
 /// \brief This iteration's scene of `world`.
 /// \detail tape and stamp_ns as given. Per agent, in world order, in this order: k_jet when
-///   body.jetting; k_attach when body.ski_locked (carve_work = carveWork against the agent's
-///   entry in `prev_velocity`, 0 when absent); k_ski when body.skiing; k_overcharge when
+///   body.jetting; k_attach when body.ski_locked (carve_work =
+///   attachCarveLevel(body.attach_work_mm_s)); k_ski when body.skiing; k_overcharge when
 ///   vitals.overcharge_remaining_ns > 0; k_spin when spinRotorCount(weapon in slots.current) > 0,
 ///   spin_levels = chaingunSpinLevels(agent, current slot), weapon = that chaingun. All with
 ///   source_id = owner = agent_id, position = body.position (mm), velocity = body.velocity (mm/s).
 ///   Then per projectile, in world order, with motion k_free and hasFlyby(weapon): k_flyby with
-///   source_id = id, owner, weapon, position, velocity. `prev_velocity` is replaced by this
-///   world's agent velocities.
-/// \pre prev_velocity is non-null.
+///   source_id = id, owner, weapon, position, velocity. No state is carried between calls. Pure.
 [[nodiscard]] SoundScene collectSoundScene(WorldState const& world, TapeState tape,
-                                           std::int64_t stamp_ns,
-                                           std::map<std::uint64_t, Vec3d>* prev_velocity);
+                                           std::int64_t stamp_ns);
+
+/// \brief `world` with every remote agent's loop inputs from `snapshot`.
+/// \detail For each agent of `world` whose agent_id != local_agent and that `snapshot` holds
+///   under the same agent_id: body.jetting, body.skiing, body.ski_locked, body.attach_work_mm_s,
+///   vitals.overcharge_remaining_ns, slots.current and slots.spin_ns become the snapshot agent's;
+///   every other field stays `world`'s. The local agent and agents absent from `snapshot` are
+///   unchanged; a null `snapshot` returns `world` unchanged. Pure.
+[[nodiscard]] WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,
+                                                std::uint64_t local_agent);
+
+/// \brief Writes toSoundVec3(body.position) of every agent in `agents` into `positions` under its
+///   agent_id (overwriting); ids not in `agents` keep their entry.
+/// \pre positions is non-null.
+void observeAgentPositions(std::vector<PlayerState> const& agents,
+                           std::map<std::uint64_t, SoundVec3>* positions);
+
+/// \brief The cues of one match event, all play_at `play_at_ns`, epoch `epoch_ns`, reversed false.
+/// \detail Empty unless event.kind == k_kill. Then, in order:
+///   1. k_death, origin k_local, weapon k_none: when `last_positions` holds event.subject_agent
+///      (the victim), source_id = the victim and source_position = that position; otherwise no
+///      source_id and a zero position (isPositional then centres it).
+///   2. k_kill, origin k_local, no source_id, zero position: only when `local_agent` is set,
+///      event.other_agent == *local_agent and event.other_agent != event.subject_agent.
+///   Pure.
+[[nodiscard]] std::vector<SoundEvent> killSoundEvents(
+    MatchEventData const& event, std::optional<std::uint64_t> local_agent,
+    std::map<std::uint64_t, SoundVec3> const& last_positions, std::int64_t play_at_ns,
+    std::int64_t epoch_ns);
+
+/// \brief One k_melee_swing per element of `swings`: origin `origin`, weapon k_none, source_id
+///   owner, source_position the event's, source_velocity ownerVelocity(agents, owner), play_at
+///   now_ns, epoch `epoch_ns`. Empty in, empty out. Pure.
+[[nodiscard]] std::vector<SoundEvent> meleeSwingSounds(std::vector<MeleeSwingEvent> const& swings,
+                                                       std::vector<PlayerState> const& agents,
+                                                       SoundOrigin origin, std::int64_t now_ns,
+                                                       std::int64_t epoch_ns);
 
 /// \brief The body velocity (mm/s) of agent `owner` in `agents`; zero when absent.
 [[nodiscard]] SoundVec3 ownerVelocity(std::vector<PlayerState> const& agents, std::uint64_t owner);
@@ -99,17 +134,53 @@ class ShotCueFilter {
 /// \brief The longest a delivered event batch is spread over, ns.
 inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 
+/// \brief How long a joined client remembers an explosion it led (equals RemoteExplosionFeed's
+///   retention), ns.
+inline constexpr std::int64_t k_led_explosion_retention_ns = 2'000'000'000;
+/// \brief A server explosion farther than this (mm) from the led one is a different outcome and
+///   plays.
+inline constexpr double k_led_explosion_match_mm = 2'000.0;
+
+/// \brief The remote explosions a joined client already played ahead of the server's event.
+class LedExplosions {
+   public:
+    /// \brief Holds `projectile_id` as led at `position` (mm) at `now_ns`; a second lead of the
+    ///   same id replaces the first.
+    void lead(std::uint64_t projectile_id, SoundVec3 const& position, std::int64_t now_ns);
+    /// \brief Whether the server's explosion of `projectile_id` at `position` was already played:
+    ///   true when the id is held and the distance from its led position is <=
+    ///   k_led_explosion_match_mm. A held id is forgotten by either outcome; an unheld id gives
+    ///   false.
+    [[nodiscard]] bool consume(std::uint64_t projectile_id, SoundVec3 const& position);
+    /// \brief Forgets every lead with now_ns - its lead time > k_led_explosion_retention_ns.
+    void prune(std::int64_t now_ns);
+    /// \brief Forgets every lead.
+    void clear();
+    /// \brief How many leads are held.
+    [[nodiscard]] std::size_t size() const;
+
+   private:
+    struct Lead {
+        SoundVec3 position;
+        std::int64_t led_at_ns = 0;
+    };
+    std::map<std::uint64_t, Lead> m_leads;
+};
+
 /// \brief A joined client's one-shots of one delivered k_game_events batch, origin k_remote.
-/// \detail k_fire (one per (owner, tick) for a shockwave weapon, `ShotCueFilter`) and
-///   k_explosion whose owner != local_agent; every other kind (k_attach,
+/// \detail k_fire (one per (owner, tick) for a shockwave weapon, `ShotCueFilter`), k_explosion
+///   and k_melee_swing whose owner != local_agent; a k_explosion for which
+///   led->consume(projectile_id, position) is true yields nothing. Every other kind (k_attach,
 ///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick - the
 ///   earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
-///   authoritativeEventSounds; epoch `epoch_ns`. Empty in, empty out. Pure.
+///   authoritativeEventSounds (k_melee_swing as meleeSwingSounds); epoch `epoch_ns`. Empty in,
+///   empty out.
+/// \pre led is non-null.
 [[nodiscard]] std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
                                                          std::uint64_t local_agent,
                                                          std::vector<PlayerState> const& agents,
-                                                         std::int64_t now_ns,
-                                                         std::int64_t epoch_ns);
+                                                         std::int64_t now_ns, std::int64_t epoch_ns,
+                                                         LedExplosions* led);
 
 /// \brief One k_bounce per element of `bounces` (a joined client's PredictedTick::bounces with
 ///   origin k_local, its RemoteProjectileReconstructor::bounces() with k_remote): weapon, source_id
@@ -126,18 +197,21 @@ inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 /// \brief The playback one-shots due while the tape moved from `from` to `to` (recording ns).
 /// \detail Empty when tape.rate == 0 or from == to. Sources: each k_game_events datagram's
 ///   k_fire, k_explosion, k_bounce (source rules as authoritativeEventSounds and
-///   bounceSoundEvents, origin k_local when the event's owner == viewer, else k_remote) and each
-///   k_match_event datagram with a flagCueFor cue (origin k_local, no source); undecodable
+///   bounceSoundEvents, origin k_local when the event's owner == viewer, else k_remote), its
+///   k_melee_swing (same origin rule; source rules as meleeSwingSounds) and each k_match_event
+///   datagram's flagCueFor cue (origin k_local, no source) followed by its killSoundEvents(event,
+///   viewer, last_positions, ...); undecodable
 ///   datagrams and other types and kinds are skipped. Each event is timed at its datagram's
 ///   recording time t (TimedMessage::time): forward (from < to) it is due when from < t <= to,
 ///   play_at = now_ns + (t - from) / |tape.rate|; reverse (to < from) it is due when
 ///   to <= t + lead < from with lead = reverseLeadNs(cueDurationNs(event), tape.rate), play_at =
 ///   now_ns + (from - (t + lead)) / |tape.rate| (so a reversed cue ends when the tape passes t).
-///   tape_epoch_ns = tape.epoch_ns. Order: messages order, then events order. Pure.
+///   tape_epoch_ns = tape.epoch_ns; reversed = (tape.rate < 0). Order: messages order, then events
+///   order. Pure.
 [[nodiscard]] std::vector<SoundEvent> playbackSoundEvents(
     std::vector<replay::TimedMessage> const& messages, NanosecondI64 from, NanosecondI64 to,
-    std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents, TapeState tape,
-    std::int64_t now_ns);
+    std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents,
+    std::map<std::uint64_t, SoundVec3> const& last_positions, TapeState tape, std::int64_t now_ns);
 
 /// \brief How critical a hit was, in [0, 1]: amount <= 0 -> 0; else pool_after <= 0 -> 1;
 ///   otherwise amount / (amount + pool_after), the share of the remaining shield + armor the hit

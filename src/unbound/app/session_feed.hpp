@@ -10,6 +10,7 @@
 
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
@@ -18,6 +19,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 
 // The view helpers every session thread main shares (so the replay thread builds its
@@ -135,11 +137,13 @@ class SpoolPublisher {
     ///      position is remembered (the last publish's, or the constructor's seed),
     ///      `!jumped` and p differs from it: every event of `playbackSoundEvents(
     ///      reader.oneShotsBetween(previous position, p'), previous position, p, viewerAt(p),
-    ///      world.agents, tape, now_ns)` is pushed to `sound_queue`, with p' = p at a positive
+    ///      world.agents, the remembered agent positions, tape, now_ns)` is pushed to
+    ///      `sound_queue`, with p' = p at a positive
     ///      speed and p - k_max_cue_duration_ns at a negative one (so a reversed cue can start
-    ///      before the tape reaches its event). Scene (always published to `scene_queue`):
-    ///      `collectSoundScene(world, tape, now_ns, ...)` with its loops emptied while
-    ///      `clock.paused()`.
+    ///      before the tape reaches its event). Then every agent position of `world` is remembered
+    ///      (observeAgentPositions; the memory is cleared on `reset` and when `jumped`). Scene
+    ///      (always published to `scene_queue`): `collectSoundScene(world, tape, now_ns)` with its
+    ///      loops emptied while `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)`.
@@ -150,20 +154,43 @@ class SpoolPublisher {
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
                  SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue);
     /// \brief Forgets the previously published world and position, the last observed world
-    ///   tick, the loop velocities, the tape epoch and direction and the decode-failure state, as
-    ///   if default-constructed (the next publish has no prev_position continuity and pushes no
-    ///   sounds).
+    ///   tick, the remembered agent positions, the tape epoch and direction and the decode-failure
+    ///   state, as if default-constructed (the next publish has no prev_position continuity and
+    ///   pushes no sounds).
     void reset();
 
    private:
     std::optional<WorldState> m_previous_world;
     std::optional<NanosecondI64> m_previous_position;
     std::optional<TickPoint> m_last_observed_tick;
-    std::map<std::uint64_t, Vec3d> m_loop_prev_velocity;
+    std::map<std::uint64_t, SoundVec3> m_last_positions;
     bool m_decode_failing = false;
     std::optional<std::int64_t> m_epoch_ns;
     std::optional<bool> m_forward;
 };
+
+/// \brief Holds a live thread's sounds of one iteration until that iteration's spool state is
+///   known, so entering spooling mutes the iteration it happens in and returning to live plays
+///   the iteration it happens in.
+class LiveSoundGate {
+   public:
+    /// \brief The queue the live code pushes this iteration's sounds to.
+    [[nodiscard]] SoundQueue* sink();
+    /// \brief Empties the held sounds: when `live`, pushes each to `out` in push order with
+    ///   tape_epoch_ns = live_epoch_ns (every other field unchanged); otherwise discards them.
+    /// \pre out is non-null when live.
+    void settle(bool live, std::int64_t live_epoch_ns, SoundQueue* out);
+
+   private:
+    SoundQueue m_held;
+};
+
+/// \brief The client role's record-only bounce datagrams: k_game_events datagrams of
+///   map_generation `generation` carrying bounceNetEvents(own) then bounceNetEvents(remote), at
+///   most k_max_game_events_per_message events each, in order; empty when both are empty.
+[[nodiscard]] std::vector<std::vector<std::byte>> deducedBounceDatagrams(
+    std::vector<BounceEvent> const& own, std::vector<BounceEvent> const& remote,
+    std::uint32_t generation);
 
 /// \brief The kill-cam part of a spooled state: where it ends on its own, when the fatal shot was
 ///   fired and whether the player has interacted with it.

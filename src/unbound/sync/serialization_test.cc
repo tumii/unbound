@@ -252,6 +252,23 @@ TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
     }
 }
 
+// The attach work drives the hum on every machine, so a snapshot carries it.
+TEST(SerializationTest, AttachWorkSurvivesASnapshot) {
+    for (std::uint16_t const work :
+         {std::uint16_t{0}, std::uint16_t{1}, std::uint16_t{1234}, std::uint16_t{65'535}}) {
+        WorldState original = makeVariedWorld();
+        original.agents.front().live.body.ski_locked = true;
+        original.agents.front().live.body.attach_work_mm_s = work;
+        WorldState const restored = deserializeWorldState(serializeWorldState(original));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        for (std::size_t i = 0; i < restored.agents.size(); ++i) {
+            EXPECT_EQ(restored.agents[i].live.body.attach_work_mm_s,
+                      original.agents[i].live.body.attach_work_mm_s)
+                << i;
+        }
+    }
+}
+
 // team_id is the only sim state the damage path reads that a client cannot
 // derive, so it must survive a snapshot exactly -- numbered team, no team and
 // the spectator sentinel alike -- and a value outside that set is rejected.
@@ -751,7 +768,7 @@ TEST(SerializationTest, ShurikenProjectileWeaponRoundTrips) {
     EXPECT_EQ(restored.projectiles[0].spawn.weapon, weapon::WeaponType::k_shuriken_launcher_l);
 }
 
-TEST(SerializationTest, FormatVersionIsSixtyFour) { EXPECT_EQ(k_snapshot_format_version, 64); }
+TEST(SerializationTest, FormatVersionIsSixtyFive) { EXPECT_EQ(k_snapshot_format_version, 65); }
 
 // A shockwave part's hit list and bounce count round-trip, empty and full.
 TEST(SerializationTest, ShockwaveHitsRoundTripEmptyAndFull) {

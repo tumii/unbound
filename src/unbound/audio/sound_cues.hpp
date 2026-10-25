@@ -30,7 +30,9 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
 ///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
 ///     and gain not lower.
-///   - k_melee_swing, k_mine_armed, k_mine_alert: fixed; alert nominal_hz = 1.5 x armed.
+///   - k_melee_swing: fixed.
+///   - k_mine_armed, k_mine_alert: fixed; alert nominal_hz = 1.5 x armed; neither equals the
+///     nominal_hz of any k_fire recipe (every weapon, either origin).
 ///   - k_bounce: by weapon::projectile(weapon): grenade (k_grenade and k_launcher_grenade, one
 ///     recipe), mine, ball, flag, other (all differ); gain non-decreasing in intensity.
 ///   - k_hit_local, k_hit_confirmed: differ; confirmed nominal_hz = 32 x local nominal_hz (five
@@ -43,6 +45,12 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///     intensity.
 ///   - k_flag_grab, k_flag_drop, k_flag_capture: drop equals grab with every layer's start_hz and
 ///     end_hz swapped.
+///   - k_kill: differs from k_hit_local, k_hit_confirmed and k_hit_midair; nominal_hz = 0.75 x the
+///     k_hit_confirmed nominal_hz; at least one layer with delay_ms == 0 and at least one with
+///     delay_ms > 0 whose start_hz is above every delay-0 layer's start_hz (a rising two-note);
+///     recipeDurationNs <= 500 ms.
+///   - k_death: differs from every other kind's recipe; every layer's end_hz <= its start_hz and
+///     at least one layer's end_hz < its start_hz (falling).
 ///   origin k_remote on k_fire, k_explosion, k_melee_swing, k_bounce: nominal_hz and gain strictly
 ///   below the k_local recipe's; origin ignored for every other kind. intensity is clamped to
 ///   [0, 1] (so -1 equals 0, 2 equals 1) and ignored where it has no meaning; weapon is ignored
@@ -55,14 +63,15 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 
 /// \brief Whether `event` is placed in the world.
 /// \detail false for k_hit_local, k_hit_confirmed, k_hit_midair, k_hurt, k_crash, k_flag_grab,
-///   k_flag_drop, k_flag_capture; false for k_fire and k_melee_swing whose source_id is set and
-///   equals `listener_agent`; true otherwise (origin plays no part). Pure.
+///   k_flag_drop, k_flag_capture and k_kill; false for k_fire, k_melee_swing and k_death whose
+///   source_id is set and equals `listener_agent`; false for k_death without a source_id; true
+///   otherwise (origin plays no part). Pure.
 [[nodiscard]] bool isPositional(SoundEvent const& event,
                                 std::optional<std::uint64_t> listener_agent);
 
 /// \brief k_bounce, k_melee_swing -> k_impact; k_fire -> k_fire; k_explosion -> k_explosion;
-///   mine cues -> k_alert; hit duo, k_hit_midair, k_hurt, k_crash -> k_feedback; flag cues ->
-///   k_announcer.
+///   mine cues, k_death -> k_alert; hit duo, k_hit_midair, k_hurt, k_crash, k_kill -> k_feedback;
+///   flag cues -> k_announcer.
 [[nodiscard]] VoiceClass voiceClass(SoundKind kind);
 
 /// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is

@@ -96,6 +96,23 @@ TEST(RemoteExplosionFeed, NonExplosionEventsIgnored) {
     EXPECT_TRUE(feed.explosions().empty());
 }
 
+// A k_melee_swing is a non-explosion event too: it adds nothing and leaves the tracked blasts.
+TEST(RemoteExplosionFeed, MeleeSwingEventsIgnored) {
+    TickPoint const tick = tickFromNanos(10 * k_physics_tick_ns);
+    NetGameEvent swing = makeExplosionEvent(tick, 0, weapon::WeaponType::k_none);
+    swing.kind = NetEventKind::k_melee_swing;
+
+    RemoteExplosionFeed feed;
+    feed.ingest({swing});
+    EXPECT_TRUE(feed.explosions().empty());
+
+    feed.ingest({makeExplosionEvent(tick, 4)});
+    swing.projectile_id = 4;
+    feed.ingest({swing});
+    ASSERT_EQ(feed.explosions().size(), 1u);
+    EXPECT_EQ(feed.explosions()[0].source_weapon, weapon::k_default_arm_throw);
+}
+
 // A k_explosion event whose weapon has no weapon::Explosion (only a malformed peer sends one) is
 // ignored, for every such weapon.
 TEST(RemoteExplosionFeed, ExplosionEventWhoseWeaponHasNoExplosionRowIsIgnored) {
