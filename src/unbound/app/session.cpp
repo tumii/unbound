@@ -1695,6 +1695,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             if (voice_request.request_id != 0 &&
                 voice_request.request_id != last_voice_request_id) {
                 last_voice_request_id = voice_request.request_id;
+                // ISSUE 26-10-25-14 Local-play voice delivery in the physics thread has no test
+                // seam
                 GameServer::VoiceAdmission const admission =
                     server.admitVoiceCall(k_ego_agent_id, voice_request.call);
                 if (admission.kind == GameServer::VoiceAdmissionKind::k_said) {

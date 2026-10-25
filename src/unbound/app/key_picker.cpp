@@ -37,6 +37,8 @@ std::array<KeyPickerStep, 13> const& extrasTable() {
         {"bind_weapon_last", "Last weapon", "Switches back to your previously held weapon."},
         {"bind_toggle_view", "Toggle first/third person",
          "Switches between first- and third-person view (3D, local play only)."},
+        // ISSUE 26-10-25-15 Decide: should the key walkthrough still ask the side-view and zoom-out
+        // keys?
         {"bind_toggle_slice_view", "Toggle slice view",
          "Switches between the classic slice view and mouselook."},
         {"bind_respawn", "Respawn", "Kills your current body and opens the map/loadout picker."},
