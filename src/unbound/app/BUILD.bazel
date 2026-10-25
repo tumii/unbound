@@ -107,6 +107,7 @@ cc_library(
         ":round_ledger",
         ":sound_feed",
         ":tutorial_channels",
+        ":voice_feed",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
@@ -2150,5 +2151,21 @@ cc_library(
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_types",
         "//unbound/game:voice_line",
+    ],
+)
+
+# A delivered voice line as its receiver's chat line and one-shot sound.
+cc_library(
+    name = "voice_feed",
+    srcs = ["voice_feed.cpp"],
+    hdrs = ["voice_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sound_feed",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
     ],
 )
