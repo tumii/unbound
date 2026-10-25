@@ -4,12 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 
@@ -379,5 +381,336 @@ TEST(UdpChannelTest, ServerSideTracksManyPeersIndependently) {
     ASSERT_EQ(after.size(), 1U);
     EXPECT_EQ(str(after[0].bytes), "still-here");
 }
+
+// --- Payloads larger than one datagram ------------------------------------
+
+namespace {
+
+constexpr std::uint8_t k_hello_byte = 1;
+
+std::vector<std::byte> payloadOf(std::size_t size, std::uint8_t salt) {
+    std::vector<std::byte> p(size);
+    for (std::size_t i = 0; i < size; ++i) {
+        p[i] = static_cast<std::byte>((i * 131 + salt) & 0xFF);
+    }
+    return p;
+}
+
+// Pumps `pump` (if any) and collects from `c` until `want` datagrams arrived or ~1 s passed,
+// then keeps draining briefly so a duplicate would show.
+std::vector<Datagram> collect(Channel& c, std::size_t want, Channel* pump = nullptr) {
+    std::vector<Datagram> got;
+    for (int i = 0; i < 1000 && got.size() < want; ++i) {
+        for (Datagram& d : c.receive()) got.push_back(std::move(d));
+        if (pump != nullptr) (void)pump->receive();
+        if (got.size() < want) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    for (int i = 0; i < 20; ++i) {
+        for (Datagram& d : c.receive()) got.push_back(std::move(d));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return got;
+}
+
+// A latch-filtered server and two clients that completed the token handshake with a small Hello.
+struct TokenRig {
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> a;
+    std::unique_ptr<UdpChannel> b;
+    PeerId peer_a = PeerId::k_none;
+    PeerId peer_b = PeerId::k_none;
+};
+
+// Admits `client` to `server` by retrying a one-byte Hello; returns its PeerId (k_none on failure).
+PeerId admit(UdpChannel& server, UdpChannel& client) {
+    std::size_t const before = server.peerCount();
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        client.send({std::byte{k_hello_byte}});
+        for (int i = 0; i < 50; ++i) {
+            for (Datagram const& d : server.receive()) {
+                if (server.peerCount() > before) return d.from;
+            }
+            (void)client.receive();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+    return PeerId::k_none;
+}
+
+bool makeTokenRig(TokenRig& rig) {
+    try {
+        rig.server = std::make_unique<UdpChannel>(0);
+        rig.server->setLatchFilter(k_hello_byte);
+        rig.a = std::make_unique<UdpChannel>(0);
+        rig.b = std::make_unique<UdpChannel>(0);
+        rig.a->connectTo("127.0.0.1", rig.server->localPort());
+        rig.b->connectTo("127.0.0.1", rig.server->localPort());
+    } catch (std::exception const&) {
+        return false;
+    }
+    rig.peer_a = admit(*rig.server, *rig.a);
+    rig.peer_b = admit(*rig.server, *rig.b);
+    return true;
+}
+
+std::vector<std::size_t> deliverableSizes() {
+    return {0, k_max_whole_payload_bytes, k_max_whole_payload_bytes + 1, 10'000,
+            k_max_message_bytes};
+}
+
+TEST(UdpChannelTest, EveryPayloadUpToTheMessageLimitArrivesWholeBothWaysWithTheTokenOn) {
+    TokenRig rig;
+    if (!makeTokenRig(rig)) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_NE(rig.peer_a, PeerId::k_none);
+    ASSERT_NE(rig.peer_b, PeerId::k_none);
+    std::uint8_t salt = 0;
+    for (std::size_t const size : deliverableSizes()) {
+        // client -> server
+        std::vector<std::byte> const up = payloadOf(size, ++salt);
+        rig.a->send(up);
+        std::vector<Datagram> const at_server = collect(*rig.server, 1);
+        ASSERT_EQ(at_server.size(), 1U) << "client to server, size " << size;
+        EXPECT_EQ(at_server[0].from, rig.peer_a);
+        EXPECT_EQ(at_server[0].bytes, up) << "size " << size;
+
+        // server -> one client
+        std::vector<std::byte> const down = payloadOf(size, ++salt);
+        rig.server->sendTo(rig.peer_a, down);
+        std::vector<Datagram> const at_a = collect(*rig.a, 1);
+        ASSERT_EQ(at_a.size(), 1U) << "sendTo, size " << size;
+        EXPECT_EQ(at_a[0].bytes, down) << "size " << size;
+
+        // server -> both clients
+        std::vector<std::byte> const all = payloadOf(size, ++salt);
+        rig.server->broadcast(all);
+        std::vector<Datagram> const bcast_a = collect(*rig.a, 1);
+        std::vector<Datagram> const bcast_b = collect(*rig.b, 1);
+        ASSERT_EQ(bcast_a.size(), 1U) << "broadcast to a, size " << size;
+        ASSERT_EQ(bcast_b.size(), 1U) << "broadcast to b, size " << size;
+        EXPECT_EQ(bcast_a[0].bytes, all);
+        EXPECT_EQ(bcast_b[0].bytes, all);
+    }
+    EXPECT_EQ(rig.server->oversizeDrops(), 0U);
+    EXPECT_EQ(rig.a->oversizeDrops(), 0U);
+}
+
+TEST(UdpChannelTest, PayloadOverTheMessageLimitIsNotSentAndCounted) {
+    TokenRig rig;
+    if (!makeTokenRig(rig)) GTEST_SKIP() << "no loopback UDP available here";
+    ASSERT_NE(rig.peer_a, PeerId::k_none);
+    std::vector<std::byte> const too_big = payloadOf(k_max_message_bytes + 1, 9);
+
+    EXPECT_EQ(rig.server->oversizeDrops(), 0U);
+    rig.server->sendTo(rig.peer_a, too_big);
+    EXPECT_EQ(rig.server->oversizeDrops(), 1U);
+    rig.server->broadcast(too_big);
+    EXPECT_EQ(rig.server->oversizeDrops(), 2U) << "a broadcast counts once";
+    EXPECT_TRUE(collect(*rig.a, 1).empty());
+    EXPECT_TRUE(collect(*rig.b, 1).empty());
+
+    EXPECT_EQ(rig.a->oversizeDrops(), 0U);
+    rig.a->send(too_big);
+    EXPECT_EQ(rig.a->oversizeDrops(), 1U);
+    EXPECT_TRUE(collect(*rig.server, 1).empty());
+}
+
+TEST(UdpChannelTest, LargeQueryReplyReachesAConnectToQuerierWhole) {
+    constexpr std::uint8_t k_query_byte = 0x42;
+    std::vector<std::byte> const reply = payloadOf(16'000, 3);
+    std::unique_ptr<UdpChannel> server;
+    std::unique_ptr<UdpChannel> querier;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setLatchFilter(k_hello_byte);
+        server->setQueryResponder(k_query_byte, [&reply] { return reply; });
+        querier = std::make_unique<UdpChannel>(0);
+        querier->connectTo("127.0.0.1", server->localPort());
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    querier->send({std::byte{k_query_byte}});
+    std::vector<Datagram> const got = collect(*querier, 1, server.get());
+    ASSERT_EQ(got.size(), 1U);
+    EXPECT_EQ(got[0].bytes, reply);
+    EXPECT_EQ(server->peerCount(), 0U) << "a query admitted a peer";
+}
+
+// A raw socket peer: admitted by the token handshake, then reads every datagram the server
+// puts on the wire for a maximum-size message.
+TEST(UdpChannelTest, NoDatagramOnTheWireExceedsTheDatagramLimit) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setLatchFilter(k_hello_byte);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    platform::initSockets();
+    platform::SocketHandle const fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    ASSERT_TRUE(platform::isValidSocket(fd));
+    ASSERT_TRUE(platform::setReceiveTimeout(fd, std::chrono::milliseconds{200}));
+    sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(server->localPort());
+    ASSERT_EQ(::inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr), 1);
+
+    auto const send_raw = [&](std::vector<std::byte> const& d) {
+        ASSERT_GE(::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
+                           reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+                  0);
+    };
+    std::vector<std::byte> buf(65536);
+    auto const recv_raw = [&]() -> std::optional<std::vector<std::byte>> {
+        sockaddr_in from{};
+        platform::SocketLen from_len = sizeof(from);
+        platform::SocketSSize const n =
+            ::recvfrom(fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
+                       reinterpret_cast<sockaddr*>(&from), &from_len);
+        if (n < 0) return std::nullopt;
+        return std::vector<std::byte>(buf.begin(), buf.begin() + n);
+    };
+
+    // Learn this address's token from the challenge, then Hello with it.
+    send_raw({std::byte{k_hello_byte}});
+    for (int i = 0; i < 50; ++i) {
+        (void)server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::optional<std::vector<std::byte>> const challenge = recv_raw();
+    ASSERT_TRUE(challenge.has_value());
+    ASSERT_GT(challenge->size(), k_transport_trailer_bytes);
+    std::vector<std::byte> hello{std::byte{k_hello_byte}};
+    hello.insert(hello.end(),
+                 challenge->end() - static_cast<std::ptrdiff_t>(k_transport_trailer_bytes),
+                 challenge->end());
+    send_raw(hello);
+    PeerId peer = PeerId::k_none;
+    for (int i = 0; i < 1000 && peer == PeerId::k_none; ++i) {
+        for (Datagram const& d : server->receive()) peer = d.from;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_NE(peer, PeerId::k_none) << "the raw peer was never admitted";
+
+    server->sendTo(peer, payloadOf(k_max_message_bytes, 5));
+    std::size_t datagrams = 0;
+    std::size_t total = 0;
+    while (std::optional<std::vector<std::byte>> const d = recv_raw()) {
+        ++datagrams;
+        total += d->size();
+        EXPECT_LE(d->size(), k_max_datagram_bytes);
+    }
+    EXPECT_GT(datagrams, 1U);
+    EXPECT_GE(total, k_max_message_bytes) << "not every fragment reached the raw peer";
+    platform::closeSocket(fd);
+}
+
+// Fragment datagrams from a socket the server never admitted open no slot, with the latch filter
+// on or off.
+TEST(UdpChannelTest, FragmentsFromAnUnknownSenderNeverAdmitAPeer) {
+    for (bool const latch : {false, true}) {
+        std::unique_ptr<UdpChannel> server;
+        try {
+            server = std::make_unique<UdpChannel>(0);
+            if (latch) server->setLatchFilter(k_hello_byte);
+        } catch (std::exception const& e) {
+            GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+        }
+        platform::initSockets();
+        platform::SocketHandle const fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+        ASSERT_TRUE(platform::isValidSocket(fd));
+        sockaddr_in server_addr{};
+        server_addr.sin_family = AF_INET;
+        server_addr.sin_port = htons(server->localPort());
+        ASSERT_EQ(::inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr), 1);
+
+        // A whole message's fragments, the first byte of the message being the Hello byte.
+        std::vector<std::byte> message = payloadOf(3 * k_fragment_chunk_bytes, 1);
+        message[0] = std::byte{k_hello_byte};
+        std::size_t const before = server->peerCount();
+        for (std::vector<std::byte> const& d : fragmentPayload(message, 77)) {
+            ASSERT_GE(::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
+                               reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+                      0);
+        }
+        bool delivered = false;
+        for (int i = 0; i < 100; ++i) {
+            if (!server->receive().empty()) delivered = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        EXPECT_EQ(server->peerCount(), before) << "latch " << latch;
+        EXPECT_FALSE(delivered) << "latch " << latch;
+        platform::closeSocket(fd);
+    }
+}
+
+// The token is checked per datagram before reassembly: an admitted raw peer's fragments carrying
+// a wrong token deliver nothing; the same fragments with its own token deliver the message.
+TEST(UdpChannelTest, FragmentsWithABadTokenFromAnAdmittedPeerAreDropped) {
+    std::unique_ptr<UdpChannel> server;
+    try {
+        server = std::make_unique<UdpChannel>(0);
+        server->setLatchFilter(k_hello_byte);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP available here: " << e.what();
+    }
+    platform::initSockets();
+    platform::SocketHandle const fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    ASSERT_TRUE(platform::isValidSocket(fd));
+    ASSERT_TRUE(platform::setReceiveTimeout(fd, std::chrono::milliseconds{200}));
+    sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(server->localPort());
+    ASSERT_EQ(::inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr), 1);
+    auto const send_raw = [&](std::vector<std::byte> const& d) {
+        ASSERT_GE(::sendto(fd, platform::sendBuffer(d.data()), platform::bufferLen(d.size()), 0,
+                           reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)),
+                  0);
+    };
+
+    send_raw({std::byte{k_hello_byte}});
+    for (int i = 0; i < 50; ++i) {
+        (void)server->receive();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    std::vector<std::byte> buf(64);
+    sockaddr_in from{};
+    platform::SocketLen from_len = sizeof(from);
+    platform::SocketSSize const n =
+        ::recvfrom(fd, platform::recvBuffer(buf.data()), platform::bufferLen(buf.size()), 0,
+                   reinterpret_cast<sockaddr*>(&from), &from_len);
+    ASSERT_GT(n, static_cast<platform::SocketSSize>(k_transport_trailer_bytes));
+    std::vector<std::byte> const token(buf.begin() + n - k_transport_trailer_bytes,
+                                       buf.begin() + n);
+    std::vector<std::byte> hello{std::byte{k_hello_byte}};
+    hello.insert(hello.end(), token.begin(), token.end());
+    send_raw(hello);
+    bool admitted = false;
+    for (int i = 0; i < 1000 && !admitted; ++i) {
+        (void)server->receive();
+        admitted = server->peerCount() == 1;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(admitted);
+
+    std::vector<std::byte> const message = payloadOf(3 * k_fragment_chunk_bytes, 4);
+    std::vector<std::byte> bad = token;
+    for (std::byte& b : bad) b ^= std::byte{0x5A};
+    auto const send_fragments = [&](std::vector<std::byte> const& trailer, std::uint32_t id) {
+        for (std::vector<std::byte> d : fragmentPayload(message, id)) {
+            d.insert(d.end(), trailer.begin(), trailer.end());
+            send_raw(d);
+        }
+    };
+    send_fragments(bad, 11);
+    EXPECT_TRUE(collect(*server, 1).empty()) << "fragments with a bad token were reassembled";
+
+    send_fragments(token, 12);
+    std::vector<Datagram> const good = collect(*server, 1);
+    ASSERT_EQ(good.size(), 1U) << "positive control: the right token delivers";
+    EXPECT_EQ(good[0].bytes, message);
+    platform::closeSocket(fd);
+}
+
+}  // namespace
 
 }  // namespace unbound

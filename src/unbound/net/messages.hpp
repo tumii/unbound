@@ -54,10 +54,9 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
-    /// \todo ISSUE 26-07-19-04 Keep snapshot, stats and game-event datagrams within one MTU
-    k_stats = 14,         ///< server -> client: per-agent scoreboard stats
-    k_session_info = 15,  ///< server -> client: movement clamp + shared respawn delay
-    k_hit_confirm = 16,   ///< server -> client: your shot damaged another agent
+    k_stats = 14,                ///< server -> client: per-agent scoreboard stats
+    k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
+    k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
     // 17 retired: k_spawn_request is the reservation announcement itself,
     // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
     // renumber a retired value.
@@ -196,6 +195,12 @@ struct ServerInfoData {
     std::uint8_t player_count = 0;
     std::uint8_t max_players = 0;
 };
+
+/// \brief Whether a server answering `info` refuses a new joiner: max_players > 0 and
+///   player_count >= max_players (max_players 0 = no limit). The rule GameHost's admission applies.
+[[nodiscard]] constexpr bool serverFull(ServerInfoData const& info) {
+    return info.max_players > 0 && info.player_count >= info.max_players;
+}
 
 /// \brief GameServer's match state (mode, phase clock, per-team scores, round
 ///   index) -- broadcast as metadata beside k_roster/k_stats, never in a
@@ -583,6 +588,10 @@ struct ReliableEnvelope {
     std::vector<std::byte> inner;
 };
 
+/// \brief Bytes encodeReliable puts before the inner datagram: the k_reliable type byte and u64
+/// seq.
+inline constexpr std::size_t k_reliable_envelope_header_bytes = 9;
+
 /// \brief The reliable sub-stream's two wire messages (net/reliable_stream
 ///   drives them): a sequenced envelope, and the cumulative ack naming the
 ///   highest contiguous seq the peer has delivered.
@@ -617,14 +626,16 @@ inline constexpr std::size_t k_max_actions_per_message = 16;
 /// \brief A complete k_actions datagram: the type byte, `u8 count`, then per action `u8 kind,
 ///   i64 tick_ns, u64 seq, u8 slot, u64 first_projectile_id`, the basis (`3 x i64` origin mm,
 ///   `3 x i64` aim target mm, `3 x i64` shooter velocity mm/s, `u16 yaw`, `i16 pitch`) and `3 x
-///   i8` thrust, every multi-byte field little-endian.
+///   i8` thrust, every multi-byte field little-endian. Values are written verbatim (never clamped).
 /// \pre `1 <= actions.size() <= k_max_actions_per_message`.
 std::vector<std::byte> encodeActions(std::vector<AgentAction> const& actions);
 /// \brief Decodes k_actions. Throws std::runtime_error on a wrong type tag, a truncated payload,
 ///   a count of 0 or above `k_max_actions_per_message`, a kind byte at/past
 ///   `k_action_kind_count`, a seq of 0, a slot at/past `k_inventory_slot_count`, a thrust
-///   component outside {-1, 0, 1}, or a basis pitch outside [-k_pitch_quarter_turn_units,
-///   +k_pitch_quarter_turn_units]. Bytes after the last action are ignored.
+///   component outside {-1, 0, 1}, a basis pitch outside [-k_pitch_quarter_turn_units,
+///   +k_pitch_quarter_turn_units], an origin or aim_target component beyond
+///   k_max_wire_coordinate_mm, or a shooter_velocity component beyond k_max_wire_speed_mm_s
+///   (sync/serialization.hpp). Bytes after the last action are ignored.
 std::vector<AgentAction> decodeActions(std::vector<std::byte> const& datagram);
 
 /// \brief A complete k_action_verdicts datagram: the type byte, `u8 count`, then per verdict

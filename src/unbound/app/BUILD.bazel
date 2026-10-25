@@ -1411,6 +1411,7 @@ cc_binary(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//unbound/game:game_mode",
+        "//src/unbound/world:chat_rate",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
         "//third_party/sdl3",

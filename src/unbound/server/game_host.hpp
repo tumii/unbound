@@ -22,6 +22,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
@@ -75,6 +76,22 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
 ///     delta compression is per client, against the baseline that client itself acked.
+///   - Chat from a joiner (k_chat): a line with empty text is ignored. Otherwise the joiner's own
+///     ChatCooldown (world/chat_rate.hpp) judges it with tryChatLine at host time (ticks since
+///     start x k_physics_tick_ns) and k_chat_server_tolerance_ns. A refused line is neither stored,
+///     routed nor run as a command; the joiner alone gets one private line (deliverPrivateChat)
+///     "chat blocked, wait <n> s", n = chatCooldownRemainingNs at that host time rounded up to
+///     whole seconds, at least 1. An accepted line takes routeChatOrCommand as before. The host's
+///     own ego (postLocalChat) is not rate-limited here. A joiner's cooldown lives as long as its
+///     peer slot.
+///   - Chat backlog: a Hello gets the recent all-scope lines, plus the team lines a joiner that
+///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
+///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
+///     first; all-scope lines are not sent again.
+///   - Game events: every joiner (spectators included) gets every tick's
+///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
+///     with no relevance filter, in event order, in k_game_events batches of at most
+///     k_game_events_per_datagram events.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -475,14 +492,23 @@ class GameHost {
         // Liveness watchdog: ticks since a datagram arrived from THIS peer.
         int ticks_without_traffic = 0;
         // Game events (fires, attaches, explosions, despawns) accumulated since the last snapshot
-        // cadence tick; sent then through `reliable` as k_game_events (at most 255 per message)
-        // and cleared.
+        // cadence tick; sent then through `reliable` as k_game_events (k_game_events_per_datagram
+        // per batch) and cleared.
         std::vector<NetGameEvent> pending_events;
         // Reliable one-shot sub-stream (k_reliable): messages a single lost
         // datagram must not lose (hit confirms, chat, match events, action verdicts, game
         // events). Resends on the snapshot cadence (set by onHello).
         ReliableStream reliable;
+        // This joiner's chat rate state (world/chat_rate.hpp), judged at host time.
+        ChatCooldown chat_cooldown;
     };
+
+    /// \brief The private line a refused joiner chat line draws: "chat blocked, wait <n> s", n =
+    ///   `wait_ns` rounded up to whole seconds, at least 1.
+    [[nodiscard]] static std::string chatBlockedLine(std::int64_t wait_ns);
+    /// \brief Sends `joiner` every recent non-all-scope line chatVisibleTo its agent, oldest first;
+    ///   nothing without an agent id. Called once, when its agent id is first assigned.
+    void sendTeamBacklog(Joiner& joiner);
 
     /// \brief Queues `datagram` on the record feed while it is on.
     void feedRecord(std::vector<std::byte> const& datagram);

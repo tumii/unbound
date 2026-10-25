@@ -190,14 +190,23 @@ weapon::WeaponType checkedArmWeapon(Reader& r, ArmItem arm_item) {
     }
     return w;
 }
-/// \brief Reads one `ProjectileLive::attach_offset` component (an `i64` in mm) whose magnitude
-///   is at most `k_max_wire_attach_offset_mm`, else throws `std::runtime_error`.
-ExactLength checkedAttachOffset(Reader& r) {
+/// \brief Reads one i64 length component (mm) whose magnitude is at most
+///   `k_max_wire_coordinate_mm`, else throws `std::runtime_error`.
+ExactLength checkedLen(Reader& r) {
     std::int64_t const raw = r.i64();
-    if (raw > k_max_wire_attach_offset_mm || raw < -k_max_wire_attach_offset_mm) {
-        throw std::runtime_error("deserialize: attach_offset out of range");
+    if (raw > k_max_wire_coordinate_mm || raw < -k_max_wire_coordinate_mm) {
+        throw std::runtime_error("deserialize: length component out of range");
     }
     return exactLengthFromMm(raw);
+}
+/// \brief Reads one i64 velocity component (mm/s) whose magnitude is at most
+///   `k_max_wire_speed_mm_s`, else throws `std::runtime_error`.
+ExactSpeed checkedSpeed(Reader& r) {
+    std::int64_t const raw = r.i64();
+    if (raw > k_max_wire_speed_mm_s || raw < -k_max_wire_speed_mm_s) {
+        throw std::runtime_error("deserialize: velocity component out of range");
+    }
+    return raw * (mm / s);
 }
 ProjectileMotion checkedProjectileMotion(Reader& r) {
     std::uint8_t const raw = r.u8();
@@ -317,10 +326,12 @@ std::int16_t checkedViewPitch(Reader& r, std::string_view field_name) {
 }
 
 void putLen(Bytes& b, ExactLength q) { putI64(b, toMillimeters(q)); }
-ExactLength getLen(Reader& r) { return exactLengthFromMm(r.i64()); }
+/// \brief Reads one range-checked i64 length component (`checkedLen`).
+ExactLength getLen(Reader& r) { return checkedLen(r); }
 
 void putSpeed(Bytes& b, ExactSpeed q) { putI64(b, q.numerical_value_in(mm / s)); }
-ExactSpeed getSpeed(Reader& r) { return r.i64() * (mm / s); }
+/// \brief Reads one range-checked i64 velocity component (`checkedSpeed`).
+ExactSpeed getSpeed(Reader& r) { return checkedSpeed(r); }
 
 void putPoint(Bytes& b, Vec3Point<ExactLength> const& p) {
     putLen(b, p.x);
@@ -870,9 +881,9 @@ ProjectileState getProjectile(Reader& r) {
     p.live.motion = checkedProjectileMotion(r);
     p.live.armed_remaining_ns = getNanos(r);
     p.live.attached_agent = r.u64();
-    p.live.attach_offset.x = checkedAttachOffset(r);
-    p.live.attach_offset.y = checkedAttachOffset(r);
-    p.live.attach_offset.z = checkedAttachOffset(r);
+    p.live.attach_offset.x = getLen(r);
+    p.live.attach_offset.y = getLen(r);
+    p.live.attach_offset.z = getLen(r);
     p.live.left_map_at = getOptTick(r);
     if (weapon::projectile(p.spawn.weapon) == weapon::ProjectileType::k_shockwave) {
         p.live.shockwave_hits = getShockwaveHits(r);

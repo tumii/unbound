@@ -15,11 +15,13 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -31,6 +33,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -2316,7 +2319,8 @@ TEST(GameHostTest, RoutesChatByScopeAcrossTheWire) {
 }
 
 // The join backlog: a client that connects mid-conversation receives the recent
-// all-lines the host kept, so it is not talking into a void.
+// all-lines the host kept at Hello, so it is not talking into a void, and the team
+// lines its team may see once its id is minted (here it shares the host's team).
 TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2329,7 +2333,7 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
     // Said before anyone joined; the team line stays private to the host.
     host.postLocalChat(ChatScope::k_all, "anybody out there");
     host.postLocalChat(ChatScope::k_all, "still waiting");
-    host.postLocalChat(ChatScope::k_team, "not for the joiner");
+    host.postLocalChat(ChatScope::k_team, "for the host's team");
     (void)host.takeLocalChat();
 
     std::uint64_t const my_id = handshake(host, link);
@@ -2350,9 +2354,10 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
             }
         }
     }
-    ASSERT_EQ(heard.size(), 2u) << "the backlog is the recent ring, all-scope only";
+    ASSERT_EQ(heard.size(), 3u) << "all-scope lines once, then the visible team line";
     EXPECT_EQ(heard[0], "anybody out there");  // oldest first
     EXPECT_EQ(heard[1], "still waiting");
+    EXPECT_EQ(heard[2], "for the host's team");
 }
 
 // --- Multi-joiner: N clients on one host ---------------------------------
@@ -2796,6 +2801,293 @@ TEST(GameHostTest, EmptyChatFromAJoinerReachesNoPeerAndNeverEntersTheBacklog) {
     ASSERT_EQ(watcher.chat.size(), 1U)
         << "the backlog must hold the real line and nothing from the empty one";
     EXPECT_EQ(watcher.chat[0].text, "still here");
+}
+
+// --- Chat rate limit and team backlog --------------------------------------
+
+constexpr char const* k_wait_prefix = "chat blocked, wait ";
+
+// Ticks that cover `ns` of host time, plus one.
+int ticksCovering(std::int64_t ns) { return static_cast<int>(ns / k_physics_tick_ns) + 1; }
+
+// A tdm host with two spawned joiners, pumped tick by tick.
+struct ChatRig {
+    GameMap map = makeFlatMap();
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host;
+    TestClient a{&link.client()};
+    TestClient b{&second_link};
+
+    ChatRig()
+        : host(makeHost(
+              map,
+              [] {
+                  WorldState w;
+                  w.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+                  return w;
+              }(),
+              link)) {}
+
+    void step(int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            link.advance();
+            host.poll();
+            host.tick();
+            pumpClient(a);
+            pumpClient(b);
+        }
+    }
+    // Queues `texts` on `who`'s reliable stream so they reach the host in the same poll.
+    void sayAll(TestClient& who, std::vector<std::string> const& texts) {
+        for (std::string const& text : texts) {
+            who.stream.send(encodeChat(ChatMessage{ChatScope::k_all, text}));
+        }
+        for (std::vector<std::byte>& out : who.stream.drainOutgoing(++who.now_ticks)) {
+            who.link->send(std::move(out));
+        }
+    }
+};
+
+std::vector<ChatLine> fromServer(TestClient const& c) {
+    std::vector<ChatLine> out;
+    for (ChatLine const& l : c.chat) {
+        if (l.from_agent == k_server_chat_agent_id) out.push_back(l);
+    }
+    return out;
+}
+
+int timesHeard(std::vector<ChatLine> const& lines, std::string const& text) {
+    return static_cast<int>(std::count_if(lines.begin(), lines.end(),
+                                          [&](ChatLine const& l) { return l.text == text; }));
+}
+
+TEST(GameHostChatRateTest, ASecondLineInsideTheCooldownReachesNobodyAndDrawsOneWaitLine) {
+    ChatRig rig;
+    rig.a.agent_id = handshakeOn(rig.host, rig.link, *rig.a.link);
+    rig.b.agent_id = handshakeOn(rig.host, rig.link, *rig.b.link);
+    ASSERT_NE(rig.a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(rig.b.agent_id, k_unspawned_agent_id);
+    rig.step(5);
+    (void)rig.host.takeLocalChat();
+
+    rig.sayAll(rig.a, {"first", "second"});
+    rig.step(10);
+
+    std::vector<ChatLine> const host_heard = rig.host.takeLocalChat();
+    EXPECT_EQ(timesHeard(host_heard, "first"), 1);
+    EXPECT_EQ(timesHeard(host_heard, "second"), 0);
+    EXPECT_EQ(timesHeard(rig.b.chat, "first"), 1);
+    EXPECT_EQ(timesHeard(rig.b.chat, "second"), 0);
+    EXPECT_EQ(timesHeard(rig.a.chat, "second"), 0);
+    std::vector<ChatLine> const private_a = fromServer(rig.a);
+    ASSERT_EQ(private_a.size(), 1U);
+    EXPECT_EQ(private_a[0].text.rfind(k_wait_prefix, 0), 0U) << private_a[0].text;
+    EXPECT_TRUE(fromServer(rig.b).empty()) << "the wait line is private to its sender";
+
+    // After the base silence a third line is routed.
+    rig.step(ticksCovering(k_chat_base_cooldown_ns));
+    rig.sayAll(rig.a, {"third"});
+    rig.step(10);
+    EXPECT_EQ(timesHeard(rig.b.chat, "third"), 1);
+    EXPECT_EQ(timesHeard(rig.host.takeLocalChat(), "third"), 1);
+}
+
+TEST(GameHostChatRateTest, TheHostsOwnLinesAreNeverLimited) {
+    ChatRig rig;
+    rig.b.agent_id = handshakeOn(rig.host, rig.link, *rig.b.link);
+    ASSERT_NE(rig.b.agent_id, k_unspawned_agent_id);
+    rig.step(5);
+    (void)rig.host.takeLocalChat();
+
+    rig.host.postLocalChat(ChatScope::k_all, "one");
+    rig.host.postLocalChat(ChatScope::k_all, "two");
+    rig.step(10);
+    std::vector<ChatLine> const host_heard = rig.host.takeLocalChat();
+    EXPECT_EQ(timesHeard(host_heard, "one"), 1);
+    EXPECT_EQ(timesHeard(host_heard, "two"), 1);
+    EXPECT_EQ(timesHeard(rig.b.chat, "one"), 1);
+    EXPECT_EQ(timesHeard(rig.b.chat, "two"), 1);
+}
+
+TEST(GameHostChatRateTest, AnEmptyLineDoesNotCountAgainstTheCooldown) {
+    ChatRig rig;
+    rig.a.agent_id = handshakeOn(rig.host, rig.link, *rig.a.link);
+    rig.b.agent_id = handshakeOn(rig.host, rig.link, *rig.b.link);
+    ASSERT_NE(rig.a.agent_id, k_unspawned_agent_id);
+    rig.step(5);
+
+    rig.sayAll(rig.a, {"", "real"});
+    rig.step(10);
+    EXPECT_EQ(timesHeard(rig.b.chat, "real"), 1);
+    EXPECT_TRUE(fromServer(rig.a).empty()) << "the real line drew a wait line";
+}
+
+TEST(GameHostChatRateTest, ACommandInsideTheCooldownIsNotRun) {
+    ChatRig rig;
+    rig.a.agent_id = handshakeOn(rig.host, rig.link, *rig.a.link);
+    ASSERT_NE(rig.a.agent_id, k_unspawned_agent_id);
+    rig.step(5);
+    (void)rig.host.takePendingCommands();
+
+    rig.sayAll(rig.a, {"hello", "/restart"});
+    rig.step(10);
+    EXPECT_TRUE(rig.host.takePendingCommands().empty()) << "a refused /restart was queued";
+    std::vector<ChatLine> const private_a = fromServer(rig.a);
+    ASSERT_EQ(private_a.size(), 1U);
+    EXPECT_EQ(private_a[0].text.rfind(k_wait_prefix, 0), 0U) << private_a[0].text;
+}
+
+// B Hellos while the host (team 1) has one all-line and one team-1 line in the ring, picks
+// `team` and spawns. Returns every line B heard, and the lines it heard before spawning.
+struct BacklogSeen {
+    std::vector<ChatLine> before_spawn;
+    std::vector<ChatLine> all;
+};
+BacklogSeen joinAfterTeamTalk(std::uint8_t team) {
+    ChatRig rig;
+    rig.host.setModeRules(rulesFor(ModeKind::k_tdm));
+    EXPECT_TRUE(rig.host.requestLocalTeam(1));
+    rig.host.postLocalChat(ChatScope::k_all, "all hands");
+    rig.host.postLocalChat(ChatScope::k_team, "team one only");
+    rig.step(3);
+
+    TestClient& b = rig.b;
+    b.link->send(encodeHello());
+    rig.step(10);
+    BacklogSeen seen;
+    seen.before_spawn = b.chat;
+
+    b.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, team}));
+    rig.step(5);
+    b.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    rig.step(30);
+    EXPECT_EQ(rig.host.clientIds().size(), 1U) << "test setup: B never spawned";
+    seen.all = b.chat;
+    return seen;
+}
+
+TEST(GameHostChatBacklogTest, ATeammateGetsTheTeamLineAfterItsIdAndTheAllLineOnce) {
+    BacklogSeen const seen = joinAfterTeamTalk(1);
+    EXPECT_EQ(timesHeard(seen.before_spawn, "all hands"), 1);
+    EXPECT_EQ(timesHeard(seen.before_spawn, "team one only"), 0)
+        << "an id-less joiner got a team line at Hello";
+    EXPECT_EQ(timesHeard(seen.all, "team one only"), 1);
+    EXPECT_EQ(timesHeard(seen.all, "all hands"), 1) << "the all-line was sent again";
+}
+
+TEST(GameHostChatBacklogTest, AnotherTeamNeverGetsTheTeamLine) {
+    BacklogSeen const seen = joinAfterTeamTalk(2);
+    EXPECT_EQ(timesHeard(seen.all, "all hands"), 1);
+    EXPECT_EQ(timesHeard(seen.all, "team one only"), 0);
+}
+
+// --- Live game-event batches ---------------------------------------------
+
+// The host fires its chaingun long enough that one snapshot cadence holds more events than one
+// datagram batch; the joiner's batches each stay within k_game_events_per_datagram and together
+// are every event of every tick, in order.
+TEST(GameHostTest, LiveGameEventBatchesAreSplitPerDatagramAndKeepEventOrder) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 0.0, k_ego_agent_id)};
+    LoopbackLink link;
+    constexpr int k_period = 50;  // a long cadence so events pile up between flushes
+    GameHost host(
+        map, initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, k_period);
+    ReliableStream stream;
+    ASSERT_NE(handshake(host, link, &stream), k_unspawned_agent_id);
+    // A second joiner that moves to spectators: it gets the same events.
+    Channel& spectator_link = link.addClient();
+    ReliableStream spectator_stream;
+    ASSERT_NE(handshakeOn(host, link, spectator_link, &spectator_stream), k_unspawned_agent_id);
+    spectator_stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_spectate, 0}));
+    std::int64_t spectator_now = 1000;
+    std::vector<NetGameEvent> spectator_received;
+    auto const drain_spectator = [&] {
+        for (std::vector<std::byte>& out : spectator_stream.drainOutgoing(++spectator_now)) {
+            spectator_link.send(std::move(out));
+        }
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : spectator_link.receive()) {
+            spectator_stream.unwrap(std::move(dg), &inner);
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
+            spectator_received.insert(spectator_received.end(), batch.begin(), batch.end());
+        }
+    };
+    for (int t = 0; t < 2 * k_period; ++t) {  // settle the spectate and flush join-time events
+        link.advance();
+        host.poll();
+        host.tick();
+        link.advance();
+        drain_spectator();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+    }
+    std::vector<CommandPlayer> const players = host.commandPlayers();
+    ASSERT_TRUE(std::any_of(players.begin(), players.end(), [](CommandPlayer const& p) {
+        return p.team == k_spectator_team;
+    })) << "test setup: the second joiner did not spectate";
+    spectator_received.clear();
+
+    std::vector<NetGameEvent> produced;
+    std::vector<NetGameEvent> received;
+    std::size_t largest_flush = 0;
+    std::int64_t now = 1000;
+    auto const run = [&](int ticks, bool fire) {
+        for (int t = 0; t < ticks; ++t) {
+            PlayerInputState in;
+            in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+            in.controls.fire_held = fire;
+            in.intents.fire_pressed = fire;
+            in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
+            host.setLocalInput(in);
+            link.advance();
+            host.poll();
+            host.tick();
+            std::vector<NetGameEvent> const tick_events = toNetEvents(host.events());
+            produced.insert(produced.end(), tick_events.begin(), tick_events.end());
+            link.advance();
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+            for (std::vector<std::byte>& out : stream.drainOutgoing(++now)) {
+                link.client().send(std::move(out));
+            }
+            std::size_t flushed = 0;
+            for (std::vector<std::byte> const& dg : inner) {
+                if (messageType(dg) != MessageType::k_game_events) continue;
+                std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
+                EXPECT_LE(batch.size(), k_game_events_per_datagram);
+                flushed += batch.size();
+                received.insert(received.end(), batch.begin(), batch.end());
+            }
+            largest_flush = std::max(largest_flush, flushed);
+            drain_spectator();
+        }
+    };
+    run(6 * k_period, true);
+    run(6 * k_period, false);  // let every round land and every batch flush
+
+    ASSERT_GT(largest_flush, k_game_events_per_datagram)
+        << "test setup: no cadence carried more than one datagram's worth of events";
+    ASSERT_EQ(received.size(), produced.size());
+    for (std::size_t i = 0; i < produced.size(); ++i) {
+        EXPECT_EQ(received[i].kind, produced[i].kind) << i;
+        EXPECT_EQ(received[i].tick, produced[i].tick) << i;
+        EXPECT_EQ(received[i].projectile_id, produced[i].projectile_id) << i;
+        EXPECT_EQ(received[i].owner, produced[i].owner) << i;
+        EXPECT_NE(received[i].kind, NetEventKind::k_bounce) << i;
+    }
+    ASSERT_EQ(spectator_received.size(), produced.size()) << "the spectator missed events";
+    for (std::size_t i = 0; i < produced.size(); ++i) {
+        EXPECT_EQ(spectator_received[i].kind, produced[i].kind) << i;
+        EXPECT_EQ(spectator_received[i].projectile_id, produced[i].projectile_id) << i;
+    }
 }
 
 // The duel ladder with four human entrants (host ego + three joiners): every

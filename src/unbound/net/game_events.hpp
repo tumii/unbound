@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
@@ -77,11 +78,27 @@ struct NetGameEvent {
 /// \brief The most events one k_game_events message carries (its count is one byte).
 inline constexpr std::size_t k_max_game_events_per_message = 255;
 
+/// \brief Bytes before the first event of a k_game_events datagram (type byte, u32
+///   map_generation, u8 count).
+inline constexpr std::size_t k_game_events_header_bytes = 6;
+/// \brief Bytes of one event in a k_game_events datagram (the layout encodeGameEvents documents).
+inline constexpr std::size_t k_game_event_wire_bytes = 106;
+/// \brief The most events one live k_game_events batch carries: as many as fit, inside a reliable
+///   envelope, one unfragmented datagram.
+/// \detail encodeReliable(seq, encodeGameEvents(events)) with this many events is at most
+///   k_max_whole_payload_bytes; with one more it is not. GameHost sends each joiner's pending
+///   events in event order, in batches of at most this many; the record feed keeps batches of up to
+///   k_max_game_events_per_message.
+inline constexpr std::size_t k_game_events_per_datagram =
+    (k_max_whole_payload_bytes - k_reliable_envelope_header_bytes - k_game_events_header_bytes) /
+    k_game_event_wire_bytes;
+static_assert(k_game_events_per_datagram >= 1);
+
 /// \brief A complete k_game_events datagram: the type byte, `u32 map_generation` (GameHost's
 ///   count of map changes when the batch was produced), `u8 count`, then per event `u8 kind,
 ///   i64 tick_ns, u64 owner, u64 projectile_id, u8 weapon, 3 x i64 position mm, 3 x i64 velocity
-///   mm/s, u64 attached_agent, 3 x i64 attach_offset mm` (106 bytes), every multi-byte field
-///   little-endian.
+///   mm/s, u64 attached_agent, 3 x i64 attach_offset mm` (k_game_event_wire_bytes), every
+///   multi-byte field little-endian. Values are written verbatim (never clamped).
 /// \pre `events.size() <= k_max_game_events_per_message`.
 [[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                                       std::uint32_t map_generation = 0);
@@ -93,8 +110,9 @@ inline constexpr std::size_t k_max_game_events_per_message = 255;
 /// \brief Decodes k_game_events. Throws std::runtime_error on a wrong type tag, a truncated
 ///   payload (the map generation or the count byte missing, or any event cut short), a kind byte
 ///   past `k_melee_swing`, a
-///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or a `position` or
-///   `attach_offset` component whose magnitude exceeds `k_max_wire_attach_offset_mm`.
+///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, a `position` or
+///   `attach_offset` component whose magnitude exceeds `k_max_wire_coordinate_mm`, or a `velocity`
+///   component whose magnitude exceeds `k_max_wire_speed_mm_s` (sync/serialization.hpp).
 ///   `attached_agent` is taken as sent for every kind. Bytes after the last event are ignored.
 [[nodiscard]] std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagram);
 

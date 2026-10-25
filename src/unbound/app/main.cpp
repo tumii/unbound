@@ -115,6 +115,7 @@
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -1537,7 +1538,7 @@ int main(int argc, char** argv) {
         phase.emplace("main.panels");
         renderer->beginFrame();
 
-        if (connecting) {
+        if (connecting || view->connect.refusal != unbound::ConnectRefusal::k_none) {
             unbound::app::drawConnectingBox(net.host_address, net.port, ui_w, ui_h, view->connect);
         }
 
@@ -1647,18 +1648,34 @@ int main(int argc, char** argv) {
                     ImGui::PopStyleColor();
                 }
                 if (chat_open) {
-                    ImGui::TextUnformatted(
-                        shell.routing.chat_scope == unbound::ChatScope::k_team ? "team:" : "all:");
+                    // While the local cooldown runs the field greys and shows the wait; it stays
+                    // typeable, and Enter keeps the draft instead of sending.
+                    std::int64_t const chat_wait_ns =
+                        unbound::chatCooldownRemainingNs(shell.routing.chat_cooldown, now_ns);
+                    std::string chat_prefix =
+                        shell.routing.chat_scope == unbound::ChatScope::k_team ? "team" : "all";
+                    if (chat_wait_ns > 0) {
+                        constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+                        chat_prefix +=
+                            " (wait " +
+                            std::to_string((chat_wait_ns + k_ns_per_s - 1) / k_ns_per_s) + " s)";
+                        ImGui::PushStyleColor(ImGuiCol_Text,
+                                              ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    }
+                    chat_prefix += ":";
+                    ImGui::TextUnformatted(chat_prefix.c_str());
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(-1.0f);
                     if (!ImGui::IsAnyItemActive()) ImGui::SetKeyboardFocusHere();
                     // ISSUE 26-09-20-06 Fix Alt+Enter chat, Escape repeat and mouse capture timing
                     if (ImGui::InputText("##chat_input", chat_draft.data(), chat_draft.size(),
-                                         ImGuiInputTextFlags_EnterReturnsTrue)) {
+                                         ImGuiInputTextFlags_EnterReturnsTrue) &&
+                        chat_wait_ns == 0) {
                         next_panel_actions.chat_send =
                             std::string(chat_draft.data(), std::strlen(chat_draft.data()));
                         chat_draft.fill('\0');
                     }
+                    if (chat_wait_ns > 0) ImGui::PopStyleColor();
                 }
                 ImGui::End();
             }

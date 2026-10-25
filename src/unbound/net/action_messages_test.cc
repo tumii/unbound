@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -173,6 +174,39 @@ TEST(ActionsCodecTest, DecodeRejectsAThrustComponentOutsideMinusOneToOne) {
         EXPECT_THROW((void)decodeActions(oneActionWith(k_action_thrust_at + c, std::byte{0xFE})),
                      std::runtime_error)
             << "component " << c << " = -2";
+    }
+}
+
+// origin and aim_target components: +-k_max_wire_coordinate_mm decodes, one beyond throws;
+// shooter_velocity the same against k_max_wire_speed_mm_s. Forged by encoding the value.
+TEST(ActionsCodecTest, DecodeBoundsEveryBasisPointAndVelocityComponent) {
+    enum class Field { k_origin, k_aim_target, k_shooter_velocity };
+    for (Field const field : {Field::k_origin, Field::k_aim_target, Field::k_shooter_velocity}) {
+        std::int64_t const bound =
+            field == Field::k_shooter_velocity ? k_max_wire_speed_mm_s : k_max_wire_coordinate_mm;
+        for (int axis = 0; axis < 3; ++axis) {
+            for (std::int64_t const sign : {std::int64_t{1}, std::int64_t{-1}}) {
+                auto const encode_with = [&](std::int64_t v) {
+                    AgentAction a = actionOf(ActionKind::k_fire, 4);
+                    if (field == Field::k_shooter_velocity) {
+                        auto& c = axis == 0   ? a.basis.shooter_velocity.x
+                                  : axis == 1 ? a.basis.shooter_velocity.y
+                                              : a.basis.shooter_velocity.z;
+                        c = v * (mm / s);
+                    } else {
+                        Vec3Point<ExactLength>& p =
+                            field == Field::k_origin ? a.basis.origin : a.basis.aim_target;
+                        (axis == 0 ? p.x : axis == 1 ? p.y : p.z) = v * mm;
+                    }
+                    return encodeActions({a});
+                };
+                EXPECT_NO_THROW((void)decodeActions(encode_with(sign * bound)))
+                    << static_cast<int>(field) << " axis " << axis << " sign " << sign;
+                EXPECT_THROW((void)decodeActions(encode_with(sign * (bound + 1))),
+                             std::runtime_error)
+                    << static_cast<int>(field) << " axis " << axis << " sign " << sign;
+            }
+        }
     }
 }
 
