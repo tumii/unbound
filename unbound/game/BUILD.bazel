@@ -288,6 +288,22 @@ cc_test(
     ],
 )
 
+# The rubber payload's table relations and readout line.
+cc_test(
+    name = "rubber_payload_test",
+    srcs = ["rubber_payload_test.cc"],
+    deps = [
+        ":loadout",
+        ":loadout_stats",
+        ":rubber_patch",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The mode taxonomy and its option struct, a dependency-free leaf so physics, server, net, config,
 # the rules and the HUD can name a ModeKind without linking the map library.
 cc_library(
