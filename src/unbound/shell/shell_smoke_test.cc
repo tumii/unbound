@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -8,6 +9,7 @@
 
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/input/bindings.hpp"
+#include "src/unbound/input/keymap.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
@@ -23,6 +25,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 
 namespace unbound::shell {
@@ -78,6 +81,7 @@ class ShellSmokeTest : public ::testing::Test {
         in.now_ns = m_now_ns;
         in.epoch_now_ns = m_now_ns;
         in.events = std::move(events);
+        in.levels = m_levels;
         in.display_width = 1280.0F;
         in.display_height = 720.0F;
         in.window_width = 1280;
@@ -108,6 +112,7 @@ class ShellSmokeTest : public ::testing::Test {
     ShellState m_state;
     std::int64_t m_now_ns = 0;
     std::optional<bool> m_relative_mouse;
+    ActionLevels m_levels{};
 };
 
 TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
@@ -151,6 +156,46 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// V, G, S through stepShell in play, with the default voice-menu key (V) and move-back key (S):
+// one VoiceRequest in the S frame only, the menu shown while open, and S's gameplay action
+// masked in the frame the menu took it, released after.
+TEST_F(ShellSmokeTest, VoiceMenuVgsIssuesOneRequestAndMasksTheSelectingKey) {
+    constexpr KeyCode k_g = 10;
+    constexpr KeyCode k_s = 22;
+    constexpr KeyCode k_v = 25;
+    constexpr auto k_back = static_cast<std::size_t>(InputAction::k_move_back);
+    m_bindings.voice_menu.keys[0] = k_v;
+    m_input_bindings.actions[k_back].keys[0] = k_s;
+    m_state.screen.app_mode = AppMode::k_playing;
+    ShellOutputs const settle = frame(view(true));
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_playing);
+    ASSERT_FALSE(settle.labels.voice_menu.has_value());
+
+    auto const tap = [](KeyCode key) {
+        return std::vector<ShellEvent>{KeyEvent{key, true, false, 0},
+                                       KeyEvent{key, false, false, 0}};
+    };
+    ShellOutputs const v = frame(view(true), tap(k_v));
+    EXPECT_FALSE(v.requests.voice.has_value());
+    ASSERT_TRUE(v.labels.voice_menu.has_value());
+
+    ShellOutputs const g = frame(view(true), tap(k_g));
+    EXPECT_FALSE(g.requests.voice.has_value());
+    EXPECT_TRUE(g.labels.voice_menu.has_value());
+
+    m_levels[k_back] = true;  // the sampled levels hold S in its frame
+    ShellOutputs const s = frame(view(true), tap(k_s));
+    ASSERT_TRUE(s.requests.voice.has_value());
+    EXPECT_EQ(s.requests.voice->call,
+              (VoiceCall{VoiceLineId::k_shazbot, VoiceAudience::k_all, VoicePlacement::k_radio}));
+    EXPECT_FALSE(s.labels.voice_menu.has_value());
+    EXPECT_FALSE(s.controls.levels[k_back]) << "the key the menu took is masked in its frame";
+
+    ShellOutputs const after = frame(view(true));
+    EXPECT_FALSE(after.requests.voice.has_value());
+    EXPECT_TRUE(after.controls.levels[k_back]) << "released keys reach gameplay again";
 }
 
 }  // namespace

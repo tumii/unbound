@@ -26,6 +26,8 @@ cc_library(
         "//unbound/game:bot_name",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rate",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:tuning",
@@ -134,6 +136,7 @@ cc_library(
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:voice_line",
         "//src/unbound/world:score_rules",
         "//unbound/common:units",
         "//unbound/state:agent",
@@ -245,6 +248,7 @@ cc_test(
         "//src/unbound/world:chat",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:voice_line",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
@@ -350,6 +354,23 @@ cc_test(
         "//unbound/game:match_event",
         "//unbound/game:match_phase",
         "//unbound/state:agent",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# GameServer's voice-line admission, rate limit and recipients.
+cc_test(
+    name = "game_server_voice_test",
+    srcs = ["game_server_voice_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:voice_line",
+        "//unbound/game:voice_rate",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

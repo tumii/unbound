@@ -23,6 +23,7 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -175,6 +176,25 @@ class GameHost {
     /// Lines delivered to the LOCAL player since the last call (its overlay's only source),
     ///   drained so each is shown exactly once.
     [[nodiscard]] std::vector<ChatLine> takeLocalChat();
+
+    /// \brief Routes `call` from `speaker`: the one entry for the host's own menu, a joiner's
+    ///   k_voice_call and any program (later bots and context lines).
+    /// \detail GameServer::admitVoiceCall(speaker, call) decides. k_refused: nothing happens.
+    ///   k_rate_limited: only deliverPrivateChat(speaker, {GameServer::voiceBlockedLine(wait_ns)})
+    ///   ("voice lines blocked, wait <n> s", n = ceil(wait_ns / 1e9)). k_said:
+    ///   VoiceDelivery{speaker, call} goes, exactly once each, to every recipient
+    ///   GameServer::voiceReaches admits: k_ego_agent_id's local queue (takeLocalVoiceLines) on a
+    ///   listen host only (configureServerInfo's local_player_is_playing), and every joiner with
+    ///   an agent id as one k_voice_line on its reliable stream. Never fed to the record feed,
+    ///   never kept for a later joiner's Hello. handleDatagram routes a joiner's k_voice_call
+    ///   with its agent id (a joiner without one is ignored) and ignores an inbound k_voice_line.
+    /// \pre Called on the thread that ticks and polls this host.
+    void routeVoiceCall(std::uint64_t speaker, VoiceCall call);
+    /// \brief The host's own voice call: routeVoiceCall(k_ego_agent_id, call).
+    void postLocalVoiceCall(VoiceCall call);
+    /// \brief Voice lines delivered to the local player since the last call, in delivery order;
+    ///   drained, so each is returned once.
+    [[nodiscard]] std::vector<VoiceDelivery> takeLocalVoiceLines();
 
     /// \brief The map stems `/map` may list/switch to (world/map_catalog.hpp's
     ///   discoverMapNames), captured once like setRespawnDelay.
@@ -571,6 +591,8 @@ class GameHost {
     void routeActionVerdicts();
     // Chat lines the local ego may see, awaiting takeLocalChat.
     std::vector<ChatLine> m_local_chat;
+    // Voice lines the local ego hears, awaiting takeLocalVoiceLines.
+    std::vector<VoiceDelivery> m_local_voice;
     // The last phase actually broadcast via k_sim_rules -- lets tick() send an
     // immediate update on a phase flip, on top of the cadence broadcast (a
     // late flip is a mispredicted tick).

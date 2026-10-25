@@ -10,6 +10,7 @@
 
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
@@ -298,6 +299,11 @@ struct SceneScript {
     /// to a `hud` domain config file (the `default.hud.cfg` format), stored as-is, read by
     /// scene_viewer.cpp, never here.
     std::string hud_source;
+    /// `--voice-menu PATH`: draws the voice menu open at ui::voiceMenuNodeAt(PATH) ("V" root, "VG"
+    ///   Global) over the frame, in the `--hud` layout's voice_menu element (the default element
+    ///   without `--hud`). A PATH voiceMenuNodeAt refuses is the parse error
+    ///   "invalid --voice-menu '<PATH>'" (exit 2). nullopt (absent flag): no voice menu.
+    std::optional<ui::VoiceMenuNodeId> voice_menu;
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     /// \todo ISSUE 26-09-15-12 Scene viewer: scoreboard, connect, advanced menu, death states

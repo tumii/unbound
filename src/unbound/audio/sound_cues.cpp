@@ -474,6 +474,8 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
         case SoundKind::k_kill:
             recipe = killRecipe();
             break;
+        case SoundKind::k_voice_line:
+            break;
     }
     if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) {
         scaleFrequencies(&recipe, k_remote_freq_scale);
@@ -498,6 +500,10 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
             return false;
         case SoundKind::k_death:
             return event.source_id.has_value() &&
+                   !(listener_agent && *event.source_id == *listener_agent);
+        case SoundKind::k_voice_line:
+            return event.voice_placement == VoicePlacement::k_positional &&
+                   event.source_id.has_value() &&
                    !(listener_agent && *event.source_id == *listener_agent);
         case SoundKind::k_fire:
         case SoundKind::k_melee_swing:
@@ -530,6 +536,7 @@ VoiceClass voiceClass(SoundKind kind) {
         case SoundKind::k_flag_grab:
         case SoundKind::k_flag_drop:
         case SoundKind::k_flag_capture:
+        case SoundKind::k_voice_line:
             return VoiceClass::k_announcer;
     }
     return VoiceClass::k_impact;

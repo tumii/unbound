@@ -107,6 +107,7 @@ cc_library(
         ":round_ledger",
         ":sound_feed",
         ":tutorial_channels",
+        ":voice_feed",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
@@ -919,11 +920,14 @@ cc_library(
         "//src/unbound/config:loadout_config",
         ":tutorial_shell",
         "//src/unbound/config",
+        "//src/unbound/render:hud_layout",
         "//src/unbound/render:view_tuning",
+        "//src/unbound/render:visuals",
         "//src/unbound/shell:connect_progress",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/ui:tutorial_view",
+        "//src/unbound/ui:voice_menu",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/game:loadout",
@@ -1317,7 +1321,10 @@ cc_library(
 cc_binary(
     name = "main",
     srcs = ["main.cpp"],
-    data = ["//maps:all_fpsmaps"],
+    data = [
+        "//maps:all_fpsmaps",
+        "//sounds:voice_samples",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/render:imgui_ui_scale",
@@ -1353,6 +1360,7 @@ cc_binary(
         ":session",
         ":shell_panels",
         ":sound_feed",
+        ":voice_samples",
         ":tutorial",
         ":tutorial_channels",
         ":tutorial_shell",
@@ -2131,6 +2139,64 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:knowledge",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Loads every voice line's WAV sample from the sounds data directory into the bank the mixer plays.
+cc_library(
+    name = "voice_samples",
+    srcs = ["voice_samples.cpp"],
+    hdrs = ["voice_samples.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//unbound/game:voice_line",
+    ],
+)
+
+# A delivered voice line as its receiver's chat line and one-shot sound.
+cc_library(
+    name = "voice_feed",
+    srcs = ["voice_feed.cpp"],
+    hdrs = ["voice_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":sound_feed",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/game:voice_line",
+        "//unbound/state:agent",
+    ],
+)
+
+cc_test(
+    name = "voice_samples_test",
+    srcs = ["voice_samples_test.cc"],
+    deps = [
+        ":voice_samples",
+        "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# voiceChatLine / voiceLineSound, and the receiving end of the VGS smoke scenario.
+cc_test(
+    name = "voice_feed_test",
+    srcs = ["voice_feed_test.cc"],
+    deps = [
+        ":sound_feed",
+        ":voice_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/ui:voice_menu",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

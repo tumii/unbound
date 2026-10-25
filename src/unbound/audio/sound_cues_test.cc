@@ -549,5 +549,27 @@ TEST(SpinRotorCountTest, OnlyChaingunsSpinAndTheLargeHasTwo) {
     }
 }
 
+// ---- k_voice_line -----------------------------------------------------------------
+
+SoundEvent voiceLine(VoicePlacement placement, std::optional<std::uint64_t> speaker) {
+    return SoundEvent{.kind = SoundKind::k_voice_line,
+                      .source_id = speaker,
+                      .source_position = {1'000.0, 0.0, 0.0},
+                      .voice_placement = placement};
+}
+
+TEST(SoundCuesVoiceLineTest, OnlyAPositionalLineFromAnotherSpeakerIsPlaced) {
+    EXPECT_TRUE(isPositional(voiceLine(VoicePlacement::k_positional, 8), 7));
+    EXPECT_TRUE(isPositional(voiceLine(VoicePlacement::k_positional, 8), std::nullopt));
+    EXPECT_FALSE(isPositional(voiceLine(VoicePlacement::k_positional, 7), 7));
+    EXPECT_FALSE(isPositional(voiceLine(VoicePlacement::k_positional, std::nullopt), 7));
+    EXPECT_FALSE(isPositional(voiceLine(VoicePlacement::k_radio, 8), 7));
+    EXPECT_FALSE(isPositional(voiceLine(VoicePlacement::k_radio, std::nullopt), std::nullopt));
+}
+
+TEST(SoundCuesVoiceLineTest, AVoiceLineIsAnAnnouncer) {
+    EXPECT_EQ(voiceClass(SoundKind::k_voice_line), VoiceClass::k_announcer);
+}
+
 }  // namespace
 }  // namespace unbound

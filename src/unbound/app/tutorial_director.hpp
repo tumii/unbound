@@ -64,8 +64,9 @@ class TutorialDirector final : public TutorialDirectorInterface {
     ///   destroyed; k_shielded / k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while
     ///   that phase is active, or as soon as every block of group 1 / 2 is destroyed (so a group
     ///   cleared early never stalls the run; the next phase's entry effects -- grant and popup --
-    ///   follow as on a hit); k_boss on the boss's death; the view phases on app_state.view; k_keys
-    ///   on app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
+    ///   follow as on a hit); k_boss on the boss's death; the view phases on app_state.view
+    ///   (k_view_3d on any view other than k_side_2d: k_side_3d, k_third or k_first); k_keys on
+    ///   app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for tutorial::k_valley_stuck_ticks consecutive ticks

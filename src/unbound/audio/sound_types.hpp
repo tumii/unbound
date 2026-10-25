@@ -1,11 +1,13 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/voice_line.hpp"
 
 namespace unbound {
 
@@ -25,17 +27,19 @@ enum class SoundKind : std::uint8_t {
     k_flag_grab,
     k_flag_drop,
     k_flag_capture,
-    k_death,  ///< an agent died: placed at the victim, centred when the listener is the victim
-    k_kill,   ///< the listener's agent killed another agent (never on a self-kill)
+    k_death,       ///< an agent died: placed at the victim, centred when the listener is the victim
+    k_kill,        ///< the listener's agent killed another agent (never on a self-kill)
+    k_voice_line,  ///< a voice line's recorded sample (SoundEvent::voice_line, voice_placement)
 };
 
 /// \brief Per-cue one-shot volumes, linear [0,1], multiplied into the mix before the master gain.
 /// \detail `hit_local` scales k_hit_local, `hit_confirmed` k_hit_confirmed, k_hit_midair and
-///   k_kill, `hurt` k_hurt. Every other kind plays at 1.
+///   k_kill, `hurt` k_hurt, `voice_line` k_voice_line. Every other kind plays at 1.
 struct SoundKindVolumes {
     float hit_local = 1.0F;
     float hit_confirmed = 1.0F;
     float hurt = 1.0F;
+    float voice_line = 1.0F;
 };
 
 /// \brief An event's local-vs-remote origin: the same action plays a crisp local variant and a
@@ -82,7 +86,10 @@ struct TapeState {
 ///   steady_clock ns (0 or past = as soon as possible). `tape_epoch_ns` the TapeState::epoch_ns it
 ///   was produced under. `reversed`: the cue plays backwards. Set by the producer from the tape it
 ///   was produced under (playback at a negative rate); false for every live producer. The mixer
-///   reads this, never the tape rate at push time.
+///   reads this, never the tape rate at push time. `voice_line` and `voice_placement` are read by
+///   k_voice_line only: which sample plays and whether it is placed. For a k_voice_line,
+///   `source_id` is the speaker (nullopt when the producer does not know the speaker's body) and
+///   `source_position`/`source_velocity` the speaker's body at push time.
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
@@ -94,6 +101,8 @@ struct SoundEvent {
     std::int64_t play_at_ns = 0;
     std::int64_t tape_epoch_ns = 0;
     bool reversed = false;
+    VoiceLineId voice_line = VoiceLineId::k_shazbot;
+    VoicePlacement voice_placement = VoicePlacement::k_radio;
 };
 
 /// \brief Where the sound is heard from: world mm, velocity mm/s, horizontal facing (radians,
@@ -127,12 +136,32 @@ struct LoopSource {
     std::array<double, 2> spin_levels{0.0, 0.0};
 };
 
+/// \brief One agent's body pose of a producer iteration: world mm, mm/s.
+struct SourcePose {
+    std::uint64_t source_id = 0;
+    SoundVec3 position;
+    SoundVec3 velocity;
+};
+
 /// \brief One producer iteration's continuous state: the tape, the steady_clock ns the positions
 ///   were sampled at, and every loop source.
+/// \detail `agents`: every agent's body pose of the iteration (the source a positional
+///   k_voice_line follows), in world order.
 struct SoundScene {
     TapeState tape;
     std::int64_t stamp_ns = 0;
     std::vector<LoopSource> loops;
+    std::vector<SourcePose> agents;
 };
+
+/// \brief Mono PCM in [-1, 1] at `sample_rate` Hz.
+struct PcmClip {
+    int sample_rate = 0;
+    std::vector<float> samples;
+};
+
+/// \brief Every voice line's decoded sample, indexed by VoiceLineId; an empty entry has none.
+using VoiceSampleBank =
+    std::array<std::optional<PcmClip>, static_cast<std::size_t>(VoiceLineId::k_count)>;
 
 }  // namespace unbound

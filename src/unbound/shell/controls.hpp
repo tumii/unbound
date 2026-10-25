@@ -24,8 +24,8 @@ struct ControlsState {
     KeyMapper key_mapper;                      ///< edge and latch state of the gameplay keys
     ActionLevels prev_action_levels{};         ///< the FOV keys' edge-detection frame
     bool prev_ego_has_body = false;            ///< whether the ego had a body last frame
-    app::HoldOrToggle trajectory_preview_key;  ///< C: the own path tube
-    app::HoldOrToggle marker_laser_key;        ///< V: the marker laser
+    app::HoldOrToggle trajectory_preview_key;  ///< Left Alt: the own path tube
+    app::HoldOrToggle marker_laser_key;        ///< Left Shift: the marker laser
     render::FovControlState fov_state;         ///< the stepped FOV base the player dialled in
     int fov_rest_seen = 0;                     ///< the config.fov_deg the base was last seeded from
     double look_fov_deg = 0.0;            ///< the FOV the last frame targeted (mouse look scaling)
@@ -49,6 +49,7 @@ struct ControlsContext {
     bool wheel_fov_step_out = false;        ///< an unbound first-person wheel notch toward
     /// F5's debug spectate body route (shell::debugSpectateRoute); nullopt outside it.
     std::optional<app::BodyInputRoute> body_route;
+    std::vector<KeyCode> masked_keys;  ///< keys the voice menu holds
 };
 
 /// \brief One frame's controls.
@@ -66,13 +67,16 @@ struct ControlsOutput {
 
 /// \brief This frame's player controls from the action levels, the ego context of the published
 ///   view and the look state.
-/// \pre `in.view` and `in.config` are non-null.
+/// \pre `in.view`, `in.config` and `in.input_bindings` are non-null.
 /// \detail In this order:
 ///   - A change of `in.view->local.has_body` against `prev_ego_has_body` resets the key mapper
 ///     (a key held across a spawn or death does not fire a second edge), then the flag follows.
 ///   - input_live = app::simInputLive(app_mode, panels.settings_open, chat_input_open,
 ///     panels.loadout_screen_open, panels.key_walkthrough_open, panels.tutorial_dialog_open).
 ///     When it is false every level is dropped (all false) for everything below.
+///   - dropKeyLevels(*in.input_bindings, masked_keys, &levels) before every later use of the
+///     levels (FOV, preview and laser keys, key mapper): an action bound to a key the voice menu
+///     holds stays off until that key is released.
 ///   - FOV: app::fovCommandsFromLevels against `prev_action_levels` (then stored), the context's
 ///     wheel steps ORed in; a `config.fov_deg` different from `fov_rest_seen` re-seeds the base
 ///     to the normalised rest; render::applyFovCommands gives fov_target_deg, which
@@ -82,8 +86,9 @@ struct ControlsOutput {
 ///   - In a tutorial session (`in.session` non-null and tutorial_active) the levels pass
 ///     app::applyTutorialGates with the view's tutorial gates (a view without a tutorial: all
 ///     gates closed, not completed).
-///   - The hold-or-toggle C (config.trajectory_preview_toggle) gives trajectory_preview_on; the
-///     laser key follows app::updateLaserKey with the large carrier's current.
+///   - The hold-or-toggle trajectory preview key (config.trajectory_preview_toggle) gives
+///     trajectory_preview_on; the laser key follows app::updateLaserKey with the large carrier's
+///     current.
 ///   - The key mapper maps the levels with app::egoContextFrom(view, facing_normal), the
 ///     context's settings, the tick of `in.now_ns`, the aim point (`in.aim_world`, origin when
 ///     unset) and the view angles: `look` in a mouselook view (view_mode not k_side),

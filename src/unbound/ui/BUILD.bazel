@@ -508,3 +508,23 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The voice-command menu tree, its steps, chat paths and drawn rows (renderer-free).
+cc_library(
+    name = "voice_menu",
+    visibility = ["//visibility:public"],
+    srcs = ["voice_menu.cpp"],
+    hdrs = ["voice_menu.hpp"],
+    deps = ["//unbound/game:voice_line"],
+)
+
+cc_test(
+    name = "voice_menu_test",
+    srcs = ["voice_menu_test.cc"],
+    deps = [
+        ":voice_menu",
+        "//unbound/game:voice_line",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

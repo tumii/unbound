@@ -5,7 +5,10 @@ cc_library(
     name = "sound_types",
     hdrs = ["sound_types.hpp"],
     visibility = ["//visibility:public"],
-    deps = ["//unbound/common:weapon"],
+    deps = [
+        "//unbound/common:weapon",
+        "//unbound/game:voice_line",
+    ],
 )
 
 # The producer -> sound-thread hand-offs (one-shot FIFO, latest-wins scene).
@@ -31,6 +34,7 @@ cc_test(
 cc_library(
     name = "sound",
     srcs = [
+        "sample_bank.cpp",
         "sound_cues.cpp",
         "sound_mixer.cpp",
         "spatial.cpp",
@@ -39,6 +43,7 @@ cc_library(
         "voice_budget.cpp",
     ],
     hdrs = [
+        "sample_bank.hpp",
         "sound_cues.hpp",
         "sound_mixer.hpp",
         "spatial.hpp",
@@ -52,6 +57,7 @@ cc_library(
         "//unbound/common:weapon",
         # The explosion cue's load law reads blastCentreHitpoints.
         "//unbound/game:damage",
+        "//unbound/game:voice_line",
     ],
 )
 
@@ -132,5 +138,16 @@ cc_library(
         ":sound_types",
         "//src/unbound/sync",
         "//third_party/sdl3",
+    ],
+)
+
+cc_test(
+    name = "sample_bank_test",
+    srcs = ["sample_bank_test.cc"],
+    data = ["//sounds:voice_samples"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

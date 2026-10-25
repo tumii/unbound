@@ -13,6 +13,7 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/suit_model.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -107,6 +108,27 @@ TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
         parseSceneArgs({"--out", "/tmp/s", "--do", "switch:9@0"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
     EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
+}
+
+TEST(ParseSceneArgsTest, VoiceMenuParsesToTheNodeOfItsPath) {
+    std::variant<SceneScript, std::string> const none = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(none));
+    EXPECT_FALSE(std::get<SceneScript>(none).voice_menu.has_value());
+    for (std::string const path : {"V", "VG"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--voice-menu", path});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << path;
+        EXPECT_EQ(std::get<SceneScript>(result).voice_menu, unbound::ui::voiceMenuNodeAt(path));
+    }
+}
+
+TEST(ParseSceneArgsTest, VoiceMenuRejectsALeafAnUnknownAndAnEmptyPath) {
+    for (std::string const path : {"VGS", "X", ""}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--voice-menu", path});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << path;
+        EXPECT_NE(std::get<std::string>(result).find("--voice-menu"), std::string::npos);
+    }
 }
 
 // --suit-model picks how suits are drawn; the default is the game's, the generated meshes.

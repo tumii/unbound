@@ -56,6 +56,7 @@
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/audio/sound_player.hpp"
@@ -833,6 +834,9 @@ int main(int argc, char** argv) {
     // typed; the session thread republishes the whole recent-lines ring (SessionView::chat) the
     // server delivered back.
     unbound::SnapshotBuffer<unbound::ChatRequest> chat_buffer;
+    // Voice request channel (session_datums.hpp's VoiceRequest): the voice menu's calls; the
+    // session thread routes them through the server and shows and plays what comes back.
+    unbound::SnapshotBuffer<unbound::VoiceRequest> voice_buffer;
     // Replay key channel (session.hpp's ReplayRequest): F9/F10 presses for the host and client
     // threads, which own the recording; local play has no reader.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
@@ -863,21 +867,23 @@ int main(int argc, char** argv) {
     unbound::SnapshotBuffer<float> master_volume_buffer;
     master_volume_buffer.publish(volume_gain(config.master_volume_percent));
     auto const kind_volumes_of = [&volume_gain](unbound::GameConfig const& c) {
-        return unbound::SoundKindVolumes{volume_gain(c.hit_sound_percent),
-                                         volume_gain(c.hit_confirm_sound_percent),
-                                         volume_gain(c.getting_hit_sound_percent)};
+        return unbound::SoundKindVolumes{
+            volume_gain(c.hit_sound_percent), volume_gain(c.hit_confirm_sound_percent),
+            volume_gain(c.getting_hit_sound_percent), volume_gain(c.voice_line_sound_percent)};
     };
     unbound::SnapshotBuffer<unbound::SoundKindVolumes> kind_volumes_buffer;
     kind_volumes_buffer.publish(kind_volumes_of(config));
+    unbound::VoiceSampleBank const voice_samples =
+        unbound::app::loadVoiceSamples(unbound::platform::resolveRuntimePath("sounds"));
     std::jthread sound_thread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
-                              &master_volume_buffer, &kind_volumes_buffer);
+                              &master_volume_buffer, &kind_volumes_buffer, &voice_samples);
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
     // edit the same way it detects an identity edit below.
     int local_master_volume_percent = config.master_volume_percent;
-    std::array<int, 3> local_kind_percents{config.hit_sound_percent,
-                                           config.hit_confirm_sound_percent,
-                                           config.getting_hit_sound_percent};
+    std::array<int, 4> local_kind_percents{
+        config.hit_sound_percent, config.hit_confirm_sound_percent,
+        config.getting_hit_sound_percent, config.voice_line_sound_percent};
     // Mutable: tracks the last identity PUBLISHED to the session thread (see
     // identity_buffer below), so the render loop can detect a config-menu edit
     // by diffing it against the live `config` fields every frame.
@@ -957,7 +963,7 @@ int main(int argc, char** argv) {
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
                 effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
-                &spawn_release_buffer, &session_profile);
+                &spawn_release_buffer, &session_profile, &voice_buffer);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -970,7 +976,8 @@ int main(int argc, char** argv) {
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
                 config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
+                &voice_buffer);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -981,7 +988,8 @@ int main(int argc, char** argv) {
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                 &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
                 &replay_buffer, client_replay_settings, &playback_command_buffer,
-                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile);
+                &spawn_release_buffer, &killcam_request_buffer, config.kill_cam, &session_profile,
+                &voice_buffer);
             break;
         case NetMode::k_serve:
         case NetMode::k_model_shot:
@@ -1016,6 +1024,7 @@ int main(int argc, char** argv) {
         if (requests.suicide) suicide_buffer.publish(*requests.suicide);
         if (requests.identity) identity_buffer.publish(*requests.identity);
         if (requests.chat) chat_buffer.publish(*requests.chat);
+        if (requests.voice) voice_buffer.publish(*requests.voice);
         if (requests.replay) replay_buffer.publish(*requests.replay);
         if (requests.playback) playback_command_buffer.publish(*requests.playback);
         if (requests.spawn_release) spawn_release_buffer.publish(*requests.spawn_release);
@@ -1655,6 +1664,18 @@ int main(int argc, char** argv) {
             }
         }
 
+        // The open voice menu, in the layout's voice_menu element (or the shipped default one).
+        if (labels.voice_menu.has_value()) {
+            unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
+                unbound::shell::activeHudLayout(shell.assembly, shell.reload));
+            if (voice_element.enabled) {
+                ImVec2 const display_size = ImGui::GetIO().DisplaySize;
+                unbound::app::drawVoiceMenu(*labels.voice_menu, unbound::render::resolveHudRect(
+                                                                    voice_element, display_size.x,
+                                                                    display_size.y, 0.0f, 0.0f));
+            }
+        }
+
         // Map-select loadout picker: a clickable alternative to the 1-9 keys (a click reaches the
         // funnel next frame as the same saved-row pick the keys make). Anchored by its top-right
         // corner to the viewport's top-right at the funnel dialog column's fixed width.
@@ -1797,9 +1818,11 @@ int main(int argc, char** argv) {
         }
         if (config.hit_sound_percent != local_kind_percents[0] ||
             config.hit_confirm_sound_percent != local_kind_percents[1] ||
-            config.getting_hit_sound_percent != local_kind_percents[2]) {
+            config.getting_hit_sound_percent != local_kind_percents[2] ||
+            config.voice_line_sound_percent != local_kind_percents[3]) {
             local_kind_percents = {config.hit_sound_percent, config.hit_confirm_sound_percent,
-                                   config.getting_hit_sound_percent};
+                                   config.getting_hit_sound_percent,
+                                   config.voice_line_sound_percent};
             kind_volumes_buffer.publish(kind_volumes_of(config));
         }
 

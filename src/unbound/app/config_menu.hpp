@@ -41,7 +41,9 @@ enum class ConfigWidgetKind {
 /// \detail The whole `input`, `player` and `hud` domains apply live (bindings re-resolve;
 ///   mouse sensitivity and identity are read where used at the moment they are used; the hud
 ///   layout is re-parsed off `config` every frame, main.cpp); within the otherwise
-///   restart-only `graphics` domain, `master_volume_percent`, `window_mode`, `suit_model`,
+///   restart-only `graphics` domain, `master_volume_percent`, `hit_sound_percent`,
+///   `hit_confirm_sound_percent`, `getting_hit_sound_percent`, `voice_line_sound_percent`,
+///   `window_mode`, `suit_model`,
 ///   `body_motion`, `death_debris`, `glow_percent`, `first_person_tilt_percent`, `self_view` and
 ///   the five `fov_*` fields are also live (main.cpp republishes master_volume_percent to the sound
 ///   thread's SnapshotBuffer<float> on change; `window_mode` is diffed against the window's

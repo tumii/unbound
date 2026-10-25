@@ -17,6 +17,7 @@ struct ShellRequests {
     std::optional<SuicideRequest> suicide;
     std::optional<IdentityRequest> identity;
     std::optional<ChatRequest> chat;
+    std::optional<VoiceRequest> voice;
     std::optional<ReplayRequest> replay;
     std::optional<PlaybackCommand> playback;
     std::optional<SpawnReleaseRequest> spawn_release;
@@ -34,6 +35,7 @@ struct RequestState {
     std::uint64_t next_suicide = 1;
     std::uint64_t next_identity = 1;
     std::uint64_t next_chat = 1;
+    std::uint64_t next_voice = 1;
     std::uint64_t next_replay = 1;
     std::uint64_t next_playback = 1;
     std::uint64_t next_spawn_release = 1;
@@ -60,6 +62,9 @@ void issue(RequestState& ids, ShellRequests& out, IdentityRequest request);
 /// \brief Issues a chat request on `ids.next_chat` into `out.chat` (see the RespawnRequest
 ///   overload).
 void issue(RequestState& ids, ShellRequests& out, ChatRequest request);
+/// \brief Issues a voice request on `ids.next_voice` into `out.voice` (see the RespawnRequest
+///   overload).
+void issue(RequestState& ids, ShellRequests& out, VoiceRequest request);
 /// \brief Issues a replay request on `ids.next_replay` into `out.replay` (see the RespawnRequest
 ///   overload).
 void issue(RequestState& ids, ShellRequests& out, ReplayRequest request);

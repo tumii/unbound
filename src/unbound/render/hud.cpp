@@ -2370,7 +2370,10 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
     if (hud_state.layout == nullptr) return;
     for (render::HudElement const& element : hud_state.layout->elements) {
         if (!element.enabled) continue;
-        if (element.type == render::HudElementType::k_chat) continue;
+        if (element.type == render::HudElementType::k_chat ||
+            element.type == render::HudElementType::k_voice_menu) {
+            continue;
+        }
         if (!hudElementSceneGateOk(hud_state, element)) continue;
         if (element.type == render::HudElementType::k_panel && !element.group.empty() &&
             !groupHasVisibleMember(hud_state, *hud_state.layout, element.group)) {
@@ -2447,6 +2450,7 @@ void drawHudLayoutElements(HudState const& hud_state, ColorPalette const& palett
                 drawSpeedDialElement(*hud_state.playback, rect, element);
                 break;
             case render::HudElementType::k_chat:
+            case render::HudElementType::k_voice_menu:
                 break;
         }
     }

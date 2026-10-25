@@ -14,6 +14,9 @@
 
 namespace unbound {
 
+/// \brief The mix gain every voice-line sample is scaled by (engineering; playtest-tuned).
+inline constexpr float k_voice_line_gain = 0.5F;
+
 /// \brief One admitted one-shot as SoundMixer::oneShotVoices reports it.
 struct OneShotVoiceInfo {
     SoundKind kind = SoundKind::k_fire;
@@ -34,7 +37,9 @@ struct LoopVoiceInfo {
 class SoundMixer {
    public:
     /// \pre sample_rate > 0.
-    explicit SoundMixer(int sample_rate);
+    /// \detail Each present clip of `samples` is resampleLinear'd from its rate to `sample_rate`
+    ///   and scaled by k_voice_line_gain once, here.
+    explicit SoundMixer(int sample_rate, VoiceSampleBank const& samples = {});
 
     /// \brief The listener every following placement, Doppler and fly-by filter uses.
     void setListener(ListenerPose const& listener);
@@ -69,7 +74,8 @@ class SoundMixer {
     ///   is taken on a later scene only; a voice released earlier in the same call (grace expiry,
     ///   a rate-0 release, a newer epoch) that has already finished frees its slot in this
     ///   scene. A releasing k_spin voice gets spin targets
-    ///   {0, 0}. A voice is keyed by (source_id, kind, weapon).
+    ///   {0, 0}. A voice is keyed by (source_id, kind, weapon). Keeps scene.agents as the poses
+    ///   positional voice lines follow (until the next setScene).
     void setScene(SoundScene scene);
 
     /// \brief Offers one one-shot.
@@ -82,7 +88,9 @@ class SoundMixer {
     ///   renderRecipe(cueRecipe(event with intensity clamped to [0, 1] and rounded to 1/16)) from
     ///   play_at_ns, reversed when event.reversed. Rendered cues are cached by
     ///   (kind, origin, weapon, rounded intensity); the cache is cleared when it exceeds 512
-    ///   entries.
+    ///   entries. A k_voice_line plays the prepared clip of event.voice_line (never a recipe,
+    ///   never the cue cache), backwards when event.reversed; it is dropped when the bank had no
+    ///   clip for that line. Admission, epoch and positional rules are those of every one-shot.
     void push(SoundEvent const& event);
 
     /// \brief The next `samples` frames, interleaved L/R (2 x samples floats), clipped to [-1, 1].
@@ -93,7 +101,12 @@ class SoundMixer {
     ///   pitched by dopplerFactor with their push velocity (non-positional: {1, 1}, pitch 1); loops
     ///   are placed at extrapolatePosition(source position, velocity, tape rate, cursor - scene
     ///   stamp) (k_flyby gain flybyGain of that position's distance), pitched by |tapeSpeed(rate)|
-    ///   x dopplerFactor; one-shots read at tapeSpeed(rate). Finished voices are removed.
+    ///   x dopplerFactor; one-shots read at tapeSpeed(rate). Finished voices are removed. A
+    ///   positional k_voice_line whose source_id names a pose of the last adopted scene is placed
+    ///   at extrapolatePosition(pose.position, pose.velocity, tape rate, cursor - scene stamp) and
+    ///   pitched by dopplerFactor with pose.velocity, and that becomes its last pose; without such
+    ///   a pose it keeps its last pose (initially its push position and velocity). Every other
+    ///   one-shot is placed as before.
     /// \pre samples >= 0.
     [[nodiscard]] std::vector<float> renderChunk(std::int64_t now_ns, int samples);
 
@@ -128,6 +141,7 @@ class SoundMixer {
 
     void adoptEpoch(std::int64_t epoch_ns);
     void releaseLoop(Loop* loop);
+    void followSource(SoundEvent* event) const;
     std::shared_ptr<std::vector<float> const> cuePcm(SoundEvent const& event);
 
     int m_sample_rate;
@@ -136,6 +150,10 @@ class SoundMixer {
     SoundKindVolumes m_kind_volumes;
     std::int64_t m_epoch_ns = 0;
     std::int64_t m_scene_stamp_ns = 0;
+    std::vector<SourcePose> m_scene_agents;
+    std::array<std::shared_ptr<std::vector<float> const>,
+               static_cast<std::size_t>(VoiceLineId::k_count)>
+        m_voice_clips;
     std::int64_t m_cursor_ns = 0;
     bool m_started = false;
     std::vector<OneShot> m_one_shots;
