@@ -1556,6 +1556,8 @@ cc_library(
     defines = ["UNBOUND_HAVE_2D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":rubber_patch_visual",
+        "//unbound/game:rubber_patch",
         ":api",
         ":imgui_ui_scale",
         ":ui_scale",

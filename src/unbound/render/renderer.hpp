@@ -154,6 +154,16 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
                           std::vector<DeployableState> const& deployables, Slice const& slice,
                           TickPoint now, FrameScene const& scene, ColorPalette const& palette);
 
+/// \brief Draws each rubber patch alive at `now_ns` (`0 <= now_ns - toNanos(spawn_tick) <
+///   k_rubber_patch_lifetime_ns`) whose burst sphere meets the slice (`rubberPatchSliceCircle`) as
+///   a filled circle at alpha `k_rubber_2d_fill_alpha` plus a 2 px rim ring at alpha
+///   `k_rubber_2d_fill_alpha + (1 - k_rubber_2d_fill_alpha) * rubberPatchBlink(age)`, both in the
+///   rubber payload colour. A patch the slice misses draws nothing.
+/// \pre `slice.direction` has a non-zero xy part; every patch's `source_weapon` has a
+///   `weapon::Explosion`.
+void drawRubberPatches(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                       std::vector<RubberPatch> const& patches, std::int64_t now_ns);
+
 /// \brief Draws every flag stand (a disc + socket box pair, `k_flag_stand_radius_mm *2 x
 ///   k_flag_stand_radius_mm*2 x k_flag_stand_thickness_mm` and `k_flag_socket_radius_mm*2` cubed,
 ///   both centred on the objective's own point) and every flag (a pole box `k_flag_pole_radius_mm
