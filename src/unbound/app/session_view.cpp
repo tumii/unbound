@@ -82,6 +82,7 @@ void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_a
     m_view.explosions = std::make_shared<std::vector<Explosion> const>(world.explosions);
     m_view.deployables = std::make_shared<std::vector<DeployableState> const>(world.deployables);
     m_view.flags = std::make_shared<std::vector<FlagState> const>(world.flags);
+    m_view.rubber_patches = std::make_shared<std::vector<RubberPatch> const>(world.rubber_patches);
 }
 
 void SessionViewBuilder::setPresentation(WorldPresentation presentation) {
