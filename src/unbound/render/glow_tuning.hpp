@@ -93,5 +93,7 @@ inline constexpr GlowLevel k_glow_tube_stripe = GlowLevel::k_faint;
 /// entity_visual_tuning.hpp), not because of this level: drawn in the full colour, the lit colour
 /// plus any glow clipped every channel to white.
 inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_faint;
+/// The glowing rim of a rubber patch while it is steady; its blinks scale this peak down.
+inline constexpr GlowLevel k_glow_rubber_rim = GlowLevel::k_bright;
 
 }  // namespace unbound::render
