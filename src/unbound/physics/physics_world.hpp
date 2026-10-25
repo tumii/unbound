@@ -657,7 +657,10 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///   `kinematics/weapon_pose.hpp` also draws from: `f = aimDirFromYawPitch(yaw, pitch)` (the
 ///   latched aim direction) and `n = meleeSwingNormal(yaw, pitch)` (the swing plane's unit normal).
 ///   For every OTHER agent `t` in `*agents` (vector order, `t != a`), with `v` the displacement
-///   from `a`'s capsule centre to `t`'s, tests in order:
+///   from `a`'s capsule centre to `t`'s (a capsule's centre is its body position, the feet, raised
+///   by `suitCapsule(suit_type).heightMm() / 2`), tests in order. The reach and thickness bounds
+///   are compared in double-precision metres, so a target within rounding of a bound may fall on
+///   either side of it (deterministic for a given build):
 ///   1. Reach: `|v| <= spec.range_mm + t`'s capsule radius (a full 3D distance, not merely
 ///      horizontal).
 ///   2. Arc: with `v_p = v - dot(n, v) * n` (`v` projected into the swing plane), `v_p` shorter

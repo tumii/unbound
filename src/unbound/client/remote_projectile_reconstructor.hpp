@@ -69,7 +69,8 @@ class RemoteProjectileReconstructor {
     ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
     ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
     ///   exactly one tick.
-    /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) is ignored.
+    /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) and a
+    ///   `k_melee_swing` event are ignored.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
 
     /// \brief Advances every tracked projectile from its stepped-to tick up to `now_tick` via

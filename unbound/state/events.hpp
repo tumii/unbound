@@ -226,6 +226,8 @@ struct MeleeSwingEvent {
     std::int16_t pitch = 0;
 };
 
+/// \brief `source_owner` (attacker agent id) removed `amount` hitpoints (shield + hitpoints)
+///   from deployable `deployable_id`.
 struct DeployableDamageEvent {
     std::uint64_t source_owner = 0;
     std::uint64_t deployable_id = 0;
