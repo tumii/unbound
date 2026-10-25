@@ -2267,5 +2267,43 @@ TEST(EventLogPlateRectTest, RightEdgeIsFlushAndThePlateStaysInsideTheRect) {
     }
 }
 
+// -- voiceMenuElement -----------------------------------------------------------
+
+HudElement parsedOrFail(std::string_view line) {
+    auto const parsed = parseHudElement(line, 0);
+    EXPECT_TRUE(std::holds_alternative<HudElement>(parsed)) << line;
+    return std::holds_alternative<HudElement>(parsed) ? std::get<HudElement>(parsed) : HudElement{};
+}
+
+TEST(VoiceMenuElementTest, ALayoutsVoiceMenuElementIsUsedEvenWhenDisabled) {
+    std::array<std::string, 64> lines{};
+    lines[1] = "type=voice_menu name=mine enabled=0 anchor=top-right offset=-10,10 size=200,90";
+    HudLayout const layout = parseHudLayout(lines);
+    ASSERT_TRUE(layout.errors.empty());
+    ASSERT_EQ(layout.elements.size(), 1U);
+    HudElement const e = voiceMenuElement(layout);
+    EXPECT_EQ(e.type, HudElementType::k_voice_menu);
+    EXPECT_FALSE(e.enabled);
+    EXPECT_EQ(serializeHudElement(e), serializeHudElement(layout.elements[0]));
+}
+
+TEST(VoiceMenuElementTest, ALayoutWithoutOneGetsTheDefaultLine) {
+    std::array<std::string, 64> lines{};
+    // No elements at all: no voice_menu among them.
+    HudElement const e = voiceMenuElement(parseHudLayout(lines));
+    EXPECT_EQ(e.type, HudElementType::k_voice_menu);
+    EXPECT_EQ(serializeHudElement(e), serializeHudElement(parsedOrFail(k_default_voice_menu_line)));
+}
+
+TEST(VoiceMenuElementTest, TheShippedHudFilesElementIsTheDefault) {
+    HudLayout const layout = parseHudLayout(fileHudLines());
+    bool found = false;
+    for (HudElement const& e : layout.elements)
+        found = found || e.type == HudElementType::k_voice_menu;
+    EXPECT_TRUE(found) << "configs/default.hud.cfg carries a voice_menu element";
+    EXPECT_EQ(serializeHudElement(voiceMenuElement(layout)),
+              serializeHudElement(parsedOrFail(k_default_voice_menu_line)));
+}
+
 }  // namespace
 }  // namespace unbound::render
