@@ -629,10 +629,8 @@ TEST(StepWorldGrappleSmokeTest,
         PlayerState const& a = world.agents.front();
         double const dx = static_cast<double>(toMillimeters(a.live.body.position.x)) - anchor_x;
         double const dy = static_cast<double>(toMillimeters(a.live.body.position.y)) - anchor_y;
-        Vec3<Length> const rope_end = grappleMuzzlePoint(a, weaponAimOf(a).frame);
-        double const ex = rope_end.x.numerical_value_in(mm) - anchor_x;
-        double const ey = rope_end.y.numerical_value_in(mm) - anchor_y;
-        EXPECT_LE(std::sqrt(ex * ex + ey * ey), max_len_mm + 200.0) << "tick " << t;
+        // The band and its hard stop are measured from the capsule centre, above the feet.
+        EXPECT_LE(std::sqrt(dx * dx + dy * dy), max_len_mm + 200.0) << "tick " << t;
 
         double const vx = a.live.body.velocity.x.numerical_value_in(mm / s);
         double const vy = a.live.body.velocity.y.numerical_value_in(mm / s);
@@ -1217,8 +1215,7 @@ TEST(AdvanceGrappleHookTest, HittingABoxAttachesWithTheRopePathLengthAsAttachLen
                               static_cast<double>(toMillimeters(p.live.grapple.anchor.y)),
                               static_cast<double>(toMillimeters(p.live.grapple.anchor.z))};
     RopePath const path =
-        ropePath(p.live.grapple, mmDoubles(grappleMuzzlePoint(p, weaponAimOf(p).frame)), anchor,
-                 map.structures);
+        ropePath(p.live.grapple, mmDoubles(capsuleCenter(p)), anchor, map.structures);
     EXPECT_EQ(p.live.grapple.attach_length_mm, std::llround(path.length_mm));
 }
 

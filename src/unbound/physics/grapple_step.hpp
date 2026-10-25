@@ -15,6 +15,13 @@
 // the pre-tensioned band with its hard stop, and the cuts by damage. Lives in `:sim` beside
 // flag_step.hpp/deployable_step.hpp since it advances WorldState; the kernels
 // (grappleMaxLength/ropeImpulse/updateRopePivots) are pure and independently testable.
+//
+// Two owner ends: the rope's geometry (wrapping, flight range, cuts, drawing) starts at the
+// launcher muzzle, `grappleMuzzlePoint(owner, weaponAimOf(owner).frame)`, which moves with the
+// view. The band (its attach length, the length ropeImpulse sees and the owner's pull direction)
+// is measured from the owner's capsule centre (`position + (0,0,suit height/2)`) through the same
+// stored pivots, which does not turn with the view: a view flick never changes the band's length
+// or pull, only a change of pivots does.
 namespace unbound {
 
 struct GameMap;
@@ -142,7 +149,8 @@ enum class GrappleFlightOutcome : std::uint8_t { k_flying, k_attached, k_retract
 ///       - hit `k_attached`: `target`/`target_id`/`anchor` from the hit, `hook_velocity` zero,
 ///         `remaining_ns` 0, `phase k_attached`, then `updateRopePivots` with the anchor as the
 ///         far end. A snap clears the rope -> `k_cleared`; else `attach_length_mm` = the
-///         `ropePath` length rounded to mm -> `k_attached`.
+///         band length, `ropePath(g, capsule centre, anchor, map.structures)`'s length rounded to
+///         mm -> `k_attached`.
 ///       - hit `k_ground`: retract from `hit.anchor` (the anchor moves there, pivots cleared)
 ///         -> `k_retracting`.
 ///       - no hit: `anchor`/`hook_velocity` advance, then `updateRopePivots` with the hook as the
@@ -169,17 +177,18 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
 ///   it is `k_flying` and that projectile exists, else `flag.live.position`/`velocity`; mass the
 ///   `k_flag` body's). DETACHED is the rope clear without touching the arm. Then
 ///   `updateRopePivots`; `k_snapped` clears the rope (with the arm floor, as
-///   `advanceGrappleHook`) and skips the pull. Else path = `ropePath(grapple, owner end, far
-///   end, map.structures)` with the owner end the launcher muzzle as in `advanceGrappleHook`, owner
+///   `advanceGrappleHook`) and skips the pull. Else the band path = `ropePath(grapple, capsule
+///   centre, far end, map.structures)` (through the stored pivots; independent of the view), owner
 ///   `toward` = unit(path[1] - path[0]), far `toward` = unit(path[n-2] - path[n-1]),
-///   `ropeImpulse(owner end, far end, path length, attach_length_mm, dt)`. Both ends receive their
-///   delta, through pivots too; every velocity write is rounded through whole mm/s. A flag's pulled
-///   velocity (far-end velocity plus its delta) goes to a `k_flying` flag's `velocity` and to its
-///   flag projectile's (when present); a `k_dropped` flag receiving a non-zero delta is launched
-///   with it through `launchFlagProjectile` (physics/flag_step.hpp) at its `position`, owner the
-///   grappling agent, keeping the return timer. Then `anchor` = the far end's live centre rounded
-///   to mm. Positions are never written. `k_idle`/`k_retracting`: nothing. No grappling agent:
-///   byte-identical no-op.
+///   `ropeImpulse(owner end, far end, band path length, attach_length_mm, dt)`. The pivots are
+///   updated with the launcher muzzle as the owner end, as in `advanceGrappleHook`. Both ends
+///   receive their delta, through pivots too; every velocity write is rounded through whole mm/s. A
+///   flag's pulled velocity (far-end velocity plus its delta) goes to a `k_flying` flag's
+///   `velocity` and to its flag projectile's (when present); a `k_dropped` flag receiving a
+///   non-zero delta is launched with it through `launchFlagProjectile` (physics/flag_step.hpp) at
+///   its `position`, owner the grappling agent, keeping the return timer. Then `anchor` = the far
+///   end's live centre rounded to mm. Positions are never written. `k_idle`/`k_retracting`:
+///   nothing. No grappling agent: byte-identical no-op.
 void applyGrappleTethers(WorldState* next, GameMap const& map,
                          std::span<StructurePrimitive const> solids, SecondF64 dt);
 

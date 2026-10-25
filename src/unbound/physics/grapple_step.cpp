@@ -90,7 +90,8 @@ Vec3<Length> agentCenter(PlayerState const& agent) {
 
 /// \brief The rope's owner end: the grapple launcher's muzzle, `grappleMuzzlePoint(owner,
 ///   weaponAimOf(owner).frame)` -- where the hook launches from and where both renderers draw the
-///   rope from.
+///   rope from. Wrapping, flight and cuts measure the rope from it; the band does not (its length
+///   would follow the view), it measures from `agentCenter`.
 Vec3<Length> ropeOwnerEnd(PlayerState const& owner) {
     return grappleMuzzlePoint(owner, weaponAimOf(owner).frame);
 }
@@ -651,8 +652,9 @@ GrappleFlightOutcome advanceGrappleHook(WorldState* world, std::size_t owner_ind
             clearRopeWithArmFloor(owner);
             return GrappleFlightOutcome::k_cleared;
         }
-        RopePath const path = ropePath(grapple, toMm(owner_end), toMm(far_end), map.structures);
-        grapple.attach_length_mm = static_cast<std::int32_t>(std::llround(path.length_mm));
+        RopePath const band =
+            ropePath(grapple, toMm(agentCenter(owner)), toMm(far_end), map.structures);
+        grapple.attach_length_mm = static_cast<std::int32_t>(std::llround(band.length_mm));
         return GrappleFlightOutcome::k_attached;
     }
     grapple.anchor = flight.position;
@@ -787,8 +789,8 @@ void applyGrappleTethers(WorldState* next, GameMap const& map,
             clearRopeWithArmFloor(owner);
             continue;
         }
-        RopePath const path =
-            ropePath(owner.live.grapple, toMm(owner_end), toMm(far_end->center), map.structures);
+        RopePath const path = ropePath(owner.live.grapple, toMm(agentCenter(owner)),
+                                       toMm(far_end->center), map.structures);
         std::size_t const n = path.points_mm.size();
         RopeEnd const owner_rope_end{Vec3<Speed>{owner.live.body.velocity},
                                      suit::describe(owner.spawn.suit_type).mass,
