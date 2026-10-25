@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
+
 // applyWheelNotches / wheelDirectionBound are the pure parts of the wheel-as-
 // binding surface (input/bindings.hpp's own \detail: "Pure; no SDL state
 // read"); sampleActions (input_sampler.hpp) needs a live SDL device and is exercised only
@@ -125,6 +128,62 @@ TEST(WheelDirectionBoundTest, FalseForBothDirectionsWhenNoActionBindsTheWheel) {
     InputBindings const bindings;  // every wheel_mask 0
     EXPECT_FALSE(wheelDirectionBound(bindings, k_wheel_up_bit));
     EXPECT_FALSE(wheelDirectionBound(bindings, k_wheel_down_bit));
+}
+
+// -- dropKeyLevels ------------------------------------------------------------
+
+constexpr std::uint32_t k_s = 22;
+constexpr std::uint32_t k_down_arrow = 81;
+constexpr std::uint32_t k_w = 26;
+
+std::size_t idx(InputAction action) { return static_cast<std::size_t>(action); }
+
+InputBindings backOnSOrDownArrow() {
+    InputBindings bindings;
+    bindings.actions[idx(InputAction::k_move_back)].keys[0] = k_s;
+    bindings.actions[idx(InputAction::k_move_back)].keys[1] = k_down_arrow;
+    bindings.actions[idx(InputAction::k_move_forward)].keys[0] = k_w;
+    bindings.actions[idx(InputAction::k_fire)].mouse_mask = 1;
+    return bindings;
+}
+
+ActionLevels backForwardAndFireHeld() {
+    ActionLevels levels{};
+    levels[idx(InputAction::k_move_back)] = true;
+    levels[idx(InputAction::k_move_forward)] = true;
+    levels[idx(InputAction::k_fire)] = true;
+    return levels;
+}
+
+TEST(DropKeyLevelsTest, AKeyInEitherSlotDropsItsActionOnly) {
+    for (std::uint32_t key : {k_s, k_down_arrow}) {
+        ActionLevels levels = backForwardAndFireHeld();
+        std::uint32_t const keys[] = {key};
+        dropKeyLevels(backOnSOrDownArrow(), keys, &levels);
+        EXPECT_FALSE(levels[idx(InputAction::k_move_back)]) << key;
+        EXPECT_TRUE(levels[idx(InputAction::k_move_forward)]) << key;
+        EXPECT_TRUE(levels[idx(InputAction::k_fire)]) << "mouse bindings are not read";
+    }
+}
+
+TEST(DropKeyLevelsTest, EmptyKeysAndKeyZeroChangeNothing) {
+    InputBindings const bindings = backOnSOrDownArrow();  // every other action has 0 slots
+    ActionLevels levels = backForwardAndFireHeld();
+    levels[idx(InputAction::k_jet)] = true;
+    ActionLevels const before = levels;
+    dropKeyLevels(bindings, {}, &levels);
+    EXPECT_EQ(levels, before);
+    std::uint32_t const zero[] = {0};
+    dropKeyLevels(bindings, zero, &levels);
+    EXPECT_EQ(levels, before) << "an unbound slot (0) never matches key 0";
+}
+
+TEST(DropKeyLevelsTest, AnUnrelatedKeyChangesNothing) {
+    ActionLevels levels = backForwardAndFireHeld();
+    ActionLevels const before = levels;
+    std::uint32_t const keys[] = {99};
+    dropKeyLevels(backOnSOrDownArrow(), keys, &levels);
+    EXPECT_EQ(levels, before);
 }
 
 }  // namespace

@@ -100,6 +100,25 @@ TEST(CollectSoundSceneTest, AnIdleAgentWithoutAChaingunHasNoLoops) {
     EXPECT_TRUE(collectSoundScene(world, TapeState{}, 0).loops.empty());
 }
 
+TEST(CollectSoundSceneTest, AgentsHoldEveryBodyPoseInWorldOrder) {
+    WorldState world;
+    world.agents.push_back(agentWith(7, WeaponType::k_disc_launcher_m));
+    world.agents.push_back(agentWith(3, WeaponType::k_chaingun_m));
+    world.agents.push_back(agentWith(5, WeaponType::k_disc_launcher_m));
+    SoundScene const scene = collectSoundScene(world, TapeState{}, 0);
+    ASSERT_EQ(scene.agents.size(), world.agents.size());
+    for (std::size_t i = 0; i < world.agents.size(); ++i) {
+        PlayerState const& agent = world.agents[i];
+        EXPECT_EQ(scene.agents[i].source_id, agent.spawn.agent_id) << i;
+        expectVecEq(scene.agents[i].position, toSoundVec3(agent.live.body.position));
+        expectVecEq(scene.agents[i].velocity, toSoundVelocity(agent.live.body.velocity));
+    }
+    // The loops are those of the agents alone (the chaingun holder's spin), unchanged by poses.
+    WorldState only_gunner;
+    only_gunner.agents.push_back(world.agents[1]);
+    EXPECT_EQ(scene.loops.size(), collectSoundScene(only_gunner, TapeState{}, 0).loops.size());
+}
+
 TEST(CollectSoundSceneTest, AnIdleChaingunStillHasASpinSource) {
     WorldState world;
     world.agents.push_back(agentWith(1, WeaponType::k_chaingun_s));

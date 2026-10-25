@@ -10,6 +10,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/render/view_tuning.hpp"
+#include "src/unbound/render/visuals.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -61,6 +62,27 @@ void drawConnectingBox(std::string const& host, std::uint16_t port, int window_w
     ImGui::Text("Connecting to %s:%u ...", host.c_str(), port);
     for (std::string const& line : connectHintLines(progress, port)) {
         ImGui::TextUnformatted(line.c_str());
+    }
+    ImGui::End();
+}
+
+void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
+    ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_Always, ImVec2(0.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(k_hud_panel_bg_alpha);
+    ImGui::Begin("##voice_menu", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    float const bottom = rect.y + rect.h - ImGui::GetStyle().WindowPadding.y;
+    float const row_h = ImGui::GetTextLineHeight();
+    if (ImGui::GetCursorScreenPos().y + row_h <= bottom) {
+        ImGui::TextUnformatted(view.title.c_str());
+    }
+    for (ui::VoiceMenuRow const& row : view.rows) {
+        if (ImGui::GetCursorScreenPos().y + row_h > bottom) break;
+        std::string const text = std::string("[") + row.letter + "] " + row.label;
+        ImGui::TextUnformatted(text.c_str());
     }
     ImGui::End();
 }

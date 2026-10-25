@@ -569,5 +569,167 @@ TEST(ApplySoundPollTest, EventsArePlacedAgainstTheListenerOfTheSameCall) {
     EXPECT_NEAR(voices[0].audible_gain, spatialize(near, at).gain, 1e-6);
 }
 
+// ---- voice lines -------------------------------------------------------------------
+
+constexpr std::uint64_t k_listener_agent = 1;
+constexpr std::uint64_t k_speaker = 9;
+
+VoiceSampleBank bankOf(PcmClip clip) {
+    VoiceSampleBank bank;
+    bank[static_cast<std::size_t>(VoiceLineId::k_shazbot)] = std::move(clip);
+    return bank;
+}
+
+// A constant clip: every rendered frame of the voice is non-zero while it plays.
+PcmClip constantClip(int rate, std::size_t n, float level = 0.5F) {
+    return PcmClip{.sample_rate = rate, .samples = std::vector<float>(n, level)};
+}
+
+SoundEvent voiceLineEvent(VoicePlacement placement, std::optional<std::uint64_t> speaker,
+                          SoundVec3 position = {}, SoundVec3 velocity = {}) {
+    return SoundEvent{.kind = SoundKind::k_voice_line,
+                      .origin = SoundOrigin::k_remote,
+                      .source_id = speaker,
+                      .source_position = position,
+                      .source_velocity = velocity,
+                      .voice_line = VoiceLineId::k_shazbot,
+                      .voice_placement = placement};
+}
+
+SoundScene sceneWithAgents(std::vector<SourcePose> agents, std::int64_t stamp_ns) {
+    SoundScene scene = sceneOf({}, stamp_ns);
+    scene.agents = std::move(agents);
+    return scene;
+}
+
+ListenerPose listenerAtOrigin() { return ListenerPose{.agent_id = k_listener_agent}; }
+
+// Sum of (|left| - |right|) over a chunk: its sign is the side the chunk leans to.
+double leftMinusRight(std::vector<float> const& out) {
+    double sum = 0.0;
+    for (std::size_t i = 0; i + 1 < out.size(); i += 2) {
+        sum += std::abs(out[i]) - std::abs(out[i + 1]);
+    }
+    return sum;
+}
+
+// One past the last frame with any non-zero channel.
+std::size_t playedFrames(std::vector<float> const& out) {
+    std::size_t last = 0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        if (out[i] != 0.0F) last = i / 2 + 1;
+    }
+    return last;
+}
+
+float peakAbs(std::vector<float> const& v) {
+    float peak = 0.0F;
+    for (float s : v) peak = std::max(peak, std::abs(s));
+    return peak;
+}
+
+TEST(SoundMixerVoiceLineTest, ARadioLinePlaysCentredAndAudible) {
+    SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 100 * k_ms)));
+    mixer.setListener(listenerAtOrigin());
+    mixer.push(voiceLineEvent(VoicePlacement::k_radio, k_speaker, {50'000.0, 0.0, 0.0}));
+    ASSERT_EQ(mixer.oneShotVoices().size(), 1u);
+    std::vector<float> const out = mixer.renderChunk(k_t0, 50 * k_ms);
+    EXPECT_GT(peakAbs(out), 0.0F);
+    for (std::size_t i = 0; i + 1 < out.size(); i += 2) ASSERT_EQ(out[i], out[i + 1]) << i;
+}
+
+TEST(SoundMixerVoiceLineTest, ALineMissingFromTheBankIsDropped) {
+    SoundMixer mixer(k_rate);
+    mixer.push(voiceLineEvent(VoicePlacement::k_radio, k_speaker));
+    EXPECT_TRUE(mixer.oneShotVoices().empty());
+    EXPECT_TRUE(allZero(mixer.renderChunk(k_t0, 10 * k_ms)));
+}
+
+TEST(SoundMixerVoiceLineTest, VoiceLineVolumeZeroSilencesOnlyVoiceLines) {
+    SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 100 * k_ms)));
+    mixer.setKindVolumes(SoundKindVolumes{.voice_line = 0.0F});
+    mixer.push(voiceLineEvent(VoicePlacement::k_radio, k_speaker));
+    EXPECT_TRUE(allZero(mixer.renderChunk(k_t0, 50 * k_ms)));
+
+    SoundMixer other(k_rate, bankOf(constantClip(k_rate, 100 * k_ms)));
+    other.setKindVolumes(SoundKindVolumes{.voice_line = 0.0F});
+    other.push(hitLocal());
+    EXPECT_FALSE(allZero(other.renderChunk(k_t0, 50 * k_ms)));
+}
+
+TEST(SoundMixerVoiceLineTest, VoiceLineVolumeHalfHalvesTheAmplitude) {
+    auto const render = [](float volume) {
+        SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 100 * k_ms)));
+        mixer.setKindVolumes(SoundKindVolumes{.voice_line = volume});
+        mixer.push(voiceLineEvent(VoicePlacement::k_radio, k_speaker));
+        return peakAbs(mixer.renderChunk(k_t0, 50 * k_ms));
+    };
+    float const full = render(1.0F);
+    ASSERT_GT(full, 0.0F);
+    ASSERT_LT(full, 1.0F);
+    EXPECT_NEAR(render(0.5F) / full, 0.5F, 1e-3F);
+}
+
+TEST(SoundMixerVoiceLineTest, APositionalLineFollowsItsSpeakersSceneSide) {
+    ListenerPose const listener = listenerAtOrigin();
+    SoundVec3 const a{0.0, 10'000.0, 0.0};
+    SoundVec3 const b{0.0, -10'000.0, 0.0};
+    double const pan_a = spatialize(listener, a).pan;
+    double const pan_b = spatialize(listener, b).pan;
+    ASSERT_LT(pan_a * pan_b, 0.0) << "a and b lie on opposite sides";
+
+    SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 500 * k_ms)));
+    mixer.setListener(listener);
+    mixer.setScene(sceneWithAgents({{k_speaker, a, {}}}, k_t0));
+    mixer.push(voiceLineEvent(VoicePlacement::k_positional, k_speaker, a));
+    double const first = leftMinusRight(mixer.renderChunk(k_t0, 20 * k_ms));
+    mixer.setScene(sceneWithAgents({{k_speaker, b, {}}}, k_t0 + 20 * k_ms_ns));
+    double const second = leftMinusRight(mixer.renderChunk(k_t0 + 20 * k_ms_ns, 20 * k_ms));
+    ASSERT_NE(first, 0.0);
+    EXPECT_LT(first * second, 0.0) << "the balance swaps sides with the speaker";
+    // Pan -1 is hard left, so a left-leaning chunk (left minus right > 0) has pan < 0.
+    EXPECT_LT(first * pan_a, 0.0);
+}
+
+TEST(SoundMixerVoiceLineTest, ALineFromASpeakerAbsentFromLaterScenesKeepsItsLastPose) {
+    ListenerPose const listener = listenerAtOrigin();
+    SoundVec3 const a{0.0, 10'000.0, 0.0};
+    SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 500 * k_ms)));
+    mixer.setListener(listener);
+    mixer.setScene(sceneWithAgents({{k_speaker, a, {}}}, k_t0));
+    mixer.push(voiceLineEvent(VoicePlacement::k_positional, k_speaker, a));
+    double const first = leftMinusRight(mixer.renderChunk(k_t0, 20 * k_ms));
+    mixer.setScene(sceneWithAgents({}, k_t0 + 20 * k_ms_ns));
+    std::vector<float> const later = mixer.renderChunk(k_t0 + 20 * k_ms_ns, 20 * k_ms);
+    EXPECT_FALSE(allZero(later));
+    EXPECT_GT(first * leftMinusRight(later), 0.0);
+}
+
+TEST(SoundMixerVoiceLineTest, ASpeakerApproachingTheListenerRaisesThePitch) {
+    auto const played_for = [](SoundVec3 velocity) {
+        SoundVec3 const at{50'000.0, 0.0, 0.0};
+        SoundMixer mixer(k_rate, bankOf(constantClip(k_rate, 100 * k_ms)));
+        mixer.setListener(listenerAtOrigin());
+        mixer.setScene(sceneWithAgents({{k_speaker, at, velocity}}, k_t0));
+        mixer.push(voiceLineEvent(VoicePlacement::k_positional, k_speaker, at, velocity));
+        return playedFrames(mixer.renderChunk(k_t0, 300 * k_ms));
+    };
+    std::size_t const still = played_for({});
+    std::size_t const approaching = played_for({-50'000.0, 0.0, 0.0});
+    ASSERT_GT(still, 0u);
+    EXPECT_LT(approaching, still) << "a higher pitch finishes the clip sooner";
+}
+
+TEST(SoundMixerVoiceLineTest, AClipAtAnotherRatePlaysForItsResampledDuration) {
+    int const clip_rate = k_rate / 2;
+    std::size_t const clip_samples = static_cast<std::size_t>(clip_rate) / 10;  // 100 ms
+    SoundMixer mixer(k_rate, bankOf(constantClip(clip_rate, clip_samples)));
+    mixer.push(voiceLineEvent(VoicePlacement::k_radio, k_speaker));
+    std::size_t const played = playedFrames(mixer.renderChunk(k_t0, 300 * k_ms));
+    std::size_t const expected =
+        clip_samples * static_cast<std::size_t>(k_rate) / static_cast<std::size_t>(clip_rate);
+    EXPECT_NEAR(static_cast<double>(played), static_cast<double>(expected), 10.0 * k_ms);
+}
+
 }  // namespace
 }  // namespace unbound

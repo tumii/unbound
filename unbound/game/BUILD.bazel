@@ -317,3 +317,25 @@ cc_library(
     name = "match_event",
     hdrs = ["match_event.hpp"],
 )
+
+cc_library(
+    name = "voice_line",
+    hdrs = ["voice_line.hpp"],
+)
+
+cc_library(
+    name = "voice_rate",
+    hdrs = ["voice_rate.hpp"],
+    deps = [":voice_line"],
+)
+
+cc_test(
+    name = "voice_rate_test",
+    srcs = ["voice_rate_test.cc"],
+    deps = [
+        ":voice_line",
+        ":voice_rate",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

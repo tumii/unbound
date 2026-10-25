@@ -65,6 +65,16 @@ std::optional<app::KillCamInputEvent> killCamInputEvent(ShellEvent const& event)
     return std::nullopt;
 }
 
+bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
+                      RouteContext const& context) {
+    PanelFlags const& panels = context.panels;
+    return context.app_mode == AppMode::k_playing && !in.session->replay_mode &&
+           !context.replay_playback_active && !context.live_playback && !context.spectating &&
+           !context.debug_spectate && !context.killcam_on && !context.death_zoom_active &&
+           !panels.key_walkthrough_open && !panels.settings_open && !panels.loadout_screen_open &&
+           !panels.tutorial_dialog_open && !state.chat_input_open;
+}
+
 void beginRouteFrame(RoutingState& state) { state.chat_opened_this_frame = false; }
 
 RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInputs const& in,
@@ -104,11 +114,17 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                std::ranges::find(keys, input_event->scancode) != keys.end();
     };
     app::KillCamBindings const& killcam_bindings = *context.killcam_bindings;
+    auto const capture_voice_key = [&](KeyCode key) {
+        if (std::ranges::find(state.voice_menu_keys, key) == state.voice_menu_keys.end()) {
+            state.voice_menu_keys.push_back(key);
+        }
+    };
 
     RouteStage stage = from;
     while (stage != RouteStage::k_end) {
         switch (stage) {
             case RouteStage::k_start: {
+                if (key_up) std::erase(state.voice_menu_keys, key_event->key);
                 if (std::holds_alternative<QuitEvent>(event)) {
                     return fired(RouteConsumer::k_quit, {}, std::nullopt);
                 }
@@ -131,7 +147,38 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     (key_down || key_up || text_input || button_down)) {
                     return fired(RouteConsumer::k_dialog, {}, std::nullopt);
                 }
+                stage = RouteStage::k_voice_menu;
+                break;
+            }
+            case RouteStage::k_voice_menu: {
                 stage = RouteStage::k_chat_open;
+                if (!state.voice_menu.has_value() || !key_down) break;
+                if (key_event->repeat) {
+                    if (std::ranges::find(state.voice_menu_keys, key_event->key) !=
+                        state.voice_menu_keys.end()) {
+                        return fired(RouteConsumer::k_shell, {}, std::nullopt);
+                    }
+                    break;
+                }
+                if (key_event->key == k_key_escape) {
+                    state.voice_menu.reset();
+                    return fired(RouteConsumer::k_shell, {}, std::nullopt);
+                }
+                std::optional<char> const letter = letterOf(key_event->key);
+                ui::VoiceMenuStep const menu_step =
+                    letter.has_value() ? ui::stepVoiceMenu(*state.voice_menu, *letter)
+                                       : ui::VoiceMenuStep{ui::VoiceMenuMiss{}};
+                if (auto const* descend = std::get_if<ui::VoiceMenuDescend>(&menu_step)) {
+                    state.voice_menu = descend->node;
+                    capture_voice_key(key_event->key);
+                    return fired(RouteConsumer::k_shell, {}, std::nullopt);
+                }
+                if (auto const* say = std::get_if<ui::VoiceMenuSay>(&menu_step)) {
+                    state.voice_menu.reset();
+                    capture_voice_key(key_event->key);
+                    return fired(RouteConsumer::k_shell, {SayVoiceLine{say->call}}, std::nullopt);
+                }
+                state.voice_menu.reset();
                 break;
             }
             case RouteStage::k_chat_open: {
@@ -173,7 +220,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             case RouteStage::k_killcam: {
                 if (!after_death_view || panels.settings_open || panels.loadout_screen_open ||
                     chat_key_down || !input_event.has_value()) {
-                    stage = RouteStage::k_spawn_release;
+                    stage = RouteStage::k_voice_menu_open;
                     break;
                 }
                 switch (app::classifyKillCamInput(
@@ -215,7 +262,17 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                      bound_to(killcam_bindings.map))) {
                     return fired(RouteConsumer::k_shell, {}, std::nullopt);
                 }
+                stage = RouteStage::k_voice_menu_open;
+                break;
+            }
+            case RouteStage::k_voice_menu_open: {
                 stage = RouteStage::k_spawn_release;
+                if (!state.voice_menu.has_value() && fresh_key(bindings.voice_menu) &&
+                    voiceMenuAllowed(state, in, context)) {
+                    state.voice_menu = ui::k_voice_menu_root;
+                    capture_voice_key(key_event->key);
+                    return fired(RouteConsumer::k_shell, {}, std::nullopt);
+                }
                 break;
             }
             case RouteStage::k_spawn_release: {

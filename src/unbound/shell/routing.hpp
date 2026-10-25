@@ -8,10 +8,12 @@
 
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/spawn_screen_exit.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/vec3.hpp"
 
@@ -200,24 +202,35 @@ struct MapPan {
 };
 /// \brief The left button went up: end any spectator HUD scrub.
 struct ScrubRelease {};
+/// \brief The voice menu said `call`: the shell issues VoiceRequest{0, call}.
+struct SayVoiceLine {
+    VoiceCall call;
+};
 
 /// \brief One shell action an event asks for.
-using ShellCommand = std::variant<
-    CloseChat, OpenChat, KillCamSkip, KillCamMapKey, KillCamSkipAndRelease, KillCamSpawnNow,
-    KillCamInteract, SpawnNow, LatchSpawnRelease, CloseLoadoutScreen, SpawnScreenExit, OpenSettings,
-    CloseSettings, ToggleLoadoutScreen, SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey,
-    PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
-    ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView,
-    ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
-    SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease>;
+using ShellCommand =
+    std::variant<CloseChat, OpenChat, KillCamSkip, KillCamMapKey, KillCamSkipAndRelease,
+                 KillCamSpawnNow, KillCamInteract, SpawnNow, LatchSpawnRelease, CloseLoadoutScreen,
+                 SpawnScreenExit, OpenSettings, CloseSettings, ToggleLoadoutScreen,
+                 SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey, PlaybackKey,
+                 CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
+                 ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView,
+                 SideView, ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn,
+                 MapWheel, Wheel, SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress,
+                 MapRelease, MapPan, ScrubRelease, SayVoiceLine>;
 
-/// \brief The router's own state: the chat field.
+/// \brief The router's own state: the chat field and the voice menu.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
 ///   key opened the field, it keeps the rest of the frame's text events from ImGui.
 struct RoutingState {
     bool chat_input_open = false;
     ChatScope chat_scope = ChatScope::k_all;
     bool chat_opened_this_frame = false;
+    /// The open voice menu's node; nullopt while closed.
+    std::optional<ui::VoiceMenuNodeId> voice_menu;
+    /// The keys the voice menu took (its open key and every letter it captured), each removed on
+    /// its key up; updateControls masks their actions (dropKeyLevels) meanwhile.
+    std::vector<KeyCode> voice_menu_keys;
 };
 
 /// \brief What the router reads besides the event and the frame: the live panel flags and the
@@ -274,11 +287,13 @@ struct RouteContext {
 /// \brief Where routing an event stands: the next handler to try, in today's handler order.
 enum class RouteStage : std::uint8_t {
     k_start,
+    k_voice_menu,
     k_chat_open,
     k_chat_open_after_skip,
     k_binding_capture,
     k_killcam,
     k_killcam_repeat,
+    k_voice_menu_open,
     k_spawn_release,
     k_loadout_escape,
     k_spawn_screen_escape,
@@ -336,6 +351,15 @@ struct EventRoute {
 ///   nullopt for every other event.
 [[nodiscard]] std::optional<app::KillCamInputEvent> killCamInputEvent(ShellEvent const& event);
 
+/// \brief Whether the voice menu may be open: app_mode k_playing; not in a replay
+///   (in.session->replay_mode) and no playback (replay_playback_active, live_playback); not
+///   spectating and not in debug spectate; no after-death view (killcam_on, death_zoom_active);
+///   no panel open (key walkthrough, settings, loadout screen) and no tutorial dialog; the chat
+///   field closed (state.chat_input_open). Pure.
+/// \pre in.session is non-null.
+[[nodiscard]] bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
+                                    RouteContext const& context);
+
 /// \brief Starts a frame's routing: clears `state.chat_opened_this_frame`.
 void beginRouteFrame(RoutingState& state);
 
@@ -343,12 +367,22 @@ void beginRouteFrame(RoutingState& state);
 /// \pre in.session and in.bindings are non-null; context.killcam_bindings and
 ///   context.play_release_bindings are non-null.
 /// \detail The handlers, in order (each `continue`s to the next unless it says it ends the event):
-///   - k_start: a QuitEvent goes to k_quit and ends. A text event after a chat key opened the
-///     field this frame has forward_to_imgui false, consumer k_none, and ends. A capturing key
-///     walkthrough (panels.key_walkthrough_capturing) takes every event (k_key_walkthrough, no
-///     command). An open chat field takes key downs and ups, text and button downs
-///     (k_chat_field); Escape down closes it (chat_input_open false, CloseChat). An open tutorial
-///     dialog takes the same kinds except an Escape down (k_dialog, no command).
+///   - k_start: first, a key up removes its key from voice_menu_keys, whichever later handler
+///     (chat field, dialog, walkthrough, ...) consumes it. A QuitEvent goes to k_quit and ends. A
+///     text event after a chat key opened the field this frame has forward_to_imgui false, consumer
+///     k_none, and ends. A capturing key walkthrough (panels.key_walkthrough_capturing) takes every
+///     event (k_key_walkthrough, no command). An open chat field takes key downs and ups, text and
+///     button downs (k_chat_field); Escape down closes it (chat_input_open false, CloseChat). An
+///     open tutorial dialog takes the same kinds except an Escape down (k_dialog, no command).
+///   - k_voice_menu: a key up goes on (k_start already released it). While the
+///     menu is open: a repeat key down whose key is in voice_menu_keys ends the event (no
+///     command), any other repeat goes on; a non-repeat Escape down closes the menu and ends the
+///     event; a non-repeat key down whose letterOf gives a letter that stepVoiceMenu turns into
+///     VoiceMenuDescend moves the menu there, adds the key to voice_menu_keys and ends, and into
+///     VoiceMenuSay gives SayVoiceLine{call}, closes the menu, adds the key and ends; any other
+///     non-repeat key down (no letter, or VoiceMenuMiss) closes the menu and goes on. Button,
+///     motion, wheel and text events go on and leave the menu as it is. Captured events have
+///     consumer k_shell. A key is added to voice_menu_keys at most once.
 ///   - k_chat_open: a chat or team-chat key down, outside a replay and with no walkthrough,
 ///     settings menu or loadout screen open. During the after-death view the press goes through
 ///     classifyKillCamInput (no HUD, no button, body_held = body_waiting): anything but k_skip ends
@@ -366,6 +400,9 @@ void beginRouteFrame(RoutingState& state);
 ///     when no kill-cam shows, else gives KillCamInteract and resumes at k_killcam_repeat;
 ///     k_ignore goes on to k_killcam_repeat, which ends the event for a repeat of a screen,
 ///     respawn or map key.
+///   - k_voice_menu_open: a non-repeat voice-menu key down (ShellBindings::voice_menu) while
+///     the menu is closed and voiceMenuAllowed holds opens it at k_voice_menu_root, adds the
+///     key to voice_menu_keys and ends the event.
 ///   - k_spawn_release: with the SPAWN NOW button shown, no after-death view and no panel open:
 ///     off play an Enter down without Alt ends the event (SpawnNow first when not a repeat and
 ///     the body is ready); a left press on the button with the body ready and the mouse not

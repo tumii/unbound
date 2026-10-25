@@ -29,6 +29,7 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/step_timing_scopes.hpp"
+#include "src/unbound/app/voice_feed.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -1235,7 +1236,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       int bots, int bot_team, app::TutorialChannels tutorial,
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
-                      profile::ThreadProfile* profile) {
+                      profile::ThreadProfile* profile,
+                      SnapshotBuffer<VoiceRequest> const* voice_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -1348,6 +1350,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                                                                       : ui::BodilessKind::k_owed;
     };
     std::uint64_t last_chat_request_id = 0;
+    std::uint64_t last_voice_request_id = 0;
     std::vector<PendingCommand> pending_commands;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -1687,6 +1690,26 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
         }
 
+        if (voice_buffer != nullptr) {
+            VoiceRequest const voice_request = voice_buffer->read();
+            if (voice_request.request_id != 0 &&
+                voice_request.request_id != last_voice_request_id) {
+                last_voice_request_id = voice_request.request_id;
+                GameServer::VoiceAdmission const admission =
+                    server.admitVoiceCall(k_ego_agent_id, voice_request.call);
+                if (admission.kind == GameServer::VoiceAdmissionKind::k_said) {
+                    VoiceDelivery const delivery{k_ego_agent_id, voice_request.call};
+                    publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring, &session_view);
+                    sound_queue->push(
+                        voiceLineSound(delivery, server.state().agents, nowNs(), sound_epoch_ns));
+                } else if (admission.kind == GameServer::VoiceAdmissionKind::k_rate_limited) {
+                    publishChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all,
+                                             GameServer::voiceBlockedLine(admission.wait_ns)},
+                                    nowNs(), &chat_ring, &session_view);
+                }
+            }
+        }
+
         for (PendingCommand& pending : std::exchange(pending_commands, {})) {
             execute_local_command(pending.command);
         }
@@ -1949,7 +1972,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<PlaybackCommand> const* playback_commands,
                    SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                    SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
-                   profile::ThreadProfile* profile) {
+                   profile::ThreadProfile* profile,
+                   SnapshotBuffer<VoiceRequest> const* voice_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -2055,6 +2079,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::uint64_t last_suicide_request_id = 0;
     std::uint64_t last_spawn_release_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
+    std::uint64_t last_voice_request_id = 0;
     app::LocalDeathTracker local_death;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -2183,6 +2208,15 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.postLocalChat(chat_request.scope, chat_request.text);
         }
 
+        if (voice_buffer != nullptr) {
+            VoiceRequest const voice_request = voice_buffer->read();
+            if (voice_request.request_id != 0 &&
+                voice_request.request_id != last_voice_request_id) {
+                last_voice_request_id = voice_request.request_id;
+                host.postLocalVoiceCall(voice_request.call);
+            }
+        }
+
         // Replay keys (F9 toggle, F10 ring save): answered in the host's own chat, like /record.
         if (replay_buffer != nullptr) {
             ReplayRequest const replay_request = replay_buffer->read();
@@ -2260,6 +2294,11 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         for (ChatLine const& line : host.takeLocalChat()) {
             publishChatLine(line, host_now_ns, &chat_ring, &session_view);
         }
+        for (VoiceDelivery const& delivery : host.takeLocalVoiceLines()) {
+            publishChatLine(voiceChatLine(delivery), host_now_ns, &chat_ring, &session_view);
+            spool.liveSounds()->push(
+                voiceLineSound(delivery, host.state().agents, host_now_ns, spool.live_epoch_ns));
+        }
         // Match state + announcements for the local ego: the host never sends
         // itself a k_match_event, so it drains the server's own set.
         MatchStateData const match_state = host.matchState();
@@ -2335,7 +2374,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,
                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                      SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam,
-                     profile::ThreadProfile* profile) {
+                     profile::ThreadProfile* profile,
+                     SnapshotBuffer<VoiceRequest> const* voice_buffer) {
     SessionViewBuilder session_view;
     // The client's own recording: its presented world, what it was told
     // and, at high fidelity, its own controls and actions. A map begins the first time the server
@@ -2551,6 +2591,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                                       : ui::BodilessKind::k_owed;
     };
     std::uint64_t last_chat_request_id = 0;
+    std::uint64_t last_voice_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
     // The server's latest k_match_state, kept sticky: the HUD, the ladder and
@@ -2961,6 +3002,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         publishChatLine(decodeChatLine(datagram), nowNs(), &chat_ring,
                                         &session_view);
                         break;
+                    case MessageType::k_voice_line: {
+                        VoiceDelivery const delivery = decodeVoiceLine(datagram);
+                        publishChatLine(voiceChatLine(delivery), nowNs(), &chat_ring,
+                                        &session_view);
+                        spool.liveSounds()->push(voiceLineSound(
+                            delivery, client ? client->state().agents : std::vector<PlayerState>{},
+                            nowNs(), spool.live_epoch_ns));
+                        break;
+                    }
                     case MessageType::k_hit_confirm: {
                         HitConfirmData const confirm = decodeHitConfirm(datagram);
                         session_view.setHit(HitConfirmation{true, nowNs()});
@@ -3211,6 +3261,15 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (chat_request.request_id != 0 && chat_request.request_id != last_chat_request_id) {
                 last_chat_request_id = chat_request.request_id;
                 reliable.send(encodeChat(ChatMessage{chat_request.scope, chat_request.text}));
+            }
+
+            if (voice_buffer != nullptr) {
+                VoiceRequest const voice_request = voice_buffer->read();
+                if (voice_request.request_id != 0 &&
+                    voice_request.request_id != last_voice_request_id) {
+                    last_voice_request_id = voice_request.request_id;
+                    reliable.send(encodeVoiceCall(voice_request.call));
+                }
             }
 
             // Live identity edit (config menu): re-announce it to the host,

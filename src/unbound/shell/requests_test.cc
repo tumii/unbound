@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <string>
 
+#include "unbound/game/voice_line.hpp"
+
 namespace unbound::shell {
 namespace {
 
@@ -111,6 +113,28 @@ TEST(IssueTest, PayloadIsCarriedUnchanged) {
     issue(ids, out, KillCamRequest{.kind = KillCamRequestKind::k_skip});
     EXPECT_EQ(out.replay->kind, ReplayRequestKind::k_save_ring);
     EXPECT_EQ(out.killcam->kind, KillCamRequestKind::k_skip);
+}
+
+TEST(IssueTest, VoiceStampsAdvancesAndTheLatestOfAFrameWins) {
+    RequestState ids;
+    ShellRequests first;
+    issue(ids, first, VoiceRequest{});
+    ASSERT_TRUE(first.voice.has_value());
+    EXPECT_EQ(first.voice->request_id, 1U);
+    EXPECT_EQ(ids.next_voice, 2U);
+
+    ShellRequests out;
+    VoiceCall const nearby{VoiceLineId::k_shazbot, VoiceAudience::k_nearby,
+                           VoicePlacement::k_positional};
+    issue(ids, out, VoiceRequest{});
+    issue(ids, out, VoiceRequest{.call = nearby});
+    ASSERT_TRUE(out.voice.has_value());
+    EXPECT_EQ(out.voice->request_id, 3U);
+    EXPECT_EQ(out.voice->call, nearby);
+    EXPECT_EQ(ids.next_voice, 4U);
+    EXPECT_FALSE(out.chat.has_value());
+    EXPECT_FALSE(out.respawn.has_value());
+    EXPECT_EQ(ids.next_chat, RequestState{}.next_chat);
 }
 
 }  // namespace

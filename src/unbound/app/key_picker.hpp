@@ -76,7 +76,8 @@ struct KeyPickerState {
 ///   `bind_open_menu`: Escape
 ///   is the walkthrough's own "keep this key" answer, so asking for it would make the question
 ///   unanswerable. The menu key stays whatever the config says and is editable in the settings menu
-///   like any other.
+///   like any other. The voice-menu key `bind_voice_menu` is left out too. Two asked actions,
+///   `bind_toggle_slice_view` and `bind_fov_hold_out`, are unbound in the shipped file.
 [[nodiscard]] std::span<KeyPickerStep const> keyPickerExtras();
 
 /// \brief The step `state` is asking for, or nullptr when `state.stage` is not a capturing

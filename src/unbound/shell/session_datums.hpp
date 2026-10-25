@@ -19,6 +19,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/profile/profile_data.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -114,6 +115,16 @@ struct ChatRequest {
     std::uint64_t request_id = 0;
     ChatScope scope = ChatScope::k_all;
     std::string text;
+};
+
+/// \brief Sent from the main thread to the session thread when the player says a voice line:
+///   from the voice menu or from any program in the shell (issue it into ShellRequests::voice).
+/// \detail Same request_id dedup pattern as ChatRequest (0 = never requested). Intent only: the
+///   server accepts the call and decides the recipients; the line is heard and shown only when
+///   it comes back (local play: at once, if accepted).
+struct VoiceRequest {
+    std::uint64_t request_id = 0;
+    VoiceCall call;
 };
 
 /// \brief Which replay key was pressed.

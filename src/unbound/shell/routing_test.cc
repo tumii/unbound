@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <variant>
@@ -12,6 +13,8 @@
 #include "src/unbound/shell/frame_inputs.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
+#include "unbound/game/voice_line.hpp"
 
 namespace unbound::shell {
 namespace {
@@ -962,6 +965,160 @@ TEST(KillCamInputEventTest, ConvertsKeysButtonsAndDropsOthers) {
     EXPECT_FALSE(killCamInputEvent(TextInputEvent{}).has_value());
     EXPECT_FALSE(killCamInputEvent(QuitEvent{}).has_value());
     EXPECT_FALSE(killCamInputEvent(PixelSizeEvent{}).has_value());
+}
+
+// --- the voice menu ---------------------------------------------------------------------------
+
+constexpr KeyCode k_g = 10;
+constexpr KeyCode k_v = 25;
+constexpr KeyCode k_s = 22;
+constexpr KeyCode k_w = 26;
+
+constexpr VoiceCall k_vgs_call{VoiceLineId::k_shazbot, VoiceAudience::k_all,
+                               VoicePlacement::k_radio};
+
+class VoiceMenuRoutingTest : public RoutingTest {
+   protected:
+    VoiceMenuRoutingTest() { m_bindings.voice_menu = key(k_v); }
+
+    static KeyEvent up(KeyCode code) { return KeyEvent{.key = code, .down = false}; }
+
+    bool holdsKey(KeyCode code) const {
+        return std::find(m_state.voice_menu_keys.begin(), m_state.voice_menu_keys.end(), code) !=
+               m_state.voice_menu_keys.end();
+    }
+
+    void openAtRoot() {
+        (void)route(down(k_v));
+        ASSERT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+    }
+};
+
+TEST_F(VoiceMenuRoutingTest, TheVoiceKeyOpensTheMenuAtTheRootAndHoldsTheKey) {
+    EventRoute const r = route(down(k_v));
+    EXPECT_EQ(r.consumer, RouteConsumer::k_shell);
+    EXPECT_TRUE(r.commands.empty());
+    EXPECT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+    EXPECT_TRUE(holdsKey(k_v));
+}
+
+TEST_F(VoiceMenuRoutingTest, VgsDescendsThenSaysOnceAndCloses) {
+    openAtRoot();
+    EventRoute const g = route(down(k_g));
+    EXPECT_EQ(g.consumer, RouteConsumer::k_shell);
+    EXPECT_EQ(m_state.voice_menu, ui::voiceMenuNodeAt("VG"));
+    EXPECT_TRUE(holdsKey(k_g));
+    EventRoute const s = route(down(k_s));
+    EXPECT_EQ(s.consumer, RouteConsumer::k_shell);
+    ASSERT_EQ(countOf<SayVoiceLine>(s.commands), 1u);
+    EXPECT_EQ(std::get<SayVoiceLine>(s.commands[*indexOf<SayVoiceLine>(s.commands)]).call,
+              k_vgs_call);
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(holdsKey(k_s));
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeyUpReleasesAHeldKeyAndAKeyIsHeldOnce) {
+    openAtRoot();
+    (void)route(down(k_g));
+    (void)route(up(k_v));
+    EXPECT_FALSE(holdsKey(k_v));
+    EXPECT_TRUE(holdsKey(k_g));
+    EXPECT_EQ(std::count(m_state.voice_menu_keys.begin(), m_state.voice_menu_keys.end(), k_g), 1);
+    (void)route(up(k_g));
+    EXPECT_TRUE(m_state.voice_menu_keys.empty());
+    EXPECT_TRUE(m_state.voice_menu.has_value()) << "a key up leaves the menu open";
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeyUpReleasesTheKeyEvenWhenTheChatFieldConsumesIt) {
+    openAtRoot();
+    m_state.chat_input_open = true;  // the chat field takes the key up
+    EventRoute const r = route(up(k_v));
+    EXPECT_EQ(r.consumer, RouteConsumer::k_chat_field);
+    EXPECT_FALSE(holdsKey(k_v));
+}
+
+TEST_F(VoiceMenuRoutingTest, AKeyUpReleasesTheKeyEvenWhenATutorialDialogConsumesIt) {
+    openAtRoot();
+    m_context.panels.tutorial_dialog_open = true;
+    EventRoute const r = route(up(k_v));
+    EXPECT_EQ(r.consumer, RouteConsumer::k_dialog);
+    EXPECT_FALSE(holdsKey(k_v));
+}
+
+TEST_F(VoiceMenuRoutingTest, AMissedKeyClosesTheMenuAndStillDoesItsJob) {
+    openAtRoot();
+    EventRoute const r = route(down(k_z));  // the toggle-view key, not a root child
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_EQ(countOf<ToggleView>(r.commands), 1u);
+    EXPECT_FALSE(holdsKey(k_z));
+}
+
+TEST_F(VoiceMenuRoutingTest, ANonLetterKeyClosesTheMenu) {
+    openAtRoot();
+    (void)route(down(k_key_1));
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+}
+
+TEST_F(VoiceMenuRoutingTest, EscapeClosesTheMenuWithoutOpeningSettings) {
+    openAtRoot();
+    EventRoute const r = route(down(k_key_escape));
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_EQ(countOf<OpenSettings>(r.commands), 0u);
+}
+
+TEST_F(VoiceMenuRoutingTest, RepeatsKeepTheMenuOpen) {
+    openAtRoot();
+    (void)route(down(k_w, /*repeat=*/true));  // an unrelated held key
+    EXPECT_TRUE(m_state.voice_menu.has_value());
+    EventRoute const own = route(down(k_v, /*repeat=*/true));  // the held open key
+    EXPECT_TRUE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(own.commands.empty());
+}
+
+TEST_F(VoiceMenuRoutingTest, MouseButtonsMotionAndWheelLeaveTheMenuOpen) {
+    openAtRoot();
+    (void)route(press(k_button_left));
+    (void)route(release(k_button_left));
+    (void)route(MouseMotionEvent{});
+    (void)route(MouseWheelEvent{});
+    EXPECT_EQ(m_state.voice_menu, std::optional<ui::VoiceMenuNodeId>{ui::k_voice_menu_root});
+}
+
+TEST_F(VoiceMenuRoutingTest, TheVoiceKeyDoesNotOpenTheMenuWhenNotAllowed) {
+    m_context.spectating = true;
+    (void)route(down(k_v));
+    EXPECT_FALSE(m_state.voice_menu.has_value());
+    EXPECT_TRUE(m_state.voice_menu_keys.empty());
+}
+
+TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
+    EXPECT_TRUE(voiceMenuAllowed(m_state, m_in, m_context));
+    auto const refused = [this](auto&& gate) {
+        RoutingState state = m_state;
+        FrameInputs in = m_in;
+        RouteContext context = m_context;
+        ShellSession session = m_session;
+        in.session = &session;
+        gate(state, in, context, session);
+        return !voiceMenuAllowed(state, in, context);
+    };
+    using S = RoutingState;
+    using I = FrameInputs;
+    using C = RouteContext;
+    using P = ShellSession;
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.app_mode = AppMode::k_birds_eye_select_spawn; }));
+    EXPECT_TRUE(refused([](S&, I&, C&, P& p) { p.replay_mode = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.replay_playback_active = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.live_playback = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.spectating = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.debug_spectate = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.killcam_on = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_zoom_active = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.key_walkthrough_open = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.settings_open = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.tutorial_dialog_open = true; }));
+    EXPECT_TRUE(refused([](S& s, I&, C&, P&) { s.chat_input_open = true; }));
 }
 
 }  // namespace

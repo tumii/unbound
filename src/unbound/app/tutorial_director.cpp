@@ -103,8 +103,7 @@ PhaseInfo phaseInfo(tutorial::Phase phase) {
             return {"Defeat the heavy",
                     "A heavy armor guards the exit. Take it down to leave the second dimension."};
         case Phase::k_view_3d:
-            return {"Press {side_view}: 3D side view",
-                    "Press {side_view} to see this world in 3D."};
+            return {"Press {toggle_view}: 3D view", "Press {toggle_view} to see this world in 3D."};
         case Phase::k_view_third:
             return {"Press {toggle_view}: third person",
                     "Press {toggle_view} for the third-person view. Look around with the mouse."};
@@ -346,7 +345,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         case Phase::k_boss:
             return m_boss_dead;
         case Phase::k_view_3d:
-            return m_last_app_state.view == TutorialViewKind::k_side_3d;
+            return m_last_app_state.view != TutorialViewKind::k_side_2d;
         case Phase::k_view_third:
             return m_last_app_state.view == TutorialViewKind::k_third;
         case Phase::k_view_first:
