@@ -567,13 +567,64 @@ TEST(GameConfigTest, DashWhileCarryingSerializesAndRoundTripsThroughTheInputDoma
 
 TEST(GameConfigTest, ToggleSliceViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
-    // Provisional default V (the user picks the final side-switch bind).
+    // Unbound by default; the player binds the side-switch key.
     EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_slice_view.primary.empty());
     EXPECT_TRUE(parseGameConfig("", &warnings).bind_toggle_slice_view.secondary.empty());
     GameConfig const config = parseGameConfig("bind_toggle_slice_view = B, Keypad 6\n", &warnings);
     EXPECT_EQ(config.bind_toggle_slice_view.primary, "B");
     EXPECT_EQ(config.bind_toggle_slice_view.secondary, "Keypad 6");
     EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, VoiceMenuBindingDefaultsToVAndParsesAnOverride) {
+    std::vector<std::string> warnings;
+    GameConfig const defaults = parseGameConfig("", &warnings);
+    EXPECT_EQ(defaults.bind_voice_menu.primary, "V");
+    EXPECT_TRUE(defaults.bind_voice_menu.secondary.empty());
+    GameConfig const config = parseGameConfig("bind_voice_menu = B, Keypad 7\n", &warnings);
+    EXPECT_EQ(config.bind_voice_menu.primary, "B");
+    EXPECT_EQ(config.bind_voice_menu.secondary, "Keypad 7");
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(parseGameConfig(serializeGameConfig(config), &warnings).bind_voice_menu.primary, "B");
+}
+
+TEST(GameConfigTest, VoiceLineSoundPercentRoundTripsItsRangeAndRejectsOutOfRange) {
+    GameConfig const defaults;
+    EXPECT_EQ(defaults.voice_line_sound_percent, 100);
+    for (int percent : {0, 37, 100}) {
+        std::vector<std::string> warnings;
+        GameConfig const parsed = parseGameConfig(
+            "voice_line_sound_percent = " + std::to_string(percent) + "\n", &warnings);
+        EXPECT_EQ(parsed.voice_line_sound_percent, percent);
+        EXPECT_TRUE(warnings.empty()) << percent;
+        EXPECT_EQ(parseGameConfig(serializeGameConfig(parsed), &warnings).voice_line_sound_percent,
+                  percent);
+    }
+    for (std::string const bad : {"-1", "101", "loud"}) {
+        std::vector<std::string> warnings;
+        GameConfig const parsed =
+            parseGameConfig("voice_line_sound_percent = " + bad + "\n", &warnings);
+        EXPECT_EQ(parsed.voice_line_sound_percent, defaults.voice_line_sound_percent) << bad;
+        EXPECT_FALSE(warnings.empty()) << bad;
+    }
+}
+
+TEST(GameConfigTest, VoiceLineSoundPercentIsAGraphicsIntFieldLikeTheOtherCueVolumes) {
+    FieldDescriptor const* voice = nullptr;
+    FieldDescriptor const* hit = nullptr;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "voice_line_sound_percent") voice = &field;
+        if (field.key == "hit_sound_percent") hit = &field;
+    }
+    ASSERT_NE(voice, nullptr);
+    ASSERT_NE(hit, nullptr);
+    EXPECT_EQ(voice->section, hit->section);
+    auto const* voice_int = std::get_if<IntField>(&voice->spec);
+    auto const* hit_int = std::get_if<IntField>(&hit->spec);
+    ASSERT_NE(voice_int, nullptr);
+    ASSERT_NE(hit_int, nullptr);
+    EXPECT_EQ(voice_int->min, hit_int->min);
+    EXPECT_EQ(voice_int->max, hit_int->max);
 }
 
 // -- Weapon slot bindings ------------------

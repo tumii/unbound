@@ -59,6 +59,7 @@ cc_test(
         "//src/unbound/config",
         "//src/unbound/render:self_view",
         "//src/unbound/render:suit_model",
+        "//src/unbound/ui:voice_menu",
         "//unbound/common:suit",
         "//unbound/game:loadout",
         "//unbound/kinematics:suit",
