@@ -26,6 +26,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -434,6 +435,43 @@ class GameServer {
     /// The recent lines, oldest first -- what a joiner receives on connect.
     [[nodiscard]] std::deque<ChatLine> const& recentChat() const { return m_chat; }
 
+    // --- Voice lines (unbound/game/voice_line.hpp) ---
+
+    /// \brief Whether `speaker` may say `call` now.
+    /// \detail false while teamOf(speaker) is k_spectator_team; false for a k_positional placement
+    ///   or a k_nearby audience while `speaker` has no body in the world; true otherwise (a
+    ///   bodiless player may say a radio line to k_team or k_all).
+    [[nodiscard]] bool acceptsVoiceCall(std::uint64_t speaker, VoiceCall call) const;
+
+    /// \brief What admitVoiceCall decided.
+    enum class VoiceAdmissionKind : std::uint8_t { k_said, k_refused, k_rate_limited };
+    /// \brief admitVoiceCall's verdict; `wait_ns` > 0 only for k_rate_limited
+    ///   (voiceRateWaitNs's value).
+    struct VoiceAdmission {
+        VoiceAdmissionKind kind = VoiceAdmissionKind::k_said;
+        std::int64_t wait_ns = 0;
+    };
+
+    /// \brief Admits `call` from `speaker` at the server's world time toNanos(state().tick).
+    /// \detail k_refused when !acceptsVoiceCall(speaker, call) (nothing recorded); else
+    ///   k_rate_limited with wait_ns = voiceRateWaitNs(speaker's state, now) when that is > 0
+    ///   (nothing recorded); else k_said, and recordVoiceLine(speaker's state, now). Each speaker
+    ///   id has its own VoiceRateState, empty at first; resetWorld empties every one.
+    [[nodiscard]] VoiceAdmission admitVoiceCall(std::uint64_t speaker, VoiceCall call);
+
+    /// \brief Whether `delivery` reaches `viewer`.
+    /// \detail k_all: every viewer. k_team: exactly chatVisibleTo(ChatLine{delivery.speaker,
+    ///   ChatScope::k_team, {}}, viewer) (the speaker's own team, every spectator). k_nearby:
+    ///   `viewer` is the speaker; or viewer is on k_spectator_team; or both have a body and the
+    ///   Euclidean 3D distance between their body positions is <= k_voice_hearing_radius_mm. A
+    ///   speaker without a body reaches only itself and spectators.
+    [[nodiscard]] bool voiceReaches(VoiceDelivery const& delivery, std::uint64_t viewer) const;
+
+    /// \brief The private line a rate-limited speaker gets: "voice lines blocked, wait <n> s"
+    ///   with n = ceil(wait_ns / 1e9). Pure.
+    /// \pre wait_ns > 0.
+    [[nodiscard]] static std::string voiceBlockedLine(std::int64_t wait_ns);
+
     // --- The match queue (LifeKind::k_round_based only) ---
 
     /// \brief Registers `agent_id` as a HUMAN entrant on the ladder, appended at the back.
@@ -665,6 +703,9 @@ class GameServer {
     // Recent chat, oldest first (see postChat) -- server-side metadata beside
     // the stats, never sim state.
     std::deque<ChatLine> m_chat;
+    // Every speaker's admitted voice lines (admitVoiceCall), server-side metadata beside the chat;
+    // cleared by resetWorld, where the world clock restarts.
+    std::unordered_map<std::uint64_t, VoiceRateState> m_voice_rate;
     /// \brief Round/match boundary pouch reset: erases every pouch record (see carriedPouchFor)
     ///   and sets every live agent's (`vitals.armor > 0`) arm pouch full --
     ///   `items_ready = armCapacity(suit, item)` minus `livePlacedCountForArm` (floored at 0, the

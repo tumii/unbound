@@ -302,6 +302,36 @@ void GameHost::postLocalChat(ChatScope scope, std::string_view text) {
 
 std::vector<ChatLine> GameHost::takeLocalChat() { return std::exchange(m_local_chat, {}); }
 
+void GameHost::routeVoiceCall(std::uint64_t speaker, VoiceCall call) {
+    GameServer::VoiceAdmission const admission = m_server.admitVoiceCall(speaker, call);
+    switch (admission.kind) {
+        case GameServer::VoiceAdmissionKind::k_refused:
+            return;
+        case GameServer::VoiceAdmissionKind::k_rate_limited: {
+            std::array<std::string, 1> const line{GameServer::voiceBlockedLine(admission.wait_ns)};
+            deliverPrivateChat(speaker, line);
+            return;
+        }
+        case GameServer::VoiceAdmissionKind::k_said:
+            break;
+    }
+    VoiceDelivery const delivery{speaker, call};
+    if (m_local_player_is_playing && m_server.voiceReaches(delivery, k_ego_agent_id)) {
+        m_local_voice.push_back(delivery);
+    }
+    for (Joiner& joiner : m_joiners) {
+        if (joiner.agent_id && m_server.voiceReaches(delivery, *joiner.agent_id)) {
+            joiner.reliable.send(encodeVoiceLine(delivery));
+        }
+    }
+}
+
+void GameHost::postLocalVoiceCall(VoiceCall call) { routeVoiceCall(k_ego_agent_id, call); }
+
+std::vector<VoiceDelivery> GameHost::takeLocalVoiceLines() {
+    return std::exchange(m_local_voice, {});
+}
+
 void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string const> lines) {
     if (agent == k_ego_agent_id) {
         for (std::string const& line : lines) {
@@ -711,6 +741,9 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             routeChatOrCommand(*joiner->agent_id, message.scope, message.text);
             break;
         }
+        case MessageType::k_voice_call:
+            if (joiner->agent_id) routeVoiceCall(*joiner->agent_id, decodeVoiceCall(datagram));
+            break;
         case MessageType::k_hello:
         case MessageType::k_welcome:
         case MessageType::k_snapshot:
@@ -737,6 +770,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_overview_terrain:
         case MessageType::k_agent_loadouts:
         case MessageType::k_action_verdicts:
+        case MessageType::k_voice_line:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:

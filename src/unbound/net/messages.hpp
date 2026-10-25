@@ -14,6 +14,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/voice_line.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
@@ -85,6 +86,8 @@ enum class MessageType : std::uint8_t {
     k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
     k_spawn_release = 40,  ///< client -> server: release my held spawn (reliable, no payload)
     k_damage_taken = 41,   ///< server -> the damaged joiner: DamageTakenData (reliable)
+    k_voice_call = 42,     ///< client -> server: one VoiceCall (reliable)
+    k_voice_line = 43,     ///< server -> one recipient: one VoiceDelivery (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -388,6 +391,21 @@ std::vector<std::byte> encodeDamageTaken(DamageTakenData const& data);
 /// \brief Inverse of encodeDamageTaken. Throws std::runtime_error on a wrong type tag, truncation,
 ///   or a source byte past DamageSource::k_collision. Bytes after the source are ignored.
 DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram);
+/// \brief A voice call (unbound/game/voice_line.hpp), client -> server through
+///   net/reliable_stream. Payload after the type byte: line, audience, placement, one byte each.
+std::vector<std::byte> encodeVoiceCall(VoiceCall const& call);
+/// \brief A delivered voice line, server -> one recipient through net/reliable_stream. Payload
+///   after the type byte: speaker (8 bytes, little-endian), then line, audience, placement, one
+///   byte each.
+std::vector<std::byte> encodeVoiceLine(VoiceDelivery const& delivery);
+/// \brief The VoiceCall encodeVoiceCall wrote.
+/// \detail Throws std::runtime_error on a datagram of another type, a payload shorter than 3
+///   bytes, or a line, audience or placement byte >= its enum's k_count. Bytes after the payload
+///   are ignored. Round trip: decodeVoiceCall(encodeVoiceCall(c)) == c for every valid c.
+VoiceCall decodeVoiceCall(std::vector<std::byte> const& datagram);
+/// \brief The VoiceDelivery encodeVoiceLine wrote; the same rules with a payload of at least
+///   8 + 3 bytes. Round trip identity for every valid delivery.
+VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// GameServer's match state; see MatchStateData.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
