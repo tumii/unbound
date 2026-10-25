@@ -98,7 +98,7 @@ static_assert(k_game_events_per_datagram >= 1);
 ///   count of map changes when the batch was produced), `u8 count`, then per event `u8 kind,
 ///   i64 tick_ns, u64 owner, u64 projectile_id, u8 weapon, 3 x i64 position mm, 3 x i64 velocity
 ///   mm/s, u64 attached_agent, 3 x i64 attach_offset mm` (k_game_event_wire_bytes), every
-///   multi-byte field little-endian.
+///   multi-byte field little-endian. Values are written verbatim (never clamped).
 /// \pre `events.size() <= k_max_game_events_per_message`.
 [[nodiscard]] std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                                       std::uint32_t map_generation = 0);

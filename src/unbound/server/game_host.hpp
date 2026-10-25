@@ -88,8 +88,10 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 ///     already has an id may see (chatVisibleTo). When a joiner's agent id is first assigned (after
 ///     its pending team is applied), it gets the recent k_team lines chatVisibleTo it, oldest
 ///     first; all-scope lines are not sent again.
-///   - Game events go to each joiner in k_game_events batches of at most
-///     k_game_events_per_datagram events, in event order.
+///   - Game events: every joiner (spectators included) gets every tick's
+///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
+///     with no relevance filter, in event order, in k_game_events batches of at most
+///     k_game_events_per_datagram events.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is

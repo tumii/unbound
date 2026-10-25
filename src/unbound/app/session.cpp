@@ -174,14 +174,14 @@ class CorrectionSmoother {
     double m_z = 0.0;
 };
 
-/// \brief The console wording of a join refusal: "kicked by the server" for k_kicked, "the
-///   server is full" for k_server_full.
 /// \brief The connecting box's refusal for a k_join_refused reason.
 ConnectRefusal connectRefusalFor(JoinRefusalReason reason) {
     return reason == JoinRefusalReason::k_kicked ? ConnectRefusal::k_kicked
                                                  : ConnectRefusal::k_server_full;
 }
 
+/// \brief The console wording of a join refusal: "kicked by the server" for k_kicked, "the
+///   server is full" for k_server_full.
 char const* joinRefusalText(JoinRefusalReason reason) {
     return reason == JoinRefusalReason::k_kicked ? "kicked by the server" : "the server is full";
 }
