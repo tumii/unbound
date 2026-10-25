@@ -181,6 +181,7 @@ cc_test(
     # GTEST_SKIPs), but tagged so it can be filtered in a no-network sandbox.
     tags = ["requires-network"],
     deps = [
+        ":fragment",
         ":net",
         "//src/unbound/platform:socket",
         "//src/unbound/platform:socket_types",
