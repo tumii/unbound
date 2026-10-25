@@ -206,7 +206,8 @@ struct ShellOutputs {
 ///      and updateControls (ControlsContext from the cameras, the active slice and
 ///      debugSpectateRoute, masked_keys = every key RoutingState::voice_menu_keys held at any
 ///      point of the frame's routing, so a key the menu took and released within one frame is
-///      still masked that frame), both after updateWatching so the debug-spectate body route is the
+///      still masked that frame; a key's release unmasks it from the next frame whichever handler
+///      consumes the key up), both after updateWatching so the debug-spectate body route is the
 ///      one of the spectator mode this frame's keys left; then updateDeath, updateListener (with
 ///      updateDeath's request and, while death.death_zoom is set, the zoom-out camera
 ///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one

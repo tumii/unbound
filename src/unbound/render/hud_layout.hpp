@@ -98,9 +98,9 @@ struct HudColor {
 ///   token was given" -- resolveHudRect falls back to the caller's content size for the seven
 ///   types that always draw content-sized (fps, ping, text, line, circle, crosshair, announce --
 ///   the last two REJECT `size=` outright, "unknown key: size"); every other type (panel, bar,
-///   weapons, chat, debug_vectors, keymap, minimap, score, compass, eventlog, player_list,
-///   timeline, transport, speed_dial) requires `size=` at
-///   parse time (parseHudElement errors if it is missing).
+///   weapons, chat, voice_menu, debug_vectors, keymap, minimap, score, compass, eventlog,
+///   player_list, timeline, transport, speed_dial) requires `size=` at parse time (parseHudElement
+///   errors if it is missing).
 struct HudElement {
     HudElementType type = HudElementType::k_text;
     bool enabled = true;
