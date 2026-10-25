@@ -15,10 +15,12 @@
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
+#include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/world.hpp"
@@ -447,6 +449,10 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     ASSERT_NE(a.agent_id, k_unspawned_agent_id);
     ASSERT_NE(b.agent_id, k_unspawned_agent_id);
 
+    // A joiner's chat lines are rate limited: let the sender's current silence pass first.
+    auto const wait_out_chat_cooldown = [&](std::int64_t silence_ns) {
+        rig.pump(both, static_cast<int>(silence_ns / k_physics_tick_ns) + 1);
+    };
     auto const drain_one = [&]() -> PendingCommand {
         std::vector<PendingCommand> pending = rig.host.takePendingCommands();
         EXPECT_EQ(pending.size(), 1u);
@@ -509,6 +515,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
     ASSERT_TRUE(std::any_of(before_restart.begin(), before_restart.end(),
                             [](ScoreEntryData const& r) { return r.deaths > 0; }))
         << "test setup: the death was not recorded";
+    wait_out_chat_cooldown(k_chat_base_cooldown_ns);
     rig.say(a, both, "/restart");
     ASSERT_TRUE(std::holds_alternative<RestartCommand>(drain_one().command));
     WorldState rebuilt;
@@ -533,6 +540,7 @@ TEST(GameHostCommandsTest, SmokeBotSpawnTeamMoveRestartAndKick) {
 
     // 4. A: /kick bravo
     rig.match_events.clear();
+    wait_out_chat_cooldown(2 * k_chat_base_cooldown_ns);
     rig.say(a, both, "/kick bravo");
     PendingCommand const kick = drain_one();
     ASSERT_TRUE(std::holds_alternative<KickCommand>(kick.command));

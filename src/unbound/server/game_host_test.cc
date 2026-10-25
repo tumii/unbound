@@ -2316,7 +2316,8 @@ TEST(GameHostTest, RoutesChatByScopeAcrossTheWire) {
 }
 
 // The join backlog: a client that connects mid-conversation receives the recent
-// all-lines the host kept, so it is not talking into a void.
+// all-lines the host kept at Hello, so it is not talking into a void, and the team
+// lines its team may see once its id is minted (here it shares the host's team).
 TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
     GameMap const map = makeFlatMap();
     WorldState initial;
@@ -2329,7 +2330,7 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
     // Said before anyone joined; the team line stays private to the host.
     host.postLocalChat(ChatScope::k_all, "anybody out there");
     host.postLocalChat(ChatScope::k_all, "still waiting");
-    host.postLocalChat(ChatScope::k_team, "not for the joiner");
+    host.postLocalChat(ChatScope::k_team, "for the host's team");
     (void)host.takeLocalChat();
 
     std::uint64_t const my_id = handshake(host, link);
@@ -2350,9 +2351,10 @@ TEST(GameHostTest, SendsTheRecentChatRingToAJoiner) {
             }
         }
     }
-    ASSERT_EQ(heard.size(), 2u) << "the backlog is the recent ring, all-scope only";
+    ASSERT_EQ(heard.size(), 3u) << "all-scope lines once, then the visible team line";
     EXPECT_EQ(heard[0], "anybody out there");  // oldest first
     EXPECT_EQ(heard[1], "still waiting");
+    EXPECT_EQ(heard[2], "for the host's team");
 }
 
 // --- Multi-joiner: N clients on one host ---------------------------------
