@@ -182,7 +182,7 @@ std::int64_t checkedSpeed(Reader& r) {
 std::vector<std::byte> encodeGameEvents(std::vector<NetGameEvent> const& events,
                                         std::uint32_t map_generation) {
     Bytes out;
-    out.reserve(6 + events.size() * 106);
+    out.reserve(k_game_events_header_bytes + events.size() * k_game_event_wire_bytes);
     putU8(out, static_cast<std::uint8_t>(MessageType::k_game_events));
     for (int i = 0; i < 4; ++i)
         putU8(out, static_cast<std::uint8_t>((map_generation >> (8 * i)) & 0xFF));

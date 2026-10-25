@@ -75,6 +75,8 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 ///     ego (never authored) or for an agent with no connected joiner is dropped.
 ///   - tick(): advance one authoritative tick and send each joiner ITS snapshot on cadence --
 ///     delta compression is per client, against the baseline that client itself acked.
+///   - Game events go to each joiner in k_game_events batches of at most
+///     k_game_events_per_datagram events, in event order.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
