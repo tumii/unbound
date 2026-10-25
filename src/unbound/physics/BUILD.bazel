@@ -1035,6 +1035,7 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
