@@ -112,6 +112,7 @@ FrameScene buildFrameScene(FrameSceneInput const& input, ColorPalette const& pal
     scene.round_epoch = input.round_epoch;
     scene.explosions = input.explosions;
     scene.deployables = input.deployables;
+    scene.rubber_patches = input.rubber_patches;
     scene.flags = input.flags;
     scene.flag_presentation = input.presentation.flags;
     scene.agent_debug = input.agent_debug;

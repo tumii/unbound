@@ -105,6 +105,7 @@ cc_library(
         "//unbound/state:flag",
         "//unbound/state:knowledge",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
     ],
 )
 

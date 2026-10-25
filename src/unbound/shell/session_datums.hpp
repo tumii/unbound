@@ -28,6 +28,7 @@
 #include "unbound/state/explosion.hpp"
 #include "unbound/state/flag.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 
 // The datums the session threads and the render thread exchange: the requests the shell sends to a
@@ -277,6 +278,9 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
+    /// The published world's rubber patches, copied straight through like `deployables`.
+    std::shared_ptr<std::vector<RubberPatch> const> rubber_patches =
+        std::make_shared<std::vector<RubberPatch> const>();
     /// The presentation of the published world (every agent's by agent id, every flag's in
     ///   `flags` order), as the publishing thread folded it from the steps it ran
     ///   (`GameServer::presentation`, `GameHost::presentation`, `GameClient::presentation`) or as a
