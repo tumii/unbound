@@ -368,3 +368,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "rope_test",
+    srcs = ["rope_test.cc"],
+    deps = [
+        ":rope",
+        "//unbound/common:extension",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:rope",
+        "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
