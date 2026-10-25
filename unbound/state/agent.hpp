@@ -228,7 +228,8 @@ struct AgentArm {
 ///   - `target_id`: `k_world`: the index into `worldSolids(map, deployables)` at attach (below
 ///     `map.structures.size()` for a map structure); `k_agent`: the hooked agent's `agent_id`;
 ///     `k_flag`: the index into `WorldState::flags`; 0 otherwise.
-///   - `attach_length_mm`: the rope path length at attach, rounded to mm; the band's rest length
+///   - `attach_length_mm`: the band's rope path length at attach (measured from the owner's
+///     capsule centre, physics/grapple_step.hpp), rounded to mm; the band's rest length
 ///     is a fixed share of it and `grappleMaxLength(attach_length)` its hard stop
 ///     (physics/grapple_step.hpp); 0 outside `k_attached`.
 ///   - `anchor`: `k_flying`: the hook's centre; `k_attached`: the far end (the hit point for
