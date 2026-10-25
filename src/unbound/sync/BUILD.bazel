@@ -147,6 +147,8 @@ cc_test(
         "//unbound/state:rubber_patch",
         "//unbound/state:rules",
         "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "//unbound/state:rope",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
