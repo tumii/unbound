@@ -100,6 +100,7 @@ render:api -> profile
 
 render:backend_2d -> overview
 render:backend_2d -> kinematics
+render:backend_2d -> render:rubber_patch_visual
 render:backend_2d -> state
 render:backend_2d -> render:api
 render:backend_2d -> render:bounds_grid_tuning
@@ -126,6 +127,7 @@ render:backend_2d -> world
 # render:backend_3d -> ui is a known exception to the rule that the backends reach ui only through
 # render:api: it needs ui:projectile_tracer.
 render:backend_3d -> kinematics
+render:backend_3d -> render:rubber_patch_visual
 render:backend_3d -> state
 render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
@@ -350,6 +352,7 @@ render:star_renderer -> render:star_vert
 render:structure_mesh -> world
 
 render:structure_renderer -> overview
+render:structure_renderer -> render:rubber_patch_visual
 render:structure_renderer -> render:structure_frag
 render:structure_renderer -> render:structure_mesh
 render:structure_renderer -> render:structure_vert
@@ -369,6 +372,7 @@ render:suit_render -> render:visuals
 render:terrain_mesh -> world
 
 render:terrain_renderer -> render:region_wall_mesh
+render:terrain_renderer -> render:rubber_patch_visual
 render:terrain_renderer -> render:terrain_frag
 render:terrain_renderer -> render:terrain_mesh
 render:terrain_renderer -> render:terrain_vert
@@ -699,6 +703,11 @@ world -> structure
 world -> game
 config -> game
 render:hud_common -> game
+render:rubber_patch_visual -> game
+render:rubber_patch_visual -> kinematics
+render:rubber_patch_visual -> render:glow
+render:rubber_patch_visual -> render:glow_tuning
+render:rubber_patch_visual -> state
 render:visuals -> game
 
 # //src/unbound/rules: the match rules as pure functions over the match datum, the map and the

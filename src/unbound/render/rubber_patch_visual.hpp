@@ -15,7 +15,11 @@ namespace unbound::render {
 
 /// The most patches the terrain and structure shaders paint in one frame; sizes their arrays.
 inline constexpr std::size_t k_max_drawn_rubber_patches = 16;
-/// The width of a patch's glowing rim, measured inward from its radius.
+/// The width of a patch's rim band near the camera, measured inward from its radius. The shaders
+/// widen the band to at least 2 screen pixels (`fwidth` of the distance to the centre), so it stays
+/// a solid ring at range and at grazing angles. The band is painted in the full lit payload colour
+/// (the fill inside it is mixed at `k_rubber_fill_strength`), so it reads as a border in the
+/// blink's off-phases too; its emissive is `rim[i].x`.
 inline constexpr double k_rubber_rim_width_mm = 150.0;
 /// How far the paint pulls a fragment's lit colour towards the lit payload colour.
 inline constexpr float k_rubber_fill_strength = 0.6f;

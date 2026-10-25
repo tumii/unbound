@@ -278,7 +278,8 @@ struct SessionView {
         std::make_shared<std::vector<DeployableState> const>();
     std::shared_ptr<std::vector<FlagState> const> flags =
         std::make_shared<std::vector<FlagState> const>();
-    /// The published world's rubber patches, copied straight through like `deployables`.
+    /// The published world's rubber patches, copied straight through like `deployables`;
+    /// assembleFrame copies them into `FrameScene::rubber_patches`.
     std::shared_ptr<std::vector<RubberPatch> const> rubber_patches =
         std::make_shared<std::vector<RubberPatch> const>();
     /// The presentation of the published world (every agent's by agent id, every flag's in
