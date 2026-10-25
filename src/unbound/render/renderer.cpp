@@ -23,6 +23,7 @@
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
+#include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/ski_dish.hpp"
@@ -38,6 +39,7 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -1920,6 +1922,39 @@ void drawProjectiles(SDL_Renderer* renderer, Camera const& camera, Slice const& 
             drawHoverMineSpinLine(renderer, camera, slice, s, position_z_mm, radius_mm,
                                   pose.vertical_yaw_rad, spin_color);
         }
+    }
+}
+
+void drawRubberPatches(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
+                       std::vector<RubberPatch> const& patches, std::int64_t now_ns) {
+    Color const payload = weapon::describe(weapon::PayloadType::k_rubber).color.value_or(Color{});
+    SDL_FColor const base{static_cast<float>(payload.r) / 255.0f,
+                          static_cast<float>(payload.g) / 255.0f,
+                          static_cast<float>(payload.b) / 255.0f, 1.0f};
+    std::int64_t const lifetime = toNanos(k_rubber_patch_lifetime_ns);
+    for (RubberPatch const& patch : patches) {
+        std::int64_t const age_ns = now_ns - toNanos(patch.spawn_tick);
+        if (age_ns < 0 || age_ns >= lifetime) continue;
+        std::optional<render::RubberSliceCircle> const circle =
+            render::rubberPatchSliceCircle(patch, slice);
+        if (!circle.has_value()) continue;
+
+        SDL_FColor fill = base;
+        fill.a = render::k_rubber_2d_fill_alpha;
+        std::vector<SDL_Vertex> vertices;
+        std::vector<int> indices;
+        appendArcFan(&vertices, &indices, camera, circle->along_mm, circle->z_mm, circle->radius_mm,
+                     0.0, 2.0 * k_pi, fill);
+        SDL_RenderGeometry(renderer, nullptr, vertices.data(), static_cast<int>(vertices.size()),
+                           indices.data(), static_cast<int>(indices.size()));
+
+        SDL_FColor rim = base;
+        rim.a = render::k_rubber_2d_fill_alpha +
+                (1.0f - render::k_rubber_2d_fill_alpha) * render::rubberPatchBlink(age_ns);
+        SDL_FPoint const center = worldToScreen(camera, circle->along_mm, circle->z_mm);
+        float const radius_px = static_cast<float>(circle->radius_mm * camera.pixels_per_mm);
+        drawScreenCircleOutline(renderer, center, radius_px, rim);
+        drawScreenCircleOutline(renderer, center, radius_px - 1.0f, rim);
     }
 }
 
