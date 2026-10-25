@@ -395,6 +395,7 @@ cc_test(
     srcs = ["udp_session_test.cc"],
     tags = ["requires-network"],
     deps = [
+        ":fragment",
         ":messages",
         ":net",
         ":reliable_stream",
@@ -403,6 +404,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
+        "//src/unbound/world:chat",
         "//unbound/common:suit",
         "//unbound/common:types",
         "//unbound/common:units",
