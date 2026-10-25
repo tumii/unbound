@@ -24,11 +24,12 @@ struct DeployableSpawn {
     std::int32_t shield_max = 0;
     DeployableKind kind = DeployableKind::k_box;
     /// The mine's blast payload -- k_mine only, copied from the placer's/thrower's own arm weapon
-    /// at creation; one of `armThrowPayloads()` (explosive, impulse, shock), the only values the
-    /// wire decoder accepts. When the mine explodes, `stepWorld` reads its push and payload from
-    /// the HOVER mine row of this payload (`weapon::armThrowWeapon(k_hover, payload)`), for a
-    /// placed ground mine too; that row is also the `ExplosionEvent::weapon`. A payload outside
-    /// that set reads the explosive hover mine's row.
+    /// at creation; one of `armThrowPayloads()` (explosive, impulse, shock, rubber), the only
+    /// values the wire decoder accepts. When the mine explodes, `stepWorld` reads its push and
+    /// payload from the HOVER mine row of this payload (`weapon::armThrowWeapon(k_hover,
+    /// payload)`), for a placed ground mine too; that row is also the `ExplosionEvent::weapon` and,
+    /// for `k_rubber`, the `RubberPatch::source_weapon` of the patch its burst leaves. A payload
+    /// outside that set reads the explosive hover mine's row.
     /// \todo ISSUE 26-09-19-14 Single source of truth for projectile and payload numbers
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
     /// Whether this mine settled from a flying, hovering chassis (`ContactRule::hovers`,

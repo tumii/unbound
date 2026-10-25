@@ -11,6 +11,7 @@
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -456,12 +457,21 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 ///   by this many slots (floored at 0), so a placed item still on the field counts against the
 ///   pouch exactly like an unspent slot -- ignored for every other arm item. Default 0 (no effect)
 ///   for a caller with no world deployables of its own (every existing call site but stepWorld's).
+///   `rubber_patches`: every surface contact of this tick (map edge, region wall, structure or
+///   deployable face, floor, ceiling) for which `touchesRubberPatch(rubber_patches, now, capsule
+///   axis at the resolved pose, capsule radius, n)` (physics/rubber_patch.hpp) holds and
+///   `rubberBounce(velocity, n)` has a value takes that reflection instead of the ordinary
+///   resolution and removes no speed, so it adds nothing to `AgentStepOutput::impact_hitpoints`.
+///   The capsule axis runs from `capsule radius` to `capsule height - capsule radius` above the
+///   feet position the contact resolved the body to. Every other contact resolves as before. An
+///   empty span (the default) gives exactly the result without patches.
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` as for the five-argument
 ///   form.
 /// \todo ISSUE 26-09-02-02 Jet gravity gating: record it once, document it, test it
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint, std::span<StructurePrimitive const> solids,
-               std::uint8_t live_owned_placed_count = 0);
+               std::uint8_t live_owned_placed_count = 0,
+               std::span<RubberPatch const> rubber_patches = {});
 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the

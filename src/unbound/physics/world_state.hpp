@@ -73,6 +73,15 @@ struct WorldStepTiming {
 ///   `resolveFlagTouches` (which likewise skips any agent `isOvercharged` this same post-step
 ///   tick -- neither grab nor return nor capture) -- an empty `prev.flags` reproduces
 ///   byte-identical results to before flags existed.
+///   Rubber patches: `next.rubber_patches` starts as `prev.rubber_patches` minus every patch with
+///   `next.tick - spawn_tick >= k_rubber_patch_lifetime_ns`, right after the deployables are
+///   carried; that list goes to every agent `step`/`stepAuthored`, every late round's catch-up and
+///   every `stepProjectile` of the tick (each tests activity at its own tick); every explosion of
+///   the tick whose payload is `k_rubber` (a despawning round's or a mine's, chain reactions
+///   included) then appends one `RubberPatch{explosion.position, explosion.source_weapon,
+///   next.tick}`; for a mine that weapon is the hover mine row of its payload
+///   (`weapon::armThrowWeapon(k_hover, k_rubber)`), for a placed ground mine too. A rubber burst
+///   pushes and damages no one.
 ///   `timing_out` (optional) receives the per-phase costs; pass nullptr on the hot deterministic
 ///   path where timing isn't wanted. `events_out` (optional) receives the tick's damage + death +
 ///   deployable-damage/-destroyed events for attribution stats -- a deterministic side-channel

@@ -107,6 +107,12 @@ cc_test(
 )
 
 cc_library(
+    name = "rubber_patch",
+    hdrs = ["rubber_patch.hpp"],
+    deps = ["//unbound/common:units"],
+)
+
+cc_library(
     name = "shock",
     hdrs = ["shock.hpp"],
     deps = ["//unbound/common:units"],
@@ -250,6 +256,7 @@ cc_library(
         ":damage",
         ":flag",
         ":loadout",
+        ":rubber_patch",
         ":shield",
         ":shock",
         ":weapon_rating",
@@ -274,6 +281,22 @@ cc_test(
         ":shock",
         ":weapon_rating",
         "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The rubber payload's table relations and readout line.
+cc_test(
+    name = "rubber_payload_test",
+    srcs = ["rubber_payload_test.cc"],
+    deps = [
+        ":loadout",
+        ":loadout_stats",
+        ":rubber_patch",
+        "//unbound/common:extension",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "@googletest//:gtest",

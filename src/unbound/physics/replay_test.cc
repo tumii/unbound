@@ -16,10 +16,12 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/rubber_patch.hpp"
 
 // Locks in the core determinism property stepWorld() exists to provide: a
 // recorded (initial WorldState + per-tick WorldInput) stream re-simulates to
@@ -1235,6 +1237,75 @@ TEST(ReplayTest, ProtectorAndMinePlacementWorldReSimulatesIdentically) {
     }
     EXPECT_TRUE(saw_protector) << "test setup: the protector was never placed";
     EXPECT_TRUE(saw_placed_mine) << "test setup: the ground_mine was never placed";
+}
+
+// A thrown impact rubber grenade bursts on the floor, its patch bounces a falling agent and a
+// bouncy round, and the whole run -- patches included -- re-simulates bit-for-bit.
+TEST(ReplayTest, RubberThrowAndBounceWorldReSimulatesIdentically) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.rules.slice = Slice{};
+    weapon::WeaponType const grenade = weapon::WeaponType::k_grenade_impact_rubber;
+    PlayerState thrower = makeAgent(0, 0.0, 0.0, 0.0, suit::SuitType::k_medium);
+    thrower.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = grenade;
+    thrower.spawn.arm_weapon = grenade;
+    thrower.live.arm.item = armItemForWeapon(grenade);
+    thrower.live.arm.items_ready = armCapacity(thrower.spawn.suit_type, thrower.live.arm.item);
+    // Falls onto the spot the grenade is aimed at, late enough for the patch to be there.
+    PlayerState faller = makeAgent(1, 3000.0, 0.0, 30'000.0, suit::SuitType::k_light);
+    initial.agents = {thrower, faller};
+    initial.projectiles.push_back(makeProjectile(weapon::ProjectileType::k_grenade, 1'000'003,
+                                                 3000.0, 1500.0, 20'000.0, 0.0, 0.0, 0.0));
+    initial.projectiles.back().spawn.weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
+
+    int const ticks = 400;
+    std::vector<WorldInput> inputs;
+    for (int t = 0; t < ticks; ++t) {
+        PlayerInputState in;
+        in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t + 1) * 10'000'000);
+        in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
+        in.intents.throw_held = t < 20;
+        WorldInput wi;
+        wi.agent_inputs = {in, PlayerInputState{}};
+        inputs.push_back(std::move(wi));
+    }
+
+    auto const rubber_signature = [](WorldState const& w) {
+        std::vector<std::int64_t> sig = signature(w);
+        sig.push_back(static_cast<std::int64_t>(w.rubber_patches.size()));
+        for (RubberPatch const& p : w.rubber_patches) {
+            sig.push_back(toMillimeters(p.center.x));
+            sig.push_back(toMillimeters(p.center.y));
+            sig.push_back(toMillimeters(p.center.z));
+            sig.push_back(static_cast<std::int64_t>(p.source_weapon));
+            sig.push_back(toNanos(p.spawn_tick));
+        }
+        return sig;
+    };
+
+    std::vector<std::vector<std::int64_t>> trajectory_a;
+    WorldState a = initial;
+    bool saw_patch = false;
+    bool faller_rose = false;
+    for (int t = 0; t < ticks; ++t) {
+        a = stepWorld(a, inputs[static_cast<std::size_t>(t)], map);
+        trajectory_a.push_back(rubber_signature(a));
+        if (!a.rubber_patches.empty()) saw_patch = true;
+        for (PlayerState const& p : a.agents) {
+            if (saw_patch && p.spawn.agent_id == 1 && p.live.body.velocity.z > 0 * mm / s) {
+                faller_rose = true;
+            }
+        }
+    }
+
+    WorldState b = initial;
+    for (int t = 0; t < ticks; ++t) {
+        b = stepWorld(b, inputs[static_cast<std::size_t>(t)], map);
+        ASSERT_EQ(rubber_signature(b), trajectory_a[static_cast<std::size_t>(t)])
+            << "rubber replay diverged at tick " << t;
+    }
+    EXPECT_TRUE(saw_patch) << "test setup: the rubber grenade never burst";
+    EXPECT_TRUE(faller_rose) << "test setup: the faller never bounced on the patch";
 }
 
 }  // namespace

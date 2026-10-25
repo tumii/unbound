@@ -36,6 +36,7 @@
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -610,6 +611,94 @@ TEST(NetSessionTest, CorrectionsAreNoOpsWhenPredictionIsPerfect) {
     EXPECT_GT(corrections_checked, 40);  // the property was actually exercised
     // Only the unprimed ramp-up tags may drop as late; steady state loses none.
     EXPECT_LE(server.lateControlsDropped(), k_lead + k_latency);
+}
+
+// A joiner falling onto a host's rubber patch: the patch rides every snapshot, the joiner predicts
+// the elastic bounce exactly, so every reconciliation is a no-op and the joiner's world holds the
+// server's patches at each snapshot tick.
+TEST(NetSessionTest, JoinerFallingOntoAHostRubberPatchReconcilesWithoutACorrection) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
+    server.setAuthored(ego);
+    WorldState seeded = server.state();
+    RubberPatch patch;
+    patch.center = Vec3Point<ExactLength>{0 * mm, 0 * mm, 500 * mm};
+    patch.source_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    patch.spawn_tick = seeded.tick;
+    seeded.rubber_patches = {patch};
+    server.resetWorld(map, seeded);
+    ASSERT_EQ(server.state().rubber_patches.size(), 1U);
+    GameClient client(map, ego, server.state(), 512);
+
+    constexpr int k_latency = 3;
+    constexpr int k_lead = k_latency + 1;
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    LoopbackLink link(cond);
+
+    int corrections_checked = 0;
+    bool bounced = false;
+    std::int64_t last_applied = -1;
+    for (int t = 1; t <= 200; ++t) {
+        link.advance();
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) <= last_applied) continue;
+            last_applied = toNanos(snap.tick);
+            EXPECT_EQ(snap.rubber_patches.size(), 1U) << "loop " << t;
+            std::vector<std::int64_t> const before = worldSignature(client.state());
+            client.applySnapshot(snap);
+            EXPECT_EQ(before, worldSignature(client.state()))
+                << "reconciliation was not a no-op at loop " << t;
+            ASSERT_EQ(client.state().rubber_patches.size(), 1U);
+            EXPECT_EQ(client.state().rubber_patches.front().spawn_tick, patch.spawn_tick);
+            ++corrections_checked;
+        }
+        std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
+        while (toNanos(client.tick()) < target) {
+            sendPredicted(client, PlayerInputState{}, link.client());
+        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
+        server.tick();
+        for (PlayerState const& a : server.state().agents) {
+            if (a.spawn.agent_id == ego && a.live.body.velocity.z > 1000 * mm / s) bounced = true;
+        }
+        if (t % 5 == 0) link.server().send(server.snapshot());
+    }
+    EXPECT_TRUE(bounced) << "test setup: the joiner never bounced on the patch";
+    EXPECT_GT(corrections_checked, 20);
+}
+
+// GameServer keeps `initial.rubber_patches` as given, through both its world constructor and
+// resetWorld.
+TEST(NetSessionTest, ServerKeepsTheInitialRubberPatchesThroughConstructorAndResetWorld) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0)};
+    RubberPatch patch;
+    patch.center = Vec3Point<ExactLength>{1234 * mm, -56 * mm, 789 * mm};
+    patch.source_weapon = weapon::WeaponType::k_mine_rubber;
+    patch.spawn_tick = initial.tick;
+    initial.rubber_patches = {patch, patch};
+    initial.rubber_patches.back().source_weapon = weapon::WeaponType::k_grenade_sticky_rubber;
+
+    auto const expect_kept = [&](WorldState const& w) {
+        ASSERT_EQ(w.rubber_patches.size(), 2U);
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(w.rubber_patches[i].center.x, initial.rubber_patches[i].center.x) << i;
+            EXPECT_EQ(w.rubber_patches[i].center.y, initial.rubber_patches[i].center.y) << i;
+            EXPECT_EQ(w.rubber_patches[i].center.z, initial.rubber_patches[i].center.z) << i;
+            EXPECT_EQ(w.rubber_patches[i].source_weapon, initial.rubber_patches[i].source_weapon)
+                << i;
+            EXPECT_EQ(w.rubber_patches[i].spawn_tick, initial.rubber_patches[i].spawn_tick) << i;
+        }
+    };
+    GameServer built(map, initial, 64);
+    expect_kept(built.state());
+    GameServer reset(map, Slice{}, 64);
+    reset.resetWorld(map, initial);
+    expect_kept(reset.state());
 }
 
 // An UNCLAMPED (free-heading) networked session must reconcile exactly like a

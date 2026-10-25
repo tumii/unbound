@@ -17,6 +17,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
@@ -127,6 +128,12 @@ std::string grenadePayloadDescription(weapon::PayloadType payload) {
                    " % of the target's current energy; overcharges it for " +
                    formatSecondsTrimmed(overchargeSeconds()) +
                    " s (no energy regen, arm disabled); a direct hit drops a carried flag.";
+        case weapon::PayloadType::k_rubber:
+            return "Rubber: no damage or push; for " +
+                   formatSecondsTrimmed(static_cast<double>(toNanos(k_rubber_patch_lifetime_ns)) *
+                                        1e-9) +
+                   " s every surface within its splash that faces the burst returns a bounce at "
+                   "full speed and deals no landing damage.";
         default:
             break;  // no arm grenade carries any other payload
     }

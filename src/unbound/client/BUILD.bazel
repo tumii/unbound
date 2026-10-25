@@ -97,6 +97,7 @@ cc_library(
         "//unbound/state:deployable",
         "//unbound/state:events",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
     ],
 )
@@ -114,11 +115,13 @@ cc_test(
         # render/visuals.hpp's beamMuzzleFromFlight, which the two headers' own Doxygen names each
         # other over -- no production :remote_projectile_reconstructor dependency on render.
         "//src/unbound/render:visuals",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/kinematics:tuning",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
         "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest_main",

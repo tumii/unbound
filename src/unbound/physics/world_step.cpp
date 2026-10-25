@@ -28,7 +28,9 @@
 #include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/state/agent_presentation.hpp"
@@ -83,20 +85,21 @@ bool settledMine(ProjectileState const& p) {
 /// \brief Advances `round`, spawned late at its authored tick `from`, through every tick from
 ///   `from` up to but not including `to` (each step with that tick as its clock, against `solids`,
 ///   no agent judged), so it enters `to` where an in-time spawn would; nullopt when it expires on
-///   the way. Stops early once it despawns or a hover mine settles: the round enters `to` in that
-///   state, and its despawn, blast or conversion happens at `to`. For a `k_shockwave` body that
-///   does not expire, appends to `sweeps_out` one `LateShockwaveSweep` per step after which it is
-///   `k_free`, not `should_despawn` and without `left_map_at` (in tick order); appends nothing
-///   otherwise.
+///   the way; every step sees `rubber_patches`. Stops early once it despawns or a hover mine
+///   settles: the round enters `to` in that state, and its despawn, blast or conversion happens at
+///   `to`. For a `k_shockwave` body that does not expire, appends to `sweeps_out` one
+///   `LateShockwaveSweep` per step after which it is `k_free`, not `should_despawn` and without
+///   `left_map_at` (in tick order); appends nothing otherwise.
 std::optional<ProjectileState> catchUpLateRound(ProjectileState round, TickPoint from, TickPoint to,
                                                 GameMap const& map,
                                                 MovementConstraint const& constraint,
                                                 std::span<StructurePrimitive const> solids,
+                                                std::span<RubberPatch const> rubber_patches,
                                                 std::vector<LateShockwaveSweep>& sweeps_out) {
     bool const shockwave = projectileBody(round) == weapon::ProjectileType::k_shockwave;
     std::vector<LateShockwaveSweep> sweeps;
     for (TickPoint tick = from; tick < to; tick += k_physics_tick_ns * ns) {
-        round = stepProjectile(round, map, tick, constraint, solids);
+        round = stepProjectile(round, map, tick, constraint, solids, rubber_patches);
         if (isProjectileExpired(round, tick)) return std::nullopt;
         if (shockwave && round.live.motion == ProjectileMotion::k_free &&
             !round.live.should_despawn && !round.live.left_map_at.has_value()) {
@@ -189,6 +192,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // deployables above.
     next.flags = prev.flags;
     next.rules.flag_return_ns = prev.rules.flag_return_ns;
+    next.rubber_patches = prev.rubber_patches;
+    std::erase_if(next.rubber_patches, [&](RubberPatch const& patch) {
+        return next.tick - patch.spawn_tick >= k_rubber_patch_lifetime_ns;
+    });
     std::vector<StructurePrimitive> const solids = worldSolids(map, next.deployables);
     std::int64_t const agents_start_ns = steadyNs();
     NanosecondI64 const dt = k_physics_tick_ns * ns;
@@ -216,9 +223,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         AgentStep step_result =
             authored_list != nullptr
                 ? stepAuthored(prev.agents[i], in.controls, *authored_list, next.tick, map,
-                               constraint, solids, live_owned_placed_count)
+                               constraint, solids, live_owned_placed_count, next.rubber_patches)
                 : step(prev.agents[i], in, next.tick, map, constraint, solids,
-                       live_owned_placed_count);
+                       live_owned_placed_count, next.rubber_patches);
         PlayerState stepped = std::move(step_result.state);
         AgentStepOutput& output = step_result.output;
         if (output.impact_hitpoints > 0) {
@@ -315,8 +322,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                         FireEvent{fire->tick, fired.spawn.owner, fired.spawn.id, fired.spawn.weapon,
                                   fired.live.position, fired.live.velocity});
                 }
-                std::optional<ProjectileState> const caught_up = catchUpLateRound(
-                    fired, fire->tick, next.tick, map, constraint, solids, late_sweeps);
+                std::optional<ProjectileState> const caught_up =
+                    catchUpLateRound(fired, fire->tick, next.tick, map, constraint, solids,
+                                     next.rubber_patches, late_sweeps);
                 if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
             }
             agent.live.projectiles_spawned =
@@ -399,8 +407,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                       thrown.spawn.id, thrown.spawn.weapon,
                                                       thrown.live.position, thrown.live.velocity});
             }
-            std::optional<ProjectileState> const caught_up = catchUpLateRound(
-                thrown, thrown_action->tick, next.tick, map, constraint, solids, late_sweeps);
+            std::optional<ProjectileState> const caught_up =
+                catchUpLateRound(thrown, thrown_action->tick, next.tick, map, constraint, solids,
+                                 next.rubber_patches, late_sweeps);
             if (caught_up.has_value()) next.projectiles.push_back(*caught_up);
         }
     }
@@ -511,7 +520,8 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (ProjectileState& projectile : next.projectiles) {
         if (projectile.live.should_despawn || settledMine(projectile)) continue;
         Vec3<ExactSpeed> const v0 = projectile.live.velocity;
-        projectile = stepProjectile(projectile, map, next.tick, constraint, solids);
+        projectile =
+            stepProjectile(projectile, map, next.tick, constraint, solids, next.rubber_patches);
         if (events_out != nullptr && projectile.scratch.bounced_this_tick) {
             events_out->bounces.push_back(BounceEvent{
                 next.tick, projectile.spawn.owner, projectile.spawn.id, projectile.spawn.weapon,
@@ -649,6 +659,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                             yield_props.explosion_explosive_damage, p.spawn.owner,
                             p.spawn.owner_team, &next.agents, &next.projectiles, damage_out,
                             next.rules.friendly_fire, &next.deployables, deployable_damage_out);
+        if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
+            next.rubber_patches.push_back(
+                RubberPatch{explosion.position, explosion.source_weapon, next.tick});
+        }
         next.explosions.push_back(explosion);
         if (!struck.has_value()) continue;
         auto const target = std::ranges::find(
@@ -697,6 +711,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                 mine_yield.explosion_explosive_damage, mine.spawn.owner,
                                 mine.spawn.team_id, &next.agents, &next.projectiles, damage_out,
                                 next.rules.friendly_fire, &next.deployables, deployable_damage_out);
+            if (explosionPayload(explosion) == weapon::PayloadType::k_rubber) {
+                next.rubber_patches.push_back(
+                    RubberPatch{explosion.position, explosion.source_weapon, next.tick});
+            }
             next.explosions.push_back(explosion);
         }
     }

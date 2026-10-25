@@ -329,7 +329,8 @@ inline namespace game {
 }
 
 /// \brief The distinct payloads of the arm throwables, in `weapon::k_weapons` order of first
-///   appearance -- the loadout screen's payload options (today explosive, impulse, shock).
+///   appearance -- the loadout screen's payload options: explosive, impulse, shock, rubber, in that
+///   order.
 [[nodiscard]] constexpr std::span<weapon::PayloadType const> armThrowPayloads() {
     return detail::k_arm_throw_payloads;
 }

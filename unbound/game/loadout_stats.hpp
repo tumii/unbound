@@ -94,10 +94,15 @@ struct CapacityPipRow {
 /// \pre `chassis` is one of `armThrowBehaviors()` (unbound/game/loadout.hpp).
 [[nodiscard]] std::string grenadeChassisDescription(weapon::ImpactBehavior chassis);
 
-/// \brief One display line for `payload`: "Explosive: ...", "Kinetic: ...", "Shock: ...". The
-///   shock line carries `k_shock_damage_percent_of_energy` and `k_overcharge_ns` in seconds
-///   (unbound/game/shock.hpp), formatted like `meleeStatLines` (one decimal, a whole number without
+/// \brief One display line for `payload`: "Explosive: ...", "Impulse: ...", "Shock: ...",
+///   "Rubber: ...". The shock line carries `k_shock_damage_percent_of_energy` and `k_overcharge_ns`
+///   in seconds (unbound/game/shock.hpp), formatted like `meleeStatLines` (one decimal, a whole
+///   number without
 ///   ".0"), never literals. Pure.
+/// \detail The rubber line is exactly "Rubber: no damage or push; for <T> s every surface within
+///   its splash that faces the burst returns a bounce at full speed and deals no landing damage."
+///   with <T> = `k_rubber_patch_lifetime_ns` (unbound/game/rubber_patch.hpp) in seconds formatted
+///   like `formatSecondsTrimmed` (one decimal, a whole number without ".0").
 /// \pre `payload` is one of `armThrowPayloads()` (unbound/game/loadout.hpp).
 [[nodiscard]] std::string grenadePayloadDescription(weapon::PayloadType payload);
 

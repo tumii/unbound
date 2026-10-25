@@ -36,6 +36,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 
@@ -2295,6 +2296,98 @@ TEST(BoomJumpTest, ALateBoomJumpIsReachedByAsManyPartsAsTheInTimeOne) {
         EXPECT_EQ(late.parts_listing_author.size(), in_time.parts_listing_author.size())
             << "lag " << lag;
     }
+}
+
+// --- a late bouncy round crossing an active rubber patch ---
+
+// Rubber patches along the floor in front of the author, every one active from tick 1 on.
+std::vector<RubberPatch> floorPatches() {
+    std::vector<RubberPatch> out;
+    for (std::int64_t x = -4000; x <= 20'000; x += 2000) {
+        RubberPatch p;
+        p.center = pointAt(x, 0, 500);
+        p.source_weapon = WeaponType::k_grenade_impact_rubber;
+        p.spawn_tick = tickFromNanos(0);
+        out.push_back(p);
+    }
+    return out;
+}
+
+// Steps the author with authored, empty action lists: nothing is decided for it.
+WorldState idleAuthored(WorldState w, GameMap const& map, int ticks) {
+    for (int i = 0; i < ticks; ++i) {
+        PlayerControls controls;
+        controls.tick = nextTick(w.tick);
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(controls, {}));
+        w = stepWorld(w, wi, map);
+    }
+    return w;
+}
+
+struct DecidedThrow {
+    WorldState before;  // the world the throw tick starts from
+    WorldState after;   // the world the decide path produced with the throw
+    AgentAction action;
+};
+
+// Holds then releases a bouncy grenade aimed at the floor just ahead.
+std::optional<DecidedThrow> throwAtTheFloor(WorldState w, GameMap const& map) {
+    PlayerInputState in;
+    in.controls.aim_target = pointAt(800, 0, 0);
+    for (int t = 0; t < 400; ++t) {
+        in.intents.throw_held = t < 30;
+        Decided const d = decide(w, in, map);
+        std::optional<AgentAction> const a = onlyOfKind(d.actions, ActionKind::k_arm_throw);
+        if (a.has_value()) return DecidedThrow{w, d.world, *a};
+        w = d.world;
+    }
+    return std::nullopt;
+}
+
+std::optional<DecidedThrow> rubberFloorThrow(GameMap const& map, bool with_patches) {
+    WorldState w0 = loneAuthor();
+    giveArm(w0.agents[0], WeaponType::k_grenade_bouncy_explosive);
+    if (with_patches) w0.rubber_patches = floorPatches();
+    return throwAtTheFloor(w0, map);
+}
+
+TEST(LateApplyTest, ALateBouncyRoundCrossingARubberPatchBouncesLikeTheInTimeRound) {
+    GameMap const map = flatFloor();
+    int const lag = k_action_late_window_ticks;
+    std::optional<DecidedThrow> const thrown = rubberFloorThrow(map, true);
+    ASSERT_TRUE(thrown.has_value()) << "the grenade was never thrown";
+    std::uint64_t const id = thrown->action.first_projectile_id;
+
+    WorldState in_time = thrown->after;
+    bool bounced = false;
+    for (int i = 0; i < lag; ++i) {
+        in_time = idleAuthored(in_time, map, 1);
+        ProjectileState const* r = findRound(in_time, id);
+        if (r != nullptr && r->live.velocity.z > 0 * mm / s) bounced = true;
+    }
+    ASSERT_TRUE(bounced) << "test setup: the in-time round must bounce within the late window";
+
+    WorldStepEvents events;
+    WorldState const late =
+        applyActions(idleAuthored(thrown->before, map, lag), {thrown->action}, map, &events);
+    ASSERT_EQ(late.tick, in_time.tick);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    ProjectileState const* late_round = findRound(late, id);
+    ProjectileState const* ref_round = findRound(in_time, id);
+    ASSERT_NE(late_round, nullptr);
+    ASSERT_NE(ref_round, nullptr);
+    EXPECT_TRUE(samePoint(late_round->live.position, ref_round->live.position));
+    EXPECT_TRUE(sameVelocity(late_round->live.velocity, ref_round->live.velocity));
+
+    // Not vacuous: without the patches the same throw ends the window in another state.
+    std::optional<DecidedThrow> const plain = rubberFloorThrow(map, false);
+    ASSERT_TRUE(plain.has_value());
+    WorldState const plain_late =
+        applyActions(idleAuthored(plain->before, map, lag), {plain->action}, map, nullptr);
+    ProjectileState const* plain_round = findRound(plain_late, plain->action.first_projectile_id);
+    ASSERT_NE(plain_round, nullptr);
+    EXPECT_FALSE(sameVelocity(plain_round->live.velocity, late_round->live.velocity));
 }
 
 }  // namespace
