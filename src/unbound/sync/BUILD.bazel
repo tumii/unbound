@@ -144,6 +144,7 @@ cc_test(
         "//unbound/state:explosion",
         "//unbound/state:flag",
         "//unbound/state:projectile",
+        "//unbound/state:rubber_patch",
         "//unbound/state:rules",
         "//unbound/state:world",
         "@googletest//:gtest",
