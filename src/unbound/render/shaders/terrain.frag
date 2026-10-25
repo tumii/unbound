@@ -22,6 +22,16 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 height_line_color;   // straight rgba, topographic height-line colour; alpha is strength
 } u;
 
+// Rubber patches, pushed at slot 1 (render/rubber_patch_visual.hpp RubberPatchFragUniforms). A
+// fragment is painted when it lies within a patch's radius of its centre and faces the centre,
+// the same rule the simulation bounces on; the outer rim band adds the patch's emissive glow.
+layout(set = 3, binding = 1) uniform RubberParams {
+    vec4 center_radius[16];  // xyz: centre (mm); w: radius (mm)
+    vec4 rim[16];            // x: rim emissive amount
+    vec4 color;              // rgb: payload colour
+    vec4 params;             // x: count, y: rim width (mm), z: fill strength
+} rubber;
+
 // ---------------------------------------------------------------------------
 // Tuning constants (k_...): hand-edited between sessions -- do not silently
 // revert. Calibrated for the 800 m rolling-hills map (maps/rolling_hills).
@@ -90,7 +100,8 @@ void main() {
     float diffuse = overview ? 0.0 : k_diffuse;
     vec3 n = normalize(v_normal);
     float lambert = max(dot(n, normalize(k_light_dir)), 0.0);
-    vec3 lit = base * (ambient + diffuse * lambert);
+    float light = ambient + diffuse * lambert;
+    vec3 lit = base * light;
 
     if (overview) {
         float g = k_overview_gray_min + (k_overview_gray_max - k_overview_gray_min) * t;
@@ -106,13 +117,26 @@ void main() {
         lineMask(v_world_pos.z, k_contour_spacing_mm, k_contour_line_width_px);
     lit = mix(lit, u.height_line_color.rgb, contour_mask * u.height_line_color.a);
 
+    vec3 emissive = vec3(0.0);
+    vec3 rubber_n = normalize(v_normal);
+    int rubber_count = int(rubber.params.x);
+    for (int i = 0; i < rubber_count; ++i) {
+        vec3 to_c = rubber.center_radius[i].xyz - v_world_pos;
+        float d = length(to_c);
+        float r = rubber.center_radius[i].w;
+        if (d <= r && dot(rubber_n, to_c) >= 0.0) {
+            lit = mix(lit, rubber.color.rgb * light, rubber.params.z);
+            if (d >= r - rubber.params.y) emissive += rubber.color.rgb * rubber.rim[i].x;
+        }
+    }
+
     // Fog is skipped in overview so the whole map stays visible, not faded to
     // the clear color.
-    vec3 color = lit;
+    vec3 color = lit + emissive;
     if (!overview) {
         float dist = length(v_world_pos - u.camera_pos_mm.xyz);
         float fog = clamp(exp(-k_fog_density_per_mm * dist), 0.0, 1.0);
-        color = mix(k_fog_color, lit, fog);
+        color = mix(k_fog_color, lit, fog) + emissive * fog;
     }
 
     out_color = vec4(color, 1.0);

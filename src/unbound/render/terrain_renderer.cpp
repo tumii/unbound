@@ -35,10 +35,10 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
-    // One uniform buffer per stage: vertex set = 1 (MVP), fragment set = 3
-    // (fog/palette params). SDL infers the set from the stage; num_uniform_
-    // buffers is the count within that stage's uniform set.
-    info.num_uniform_buffers = 1;
+    // Vertex set = 1 holds one uniform buffer (MVP); fragment set = 3 holds two
+    // (slot 0 fog/palette params, slot 1 rubber patches). SDL infers the set from
+    // the stage; num_uniform_buffers is the count within that stage's uniform set.
+    info.num_uniform_buffers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? 2 : 1;
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, &info);
     if (shader == nullptr) fail("SDL_CreateGPUShader failed");
     return shader;
@@ -265,7 +265,8 @@ TerrainRenderer::~TerrainRenderer() {
 
 void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                              float const mvp[16], float camera_x_mm, float camera_y_mm,
-                             float camera_z_mm, bool overview) {
+                             float camera_z_mm, bool overview,
+                             render::RubberPatchFragUniforms const& rubber) {
     if (m_pipeline == nullptr || m_chunks.empty()) return;
 
     VertUniforms vert_uniforms;
@@ -304,6 +305,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
     // biased pipeline (see header comment). Vertex/index buffer bindings
     // above persist across the pipeline switch within this render pass.
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     std::optional<std::size_t> last_unbiased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (chunk.biased) continue;
@@ -312,6 +314,7 @@ void TerrainRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                      chunk.vertex_offset, 0);
     }
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline_biased);
+    SDL_PushGPUFragmentUniformData(cmd, 1, &rubber, sizeof(rubber));
     std::optional<std::size_t> last_biased_layer;
     for (ChunkDraw const& chunk : m_chunks) {
         if (!chunk.biased) continue;

@@ -1707,6 +1707,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_3D"],
     visibility = ["//visibility:public"],
     deps = [
+        ":rubber_patch_visual",
         ":anatomy_mesh",
         ":imgui_ui_scale",
         ":ui_scale",
@@ -1803,6 +1804,7 @@ cc_library(
     hdrs = ["terrain_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":rubber_patch_visual",
         ":region_wall_mesh",
         ":terrain_frag",
         ":terrain_mesh",
@@ -1847,6 +1849,7 @@ cc_library(
     hdrs = ["structure_renderer.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":rubber_patch_visual",
         ":structure_frag",
         ":structure_mesh",
         ":structure_vert",
