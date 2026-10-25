@@ -1680,4 +1680,45 @@ TEST(InputForTickTest, AgentPitchHoldsUntilTheFirstLook) {
     EXPECT_LT(after.controls.view_pitch, level.controls.view_pitch);
 }
 
+// --rubber-patch X,Y,Z: mm triples, repeatable, accumulated in flag order.
+TEST(ParseSceneArgsTest, RubberPatchesAreEmptyByDefault) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).rubber_patches.empty());
+}
+
+TEST(ParseSceneArgsTest, RubberPatchParsesAnMmTriple) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--rubber-patch", "0,2000,500"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    auto const& patches = std::get<SceneScript>(result).rubber_patches;
+    ASSERT_EQ(patches.size(), 1u);
+    EXPECT_DOUBLE_EQ(patches[0].x, 0.0);
+    EXPECT_DOUBLE_EQ(patches[0].y, 2000.0);
+    EXPECT_DOUBLE_EQ(patches[0].z, 500.0);
+}
+
+TEST(ParseSceneArgsTest, RepeatedRubberPatchesAccumulateInFlagOrder) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs(
+        {"--out", "/tmp/s", "--rubber-patch", "1,2,3", "--rubber-patch", "-4.5,5,6"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    auto const& patches = std::get<SceneScript>(result).rubber_patches;
+    ASSERT_EQ(patches.size(), 2u);
+    EXPECT_DOUBLE_EQ(patches[0].x, 1.0);
+    EXPECT_DOUBLE_EQ(patches[0].z, 3.0);
+    EXPECT_DOUBLE_EQ(patches[1].x, -4.5);
+    EXPECT_DOUBLE_EQ(patches[1].y, 5.0);
+    EXPECT_DOUBLE_EQ(patches[1].z, 6.0);
+}
+
+TEST(ParseSceneArgsTest, MalformedRubberPatchIsAnErrorNamingTheFlag) {
+    for (std::string_view const bad : {"1,2", "1,2,3,4", "1,x,3", "", "nan,0,0", "inf,0,0"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--rubber-patch", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result),
+                  "invalid --rubber-patch '" + std::string(bad) + "'");
+    }
+}
+
 }  // namespace
