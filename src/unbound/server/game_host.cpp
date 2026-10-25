@@ -757,6 +757,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
             if (message.text.empty()) break;
             std::int64_t const now_ns =
                 static_cast<std::int64_t>(m_ticks_since_start) * k_physics_tick_ns;
+            // ISSUE 26-10-26-02 A reconnect resets the chat cooldown
             if (!tryChatLine(joiner->chat_cooldown, now_ns, k_chat_server_tolerance_ns)) {
                 std::string const wait_line =
                     chatBlockedLine(chatCooldownRemainingNs(joiner->chat_cooldown, now_ns));
@@ -1110,6 +1111,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // are also each client's next delta baseline, and the lean bytes are
         // identical for everyone (no delta compression on them); each datagram
         // carries its joiner's own actions-received marker in its header.
+        // ISSUE 26-10-26-03 Large full snapshots are fragile under packet loss
         std::vector<std::byte> const full_bytes =
             serializeWorldState(m_server.state(), SnapshotSections::k_full);
         std::vector<std::byte> const lean_bytes = serializeWorldState(

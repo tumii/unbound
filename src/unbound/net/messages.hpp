@@ -54,9 +54,10 @@ enum class MessageType : std::uint8_t {
     k_roster = 11,               ///< server -> client: agent_id -> name/color for known players
     k_server_info_request = 12,  ///< anyone -> server: out-of-band browser query
     k_server_info = 13,          ///< server -> querier: name/map/players (never latches)
-    k_stats = 14,                ///< server -> client: per-agent scoreboard stats
-    k_session_info = 15,         ///< server -> client: movement clamp + shared respawn delay
-    k_hit_confirm = 16,          ///< server -> client: your shot damaged another agent
+    /// \todo ISSUE 26-10-26-05 k_stats is one message for all rows
+    k_stats = 14,         ///< server -> client: per-agent scoreboard stats
+    k_session_info = 15,  ///< server -> client: movement clamp + shared respawn delay
+    k_hit_confirm = 16,   ///< server -> client: your shot damaged another agent
     // 17 retired: k_spawn_request is the reservation announcement itself,
     // so there is no separate client -> server marker message. Left unnumbered on purpose -- never
     // renumber a retired value.
