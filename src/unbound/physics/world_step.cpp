@@ -416,6 +416,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // hook starts flying from `grappleLaunchBasis`'s origin (the launcher's own muzzle, a pure
     // function of the state and the aim, not the drawn hand) with `hookLaunchVelocity`; the
     // basis is refined toward the deciding aim target as the throw loop does. A late cast catches
+    // ISSUE 26-10-25-06 A late grapple cast flies longer than the hook's flight time limit
     // its hook up to this tick with one `advanceGrappleHook` per tick of lateness (the late-round
     // catch-up's idea), stopping once the hook no longer flies. The tether pass below then flies
     // it one more tick.
