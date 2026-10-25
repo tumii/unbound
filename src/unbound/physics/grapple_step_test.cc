@@ -629,7 +629,6 @@ TEST(StepWorldGrappleSmokeTest,
         PlayerState const& a = world.agents.front();
         double const dx = static_cast<double>(toMillimeters(a.live.body.position.x)) - anchor_x;
         double const dy = static_cast<double>(toMillimeters(a.live.body.position.y)) - anchor_y;
-        // The rope holds the launcher muzzle (the rope's owner end), not the feet.
         Vec3<Length> const rope_end = grappleMuzzlePoint(a, weaponAimOf(a).frame);
         double const ex = rope_end.x.numerical_value_in(mm) - anchor_x;
         double const ey = rope_end.y.numerical_value_in(mm) - anchor_y;
@@ -1396,6 +1395,42 @@ TEST(CutRopesByDamageTest, RubberAndShockwaveNeverCut) {
     rubber_blast.spawn_timestamp = scene.world.tick;
     rubber_blast.position = pointAt(4000.0, 0.0, scene.centre_z_mm);
     scene.world.explosions = {rubber_blast};
+    cutRopesByDamage(&scene.world, bigFlatMap());
+    EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
+}
+
+TEST(CutRopesByDamageTest, ARoundThroughTheLauncherMuzzleCutsTheRopeAtItsOwnerEnd) {
+    CutScene scene = cutScene();
+    PlayerState const& owner = scene.world.agents[0];
+    Vec3<double> const muzzle = mmDoubles(grappleMuzzlePoint(owner, weaponAimOf(owner).frame));
+    double const clearance = bodyRadiusMm(weapon::WeaponType::k_disc_launcher_m) +
+                             grappleRow().rope_radius.numerical_value_in(mm);
+    ASSERT_GT(magnitude(muzzle - mmDoubles(capsuleCenter(owner))), clearance + 100.0);
+    scene.world.projectiles = {roundAcross(weapon::WeaponType::k_disc_launcher_m, 2, muzzle.z)};
+    scene.world.projectiles[0].live.prev_position = pointAt(muzzle.x, muzzle.y - 500.0, muzzle.z);
+    scene.world.projectiles[0].live.position = pointAt(muzzle.x, muzzle.y + 500.0, muzzle.z);
+    cutRopesByDamage(&scene.world, bigFlatMap());
+    EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_idle);
+}
+
+TEST(CutRopesByDamageTest, TheOwnersRoundFiredAwayFromAnUpAndBackRopeDoesNotCutIt) {
+    CutScene scene = cutScene();
+    PlayerState& owner = scene.world.agents[0];
+    owner.spawn.loadout.weapons[0] = weapon::WeaponType::k_disc_launcher_m;
+    owner.live.slots.current = 0;
+    owner.live.grapple.anchor = pointAt(-5000.0, 0.0, 8000.0);
+    WeaponAim const aim = weaponAimOf(owner);
+    Vec3<double> const start = mmDoubles(muzzlePoint(owner, aim, 0));
+    Vec3<double> const end = start + aim.frame * 1000.0;
+    Vec3<double> const rope_end = mmDoubles(grappleMuzzlePoint(owner, aim.frame));
+    double const clearance = bodyRadiusMm(weapon::WeaponType::k_disc_launcher_m) +
+                             grappleRow().rope_radius.numerical_value_in(mm);
+    ASSERT_GT(magnitude(start - rope_end), clearance);
+    ASSERT_GT(dot(aim.frame, start - rope_end), 0.0);
+    ProjectileState round = roundAcross(weapon::WeaponType::k_disc_launcher_m, 1, 0.0);
+    round.live.prev_position = pointAt(start.x, start.y, start.z);
+    round.live.position = pointAt(end.x, end.y, end.z);
+    scene.world.projectiles = {round};
     cutRopesByDamage(&scene.world, bigFlatMap());
     EXPECT_EQ(scene.world.agents[0].live.grapple.phase, GrapplePhase::k_attached);
 }
