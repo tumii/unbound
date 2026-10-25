@@ -58,6 +58,7 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
                           context.panels.loadout_screen_open, context.panels.key_walkthrough_open,
                           context.panels.tutorial_dialog_open);
     ActionLevels levels = out.input_live ? in.levels : ActionLevels{};
+    dropKeyLevels(*in.input_bindings, context.masked_keys, &levels);
 
     render::FovCommands fov_commands = app::fovCommandsFromLevels(levels, state.prev_action_levels);
     state.prev_action_levels = levels;

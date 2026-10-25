@@ -425,6 +425,8 @@ class Frame {
                     endHudDrags(m_s.assembly);
                 } else if constexpr (std::is_same_v<T, MapPan>) {
                     m_out.renderer.emplace_back(MapViewDrag{c.dx, c.dy});
+                } else if constexpr (std::is_same_v<T, SayVoiceLine>) {
+                    issue(m_s.request_ids, m_out.requests, VoiceRequest{0, c.call});
                 }
             },
             command);
@@ -447,6 +449,7 @@ class Frame {
             m_s.routing.chat_input_open = false;
         }
         m_out.routes.reserve(m_in.events.size());
+        m_voice_masked_keys = m_s.routing.voice_menu_keys;
         for (ShellEvent const& event : m_in.events) {
             EventRoute& route = m_out.routes.emplace_back();
             std::optional<RouteStage> stage = RouteStage::k_start;
@@ -460,6 +463,11 @@ class Frame {
                     route.forward_to_imgui = step.forward_to_imgui;
                     route.consumer = step.consumer;
                     if (step.consumer == RouteConsumer::k_quit) m_out.window.quit = true;
+                }
+                for (KeyCode const key : m_s.routing.voice_menu_keys) {
+                    if (std::ranges::find(m_voice_masked_keys, key) == m_voice_masked_keys.end()) {
+                        m_voice_masked_keys.push_back(key);
+                    }
                 }
                 for (ShellCommand const& command : step.commands) {
                     perform(command, event);
@@ -487,6 +495,12 @@ class Frame {
     /// \brief After the events: the relative mouse, the look and fly, the controls, the HUD
     ///   pointer, the funnel's view sync, the spectator cameras, the death frame and the listener.
     void afterEvents() {
+        if (m_s.routing.voice_menu.has_value() &&
+            !voiceMenuAllowed(
+                m_s.routing, m_frame_in,
+                routeContext(QuitEvent{}, releaseBindings(*m_in.bindings, m_s.cameras)))) {
+            m_s.routing.voice_menu.reset();
+        }
         CameraState const& cameras = m_s.cameras;
         bool const spectator_turns_view =
             cameras.spectator_camera.mode() == ui::SpectatorMode::k_free_fly ||
@@ -569,6 +583,7 @@ class Frame {
         controls_context.wheel_fov_step_in = m_wheel_fov_step_in;
         controls_context.wheel_fov_step_out = m_wheel_fov_step_out;
         controls_context.body_route = debugSpectateRoute(m_s.cameras);
+        controls_context.masked_keys = m_voice_masked_keys;
         m_out.controls = updateControls(m_s.controls, m_frame_in, controls_context);
 
         CameraRequest const death_camera =
@@ -739,6 +754,9 @@ class Frame {
         labels.spawn_exit_nagging =
             m_s.funnel.spawn_exit_refused_at_ns.has_value() &&
             m_in.now_ns - *m_s.funnel.spawn_exit_refused_at_ns < ui::k_spawn_exit_nag_ns;
+        if (m_s.routing.voice_menu.has_value()) {
+            labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu);
+        }
         labels.chat_own_team =
             cameras.spectating && !death.killcam_on && !death.death_zoom.has_value()
                 ? k_spectator_team
@@ -766,6 +784,7 @@ class Frame {
     std::optional<Ray3d> m_spectator_click_ray;
     std::optional<std::pair<float, float>> m_hud_press;
     bool m_spectator_look_held = false;
+    std::vector<KeyCode> m_voice_masked_keys;
     bool m_relative_mouse = false;
     MouseDelta m_mouse_left;
     bool m_playing = false;
