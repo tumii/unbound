@@ -7,9 +7,11 @@
 # cord's own angle and endpoint read clearly in profile: the camera's ~44 degree horizontal half-FOV
 # would not frame a --box 10000 at --distance 8000 (atan(10/8) = 51.3 degrees), while --box 5000 at
 # 12m needs only ~23 degrees, so both the box and the cord's own endpoint on its face are in frame.
-# 150ms: idle, before the tap. 220ms: line just cast (the tap's held tick is 200ms, so stepWorld's
-# release-edge launch lands on the very next tick, 210ms). 500/900/1300/1990ms: still attached (a
-# k_world hit does not count down -- it stays until cut). 2000ms: the cut tap (throw_held is a
+# 150ms: idle, before the tap. The tap launches the hook once the charge reaches the spin-up; the
+# hook then flies a slight arc and holds on the box's face after a few ticks (4 m at about 80 m/s),
+# so the line is seen growing from the hand to the face before it holds. Once attached it stays
+# until cut (a k_world hook does not count down), and the pre-tensioned rope pulls the agent toward
+# the box. 2000ms: the cut tap (throw_held is a
 # level, so this same tick's press consumes the cut -- see step()'s cut rule). 2050ms: cord gone.
 # Wrong: no box at all in frame, the line ending short of or past the box's face, ending in mid-air
 # instead of on it, gone already before 2000ms, still visible at 2050ms, or never appearing at all.

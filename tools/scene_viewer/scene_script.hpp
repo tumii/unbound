@@ -148,6 +148,14 @@ struct BoxStyleOverride {
     std::optional<std::array<float, 4>> outline_color;
 };
 
+/// \brief The `--pole` cylinder: its distance straight ahead of the spawn, its radius and its
+///   height above the ground, all in mm.
+struct PoleSpec {
+    double distance_mm = 0.0;
+    double radius_mm = 300.0;
+    double height_mm = 8000.0;
+};
+
 /// \brief One scripted agent's initial state: suit/loadout/weapons/arm/grenade like the ego's own
 ///   top-level flags, plus placement, team, initial facing and an optional carried flag.
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
@@ -393,6 +401,13 @@ struct SceneScript {
     /// Default-constructed (flag absent) has all three `nullopt`, i.e. the box is styled exactly
     /// like every other unstyled structure on the map.
     BoxStyleOverride box_style;
+    /// `--pole <distance_mm>[,<radius_mm>,<height_mm>]`: scene_viewer.cpp seeds one `k_frustum`
+    ///   cylinder (both radii `radius_mm`, default 300; from the ground to `height_mm`, default
+    ///   8000) centred `distance_mm` straight ahead of the spawn, as `--box` does -- a pole for the
+    ///   grapple rope to wrap. Every value must be positive; one value or all three. Malformed:
+    ///   the parse fails with `"invalid --pole '<value>'"` (scene_viewer exits 2). `nullopt` (the
+    ///   default) seeds nothing.
+    std::optional<PoleSpec> pole;
     /// `agents[0]` is the ego, always filled by `parseSceneArgs` from `suit`/`loadout_index`/
     /// `weapons`/`arm_item`/`ego_team` above plus `--spawn-xy`; each `--agent` occurrence appends
     /// one more, in argv order, at indices `1..N`. Every `SceneAction::agent` names an index into
