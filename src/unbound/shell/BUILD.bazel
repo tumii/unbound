@@ -841,6 +841,8 @@ cc_test(
         "//unbound/state:projectile",
         "//unbound/state:rubber_patch",
         "//unbound/test_support:quantity_matchers",
+        "//unbound/state:rope",
+        "//unbound/common:vec3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
