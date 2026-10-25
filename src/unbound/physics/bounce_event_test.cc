@@ -4,12 +4,15 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
@@ -88,10 +91,37 @@ TEST(BounceEventTest, BouncyGrenadeReportsItsFirstImpactWithAnUpwardVelocity) {
     EXPECT_QUANTITY_EQ(b.velocity.z, round.live.velocity.z);
 }
 
+// The drop and the run are derived so the round's bounce events end, and it rests for more than 50
+// ticks, before its fuse can end it: it falls at most k_drop_mm onto the floor starting just above
+// the event threshold, so its first impact is the only one at or above the threshold (the next one
+// is the restitution times it), and that impact lands well inside the fuse's bounce window.
 TEST(BounceEventTest, ARestingGrenadeReportsNone) {
+    constexpr WeaponType k_w = WeaponType::k_grenade_bouncy_explosive;
+    ASSERT_EQ(weapon::projectile(k_w), GrenadeProjectile::projectileKind());
+    weapon::Fuse const* fuse = extension<weapon::Fuse>(k_w);
+    ASSERT_NE(fuse, nullptr);
+    ASSERT_GT(fuse->bounce_window, 0 * ns);
+    ASSERT_GE(fuse->hard_fuse, fuse->bounce_window);
+
+    constexpr std::int64_t k_drop_mm = 300;
+    double const min_mm_s = static_cast<double>(k_bounce_event_min_speed_mm_s);
+    double const start_mm_s = 1.2 * min_mm_s;
+    double const g_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
+    double const impact_mm_s =
+        std::sqrt(start_mm_s * start_mm_s + 2.0 * g_mm_s2 * static_cast<double>(k_drop_mm));
+    ASSERT_LT(GrenadeProjectile::restitution() * impact_mm_s, min_mm_s)
+        << "setup: only the first impact may reach the event threshold";
+    double const fall_s = static_cast<double>(k_drop_mm) / start_mm_s;
+    double const tick_s = static_cast<double>(k_physics_tick_ns) * 1e-9;
+    double const window_s = static_cast<double>(fuse->bounce_window.numerical_value_in(ns)) * 1e-9;
+    ASSERT_LT(fall_s + 60.0 * tick_s, window_s) << "setup: the rest must start inside the window";
+    int const run_ticks =
+        static_cast<int>(fuse->hard_fuse.numerical_value_in(ns) / k_physics_tick_ns) + 20;
+
     GameMap const map = flatFloor();
     std::vector<Tick> const ticks =
-        run(worldWithFallingRound(WeaponType::k_grenade_bouncy_explosive, 300, -2000), map, 300);
+        run(worldWithFallingRound(k_w, k_drop_mm, -static_cast<std::int64_t>(start_mm_s)), map,
+            run_ticks);
     std::size_t last_bounce = 0;
     int bounces = 0;
     for (std::size_t i = 0; i < ticks.size(); ++i) {

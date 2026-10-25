@@ -30,6 +30,7 @@
 #include "src/unbound/shell/spawn_hold.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
+#include "src/unbound/ui/death_zoom.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spectate.hpp"
@@ -574,11 +575,32 @@ class Frame {
             updateDeath(m_s.death, m_s.screen, m_s.funnel, m_frame_in, m_s.cameras, funnelContext(),
                         m_s.request_ids, m_out.requests);
         applyFunnelEffects();
+        m_top_view_pose = topViewPoseOfFrame();
+        std::optional<CameraPose> death_zoom_camera;
+        if (m_s.death.death_zoom.has_value()) {
+            death_zoom_camera =
+                ui::deathZoomPose(m_s.death.death_zoom->start, m_top_view_pose,
+                                  m_frame_in.now_ns - m_s.death.death_zoom->started_ns);
+        }
         m_out.listener = updateListener(m_s.cameras, m_frame_in, death_camera, m_s.active_slice,
-                                        m_in.ego_velocity);
+                                        m_in.ego_velocity, death_zoom_camera);
         m_playing = m_s.screen.app_mode == AppMode::k_playing;
         m_connecting = m_s.screen.app_mode == AppMode::k_connecting;
         endFunnelFrame(m_s.funnel, m_s.screen);
+    }
+
+    /// \brief The whole map's top view at this frame's window aspect (16:9 without a height) and
+    ///   field of view.
+    [[nodiscard]] CameraPose topViewPoseOfFrame() const {
+        GameMap const& map = *m_in.map.map;
+        double const top_view_aspect =
+            m_in.window_height > 0
+                ? static_cast<double>(m_in.window_width) / static_cast<double>(m_in.window_height)
+                : 16.0 / 9.0;
+        return ui::topViewPose(
+            map.width_m * 1000.0, map.depth_m * 1000.0, m_in.map.max_terrain_mm,
+            render::verticalFovRad(m_out.controls.fov_target_deg, top_view_aspect),
+            top_view_aspect);
     }
 
     /// \brief The hot reload, the spectator camera's step, and the frame's HUD, scene and labels.
@@ -596,14 +618,7 @@ class Frame {
         double const sub_tick_frac =
             advanceSubTick(m_s.assembly, toNanos(local_view.world_tick), m_in.now_ns, tick_wall_ns);
 
-        double const top_view_aspect =
-            m_in.window_height > 0
-                ? static_cast<double>(m_in.window_width) / static_cast<double>(m_in.window_height)
-                : 16.0 / 9.0;
-        CameraPose const top_view_pose =
-            ui::topViewPose(map.width_m * 1000.0, map.depth_m * 1000.0, m_in.map.max_terrain_mm,
-                            render::verticalFovRad(m_out.controls.fov_target_deg, top_view_aspect),
-                            top_view_aspect);
+        CameraPose const& top_view_pose = m_top_view_pose;
         SpectatorStepContext step_context;
         step_context.chat_input_open = m_s.routing.chat_input_open;
         step_context.panels.settings_open = m_panels.settings_open;
@@ -747,6 +762,7 @@ class Frame {
     bool m_wheel_fov_step_in = false;
     bool m_wheel_fov_step_out = false;
     bool m_spectator_click = false;
+    CameraPose m_top_view_pose{};
     std::optional<Ray3d> m_spectator_click_ray;
     std::optional<std::pair<float, float>> m_hud_press;
     bool m_spectator_look_held = false;

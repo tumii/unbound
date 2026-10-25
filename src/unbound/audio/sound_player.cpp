@@ -53,10 +53,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
     };
     while (!stop_token.stop_requested()) {
         std::vector<SoundEvent> const events = queue->drain();
-        mixer.setListener(listener->read());
-        mixer.setScene(scenes->read());
-        mixer.setKindVolumes(kind_volumes->read());
-        for (SoundEvent const& event : events) mixer.push(event);
+        applySoundPoll(&mixer, events, listener->read(), scenes->read(), kind_volumes->read());
         float const gain = master_volume->read();
         for (int i = 0; i <= k_target_buffered_chunks &&
                         SDL_GetAudioStreamQueued(stream) < k_target_buffered_chunks * k_chunk_bytes;

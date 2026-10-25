@@ -845,5 +845,166 @@ TEST(RemoteProjectileReconstructorBounces, IngestingABounceEventChangesNothing) 
     EXPECT_TRUE(fresh.bounces().empty());
 }
 
+// ---- detonations() ------------------------------------------
+
+constexpr weapon::WeaponType k_explosive = weapon::WeaponType::k_disc_launcher_m;
+
+// A remote round of `w` fired straight down at the flat ground from 2 m.
+NetGameEvent makeDownwardShot(TickPoint tick, std::uint64_t projectile_id, weapon::WeaponType w) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = tick;
+    e.owner = k_remote_id;
+    e.projectile_id = projectile_id;
+    e.weapon = w;
+    e.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2'000 * mm};
+    e.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -50'000 * mm / s};
+    return e;
+}
+
+TEST(RemoteProjectileReconstructorDetonations, AnExplosiveRoundIntoTerrainGivesOneAtItsEnd) {
+    ASSERT_TRUE(yieldPropertiesForWeapon(k_explosive).has_explosion);
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 31, k_explosive);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    EXPECT_TRUE(reconstructor.detonations().empty());
+    int detonations = 0;
+    bool ended = false;
+    for (int i = 0; i <= 60; ++i) {
+        reconstructor.step(ticksAfter(fire.tick, i), map, constraint, {}, {});
+        bool const tracked = !reconstructor.projectiles().empty();
+        std::vector<ExplosionEvent> const& d = reconstructor.detonations();
+        if (!ended && !tracked) {
+            ended = true;
+            ASSERT_EQ(d.size(), 1U) << "at the step the round ends, tick " << i;
+            EXPECT_EQ(d[0].tick, ticksAfter(fire.tick, i));
+            EXPECT_EQ(d[0].owner, k_remote_id);
+            EXPECT_EQ(d[0].projectile_id, 31U);
+            EXPECT_EQ(d[0].weapon, k_explosive);
+            EXPECT_LT(d[0].position.z, fire.position.z);
+        } else {
+            EXPECT_TRUE(d.empty()) << "tick " << i;
+        }
+        detonations += static_cast<int>(d.size());
+    }
+    EXPECT_TRUE(ended) << "the round never reached the ground";
+    EXPECT_EQ(detonations, 1);
+}
+
+TEST(RemoteProjectileReconstructorDetonations, ACatchUpGivesItInTheCatchUpStep) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 32, k_explosive);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(ticksAfter(fire.tick, 60), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    ASSERT_EQ(reconstructor.detonations().size(), 1U);
+    EXPECT_EQ(reconstructor.detonations()[0].projectile_id, 32U);
+    reconstructor.step(ticksAfter(fire.tick, 61), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.detonations().empty());
+}
+
+TEST(RemoteProjectileReconstructorDetonations, ANonExplosiveRoundIntoTerrainGivesNone) {
+    weapon::WeaponType const w = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    ASSERT_FALSE(yieldPropertiesForWeapon(w).has_explosion);
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 33, w);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    for (int i = 0; i <= 60; ++i) {
+        reconstructor.step(ticksAfter(fire.tick, i), map, constraint, {}, {});
+        EXPECT_TRUE(reconstructor.detonations().empty()) << i;
+    }
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+}
+
+TEST(RemoteProjectileReconstructorDetonations, ALifetimeExpiryGivesNone) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent fire = makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 34, k_explosive);
+    fire.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 2'000'000 * mm};
+    fire.velocity = Vec3<ExactSpeed>{50'000 * mm / s, 0 * mm / s, 0 * mm / s};
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    std::optional<ProjectileState> last;
+    int i = 0;
+    for (; i < 3'000; ++i) {
+        reconstructor.step(ticksAfter(fire.tick, i), map, constraint, {}, {});
+        EXPECT_TRUE(reconstructor.detonations().empty()) << i;
+        if (reconstructor.projectiles().empty()) break;
+        last = reconstructor.projectiles()[0];
+    }
+    ASSERT_LT(i, 3'000) << "the round never expired";
+    ASSERT_TRUE(last.has_value());
+    EXPECT_GT(last->live.position.z, 1'000'000 * mm)
+        << "it must expire in the air, far from terrain";
+}
+
+TEST(RemoteProjectileReconstructorDetonations, AnIngestEndedRoundGivesNone) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 35, k_explosive);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(fire.tick, map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1U);
+    reconstructor.ingest({makeExplosionEvent(ticksAfter(fire.tick, 1), 35)}, constraint);
+    for (int i = 1; i <= 60; ++i) {
+        reconstructor.step(ticksAfter(fire.tick, i), map, constraint, {}, {});
+        EXPECT_TRUE(reconstructor.detonations().empty()) << i;
+    }
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+}
+
+TEST(RemoteProjectileReconstructorDetonations, IngestingAMeleeSwingChangesNothing) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent swing =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 0, weapon::WeaponType::k_none);
+    swing.kind = NetEventKind::k_melee_swing;
+    swing.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({swing}, constraint);
+    EXPECT_TRUE(reconstructor.projectiles().empty());
+    for (int i = 0; i <= 20; ++i) {
+        reconstructor.step(ticksAfter(swing.tick, i), map, constraint, {}, {});
+        EXPECT_TRUE(reconstructor.projectiles().empty()) << i;
+        EXPECT_TRUE(reconstructor.detonations().empty()) << i;
+    }
+
+    // A tracked round with the swing's id is left as it was.
+    NetGameEvent const fire = makeDownwardShot(ticksAfter(swing.tick, 30), 41, k_explosive);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(fire.tick, map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.projectiles().size(), 1U);
+    std::vector<ProjectileState> const before = reconstructor.projectiles();
+    NetGameEvent same_id = swing;
+    same_id.projectile_id = 41;
+    reconstructor.ingest({same_id}, constraint);
+    ASSERT_EQ(reconstructor.projectiles().size(), 1U);
+    EXPECT_QUANTITY_EQ(reconstructor.projectiles()[0].live.position.z, before[0].live.position.z);
+    EXPECT_TRUE(reconstructor.detonations().empty());
+}
+
+TEST(RemoteProjectileReconstructorDetonations, ResetClearsThem) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire =
+        makeDownwardShot(tickFromNanos(10 * k_physics_tick_ns), 36, k_explosive);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(ticksAfter(fire.tick, 60), map, constraint, {}, {});
+    ASSERT_FALSE(reconstructor.detonations().empty());
+    reconstructor.reset();
+    EXPECT_TRUE(reconstructor.detonations().empty());
+}
+
 }  // namespace
 }  // namespace unbound

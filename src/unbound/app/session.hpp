@@ -107,7 +107,6 @@ struct PredictedExplosion {
 ///   discarded -- authoritative state is never mutated. Empty when no projectiles are
 ///   aloft. Pure (no clock/IO); the session wiring turns each ticks_ahead into a play_at_ns
 ///   and queues the sound.
-/// \todo ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled);
@@ -413,13 +412,14 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   k_watching. Live: the live view is published as before, with an active PlaybackView
 ///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
 ///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
-///   recording keep running, but the live view is not published and its sounds and loops are
-///   dropped; instead a copy of the live view taken on entering is filled by a SpoolPublisher
-///   from the live reader at the clock's position (live, not at live), keeps the live forced
-///   team moves, mode changes, replay status, ping, connect progress, session profile, session info
-///   and team count, and is published. Returning to live republishes the live view the same
-///   iteration and resets its rounds (to a round_epoch above the spooled view's).
-///   Kill-cam: each new `spawn_release_buffer` request (nullable; request_id 0 and
+///   recording keep running, but the live view is not published and its loops and the sounds of
+///   every iteration that ends spooled (the one entering it included) are dropped; instead a copy
+///   of the live view taken on entering is filled by a SpoolPublisher from the live reader at the
+///   clock's position (live, not at live), keeps the live forced team moves, mode changes, replay
+///   status, ping, connect progress, session profile, session info and team count, and is
+///   published. Returning to live republishes the live view the same iteration, plays that
+///   iteration's sounds under the new live epoch and resets its rounds (to a round_epoch above the
+///   spooled view's). Kill-cam: each new `spawn_release_buffer` request (nullable; request_id 0 and
 ///   repeats ignored) calls `GameHost::releaseLocalSpawnHold` and leaves a running kill-cam.
 ///   Every server match event that `app::localDeathCause(event,
 ///   k_ego_agent_id, <suicide pending>)` classifies counts one more `SessionView::local_death`
@@ -532,18 +532,18 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   k_watching. Live: the live view is published as before, with an active PlaybackView
 ///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
 ///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
-///   recording keep running, but the live view is not published and its sounds and loops are
-///   dropped; instead a copy of the live view taken on entering is filled by a SpoolPublisher
-///   from the live reader at the clock's position (live, not at live), keeps the live forced
-///   team moves, mode changes, replay status, ping, connect progress, session profile, session info
-///   and team count, and is published. Returning to live republishes the live view the same
-///   iteration and resets its rounds (to a round_epoch above the spooled view's). A k_session_info
-///   received while spooled updates the live view without publishing it.
-///   Kill-cam as on the host, with these differences: a new `spawn_release_buffer`
-///   request (while the connection is not lost) sends k_spawn_release through the reliable
-///   stream; the deaths are counted and the kill-cam triggered by a received k_match_event that
-///   `app::localDeathCause(event, <this client's agent id>, <suicide pending>)` classifies (never
-///   while the id is k_unspawned_agent_id), the lead from the session's announced
+///   recording keep running, but the live view is not published and its loops and the sounds of
+///   every iteration that ends spooled (the one entering it included) are dropped; instead a copy
+///   of the live view taken on entering is filled by a SpoolPublisher from the live reader at the
+///   clock's position (live, not at live), keeps the live forced team moves, mode changes, replay
+///   status, ping, connect progress, session profile, session info and team count, and is
+///   published. Returning to live republishes the live view the same iteration and resets its
+///   rounds (to a round_epoch above the spooled view's). A k_session_info received while spooled
+///   updates the live view without publishing it. Kill-cam as on the host, with these differences:
+///   a new `spawn_release_buffer` request (while the connection is not lost) sends k_spawn_release
+///   through the reliable stream; the deaths are counted and the kill-cam triggered by a received
+///   k_match_event that `app::localDeathCause(event, <this client's agent id>, <suicide pending>)`
+///   classifies (never while the id is k_unspawned_agent_id), the lead from the session's announced
 ///   `SessionInfo::respawn_delay_s`, starting at the buffer's head when it arrives; a suicide is
 ///   pending from the moment its k_suicide_request is sent; the viewer is shown as this client's
 ///   snapshots had it.

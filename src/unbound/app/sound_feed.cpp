@@ -19,10 +19,6 @@ namespace unbound {
 
 namespace {
 
-/// \brief The mm/s-equivalent work rate that maps to full pitch lift (audio tuning; smaller is
-///   more sensitive).
-constexpr double k_carve_work_reference_mm_s = 8'000.0;
-
 Vec3d velocityMmPerS(Vec3<ExactSpeed> const& v) {
     return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
                  static_cast<double>(v.y.numerical_value_in(mm / s)),
@@ -55,17 +51,8 @@ SoundVec3 toSoundVelocity(Vec3<ExactSpeed> const& v) {
     return SoundVec3{mm_s.x, mm_s.y, mm_s.z};
 }
 
-double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
-    double const speed_prev = std::sqrt(dot(prev_vel, prev_vel));
-    double const speed_curr = std::sqrt(dot(curr_vel, curr_vel));
-    double const dissipation = std::max(0.0, speed_prev - speed_curr);
-    double turn = 0.0;
-    if (speed_prev > 1.0 && speed_curr > 1.0) {
-        double const cos_ang =
-            std::clamp(dot(prev_vel, curr_vel) / (speed_prev * speed_curr), -1.0, 1.0);
-        turn = std::acos(cos_ang) * speed_curr;
-    }
-    return std::min(1.0, (dissipation + turn) / k_carve_work_reference_mm_s);
+double attachCarveLevel(std::uint16_t attach_work_mm_s) {
+    return std::min(1.0, static_cast<double>(attach_work_mm_s) / k_attach_work_reference_mm_s);
 }
 
 std::array<double, 2> chaingunSpinLevels(PlayerState const& state, InventorySlot slot) {
@@ -83,20 +70,15 @@ std::array<double, 2> chaingunSpinLevels(PlayerState const& state, InventorySlot
     return {level, rotors == 2 ? level : 0.0};
 }
 
-SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64_t stamp_ns,
-                             std::map<std::uint64_t, Vec3d>* prev_velocity) {
+SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64_t stamp_ns) {
     SoundScene scene;
     scene.tape = tape;
     scene.stamp_ns = stamp_ns;
-    std::map<std::uint64_t, Vec3d> next_velocity;
     for (PlayerState const& agent : world.agents) {
-        Vec3d const vel = velocityMmPerS(agent.live.body.velocity);
-        next_velocity[agent.spawn.agent_id] = vel;
         if (agent.live.body.jetting) scene.loops.push_back(agentLoop(agent, LoopKind::k_jet));
         if (agent.live.body.ski_locked) {
             LoopSource attach = agentLoop(agent, LoopKind::k_attach);
-            auto const prev = prev_velocity->find(agent.spawn.agent_id);
-            attach.carve_work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
+            attach.carve_work = attachCarveLevel(agent.live.body.attach_work_mm_s);
             scene.loops.push_back(attach);
         }
         if (agent.live.body.skiing) scene.loops.push_back(agentLoop(agent, LoopKind::k_ski));
@@ -127,9 +109,99 @@ SoundScene collectSoundScene(WorldState const& world, TapeState tape, std::int64
         flyby.velocity = toSoundVelocity(projectile.live.velocity);
         scene.loops.push_back(flyby);
     }
-    *prev_velocity = std::move(next_velocity);
     return scene;
 }
+
+WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,
+                                  std::uint64_t local_agent) {
+    if (snapshot == nullptr) return world;
+    for (PlayerState& agent : world.agents) {
+        if (agent.spawn.agent_id == local_agent) continue;
+        auto const found = std::ranges::find_if(snapshot->agents, [&](PlayerState const& other) {
+            return other.spawn.agent_id == agent.spawn.agent_id;
+        });
+        if (found == snapshot->agents.end()) continue;
+        agent.live.body.jetting = found->live.body.jetting;
+        agent.live.body.skiing = found->live.body.skiing;
+        agent.live.body.ski_locked = found->live.body.ski_locked;
+        agent.live.body.attach_work_mm_s = found->live.body.attach_work_mm_s;
+        agent.live.vitals.overcharge_remaining_ns = found->live.vitals.overcharge_remaining_ns;
+        agent.live.slots.current = found->live.slots.current;
+        agent.live.slots.spin_ns = found->live.slots.spin_ns;
+    }
+    return world;
+}
+
+void observeAgentPositions(std::vector<PlayerState> const& agents,
+                           std::map<std::uint64_t, SoundVec3>* positions) {
+    for (PlayerState const& agent : agents) {
+        (*positions)[agent.spawn.agent_id] = toSoundVec3(agent.live.body.position);
+    }
+}
+
+std::vector<SoundEvent> killSoundEvents(MatchEventData const& event,
+                                        std::optional<std::uint64_t> local_agent,
+                                        std::map<std::uint64_t, SoundVec3> const& last_positions,
+                                        std::int64_t play_at_ns, std::int64_t epoch_ns) {
+    std::vector<SoundEvent> out;
+    if (event.kind != MatchEventKind::k_kill) return out;
+    SoundEvent death{
+        .kind = SoundKind::k_death, .play_at_ns = play_at_ns, .tape_epoch_ns = epoch_ns};
+    auto const victim = last_positions.find(event.subject_agent);
+    if (victim != last_positions.end()) {
+        death.source_id = event.subject_agent;
+        death.source_position = victim->second;
+    }
+    out.push_back(death);
+    if (local_agent && event.other_agent == *local_agent &&
+        event.other_agent != event.subject_agent) {
+        out.push_back(SoundEvent{
+            .kind = SoundKind::k_kill, .play_at_ns = play_at_ns, .tape_epoch_ns = epoch_ns});
+    }
+    return out;
+}
+
+std::vector<SoundEvent> meleeSwingSounds(std::vector<MeleeSwingEvent> const& swings,
+                                         std::vector<PlayerState> const& agents, SoundOrigin origin,
+                                         std::int64_t now_ns, std::int64_t epoch_ns) {
+    std::vector<SoundEvent> out;
+    out.reserve(swings.size());
+    for (MeleeSwingEvent const& swing : swings) {
+        out.push_back(SoundEvent{.kind = SoundKind::k_melee_swing,
+                                 .origin = origin,
+                                 .source_id = swing.owner,
+                                 .source_position = toSoundVec3(swing.position),
+                                 .source_velocity = ownerVelocity(agents, swing.owner),
+                                 .play_at_ns = now_ns,
+                                 .tape_epoch_ns = epoch_ns});
+    }
+    return out;
+}
+
+void LedExplosions::lead(std::uint64_t projectile_id, SoundVec3 const& position,
+                         std::int64_t now_ns) {
+    m_leads[projectile_id] = Lead{position, now_ns};
+}
+
+bool LedExplosions::consume(std::uint64_t projectile_id, SoundVec3 const& position) {
+    auto const found = m_leads.find(projectile_id);
+    if (found == m_leads.end()) return false;
+    SoundVec3 const delta{position.x - found->second.position.x,
+                          position.y - found->second.position.y,
+                          position.z - found->second.position.z};
+    m_leads.erase(found);
+    return magnitude(delta) <= k_led_explosion_match_mm;
+}
+
+void LedExplosions::prune(std::int64_t now_ns) {
+    std::erase_if(m_leads, [&](auto const& entry) {
+        return now_ns - entry.second.led_at_ns > k_led_explosion_retention_ns;
+    });
+}
+
+void LedExplosions::clear() { m_leads.clear(); }
+
+std::size_t LedExplosions::size() const { return m_leads.size(); }
 
 bool ShotCueFilter::admits(weapon::WeaponType weapon, std::uint64_t owner, TickPoint tick) {
     if (!hasExtension<weapon::Shockwave>(weapon)) return true;
@@ -168,14 +240,9 @@ std::vector<SoundEvent> authoritativeEventSounds(
                                  .play_at_ns = now_ns,
                                  .tape_epoch_ns = epoch_ns});
     }
-    for (MeleeSwingEvent const& swing : events.melee_swings) {
-        out.push_back(SoundEvent{.kind = SoundKind::k_melee_swing,
-                                 .source_id = swing.owner,
-                                 .source_position = toSoundVec3(swing.position),
-                                 .source_velocity = ownerVelocity(agents, swing.owner),
-                                 .play_at_ns = now_ns,
-                                 .tape_epoch_ns = epoch_ns});
-    }
+    std::vector<SoundEvent> const swings =
+        meleeSwingSounds(events.melee_swings, agents, SoundOrigin::k_local, now_ns, epoch_ns);
+    out.insert(out.end(), swings.begin(), swings.end());
     for (ExplosionEvent const& explosion : events.explosions) {
         if (scheduled_explosions->erase(explosion.projectile_id) > 0) continue;
         out.push_back(SoundEvent{.kind = SoundKind::k_explosion,
@@ -194,7 +261,8 @@ std::vector<SoundEvent> authoritativeEventSounds(
 std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
                                            std::uint64_t local_agent,
                                            std::vector<PlayerState> const& agents,
-                                           std::int64_t now_ns, std::int64_t epoch_ns) {
+                                           std::int64_t now_ns, std::int64_t epoch_ns,
+                                           LedExplosions* led) {
     std::vector<SoundEvent> out;
     if (events.empty()) return out;
     TickPoint earliest = events.front().tick;
@@ -202,18 +270,32 @@ std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& even
     ShotCueFilter shots;
     for (NetGameEvent const& event : events) {
         if (event.owner == local_agent) continue;
-        bool const fire = event.kind == NetEventKind::k_fire;
-        if (fire && !shots.admits(event.weapon, event.owner, event.tick)) continue;
-        if (!fire && event.kind != NetEventKind::k_explosion) continue;
+        SoundKind kind = SoundKind::k_fire;
+        switch (event.kind) {
+            case NetEventKind::k_fire:
+                if (!shots.admits(event.weapon, event.owner, event.tick)) continue;
+                kind = SoundKind::k_fire;
+                break;
+            case NetEventKind::k_explosion:
+                if (led->consume(event.projectile_id, toSoundVec3(event.position))) continue;
+                kind = SoundKind::k_explosion;
+                break;
+            case NetEventKind::k_melee_swing:
+                kind = SoundKind::k_melee_swing;
+                break;
+            default:
+                continue;
+        }
+        bool const moving = kind != SoundKind::k_explosion;
         std::int64_t const spread =
             std::min((event.tick - earliest).numerical_value_in(ns), k_max_remote_spread_ns);
         out.push_back(
-            SoundEvent{.kind = fire ? SoundKind::k_fire : SoundKind::k_explosion,
+            SoundEvent{.kind = kind,
                        .origin = SoundOrigin::k_remote,
                        .weapon = event.weapon,
                        .source_id = event.owner,
                        .source_position = toSoundVec3(event.position),
-                       .source_velocity = fire ? ownerVelocity(agents, event.owner) : SoundVec3{},
+                       .source_velocity = moving ? ownerVelocity(agents, event.owner) : SoundVec3{},
                        .play_at_ns = now_ns + spread,
                        .tape_epoch_ns = epoch_ns});
     }
@@ -259,14 +341,19 @@ namespace {
 ///   undecodable or carries none.
 std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
                                        std::optional<std::uint64_t> viewer,
-                                       std::vector<PlayerState> const& agents) {
+                                       std::vector<PlayerState> const& agents,
+                                       std::map<std::uint64_t, SoundVec3> const& last_positions) {
     std::vector<SoundEvent> out;
     try {
         MessageType const type = messageType(datagram);
         if (type == MessageType::k_match_event) {
-            if (std::optional<SoundKind> const cue = flagCueFor(decodeMatchEvent(datagram))) {
+            MatchEventData const event = decodeMatchEvent(datagram);
+            if (std::optional<SoundKind> const cue = flagCueFor(event)) {
                 out.push_back(SoundEvent{.kind = *cue});
             }
+            std::vector<SoundEvent> const kills =
+                killSoundEvents(event, viewer, last_positions, 0, 0);
+            out.insert(out.end(), kills.begin(), kills.end());
             return out;
         }
         if (type != MessageType::k_game_events) return out;
@@ -295,6 +382,10 @@ std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
                     sound.source_velocity = toSoundVelocity(event.velocity);
                     sound.intensity = bounceIntensity(event.weapon, sound.source_velocity);
                     break;
+                case NetEventKind::k_melee_swing:
+                    sound.kind = SoundKind::k_melee_swing;
+                    sound.source_velocity = ownerVelocity(agents, event.owner);
+                    break;
                 default:
                     continue;
             }
@@ -308,11 +399,10 @@ std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
 
 }  // namespace
 
-std::vector<SoundEvent> playbackSoundEvents(std::vector<replay::TimedMessage> const& messages,
-                                            NanosecondI64 from, NanosecondI64 to,
-                                            std::optional<std::uint64_t> viewer,
-                                            std::vector<PlayerState> const& agents, TapeState tape,
-                                            std::int64_t now_ns) {
+std::vector<SoundEvent> playbackSoundEvents(
+    std::vector<replay::TimedMessage> const& messages, NanosecondI64 from, NanosecondI64 to,
+    std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents,
+    std::map<std::uint64_t, SoundVec3> const& last_positions, TapeState tape, std::int64_t now_ns) {
     std::vector<SoundEvent> out;
     if (tape.rate == 0.0 || from == to) return out;
     double const speed = std::abs(tape.rate);
@@ -321,7 +411,7 @@ std::vector<SoundEvent> playbackSoundEvents(std::vector<replay::TimedMessage> co
     bool const forward = from_ns < to_ns;
     for (replay::TimedMessage const& message : messages) {
         std::int64_t const t = message.time.numerical_value_in(ns);
-        for (SoundEvent sound : recordedSounds(message.datagram, viewer, agents)) {
+        for (SoundEvent sound : recordedSounds(message.datagram, viewer, agents, last_positions)) {
             std::int64_t wait_ns = 0;
             if (forward) {
                 if (t <= from_ns || t > to_ns) continue;
@@ -333,6 +423,7 @@ std::vector<SoundEvent> playbackSoundEvents(std::vector<replay::TimedMessage> co
             }
             sound.play_at_ns = now_ns + std::llround(static_cast<double>(wait_ns) / speed);
             sound.tape_epoch_ns = tape.epoch_ns;
+            sound.reversed = tape.rate < 0.0;
             out.push_back(sound);
         }
     }

@@ -13,6 +13,7 @@
 #include "src/unbound/physics/movement.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -677,6 +678,75 @@ TEST(SkiStepTest, SkiingThroughTheFadeBandAndACostedLockReSimulatesBitIdenticall
             ASSERT_EQ(x.live.body.ski_heading.z, y.live.body.ski_heading.z)
                 << suit::name(suit) << " tick " << i;
         }
+    }
+}
+
+// --- attach_work_mm_s, through stepWorld ---
+
+// One agent stepped through stepWorld on `map` in a free-heading session.
+struct WorldStepper {
+    GameMap const& map;
+    WorldState world;
+    WorldStepper(GameMap const& m, PlayerState agent) : map(m) {
+        world.rules.constraint = freeHeading();
+        world.agents.push_back(agent);
+    }
+    PlayerState const& once(PlayerInputState in) {
+        WorldInput input;
+        input.agent_inputs.push_back(in);
+        world = stepWorld(world, input, map);
+        return world.agents.at(0);
+    }
+};
+
+TEST(AttachWorkTest, ZeroOnTheGroundAirborneAndSkiingUnlocked) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        WorldStepper ground{map, bodyAt(suit, -20'000.0, 0.0, 0.0)};
+        PlayerInputState walk;
+        walk.controls.view_yaw = k_yaw_px;
+        for (int t = 0; t < 20; ++t) {
+            EXPECT_EQ(ground.once(walk).live.body.attach_work_mm_s, 0) << suit::name(suit) << t;
+        }
+        WorldStepper air{map, bodyAt(suit, -20'000.0, 0.0, 30'000.0, 10.0, 0.0, 0.0)};
+        for (int t = 0; t < 20; ++t) {
+            PlayerState const& s = air.once(skiAttach(k_yaw_px));
+            ASSERT_FALSE(s.live.body.grounded);
+            EXPECT_EQ(s.live.body.attach_work_mm_s, 0) << suit::name(suit) << t;
+        }
+        WorldStepper skier{map, skierOnFlat(suit, 10.0, 0.0, Vec3<double>{1.0, 0.0, 0.0})};
+        bool skied = false;
+        for (int t = 0; t < 20; ++t) {
+            PlayerState const& s = skier.once(skiAttach(k_yaw_py));
+            skied = skied || s.live.body.skiing;
+            ASSERT_FALSE(s.live.body.ski_locked);
+            EXPECT_EQ(s.live.body.attach_work_mm_s, 0) << suit::name(suit) << t;
+        }
+        EXPECT_TRUE(skied) << suit::name(suit);
+    }
+}
+
+// A run along the wall that also drives into it: the layer and the wall resolution work on the
+// body every locked tick of the approach.
+TEST(AttachWorkTest, PositiveOnALockedTickThatCarvesAndZeroOnTheTickTheLockEnds) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState start = besideWall(suit, layerMm(), 15.0);
+        start.live.body.velocity.x = 4000 * mm / s;
+        WorldStepper stepper{map, start};
+        bool carved = false;
+        for (int t = 0; t < 5; ++t) {
+            PlayerState const& s = stepper.once(skiAttach(k_yaw_py));
+            ASSERT_TRUE(s.live.body.ski_locked) << suit::name(suit) << " tick " << t;
+            carved = carved || s.live.body.attach_work_mm_s > 0;
+        }
+        EXPECT_TRUE(carved) << suit::name(suit);
+
+        PlayerInputState jump = skiAttach(k_yaw_py);
+        jump.intents.jump_pressed = true;
+        PlayerState const& jumped = stepper.once(jump);
+        ASSERT_FALSE(jumped.live.body.ski_locked) << suit::name(suit);
+        EXPECT_EQ(jumped.live.body.attach_work_mm_s, 0) << suit::name(suit);
     }
 }
 

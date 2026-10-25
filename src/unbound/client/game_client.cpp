@@ -83,12 +83,19 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
     for (BounceEvent const& bounce : events.bounces) {
         if (bounce.owner == m_local_agent_id) predicted.bounces.push_back(bounce);
     }
+    for (MeleeSwingEvent const& swing : events.melee_swings) {
+        if (swing.owner == m_local_agent_id) predicted.melee_swings.push_back(swing);
+    }
     m_input_log.emplace_back(m_world.tick, local_input.controls);
     while (m_input_log.size() > m_log_capacity) m_input_log.pop_front();
     while (m_action_log.size() > m_log_capacity * k_max_actions_per_message) {
         m_action_log.pop_front();
     }
     return predicted;
+}
+
+WorldState const* GameClient::lastSnapshot() const {
+    return m_last_authoritative.has_value() ? &*m_last_authoritative : nullptr;
 }
 
 void GameClient::applyVerdicts(std::vector<ActionVerdict> const& verdicts) {

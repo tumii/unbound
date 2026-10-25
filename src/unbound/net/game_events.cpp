@@ -64,6 +64,17 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
         });
     }
+    for (MeleeSwingEvent const& m : events.melee_swings) {
+        out.push_back(NetGameEvent{
+            .kind = NetEventKind::k_melee_swing,
+            .tick = m.tick,
+            .owner = m.owner,
+            .projectile_id = 0,
+            .weapon = weapon::WeaponType::k_none,
+            .position = m.position,
+            .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+        });
+    }
     return out;
 }
 
@@ -208,7 +219,7 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
     for (std::uint8_t i = 0; i < count; ++i) {
         NetGameEvent ev;
         std::uint8_t const kind = r.u8();
-        if (kind > static_cast<std::uint8_t>(NetEventKind::k_bounce)) {
+        if (kind > static_cast<std::uint8_t>(NetEventKind::k_melee_swing)) {
             throw std::runtime_error("net message: bad game event kind");
         }
         ev.kind = static_cast<NetEventKind>(kind);
