@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
+
 // buttonMask / matches / matchesButton: the SDL-free key vocabulary's queries.
 namespace unbound::shell {
 namespace {
@@ -106,6 +108,21 @@ TEST(ShellBindingsTest, DefaultBindingsMatchNothing) {
     for (ResolvedKey const& slot : bindings.loadout) {
         EXPECT_FALSE(matches(slot, k_key_1));
     }
+}
+
+// -- letterOf ---------------------------------------------------------------
+
+TEST(LetterOfTest, LetterKeysGiveTheirUppercaseLetter) {
+    EXPECT_EQ(letterOf(k_key_a), std::optional<char>{'A'});
+    EXPECT_EQ(letterOf(k_key_s), std::optional<char>{'S'});
+    EXPECT_EQ(letterOf(KeyCode{29}), std::optional<char>{'Z'});
+}
+
+TEST(LetterOfTest, EveryOtherKeyHasNoLetter) {
+    EXPECT_FALSE(letterOf(KeyCode{3}).has_value());
+    EXPECT_FALSE(letterOf(KeyCode{30}).has_value());
+    EXPECT_FALSE(letterOf(k_key_space).has_value());
+    EXPECT_FALSE(letterOf(k_key_unknown).has_value());
 }
 
 }  // namespace

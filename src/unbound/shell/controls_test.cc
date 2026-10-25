@@ -443,5 +443,25 @@ TEST_F(ControlsTest, BodilessEgoTurnsUpJumpJetIntoJetUp) {
     EXPECT_FALSE(out.input.intents.jump_pressed);
 }
 
+// --- masked_keys (the voice menu's captured keys) ---
+
+TEST_F(ControlsTest, AMaskedKeysActionStaysOffUntilTheKeyIsReleased) {
+    constexpr KeyCode k_s = 22;
+    m_input_bindings.actions[static_cast<std::size_t>(InputAction::k_move_back)].keys[0] = k_s;
+    setBody(true);
+    hold(InputAction::k_move_back);
+    hold(InputAction::k_move_left);
+    m_context.masked_keys = {k_s};
+    ControlsOutput const masked = frame();
+    EXPECT_FALSE(level(masked.levels, InputAction::k_move_back));
+    EXPECT_FALSE(masked.input.controls.move_back);
+    EXPECT_TRUE(level(masked.levels, InputAction::k_move_left)) << "other actions are kept";
+
+    m_context.masked_keys.clear();
+    ControlsOutput const released = frame();
+    EXPECT_TRUE(level(released.levels, InputAction::k_move_back));
+    EXPECT_TRUE(released.input.controls.move_back);
+}
+
 }  // namespace
 }  // namespace unbound::shell
