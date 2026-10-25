@@ -20,8 +20,8 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 
 ## Current versions
 
-- Snapshot format `k_snapshot_format_version` = 64 (`sync/serialization.hpp`; Doxygen lists each version's layout). Bump on any change to the serialized `WorldState`/`PlayerControls`/loadout layout or a decode range check; old files and peers are rejected.
-- Kernel identity `k_kernel_identity_hash` = `0x1468dd54e6811782` (`physics/kernel_identity_test.cc`: FNV-1a 64 over every tick of a fixed 1000-tick, six-agent, two-team scenario with structure, two flag stands, seeded box, mine, marker turret; `k_full | k_loadouts` serialization; Linux clang only). Changes only with sim behaviour or snapshot layout.
+- Snapshot format `k_snapshot_format_version` = 65 (`sync/serialization.hpp`). Bump on any change to the serialized `WorldState`/`PlayerControls`/loadout layout or a decode range check; old files and peers are rejected.
+- Kernel identity `k_kernel_identity_hash` = `0x8ee26bfe6c02cf49` (`physics/kernel_identity_test.cc`: FNV-1a 64 over every tick of a fixed 1000-tick, six-agent, two-team scenario with structure, two flag stands, seeded box, mine, marker turret; `k_full | k_loadouts` serialization; Linux clang only). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 2 (`replay/replay_format.hpp`, magic "UBRP"; world records carry the replay-only `k_presentation` section); the header also stores the snapshot version, so every snapshot bump invalidates recorded files. `k_low_period_ticks` 5, `k_keyframe_period_ticks` 500, `k_ring_span_ticks` 6000.
 - `.fpsmap`: unversioned dev format (magic `UNBNDMAP`); rebake all on change.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field = one edit in `config/game_config_fields.*` plus the default file. Wire has no protocol version.
@@ -153,7 +153,7 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 - Menus: in-game config menu (`app/config_menu.*`, Escape; schema-driven); live-apply: input rebinds, mouse sensitivity (`mouse_*`), player identity, volumes, `respawn_delay_s`, `self_view`; the rest of graphics/server is restart-to-apply; "advanced options" hides `FieldDescriptor::advanced` fields. FOV `fov_min_deg`/`fov_deg`/`fov_max_deg` 45/90/110; an unbound wheel notch in first person steps FOV.
 
 ### Audio
-- Own thread (SDL stereo), synthesized cues, placement + Doppler, voice budget, tape-epoch mixer (replay at any speed incl. reverse). Feed `app/sound_feed.hpp` on every live path; keys (0..100, live, scaled by master): `master_volume_percent`, `hit_sound_percent`, `hit_confirm_sound_percent`, `getting_hit_sound_percent`. No device = silent.
+- Own thread (SDL stereo), synthesized cues, placement + Doppler, voice budget, tape-epoch mixer (replay at any speed incl. reverse; events carry `reversed`). Feed `app/sound_feed.hpp` on every live path: kill and death cues from `k_kill` on every path, swings predicted and sent as `k_melee_swing`, joiner blasts led by local detonations (`LedExplosions`), attach hum from `attach_work_mm_s`, a live-spool gate, listener on the death zoom-out; keys (0..100, live, scaled by master): `master_volume_percent`, `hit_sound_percent`, `hit_confirm_sound_percent`, `getting_hit_sound_percent`. No device = silent.
 
 ### Config, front end, server browser
 - One descriptor table (`config/game_config_fields.*`) drives parse, serialize, `GET /schema` and both editors; bad values warn-and-default. Domains: `graphics`, `input`, `player`, `server`, `hud`, `loadouts`, each `<name>.<domain>.cfg`; `active.cfg` selects per domain (a missing named file falls back to `default.<domain>.cfg`); cross-domain keys are errors. `default` is read-only (Save asks for a new name); only a new config dir is seeded. `configs/default.*.cfg` values can differ from code defaults in `game_config.hpp`.
