@@ -46,6 +46,7 @@
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
 #include "src/unbound/ui/spectator_rows.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
@@ -943,6 +944,15 @@ int main(int argc, char** argv) {
             }
             case SceneMenu::k_none:
                 break;
+        }
+        if (script.voice_menu.has_value()) {
+            unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(
+                hud.present ? hud.layout : unbound::render::HudLayout{});
+            if (voice_element.enabled) {
+                unbound::app::drawVoiceMenu(unbound::ui::voiceMenuView(*script.voice_menu),
+                                            unbound::render::resolveHudRect(voice_element, ui.width,
+                                                                            ui.height, 0.0f, 0.0f));
+            }
         }
         renderer.drawFrame(scene, hud_state, palette);
         if (!want_screenshot) return;

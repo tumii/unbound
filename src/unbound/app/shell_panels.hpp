@@ -9,9 +9,11 @@
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/ui/voice_menu.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -27,6 +29,13 @@ namespace unbound::app {
 /// \detail One window named `##modal_dim`; call at most once per frame (a second call draws a
 ///   darker backdrop). Reads `ImGui::GetIO().DisplaySize` for its size.
 void drawModalDim();
+
+/// \brief Draws the open voice menu as one ImGui window over `rect` (logical UI px): the HUD
+///   panel background (k_hud_panel_bg_alpha), the title row, then one row "[<letter>] <label>"
+///   per entry; rows below rect's bottom are not drawn. Takes no input. Called by main.cpp after
+///   the chat overlay when FrameLabels::voice_menu is set and voiceMenuElement(active layout) is
+///   enabled, with resolveHudRect of that element; by the scene viewer the same way.
+void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
 
 /// \brief Submits the centred "Connecting to <host>:<port> ..." auto-sized box shown while
 ///   `AppMode::k_connecting`, followed by `connectHintLines(progress, port)` (one line per

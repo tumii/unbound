@@ -62,6 +62,7 @@ enum class HudElementType : std::uint8_t {
     k_timeline,     ///< replay timeline with a seek handle (HudState::playback)
     k_transport,    ///< replay jump and play/pause buttons (HudState::playback)
     k_speed_dial,   ///< replay speed minus / percent / plus (HudState::playback)
+    k_voice_menu,   ///< the open voice-command menu; drawn by the app, never by render:hud
 };
 
 /// \brief The highest team a `player_list`'s `team=` accepts; equal to game/game_mode.hpp's
@@ -186,7 +187,8 @@ struct HudParseError {
 ///   file" otherwise), must be letters, digits, `_` or `-` ("file must be letters, digits, _ or
 ///   -"), and is the "unknown key: file" error on every other type; `crosshair` never takes
 ///   `size=` ("unknown key: size"). `size=` is additionally
-///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `debug_vectors`,
+///   required (not just optional) for `panel`, `bar`, `weapons`, `chat`, `voice_menu`,
+///   `debug_vectors`,
 ///   `keymap` and `minimap`; `bar` also requires `stat=`; `text` requires `text=`; `line` requires
 ///   `from=`, `to=` and `thickness=`; `circle` requires `radius=` and `border=`. `stat=` maps its
 ///   five words (`health`, `shield`, `energy`, `speed`, `arm`) onto HudBarStat; any other word is
@@ -442,5 +444,13 @@ struct CrosshairSet {
 ///   viewport (only chat and eventlog carry the 1280x720-fitted lines of that file) and are not
 ///   covered by fitHudLines' no-overlap guarantee.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
+
+/// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.
+inline constexpr std::string_view k_default_voice_menu_line =
+    "type=voice_menu name=voice_menu anchor=bottom-left offset=60,-136 size=240,120";
+
+/// \brief The element the voice menu draws in: `layout`'s first k_voice_menu element, enabled or
+///   not; else the parse of k_default_voice_menu_line. Pure.
+[[nodiscard]] HudElement voiceMenuElement(HudLayout const& layout);
 
 }  // namespace unbound::render
