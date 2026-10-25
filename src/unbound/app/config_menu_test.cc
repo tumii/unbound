@@ -256,6 +256,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "hit_sound_percent") continue;
         if (field.key == "hit_confirm_sound_percent") continue;
         if (field.key == "getting_hit_sound_percent") continue;
+        if (field.key == "voice_line_sound_percent") continue;
         if (field.key == "window_mode") continue;
         if (field.key == "suit_model") continue;
         if (field.key == "body_motion") continue;

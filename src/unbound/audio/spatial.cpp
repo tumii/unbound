@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdint>
 
+#include "unbound/game/voice_line.hpp"
+
 namespace unbound {
 
 namespace {
@@ -13,6 +15,8 @@ constexpr double k_pi = 3.14159265358979323846;
 constexpr double k_sound_near_mm = 3'000.0;
 constexpr double k_sound_max_mm = 150'000.0;
 constexpr double k_sound_taper_mm = 40'000.0;
+static_assert(k_sound_max_mm == static_cast<double>(k_voice_hearing_radius_mm),
+              "a nearby voice line reaches exactly those who can hear it");
 
 constexpr double k_coincident_mm = 1.0;
 
