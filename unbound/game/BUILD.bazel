@@ -317,3 +317,14 @@ cc_library(
     name = "match_event",
     hdrs = ["match_event.hpp"],
 )
+
+cc_library(
+    name = "voice_line",
+    hdrs = ["voice_line.hpp"],
+)
+
+cc_library(
+    name = "voice_rate",
+    hdrs = ["voice_rate.hpp"],
+    deps = [":voice_line"],
+)
