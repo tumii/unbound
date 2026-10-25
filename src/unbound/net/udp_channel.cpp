@@ -1,22 +1,27 @@
 #include "src/unbound/net/udp_channel.hpp"
 
 #include <cstdio>
+#include <optional>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
+#include "src/unbound/net/fragment.hpp"
 #include "src/unbound/platform/socket.hpp"
 
 namespace unbound {
 
 namespace {
 
-// UDP's max payload; a serialized snapshot is far smaller for the prototype.
+// The receive buffer: UDP's max payload, so a stranger's oversize datagram is read whole and
+// then judged, never truncated into something that looks valid.
 constexpr std::size_t k_max_datagram = 65536;
 
 // The admission token's wire size: a plain 8-byte little-endian value
 // trailing the app's own payload -- see UdpChannel's class comment.
 constexpr std::size_t k_token_bytes = 8;
+static_assert(k_token_bytes == k_transport_trailer_bytes);
 // Reserved leading byte for the server's out-of-band token-challenge reply.
 // MessageType (net/messages.hpp) starts numbering at 1, so 0 can never
 // collide with a real app message and is consumed entirely inside this
@@ -33,6 +38,11 @@ std::uint64_t randomSessionSecret() {
     std::mt19937_64 gen(static_cast<std::uint64_t>(rd()) ^
                         (static_cast<std::uint64_t>(rd()) << 32));
     return std::uniform_int_distribution<std::uint64_t>()(gen);
+}
+
+std::uint32_t randomMessageId() {
+    std::random_device rd;
+    return static_cast<std::uint32_t>(rd());
 }
 
 void putTokenLE(std::vector<std::byte>& out, std::uint64_t token) {
@@ -81,7 +91,8 @@ bool hasValidToken(std::byte const* data, std::size_t n, std::uint64_t token) {
 
 }  // namespace
 
-UdpChannel::UdpChannel(std::uint16_t local_port) : m_session_secret(randomSessionSecret()) {
+UdpChannel::UdpChannel(std::uint16_t local_port)
+    : m_session_secret(randomSessionSecret()), m_next_message_id(randomMessageId()) {
     platform::initSockets();
     m_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (!platform::isValidSocket(m_fd)) fail("socket");
@@ -113,6 +124,9 @@ UdpChannel::UdpChannel(UdpChannel&& other) noexcept
       m_query_responders(std::move(other.m_query_responders)),
       m_session_secret(other.m_session_secret),
       m_learned_token(other.m_learned_token),
+      m_next_message_id(other.m_next_message_id),
+      m_oversize_drops(other.m_oversize_drops),
+      m_oversize_logged(other.m_oversize_logged),
       m_bytes_sent(other.m_bytes_sent.load(std::memory_order_relaxed)),
       m_bytes_received(other.m_bytes_received.load(std::memory_order_relaxed)) {
     other.m_fd = platform::k_invalid_socket;
@@ -131,6 +145,9 @@ UdpChannel& UdpChannel::operator=(UdpChannel&& other) noexcept {
         m_query_responders = std::move(other.m_query_responders);
         m_session_secret = other.m_session_secret;
         m_learned_token = other.m_learned_token;
+        m_next_message_id = other.m_next_message_id;
+        m_oversize_drops = other.m_oversize_drops;
+        m_oversize_logged = other.m_oversize_logged;
         m_bytes_sent.store(other.m_bytes_sent.load(std::memory_order_relaxed),
                            std::memory_order_relaxed);
         m_bytes_received.store(other.m_bytes_received.load(std::memory_order_relaxed),
@@ -178,22 +195,43 @@ void UdpChannel::sendToAddress(std::uint32_t addr, std::uint16_t port,
         m_bytes_sent.fetch_add(static_cast<std::uint64_t>(sent), std::memory_order_relaxed);
 }
 
+std::vector<std::vector<std::byte>> UdpChannel::wireDatagrams(std::vector<std::byte> const& payload,
+                                                              bool with_token) {
+    std::vector<std::vector<std::byte>> datagrams = fragmentPayload(payload, m_next_message_id++);
+    if (datagrams.empty()) {
+        ++m_oversize_drops;
+        if (!m_oversize_logged) {
+            m_oversize_logged = true;
+            std::printf("[net] dropped an outgoing message of %zu bytes: over the %zu-byte limit\n",
+                        payload.size(), k_max_message_bytes);
+        }
+        return datagrams;
+    }
+    // Client side, once a token is known: every outgoing datagram (each fragment) carries it, so
+    // the very next retry after a challenge reply is already admissible (see the class comment).
+    // Before it's known (the first Hello or any no-token session), this is a no-op.
+    if (with_token && m_peers_fixed && m_learned_token) {
+        for (std::vector<std::byte>& d : datagrams) putTokenLE(d, *m_learned_token);
+    }
+    return datagrams;
+}
+
 void UdpChannel::sendTo(PeerId peer, std::vector<std::byte> payload) {
-    // Client side, once a token is known: every outgoing datagram carries it,
-    // so the very next retry after a challenge reply is already admissible
-    // (see the class comment). Before it's known (the first Hello or any
-    // no-token session), this is a no-op -- unchanged wire shape.
-    if (m_peers_fixed && m_learned_token) putTokenLE(payload, *m_learned_token);
     for (Peer const& p : m_peers) {
         if (p.id != peer) continue;
-        sendToAddress(p.addr, p.port, payload);
+        for (std::vector<std::byte> const& d : wireDatagrams(payload, true)) {
+            sendToAddress(p.addr, p.port, d);
+        }
         return;
     }
 }
 
 void UdpChannel::broadcast(std::vector<std::byte> payload) {
-    if (m_peers_fixed && m_learned_token) putTokenLE(payload, *m_learned_token);
-    for (Peer const& p : m_peers) sendToAddress(p.addr, p.port, payload);
+    if (m_peers.empty()) return;
+    std::vector<std::vector<std::byte>> const datagrams = wireDatagrams(payload, true);
+    for (Peer const& p : m_peers) {
+        for (std::vector<std::byte> const& d : datagrams) sendToAddress(p.addr, p.port, d);
+    }
 }
 
 void UdpChannel::disconnect(PeerId peer) {
@@ -229,9 +267,11 @@ std::vector<Datagram> UdpChannel::receive() {
         consecutive_errors = 0;
         auto const un = static_cast<std::size_t>(n);
         PeerId from = PeerId::k_none;
-        for (Peer const& p : m_peers) {
+        Peer* known = nullptr;
+        for (Peer& p : m_peers) {
             if (src.sin_addr.s_addr == p.addr && src.sin_port == p.port) {
                 from = p.id;
+                known = &p;
                 break;
             }
         }
@@ -256,16 +296,25 @@ std::vector<Datagram> UdpChannel::receive() {
                 if (!hasValidToken(buf.data(), un, expected)) continue;
                 payload_len = un - k_token_bytes;
             }
+            m_bytes_received.fetch_add(un, std::memory_order_relaxed);
+            std::optional<std::vector<std::byte>> whole =
+                known->assembler.accept(std::span<std::byte const>(buf.data(), payload_len));
+            if (whole) out.push_back(Datagram{from, std::move(*whole)});
+            continue;
         } else {
+            // A fragment never admits a peer and is never a query.
+            if (un >= 1 && buf[0] == k_fragment_tag) continue;
             // Out-of-band query (server browser ping, minimap overview query, ...): answer the
             // sender directly, never admit, never deliver. One responder per first byte.
             if (un >= 1) {
                 auto const it = m_query_responders.find(std::to_integer<std::uint8_t>(buf[0]));
                 if (it != m_query_responders.end()) {
                     std::vector<std::byte> const reply = it->second();
-                    ::sendto(m_fd, platform::sendBuffer(reply.data()),
-                             platform::bufferLen(reply.size()), 0,
-                             reinterpret_cast<sockaddr*>(&src), src_len);
+                    for (std::vector<std::byte> const& d : wireDatagrams(reply, false)) {
+                        ::sendto(m_fd, platform::sendBuffer(d.data()),
+                                 platform::bufferLen(d.size()), 0,
+                                 reinterpret_cast<sockaddr*>(&src), src_len);
+                    }
                     continue;
                 }
             }
@@ -304,7 +353,7 @@ std::vector<Datagram> UdpChannel::receive() {
             }
             if (m_peers.size() >= k_max_peers) continue;  // slot bound, see the header
             from = PeerId{m_next_peer_id++};
-            m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port});
+            m_peers.push_back(Peer{from, src.sin_addr.s_addr, src.sin_port, {}});
             if (m_log_new_peers) {
                 char address_text[INET_ADDRSTRLEN] = {};
                 ::inet_ntop(AF_INET, &src.sin_addr, address_text, sizeof(address_text));
