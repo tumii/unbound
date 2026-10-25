@@ -302,6 +302,7 @@ cc_library(
         ":time_scale",
         "//src/unbound/render:api",
         "//src/unbound/ui:spawn_screen_exit",
+        "//src/unbound/ui:voice_menu",
         "//src/unbound/world:chat",
         "//unbound/common:vec3",
         "//unbound/game:game_mode",

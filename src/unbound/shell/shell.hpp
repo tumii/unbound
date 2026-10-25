@@ -193,16 +193,20 @@ struct ShellOutputs {
 ///      The panel flags follow the panel commands within the frame (a loadout key right after N
 ///      reads the rows openLoadoutScreen seeds, loadoutFromConfig); the key walkthrough's and the
 ///      binding capture's own effects arrive next frame (the app feeds them the routed events).
-///   3. After the events: the relative mouse mode (app::wantsRelativeMouse over the panels, chat,
-///      debug spectate, spectating and the held right button; in debug spectate a view the
-///      spectator camera turns counts as looking without the button).
+///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
+///      state (RoutingState::voice_menu_keys kept); the relative mouse mode
+///      (app::wantsRelativeMouse over the panels, chat, debug spectate, spectating and the held
+///      right button; in debug spectate a view the spectator camera turns counts as looking without
+///      the button).
 ///   4. beginAssemblyFrame (with CameraState::debug_spectate), the HUD pointer (updateHudPointer;
 ///      a row's follow goes to followFromHud and drops the spectator click), syncFunnelFromView,
 ///      updateWatching (the last spectator click's cursor ray; the kill-cam request
 ///      killcamCameraRequest), startWatching; then the look (updateCameraLook, the motion zeroed
 ///      on a frame that switches the mode), the levels with the wheel notches the cameras left
 ///      and updateControls (ControlsContext from the cameras, the active slice and
-///      debugSpectateRoute), both after updateWatching so the debug-spectate body route is the
+///      debugSpectateRoute, masked_keys = every key RoutingState::voice_menu_keys held at any
+///      point of the frame's routing, so a key the menu took and released within one frame is
+///      still masked that frame), both after updateWatching so the debug-spectate body route is the
 ///      one of the spectator mode this frame's keys left; then updateDeath, updateListener (with
 ///      updateDeath's request and, while death.death_zoom is set, the zoom-out camera
 ///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one
@@ -210,11 +214,13 @@ struct ShellOutputs {
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
-///      the app fills the match HUD view in); the death prompt; the labels. The hit marker is
+///      the app fills the match HUD view in); the death prompt; the labels (voice_menu: the menu
+///      as the frame ends it). The hit marker is
 ///      the app's (its duration lives in the ImGui-bound render:hud_overlay_tuning).
 ///   Every spawn the funnel or death publishes re-points the slice (local play), clears the
 ///   trails and re-seeds the look; an opened spawn screen resets the map view: each as a
-///   RendererOp in the order it happened. Requests of every step go into `requests`; a
+///   RendererOp in the order it happened. Requests of every step go into `requests` (a
+///   SayVoiceLine issues VoiceRequest{0, call} into requests.voice); a
 ///   time-scale key changes the time scale from in.time_scale and reports it there.
 ///   Reads a value a later step writes: the death module's kill-cam flags as beginDeathFrame set
 ///   them for the whole of routing; the HUD pointer and assembly's spectator layout from last
