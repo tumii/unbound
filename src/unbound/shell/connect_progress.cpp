@@ -17,7 +17,7 @@ std::vector<std::string> connectHintLines(ConnectProgress const& progress, std::
     if (progress.refusal != ConnectRefusal::k_none) {
         return {
             progress.refusal == ConnectRefusal::k_kicked ? "you were kicked" : "the server is full",
-            "quit from the menu or close the window"};
+            "close the window to quit"};
     }
     if (progress.connected) return {};
     assert(progress.seconds_waiting >= 0.0);
