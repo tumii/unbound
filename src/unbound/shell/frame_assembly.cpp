@@ -401,6 +401,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     scene.projectiles = *view.projectiles;
     scene.explosions = *view.explosions;
     scene.deployables = *view.deployables;
+    scene.rubber_patches = *view.rubber_patches;
     scene.flags = flags;
     scene.presentation = *view.presentation;
     scene.agent_debug = *view.agent_debug;

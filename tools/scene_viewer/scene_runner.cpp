@@ -22,6 +22,7 @@
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/state/rubber_patch.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -279,6 +280,15 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         flag.live.position = agent.live.body.position;
         flag.spawn.stand = agent.live.body.position;
         world.flags.push_back(flag);
+    }
+
+    for (Vec3d const& point : script.rubber_patches) {
+        world.rubber_patches.push_back(
+            RubberPatch{.center = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(point.x)),
+                                                         exactLengthFromMm(std::llround(point.y)),
+                                                         exactLengthFromMm(std::llround(point.z))},
+                        .source_weapon = weapon::WeaponType::k_grenade_impact_rubber,
+                        .spawn_tick = world.tick});
     }
 
     return setup;

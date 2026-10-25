@@ -29,6 +29,7 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 
 // The behavioural rendering seam: an abstract Renderer the app shell drives,
 // with the concrete 2D (SDL_Renderer) and 3D (SDL_GPU) backends chosen at build
@@ -370,6 +371,9 @@ struct FrameScene {
     std::uint64_t round_epoch = 0;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
+    /// The sim's rubber patches, copied straight through like `deployables`; each backend draws the
+    /// ones alive at `pose_ns`.
+    std::vector<RubberPatch> rubber_patches;
     // The sim's own flags (rides every snapshot) and the map's own flag-stand objectives (static
     // map data, copied once at map load, like show_spawn_zones' geometry).
     std::vector<FlagState> flags;

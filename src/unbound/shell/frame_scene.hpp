@@ -20,6 +20,7 @@
 #include "unbound/state/flag.hpp"
 #include "unbound/state/knowledge.hpp"
 #include "unbound/state/projectile.hpp"
+#include "unbound/state/rubber_patch.hpp"
 
 // The world-facing half of a FrameScene's assembly, factored out of
 // main.cpp's render loop so a caller with no ImGui/roster/match state of its
@@ -106,6 +107,9 @@ struct FrameSceneInput {
     std::uint64_t round_epoch = 0;
     std::vector<Explosion> explosions;
     std::vector<DeployableState> deployables;
+    /// The sim's rubber patches, copied straight through like `deployables` (see
+    /// `FrameScene::rubber_patches`).
+    std::vector<RubberPatch> rubber_patches;
     /// The sim's own flags, copied straight through like `deployables`.
     std::vector<FlagState> flags;
     /// The published presentation of the world (`SessionView::presentation`): every agent's by id
