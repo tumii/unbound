@@ -16,8 +16,11 @@
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
 #include "unbound/structure/structure_primitive.hpp"
+#include "unbound/test_support/quantity_matchers.hpp"
 
 // grappleCast's own \detail: a sphere of
 // weapon::describe(weapon::ProjectileType::k_grapple_hook).radius swept from origin along dir for
@@ -42,7 +45,7 @@ using namespace mp_units::si::unit_symbols;
 
 Vec3Point<ExactLength> const k_k_origin{0 * mm, 0 * mm, 1000 * mm};
 Vec3<double> const k_k_dir_plus_x{1.0, 0.0, 0.0};
-MilliMeterF64 const k_k_short_range = 12000.0 * mm;  // see the file's own top comment
+MilliMeterF64 const k_k_short_range = 12000.0 * mm;
 
 // A flat floor at z = 0, well below every horizontal cast in this file (k_k_origin sits at z =
 // 1000mm) -- the ground-outcome check (clearanceAlong) never fires for a
@@ -186,8 +189,8 @@ TEST(GrappleCastTest, AimingDownAtOpenGroundStopsAtTheGroundAsAGroundHit) {
 // where in the span it sits.
 TEST(GrappleCastTest, ANearerSolidWinsOverAFartherOneRegardlessOfSpanOrder) {
     std::vector<StructurePrimitive> const solids = {
-        makeBox(20500.0, 500.0, 1000.0, 1000.0),  // stands in for a farther map structure
-        makeBox(8500.0, 500.0, 1000.0, 1000.0),   // stands in for a nearer deployable
+        makeBox(20500.0, 500.0, 1000.0, 1000.0),
+        makeBox(8500.0, 500.0, 1000.0, 1000.0),
     };
     std::vector<PlayerState> const agents;
 
@@ -407,6 +410,102 @@ TEST(GrappleCastOutcomeTest, RisingTerrainBlocksBeforeAFartherBoxYieldingGround)
     EXPECT_GT(toMillimeters(hit.anchor.x), 1500.0);
     EXPECT_LT(toMillimeters(hit.anchor.x), 8000.0)
         << "must stop at the rising ground, well short of the box";
+}
+
+// --- hookLaunchVelocity ---
+
+TEST(HookLaunchVelocityTest, IsTheShooterVelocityPlusTheAimTimesTheRowLaunchSpeed) {
+    LaunchBasis basis;
+    basis.origin = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1000 * mm};
+    basis.aim_target = Vec3Point<ExactLength>{3000 * mm, 4000 * mm, 1000 * mm};
+    basis.shooter_velocity = Vec3<ExactSpeed>{1000 * mm / s, -2000 * mm / s, 500 * mm / s};
+    Speed const launch = weapon::describe(weapon::WeaponType::k_grapple).launch_speed;
+
+    Vec3<ExactSpeed> const v = hookLaunchVelocity(basis);
+
+    Speed const one = 1.0 * mm / s;
+    EXPECT_QUANTITY_NEAR(Speed{basis.shooter_velocity.x} + launch * 0.6, Speed{v.x}, one);
+    EXPECT_QUANTITY_NEAR(Speed{basis.shooter_velocity.y} + launch * 0.8, Speed{v.y}, one);
+    EXPECT_QUANTITY_NEAR(Speed{basis.shooter_velocity.z}, Speed{v.z}, one);
+}
+
+// --- stepHookFlight ---
+
+Vec3Point<ExactLength> mmPoint(std::int64_t x, std::int64_t y, std::int64_t z) {
+    return {exactLengthFromMm(x), exactLengthFromMm(y), exactLengthFromMm(z)};
+}
+
+TEST(StepHookFlightTest, OpenAirLosesGravityTimesATickOfVerticalSpeedAndMovesToTheEnd) {
+    std::vector<PlayerState> const agents;
+    Vec3Point<ExactLength> const start = mmPoint(0, 0, 10000);
+    Vec3<ExactSpeed> const v0{20000 * mm / s, 0 * mm / s, 5000 * mm / s};
+
+    HookFlightTick const t =
+        stepHookFlight(start, v0, k_k_flat_map, {}, agents, 0, std::span<FlagState const>{});
+
+    EXPECT_FALSE(t.hit.has_value());
+    EXPECT_QUANTITY_EQ(v0.x, t.velocity.x);
+    EXPECT_QUANTITY_EQ(v0.y, t.velocity.y);
+    EXPECT_QUANTITY_NEAR(Speed{v0.z} - k_gravity * k_physics_tick, Speed{t.velocity.z},
+                         0.5 * mm / s);
+    Vec3<Length> const step{Speed{t.velocity.x} * k_physics_tick,
+                            Speed{t.velocity.y} * k_physics_tick,
+                            Speed{t.velocity.z} * k_physics_tick};
+    EXPECT_QUANTITY_NEAR(Length{start.x} + step.x, Length{t.position.x}, 0.5 * mm);
+    EXPECT_QUANTITY_NEAR(Length{start.y} + step.y, Length{t.position.y}, 0.5 * mm);
+    EXPECT_QUANTITY_NEAR(Length{start.z} + step.z, Length{t.position.z}, 0.5 * mm);
+}
+
+TEST(StepHookFlightTest, HittingABoxAttachesAtTheHitAnchor) {
+    std::vector<StructurePrimitive> const solids = {makeBox(1000.0, 400.0, 1000.0, 1000.0)};
+    std::vector<PlayerState> const agents;
+    HookFlightTick const t = stepHookFlight(
+        mmPoint(0, 0, 1000), Vec3<ExactSpeed>{100000 * mm / s, 0 * mm / s, 0 * mm / s},
+        k_k_flat_map, solids, agents, 0, std::span<FlagState const>{});
+    ASSERT_TRUE(t.hit.has_value());
+    EXPECT_EQ(t.hit->outcome, GrappleCastOutcome::k_attached);
+    EXPECT_EQ(t.hit->kind, GrappleTargetKind::k_world);
+    EXPECT_EQ(t.hit->target_id, 0U);
+    EXPECT_QUANTITY_EQ(t.hit->anchor.x, t.position.x);
+    EXPECT_QUANTITY_EQ(t.hit->anchor.y, t.position.y);
+    EXPECT_QUANTITY_EQ(t.hit->anchor.z, t.position.z);
+    EXPECT_LT(toMillimeters(t.position.x), 1000.0) << "stops before the box's far side";
+}
+
+TEST(StepHookFlightTest, DivingIntoTheTerrainIsAGroundStop) {
+    std::vector<PlayerState> const agents;
+    HookFlightTick const t = stepHookFlight(
+        mmPoint(0, 0, 300), Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -100000 * mm / s},
+        k_k_flat_map, {}, agents, 0, std::span<FlagState const>{});
+    ASSERT_TRUE(t.hit.has_value());
+    EXPECT_EQ(t.hit->outcome, GrappleCastOutcome::k_ground);
+    EXPECT_QUANTITY_EQ(t.hit->anchor.z, t.position.z);
+}
+
+TEST(StepHookFlightTest, AnotherAgentInTheSegmentIsHookedButTheOwnerIsIgnored) {
+    std::vector<PlayerState> const agents = {makeAgentWithCapsuleCenterAt(7, 600.0, 1000.0)};
+    Vec3<ExactSpeed> const v{100000 * mm / s, 0 * mm / s, 0 * mm / s};
+
+    HookFlightTick const other = stepHookFlight(mmPoint(0, 0, 1000), v, k_k_flat_map, {}, agents,
+                                                /*self=*/1, std::span<FlagState const>{});
+    ASSERT_TRUE(other.hit.has_value());
+    EXPECT_EQ(other.hit->kind, GrappleTargetKind::k_agent);
+    EXPECT_EQ(other.hit->target_id, 7U);
+
+    HookFlightTick const own = stepHookFlight(mmPoint(0, 0, 1000), v, k_k_flat_map, {}, agents,
+                                              /*self=*/7, std::span<FlagState const>{});
+    EXPECT_FALSE(own.hit.has_value());
+}
+
+TEST(StepHookFlightTest, ASubMillimetreSegmentIsNotSweptEvenInsideABox) {
+    std::vector<StructurePrimitive> const solids = {makeBox(0.0, 1000.0, 1000.0, 1000.0)};
+    std::vector<PlayerState> const agents;
+    // 98 mm/s up cancels a tick of gravity to within the rounding; 30 mm/s moves 0.3 mm.
+    HookFlightTick const t =
+        stepHookFlight(mmPoint(0, 0, 1000), Vec3<ExactSpeed>{30 * mm / s, 0 * mm / s, 98 * mm / s},
+                       k_k_flat_map, solids, agents, 0, std::span<FlagState const>{});
+    EXPECT_FALSE(t.hit.has_value());
+    EXPECT_NEAR(toMillimeters(t.position.x), 0.0, 1.0);
 }
 
 }  // namespace

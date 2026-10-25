@@ -9,15 +9,6 @@
 
 namespace unbound {
 
-namespace {
-
-// A structure's world-space bounding sphere (center + radius in mm) for the
-// broad-phase reject. Conservative: the true shape is fully contained.
-struct BoundingSphere {
-    Vec3<Length> center;
-    Length radius;
-};
-
 BoundingSphere boundingSphere(StructurePrimitive const& s) {
     Vec3<Length> const center{s.center_x_mm * mm, s.center_y_mm * mm, s.center_z_mm * mm};
     double reach = 0.0;
@@ -61,8 +52,6 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
     }
     return {center, reach * mm};
 }
-
-}  // namespace
 
 StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
                                           Vec3<Length> const& capsule_bottom,

@@ -83,8 +83,8 @@ struct AgentStepOutput {
 ///   `ski_lock_assisting` and `structure_supported` follow step()'s steps 12 and 14 below;
 ///   `dashed` = a dash impulse was applied this tick. For a spawn-held body the ski fields are
 ///   false/zero, `dashed` false and `structure_supported` = a walkable structure top in contact at
-///   the (unchanged) start-of-tick feet. step() never sets `shield_blocked`, `damage_yaw` or
-///   `grapple_miss`; stepWorld fills those from this tick's damage and grapple cast.
+///   the (unchanged) start-of-tick feet. step() never sets `shield_blocked` or `damage_yaw`;
+///   stepWorld fills those from this tick's damage.
 struct AgentStep {
     PlayerState state;
     AgentStepOutput output;
@@ -127,15 +127,16 @@ struct AgentStep {
 ///   swings of this tick spent), an occupied slot other than the current one for a switch, a
 ///   startable magazine in `action.slot` for a reload (a magazine weapon, no reload running, not
 ///   full), a projectile weapon in `action.slot`, a round in its magazine and railgun ammo for a
-///   fire (all on `action.slot`, whatever is equipped), an attached cord for a cut (one cut per
-///   tick), an idle arm with a pouch item for a commit (not overcharged, not cut, the item on the
-///   throw key), a charge at or past spin-up for a release, a non-grapple item and no overcharge
-///   for a throw. Late actions apply cumulatively: every cooldown/timer one sets becomes
-///   `max(current, full - lag)` with `lag = now - action.tick` (slot fire cooldown, melee swing and
-///   cooldown, arm cooldown, jump cooldown, the dash's overcharge, a cut's arm cooldown floor; a
-///   magazine reload is `full - lag` and one that back-dates to 0 completes, refilling the
-///   magazine), rounds, railgun ammo, pouch items and energy are spent per action, a late commit's
-///   charge is `one tick + lag` (what the in-time commit's charge would be at `now`), the stamps
+///   fire (all on `action.slot`, whatever is equipped), a flying or attached grapple for a cut
+///   (`grappleCutGate`; one cut per tick), an idle arm with a pouch item for a commit (not
+///   overcharged, not cut, the item on the throw key), a charge at or past spin-up for a release, a
+///   non-grapple item and no overcharge for a throw. Late actions apply cumulatively: every
+///   cooldown/timer one sets becomes `max(current, full - lag)` with `lag = now - action.tick`
+///   (slot fire cooldown, melee swing and cooldown, arm cooldown, jump cooldown, the dash's
+///   overcharge, a cut's arm cooldown floor; a magazine reload is `full - lag` and one that
+///   back-dates to 0 completes, refilling the magazine), rounds, railgun ammo, pouch items and
+///   energy are spent per action, a late commit's charge is `one tick + lag` (what the in-time
+///   commit's charge would be at `now`), the stamps
 ///   (`switched_at`) are the latest performed tick, the melee wedge the latest
 ///   performed swing's, and every dash and jump impulse is applied at `now`, in performed order;
 ///   each dash adds `dashImpulse(suit, up)` along its `dash_dir`: the unit vector of (the
@@ -227,10 +228,18 @@ struct AgentStep {
 ///   itself is carried to the output unchanged (a body with hold 0 is unaffected by the flag and
 ///   stays live). The tick that brings it to 0 is still a held tick; the next one is live, so a
 ///   flag cleared between ticks (hold at one tick) makes the body live on the second following
-///   step. With `prev.live.arm.item == k_grapple` and `prev.live.grapple.target != k_none`, a tick
-///   with `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields
-///   reset, `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
-///   `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is untouched. Every inventory slot's
+///   step. With `prev.live.arm.item == k_grapple` and `prev.live.grapple.phase` `k_flying` or
+///   `k_attached` (`grappleCutGate`), a tick with `input.throw_held` CUTS the rope instead of
+///   charging the arm, in flight as well as attached: the grapple clears to `phase k_idle`,
+///   `target k_none`, `target_id`, `attach_length_mm`, `hook_velocity`, `remaining_ns` and
+///   `pivot_count` zero and `pivots = {}` (`anchor` kept), the arm's charge is 0 and its cooldown
+///   is `max(c, weapon::describe(k_grapple).cooldown - cut_lag)`, where c is the arm cooldown
+///   after this tick's own `stepArm` decay (the decay comes first, the floor after it) and
+///   `cut_lag` is 0 for a held-key or in-time cut and `now - action.tick` for a late authored
+///   cut; `arm.items_ready` is untouched. Otherwise the
+///   grapple carries over from `prev`, with `remaining_ns` decayed by the tick (floored at 0) in
+///   `k_flying` and `k_retracting`; a `k_retracting` grapple whose `remaining_ns` reaches 0 becomes
+///   `k_idle` (its fields cleared as for a cut, `anchor` kept). Every inventory slot's
 ///   magazine
 ///   (`AgentLive::slots.magazine_rounds`/`magazine_reload_remaining`) advances via `stepMagazine`
 ///   from `prev`'s own values BEFORE the fire decision, which additionally requires the equipped
@@ -250,8 +259,8 @@ struct AgentStep {
 ///   drain unaffected) and its arm is inert for the whole tick: `arm_held` is forced false (no
 ///   fresh charge commits), any charge already in progress is fed a charge of 0 into stepArm
 ///   instead of `prev.live.arm.charge_ns` (cancelled outright, not paused -- it never resumes once
-///   overcharge ends, a genuinely fresh charge must be committed), an attached grapple is cut
-///   unconditionally (as `grapple_cut` already does for an explicit `throw_held` press), an
+///   overcharge ends, a genuinely fresh charge must be committed), a flying or attached grapple is
+///   cut unconditionally (as `grapple_cut` already does for an explicit `throw_held` press), an
 ///   arm-slot (`InventorySlot::k_arm`) weapon fire is refused like an empty-cooldown press
 ///   (cooldown untouched, no `FireEvent`), and `AgentStepOutput::throw_released` is forced false
 ///   even on the one tick a PRE-overcharge commit would otherwise have released its throw (the

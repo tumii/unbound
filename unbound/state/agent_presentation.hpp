@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -14,16 +13,6 @@
 // and shows the world folds them (kinematics/presentation_fold.hpp) and publishes the result.
 namespace unbound {
 
-/// \brief The post-cast look of a grapple cord that did not attach: `k_none` -- no such cord
-///   (attached, never cast, or the cord's timer `AgentLive::grapple.remaining_ns` ran out).
-///   `k_flying_off` -- a `k_miss` cast; the whole cord flies off along the cast direction and
-///   fades out. `k_retracting` -- a `k_ground` cast; the hook end runs back to the hand.
-enum class GrappleMissKind : std::uint8_t { k_none, k_flying_off, k_retracting };
-
-/// \brief Number of `GrappleMissKind` values -- the decode range check rejects any raw byte
-///   at/past this.
-inline constexpr std::size_t k_grapple_miss_kind_count = 3;
-
 /// \brief Per-agent values only presentation reads; never in the sim state or a network snapshot.
 /// \detail `ski_axis`: the ski heading while skiing with a directional command, zero otherwise
 ///   (quantized like `AgentBody::ski_normal`). `ski_preparing`: the body is about to land on
@@ -34,8 +23,7 @@ inline constexpr std::size_t k_grapple_miss_kind_count = 3;
 ///   toward the source of the latest damage whose source had a horizontal offset. `previous_slot`:
 ///   the slot equipped before the latest slot change (the swap animation's outgoing slot).
 ///   `spin_rising`: the current weapon's spin is growing or held at full (barrels turn forward),
-///   false while it winds down. `grapple_miss`/`grapple_cast_origin`: the post-cast cord look and
-///   the cast's start point, the fixed end a `k_flying_off` cord flies away from.
+///   false while it winds down.
 struct AgentPresentation {
     Vec3<double> ski_axis{};
     bool ski_preparing = false;
@@ -46,8 +34,6 @@ struct AgentPresentation {
     std::uint16_t last_damage_yaw = 0;
     std::uint8_t previous_slot = 0;
     bool spin_rising = false;
-    GrappleMissKind grapple_miss = GrappleMissKind::k_none;
-    Vec3Point<ExactLength> grapple_cast_origin{};
 };
 
 /// \brief What one step reports for one agent's presentation (`WorldStepEvents::presentation`).
@@ -55,10 +41,7 @@ struct AgentPresentation {
 ///   step's values. `dashed` is true on the step a dash impulse was applied, `shield_blocked` on
 ///   the step the agent's shield absorbed > 0 hitpoints, and `damage_yaw` holds the direction
 ///   toward the source of this step's last damage that had a horizontal offset of at least 1 mm
-///   (empty otherwise). `grapple_miss` is the result of a grapple cast made this step that did
-///   not attach (`k_flying_off` for a miss, `k_retracting` for a ground cast) and `k_none` on
-///   every other step; `grapple_cast_origin` is that cast's start point, meaningful only while
-///   `grapple_miss != k_none`.
+///   (empty otherwise).
 struct PresentationSample {
     std::uint64_t agent_id = 0;
     Vec3<double> ski_axis{};
@@ -68,8 +51,6 @@ struct PresentationSample {
     bool dashed = false;
     bool shield_blocked = false;
     std::optional<std::uint16_t> damage_yaw;
-    GrappleMissKind grapple_miss = GrappleMissKind::k_none;
-    Vec3Point<ExactLength> grapple_cast_origin{};
 };
 
 /// \brief Per-flag values only presentation reads (the utility arm's pull-in of a grabbed flag).

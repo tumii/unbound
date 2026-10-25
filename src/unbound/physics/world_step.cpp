@@ -46,10 +46,6 @@ namespace {
 // being published for the render thread to fade it out smoothly).
 constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 350ms
 
-// State<->math boundary conversions for the grapple cast below -- same local per-TU copy
-// convention as projectile.cpp/physics_world.cpp/grapple.cpp's own.
-Vec3<Length> toLengthVec(Vec3Point<ExactLength> const& p) { return {p.x, p.y, p.z}; }
-
 /// \brief The weapon whose table row a mine blast of `payload` reads (push, payload, source
 ///   weapon of the event): the hover mine of that payload, `weapon::armThrowWeapon(k_hover,
 ///   payload)`, for placed (ground) and hover mines alike.
@@ -414,70 +410,34 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
 
-    // The grapple's own cast (a hit kind/target, the rest length the tether pass below reads, and
-    // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
+    // The grapple's launch, beside the throw loop above: independent of it
     // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
-    // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
-    // the attachment state and the post-cast cord timer (grapple.remaining_ns), plus this
-    // agent's presentation sample (grapple_miss/grapple_cast_origin). `origin` is
-    // `grappleMuzzlePoint`
-    // -- the arm-slot launcher's own muzzle, a
-    // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
-    // armPose is presentation only: a stable, sim-side muzzle point keeps a cosmetic arm retune
-    // from moving where a grapple cast originates, same idea `throwOrigin` gives the throw loop
-    // above) -- at a first approximation of the aim (the agent's own view
-    // angles), refined to the
-    // direction that actually passes through `aim_target` from that origin -- the same "correct
-    // the muzzle offset" idea projectile.cpp's spawn path uses, falling back to the view-angle
-    // direction when the aim point is degenerate relative to the origin (within 1mm). A cast
-    // never happens while already attached (step()'s cut rule consumes the throw_held press
-    // first), so this never overwrites a live tether mid-flight. `k_attached` sets the rest
-    // length and a zero timer; `k_ground`/`k_miss` each set their own retract/flyoff timer and
-    // report the miss kind and cast origin in the sample (grappleRopeGeometry reads the latter for
-    // the k_flying_off polyline).
+    // AgentStepOutput::throw_released), no projectile, no event, no force of its own here. The
+    // hook starts flying from `grappleLaunchBasis`'s origin (the launcher's own muzzle, a pure
+    // function of the state and the aim, not the drawn hand) with `hookLaunchVelocity`; the
+    // basis is refined toward the deciding aim target as the throw loop does. A late cast catches
+    // its hook up to this tick with one `advanceGrappleHook` per tick of lateness (the late-round
+    // catch-up's idea), stopping once the hook no longer flies. The tether pass below then flies
+    // it one more tick.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
-        PlayerState& agent = next.agents[i];
         for (AgentAction& grapple_cast : outputs[i].actions) {
             if (grapple_cast.kind != ActionKind::k_grapple_cast) continue;
             AgentAction* const cast = &grapple_cast;
+            PlayerState& agent = next.agents[i];
             if (std::optional<Vec3Point<ExactLength>> const aim_target =
                     decidingAimTarget(input, i, agent)) {
                 cast->basis = grappleLaunchBasis(agent, *aim_target);
             }
-            Vec3Point<ExactLength> const origin = cast->basis.origin;
-            Vec3<double> const aim_dir = basisViewAimDirection(cast->basis);
-            GrappleHit const hit = grappleCast(
-                origin, aim_dir, extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range,
-                map, solids, next.agents, agent.spawn.agent_id, next.flags);
-            agent.live.grapple.target = hit.kind;
-            agent.live.grapple.target_id = hit.target_id;
-            agent.live.grapple.anchor = hit.anchor;
-            switch (hit.outcome) {
-                case GrappleCastOutcome::k_attached: {
-                    Vec3<Length> const owner_center =
-                        toLengthVec(agent.live.body.position) +
-                        Vec3<Length>{0.0 * mm, 0.0 * mm,
-                                     suit::describe(agent.spawn.suit_type).height * 0.5};
-                    Length const rest = magnitude(toLengthVec(hit.anchor) - owner_center);
-                    agent.live.grapple.rest_length_mm =
-                        static_cast<std::int32_t>(std::llround(rest.numerical_value_in(mm)));
-                    agent.live.grapple.remaining_ns = 0 * ns;
-                    break;
-                }
-                case GrappleCastOutcome::k_ground:
-                    agent.live.grapple.rest_length_mm = 0;
-                    agent.live.grapple.remaining_ns =
-                        extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
-                    samples[i].grapple_miss = GrappleMissKind::k_retracting;
-                    samples[i].grapple_cast_origin = origin;
-                    break;
-                case GrappleCastOutcome::k_miss:
-                    agent.live.grapple.rest_length_mm = 0;
-                    agent.live.grapple.remaining_ns =
-                        weapon::describe(weapon::WeaponType::k_grapple).lifetime;
-                    samples[i].grapple_miss = GrappleMissKind::k_flying_off;
-                    samples[i].grapple_cast_origin = origin;
-                    break;
+            AgentGrapple hook;
+            hook.phase = GrapplePhase::k_flying;
+            hook.anchor = cast->basis.origin;
+            hook.hook_velocity = hookLaunchVelocity(cast->basis);
+            hook.remaining_ns = weapon::describe(weapon::WeaponType::k_grapple).lifetime;
+            agent.live.grapple = hook;
+            std::int64_t const lag_ticks = toNanos(next.tick - cast->tick) / k_physics_tick_ns;
+            for (std::int64_t late_step = 0; late_step < lag_ticks; ++late_step) {
+                if (next.agents[i].live.grapple.phase != GrapplePhase::k_flying) break;
+                advanceGrappleHook(&next, i, map, solids);
             }
         }
     }
@@ -585,13 +545,12 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                            next.rules.friendly_fire);
     std::int64_t const tethers_mines_start_ns = steadyNs();
 
-    // The grapple tether pass:
+    // The grapple hook and rope pass:
     // after resolveAgentCollisions so it sees this tick's final positions, before the mine pass --
     // velocity-only, so the next tick's step() integrates and resolves collisions as usual (the
     // positional drift of a velocity-level rope constraint is removed by the hard-stop's
-    // Baumgarte bias term instead). `solids` is the same span the cast above already built, so a
-    // deployable placed/destroyed earlier this tick is wrapped around exactly as a map structure.
-    applyGrappleTethers(&next, k_physics_tick, solids);
+    // Baumgarte bias term instead). `solids` is the same span the cast above already built.
+    applyGrappleTethers(&next, map, solids, k_physics_tick);
 
     // Mine pass: every live mine arms/detonates against this tick's final agent positions (after
     // melee/projectile/agent collisions above have all resolved). A detonating mine is only
@@ -718,6 +677,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             next.explosions.push_back(explosion);
         }
     }
+
+    // Rope cuts: every damaging round that moved this tick and every damaging blast spawned this
+    // tick (the mine chain's included) cuts the ropes it touches.
+    cutRopesByDamage(&next, map);
 
     std::erase_if(next.explosions, [&](Explosion const& e) {
         return toNanos(next.tick - e.spawn_timestamp) >= k_explosion_visual_lifetime_ns;

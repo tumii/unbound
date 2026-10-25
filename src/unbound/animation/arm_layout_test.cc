@@ -290,6 +290,7 @@ Drawn drawnState(suit::SuitType suit, WeaponType w, double side, double pitch, b
     if (side > 0.0) {
         if (w == WeaponType::k_grapple) {
             s.live.arm.item = ArmItem::k_grapple;
+            s.live.grapple.phase = settled_draw ? GrapplePhase::k_attached : GrapplePhase::k_idle;
             s.live.grapple.target =
                 settled_draw ? GrappleTargetKind::k_world : GrappleTargetKind::k_none;
         } else {

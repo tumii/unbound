@@ -690,6 +690,23 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             auto const d = parseF64(std::string(value));
             if (!d || *d <= 0.0) return "invalid --box '" + std::string(value) + "'";
             script.box_ahead_mm = *d;
+        } else if (flag == "--pole") {
+            std::vector<std::string_view> const tokens = splitOnChar(value, ',');
+            std::string const invalid = "invalid --pole '" + std::string(value) + "'";
+            if (tokens.size() != 1 && tokens.size() != 3) return invalid;
+            std::vector<double> numbers;
+            for (std::string_view const token : tokens) {
+                auto const d = parseF64(std::string(token));
+                if (!d || *d <= 0.0) return invalid;
+                numbers.push_back(*d);
+            }
+            PoleSpec pole;
+            pole.distance_mm = numbers[0];
+            if (numbers.size() == 3) {
+                pole.radius_mm = numbers[1];
+                pole.height_mm = numbers[2];
+            }
+            script.pole = pole;
         } else if (flag == "--box-yaw") {
             auto const d = parseF64(std::string(value));
             if (!d) return "invalid --box-yaw '" + std::string(value) + "'";
