@@ -5,6 +5,15 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # stand-in a real UDP/WebSocket socket will later replace, letting the
 # server<->client rollback loop run under adverse network conditions in a plain
 # headless unit test. No SDL, no OS sockets, no wall clock.
+# Pure fragment codec: splits a payload over one datagram into fragments and reassembles them
+# per sending peer. Std only.
+cc_library(
+    name = "fragment",
+    srcs = ["fragment.cpp"],
+    hdrs = ["fragment.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     # ISSUE 26-07-29-00 Enable layering_check (fmt module layering, missing BUILD deps)
     name = "net",
