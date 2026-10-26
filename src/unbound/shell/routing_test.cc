@@ -565,6 +565,52 @@ TEST_F(RoutingTest, TutorialRespawnKeyRepeatAsksForNothing) {
     EXPECT_EQ(countOf<RespawnKey>(r.commands), 0u);
 }
 
+TEST_F(RoutingTest, TutorialWithoutTheMapScreenGivesNoMapKeyAndNoLoadoutChoice) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_map_screen = false;
+    m_context.funnel_input_live = true;
+    EXPECT_EQ(countOf<MapKey>(route(down(k_m)).commands), 0u);
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    EventRoute const r = route(down(k_m));
+    EXPECT_EQ(countOf<SpawnScreenExit>(r.commands), 0u);
+    EXPECT_EQ(countOf<MapKey>(r.commands), 0u);
+    for (KeyCode code = KeyCode{k_key_1 + 1}; code <= k_key_9; ++code) {
+        EXPECT_EQ(countOf<ChooseLoadout>(route(down(code)).commands), 0u) << code;
+    }
+}
+
+TEST_F(RoutingTest, TutorialWithTheMapScreenRoutesMapAndLoadoutKeys) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_map_screen = true;
+    m_context.funnel_input_live = true;
+    EXPECT_EQ(countOf<MapKey>(route(down(k_m)).commands), 1u);
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    EventRoute r = route(down(k_m));
+    ASSERT_EQ(countOf<SpawnScreenExit>(r.commands), 1u);
+    EXPECT_EQ(std::get<SpawnScreenExit>(r.commands[*indexOf<SpawnScreenExit>(r.commands)]).key,
+              ui::SpawnScreenExitKey::k_map);
+    EXPECT_EQ(countOf<MapKey>(r.commands), 0u);
+    r = route(down(KeyCode{k_key_1 + 1}));
+    ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
+    EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index, 2);
+    EXPECT_EQ(countOf<MapKey>(route(down(k_m, true)).commands) +
+                  countOf<SpawnScreenExit>(route(down(k_m, true)).commands),
+              0u)
+        << "repeats stay ignored";
+}
+
+TEST_F(RoutingTest, OutsideATutorialTheMapScreenFlagChangesNothing) {
+    m_context.funnel_input_live = true;
+    for (bool const flag : {false, true}) {
+        m_context.tutorial_map_screen = flag;
+        m_context.app_mode = AppMode::k_playing;
+        EXPECT_EQ(countOf<MapKey>(route(down(k_m)).commands), 1u) << flag;
+        m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+        EXPECT_EQ(countOf<SpawnScreenExit>(route(down(k_m)).commands), 1u) << flag;
+        EXPECT_EQ(countOf<ChooseLoadout>(route(down(KeyCode{k_key_1 + 2})).commands), 1u) << flag;
+    }
+}
+
 TEST_F(RoutingTest, PixelSizeChangeResizesOnlyWhenDifferent) {
     m_context.window_width = 800;
     m_context.window_height = 600;
