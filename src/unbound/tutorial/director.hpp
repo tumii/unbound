@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/server/game_server.hpp"
@@ -45,11 +46,14 @@ class TutorialDirector {
     ///   start anchor (the first spawn zone linked to "start", through makeSpawnState, so the
     ///   spawn zone's z span applies), every blocker group's blockerDeployables (inside that
     ///   zone's footprint AABB and z span) is added with GameServer::addDeployable, and the k_name
-    ///   line is queued. Every call: applies a pending phase-entry effect (k_fire grants the
+    ///   line is queued. Every call: first removes (GameServer::removeDeployable) and marks
+    ///   destroyed every block the last afterTick found reached by an ego melee swing during a
+    ///   k_group_meleed step, then applies a pending phase-entry effect (k_fire grants the
     ///   pistol, k_disc the disc launcher in slot 2, k_boss assigns the boss k_core_team and spawns
-    ///   it at the anchor of the spawn zone linked to "boss"; blocks stay team 0), respawns a dead
-    ///   ego at the current respawn anchor once the delay has elapsed, and feeds a live boss its
-    ///   scripted input aimed at the ego.
+    ///   it at the anchor of the spawn zone linked to "boss"; blocks stay team 0; k_open_group
+    ///   removes the row's blocker group's live blocks), respawns a dead ego at the current respawn
+    ///   anchor once the delay has elapsed, and feeds a live boss its scripted input aimed at the
+    ///   ego.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -108,10 +112,14 @@ class TutorialDirector {
     [[nodiscard]] std::vector<AgentIdentity> rosterIdentities() const;
 
    private:
+    /// \brief Removes block `index` of blocker group `group` from the server and marks it
+    ///   destroyed; does nothing for a block already destroyed.
+    void removeBlock(GameServer& server, std::size_t group, std::size_t index);
     /// \brief Applies the active step's pending entry effect (step(m_phase).entry, see
     ///   EntryEffect): k_grant_weapons sets the ego's weapons to the row's weapons with its
     ///   spawn_slot; k_spawn_boss spawns the boss at the boss spawn zone's anchor and resets its
-    ///   script; k_none does nothing.
+    ///   script; k_open_group removes every live block of the row's blocker group; k_none does
+    ///   nothing.
     void applyPhaseEntry(GameServer& server);
     /// \brief The ego body to (re)spawn: the current respawn anchor's footprint anchor through
     ///   makeSpawnState with `loadout` and `spawn_hold`.
@@ -128,7 +136,7 @@ class TutorialDirector {
     [[nodiscard]] bool blockerGroupCleared(std::size_t group) const;
     /// \brief Moves to the next phase: clears per-phase latches, moves the respawn anchor to the
     ///   completed phase's respawn_after when set, queues the entry lines, arms the entry effect
-    ///   when the new row has one; k_p_exit goes to k_done and marks the course completed.
+    ///   when the new row has one; entering k_done marks the course completed.
     void advancePhase();
     /// \brief Queues `phase`'s message (keys substituted), preceded on k_move_left by the
     ///   greeting naming the player ("friend" when no name).
@@ -162,6 +170,9 @@ class TutorialDirector {
     /// \brief Set by a DeployableDamageEvent on a block of the active step's blocker group while
     ///   that step's rule is k_group_hit_or_cleared, cleared on every phase entry.
     bool m_group_hit_this_phase = false;
+    /// \brief (group, index) of blocks an ego melee swing reached during a k_group_meleed step;
+    ///   the next beforeTick removes them.
+    std::vector<std::pair<std::size_t, std::size_t>> m_melee_removals;
     bool m_boss_spawned = false;
     bool m_boss_dead = false;
     BossScript m_boss_script;

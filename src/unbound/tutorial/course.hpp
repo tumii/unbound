@@ -17,6 +17,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/state/events.hpp"
 
 // The tutorial course's map side: the names of the map zones it reacts to, the blocker groups,
 // the boss's loadout and the agent ids. Every place the course cares about -- targets, respawn
@@ -107,6 +108,19 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
 [[nodiscard]] std::vector<DeployableState> blockerDeployables(std::size_t group,
                                                               RegionAabbMm const& box,
                                                               ZSpanMm const& span);
+
+/// \brief Whether the melee swing `swing` of an agent wearing `suit` with melee weapon `melee`
+///   reaches `block`.
+/// \detail p = swing.position raised by suitCapsule(suit).heightMm() / 2 (the capsule centre);
+///   f = aimDirFromYawPitch(yawFromQuantum(swing.yaw), pitchFromQuantum(swing.pitch)); q = the
+///   point of the block's box (centre +- half_extents; its yaw is 0 for every block the tutorial
+///   places) nearest to p; v = q - p. True iff |v| <= meleeOf(melee).range and (|v| < 1 mm or
+///   dot(f, v) >= meleeOf(melee).half_angle_cos * |v|). So a block out of reach, behind the
+///   swing or outside its arc is not reached; a block overlapping the capsule centre always is.
+///   Pure.
+/// \pre `melee` is a melee weapon (meleeOf has a row); block.spawn.yaw == 0.
+[[nodiscard]] bool meleeReachesBlock(MeleeSwingEvent const& swing, suit::SuitType suit,
+                                     weapon::WeaponType melee, DeployableState const& block);
 
 /// \brief The course as found in a map: indices into map.zones / map.spawn_zones, plus problems.
 struct CourseMap {

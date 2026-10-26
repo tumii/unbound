@@ -69,7 +69,11 @@ inline constexpr std::size_t k_phase_count = 30;
 ///   k_group_hit_or_cleared: a DeployableDamageEvent on a block of `blocker_group` while this step
 ///   is active, or the group cleared. k_boss_dead: the boss's DeathEvent. k_view_not_side_2d /
 ///   k_view_third / k_view_first: TutorialAppState::view. k_keys_configured:
-///   TutorialAppState::keys_configured.
+///   TutorialAppState::keys_configured. k_group_meleed: every block of `blocker_group` destroyed;
+///   while the step is active, each ego MeleeSwingEvent that meleeReachesBlock reports for a live
+///   block of that group marks it, and the next beforeTick removes it
+///   (GameServer::removeDeployable) and marks it destroyed -- the tutor acting outside the rules,
+///   the sim never damages a block by melee.
 enum class CompletionRule : std::uint8_t {
     k_never,
     k_name_answered,
@@ -87,13 +91,24 @@ enum class CompletionRule : std::uint8_t {
     k_view_third,
     k_view_first,
     k_keys_configured,
+    /// Every block of `blocker_group` destroyed; while active, the tutor removes a live block of
+    /// that group that an ego melee swing reaches (meleeReachesBlock).
+    k_group_meleed,
 };
 
 /// \brief What entering a step does to the world, applied by the next beforeTick.
 /// \detail k_grant_weapons: the ego's inventory becomes the row's `weapons` with `spawn_slot`
 ///   equipped (GameServer::setAgentWeapons). k_spawn_boss: the boss spawns at the anchor of the
-///   spawn zone linked to "boss" with bossLoadout() and a fresh BossScript.
-enum class EntryEffect : std::uint8_t { k_none, k_grant_weapons, k_spawn_boss };
+///   spawn zone linked to "boss" with bossLoadout() and a fresh BossScript. k_open_group: every
+///   live block of the row's `blocker_group` is removed (GameServer::removeDeployable) and marked
+///   destroyed.
+enum class EntryEffect : std::uint8_t {
+    k_none,
+    k_grant_weapons,
+    k_spawn_boss,
+    /// Removes every live block of the row's `blocker_group` and marks it destroyed.
+    k_open_group,
+};
 
 /// \brief A capability or HUD row the course reveals; one bit each in an UnlockSet.
 enum class Unlock : std::uint8_t {
@@ -133,11 +148,11 @@ inline constexpr UnlockSet k_all_unlocks =
 /// \brief One row of the course: everything the director and the shell need to know about a phase.
 /// \detail `task`: the checklist text; `message`: the tutor's prompt (both may hold key
 ///   placeholders, ui::substituteKeyNames). `target_zone` empty = no target zone. `blocker_group`
-///   is read only by the k_group_* rules (< k_blocker_group_count there). `opens`/`closes` are
-///   applied on entering the step (see unlocksAt). `weapons`/`spawn_slot`: the ego's inventory and
-///   equipped slot while the step is active, used by grants and respawns; every `weapons` passes
-///   validateLoadout for the light suit and `weapons[spawn_slot] != k_none`. `popup`: the teaching
-///   popup shown while the step is active.
+///   is read by the k_group_* rules and by k_open_group (< k_blocker_group_count there).
+///   `opens`/`closes` are applied on entering the step (see unlocksAt). `weapons`/`spawn_slot`: the
+///   ego's inventory and equipped slot while the step is active, used by grants and respawns; every
+///   `weapons` passes validateLoadout for the light suit and `weapons[spawn_slot] != k_none`.
+///   `popup`: the teaching popup shown while the step is active.
 struct Step {
     Phase phase = Phase::k_name;
     std::string_view task;

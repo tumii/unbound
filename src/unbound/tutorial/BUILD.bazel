@@ -43,6 +43,7 @@ cc_library(
     deps = [
         ":steps",
         "//src/unbound/world",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
@@ -50,6 +51,9 @@ cc_library(
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/kinematics:deployable",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:events",
     ],
 )
 
