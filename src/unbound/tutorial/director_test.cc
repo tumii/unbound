@@ -308,6 +308,35 @@ TEST(TutorialDirectorTest, BossRosterTagCarriesTheCoursesBossName) {
     EXPECT_EQ(boss->name, tutorial::k_boss_name);
 }
 
+// The two documented roster tags, tutor first, then the boss.
+void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
+    ASSERT_EQ(tags.size(), 2u);
+    AgentIdentity const& tutor = tags[0];
+    EXPECT_EQ(tutor.agent_id, tutorial::k_tutor_agent_id);
+    EXPECT_EQ(tutor.name, "unbound-tutor");
+    EXPECT_TRUE(tutor.body_color == (Color{200, 200, 200, 255}));
+    EXPECT_TRUE(tutor.effect_color == (Color{200, 200, 200, 255}));
+    EXPECT_EQ(tutor.uid, 0u);
+    AgentIdentity const& boss = tags[1];
+    EXPECT_EQ(boss.agent_id, tutorial::k_boss_agent_id);
+    EXPECT_EQ(boss.name, std::string(tutorial::k_boss_name));
+    EXPECT_TRUE(boss.body_color == (Color{200, 40, 40, 255}));
+    EXPECT_TRUE(boss.effect_color == (Color{255, 90, 60, 255}));
+    EXPECT_EQ(boss.uid, 0u);
+}
+
+TEST(TutorialDirectorTest, RosterIdentitiesBeforeAnyTickAreTheTutorThenTheBoss) {
+    Harness h;
+    expectDocumentedRosterTags(h.director.rosterIdentities());
+}
+
+TEST(TutorialDirectorTest, RosterIdentitiesAreUnchangedAfterARunToTheBoss) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_boss);
+    h.tick();
+    expectDocumentedRosterTags(h.director.rosterIdentities());
+}
+
 // -- Before the first beforeTick
 // -------------------------------------------------------------------
 
