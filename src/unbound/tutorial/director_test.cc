@@ -446,6 +446,15 @@ void completeActivePhase(Harness& h) {
             h.app_state.keys_configured = true;
             h.tick();
             return;
+        case Phase::k_map: {
+            RegionPoint const roof = planShapeAnchorMm(
+                spawnZone(*tutorialCourse().respawn_after[static_cast<std::size_t>(Phase::k_leg_e)])
+                    .footprint,
+                tutorialMap().region_points);
+            h.director.notePick(roof.x_mm, roof.y_mm, suit::SuitType::k_light);
+            h.tick();
+            return;
+        }
         default:
             return;
     }
@@ -1383,10 +1392,13 @@ TEST(TutorialDirectorLegsTest, TheTaskListStartsAtBalconyThenAtLegA) {
     EXPECT_EQ(leg_tasks[0].text, std::string(tutorial::step(tutorial::Phase::k_leg_a).task));
 }
 
-TEST(TutorialDirectorLegsTest, EnteringKDoneFromLegECompletesTheCourse) {
+TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenKDoneCompletesTheCourse) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_leg_e);
     if (HasFatalFailure()) return;
+    EXPECT_FALSE(h.director.view().completed);
+    completeActivePhase(h);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_map);
     EXPECT_FALSE(h.director.view().completed);
     completeActivePhase(h);
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
@@ -1402,7 +1414,7 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
     std::size_t const keys_index = h.visited.size() - 1;
     for (int guard = 0; guard < 16 && !h.director.view().completed; ++guard) {
         tutorial::Phase const phase = h.director.phase();
-        if (phase >= tutorial::Phase::k_leg_a) {
+        if (phase >= tutorial::Phase::k_leg_a && phase <= tutorial::Phase::k_leg_e) {
             h.tick();
             expectRowArmWithFullPouch(h, phase);
             auto const previous = static_cast<tutorial::Phase>(static_cast<int>(phase) - 1);
