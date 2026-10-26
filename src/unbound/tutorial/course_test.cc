@@ -1338,5 +1338,43 @@ TEST(ResolveCourseMapTest, ABoothZoneWithoutASpanIsReported) {
               std::vector<std::string>{"course zone " + quoted(name) + " needs a z span"});
 }
 
+// -- resolveCourseMap: target bot zones ---------------------------------------------------------
+
+TEST(ResolveCourseMapTest, EveryBotZoneResolvesToTheZoneOfItsName) {
+    CourseMap const& course = tutorialCourse();
+    EXPECT_EQ(tutorialMap().zones[course.bot_heavy].name, k_bot_heavy_zone_name);
+    EXPECT_EQ(tutorialMap().zones[course.bot_medium_a].name, k_bot_medium_a_zone_name);
+    EXPECT_EQ(tutorialMap().zones[course.bot_medium_b].name, k_bot_medium_b_zone_name);
+    EXPECT_EQ(tutorialMap().zones[course.bot_ring].name, k_bot_ring_zone_name);
+}
+
+TEST(ResolveCourseMapTest, AMissingBotRingZoneReportsThatMissingLine) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(k_bot_ring_zone_name) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ABotZoneWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_bot_heavy_zone_name)].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(k_bot_heavy_zone_name) +
+                                       " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, MissingBotZonesAreReportedAfterTheBoothsInDocumentedOrder) {
+    GameMap map = tutorialMap();
+    std::string const booth = boothZoneName(weaponBooth(W::k_pistol));
+    map.zones[zoneIndexNamed(map, booth)].name = "renamed_away_0";
+    map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, k_bot_heavy_zone_name)].name = "renamed_away_2";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        (std::vector<std::string>{"course zone " + quoted(booth) + " missing",
+                                  "course zone " + quoted(k_bot_heavy_zone_name) + " missing",
+                                  "course zone " + quoted(k_bot_ring_zone_name) + " missing"}));
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
