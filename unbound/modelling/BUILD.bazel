@@ -334,3 +334,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# forearmHull and the ridge functions against their documented relations.
+cc_test(
+    name = "forearm_hull_test",
+    srcs = ["suit/forearm_hull_test.cc"],
+    deps = [
+        ":forearm_hull",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
