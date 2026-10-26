@@ -10,8 +10,10 @@
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
+#include "src/unbound/animation/weapon_blend.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "unbound/common/angle.hpp"
@@ -25,6 +27,7 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/forearm_hull.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/steady_pitch.hpp"
@@ -522,13 +525,12 @@ struct SidearmLink {
     double rest_angle = 0.0;
 };
 
-namespace detail {
-
-/// \brief The in-hand box of the side arm `w` on the right arm `arm` (`B` of `sidearmLink`): axes
-///   `forward = arm.hand_forward`, `right = arm.hand_up`, `up = cross(right, forward)`, half
-///   extents `weaponFrameVec(weaponFoldedHalfExtents(w))`, centred so that `gripPalmPoint(B, w,
-///   suit, k_right) == palmCenter(suit, arm)`. Pure.
-/// \pre as `sidearmLink`.
+/// \brief The side arm `w` closed in the right hand of `arm`: `forward = arm.hand_forward`,
+///   `right = arm.hand_up`, `up = cross(right, forward)`, half extents
+///   `weaponFrameVec(weaponFoldedHalfExtents(w))`, centred so that `gripPalmPoint(box, w, suit,
+///   k_right) == palmCenter(suit, arm)`. Reads only `arm`'s wrist and hand axes. Pure.
+/// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
+///   `suit` valid.
 [[nodiscard]] inline WeaponBoxPose sidearmInHandBox(suit::SuitType suit, weapon::WeaponType w,
                                                     HumanArmPose const& arm) {
     WeaponBoxPose box{.center = palmCenter(suit, arm),
@@ -540,8 +542,10 @@ namespace detail {
     return box;
 }
 
+namespace detail {
+
 /// \brief The centre of `box`'s bottom face's rear edge: `center - up * half.y - forward * half.z`.
-[[nodiscard]] inline Vec3<Length> sidearmAttachPoint(WeaponBoxPose const& box) {
+[[nodiscard]] inline Vec3<Length> sidearmEnvelopeAttachPoint(WeaponBoxPose const& box) {
     return box.center - box.up * box.half_extents.y - box.forward * box.half_extents.z;
 }
 
@@ -562,7 +566,7 @@ namespace detail {
 ///   arm.hand_forward`, `u_h = arm.hand_up`, `t_h = cross(u_h, f_h)`. `r_f =
 ///   max(forearm_radius.start, forearm_radius.end) + drawnInflation(k_forearm, inflation)` of
 ///   `suitGeometry(suit).body_proportions` (the drawn forearm's thickest radius). `B` is the
-///   in-hand box (`detail::sidearmInHandBox`), `delta = sidearmSeatOffset(w)`, `A0` the centre of
+///   in-hand box (`sidearmInHandBox`), `delta = sidearmSeatOffset(w)`, `A0` the centre of
 ///   `B`'s bottom face's rear edge, `A0s = A0 - u_h * delta`.
 ///   - `D = a f_h + b t_h` solves, with `c` over the 8 corners of `B` translated by `-u_h * delta`:
 ///     `max_c dot(c - wrist, f_a) + dot(D, f_a) = -rule.behind_wrist` and `max_c dot(c - wrist,
@@ -589,7 +593,7 @@ namespace detail {
                                             drawnInflation(BodyPartKind::k_forearm, p.inflation))
                                                .numerical_value_in(mm));
     Length const delta = sidearmSeatOffset(w);
-    WeaponBoxPose const in_hand = detail::sidearmInHandBox(suit, w, arm);
+    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, arm);
     Vec3<Length> const seat_shift = u_h * (delta * -1.0);
     double front = -1e300;
     double top = -1e300;
@@ -613,7 +617,7 @@ namespace detail {
     double const a = ((rhs_f * m11) - (m01 * rhs_t)) / det;
     double const b = ((m00 * rhs_t) - (m10 * rhs_f)) / det;
     Vec3<Length> const shift = f_h * (a * mm) + t_h * (b * mm);
-    Vec3<Length> const attach = detail::sidearmAttachPoint(in_hand) + seat_shift;
+    Vec3<Length> const attach = detail::sidearmEnvelopeAttachPoint(in_hand) + seat_shift;
     Vec3<double> n = normalized(cross(u_h, shift));
     if (dot(n, t_a) > 0.0) n = n * -1.0;
     Vec3<Length> const mid = attach + shift * 0.5;
@@ -657,9 +661,9 @@ namespace detail {
                                                            SidearmLink const& link) {
     Vec3<double> const u_h = arm.hand_up;
     Vec3<double> const axis = u_h * -1.0;
-    WeaponBoxPose const in_hand = detail::sidearmInHandBox(suit, w, arm);
+    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, arm);
     Vec3<Length> const hinge = link.pin - u_h * (sidearmSeatOffset(w) * (1.0 - hs.seat));
-    Vec3<Length> const attach_in_hand = detail::sidearmAttachPoint(in_hand);
+    Vec3<Length> const attach_in_hand = detail::sidearmEnvelopeAttachPoint(in_hand);
     double const angle = hs.swing * link.rest_angle;
     double const c = std::cos(angle);
     double const s = std::sin(angle);
@@ -689,6 +693,145 @@ namespace detail {
                                                            HumanArmPose const& arm,
                                                            SidearmHarnessState hs) {
     return sidearmHarnessPose(suit, w, arm, hs, sidearmLink(suit, w, arm));
+}
+
+/// \brief Where the side arm's link holds `w` posed as `box`: the centre of the bottom face's
+///   rear edge of `w`'s trigger box (the grip's lower back): `box.center + box.right * o.x +
+///   box.up * (o.y - k_weapon_trigger_half_extents.up) + box.forward * (o.z -
+///   k_weapon_trigger_half_extents.forward)`, `o = weaponFrameVec(weaponTriggerBox(w,
+///   k_side_arm)->offset)`. Reads only `box`'s centre and axes; moves rigidly with `box`. Pure.
+/// \pre `weapon::describe(w).category == k_side_arm`; `box`'s axes orthonormal.
+[[nodiscard]] inline Vec3<Length> sidearmAttachPoint(WeaponBoxPose const& box,
+                                                     weapon::WeaponType w) {
+    Vec3<Length> const o =
+        weaponFrameVec(weaponTriggerBox(w, weapon::WeaponCategoryType::k_side_arm)->offset);
+    Length const up = o.y - MilliMeterF64{k_weapon_trigger_half_extents.up};
+    Length const forward = o.z - MilliMeterF64{k_weapon_trigger_half_extents.forward};
+    return box.center + box.right * o.x + box.up * up + box.forward * forward;
+}
+
+/// \brief The link's pin on the right forearm armour, carried by `right_forearm`: the ridge point
+///   equidistant from `w`'s attach point at rest and in a straight-wristed hand.
+/// \pre `suit` valid; `weapon::describe(w).category == k_side_arm`; `right_forearm` orthonormal.
+/// \detail In the rest frame of `H = forearmHull(suit, k_right)` with the rest bone `I` (`origin
+///   = H.elbow`, unit body axes): `A_r = sidearmAttachPoint(sidearmRestBox(suit, w, I), w)`; the
+///   reference arm `shoulder = joint[k_right_upper_arm]`, `elbow = H.elbow`, `wrist =
+///   joint[k_right_hand]` (`joint = suitSkeleton(suit).joint`), `hand_forward = H.axis`, `hand_up`
+///   = `(0, 0, 1)` made orthogonal to `H.axis` and normalised (`(0, 0, 1)` itself: the rest
+///   forearm is level); `A_h = sidearmAttachPoint(sidearmInHandBox(suit, w, reference), w)`; `F =
+///   forearmRidgePoint(H, H.front_along)`, `v = forearmRidgeDirection(H)`, `d = A_h - A_r`, `M =
+///   (A_r + A_h) / 2`; `P0 = F + v * dot(M - F, d) / dot(v, d)`. Returns
+///   `forearmMountPoint(right_forearm, H, P0)`. Relations: `|P0 - A_r| == |P0 - A_h|` (1e-6 mm);
+///   `P0` on the ridge line; for every suit and every side-arm weapon `dot(v, d) > 0` and `0 <=
+///   dot(P0 - H.elbow, H.axis) <= H.front_along` (the pin lies between the elbow and the hull's
+///   front edge). Pure.
+[[nodiscard]] inline Vec3<Length> sidearmPivot(suit::SuitType suit, weapon::WeaponType w,
+                                               BoneFrame const& right_forearm) {
+    ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+    BoneFrame const rest_bone{.origin = hull.elbow,
+                              .right = Vec3<double>{1.0, 0.0, 0.0},
+                              .forward = Vec3<double>{0.0, 1.0, 0.0},
+                              .up = Vec3<double>{0.0, 0.0, 1.0}};
+    auto const& joint = suitSkeleton(suit).joint;
+    auto const body_point = [](FrameOffsetMm offset) {
+        return Vec3<Length>{offset.right, offset.forward, offset.up};
+    };
+    HumanArmPose const reference{
+        .shoulder = body_point(joint[toUnderlying(Bone::k_right_upper_arm)]),
+        .elbow = hull.elbow,
+        .wrist = body_point(joint[toUnderlying(Bone::k_right_hand)]),
+        .hand_forward = hull.axis,
+        .hand_up = detail::levelUp(hull.axis, hull.side)};
+    Vec3<Length> const rest_attach = sidearmAttachPoint(sidearmRestBox(suit, w, rest_bone), w);
+    Vec3<Length> const hand_attach = sidearmAttachPoint(sidearmInHandBox(suit, w, reference), w);
+    Vec3<Length> const front = forearmRidgePoint(hull, hull.front_along);
+    Vec3<double> const along = forearmRidgeDirection(hull);
+    Vec3<Length> const chord = hand_attach - rest_attach;
+    Vec3<Length> const mid = rest_attach + chord * 0.5;
+    double const t = dot(mid - front, chord).numerical_value_in(mm * mm) /
+                     dot(along, chord).numerical_value_in(mm);
+    return forearmMountPoint(right_forearm, hull, front + along * (t * mm));
+}
+
+/// \brief The side arm on its link: the gun's box, the strap's box and the pin.
+struct SidearmSnapPose {
+    WeaponBoxPose gun;
+    WeaponBoxPose strap;
+    Vec3<Length> pivot;
+};
+
+/// \brief The side arm `w` at `hand_share` between its rest on `right_forearm` (0) and the right
+///   hand of `right_arm` (1), turned about the link's pin.
+/// \pre as `sidearmPivot`; `right_arm`'s hand axes unit and orthogonal; `hand_share` finite
+///   (clamped to [0, 1]); `|A_r - P| >= 1 mm` and `|A_h - P| >= 1 mm` (below; true on every pose
+///   the game makes, otherwise undefined).
+/// \detail `R = sidearmRestBox(suit, w, right_forearm)`, `B = sidearmInHandBox(suit, w,
+///   right_arm)`, `P = sidearmPivot(suit, w, right_forearm)`, `A_r = sidearmAttachPoint(R, w)`,
+///   `A_h = sidearmAttachPoint(B, w)`, `r0 = A_r - P`, `r1 = A_h - P`, `s = clamp(hand_share, 0,
+///   1)`, `n'`, `v'` the ridge normal and direction of `forearmHull(suit, k_right)` carried by
+///   `boneDirection(right_forearm, .)`.
+///   - `k = unit(cross(r0, r1))`; when `|cross(r0, r1)| < 1e-9 * |r0| * |r1|`: `k =
+///     unit(cross(r0, n'))`, or `unit(cross(r0, v'))` when that is shorter than `1e-9 * |r0|`;
+///     `phi = atan2(|cross(r0, r1)|, dot(r0, r1))` in [0, pi].
+///   - `A = P + Rot(k, s * phi)(r0 / |r0|) * ((1 - s) * |r0| + s * |r1|)`, `Rot(k, a)(x) = x cos a
+///     + cross(k, x) sin a + k dot(k, x) (1 - cos a)`.
+///   - `gun`: the axes of `blendWeaponPose(R, B, s)`, `R`'s half extents, the centre for which
+///     `sidearmAttachPoint(gun, w) == A`.
+///   - `strap`: `forward = unit(A - P)`, `up` = `k` minus its `forward` component, normalised,
+///     `right = cross(forward, up)`, `center = (P + A) / 2`, half extents
+///     `(k_sidearm_strap_section.width / 2, k_sidearm_strap_section.thickness / 2, |A - P| / 2)`.
+///   - `pivot = P`.
+///   Consequences: `s = 0` gives `gun == R` and `s = 1` gives `gun == B` (centres 1e-6 mm, axes
+///   1e-9); `|A - P| == (1 - s) * |r0| + s * |r1|`; `dot(A - P, k) == 0` for every `s` (the
+///   attach point moves in one plane through the pin); when `|r0| == |r1|` it moves on a circle
+///   about the pin; one rigid motion applied to both `right_forearm` and `right_arm` moves `gun`,
+///   `strap` and `pivot` by it. Pure, deterministic.
+[[nodiscard]] inline SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
+                                                     BoneFrame const& right_forearm,
+                                                     HumanArmPose const& right_arm,
+                                                     double hand_share) {
+    auto const in_mm = [](Vec3<Length> const& v) {
+        return Vec3<double>{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm),
+                            v.z.numerical_value_in(mm)};
+    };
+    WeaponBoxPose const rest = sidearmRestBox(suit, w, right_forearm);
+    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, right_arm);
+    Vec3<Length> const pivot = sidearmPivot(suit, w, right_forearm);
+    Vec3<double> const r0 = in_mm(sidearmAttachPoint(rest, w) - pivot);
+    Vec3<double> const r1 = in_mm(sidearmAttachPoint(in_hand, w) - pivot);
+    double const s = std::clamp(hand_share, 0.0, 1.0);
+    double const l0 = magnitude(r0);
+    double const l1 = magnitude(r1);
+    Vec3<double> const normal = cross(r0, r1);
+    double const sine = magnitude(normal);
+    Vec3<double> k = normal * (1.0 / sine);
+    if (sine < 1e-9 * l0 * l1) {
+        ForearmHull const hull = forearmHull(suit, BodySide::k_right);
+        Vec3<double> fallback = cross(r0, boneDirection(right_forearm, forearmRidgeNormal(hull)));
+        if (magnitude(fallback) < 1e-9 * l0) {
+            fallback = cross(r0, boneDirection(right_forearm, forearmRidgeDirection(hull)));
+        }
+        k = normalized(fallback);
+    }
+    double const angle = s * std::atan2(sine, dot(r0, r1));
+    Vec3<double> const x = r0 * (1.0 / l0);
+    Vec3<double> const turned = x * std::cos(angle) + cross(k, x) * std::sin(angle) +
+                                k * (dot(k, x) * (1.0 - std::cos(angle)));
+    Vec3<Length> const attach = pivot + turned * ((((1.0 - s) * l0) + (s * l1)) * mm);
+    WeaponBoxPose gun = blendWeaponPose(rest, in_hand, s);
+    gun.half_extents = rest.half_extents;
+    gun.center = gun.center + (attach - sidearmAttachPoint(gun, w));
+    Vec3<double> const strap_forward = normalized(attach - pivot);
+    Vec3<double> const strap_up = normalized(k - strap_forward * dot(k, strap_forward));
+    WeaponBoxPose const strap{
+        .center = pivot + (attach - pivot) * 0.5,
+        .forward = strap_forward,
+        .right = cross(strap_forward, strap_up),
+        .up = strap_up,
+        .half_extents = Vec3<Length>{MilliMeterF64{k_sidearm_strap_section.width} * 0.5,
+                                     MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5,
+                                     magnitude(attach - pivot) * 0.5}};
+    return SidearmSnapPose{.gun = gun, .strap = strap, .pivot = pivot};
 }
 
 /// \brief The side-arm draw's progress (fraction of `slotSwitchProgress`) at which the right hand
