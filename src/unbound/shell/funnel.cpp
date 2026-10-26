@@ -47,7 +47,9 @@ void confirmRemembered(FunnelState& state, ScreenState& screen, DeathState& deat
 
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session) {
-    if (session.tutorial_active) screen.app_mode = AppMode::k_playing;
+    if (session.tutorial_active && !screen.spawn_screen_by_map_key) {
+        screen.app_mode = AppMode::k_playing;
+    }
     state.client_respawn_delay_s = view.session.respawn_delay_s;
     state.client_reservation_distance_m = view.session.spawn_reservation_distance_m;
     if (view.local.mode_changes != state.seen_mode_changes) {

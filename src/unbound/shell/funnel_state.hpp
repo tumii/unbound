@@ -134,7 +134,8 @@ struct FunnelAppEffects {
 /// \detail Nothing happens (false) when ui::canRequestSpawn refuses the funnel or acceptSpawnPick
 ///   refuses `point`. Otherwise the spot is remembered and a RespawnRequest issued: the body from
 ///   context.make_body at (point.x, point.y) with pending_loadout and context.respawn_hold, the
-///   loadout, the facing. In map_edit_mode the request is reserve_only, map_edit_mode ends,
+///   loadout, the facing. In map_edit_mode, and always in a tutorial session
+///   (session.tutorial_active), the request is reserve_only, map_edit_mode ends,
 ///   app_mode becomes k_playing and the result is false. Otherwise hold_until_release is
 ///   `had_real_spawn`, outside a tutorial, with a positive hold on the body; the slice is
 ///   {point, direction} in local play and context.active_slice otherwise; published_spawn is set
