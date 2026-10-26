@@ -1,7 +1,7 @@
 # Tutorial rooms: leftovers from review
 
 Area: tutorial
-Where: `src/unbound/tutorial/steps.hpp`, `course.hpp`, `director.{hpp,cpp}`, `course_test.cc`, `map_test.cc`; `src/unbound/app/main.cpp` (score element gate)
+Where: `src/unbound/tutorial/course_test.cc`, `map_test.cc`; `src/unbound/app/main.cpp` (score element gate)
 
 - (b) `course_test` physics checks (a), (b), (d) hard-code world coordinates (x -32 m, z 24.1 m, lip x >= 16 m, x 58..168 m, start x 60 m z 7 m) that `course.hpp` does not promise; (d) only asserts the ego never passes the near face, so an ego stuck at x 60 m passes. Rewrite as relations to the map's zones.
 - (c) No test pins that the doorway blocks fill `entry_1..4` and that `grenade_targets` sit behind the room 3 wall (the deleted old map test checked "rests on the plate" and "under the ceiling").

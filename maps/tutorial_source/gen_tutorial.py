@@ -57,6 +57,7 @@ HILL_HALF_X = 12.0
 HILL_BLEND_X = 20.0
 HILL_Y = (60.0, 80.0)
 HILL_FALL_Y = 100.0
+# ISSUE 26-10-26-19 Leg C: skiing from the bowl's north slope never reaches C
 BOWL_FLAT_Y = 6.0
 BOWL_RIPPLE = 0.5
 STRIP_X_MAX = 24.0
