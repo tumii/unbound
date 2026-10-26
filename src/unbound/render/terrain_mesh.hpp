@@ -60,7 +60,8 @@
 //   The same guard rejects a non-finite height under any other kind.
 //
 // ---------------------------------------------------------------------------
-// Region surface clipping (world/region.hpp, world/volume_sample.hpp):
+// ISSUE 26-10-26-16 A z-span void region near the terrain draws closed, and its walls are not
+// clipped at the terrain Region surface clipping (world/region.hpp, world/volume_sample.hpp):
 //
 // A `k_void`, `k_layer_gap` region (a shaft through a slab) carves a hole in
 // BOTH slab faces it connects -- base_layer's top and base_layer+1's bottom.
