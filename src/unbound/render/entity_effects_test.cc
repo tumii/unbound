@@ -1216,14 +1216,13 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
     }
 }
 
-TEST(SidearmHarnessDrawTest, IsTheLinkOfTheHarnessStateOnTheDrawnRightArm) {
+TEST(SidearmHarnessDrawTest, IsTheLinkOfTheSnapPoseOnTheDrawnRightArm) {
     TickPoint const now = tickFromNanos(k_pose_ns);
     int checked = 0;
     for (suit::SuitType const suit : k_mesh_suits) {
         PlayerState state = meshAgent(suit);
         std::optional<InventorySlot> const side = sidearmSlot(state);
         if (!side.has_value()) continue;
-        weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(*side)];
         for (InventorySlot const current : {*side, InventorySlot::k_melee}) {
             state.live.slots.current = static_cast<std::uint8_t>(current);
             AgentPresentation presentation;
@@ -1232,27 +1231,25 @@ TEST(SidearmHarnessDrawTest, IsTheLinkOfTheHarnessStateOnTheDrawnRightArm) {
             for (BodyMotion const& motion : meshMotions()) {
                 SCOPED_TRACE(std::string(suit::name(suit)) + " current " +
                              std::to_string(static_cast<int>(current)));
-                std::optional<SidearmHarnessState> const hs =
-                    sidearmHarnessState(state, presentation, now);
-                ASSERT_TRUE(hs.has_value());
+                std::optional<SidearmSnapPose> const p =
+                    sidearmSnapPoseOf(state, aim, now, motion, presentation);
+                ASSERT_TRUE(p.has_value());
                 std::optional<SidearmHarnessDraw> const draw =
                     sidearmHarnessDraw(state, presentation, aim, now, motion);
                 ASSERT_TRUE(draw.has_value());
-                SidearmHarnessPose const p = sidearmHarnessPose(
-                    suit, w, humanArmPoses(state, aim, now, motion, presentation).right, *hs);
-                expectSameBox(p.strap, draw->strap);
-                EXPECT_NEAR(p.hinge.x.numerical_value_in(mm), draw->hinge.x.numerical_value_in(mm),
+                expectSameBox(p->strap, draw->strap);
+                EXPECT_NEAR(p->pivot.x.numerical_value_in(mm), draw->hinge.x.numerical_value_in(mm),
                             k_tol_mm);
-                EXPECT_NEAR(p.hinge.y.numerical_value_in(mm), draw->hinge.y.numerical_value_in(mm),
+                EXPECT_NEAR(p->pivot.y.numerical_value_in(mm), draw->hinge.y.numerical_value_in(mm),
                             k_tol_mm);
-                EXPECT_NEAR(p.hinge.z.numerical_value_in(mm), draw->hinge.z.numerical_value_in(mm),
+                EXPECT_NEAR(p->pivot.z.numerical_value_in(mm), draw->hinge.z.numerical_value_in(mm),
                             k_tol_mm);
                 EXPECT_QUANTITY_NEAR(draw->hinge_radius, MilliMeterF64{k_sidearm_hinge_radius},
                                      1e-12 * mm);
-                EXPECT_EQ(draw->color.r, k_sidearm_harness_color.r);
-                EXPECT_EQ(draw->color.g, k_sidearm_harness_color.g);
-                EXPECT_EQ(draw->color.b, k_sidearm_harness_color.b);
-                EXPECT_EQ(draw->color.a, k_sidearm_harness_color.a);
+                EXPECT_EQ(draw->color.r, k_forearm_mount_color.r);
+                EXPECT_EQ(draw->color.g, k_forearm_mount_color.g);
+                EXPECT_EQ(draw->color.b, k_forearm_mount_color.b);
+                EXPECT_EQ(draw->color.a, k_forearm_mount_color.a);
                 ++checked;
             }
         }

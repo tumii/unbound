@@ -814,18 +814,14 @@ std::optional<SidearmHarnessDraw> sidearmHarnessDraw(unbound::PlayerState const&
                                                      unbound::WeaponAim const& aim,
                                                      unbound::TickPoint now,
                                                      unbound::BodyMotion const& motion) {
-    std::optional<unbound::SidearmHarnessState> const hs =
-        unbound::sidearmHarnessState(state, presentation, now);
-    if (!hs.has_value()) return std::nullopt;
-    std::optional<unbound::InventorySlot> const slot = unbound::sidearmSlot(state);
-    unbound::SidearmHarnessPose const pose = unbound::sidearmHarnessPose(
-        state.spawn.suit_type, state.spawn.loadout.weapons[static_cast<std::size_t>(*slot)],
-        unbound::humanArmPoses(state, aim, now, motion, presentation).right, *hs);
+    std::optional<unbound::SidearmSnapPose> const pose =
+        unbound::sidearmSnapPoseOf(state, aim, now, motion, presentation);
+    if (!pose.has_value()) return std::nullopt;
     return SidearmHarnessDraw{
-        .strap = pose.strap,
-        .hinge = pose.hinge,
+        .strap = pose->strap,
+        .hinge = pose->pivot,
         .hinge_radius = unbound::MilliMeterF64{unbound::k_sidearm_hinge_radius},
-        .color = k_sidearm_harness_color};
+        .color = k_forearm_mount_color};
 }
 
 void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
