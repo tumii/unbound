@@ -22,7 +22,7 @@
 #include "src/unbound/animation/joint_limits.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
-#include "unbound/modelling/suit/sidearm_harness.hpp"
+#include "unbound/modelling/suit/forearm_mounts.hpp"
 
 namespace unbound {
 namespace {

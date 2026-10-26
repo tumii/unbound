@@ -92,11 +92,11 @@ cc_library(
     ],
 )
 
-# The side arm's link: the rest rule, the seat gap, the strap section and the hinge radius, read by
-# animation's side-arm pose and model.
+# What the forearm armour carries: the side arm's link (strap section, pin radius) and the melee
+# grip's rail, read by animation's forearm mounts and the 3D draw.
 cc_library(
-    name = "sidearm_harness",
-    hdrs = ["suit/sidearm_harness.hpp"],
+    name = "forearm_mounts",
+    hdrs = ["suit/forearm_mounts.hpp"],
     deps = [
         "//unbound/common:units",
     ],
