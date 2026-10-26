@@ -106,5 +106,61 @@ TEST(BuildMeleeTrailTest, EmptyOnceElapsedReachesSwingPlusWindow) {
     EXPECT_TRUE(buildMeleeTrail(state).empty());
 }
 
+PlayerState swingingAt(std::int64_t elapsed_ns) {
+    PlayerState state;
+    state.spawn.suit_type = suit::SuitType::k_medium;
+    state.live.melee.cooldown_remaining =
+        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{elapsed_ns * ns};
+    return state;
+}
+
+// No trail while the left hand still grabs the grip off its rail (arc progress 0).
+TEST(BuildMeleeTrailTest, IsEmptyDuringTheGrab) {
+    std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_melee).swing);
+    for (double const g : {0.0, 0.3, 0.7, 1.0}) {
+        PlayerState const state =
+            swingingAt(std::llround(static_cast<double>(swing) * k_melee_grab_end * g));
+        ASSERT_TRUE(meleeSwingProgress(state).has_value());
+        ASSERT_EQ(meleeArcProgress(*meleeSwingProgress(state)), 0.0);
+        EXPECT_TRUE(buildMeleeTrail(state).empty()) << g;
+    }
+    // Just after the arc starts there is one.
+    EXPECT_FALSE(
+        buildMeleeTrail(
+            swingingAt(std::llround(static_cast<double>(swing) * k_melee_grab_end) + swing / 20))
+            .empty());
+}
+
+// Over the arc the newest slab is fresh (full alpha), the slabs stay at most N and ordered by age;
+// over the cooldown tail the trail only fades.
+TEST(BuildMeleeTrailTest, TheNewestSlabIsFreshThroughTheArcAndTheTrailFadesOverTheTail) {
+    std::int64_t const swing = toNanos(meleeOf(weapon::WeaponType::k_melee).swing);
+    std::int64_t const arc_start = std::llround(static_cast<double>(swing) * k_melee_grab_end);
+    for (std::int64_t e = arc_start + 1'000'000; e < swing; e += 5'000'000) {
+        std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(swingingAt(e));
+        ASSERT_FALSE(slabs.empty()) << e;
+        EXPECT_LE(slabs.size(), static_cast<std::size_t>(k_melee_trail_segment_count)) << e;
+        EXPECT_FLOAT_EQ(slabs.back().alpha, k_melee_trail_alpha) << e;
+        for (std::size_t i = 0; i + 1 < slabs.size(); ++i) {
+            EXPECT_LE(slabs[i].alpha, slabs[i + 1].alpha) << e;
+        }
+    }
+    float previous_total = 1e9f;
+    float previous_newest = 1e9f;
+    std::int64_t const tail_end =
+        std::min<std::int64_t>(toNanos(meleeCooldown(weapon::WeaponType::k_melee)) - 1,
+                               swing + static_cast<std::int64_t>(k_melee_trail_window_ns));
+    for (std::int64_t e = swing; e <= tail_end; e += 2'000'000) {
+        std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(swingingAt(e));
+        float total = 0.0f;
+        for (MeleeTrailSlab const& slab : slabs) total += slab.alpha;
+        float const newest = slabs.empty() ? 0.0f : slabs.back().alpha;
+        EXPECT_LE(total, previous_total + 1e-6f) << e;
+        EXPECT_LE(newest, previous_newest + 1e-6f) << e;
+        previous_total = total;
+        previous_newest = newest;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render
