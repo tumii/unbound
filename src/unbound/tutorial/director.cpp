@@ -216,14 +216,11 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_last_app_state.name_answered;
         case CompletionRule::k_in_zone:
             return in_target_zone();
-        case CompletionRule::k_in_zone_after_dash:
-            return in_target_zone() && m_dashed_this_phase;
         case CompletionRule::k_in_zone_after_wall_ride:
-            return in_target_zone() && m_wall_ridden_this_phase;
-        case CompletionRule::k_in_zone_at_speed:
-            return in_target_zone() &&
-                   magnitude(ego->live.body.velocity).numerical_value_in(mm / s) >=
-                       k_speed_gate_min_mm_s;
+        case CompletionRule::k_in_zone_after_blast_jump:
+        case CompletionRule::k_in_zone_after_rubber_bounce:
+        case CompletionRule::k_in_zone_after_grapple:
+            return in_target_zone() && m_technique_latch;
         case CompletionRule::k_jumped:
             return m_jumped;
         case CompletionRule::k_ski_ticks:
@@ -250,8 +247,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
 }
 
 void TutorialDirector::advancePhase() {
-    m_dashed_this_phase = false;
-    m_wall_ridden_this_phase = false;
+    m_technique_latch = false;
     m_group_hit_this_phase = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
@@ -292,14 +288,6 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             if (vz >= 3000.0) m_jumped = true;
         }
         if (ego->live.body.skiing) ++m_ski_ticks;
-        if (row.rule == CompletionRule::k_in_zone_after_dash &&
-            dashFlashActive(presentationOf(server.presentation(), ego->spawn.agent_id),
-                            state.tick)) {
-            m_dashed_this_phase = true;
-        }
-        if (row.rule == CompletionRule::k_in_zone_after_wall_ride && ego->live.body.ski_locked) {
-            m_wall_ridden_this_phase = true;
-        }
         if (m_phase == Phase::k_gap) {
             if (ego->live.body.grounded && egoInZone(*ego, m_course.valley_zone)) {
                 ++m_valley_grounded_ticks;

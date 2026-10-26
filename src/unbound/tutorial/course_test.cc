@@ -218,6 +218,7 @@ TEST(CourseZoneNamesTest, EveryCourseNameIsUniqueAndNonEmpty) {
     names.push_back(k_start_zone_name);
     names.push_back(k_boss_zone_name);
     names.push_back(k_valley_zone_name);
+    names.push_back(k_bowl_zone_name);
     for (std::string_view const name : names) EXPECT_FALSE(name.empty());
     std::vector<std::string_view> sorted = names;
     std::sort(sorted.begin(), sorted.end());
@@ -458,6 +459,7 @@ TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
 }
 
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
+// ISSUE 26-10-26-18 Tutorial rooms: leftovers from review
 // The deployables come from the map's own blocker zones (blockerDeployables), the stations from
 // its course zones.
 
