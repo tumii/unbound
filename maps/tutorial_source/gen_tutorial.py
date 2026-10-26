@@ -60,6 +60,19 @@ HALF_PIPE_T = 0.3
 HALF_PIPE_LANE_DX = 3.0
 HALF_PIPE_SEGMENT_MAX = 20.0
 BEND_R = 3.0
+PLATFORMS = 12
+PLATFORM_W = 2.0
+PLATFORM_T = 1.0
+PLATFORM_SPAN_DEG = 30.0
+PLATFORM_STEP_DEG = 40.0
+PLATFORM_RISE = 10.0
+PLATFORM_POINT_DEG = 5.0
+SPIRAL_START_DEG = 280.0
+SPIRAL_COLOR = [0.95, 0.45, 0.12, 1.0]
+VOLCANO_BOTTOM_R = 8.0
+CRATER_GLOW_INSET = 3.0
+CRATER_GLOW_H = 0.2
+TUNNEL_ENTRANCE_Y = (-26.0, -19.0)
 X_B = 40.0
 LEG_B_GAP = 103.0
 R_A = 5.0
@@ -538,14 +551,38 @@ def tunnel_walls():
     return out
 
 
+def spiral_platforms():
+    """PLATFORMS solid z_span annular sectors against the crater wall, r CRATER_R - PLATFORM_W to
+    CRATER_R about CRATER_C: platform k covers PLATFORM_SPAN_DEG counter-clockwise from
+    SPIRAL_START_DEG + PLATFORM_STEP_DEG * k (degrees from +x), its top at TUNNEL_FLOOR_Z +
+    PLATFORM_RISE * (k + 1) and PLATFORM_T thick, its polygon a point every PLATFORM_POINT_DEG
+    on both arcs, filled SPIRAL_COLOR."""
+    cx, cy = CRATER_C
+    n = int(round(PLATFORM_SPAN_DEG / PLATFORM_POINT_DEG))
+    out = []
+    for k in range(PLATFORMS):
+        start = (SPIRAL_START_DEG + PLATFORM_STEP_DEG * k) % 360.0
+        angles = [math.radians(start + PLATFORM_POINT_DEG * i) for i in range(n + 1)]
+        pts = [[mm(cx + CRATER_R * math.cos(a)), mm(cy + CRATER_R * math.sin(a))]
+               for a in angles]
+        r_in = CRATER_R - PLATFORM_W
+        pts += [[mm(cx + r_in * math.cos(a)), mm(cy + r_in * math.sin(a))]
+                for a in reversed(angles)]
+        top = TUNNEL_FLOOR_Z + PLATFORM_RISE * (k + 1)
+        out.append({"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
+                    "points_mm": pts, "z_min_mm": mm(top - PLATFORM_T), "z_max_mm": mm(top),
+                    "fill_color": SPIRAL_COLOR})
+    return out
+
+
 def regions():
-    """The tunnel's side walls, then the crater void circle (which re-opens the walls' north ends
-    inside the crater)."""
+    """The tunnel's side walls, the crater void circle (which re-opens the walls' north ends
+    inside the crater), then the spiral platforms inside it."""
     return tunnel_walls() + [
         {"shape": "circle", "sign": "void", "extent": "z_span", "base_layer": 0,
          "center_mm": [mm(CRATER_C[0]), mm(CRATER_C[1])], "radius_mm": mm(CRATER_R),
          "z_min_mm": mm(CRATER_FLOOR_Z), "z_max_mm": mm(RIM_Z + CRATER_CUT_CLEARANCE)},
-    ]
+    ] + spiral_platforms()
 
 
 def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
@@ -861,7 +898,10 @@ def zones():
     grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one
     booth_<name> per booths() entry over its pad (span floor top to + BOOTH_ZONE_H), pipe_mouth on
     the roof's edge at the pipe's mouth (TOP_Z to + PIPE_MOUTH_ZONE_H) and top_floor (the top
-    floor slab to + TOP_FLOOR_ZONE_H)."""
+    floor slab to + TOP_FLOOR_ZONE_H), tunnel_entrance (inside the SW building at the tunnel
+    mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
+    span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
+    to + CRATER_GLOW_H)."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
         if xs is None:
@@ -903,14 +943,22 @@ def zones():
     out.append(course("pipe_mouth", poly(*PIPE_MOUTH_ZONE), TOP_Z, TOP_Z + PIPE_MOUTH_ZONE_H))
     out.append(course("top_floor", poly(*TOP_FLOOR_ZONE), FLOOR_TOPS[3],
                       FLOOR_TOPS[3] + TOP_FLOOR_ZONE_H))
+    out.append(course("tunnel_entrance", poly(TUNNEL_X - TUNNEL_HALF_W, TUNNEL_X + TUNNEL_HALF_W,
+                                              *TUNNEL_ENTRANCE_Y),
+                      TUNNEL_FLOOR_Z, TUNNEL_FLOOR_Z + TUNNEL_H))
+    out.append(course("volcano_bottom", circle(CRATER_C[0], CRATER_C[1], VOLCANO_BOTTOM_R),
+                      TUNNEL_FLOOR_Z, TUNNEL_FLOOR_Z + TUNNEL_H))
+    out.append(course("crater_glow", circle(CRATER_C[0], CRATER_C[1],
+                                            CRATER_R - CRATER_GLOW_INSET),
+                      TUNNEL_FLOOR_Z, TUNNEL_FLOOR_Z + CRATER_GLOW_H))
     return out
 
 
 def spawn_zones(zone_list):
     """A team-0 spawn circle of SPAWN_RADIUS per anchor, linked by index to its course zone in
     `zone_list` and spanning its surface +- SPAWN_HALF_SPAN: start, step, bowl_exit, building,
-    gap, boss, room_4, roof, roof_edge, top_floor (at TOP_FLOOR_SPAWN on the top floor slab) and
-    each pillar top."""
+    gap, boss, room_4, roof, roof_edge, top_floor (at TOP_FLOOR_SPAWN on the top floor slab),
+    volcano_bottom (at CRATER_C on the crater floor) and each pillar top."""
     index = {z["name"]: i for i, z in enumerate(zone_list)}
     house_top = OLD_HOUSE["center"][2] + OLD_HOUSE["half"][2]
     room_4 = ROOMS[3]["x"]
@@ -925,6 +973,7 @@ def spawn_zones(zone_list):
         ("roof", (100.0, 0.0), TOP_Z),
         ("roof_edge", ROOF_EDGE_SPAWN, TOP_Z),
         ("top_floor", TOP_FLOOR_SPAWN, FLOOR_TOPS[3]),
+        ("volcano_bottom", CRATER_C, TUNNEL_FLOOR_Z),
     ] + [(p["name"], p["center"], TOP_Z) for p in PILLARS]
     out = []
     for name, (cx, cy), surface in anchors:

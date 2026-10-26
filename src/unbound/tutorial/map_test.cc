@@ -192,7 +192,10 @@ TEST(TutorialMapTest, TheCraterIsARoundPitInsideAFlatRim) {
         auto const [ox, oy] = at(k_crater_r + 0.2);
         if (insideMap(ox, oy)) EXPECT_GE(surface(ox, oy), k_rim_z - 1.0) << deg;
         auto const [ix, iy] = at(k_crater_r - 0.2);
-        if (insideMap(ix, iy)) EXPECT_NEAR(surface(ix, iy), k_crater_floor_z, k_quantum) << deg;
+        if (insideMap(ix, iy)) {
+            EXPECT_NEAR(surface(ix, iy, k_crater_floor_z + 5.0), k_crater_floor_z, k_quantum)
+                << deg;
+        }
         for (double d = 0.0; d < k_crater_r - 1.0; d += 2.0) {
             auto const [px, py] = at(d);
             if (insideMap(px, py)) {
