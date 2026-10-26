@@ -510,6 +510,14 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 ## REP Replay, spectating, kill-cam
 Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`, testbed, 720p and 1080p; joiner via `--connect`; record settings in the server/player config.
 
+- P-MOD-16 Tutorial map step (continue after P-MOD-15's leg E):
+  - The map step appears. Press M: the real spawn screen opens and stays up; the 2D start spots read closed, the roof spot and pillars A-D open (Wrong: the screen flashes and closes; a closed spot accepts a click).
+  - The spawn screen shows no team buttons, no "Auto", no "F8: spectate", and no "CHOOSE YOUR TEAM" prompt; F1-F5 and F8 do nothing.
+  - Press 2 (medium), then click pillar A's spot: you return to play where you were and the task completes ("Part 1 complete" follows). Press K: you respawn on A as medium, disc in hand.
+  - Leg B as medium: the disc jump should just make it. Then pick C as heavy and press K: heavy on C with the rubber grenade; kill yourself twice: both respawns are heavy on C.
+  - Blocks and the boss's body state survive every pick (look back into the rooms; the doors stay open).
+  - 720p and 1080p: the map step's message fits the prompt area.
+  - Developer: leg B as heavy with feathering.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.

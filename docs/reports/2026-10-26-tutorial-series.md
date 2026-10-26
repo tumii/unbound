@@ -93,3 +93,10 @@ The 2D valley is now the leg C bowl (the trench is gone): ~75 m deep, lip-free, 
 
 MERGED 4bd2585, 482 tests + 2 smoke.
 Checklist: STATUS unchanged (the Tutorial bullet's facts hold; map geometry detail lives in the generator and MAP); issues touched: 26-10-26-19 closed by the coder, 26-10-26-16 rewritten for the crater, 26-10-26-17 rewritten (trench items dropped, steps listed, taste updated) with a second link at `valley_blend`; PLAYTEST touched: P-MAP-25 rewritten, P-MOD-15 leg C; KEYS unchanged; MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-terrain/`.
+
+### PLAN-tutorial-redo (Pair normal)
+
+After leg E a map step lets the player open the spawn screen (M), pick a suit (1-9) and click a pillar or the roof, then restart there with that leg's tools and the picked suit; `GameServer::setZoneOwners` closes the 2D anchors; in a tutorial only M and the loadout digits act, team and spectate keys and panel clicks never (two rounds, both on that rule: keys, then clicks); medium and heavy wall lock and orb hook proven on the map; merged after terrain with a clean `git merge main`. Leftovers (chat `/spec`, debug spectate, owner re-send, a doc nit) filed.
+
+MERGED 6e3fbbd, 482 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (map step); issues touched: 26-10-26-21 filed with code link; PLAYTEST touched: P-MOD-16 (map step); KEYS touched: Tutorial section (M and 1-9 from the map step, team and spectate never); MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals.

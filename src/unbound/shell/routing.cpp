@@ -181,6 +181,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 state.voice_menu.reset();
                 break;
             }
+            // ISSUE 26-10-26-21 Tutorial map step: leftovers from review (chat commands in a
+            // tutorial)
             case RouteStage::k_chat_open: {
                 if (!session.replay_mode && no_panel && chat_key_down) {
                     if (after_death_view) {
