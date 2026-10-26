@@ -870,6 +870,27 @@ TEST(TutorialDirectorTest, EnteringTheArenaRemovesTheLastDoorsBlocks) {
 
 // -- Teams ------------------------------------------------------------------------------------
 
+// beforeTick's doc: blocks stay team 0, also once the boss joins CORE.
+void expectEveryBlockOnTeamZero(Harness const& h) {
+    for (std::size_t g = 0; g < tutorial::k_blocker_group_count; ++g) {
+        for (std::uint64_t const id : h.director.blockerIds(g)) {
+            if (DeployableState const* d = findDeployable(h, id)) {
+                EXPECT_EQ(d->spawn.team_id, 0) << "group " << g << " id " << id;
+            }
+        }
+    }
+}
+
+TEST(TutorialDirectorTest, BlocksStayOnTeamZeroFromPlacementThroughTheBoss) {
+    Harness h;
+    h.tick();
+    expectEveryBlockOnTeamZero(h);
+    advanceTo(h, tutorial::Phase::k_boss);
+    if (HasFatalFailure()) return;
+    h.tick();
+    expectEveryBlockOnTeamZero(h);
+}
+
 TEST(TutorialDirectorTest, TheBossPlaysForCore) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_boss);
