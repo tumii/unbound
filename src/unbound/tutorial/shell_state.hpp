@@ -38,8 +38,7 @@ struct ShellEvents {
     /// This frame's view kind (which of side-2d/side-3d/third/first the shell is rendering),
     /// mirrored into `appState()`'s `TutorialAppState::view`.
     TutorialViewKind view = TutorialViewKind::k_side_2d;
-    /// This frame's bound-key names, mirrored into `appState()`'s
-    /// `TutorialAppState::key_names`.
+    /// This frame's bound-key names, mirrored into `appState()`'s `TutorialAppState::key_names`.
     ui::TutorialKeyNames key_names;
     /// Monotonic frame time, ns (any epoch, non-decreasing across calls).
     std::int64_t now_ns = 0;
@@ -94,8 +93,7 @@ class TutorialShell {
     ///   changes nothing. May be called before the first update.
     void adoptPlayer(std::string player_name);
 
-    /// \brief TutorialAppState for the director: name_answered/player_name latched from
-    /// the
+    /// \brief TutorialAppState for the director: name_answered/player_name latched from the
     ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
     ///   view/key_names from the last update.
     [[nodiscard]] TutorialAppState appState() const;

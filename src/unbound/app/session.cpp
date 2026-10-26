@@ -482,6 +482,10 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
 
 }  // namespace
 
+PlayerScore tutorScoreRow() {
+    return PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team};
+}
+
 std::uint8_t resolveBotTeam(int bot_team, std::uint8_t team_count) {
     if (bot_team >= 1 && bot_team <= static_cast<int>(team_count)) {
         return static_cast<std::uint8_t>(bot_team);
@@ -1833,8 +1837,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // overlay's team_of_sender lookup resolves it to k_spectator_team and prefixes its
         // lines "(spec)" -- the scoreboard itself drops spectators on draw.
         if (tutorial.director != nullptr) {
-            scores.push_back(
-                PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team});
+            scores.push_back(tutorScoreRow());
         }
         session_view.setStats(scores);
         std::int64_t const sound_now_ns = nowNs();

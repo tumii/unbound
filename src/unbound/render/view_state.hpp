@@ -248,15 +248,12 @@ struct HudState {
     /// \brief The bound-name labels the `keymap` element's caps show (see `HudKeyLabels`).
     ///   Default-constructed (every field empty) draws no key names, same as `keys=0`.
     HudKeyLabels key_labels;
-    /// \brief True while the 2D tutorial course has not yet reached its 3D view phases -- melee is
-    ///   not part of the 2D course (introduced only once the course hands off to 3D), so the
+    /// \brief True before the tutorial step that opens the melee row (k_melee), so the
     ///   `weapons` element's melee row is skipped while this is set. False (the default) outside
     ///   the tutorial, where melee always shows.
     bool hide_melee_slot = false;
-    // ISSUE 26-10-26-14 Tutorial package: small leftovers (this doc is stale: k_grenades opens the
-    // arm row)
-    /// \brief True while the 2D tutorial course has not granted a throwable -- no phase does today
-    ///   (tutorial/steps.hpp's `armVisibleForPhase`), so the `weapons` element's
+    /// \brief True before the tutorial step that opens the arm row (k_grenades,
+    ///   tutorial/steps.hpp's `armVisibleForPhase`), so the `weapons` element's
     ///   arm/grenade row is skipped although `AgentLive::arm.item` defaults to a live grenade
     ///   regardless of phase. False (the default) outside the tutorial, where the arm row always
     ///   shows.

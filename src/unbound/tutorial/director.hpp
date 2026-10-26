@@ -140,8 +140,9 @@ class TutorialDirector {
     ///   completed phase's respawn_after when set, queues the entry lines, arms the entry effect
     ///   when the new row has one; entering k_done marks the course completed.
     void advancePhase();
-    /// \brief Queues `phase`'s message (keys substituted), preceded on k_move_left by the
-    ///   greeting naming the player ("friend" when no name).
+    /// \brief Queues `phase`'s message (keys substituted); entering the step after the
+    ///   k_name_answered row first queues "Nice to meet you, <name>!" (name, or "friend" when
+    ///   empty).
     void queueEntryLines(Phase phase);
 
     double m_respawn_delay_s;

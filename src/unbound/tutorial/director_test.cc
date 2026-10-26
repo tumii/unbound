@@ -10,7 +10,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/session.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -19,7 +18,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
-#include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/state/world.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread
