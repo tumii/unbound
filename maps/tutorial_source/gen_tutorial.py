@@ -70,6 +70,13 @@ BAND_RIPPLE = 0.5
 SW_SITE_X_MAX = -4.0
 SW_SITE_Y_MAX = -18.0
 EAST_SITE_X = (60.0, 166.0)
+SW_X1 = -4.0
+SW_Y1 = -18.0
+SW_WALL_Z0 = -5.0
+SW_ROOF_Z = 45.0
+PIPE_OPENING = {"y": (-28.0, -20.0), "z": (28.0, 36.0)}
+FLOOR_TOPS = (8.0, 15.0, 22.0, 29.0)
+ARMORY_X0 = -93.0
 EAST_SITE_HALF_Y = 24.0
 
 SLAB_X = (58.0, 160.0)
@@ -509,6 +516,26 @@ def east_building():
     return out
 
 
+def sw_building():
+    """The SW building: a north and an east wall from SW_WALL_Z0 to SW_ROOF_Z (the map border
+    closes S and W), the east wall open only at PIPE_OPENING, a roof over the whole site and one
+    slab per FLOOR_TOPS entry spanning x ARMORY_X0 to the east wall's inner face."""
+    x_map0, y_map0 = sample_x(0), sample_y(0)
+    wx0 = SW_X1 - WALL_T
+    oy, oz = PIPE_OPENING["y"], PIPE_OPENING["z"]
+    out = [
+        box(x_map0, SW_X1, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(wx0, SW_X1, y_map0, oy[0], SW_WALL_Z0, SW_ROOF_Z),
+        box(wx0, SW_X1, oy[1], SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(wx0, SW_X1, oy[0], oy[1], SW_WALL_Z0, oz[0]),
+        box(wx0, SW_X1, oy[0], oy[1], oz[1], SW_ROOF_Z),
+        box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z),
+    ]
+    for top in FLOOR_TOPS:
+        out.append(box(ARMORY_X0, wx0, y_map0 + WALL_T, SW_Y1 - WALL_T, top - 1, top))
+    return out
+
+
 def clock_deg(hour):
     return 90.0 - 30.0 * hour
 
@@ -549,7 +576,7 @@ def pillars():
 
 def structures():
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
-            leg_a_walls() + leg_e_orbs())
+            leg_a_walls() + leg_e_orbs() + sw_building())
 
 
 def rect(x0, x1, y0, y1):
