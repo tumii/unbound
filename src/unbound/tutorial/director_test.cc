@@ -1927,5 +1927,44 @@ TEST(TutorialDirectorArmoryTest, SmokeMapPipeArmoryHeavyArmourMortarDieRespawnHo
         insideFootprint(spawnZone(respawnAfter(tutorial::Phase::k_armory)).footprint, *ego));
 }
 
+// A booth turning live while the ego already stands in it counts as entered: complete k_armory
+// standing on the pistol pad (inside the top floor), and the first k_booths tick takes it.
+TEST(TutorialDirectorArmoryTest, ABoothTurningLiveUnderTheEgoCountsAsEntered) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_armory);
+    if (HasFatalFailure()) return;
+    h.tick();
+    ASSERT_NE(h.ego()->live.slots.current, k_w1_slot) << "test premise: the pistol is not held";
+    MapZone const& pad = boothZone(weaponBooth(W::k_pistol));
+    PlayerState const on_pad = egoInZone(pad, tutorial::Phase::k_armory);
+    ASSERT_TRUE(mapZoneContains(tutorialMap(), targetZone(tutorial::Phase::k_armory), xMm(on_pad),
+                                yMm(on_pad),
+                                static_cast<double>(toMillimeters(on_pad.live.body.position.z))))
+        << "test premise: the pistol pad lies inside the top floor zone";
+    h.server.resetAgent(k_ego_agent_id, on_pad);
+    for (int t = 0; t < 4 && h.director.phase() != tutorial::Phase::k_done; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_EQ(h.ego()->live.slots.current, k_w1_slot);
+}
+
+TEST(TutorialDirectorArmoryTest, TheLightArmourTurningLiveUnderAMediumEgoCountsAsEntered) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_light));  // not live while light
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_booths);
+    // Swap to medium in place (the server call an armour booth makes), staying on the light pad.
+    PlayerState const ego = *h.ego();
+    ASSERT_TRUE(h.server.setAgentSuit(k_ego_agent_id, suit::SuitType::k_medium,
+                                      ego.spawn.loadout.weapons, ego.live.slots.current));
+    h.tick();
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium) << "test premise";
+    for (int t = 0; t < 4 && h.ego()->spawn.suit_type != suit::SuitType::k_light; ++t) h.tick();
+    EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
