@@ -204,11 +204,29 @@ class GameServer {
     ///   on its next snapshot like any authoritative overwrite (and the loadout through
     ///   `loadoutChanges`). No input carries a slot level (`select_slot` is an edge), so no input
     ///   of the agent can undo the grant: `slots.current` stays the granted slot until the agent
-    ///   itself selects another.
+    ///   itself selects another. `weapons[k_arm]` is written as given; `spawn.arm_weapon` and
+    ///   `live.arm` are not re-derived (use setAgentArm to change the arm).
     [[nodiscard]] bool setAgentWeapons(
         std::uint64_t agent_id,
         std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
         std::uint8_t current_slot);
+
+    /// \brief Replaces a living agent's arm in place: `weapons[k_arm] = arm_entry`,
+    ///   `spawn.arm_weapon = armWeapon(loadout)`, and `live.arm` = {item
+    ///   armItemForWeapon(arm_weapon), charge 0, cooldown 0, items_ready armCapacity(suit, item),
+    ///   refill 0}; a grapple not idle becomes the default (idle) AgentGrapple. Position, velocity,
+    ///   energy, armor, shield, the other slots and the current slot are untouched. Calling it with
+    ///   the arm the agent already holds refills its pouch. The tutor's arm grants and its respawn
+    ///   refill.
+    /// \pre Between ticks. `arm_entry == k_none` or `fitsArmSlot(arm_entry)`, and validateLoadout
+    ///   of the agent's suit with its weapons and `arm_entry` in k_arm holds; a violation returns
+    ///   false and changes nothing.
+    /// \detail Returns false and changes nothing when `agent_id` has no body, when its arm holds
+    ///   the flag (`live.arm.item == ArmItem::k_flag`), or when its current slot is
+    ///   InventorySlot::k_arm. Records a loadout change (loadoutChanges) on success. Deployables
+    ///   are untouched (a mine loadout's mines are resetAgent's business). The pouch record
+    ///   (carriedPouchFor) is not changed here; the next tick records the full pouch.
+    [[nodiscard]] bool setAgentArm(std::uint64_t agent_id, weapon::WeaponType arm_entry);
 
     /// \brief Server-authoritative suicide: drains this agent's armor so the NEXT tick's
     ///   stepWorld kills it exactly as any lethal hit would -- one death in the event stream
