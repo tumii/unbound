@@ -1,4 +1,4 @@
-#include "src/unbound/physics/tutorial_course.hpp"
+#include "src/unbound/tutorial/course.hpp"
 
 #include <gtest/gtest.h>
 
@@ -24,7 +24,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 
-// physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
+// tutorial/course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
 // maps/tutorial.fpsmap and its course zones: step/stepWorld directly, scripted inputs,
 // no director involved.

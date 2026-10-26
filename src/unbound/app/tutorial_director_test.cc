@@ -11,8 +11,8 @@
 #include <vector>
 
 #include "src/unbound/app/session.hpp"
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"

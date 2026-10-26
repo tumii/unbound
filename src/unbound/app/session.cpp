@@ -39,7 +39,6 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
@@ -56,6 +55,7 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -1233,7 +1233,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // PlayerScore row for free the first tick it is in server.stats() (GameServer::tick's
             // own top-speed sweep touches every world agent's stats entry) -- only the name/color
             // roster tag is missing here. Read from the director so this and
-            // physics/tutorial_course.hpp's k_boss_name never drift apart.
+            // tutorial/course.hpp's k_boss_name never drift apart.
             tags.push_back(AgentIdentity{tutorial::k_boss_agent_id,
                                          std::string(tutorial.director->bossName()),
                                          identityColor(200, 40, 40), identityColor(255, 90, 60)});

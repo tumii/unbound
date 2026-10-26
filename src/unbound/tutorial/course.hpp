@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/tutorial/steps.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -16,57 +17,12 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
 
-// The tutorial course as a phase table plus the names of the map zones it reacts to
-//. Every place the course cares about -- targets, respawn anchors,
-// entrances to fill with blocks, the valley, the boss's spot -- is a named `k_course` zone (or a
-// spawn zone linked to one) in maps/tutorial_source/tutorial.json, so the map maker reshapes the
-// course in the editor without touching code. This header carries no world coordinate.
-// Depends on physics:types (weapon::WeaponType, Loadout, DeployableState) and world (GameMap,
-// zones).
+// The tutorial course's map side: the names of the map zones it reacts to, the blocker groups,
+// the boss's loadout and the agent ids. Every place the course cares about -- targets, respawn
+// anchors, entrances to fill with blocks, the valley, the boss's spot -- is a named `k_course` zone
+// (or a spawn zone linked to one) in maps/tutorial_source/tutorial.json, so the map maker reshapes
+// the course in the editor without touching code. This header carries no world coordinate.
 namespace unbound::tutorial {
-
-/// \brief The course's phases, in play order. The checklist shows one task per phase.
-/// \detail k_name (the name dialog), k_move_left/k_move_right/k_step/k_bowl_exit/k_building/
-///   k_gap (2D target zones), k_jump/k_ski (movement counters), k_fire (the pistol arrives),
-///   k_blocks (blockers_1), k_shielded/k_disc (blockers_2, the shield popup at k_disc),
-///   k_mixed/k_grenades (blockers_3, the grenade popup at k_grenades), k_arena (target zone),
-///   k_boss, the three view phases, k_keys (the key walkthrough), the eight parcours stations
-///   k_p_leave..k_p_exit, then k_done.
-enum class Phase : std::uint8_t {
-    k_name,
-    k_move_left,
-    k_move_right,
-    k_jump,
-    k_step,
-    k_ski,
-    k_bowl_exit,
-    k_building,
-    k_gap,
-    k_fire,
-    k_blocks,
-    k_shielded,
-    k_disc,
-    k_mixed,
-    k_grenades,
-    k_arena,
-    k_boss,
-    k_view_3d,
-    k_view_third,
-    k_view_first,
-    k_keys,
-    k_p_leave,
-    k_p_ski,
-    k_p_dash,
-    k_p_grind,
-    k_p_pipe,
-    k_p_speed,
-    k_p_height,
-    k_p_exit,
-    k_done,
-};
-
-/// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 30;
 
 /// \brief The last enemy's roster name: the one string constant the director passes to wherever
 ///   the boss's `AgentIdentity` is built (app/session.cpp's `publish_local_tag`).
@@ -96,47 +52,9 @@ inline constexpr std::string_view k_valley_zone_name = "valley";
 /// \brief Number of blocker groups (course zones the director fills with blocks).
 inline constexpr std::size_t k_blocker_group_count = 3;
 
-/// \brief The map zone name `phase` completes in, or nullopt for a phase with another rule.
-/// \detail k_move_left "move_left", k_move_right "move_right", k_step "step", k_bowl_exit
-///   "bowl_exit", k_building "building", k_gap "gap", k_arena "arena", k_p_leave..k_p_exit
-///   "p_leave", "p_ski", "p_dash", "p_grind", "p_pipe", "p_speed", "p_height", "p_exit". Every
-///   other phase: nullopt. Pure.
-[[nodiscard]] constexpr std::optional<std::string_view> targetZoneName(Phase phase) {
-    switch (phase) {
-        case Phase::k_move_left:
-            return "move_left";
-        case Phase::k_move_right:
-            return "move_right";
-        case Phase::k_step:
-            return "step";
-        case Phase::k_bowl_exit:
-            return "bowl_exit";
-        case Phase::k_building:
-            return "building";
-        case Phase::k_gap:
-            return "gap";
-        case Phase::k_arena:
-            return "arena";
-        case Phase::k_p_leave:
-            return "p_leave";
-        case Phase::k_p_ski:
-            return "p_ski";
-        case Phase::k_p_dash:
-            return "p_dash";
-        case Phase::k_p_grind:
-            return "p_grind";
-        case Phase::k_p_pipe:
-            return "p_pipe";
-        case Phase::k_p_speed:
-            return "p_speed";
-        case Phase::k_p_height:
-            return "p_height";
-        case Phase::k_p_exit:
-            return "p_exit";
-        default:
-            return std::nullopt;
-    }
-}
+/// \brief The tutorial's spawn hold, seconds: fixed, independent of respawn_delay_s, because
+///   the course's pacing was built on it.
+inline constexpr double k_tutorial_spawn_hold_s = 1.0;
 
 /// \brief "blockers_1", "blockers_2", "blockers_3" for group 0, 1, 2.
 /// \pre group < k_blocker_group_count.
@@ -209,90 +127,6 @@ struct CourseMap {
 ///   / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\"" (skipped
 ///   for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
 [[nodiscard]] CourseMap resolveCourseMap(GameMap const& map);
-
-/// \brief The checklist group of `phase`: 0 = k_name..k_step; 1 = k_ski, k_bowl_exit; 2 =
-///   k_building; 3 = k_gap; 4 = k_fire..k_arena; 5 = k_boss..k_keys; 6..13 = k_p_leave..k_p_exit
-///   in order; k_done shares 13. Pure.
-[[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) {
-    auto const p = static_cast<std::uint8_t>(phase);
-    if (p <= static_cast<std::uint8_t>(Phase::k_step)) return 0;
-    if (p <= static_cast<std::uint8_t>(Phase::k_bowl_exit)) return 1;
-    if (phase == Phase::k_building) return 2;
-    if (phase == Phase::k_gap) return 3;
-    if (p <= static_cast<std::uint8_t>(Phase::k_arena)) return 4;
-    if (p <= static_cast<std::uint8_t>(Phase::k_keys)) return 5;
-    if (phase == Phase::k_done) return 13;
-    return static_cast<std::uint8_t>(6 + p - static_cast<std::uint8_t>(Phase::k_p_leave));
-}
-
-/// \brief The earliest phase with `phase`'s taskGroup. Pure.
-[[nodiscard]] constexpr Phase taskGroupStart(Phase phase) {
-    auto idx = static_cast<std::uint8_t>(phase);
-    std::uint8_t const group = taskGroup(phase);
-    while (idx > 0 && taskGroup(static_cast<Phase>(idx - 1)) == group) --idx;
-    return static_cast<Phase>(idx);
-}
-
-/// \brief The ego's inventory while `phase` is active (light suit throughout the course).
-/// \detail k_name..k_gap: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
-///   pistol arrives on k_fire's entry); k_disc..k_done: {melee, pistol, disc_launcher_s, none...}
-///   (the disc launcher arrives on k_disc's entry). Melee always fills slot 0 (validateLoadout
-///   never allows an empty melee slot) but is not taught as a course mechanic. Every set passes
-///   validateLoadout for suit::SuitType::k_light. Pure.
-[[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
-    Phase phase) {
-    auto const p = static_cast<std::uint8_t>(phase);
-    if (p < static_cast<std::uint8_t>(Phase::k_fire)) {
-        return {weapon::WeaponType::k_melee, weapon::WeaponType::k_none,
-                weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
-                weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
-    }
-    if (p < static_cast<std::uint8_t>(Phase::k_disc)) {
-        return {weapon::WeaponType::k_melee, weapon::WeaponType::k_pistol,
-                weapon::WeaponType::k_none,  weapon::WeaponType::k_none,
-                weapon::WeaponType::k_none,  weapon::WeaponType::k_none};
-    }
-    return {weapon::WeaponType::k_melee,
-            weapon::WeaponType::k_pistol,
-            weapon::WeaponType::k_disc_launcher_s,
-            weapon::WeaponType::k_none,
-            weapon::WeaponType::k_none,
-            weapon::WeaponType::k_none};
-}
-
-/// \brief The equipped slot a grant or spawn selects for `phase`: 0 (melee) before k_fire, 2
-///   (`k_weapon_2`, the newly granted disc launcher) for k_disc, 1 (`k_weapon_1`, the pistol)
-///   otherwise. Pure.
-[[nodiscard]] constexpr std::uint8_t spawnSlotForPhase(Phase phase) {
-    if (static_cast<std::uint8_t>(phase) < static_cast<std::uint8_t>(Phase::k_fire)) return 0;
-    if (phase == Phase::k_disc) return 2;
-    return 1;
-}
-
-/// \brief Whether `phase` should let melee show in the weapons widget: true from k_view_3d on,
-///   where the course hands off to 3D. Pure.
-[[nodiscard]] constexpr bool meleeVisibleForPhase(Phase phase) {
-    return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_view_3d);
-}
-
-/// \brief Whether `phase` should let the arm (grenade) row show in the weapons widget: true
-///   from k_grenades on (the phase whose popup teaches the grenades and opens the throw gate).
-///   Pure.
-[[nodiscard]] constexpr bool armVisibleForPhase(Phase phase) {
-    return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_grenades);
-}
-
-/// \brief Whether the energy bar should show while `phase` is active: true from k_building on
-///   (the first phase that unlocks the jet). Pure.
-[[nodiscard]] constexpr bool energyBarVisibleForPhase(Phase phase) {
-    return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_building);
-}
-
-/// \brief Whether the health and shield bars should show while `phase` is active: true from
-///   k_fire on (the first phase with a weapon in hand). Pure.
-[[nodiscard]] constexpr bool healthBarsVisibleForPhase(Phase phase) {
-    return static_cast<std::uint8_t>(phase) >= static_cast<std::uint8_t>(Phase::k_fire);
-}
 
 /// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
 ///   mortar} (the draft's "mortar, medium disc, light grenade, shotgun"), arm grenade
