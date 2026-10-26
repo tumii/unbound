@@ -141,6 +141,8 @@ struct Harness {
         events.deployable_destroyed.insert(events.deployable_destroyed.end(),
                                            extra.deployable_destroyed.begin(),
                                            extra.deployable_destroyed.end());
+        events.melee_swings.insert(events.melee_swings.end(), extra.melee_swings.begin(),
+                                   extra.melee_swings.end());
         director.afterTick(server, events);
         record();
     }
@@ -172,9 +174,18 @@ struct Harness {
     }
 };
 
-bool isParcours(tutorial::Phase phase) {
-    return static_cast<std::uint8_t>(phase) >=
-           static_cast<std::uint8_t>(tutorial::Phase::k_p_leave);
+// An ego melee swing facing +x (yaw 0, pitch 0) from 300 mm west of the first block of `group`,
+// feet at the block's bottom face: a swing that reaches that block.
+MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
+    std::uint64_t const id = h.director.blockerIds(group)[0];
+    DeployableState const& block = *std::ranges::find_if(
+        h.server.state().deployables, [id](DeployableState const& d) { return d.spawn.id == id; });
+    MeleeSwingEvent swing;
+    swing.owner = k_ego_agent_id;
+    swing.position = Vec3Point<ExactLength>{
+        block.spawn.center.x - block.spawn.half_extents.x - 300 * mm, block.spawn.center.y,
+        block.spawn.center.z - block.spawn.half_extents.z};
+    return swing;
 }
 
 // Completes the director's active phase by the cheapest means its rule allows.
@@ -182,31 +193,8 @@ void completeActivePhase(Harness& h) {
     using tutorial::Phase;
     Phase const phase = h.director.phase();
     if (tutorialCourse().target_zone[static_cast<std::size_t>(phase)].has_value()) {
-        PlayerState body = egoInZone(targetZone(phase), phase);
-        if (!isParcours(phase)) {
-            h.server.resetAgent(k_ego_agent_id, body);
-            h.tick();
-            return;
-        }
-        if (phase == Phase::k_p_dash) {
-            // A real dash (the server folds its flash into its presentation), then the body back
-            // in the zone while the flash still shows.
-            h.server.resetAgent(k_ego_agent_id, body);
-            PlayerInputState dash;
-            dash.intents.dash_pressed = true;
-            dash.controls.move_forward = true;
-            h.tick(dash);
-            h.server.resetAgent(k_ego_agent_id, body);
-            h.tickWithoutPhysics();
-            return;
-        }
-        if (phase == Phase::k_p_grind) body.live.body.ski_locked = true;
-        if (phase == Phase::k_p_speed) {
-            auto const gate_mm_s = std::llround(tutorial::k_speed_gate_min_mm_s);
-            body.live.body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
-        }
-        h.server.resetAgent(k_ego_agent_id, body);
-        h.tickWithoutPhysics();
+        h.server.resetAgent(k_ego_agent_id, egoInZone(targetZone(phase), phase));
+        h.tick();
         return;
     }
     switch (phase) {
@@ -238,13 +226,19 @@ void completeActivePhase(Harness& h) {
             }
             return;
         }
+        case Phase::k_melee:
+            h.tickWithEvents(WorldStepEvents{.melee_swings = {swingReachingFirstBlock(h, 0)}});
+            h.tick();
+            return;
         case Phase::k_fire:
             h.tickWithEvents(WorldStepEvents{.fires = {FireEvent{}}});
             return;
-        case Phase::k_blocks:
+        case Phase::k_shoot_box:
         case Phase::k_disc:
         case Phase::k_grenades: {
-            std::size_t const group = phase == Phase::k_blocks ? 0 : phase == Phase::k_disc ? 1 : 2;
+            std::size_t const group = phase == Phase::k_shoot_box ? 1
+                                      : phase == Phase::k_disc    ? 2
+                                                                  : 3;
             std::vector<std::uint64_t> const ids(h.director.blockerIds(group).begin(),
                                                  h.director.blockerIds(group).end());
             for (std::uint64_t const id : ids) {
@@ -253,12 +247,10 @@ void completeActivePhase(Harness& h) {
             }
             return;
         }
-        case Phase::k_shielded:
-        case Phase::k_mixed: {
-            std::size_t const group = phase == Phase::k_shielded ? 1 : 2;
+        case Phase::k_shielded: {
             WorldStepEvents extra;
             extra.deployable_damage.push_back(
-                DeployableDamageEvent{0, h.director.blockerIds(group)[0], 1});
+                DeployableDamageEvent{0, h.director.blockerIds(2)[0], 1});
             h.tickWithEvents(extra);
             return;
         }
@@ -538,8 +530,7 @@ TEST(TutorialDirectorTest, EachTwoDTargetPhaseCompletesInsideItsZoneAndNotOutsid
     using tutorial::Phase;
     for (Phase const target :
          {Phase::k_move_left, Phase::k_move_right, Phase::k_step, Phase::k_bowl_exit,
-          Phase::k_building, Phase::k_gap, Phase::k_arena, Phase::k_p_leave, Phase::k_p_ski,
-          Phase::k_p_pipe, Phase::k_p_height, Phase::k_p_exit}) {
+          Phase::k_building, Phase::k_gap, Phase::k_arena}) {
         Harness h;
         advanceTo(h, target);
         if (HasFatalFailure()) return;
@@ -571,28 +562,13 @@ TEST(TutorialDirectorTest, EachTwoDTargetPhaseCompletesInsideItsZoneAndNotOutsid
     }
 }
 
-TEST(TutorialDirectorTest, ParcoursStationsNeedTheirOwnExtraRuleBesideContainment) {
-    using tutorial::Phase;
-    for (Phase const station : {Phase::k_p_dash, Phase::k_p_grind, Phase::k_p_speed}) {
-        Harness h;
-        advanceTo(h, station);
-        if (HasFatalFailure()) return;
-        h.server.resetAgent(k_ego_agent_id, egoInZone(targetZone(station), station));
-        h.tickWithoutPhysics();
-        EXPECT_EQ(h.director.phase(), station)
-            << "containment alone must not complete phase " << static_cast<int>(station);
-        completeActivePhase(h);
-        EXPECT_NE(h.director.phase(), station);
-    }
-}
-
 // -- Blocks, shield and grenade phases
 // ------------------------------------------------------------------
 
-TEST(TutorialDirectorTest, ShieldedCompletesOnDamageToGroupOneOnlyWhileActive) {
+TEST(TutorialDirectorTest, ShieldedCompletesOnDamageToGroupTwoOnlyWhileActive) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_fire);
-    std::uint64_t const shielded_id = h.director.blockerIds(1)[0];
+    std::uint64_t const shielded_id = h.director.blockerIds(2)[0];
     {
         WorldStepEvents extra;
         extra.deployable_damage.push_back(DeployableDamageEvent{0, shielded_id, 1});
@@ -600,7 +576,7 @@ TEST(TutorialDirectorTest, ShieldedCompletesOnDamageToGroupOneOnlyWhileActive) {
     }
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_fire);
     completeActivePhase(h);
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_blocks);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shoot_box);
     completeActivePhase(h);
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_shielded)
         << "the stray hit earlier must not complete k_shielded on entry";
@@ -632,7 +608,7 @@ void clearGroupEarlyThenPass(Harness& h, std::size_t group, tutorial::Phase phas
 
 TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
     Harness h;
-    clearGroupEarlyThenPass(h, 1, tutorial::Phase::k_shielded);
+    clearGroupEarlyThenPass(h, 2, tutorial::Phase::k_shielded);
     if (HasFatalFailure()) return;
     EXPECT_GT(h.director.phase(), tutorial::Phase::k_shielded) << "k_shielded stalled";
     EXPECT_NE(std::ranges::find(h.visited, tutorial::Phase::k_shielded), h.visited.end());
@@ -641,14 +617,6 @@ TEST(TutorialDirectorTest, ShieldedCompletesWhenItsGroupWasAlreadyCleared) {
     ASSERT_TRUE(ego.has_value());
     EXPECT_EQ(ego->spawn.loadout.weapons[2], weapon::WeaponType::k_disc_launcher_s)
         << "k_disc's grant still follows";
-}
-
-TEST(TutorialDirectorTest, MixedCompletesWhenItsGroupWasAlreadyCleared) {
-    Harness h;
-    clearGroupEarlyThenPass(h, 2, tutorial::Phase::k_mixed);
-    if (HasFatalFailure()) return;
-    EXPECT_GT(h.director.phase(), tutorial::Phase::k_mixed) << "k_mixed stalled";
-    EXPECT_NE(std::ranges::find(h.visited, tutorial::Phase::k_mixed), h.visited.end());
 }
 
 TEST(TutorialDirectorTest, AnEmptyNameIsGreetedAsFriend) {
@@ -666,7 +634,7 @@ TEST(TutorialDirectorTest, AnEmptyNameIsGreetedAsFriend) {
 // -- Gates and widget rows across the whole course
 // -------------------------------------------------
 
-TEST(TutorialDirectorTest, GatesOnlyOpenInPhaseOrderExceptSideView) {
+TEST(TutorialDirectorTest, GatesOnlyOpenInPhaseOrder) {
     Harness h;
     h.tick();
     ui::TutorialGates prev = h.director.view().gates;
@@ -684,6 +652,7 @@ TEST(TutorialDirectorTest, GatesOnlyOpenInPhaseOrderExceptSideView) {
         EXPECT_TRUE(!prev.view_toggle || g.view_toggle) << p;
         EXPECT_TRUE(!prev.throw_grenade || g.throw_grenade) << p;
         EXPECT_TRUE(!prev.attach || g.attach) << p;
+        EXPECT_TRUE(!prev.melee || g.melee) << p;
         prev = g;
     }
     EXPECT_TRUE(h.director.view().completed);
@@ -850,7 +819,7 @@ TEST(TutorialDirectorTest, AdvancesEveryPhaseInOrderToCompletionWithEveryGateOpe
     ui::TutorialGates const& gates = h.director.view().gates;
     EXPECT_TRUE(gates.move && gates.jump && gates.ski && gates.jet && gates.fire &&
                 gates.weapon_slot_1 && gates.weapon_select && gates.view_toggle &&
-                gates.throw_grenade && gates.side_view && gates.attach);
+                gates.throw_grenade && gates.side_view && gates.attach && gates.melee);
 }
 
 TEST(TutorialDirectorTest, View3dCompletesOnAnyViewButTheFlatSideView) {

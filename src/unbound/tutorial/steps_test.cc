@@ -44,23 +44,7 @@ TEST(StepsTest, TargetZoneNameIsSetExactlyForTheDocumentedPhases) {
             case Phase::k_gap:
                 return "gap";
             case Phase::k_arena:
-                return "arena";
-            case Phase::k_p_leave:
-                return "p_leave";
-            case Phase::k_p_ski:
-                return "p_ski";
-            case Phase::k_p_dash:
-                return "p_dash";
-            case Phase::k_p_grind:
-                return "p_grind";
-            case Phase::k_p_pipe:
-                return "p_pipe";
-            case Phase::k_p_speed:
-                return "p_speed";
-            case Phase::k_p_height:
-                return "p_height";
-            case Phase::k_p_exit:
-                return "p_exit";
+                return "room_4";
             default:
                 return std::nullopt;
         }
@@ -78,13 +62,14 @@ TEST(StepsTest, GatesOpenAtTheirDocumentedPhases) {
         EXPECT_EQ(g.jump, atLeast(p, Phase::k_jump)) << i;
         EXPECT_EQ(g.ski, atLeast(p, Phase::k_ski)) << i;
         EXPECT_EQ(g.jet, atLeast(p, Phase::k_building)) << i;
+        EXPECT_EQ(g.melee, atLeast(p, Phase::k_melee)) << i;
         EXPECT_EQ(g.fire, atLeast(p, Phase::k_fire)) << i;
         EXPECT_EQ(g.weapon_slot_1, atLeast(p, Phase::k_fire)) << i;
         EXPECT_EQ(g.weapon_select, atLeast(p, Phase::k_disc)) << i;
         EXPECT_EQ(g.throw_grenade, atLeast(p, Phase::k_grenades)) << i;
         EXPECT_EQ(g.view_toggle, atLeast(p, Phase::k_view_3d)) << i;
-        EXPECT_EQ(g.attach, atLeast(p, Phase::k_p_grind)) << i;
-        EXPECT_EQ(g.side_view, atLeast(p, Phase::k_view_3d) && !atLeast(p, Phase::k_p_leave)) << i;
+        EXPECT_FALSE(g.attach) << i;
+        EXPECT_FALSE(g.side_view) << i;
     }
 }
 
@@ -100,6 +85,7 @@ void expectAllGates(ui::TutorialGates const& g, bool open) {
     EXPECT_EQ(g.throw_grenade, open);
     EXPECT_EQ(g.side_view, open);
     EXPECT_EQ(g.attach, open);
+    EXPECT_EQ(g.melee, open);
 }
 
 TEST(StepsTest, AllUnlocksOpenEveryGate) { expectAllGates(gatesFor(k_all_unlocks), true); }
@@ -109,7 +95,7 @@ TEST(StepsTest, NoUnlocksCloseEveryGate) { expectAllGates(gatesFor(0), false); }
 TEST(StepsTest, HudRowsBecomeVisibleAtTheirDocumentedPhases) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
-        EXPECT_EQ(meleeVisibleForPhase(p), atLeast(p, Phase::k_view_3d)) << i;
+        EXPECT_EQ(meleeVisibleForPhase(p), atLeast(p, Phase::k_melee)) << i;
         EXPECT_EQ(armVisibleForPhase(p), atLeast(p, Phase::k_grenades)) << i;
         EXPECT_EQ(energyBarVisibleForPhase(p), atLeast(p, Phase::k_building)) << i;
         EXPECT_EQ(healthBarsVisibleForPhase(p), atLeast(p, Phase::k_fire)) << i;
@@ -139,14 +125,24 @@ TEST(StepsTest, TaskGroupStartIsTheFirstPhaseOfItsGroup) {
     }
 }
 
-TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscAndBoss) {
+TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaAndBoss) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
         EntryEffect const expected = (p == Phase::k_fire || p == Phase::k_disc)
                                          ? EntryEffect::k_grant_weapons
-                                     : p == Phase::k_boss ? EntryEffect::k_spawn_boss
-                                                          : EntryEffect::k_none;
+                                     : p == Phase::k_boss  ? EntryEffect::k_spawn_boss
+                                     : p == Phase::k_arena ? EntryEffect::k_open_group
+                                                           : EntryEffect::k_none;
         EXPECT_EQ(step(p).entry, expected) << i;
+    }
+    EXPECT_EQ(step(Phase::k_arena).blocker_group, 4);
+}
+
+TEST(StepsTest, NoRowOpensSideViewAttachOrTeams) {
+    UnlockSet const never =
+        unlockBit(Unlock::k_side_view) | unlockBit(Unlock::k_attach) | unlockBit(Unlock::k_teams);
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        EXPECT_EQ(step(phaseAt(i)).opens & never, 0U) << i;
     }
 }
 
@@ -164,7 +160,8 @@ TEST(StepsTest, GroupRulesNameAnExistingBlockerGroup) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Step const& s = step(phaseAt(i));
         if (s.rule == CompletionRule::k_group_cleared ||
-            s.rule == CompletionRule::k_group_hit_or_cleared) {
+            s.rule == CompletionRule::k_group_hit_or_cleared ||
+            s.rule == CompletionRule::k_group_meleed || s.entry == EntryEffect::k_open_group) {
             EXPECT_LT(s.blocker_group, k_blocker_group_count) << i;
         }
     }

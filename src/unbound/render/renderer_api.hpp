@@ -393,7 +393,7 @@ struct FrameScene {
     bool have_live_pick = false;  // the drag anchor is live (mouse down on the map screen)
     Vec3d live_pick_point;        // the anchor a live drag would confirm from
 
-    // The tutorial parcours' own active checkpoint, main.cpp-owned like spawn_markers --
+    // The tutorial course's own active checkpoint, main.cpp-owned like spawn_markers --
     // buildFrameScene leaves this empty. Usually zero or one entry (one target on screen at a
     // time); tools/scene_viewer leaves it empty too.
     std::vector<CourseMarker> course_markers;
