@@ -2091,3 +2091,22 @@ cc_library(
         "//src/unbound/world",
     ],
 )
+
+# TutorialFrontEnd::begin course check and player adoption and update name-dialog opening on
+# the real baked maps/tutorial.fpsmap.
+cc_test(
+    name = "tutorial_front_test",
+    srcs = ["tutorial_front_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":key_picker",
+        ":tutorial_front",
+        "//src/unbound/config",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/tutorial:director",
+        "//src/unbound/world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
