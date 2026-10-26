@@ -5,8 +5,10 @@ B and C, the East building, pillars A-D, the closed SW building with its booth f
 only through a leaky pipe from the East roof, and the tunnel from the SW building's ground floor
 north into the crater's bottom.
 
-Layers: three heightmaps bounding the ground and the tunnel's ceiling slab (layer_m); outside
-the tunnel all three are the terrain surface.
+Layers (layer_m): layer 2 is the terrain surface everywhere; layers 0 and 1 bound the tunnel's
+cavity under its ceiling slab, lie LAYER_BURY under the surface outside the tunnel, and layer 0
+lies a further TUNNEL_H down within two cells of a hole. Layers 1 and 2 carry the hole mask
+(hole_mask) on the floor-level row at each end of the tunnel.
 
 Frame: x east, y north, origin at the map centre; metres unless a name ends in _MM.
 
@@ -27,6 +29,7 @@ from functools import lru_cache
 NX = 271
 NY = 241
 CELL_M = 2.0
+# Chosen so 1.0 m and 130.0 m (the lowland and crater floor, the rim) quantise exactly.
 Z_ZERO_MM = -59999
 Z_STEP_MM = 3
 
@@ -35,6 +38,7 @@ CRATER_R = 15.0
 RIM_Z = 130.0
 RIM_W = 6.0
 R_TOP = CRATER_R + RIM_W
+# The rim stays flat past the crater wall's outer radius by one triangle's reach.
 R_FLANK = R_TOP + 1.5 * CELL_M
 VOLCANO_POWER = 5.0
 VOLCANO_RUNOUT = 120.0
@@ -67,6 +71,7 @@ CRATER_WALL_SECTORS = 24
 CRATER_WALL_POINT_DEG = 5.0
 CRATER_WALL_TOP_DROP = 0.05
 MOUTH_JAMB_GAP = 0.01
+# How far layers 0 and 1 lie under the surface, so they are never drawn on it.
 LAYER_BURY = 0.5
 PLATFORMS = 12
 PLATFORM_W = 2.0
@@ -457,6 +462,8 @@ def terrain_m(x, y):
 
 
 def quantise(z_m):
+    """The 16-bit sample nearest z_m metres, clamped to 0..65535; its height is Z_ZERO_MM +
+    q * Z_STEP_MM millimetres."""
     return min(65535, max(0, int(round((z_m * 1000.0 - Z_ZERO_MM) / Z_STEP_MM))))
 
 
@@ -515,16 +522,22 @@ def hole_mask():
             for iy in range(NY)]
 
 
+def png_chunk(tag, data):
+    body = tag + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+
+
+def png_bytes(depth, rows):
+    """A greyscale PNG NX x NY of `depth` bits from raw scanlines `rows` (top row first)."""
+    ihdr = struct.pack(">IIBBBBB", NX, NY, depth, 0, 0, 0, 0)
+    raw = b"".join(b"\x00" + row for row in rows)
+    return (b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr)
+            + png_chunk(b"IDAT", zlib.compress(raw, 9)) + png_chunk(b"IEND", b""))
+
+
 def png8_bytes(samples):
     """An 8-bit greyscale PNG of `samples` (row 0 southmost, written last)."""
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", NX, NY, 8, 0, 0, 0, 0)
-    raw = b"".join(b"\x00" + bytes(samples[NY - 1 - row]) for row in range(NY))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9))
-            + chunk(b"IEND", b""))
+    return png_bytes(8, [bytes(samples[NY - 1 - row]) for row in range(NY)])
 
 
 def terrain_grid(layer=2):
@@ -534,17 +547,9 @@ def terrain_grid(layer=2):
 
 
 def png16_bytes(samples):
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", NX, NY, 16, 0, 0, 0, 0)
-    raw = b"".join(
-        b"\x00" + b"".join(struct.pack(">H", samples[NY - 1 - row][ix]) for ix in range(NX))
-        for row in range(NY)
-    )
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 9))
-            + chunk(b"IEND", b""))
+    """A 16-bit greyscale PNG of `samples` (row 0 southmost, written last)."""
+    return png_bytes(16, [b"".join(struct.pack(">H", v) for v in samples[NY - 1 - row])
+                          for row in range(NY)])
 
 
 def read_png16(path):
@@ -608,7 +613,8 @@ def tunnel_walls():
 def mouth_lintel():
     """The ceiling over the south hole row's triangles (no layer 1 or 2 there, see is_hole): a box
     x TUNNEL_X +- (TUNNEL_HALF_W + TUNNEL_WALL_T), y TUNNEL_Y0 to TUNNEL_Y0 + CELL_M, from the
-    ceiling TUNNEL_FLOOR_Z + TUNNEL_H up to the highest terrain_m sample on its north edge, so
+    ceiling TUNNEL_FLOOR_Z + TUNNEL_H up to the highest terrain_m sample on its north edge (the
+    sample row y = TUNNEL_Y0 + CELL_M, every CELL_M from its west to its east end), so
     its top meets the hillside there and its south face stands against the SW building's north
     wall."""
     w = TUNNEL_HALF_W + TUNNEL_WALL_T
