@@ -13,7 +13,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "gen_tutorial.py")
-OUTPUTS = ("tutorial.json", "tutorial_layer0.png", "tutorial_layer1.png", "tutorial_layer2.png")
+OUTPUTS = ("tutorial.json", "tutorial_layer0.png", "tutorial_layer1.png", "tutorial_layer2.png",
+           "tutorial_holes.png")
 
 sys.path.insert(0, HERE)
 import gen_tutorial  # noqa: E402
@@ -351,12 +352,39 @@ class GenTutorialFinaleTest(unittest.TestCase):
         self.assertFalse(g.in_cavity(g.TUNNEL_X, g.TUNNEL_Y0 - 0.01))
         self.assertFalse(g.in_cavity(g.TUNNEL_X, g.TUNNEL_Y1 + 0.01))
 
-    def test_layer_m_is_the_terrain_on_every_layer_outside_the_cavity(self):
+    def test_layer_m_buries_layers_0_and_1_under_the_terrain_outside_the_cavity(self):
         g = gen_tutorial
         for x, y in ((-200.0, 0.0), (g.TUNNEL_X + 20.0, g.Y_MID), (g.TUNNEL_X, -40.0), (60.0, 5.0)):
             self.assertFalse(g.in_cavity(x, y))
-            for layer in range(3):
-                self.assertEqual(g.layer_m(layer, x, y), g.terrain_m(x, y), (layer, x, y))
+            self.assertFalse(g.near_hole(x, y))
+            s = g.terrain_m(x, y)
+            self.assertEqual(g.layer_m(2, x, y), s)
+            self.assertEqual(g.layer_m(1, x, y), s - g.LAYER_BURY)
+            self.assertEqual(g.layer_m(0, x, y), s - g.LAYER_BURY)
+
+    def test_holes_are_the_floor_rows_next_to_the_tunnel_at_both_ends(self):
+        g = gen_tutorial
+        mask = g.hole_mask()
+        holes = [(g.sample_x(ix), g.sample_y(iy)) for iy in range(g.NY) for ix in range(g.NX)
+                 if mask[iy][ix]]
+        self.assertTrue(holes)
+        rows = sorted({y for _, y in holes})
+        self.assertEqual(len(rows), 2)
+        self.assertLess(rows[0], g.TUNNEL_Y0 + g.CELL_M)
+        self.assertGreater(rows[1], g.TUNNEL_Y1 - g.CELL_M)
+        for x, y in holes:
+            self.assertTrue(g.in_cavity(x, y))
+            self.assertFalse(g.is_tunnel(x, y))
+            self.assertTrue(g.is_tunnel(x, y - g.CELL_M) or g.is_tunnel(x, y + g.CELL_M))
+            self.assertEqual(g.layer_m(0, x, y), g.terrain_m(x, y) - g.LAYER_BURY - g.TUNNEL_H)
+
+    def test_the_lintel_spans_the_south_hole_triangles_from_the_ceiling_to_the_hillside(self):
+        g = gen_tutorial
+        (cx, cy, cz), (hx, hy, hz) = g.mouth_lintel()["center_mm"], g.mouth_lintel()["half_mm"]
+        self.assertEqual(cx - hx, g.mm(g.TUNNEL_X - g.TUNNEL_HALF_W - g.TUNNEL_WALL_T))
+        self.assertEqual((cy - hy, cy + hy), (g.mm(g.TUNNEL_Y0), g.mm(g.TUNNEL_Y0 + g.CELL_M)))
+        self.assertEqual(cz - hz, g.mm(g.TUNNEL_FLOOR_Z + g.TUNNEL_H))
+        self.assertGreaterEqual(cz + hz + 1, g.mm(g.terrain_m(g.TUNNEL_X, g.TUNNEL_Y0 + g.CELL_M)))
 
     def test_layer_m_inside_the_cavity_bounds_floor_ceiling_and_surface(self):
         g = gen_tutorial
@@ -373,8 +401,7 @@ class GenTutorialFinaleTest(unittest.TestCase):
                     self.assertEqual(g.layer_m(2, x, y), s, (x, y))
                     checked_deep += 1
                 else:
-                    for layer in range(3):
-                        self.assertEqual(g.layer_m(layer, x, y), s, (layer, x, y))
+                    self.assertEqual(g.layer_m(2, x, y), s, (x, y))
             y += 1.0
         self.assertGreater(checked_deep, 0)
 
@@ -526,7 +553,7 @@ def inside_polygon(pts, x, y):
 
 
 class GenTutorialCraterWallTest(unittest.TestCase):
-    """crater_wall, ring_piece, mouth_cuts and the pit against their docstrings."""
+    """crater_wall, ring_piece and the pit against their docstrings."""
 
     def radius(self, p):
         cx, cy = gen_tutorial.CRATER_C
@@ -580,26 +607,9 @@ class GenTutorialCraterWallTest(unittest.TestCase):
             self.assertEqual(hits, 1, i / 2.0)
         self.assertTrue(inside_polygon(mouth["points_mm"], g.mm(g.TUNNEL_X), g.mm(cy - r)))
 
-    def test_mouth_cuts_open_the_ceiling_slab_at_both_ends(self):
+    def test_regions_start_with_the_crater_wall(self):
         g = gen_tutorial
-        cuts = g.mouth_cuts()
-        self.assertEqual(len(cuts), 2)
-        half = g.mm(g.TUNNEL_HALF_W + g.MOUTH_CUT_GAP)
-        spans = []
-        for c in cuts:
-            self.assertEqual((c["sign"], c["extent"], c["base_layer"]), ("void", "layer_gap", 1))
-            xs = [p[0] for p in c["points_mm"]]
-            ys = [p[1] for p in c["points_mm"]]
-            self.assertEqual((min(xs), max(xs)), (g.mm(g.TUNNEL_X) - half, g.mm(g.TUNNEL_X) + half))
-            spans.append((min(ys), max(ys)))
-        spans.sort()
-        self.assertEqual(spans[0], (g.mm(g.TUNNEL_Y0 - 1), g.mm(g.TUNNEL_Y0 + g.CELL_M)))
-        self.assertEqual(spans[1], (g.mm(g.TUNNEL_Y1 - 1.5 * g.CELL_M),
-                                    g.mm(g.TUNNEL_Y1 + 1.5 * g.CELL_M)))
-
-    def test_regions_start_with_the_mouth_cuts(self):
-        g = gen_tutorial
-        self.assertEqual(g.regions()[:2], g.mouth_cuts())
+        self.assertEqual(g.regions()[:len(g.crater_wall())], g.crater_wall())
 
     def test_the_pit_is_flat_out_to_the_pit_radius_past_the_wall(self):
         g = gen_tutorial
