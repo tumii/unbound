@@ -188,7 +188,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         if (booth.kind == BoothKind::k_weapon) {
             BoothResult const result = boothEquip(booth, suit, set, slot);
             if (result.refusal == BoothRefusal::k_needs_medium) {
-                m_tutor_lines.push_back("The " + std::string(suit::displayName(suit)) +
+                m_tutor_lines.push_back("The " + std::string(suit::name(suit)) +
                                         " suit has no place for a medium weapon. Take the medium "
                                         "armour on this floor first.");
             } else if (result.refusal == BoothRefusal::k_needs_heavy) {

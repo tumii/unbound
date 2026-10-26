@@ -72,6 +72,11 @@ std::vector<RequiredZone> requiredZones() {
     return out;
 }
 
+static_assert(static_cast<std::size_t>(weapon::WeaponType::k_flag_throw) + 1 ==
+                  static_cast<std::size_t>(weapon::WeaponType::k_count),
+              "k_flag_throw is the last WeaponType, so every weapon booth lies before it");
+
+/// \brief The number of weapon booths: every WeaponType after k_none and before k_flag_throw.
 constexpr std::size_t k_weapon_booth_count =
     static_cast<std::size_t>(weapon::WeaponType::k_flag_throw) - 1;
 

@@ -70,7 +70,7 @@ class TutorialDirector {
     ///   spawn.loadout.weapons whose k_arm entry is spawn.arm_weapon (k_none for
     ///   weapon::k_default_arm_throw) and its current slot: a weapon booth runs boothEquip(booth,
     ///   ego suit, set, slot); refused, nothing changes and one tutor line names the reason
-    ///   (k_needs_medium: "The <suit display name> suit has no place for a medium weapon. Take
+    ///   (k_needs_medium: "The <suit::name, lowercase> suit has no place for a medium weapon. Take
     ///   the medium armour on this floor first."; k_needs_heavy for the protector: "Only the heavy
     ///   suit carries the protector. The heavy armour is on the large-weapons floor."; any other
     ///   k_needs_heavy: "Only the heavy suit carries large weapons. The heavy armour is on this
@@ -112,10 +112,13 @@ class TutorialDirector {
     ///   ("pipe_mouth", "top_floor"); k_booths (k_booth_used) once a booth was applied since its
     ///   entry. Entering k_done (after k_booths) completes the course (view().completed).
     ///   Booths are live from k_booths on and once completed; the light armour booth only while
-    ///   the ego's suit is not light. Each tick with an ego body, for each live booth, the ego's
-    ///   feet entering its zone (mapZoneContains; inside now and not inside on the last tick the
-    ///   booth was live, or inside on the first tick after a director (re)spawn) queue that booth
-    ///   for the next beforeTick, in booths() order; re-entering queues it again.
+    ///   the ego's suit is not light. Each tick with an ego body, every booth's presence becomes
+    ///   (booth live AND the ego's feet in its zone, mapZoneContains); a booth whose presence is
+    ///   true now and was false on the previous tick with an ego body (or which is the first tick
+    ///   after a director (re)spawn) is queued for the next beforeTick, in booths() order. So
+    ///   re-entering queues it again, and a booth that becomes live while the ego already stands
+    ///   in it counts as entered (the first k_booths tick with the ego on a pad; the light armour
+    ///   booth on the tick after a suit change away from light).
     ///   Row hints: during a technique row, the first tick the ego is grounded inside the target
     ///   zone with the latch clear (after this tick's update) latches the row hint; during
     ///   k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at or
@@ -213,6 +216,7 @@ class TutorialDirector {
     ///   pick's row, or the last booth's result), else the active row's.
     [[nodiscard]] RespawnTools respawnTools() const;
     /// \brief Whether booth `booth_index` is live for an ego wearing `suit` (see afterTick).
+    /// \pre booth_index < booths().size().
     [[nodiscard]] bool boothLive(std::size_t booth_index, suit::SuitType suit) const;
     /// \brief Applies the queued booths (see beforeTick).
     void applyBooths(GameServer& server);
