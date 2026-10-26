@@ -446,6 +446,15 @@ void completeActivePhase(Harness& h) {
             h.app_state.keys_configured = true;
             h.tick();
             return;
+        case Phase::k_map: {
+            RegionPoint const roof = planShapeAnchorMm(
+                spawnZone(*tutorialCourse().respawn_after[static_cast<std::size_t>(Phase::k_leg_e)])
+                    .footprint,
+                tutorialMap().region_points);
+            h.director.notePick(roof.x_mm, roof.y_mm, suit::SuitType::k_light);
+            h.tick();
+            return;
+        }
         default:
             return;
     }
@@ -1383,10 +1392,13 @@ TEST(TutorialDirectorLegsTest, TheTaskListStartsAtBalconyThenAtLegA) {
     EXPECT_EQ(leg_tasks[0].text, std::string(tutorial::step(tutorial::Phase::k_leg_a).task));
 }
 
-TEST(TutorialDirectorLegsTest, EnteringKDoneFromLegECompletesTheCourse) {
+TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenKDoneCompletesTheCourse) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_leg_e);
     if (HasFatalFailure()) return;
+    EXPECT_FALSE(h.director.view().completed);
+    completeActivePhase(h);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_map);
     EXPECT_FALSE(h.director.view().completed);
     completeActivePhase(h);
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
@@ -1402,7 +1414,7 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
     std::size_t const keys_index = h.visited.size() - 1;
     for (int guard = 0; guard < 16 && !h.director.view().completed; ++guard) {
         tutorial::Phase const phase = h.director.phase();
-        if (phase >= tutorial::Phase::k_leg_a) {
+        if (phase >= tutorial::Phase::k_leg_a && phase <= tutorial::Phase::k_leg_e) {
             h.tick();
             expectRowArmWithFullPouch(h, phase);
             auto const previous = static_cast<tutorial::Phase>(static_cast<int>(phase) - 1);
@@ -1429,6 +1441,198 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
         expected.push_back(static_cast<tutorial::Phase>(p));
     }
     EXPECT_EQ(legs, expected);
+}
+
+// -- The map step: pickable spawn zones, notePick, the respawn suit and tools ---------------------
+
+std::size_t respawnAfter(tutorial::Phase phase) {
+    return *tutorialCourse().respawn_after[static_cast<std::size_t>(phase)];
+}
+
+// notePick at `spawn_zone`'s footprint anchor.
+void pickSpawnZone(Harness& h, std::size_t spawn_zone, suit::SuitType suit) {
+    RegionPoint const at =
+        planShapeAnchorMm(spawnZone(spawn_zone).footprint, tutorialMap().region_points);
+    h.director.notePick(at.x_mm, at.y_mm, suit);
+}
+
+// Kills the ego and ticks until the director respawned it.
+void dieAndRespawn(Harness& h) {
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "never respawned";
+}
+
+// The respawned ego wears `suit` inside `spawn_zone`, with `tools_row`'s weapons, spawn slot and
+// arm, the pouch full for that suit.
+void expectRespawn(Harness const& h, suit::SuitType suit, std::size_t spawn_zone,
+                   tutorial::Phase tools_row) {
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.suit_type, suit);
+    EXPECT_TRUE(insideFootprint(spawnZone(spawn_zone).footprint, *ego));
+    auto const row = tutorial::weaponsForPhase(tools_row);
+    for (std::size_t slot = 0; slot < row.size(); ++slot) {
+        if (slot == static_cast<std::size_t>(InventorySlot::k_arm)) continue;  // arm_weapon below
+        EXPECT_EQ(ego->spawn.loadout.weapons[slot], row[slot]) << slot;
+    }
+    EXPECT_EQ(ego->live.slots.current, tutorial::spawnSlotForPhase(tools_row));
+    weapon::WeaponType const arm = armWeapon(Loadout{suit, tutorial::weaponsForPhase(tools_row)});
+    EXPECT_EQ(ego->spawn.arm_weapon, arm);
+    EXPECT_EQ(ego->live.arm.item, armItemForWeapon(arm));
+    EXPECT_EQ(ego->live.arm.items_ready, armCapacity(suit, ego->live.arm.item));
+}
+
+std::size_t startSpawnZone() {
+    for (std::size_t s = 0; s < tutorialMap().spawn_zones.size(); ++s) {
+        std::int32_t const link = spawnZone(s).zone_index;
+        if (link >= 0 && tutorialMap().zones[static_cast<std::size_t>(link)].name == "start") {
+            return s;
+        }
+    }
+    ADD_FAILURE() << "the baked map has no spawn zone linked to \"start\"";
+    return 0;
+}
+
+TEST(TutorialDirectorMapTest, NoSpawnZoneIsPickableBeforeTheRoofCompletes) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_roof);
+    if (HasFatalFailure()) return;
+    EXPECT_TRUE(h.director.pickableSpawnZones().empty());
+}
+
+TEST(TutorialDirectorMapTest, AtTheMapStepTheRoofEdgePillarsAndRoofArePickableAndOpen) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::vector<std::size_t> expected;
+    for (tutorial::Phase const p :
+         {tutorial::Phase::k_roof, tutorial::Phase::k_leg_a, tutorial::Phase::k_leg_b,
+          tutorial::Phase::k_leg_c, tutorial::Phase::k_leg_d, tutorial::Phase::k_leg_e}) {
+        expected.push_back(respawnAfter(p));
+    }
+    std::ranges::sort(expected);
+    std::vector<std::size_t> const pickable(h.director.pickableSpawnZones().begin(),
+                                            h.director.pickableSpawnZones().end());
+    EXPECT_EQ(pickable, expected);
+    EXPECT_EQ(h.server.zoneOwners(),
+              tutorial::pickableZoneOwners(tutorialMap(), h.director.pickableSpawnZones()));
+}
+
+TEST(TutorialDirectorMapTest, APickInPillarCAsMediumRespawnsThereWithLegDsToolsEveryTime) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    std::size_t const pillar_c = respawnAfter(tutorial::Phase::k_leg_c);
+    pickSpawnZone(h, pillar_c, suit::SuitType::k_medium);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectRespawn(h, suit::SuitType::k_medium, pillar_c, tutorial::Phase::k_leg_d);
+    EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, weapon::WeaponType::k_grenade_impact_rubber);
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectRespawn(h, suit::SuitType::k_medium, pillar_c, tutorial::Phase::k_leg_d);
+}
+
+TEST(TutorialDirectorMapTest, APickInPillarDAsHeavyRespawnsHeavyWithTheGrapple) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    std::size_t const pillar_d = respawnAfter(tutorial::Phase::k_leg_d);
+    pickSpawnZone(h, pillar_d, suit::SuitType::k_heavy);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectRespawn(h, suit::SuitType::k_heavy, pillar_d, tutorial::Phase::k_leg_e);
+    EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_grapple);
+}
+
+TEST(TutorialDirectorMapTest, APickOutsideEverySpawnZoneOrInALockedOneChangesNothing) {
+    std::size_t const roof = respawnAfter(tutorial::Phase::k_leg_e);
+    std::size_t const start = startSpawnZone();
+    for (int variant = 0; variant < 2; ++variant) {
+        Harness h;
+        advanceTo(h, tutorial::Phase::k_map);
+        if (HasFatalFailure()) return;
+        if (variant == 0) {
+            h.director.notePick(1.0e9, 1.0e9, suit::SuitType::k_heavy);
+        } else {
+            pickSpawnZone(h, start, suit::SuitType::k_heavy);
+        }
+        h.tick();
+        EXPECT_EQ(h.director.phase(), tutorial::Phase::k_map) << variant;
+        dieAndRespawn(h);
+        if (HasFatalFailure()) return;
+        expectRespawn(h, suit::SuitType::k_light, roof, tutorial::Phase::k_map);
+    }
+}
+
+TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStepAndTheCourse) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 5; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_map) << "nothing but a pick completes it";
+    EXPECT_FALSE(h.director.view().completed);
+    pickSpawnZone(h, respawnAfter(tutorial::Phase::k_leg_b), suit::SuitType::k_light);
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorMapTest, APickWhileDoneLeavesThePhaseAndChecklistUnchanged) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_done);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::vector<ui::TutorialTask> const before = h.director.view().tasks;
+    pickSpawnZone(h, respawnAfter(tutorial::Phase::k_leg_c), suit::SuitType::k_medium);
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+    std::vector<ui::TutorialTask> const after = h.director.view().tasks;
+    ASSERT_EQ(after.size(), before.size());
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        EXPECT_EQ(after[i].text, before[i].text) << i;
+        EXPECT_EQ(after[i].done, before[i].done) << i;
+    }
+}
+
+TEST(TutorialDirectorMapTest, TheMapScreenGateOpensFromTheMapStepOn) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        EXPECT_EQ(h.director.view().gates.map_screen, phase >= tutorial::Phase::k_map)
+            << static_cast<int>(phase);
+        completeActivePhase(h);
+    }
+    EXPECT_TRUE(h.director.view().gates.map_screen);
+}
+
+// Smoke: the map step end to end -- pick pillar A as heavy, die, respawn heavy at A with the
+// disc launcher in hand, then the course completes.
+TEST(TutorialDirectorMapTest, SmokePickPillarAAsHeavyThenDieThenFinish) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    std::size_t const pillar_a = respawnAfter(tutorial::Phase::k_leg_a);
+    pickSpawnZone(h, pillar_a, suit::SuitType::k_heavy);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectRespawn(h, suit::SuitType::k_heavy, pillar_a, tutorial::Phase::k_leg_b);
+    std::optional<PlayerState> const ego = h.ego();
+    EXPECT_EQ(ego->spawn.loadout.weapons[ego->live.slots.current],
+              weapon::WeaponType::k_disc_launcher_s);
+    advanceTo(h, tutorial::Phase::k_done);
+    if (HasFatalFailure()) return;
+    EXPECT_TRUE(h.director.view().completed);
 }
 
 // -- Smoke: every phase in order, from k_name to k_done

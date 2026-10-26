@@ -466,7 +466,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_map: {
                 stage = RouteStage::k_fly;
-                if (!session.replay_mode && no_panel && !session.tutorial_active && fresh_down &&
+                if (!session.replay_mode && no_panel &&
+                    (!session.tutorial_active || context.tutorial_map_screen) && fresh_down &&
                     matches(bindings.map, key_event->key)) {
                     if (playing) return fired(RouteConsumer::k_shell, {MapKey{}}, stage);
                     if (on_spawn_screen) {
@@ -554,16 +555,17 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_funnel_keys: {
                 stage = RouteStage::k_keypad_loadout;
-                if (!session.replay_mode && no_panel && !session.tutorial_active && !connecting &&
+                if (!session.replay_mode && no_panel &&
+                    (!session.tutorial_active || context.tutorial_map_screen) && !connecting &&
                     fresh_down && context.funnel_input_live) {
                     std::vector<ShellCommand> commands;
                     KeyCode const key = key_event->key;
                     for (int index = 1; index <= 9; ++index) {
                         if (isDigitKey(key, index)) commands.emplace_back(ChooseLoadout{index});
                     }
-                    if (context.team_count == 0) {
+                    if (!session.tutorial_active && context.team_count == 0) {
                         if (key == k_key_f1) commands.emplace_back(PickTeam{0});
-                    } else {
+                    } else if (!session.tutorial_active) {
                         for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
                             if (key == k_key_f1 + static_cast<KeyCode>(team - 1)) {
                                 commands.emplace_back(PickTeam{team});
@@ -571,7 +573,9 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         }
                         if (key == k_key_f5) commands.emplace_back(AutoTeam{});
                     }
-                    if (key == k_key_f8) commands.emplace_back(Spectate{});
+                    if (key == k_key_f8 && !session.tutorial_active) {
+                        commands.emplace_back(Spectate{});
+                    }
                     if (!commands.empty()) {
                         return fired(RouteConsumer::k_shell, std::move(commands), stage);
                     }

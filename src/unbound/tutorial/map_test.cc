@@ -676,71 +676,79 @@ TEST(TutorialMapLegsTest, ASpawnZoneIsLinkedToTheRoofEdge) {
 
 // The rider starts 1 m off the rider face drifting north along it and 2 m/s toward it: the side
 // key alone gives an airborne body no sideways speed, so without the drift no wall is reached.
-TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderDriftingAlongAndTowardIt) {
+// Every suit locks, so the legs can be redone in any suit.
+TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAndTowardIt) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 3U);
-    for (std::size_t i = 0; i < walls.size(); ++i) {
-        StructurePrimitive const& w = walls[i];
-        bool const west = westOfLegALine(w);
-        double const face_x = west ? w.center_x_mm + w.half_x_mm : w.center_x_mm - w.half_x_mm;
-        course_dims::Maneuver m;
-        m.airborne = true;
-        m.feet_x_mm = std::llround(face_x + (west ? 1000.0 : -1000.0));
-        m.feet_y_mm = std::llround(w.center_y_mm - w.half_y_mm + 1000.0);
-        m.feet_z_mm = std::llround(w.center_z_mm - w.half_z_mm + 2000.0);
-        m.start_vy_mm_s = 10000;
-        m.start_vx_mm_s = west ? -2000 : 2000;
-        m.yaw = yawToQuantum(std::numbers::pi / 2);
-        m.max_ticks = 100;
-        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
-            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
-                PlayerInputState in;
-                in.controls.view_yaw = m.yaw;
-                in.controls.move_forward = true;
-                in.controls.ski_held = true;
-                in.controls.attach_held = true;
-                in.controls.move_left = west;
-                in.controls.move_right = !west;
-                return in;
-            });
-        EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
-                                [](course_dims::Sample const& s) { return s.ski_locked; }))
-            << "wall " << i;
+    for (suit::SuitType const suit : k_suits) {
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+            StructurePrimitive const& w = walls[i];
+            bool const west = westOfLegALine(w);
+            double const face_x = west ? w.center_x_mm + w.half_x_mm : w.center_x_mm - w.half_x_mm;
+            course_dims::Maneuver m;
+            m.suit = suit;
+            m.airborne = true;
+            m.feet_x_mm = std::llround(face_x + (west ? 1000.0 : -1000.0));
+            m.feet_y_mm = std::llround(w.center_y_mm - w.half_y_mm + 1000.0);
+            m.feet_z_mm = std::llround(w.center_z_mm - w.half_z_mm + 2000.0);
+            m.start_vy_mm_s = 10000;
+            m.start_vx_mm_s = west ? -2000 : 2000;
+            m.yaw = yawToQuantum(std::numbers::pi / 2);
+            m.max_ticks = 100;
+            std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+                tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+                    PlayerInputState in;
+                    in.controls.view_yaw = m.yaw;
+                    in.controls.move_forward = true;
+                    in.controls.ski_held = true;
+                    in.controls.attach_held = true;
+                    in.controls.move_left = west;
+                    in.controls.move_right = !west;
+                    return in;
+                });
+            EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
+                                    [](course_dims::Sample const& s) { return s.ski_locked; }))
+                << "wall " << i << " suit " << static_cast<int>(suit);
+        }
     }
 }
 
-TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrb) {
+TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbInEverySuit) {
     std::vector<StructurePrimitive> const orbs = legEOrbs();
     ASSERT_FALSE(orbs.empty());
     StructurePrimitive const& orb = orbs[0];
     RegionPoint const d = zoneCentre("pillar_d");
-    course_dims::Maneuver m;
-    m.weapons = course_dims::k_probe_weapons;
-    m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_grapple;
-    m.feet_x_mm = std::llround(d.x_mm);
-    m.feet_y_mm = std::llround(d.y_mm);
-    m.feet_z_mm = toMm(k_top_z + 0.5);
-    m.max_ticks = 301;
-    std::optional<course_dims::Sample> start;
-    std::vector<course_dims::Sample> const samples = course_dims::runScripted(
-        tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
-            if (!start.has_value()) start = last;
-            double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
-            double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
-            double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
-            PlayerInputState in;
-            in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
-            in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
-            in.controls.aim_target =
-                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
-                                       exactLengthFromMm(std::llround(orb.center_y_mm)),
-                                       exactLengthFromMm(std::llround(orb.center_z_mm))};
-            in.intents.throw_held = t < 60;
-            return in;
-        });
-    ASSERT_GT(samples.size(), 61U);
-    EXPECT_TRUE(std::any_of(samples.begin() + 61, samples.end(),
-                            [](course_dims::Sample const& s) { return s.grapple_attached; }));
+    for (suit::SuitType const suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.weapons = course_dims::k_probe_weapons;
+        m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_grapple;
+        m.feet_x_mm = std::llround(d.x_mm);
+        m.feet_y_mm = std::llround(d.y_mm);
+        m.feet_z_mm = toMm(k_top_z + 0.5);
+        m.max_ticks = 301;
+        std::optional<course_dims::Sample> start;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+                if (!start.has_value()) start = last;
+                double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
+                double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
+                double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
+                PlayerInputState in;
+                in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+                in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
+                in.controls.aim_target =
+                    Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
+                                           exactLengthFromMm(std::llround(orb.center_y_mm)),
+                                           exactLengthFromMm(std::llround(orb.center_z_mm))};
+                in.intents.throw_held = t < 60;
+                return in;
+            });
+        ASSERT_GT(samples.size(), 61U);
+        EXPECT_TRUE(std::any_of(samples.begin() + 61, samples.end(),
+                                [](course_dims::Sample const& s) { return s.grapple_attached; }))
+            << "suit " << static_cast<int>(suit);
+    }
 }
 
 }  // namespace

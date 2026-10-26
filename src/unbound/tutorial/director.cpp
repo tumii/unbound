@@ -9,6 +9,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/tutorial/steps.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
@@ -143,9 +144,30 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
     }
 }
 
+Step const& TutorialDirector::respawnTools() const {
+    return step(m_respawn_tools.value_or(m_phase));
+}
+
+void TutorialDirector::notePick(double x_mm, double y_mm, suit::SuitType suit) {
+    for (std::size_t i = 0; i < m_pickable_spawn_zones.size(); ++i) {
+        std::size_t const spawn_zone = m_pickable_spawn_zones[i];
+        if (!pointInOrOnPlanShape(*m_map, m_map->spawn_zones[spawn_zone].footprint, x_mm, y_mm)) {
+            continue;
+        }
+        m_respawn_spawn_zone = spawn_zone;
+        m_respawn_suit = suit;
+        m_respawn_tools =
+            static_cast<Phase>(static_cast<std::uint8_t>(m_pickable_unlocked_by[i]) + 1);
+        m_spawn_picked = true;
+        return;
+    }
+}
+
 void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
+    Step const& tools = respawnTools();
     server.resetAgent(0, spawn);
-    (void)server.setAgentArm(0, step(m_phase).weapons[k_arm_slot]);
+    (void)server.setAgentWeapons(0, tools.weapons, tools.spawn_slot);
+    (void)server.setAgentArm(0, tools.weapons[k_arm_slot]);
     m_technique_latch = false;
 }
 
@@ -167,7 +189,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         server.assignSpectator(k_tutor_agent_id);
         (void)server.assignTeam(0, k_deep_team);
         PlayerState const spawn =
-            spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
+            spawnBodyAtAnchor(Loadout{m_respawn_suit, respawnTools().weapons}, 0 * ns);
         spawnEgo(server, spawn);
         for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
             MapZone const& zone = m_map->zones[m_course.blocker_zone[g]];
@@ -180,6 +202,10 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         }
         queueEntryLines(m_phase);
     }
+    if (m_owners_dirty) {
+        (void)server.setZoneOwners(pickableZoneOwners(*m_map, m_pickable_spawn_zones));
+        m_owners_dirty = false;
+    }
     for (auto const& [group, index] : m_melee_removals) removeBlock(server, group, index);
     m_melee_removals.clear();
     if (m_pending_phase_entry) {
@@ -190,7 +216,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
         if (m_respawn_ticks_remaining <= 0) {
             PlayerState const spawn =
-                spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
+                spawnBodyAtAnchor(Loadout{m_respawn_suit, respawnTools().weapons}, 0 * ns);
             spawnEgo(server, spawn);
             m_ego_dead = false;
         }
@@ -250,6 +276,8 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_last_app_state.view == TutorialViewKind::k_first;
         case CompletionRule::k_keys_configured:
             return m_last_app_state.keys_configured;
+        case CompletionRule::k_spawn_picked:
+            return m_spawn_picked;
     }
     return false;
 }
@@ -258,8 +286,19 @@ void TutorialDirector::advancePhase() {
     m_technique_latch = false;
     m_row_hint_shown = false;
     m_group_hit_this_phase = false;
+    m_spawn_picked = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
+        m_respawn_tools = std::nullopt;
+        if (step(m_phase).pickable) {
+            auto const at = std::ranges::lower_bound(m_pickable_spawn_zones, *spawn);
+            if (at == m_pickable_spawn_zones.end() || *at != *spawn) {
+                auto const offset = at - m_pickable_spawn_zones.begin();
+                m_pickable_spawn_zones.insert(at, *spawn);
+                m_pickable_unlocked_by.insert(m_pickable_unlocked_by.begin() + offset, m_phase);
+                m_owners_dirty = true;
+            }
+        }
     }
     m_phase = static_cast<Phase>(static_cast<std::uint8_t>(m_phase) + 1);
     if (m_phase == Phase::k_done) m_completed = true;
@@ -344,7 +383,7 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         }
     }
 
-    if (row.rule == CompletionRule::k_group_meleed) {
+    if (row.rule == CompletionRule::k_group_meleed && ego.has_value()) {
         std::size_t const group = row.blocker_group;
         for (MeleeSwingEvent const& swing : events.melee_swings) {
             if (swing.owner != 0) continue;
@@ -353,7 +392,7 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
                     if (d.spawn.id != m_blocker_ids[group][i] || m_blocker_destroyed[group][i]) {
                         continue;
                     }
-                    if (meleeReachesBlock(swing, suit::SuitType::k_light, row.weapons[0], d)) {
+                    if (meleeReachesBlock(swing, ego->spawn.suit_type, row.weapons[0], d)) {
                         m_melee_removals.emplace_back(group, i);
                     }
                 }

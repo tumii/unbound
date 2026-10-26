@@ -1518,8 +1518,15 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // request (the M-while-alive re-pick) is swallowed the same way: local
         // play has nobody else to reserve against and no reservation state of
         // its own to update, so it is a no-op here by construction.
-        if (respawn.request_id != last_processed_request_id &&
-            (session_team == k_spectator_team || respawn.reserve_only)) {
+        // A tutorial's world must survive: its requests are spawn picks for the tutor.
+        if (respawn.request_id != last_processed_request_id && tutorial.director != nullptr) {
+            last_processed_request_id = respawn.request_id;
+            tutorial.director->notePick(
+                static_cast<double>(toMillimeters(respawn.initial_state.live.body.position.x)),
+                static_cast<double>(toMillimeters(respawn.initial_state.live.body.position.y)),
+                respawn.loadout.suit);
+        } else if (respawn.request_id != last_processed_request_id &&
+                   (session_team == k_spectator_team || respawn.reserve_only)) {
             last_processed_request_id = respawn.request_id;
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;

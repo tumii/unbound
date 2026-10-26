@@ -288,6 +288,8 @@ class Frame {
         context.has_remembered_spawn = m_s.funnel.remembered_spawn.has_value();
         context.have_live_pick = m_s.funnel.have_live_pick;
         context.map_pan_active = m_s.funnel.map_pan_active;
+        context.tutorial_map_screen = m_session.tutorial_active &&
+                                      (tutorial_view.gates.map_screen || tutorial_view.completed);
         context.team_count = m_s.funnel.join_funnel.team_count;
         context.window_width = m_in.window_width;
         context.window_height = m_in.window_height;

@@ -816,6 +816,19 @@ void GameServer::setModeRules(ModeRules const& rules) {
     std::ignore = actOnMatch(SetModeRules{rules});
 }
 
+bool GameServer::setZoneOwners(std::vector<std::uint8_t> owners) {
+    if (m_match.rules.kind == ModeKind::k_slice_wars || owners.size() != m_map.zones.size()) {
+        return false;
+    }
+    bool const valid = std::ranges::all_of(
+        owners, [](std::uint8_t owner) { return owner <= k_max_teams || owner == k_zone_closed; });
+    if (!valid) {
+        return false;
+    }
+    m_match.zone_owners = std::move(owners);
+    return true;
+}
+
 std::optional<std::uint8_t> GameServer::sliceWarsFront() const {
     return unbound::sliceWarsFront(m_match);
 }

@@ -224,6 +224,45 @@ TEST_F(FunnelTest, TutorialFramePutsTheScreenInPlay) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
+TEST_F(FunnelTest, TutorialFrameKeepsASpawnScreenTheMapKeyOpened) {
+    m_session.tutorial_active = true;
+    m_screen.spawn_screen_by_map_key = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *m_in.view, m_session);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    m_screen.spawn_screen_by_map_key = false;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *m_in.view, m_session);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+// In a tutorial session a pick only reserves: the director, not a RespawnRequest, moves the body.
+TEST_F(FunnelTest, TutorialPublishIsReserveOnlyAndPublishesNoSpawn) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    ASSERT_FALSE(m_funnel.map_edit_mode);
+    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one,
+                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    EXPECT_FALSE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
+}
+
+TEST_F(FunnelTest, TutorialMapEditPublishIsReserveOnlyAndEndsMapEdit) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    setLiveBody();
+    command(MapKey{});
+    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
+                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    EXPECT_FALSE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+    EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
+}
+
 // --- session values ---
 
 TEST_F(FunnelTest, JoinedClientUsesTheServersAnnouncedRespawnDelayAndReservation) {
@@ -721,6 +760,50 @@ TEST_F(FunnelTest, PanelSpawnButtonConfirmsTheRememberedSpot) {
     panels();
     ASSERT_TRUE(m_requests.respawn.has_value());
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+TEST_F(FunnelTest, TutorialDropsPanelTeamAutoAndSpectateEachAloneAndTogether) {
+    m_session.tutorial_active = true;
+    for (int variant = 0; variant < 4; ++variant) {
+        m_requests = {};
+        m_in.panel_actions = {};
+        if (variant == 0 || variant == 3) m_in.panel_actions.pick_team = 1;
+        if (variant == 1 || variant == 3) m_in.panel_actions.auto_team = true;
+        if (variant == 2 || variant == 3) m_in.panel_actions.spectate = true;
+        panels();
+        EXPECT_FALSE(m_requests.team.has_value()) << variant;
+        EXPECT_FALSE(m_funnel.join_funnel.team.has_value()) << variant;
+        EXPECT_FALSE(m_funnel.join_funnel.auto_pending) << variant;
+        EXPECT_FALSE(m_funnel.join_funnel.watching) << variant;
+    }
+}
+
+TEST_F(FunnelTest, TutorialPanelLoadoutActionsStillAct) {
+    m_session.tutorial_active = true;
+    m_funnel.join_funnel.team = 1;
+    m_in.panel_actions.loadout_screen_select =
+        PanelLoadoutPick{6, defaultLoadout(suit::SuitType::k_medium), ""};
+    panels();
+    EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{6});
+    EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+
+    m_in.panel_actions = {};
+    m_in.panel_actions.funnel_loadout =
+        PanelLoadoutPick{5, defaultLoadout(suit::SuitType::k_heavy), "Tank"};
+    panels();
+    EXPECT_EQ(m_funnel.pending_loadout_index, std::optional<int>{5});
+    EXPECT_TRUE(m_funnel.loadout_notice.has_value());
+}
+
+TEST_F(FunnelTest, TutorialPanelSpawnButtonStillConfirmsTheRememberedSpot) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_funnel.remembered_spawn = Slice{k_in_one, Vec3d{1.0, 0.0, 0.0}};
+    m_in.panel_actions.confirm_remembered_spawn = true;
+    m_in.panel_actions.spectate = true;
+    panels();
+    EXPECT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_requests.team.has_value());
 }
 
 TEST_F(FunnelTest, NoPanelActionsChangeNothing) {

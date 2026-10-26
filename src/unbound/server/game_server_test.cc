@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -4727,6 +4728,81 @@ TEST(GameServerTest, AJumpPressedWithTheJetHeldLiftsASettledAgentOffTheFloor) {
     ASSERT_NE(after, nullptr);
     EXPECT_FALSE(after->live.body.grounded);
     EXPECT_EQ(after->live.body.jump_cooldown_remaining, k_jump_min_interval);
+}
+
+// -- setZoneOwners: the tutor opens and closes spawn spots between ticks ------------------------
+
+// A roam server over the slice-wars fixture map (three linked capture zones, authored neutral).
+GameServer roamZoneServer() {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 64);
+    server.setModeRules(rulesFor(ModeKind::k_roam));
+    return server;
+}
+
+TEST(GameServerSetZoneOwnersTest, AValidVectorOnARoamServerIsApplied) {
+    GameServer server = roamZoneServer();
+    std::vector<std::uint8_t> const owners{k_zone_closed, 2, 0};
+    ASSERT_TRUE(server.setZoneOwners(owners));
+    EXPECT_EQ(server.zoneOwners(), owners);
+    EXPECT_EQ(server.matchStateData().zone_owners, owners);
+}
+
+TEST(GameServerSetZoneOwnersTest, AClosedZoneRefusesPicksInItsLinkedSpawnZone) {
+    GameServer server = roamZoneServer();
+    // The centres of team 1's spawn zones linked to zones[1] and zones[0].
+    auto team1_centre = [&server](std::int32_t zone) {
+        for (SpawnZone const& s : server.map().spawn_zones) {
+            if (s.team_id == 1 && s.zone_index == zone) return s.footprint;
+        }
+        ADD_FAILURE() << "fixture has no team-1 spawn zone for zone " << zone;
+        return PlanShape{};
+    };
+    PlanShape const closing = team1_centre(1);
+    PlanShape const open = team1_centre(0);
+    auto refusal = [&server](PlanShape const& at) {
+        return spawnPickRefusal(server.map(), 1, server.zoneOwners(), at.center_x_mm,
+                                at.center_y_mm, {}, 0.0);
+    };
+    ASSERT_EQ(refusal(closing), SpawnPickRefusal::k_none)
+        << "test setup: the authored owners must accept the point";
+    ASSERT_TRUE(server.setZoneOwners({0, k_zone_closed, 0}));
+    EXPECT_EQ(refusal(closing), SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(refusal(open), SpawnPickRefusal::k_none) << "an open zone's spawn zone still accepts";
+}
+
+TEST(GameServerSetZoneOwnersTest, SetModeRulesAfterwardsRestoresTheAuthoredOwners) {
+    GameServer server = roamZoneServer();
+    std::vector<std::uint8_t> const authored = server.zoneOwners();
+    ASSERT_TRUE(server.setZoneOwners({k_zone_closed, k_zone_closed, k_zone_closed}));
+    server.setModeRules(rulesFor(ModeKind::k_roam));
+    EXPECT_EQ(server.zoneOwners(), authored);
+}
+
+TEST(GameServerSetZoneOwnersTest, AWrongSizeIsRejectedAndChangesNothing) {
+    GameServer server = roamZoneServer();
+    std::vector<std::uint8_t> const before = server.zoneOwners();
+    EXPECT_FALSE(server.setZoneOwners({k_zone_closed, k_zone_closed}));
+    EXPECT_EQ(server.zoneOwners(), before);
+    EXPECT_FALSE(server.setZoneOwners({k_zone_closed, k_zone_closed, k_zone_closed, 0}));
+    EXPECT_EQ(server.zoneOwners(), before);
+    EXPECT_EQ(server.matchStateData().zone_owners, before);
+}
+
+TEST(GameServerSetZoneOwnersTest, AnEntryAboveMaxTeamsThatIsNotClosedIsRejected) {
+    GameServer server = roamZoneServer();
+    std::vector<std::uint8_t> const before = server.zoneOwners();
+    EXPECT_FALSE(server.setZoneOwners({0, static_cast<std::uint8_t>(k_max_teams + 1), 0}));
+    EXPECT_EQ(server.zoneOwners(), before);
+    EXPECT_TRUE(server.setZoneOwners({0, k_max_teams, 0})) << "k_max_teams itself is in range";
+}
+
+TEST(GameServerSetZoneOwnersTest, SliceWarsRejectsAndKeepsItsFront) {
+    GameServer server = sliceWarsServer(sliceWarsValidMap(), 64);
+    server.setModeRules(rulesFor(ModeKind::k_slice_wars));
+    std::vector<std::uint8_t> const before = server.zoneOwners();
+    ASSERT_FALSE(before.empty()) << "test setup: slice wars must own the zones";
+    EXPECT_FALSE(server.setZoneOwners({0, 0, 0}));
+    EXPECT_EQ(server.zoneOwners(), before);
 }
 
 }  // namespace

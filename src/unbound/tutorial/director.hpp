@@ -55,9 +55,14 @@ class TutorialDirector {
     ///   and spawns it at the anchor of the spawn zone linked to "boss"; blocks stay team 0;
     ///   k_open_group removes the row's blocker group's live blocks), respawns a dead ego at the
     ///   current respawn anchor once the delay has elapsed, and feeds a live boss its scripted
-    ///   input aimed at the ego. Every (re)spawn of the ego, the first included, is followed by
-    ///   setAgentArm(0, step(phase).weapons[k_arm]), so the pouch is full, and clears the
-    ///   technique latch -- in this beforeTick, so before the respawn tick's afterTick. The
+    ///   input aimed at the ego. Every (re)spawn of the ego, the first included, uses the respawn
+    ///   suit and tools (notePick; before any accepted pick: the light suit and the active row's
+    ///   weapons and spawn_slot): the body is made with Loadout{respawn suit, tools' weapons},
+    ///   then setAgentWeapons(0, tools' weapons, tools' spawn_slot) and setAgentArm(0, tools'
+    ///   weapons[k_arm]), so the pouch is full for that suit, and the technique latch clears --
+    ///   in this beforeTick, so before the respawn tick's afterTick. On the first call, and on
+    ///   every later call after pickableSpawnZones() changed, the server's zone owners become
+    ///   setZoneOwners(pickableZoneOwners(map, pickableSpawnZones())). The
     ///   respawned body is not grounded on its respawn tick: makeSpawnState places its feet
     ///   k_spawn_height_above_ground_mm above the anchor's surface (a flying start).
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
@@ -72,21 +77,22 @@ class TutorialDirector {
     ///   ego's position lies in that zone (world/spawn_zone.hpp's mapZoneContains, footprint and z
     ///   span); k_jump on a grounded->airborne transition with vz >= 3000 mm/s; k_ski after
     ///   k_ski_ticks_to_advance skiing ticks; k_melee once every block of blocker group 0 is
-    ///   destroyed, where an ego MeleeSwingEvent this tick that meleeReachesBlock reports for a
-    ///   live block of that group marks it for removal by the next beforeTick (swings of other
-    ///   agents and swings that do not reach leave it); k_fire once the ego fired; k_shoot_box /
-    ///   k_disc / k_grenades once every block of blocker group 1 / 2 / 3 is destroyed;
-    ///   k_shielded on a DeployableDamageEvent on a block of group 2 while that phase is active,
-    ///   or as soon as every block of group 2 is destroyed (so a group cleared early never stalls
-    ///   the run; the next phase's entry effects -- grant and popup -- follow as on a hit); k_boss
-    ///   on the boss's death; the view phases on app_state.view (k_view_3d on any view other than
-    ///   k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured;
+    ///   destroyed, where an ego MeleeSwingEvent this tick that meleeReachesBlock (with the ego's
+    ///   own suit_type) reports for a live block of that group marks it for removal by the next
+    ///   beforeTick (swings of other agents and swings that do not reach leave it); k_fire once the
+    ///   ego fired; k_shoot_box / k_disc / k_grenades once every block of blocker group 1 / 2 / 3
+    ///   is destroyed; k_shielded on a DeployableDamageEvent on a block of group 2 while that phase
+    ///   is active, or as soon as every block of group 2 is destroyed (so a group cleared early
+    ///   never stalls the run; the next phase's entry effects -- grant and popup -- follow as on a
+    ///   hit); k_boss on the boss's death; the view phases on app_state.view (k_view_3d on any view
+    ///   other than k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured;
     ///   k_balcony, k_roof and k_leg_c in their target zones; k_leg_a, k_leg_b, k_leg_d and
     ///   k_leg_e (the technique rules) in their target zones with the technique latch set, where
     ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
     ///   techniqueUsed(rule, previous ego state, ego, events.damage, state.rubber_patches,
-    ///   state.tick), ego grounded and outside the target zone). Entering k_done (after
-    ///   k_leg_e) completes the course (view().completed).
+    ///   state.tick), ego grounded and outside the target zone); k_map (k_spawn_picked) once
+    ///   notePick accepted a pick since its entry. Entering k_done (after k_map) completes the
+    ///   course (view().completed).
     ///   Row hints: during a technique row, the first tick the ego is grounded inside the target
     ///   zone with the latch clear (after this tick's update) latches the row hint; during
     ///   k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at or
@@ -97,7 +103,9 @@ class TutorialDirector {
     ///   during k_gap once the valley hint was shown, else "Stuck? {respawn} restarts the
     ///   section." in every phase from k_gap on (k_gap included, k_done too), else empty.
     ///   Completing a phase whose target zone has a linked spawn zone
-    ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
+    ///   (CourseMap::respawn_after) moves the respawn anchor there and returns the respawn tools
+    ///   to the active row's (the respawn suit stays); when that row is `pickable`, the spawn
+    ///   zone also joins pickableSpawnZones(). During k_gap, standing
     ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
     ///   shows the valley hint.
     ///   Every phase entry queues that phase's message as a tutor line; entering the step after
@@ -105,6 +113,23 @@ class TutorialDirector {
     ///   when empty).
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
+
+    /// \brief A spawn pick from the map screen, handed over by the physics thread between ticks.
+    /// \detail Ignored unless (x_mm, y_mm) lies inside (boundary included) the footprint of a
+    ///   spawn zone in pickableSpawnZones(). Accepted: that spawn zone becomes the respawn anchor;
+    ///   `suit` becomes the respawn suit until the next accepted pick; the respawn tools become
+    ///   the row after the phase whose completion unlocked that zone (its weapons and
+    ///   spawn_slot); a k_spawn_picked step completes on the next afterTick. Nothing moves now:
+    ///   the next director respawn (death or K) uses them. A later phase completion that moves
+    ///   the anchor returns the tools to the active row's; the suit stays.
+    /// \pre Between ticks; `suit` is a valid suit.
+    void notePick(double x_mm, double y_mm, suit::SuitType suit);
+
+    /// \brief The spawn zones pickable on the map screen, ascending: each completed row with
+    ///   `pickable` adds its respawn_after spawn zone. Empty until k_roof completes.
+    [[nodiscard]] std::span<std::size_t const> pickableSpawnZones() const {
+        return m_pickable_spawn_zones;
+    }
 
     /// \brief The checklist/prompt/gates/marker/popup for the shell, as of the last afterTick
     ///   (or the initial k_name view before any tick). See ui::TutorialView for the contract.
@@ -147,9 +172,13 @@ class TutorialDirector {
     ///   makeSpawnState with `loadout` and `spawn_hold`.
     [[nodiscard]] PlayerState spawnBodyAtAnchor(Loadout const& loadout,
                                                 NanosecondI64 spawn_hold) const;
-    /// \brief resetAgent(0, spawn), then setAgentArm(0, step(m_phase).weapons[k_arm]) (a full
+    /// \brief resetAgent(0, spawn), then setAgentWeapons(0, respawnTools().weapons,
+    ///   respawnTools().spawn_slot) and setAgentArm(0, respawnTools().weapons[k_arm]) (a full
     ///   pouch), and clears the technique latch.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
+    /// \brief The row whose weapons and spawn_slot the next (re)spawn uses: the picked row after
+    ///   an accepted pick, until a phase completion moves the anchor; else the active row.
+    [[nodiscard]] Step const& respawnTools() const;
     /// \brief Recomputes m_view from the phase, counters and map (see ui::TutorialView).
     void rebuildView();
     /// \brief Whether the active phase's completion rule (afterTick's \detail) holds for `ego`
@@ -172,6 +201,18 @@ class TutorialDirector {
     GameMap const* m_map;
     CourseMap m_course;
     std::size_t m_respawn_spawn_zone = 0;
+    /// \brief The suit every director (re)spawn of the ego wears; light until a pick.
+    suit::SuitType m_respawn_suit = suit::SuitType::k_light;
+    /// \brief The row whose tools respawns use after a pick; nullopt = the active row.
+    std::optional<Phase> m_respawn_tools;
+    /// \brief pickableSpawnZones(), ascending, unique.
+    std::vector<std::size_t> m_pickable_spawn_zones;
+    /// \brief Per entry of m_pickable_spawn_zones: the phase whose completion unlocked it.
+    std::vector<Phase> m_pickable_unlocked_by;
+    /// \brief The server's zone owners must be (re)sent by the next beforeTick.
+    bool m_owners_dirty = true;
+    /// \brief notePick accepted a pick since the active step's entry.
+    bool m_spawn_picked = false;
 
     bool m_started = false;
     Phase m_phase = Phase::k_name;
