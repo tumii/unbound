@@ -467,6 +467,7 @@ std::vector<SnapCase> snapCases() {
 }
 
 TEST(SidearmSnapPoseTest, ItsEndsAreTheRestAndTheInHandBoxAndTheShareIsClamped) {
+    ASSERT_GE(snapCases().size(), 40u);
     for (SnapCase const& c : snapCases()) {
         SCOPED_TRACE(c.what);
         WeaponBoxPose const rest = sidearmRestBox(c.suit, c.w, c.forearm);
