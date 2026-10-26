@@ -208,7 +208,7 @@ py_test(
     main = "tutorial_source/gen_tutorial.py",
 )
 
-# gen_tutorial.py against its docstring: write, --check, build(), read_png16.
+# gen_tutorial.py against its docstrings: write, --check, build(), read_png16, the terrain functions.
 py_test(
     name = "tutorial_gen_contract_test",
     srcs = [
