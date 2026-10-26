@@ -221,6 +221,29 @@ inline constexpr double k_steady_end_tolerance_mm = 1e-6;
     return arm.wrist + arm.hand_forward * MilliMeterF64{suitHand(suit).wrist_to_palm};
 }
 
+/// \brief The posed forearm bone of `arm` (that `side`'s arm) over the torso skeleton `torso`:
+///   `detail::limbFrames(U, {U.origin, E.origin, W.origin}, {arm.shoulder, arm.elbow,
+///   arm.wrist}).second` with `U`, `E`, `W` that side's upper-arm, forearm and hand bones of
+///   `torso`. With `torso = torsoSkeletonPose(state, aim.frame, motion)` and `arm` that side of
+///   `humanArmPoses(state, aim, now, motion, presentation)` it equals `posedSkeleton(state, aim,
+///   now, motion, presentation).bones[k_<side>_forearm]` bit for bit (`detail::poseArm` builds the
+///   forearm through it). Depends only on the three joints, never on the hand axes. Pure.
+/// \pre as `detail::poseArm` (`torso`'s rest elbow differs from its shoulder and wrist and the
+///   rest arm is bent); `side` is `k_left` or `k_right`.
+[[nodiscard]] inline BoneFrame forearmBone(SkeletonPose const& torso, HumanArmPose const& arm,
+                                           BodySide side) {
+    bool const left = side == BodySide::k_left;
+    BoneFrame const& upper_arm =
+        torso.bones[toUnderlying(left ? Bone::k_left_upper_arm : Bone::k_right_upper_arm)];
+    BoneFrame const& forearm =
+        torso.bones[toUnderlying(left ? Bone::k_left_forearm : Bone::k_right_forearm)];
+    BoneFrame const& hand =
+        torso.bones[toUnderlying(left ? Bone::k_left_hand : Bone::k_right_hand)];
+    return detail::limbFrames(upper_arm, {upper_arm.origin, forearm.origin, hand.origin},
+                              {arm.shoulder, arm.elbow, arm.wrist})
+        .second;
+}
+
 namespace detail {
 
 /// \brief Where a hand goes: its palm centre `palm`, its axes `forward` and `up` (unit,
