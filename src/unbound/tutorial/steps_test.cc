@@ -60,6 +60,10 @@ TEST(StepsTest, TargetZoneNameIsSetExactlyForTheDocumentedPhases) {
                 return "pillar_d";
             case Phase::k_leg_e:
                 return "roof";
+            case Phase::k_pipe:
+                return "pipe_mouth";
+            case Phase::k_armory:
+                return "top_floor";
             default:
                 return std::nullopt;
         }
@@ -233,11 +237,12 @@ TEST(StepsTest, TheMapScreenIsUnlockedFromTheMapStepButNotOnLegE) {
                      .map_screen);
 }
 
-TEST(StepsTest, PickableIsSetOnExactlyTheRoofAndTheFiveLegs) {
+TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsAndTheArmory) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
-        bool const expected =
-            p == Phase::k_roof || (atLeast(p, Phase::k_leg_a) && !atLeast(p, Phase::k_map));
+        bool const expected = p == Phase::k_roof ||
+                              (atLeast(p, Phase::k_leg_a) && !atLeast(p, Phase::k_map)) ||
+                              p == Phase::k_armory;
         EXPECT_EQ(step(p).pickable, expected) << i;
     }
 }

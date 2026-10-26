@@ -65,6 +65,23 @@ class TutorialDirector {
     ///   setZoneOwners(pickableZoneOwners(map, pickableSpawnZones())). The
     ///   respawned body is not grounded on its respawn tick: makeSpawnState places its feet
     ///   k_spawn_height_above_ground_mm above the anchor's surface (a flying start).
+    ///   Booths: every booth the last afterTick queued is applied in queue order (nothing while
+    ///   the ego has no body; the queue then empties). With `set` = the ego's
+    ///   spawn.loadout.weapons whose k_arm entry is spawn.arm_weapon (k_none for
+    ///   weapon::k_default_arm_throw) and its current slot: a weapon booth runs boothEquip(booth,
+    ///   ego suit, set, slot); refused, nothing changes and one tutor line names the reason
+    ///   (k_needs_medium: "The <suit display name> suit has no place for a medium weapon. Take
+    ///   the medium armour on this floor first."; k_needs_heavy for the protector: "Only the heavy
+    ///   suit carries the protector. The heavy armour is on the large-weapons floor."; any other
+    ///   k_needs_heavy: "Only the heavy suit carries large weapons. The heavy armour is on this
+    ///   floor."); applied to the arm, setAgentArm(0, booth.weapon) (a full pouch; when the ego
+    ///   holds the arm slot, setAgentWeapons first moves it to defaultSpawnSlot of its weapons);
+    ///   applied elsewhere, setAgentWeapons(0, result with the ego's own k_arm entry, result
+    ///   slot). An armour booth runs suitSwapWeapons(set, booth.suit, slot) and
+    ///   setAgentSuit(0, booth.suit, result, result slot) (in place, full armor, energy and
+    ///   pouch). Each applied booth satisfies k_booth_used and makes the respawn suit the ego's
+    ///   suit and the respawn tools the ego's resulting set (loadout form) and slot; those tools
+    ///   survive later anchor moves until the next booth or accepted pick.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -91,8 +108,14 @@ class TutorialDirector {
     ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
     ///   techniqueUsed(rule, previous ego state, ego, events.damage, state.rubber_patches,
     ///   state.tick), ego grounded and outside the target zone); k_map (k_spawn_picked) once
-    ///   notePick accepted a pick since its entry. Entering k_done (after k_map) completes the
-    ///   course (view().completed).
+    ///   notePick accepted a pick since its entry; k_pipe and k_armory in their target zones
+    ///   ("pipe_mouth", "top_floor"); k_booths (k_booth_used) once a booth was applied since its
+    ///   entry. Entering k_done (after k_booths) completes the course (view().completed).
+    ///   Booths are live from k_booths on and once completed; the light armour booth only while
+    ///   the ego's suit is not light. Each tick with an ego body, for each live booth, the ego's
+    ///   feet entering its zone (mapZoneContains; inside now and not inside on the last tick the
+    ///   booth was live, or inside on the first tick after a director (re)spawn) queue that booth
+    ///   for the next beforeTick, in booths() order; re-entering queues it again.
     ///   Row hints: during a technique row, the first tick the ego is grounded inside the target
     ///   zone with the latch clear (after this tick's update) latches the row hint; during
     ///   k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at or
@@ -104,8 +127,8 @@ class TutorialDirector {
     ///   section." in every phase from k_gap on (k_gap included, k_done too), else empty.
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there and returns the respawn tools
-    ///   to the active row's (the respawn suit stays); when that row is `pickable`, the spawn
-    ///   zone also joins pickableSpawnZones(). During k_gap, standing
+    ///   to the active row's unless a booth set them (the respawn suit stays); when that row is
+    ///   `pickable`, the spawn zone also joins pickableSpawnZones(). During k_gap, standing
     ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
     ///   shows the valley hint.
     ///   Every phase entry queues that phase's message as a tutor line; entering the step after
@@ -172,13 +195,27 @@ class TutorialDirector {
     ///   makeSpawnState with `loadout` and `spawn_hold`.
     [[nodiscard]] PlayerState spawnBodyAtAnchor(Loadout const& loadout,
                                                 NanosecondI64 spawn_hold) const;
+    /// \brief The tools a (re)spawn hands the ego.
+    struct RespawnTools {
+        /// Loadout form: the k_arm entry is the arm weapon (k_none for the default throw).
+        std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
+        std::uint8_t spawn_slot = 0;
+        /// Kept when a phase completion moves the anchor (a booth's tools); false for a pick's.
+        bool keep_on_anchor_move = false;
+    };
+
     /// \brief resetAgent(0, spawn), then setAgentWeapons(0, respawnTools().weapons,
     ///   respawnTools().spawn_slot) and setAgentArm(0, respawnTools().weapons[k_arm]) (a full
-    ///   pouch), and clears the technique latch.
+    ///   pouch); clears the technique latch and the booth presence, so a booth under the fresh
+    ///   body counts as entered on the next afterTick.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
-    /// \brief The row whose weapons and spawn_slot the next (re)spawn uses: the picked row after
-    ///   an accepted pick, until a phase completion moves the anchor; else the active row.
-    [[nodiscard]] Step const& respawnTools() const;
+    /// \brief The weapons and spawn_slot the next (re)spawn uses: the stored tools (an accepted
+    ///   pick's row, or the last booth's result), else the active row's.
+    [[nodiscard]] RespawnTools respawnTools() const;
+    /// \brief Whether booth `booth_index` is live for an ego wearing `suit` (see afterTick).
+    [[nodiscard]] bool boothLive(std::size_t booth_index, suit::SuitType suit) const;
+    /// \brief Applies the queued booths (see beforeTick).
+    void applyBooths(GameServer& server);
     /// \brief Recomputes m_view from the phase, counters and map (see ui::TutorialView).
     void rebuildView();
     /// \brief Whether the active phase's completion rule (afterTick's \detail) holds for `ego`
@@ -203,8 +240,14 @@ class TutorialDirector {
     std::size_t m_respawn_spawn_zone = 0;
     /// \brief The suit every director (re)spawn of the ego wears; light until a pick.
     suit::SuitType m_respawn_suit = suit::SuitType::k_light;
-    /// \brief The row whose tools respawns use after a pick; nullopt = the active row.
-    std::optional<Phase> m_respawn_tools;
+    /// \brief The tools respawns use after a pick or a booth; nullopt = the active row's.
+    std::optional<RespawnTools> m_respawn_tools;
+    /// \brief Per booths() entry: the ego's feet were in its zone on the last tick it was live.
+    std::vector<bool> m_booth_inside;
+    /// \brief Indices into booths() entered since the last beforeTick, in entry order.
+    std::vector<std::size_t> m_booth_queue;
+    /// \brief A booth was applied since the active step's entry.
+    bool m_booth_used = false;
     /// \brief pickableSpawnZones(), ascending, unique.
     std::vector<std::size_t> m_pickable_spawn_zones;
     /// \brief Per entry of m_pickable_spawn_zones: the phase whose completion unlocked it.

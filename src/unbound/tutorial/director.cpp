@@ -37,6 +37,10 @@ double zMm(PlayerState const& s) {
 /// \brief The arm's index in an inventory array.
 constexpr auto k_arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
 
+/// \brief How high above its booth zone's floor (z span min) a booth prop's centre sits, mm
+///   (engineering choice: chest height).
+constexpr double k_booth_prop_height_mm = 1200.0;
+
 /// \brief Simulation ticks per second the respawn delay is converted with.
 constexpr double k_ticks_per_second = 100.0;
 
@@ -90,6 +94,7 @@ constexpr Color rosterColor(std::uint8_t red, std::uint8_t green, std::uint8_t b
 TutorialDirector::TutorialDirector(double respawn_delay_s, GameMap const* map)
     : m_respawn_delay_s(respawn_delay_s), m_map(map), m_course(resolveCourseMap(*map)) {
     m_respawn_spawn_zone = m_course.start_spawn;
+    m_booth_inside.assign(booths().size(), false);
     rebuildView();
 }
 
@@ -144,8 +149,82 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
     }
 }
 
-Step const& TutorialDirector::respawnTools() const {
-    return step(m_respawn_tools.value_or(m_phase));
+TutorialDirector::RespawnTools TutorialDirector::respawnTools() const {
+    if (m_respawn_tools.has_value()) return *m_respawn_tools;
+    Step const& row = step(m_phase);
+    return RespawnTools{row.weapons, row.spawn_slot, false};
+}
+
+bool TutorialDirector::boothLive(std::size_t booth_index, suit::SuitType suit) const {
+    if (!m_completed &&
+        static_cast<std::uint8_t>(m_phase) < static_cast<std::uint8_t>(Phase::k_booths)) {
+        return false;
+    }
+    Booth const& b = booths()[booth_index];
+    return !(b.kind == BoothKind::k_suit && b.suit == suit::SuitType::k_light &&
+             suit == suit::SuitType::k_light);
+}
+
+void TutorialDirector::applyBooths(GameServer& server) {
+    std::vector<std::size_t> const queue = std::move(m_booth_queue);
+    m_booth_queue.clear();
+    for (std::size_t const index : queue) {
+        PlayerState const* ego = nullptr;
+        for (PlayerState const& a : server.state().agents) {
+            if (a.spawn.agent_id == 0) ego = &a;
+        }
+        if (ego == nullptr) return;
+        auto const arm_entry = [](PlayerState const& agent) {
+            return agent.spawn.arm_weapon == weapon::k_default_arm_throw
+                       ? weapon::WeaponType::k_none
+                       : agent.spawn.arm_weapon;
+        };
+        std::array<weapon::WeaponType, k_inventory_slot_count> set = ego->spawn.loadout.weapons;
+        set[k_arm_slot] = arm_entry(*ego);
+        std::uint8_t const slot = ego->live.slots.current;
+        suit::SuitType const suit = ego->spawn.suit_type;
+        Booth const& booth = booths()[index];
+        bool applied = false;
+        if (booth.kind == BoothKind::k_weapon) {
+            BoothResult const result = boothEquip(booth, suit, set, slot);
+            if (result.refusal == BoothRefusal::k_needs_medium) {
+                m_tutor_lines.push_back("The " + std::string(suit::displayName(suit)) +
+                                        " suit has no place for a medium weapon. Take the medium "
+                                        "armour on this floor first.");
+            } else if (result.refusal == BoothRefusal::k_needs_heavy) {
+                m_tutor_lines.push_back(
+                    booth.weapon == weapon::WeaponType::k_protector
+                        ? "Only the heavy suit carries the protector. The heavy armour is on the "
+                          "large-weapons floor."
+                        : "Only the heavy suit carries large weapons. The heavy armour is on this "
+                          "floor.");
+            } else if (weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_arm) {
+                if (slot == k_arm_slot) {
+                    (void)server.setAgentWeapons(0, ego->spawn.loadout.weapons,
+                                                 defaultSpawnSlot(ego->spawn.loadout.weapons));
+                }
+                applied = server.setAgentArm(0, booth.weapon);
+            } else {
+                std::array<weapon::WeaponType, k_inventory_slot_count> next = result.weapons;
+                next[k_arm_slot] = ego->spawn.loadout.weapons[k_arm_slot];
+                applied = server.setAgentWeapons(0, next, result.current_slot);
+            }
+        } else {
+            BoothResult const result = suitSwapWeapons(set, booth.suit, slot);
+            applied = server.setAgentSuit(0, booth.suit, result.weapons, result.current_slot);
+        }
+        if (!applied) continue;
+        m_booth_used = true;
+        for (PlayerState const& a : server.state().agents) {
+            if (a.spawn.agent_id != 0) continue;
+            std::array<weapon::WeaponType, k_inventory_slot_count> tools = a.spawn.loadout.weapons;
+            tools[k_arm_slot] = arm_entry(a);
+            std::uint8_t const current = a.live.slots.current;
+            m_respawn_suit = a.spawn.suit_type;
+            m_respawn_tools = RespawnTools{
+                tools, current == k_arm_slot ? defaultSpawnSlot(tools) : current, true};
+        }
+    }
 }
 
 void TutorialDirector::notePick(double x_mm, double y_mm, suit::SuitType suit) {
@@ -156,19 +235,21 @@ void TutorialDirector::notePick(double x_mm, double y_mm, suit::SuitType suit) {
         }
         m_respawn_spawn_zone = spawn_zone;
         m_respawn_suit = suit;
-        m_respawn_tools =
-            static_cast<Phase>(static_cast<std::uint8_t>(m_pickable_unlocked_by[i]) + 1);
+        Step const& row =
+            step(static_cast<Phase>(static_cast<std::uint8_t>(m_pickable_unlocked_by[i]) + 1));
+        m_respawn_tools = RespawnTools{row.weapons, row.spawn_slot, false};
         m_spawn_picked = true;
         return;
     }
 }
 
 void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
-    Step const& tools = respawnTools();
+    RespawnTools const tools = respawnTools();
     server.resetAgent(0, spawn);
     (void)server.setAgentWeapons(0, tools.weapons, tools.spawn_slot);
     (void)server.setAgentArm(0, tools.weapons[k_arm_slot]);
     m_technique_latch = false;
+    m_booth_inside.assign(booths().size(), false);
 }
 
 void TutorialDirector::queueEntryLines(Phase phase) {
@@ -221,6 +302,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
             m_ego_dead = false;
         }
     }
+    applyBooths(server);
     if (m_boss_spawned && !m_boss_dead) {
         WorldState const& state = server.state();
         PlayerState const* boss = nullptr;
@@ -278,6 +360,8 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_last_app_state.keys_configured;
         case CompletionRule::k_spawn_picked:
             return m_spawn_picked;
+        case CompletionRule::k_booth_used:
+            return m_booth_used;
     }
     return false;
 }
@@ -287,9 +371,12 @@ void TutorialDirector::advancePhase() {
     m_row_hint_shown = false;
     m_group_hit_this_phase = false;
     m_spawn_picked = false;
+    m_booth_used = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
-        m_respawn_tools = std::nullopt;
+        if (!m_respawn_tools.has_value() || !m_respawn_tools->keep_on_anchor_move) {
+            m_respawn_tools = std::nullopt;
+        }
         if (step(m_phase).pickable) {
             auto const at = std::ranges::lower_bound(m_pickable_spawn_zones, *spawn);
             if (at == m_pickable_spawn_zones.end() || *at != *spawn) {
@@ -400,6 +487,15 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         }
     }
 
+    if (ego.has_value()) {
+        for (std::size_t b = 0; b < booths().size(); ++b) {
+            bool const inside =
+                boothLive(b, ego->spawn.suit_type) && egoInZone(*ego, m_course.booth_zone[b]);
+            if (inside && !m_booth_inside[b]) m_booth_queue.push_back(b);
+            m_booth_inside[b] = inside;
+        }
+    }
+
     if (phaseComplete(ego)) advancePhase();
 
     m_prev_ego = ego;
@@ -472,6 +568,24 @@ void TutorialDirector::rebuildView() {
             0.5 * (box.min_x_mm + box.max_x_mm), 0.5 * (box.min_y_mm + box.max_y_mm),
             0.5 * (span.min_mm + span.max_mm),   0.5 * (box.max_x_mm - box.min_x_mm),
             0.5 * (box.max_y_mm - box.min_y_mm), 0.5 * (span.max_mm - span.min_mm)};
+    }
+    m_view.props.clear();
+    suit::SuitType const ego_suit =
+        m_prev_ego.has_value() ? m_prev_ego->spawn.suit_type : m_respawn_suit;
+    for (std::size_t b = 0; b < booths().size(); ++b) {
+        if (!boothLive(b, ego_suit)) continue;
+        MapZone const& zone = m_map->zones[m_course.booth_zone[b]];
+        RegionAabbMm const box = planShapeAabbMm(zone.footprint, m_map->region_points);
+        ZSpanMm const span = zone.z_span.value_or(ZSpanMm{});
+        Booth const& booth = booths()[b];
+        ui::TutorialProp prop;
+        prop.center_x_mm = 0.5 * (box.min_x_mm + box.max_x_mm);
+        prop.center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
+        prop.center_z_mm = span.min_mm + k_booth_prop_height_mm;
+        prop.is_suit = booth.kind == BoothKind::k_suit;
+        prop.weapon = static_cast<std::uint8_t>(booth.weapon);
+        prop.suit = static_cast<std::uint8_t>(booth.suit);
+        m_view.props.push_back(prop);
     }
     m_view.popup = std::nullopt;
     if (row.popup.has_value()) m_view.popup = popupFor(*row.popup, m_last_app_state.key_names);
