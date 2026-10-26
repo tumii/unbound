@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D6, O4
+Next: D7, O4
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -11,12 +11,13 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D3: The reviewer's nit (`flyFromPlatform` takes the largest x where the header says the last x) is filed as issue 26-10-26-13 instead of a fix round; the two agree for every probe flown today.
 - D4: No art-critic pass on the tutorial module: nothing on screen changes by design; P-MOD-14 is the human check.
 - D5: The module reviewer's guideline and nit items (a leftover test include of `app:session` in `director_test`, greeting rule undocumented, a broken comment reflow, two stale comments, no test on the tutor score row) went into one issue, 26-10-26-14, instead of a fix round; verdict was mergeable with no defects.
+- D6: Second batch: `PLAN-tutorial-map-east.md` (Pair normal) and `PLAN-jump-with-jet.md` (Pair low) run in parallel; `PLAN-tutorial-2d-rooms.md` waits for map-east, as its plan requires. The three plans were committed to `main` first.
 
 ## Open points for the developer
 
-- O1: Issue 26-10-26-12: should jump and jet pressed on the same tick fire the jump? Today the jump is dropped. A player who presses both on one frame loses the jump.
+- O1: Issue 26-10-26-12 (jump dropped when jet held): decided by the developer, "the jump should fire"; `PLAN-jump-with-jet.md` implements it.
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
-- O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table).
+- O3: Playtest P-MOD-14 and P-MOV-12 (jump and jet on one frame); (the whole tutorial, start to "Part 1 complete", the tutorial must read exactly as before the move to the step table).
 
 ## Plans
 
@@ -37,3 +38,10 @@ The tutorial now lives in `src/unbound/tutorial/` with a constexpr step table dr
 
 MERGED 8f99578, 480 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (trimmed to stay under 45 KB); issues touched: 26-09-06-04 closed by the coder (no dangling link), nit-26-10-17-12 item (c) removed by the coder, 26-10-26-14 filed with code links; PLAYTEST touched: P-MOD-14; KEYS unchanged (no bindings); MAP touched: dependency lines for rules and tutorial, new `tutorial` section, `rules` `spawn_state`, physics `:tutorial_course` removed, app tutorial bullet rewritten to `tutorial_front`, course_dims deps; plan deleted; worktree and branch removed; no journals.
+
+### PLAN-jump-with-jet (Pair low)
+
+A grounded jump now fires even when the jet is held that tick (thrust, then impulse); `k_kernel_identity_hash` re-pinned, so old replays may diverge. One round: tester added jump-gate, decide/apply and `GameServer` smoke cases, no defects; reviewer_low mergeable with two nits (missing blank line in `game_server_test.cc`, `grounded` tested twice in the jump edge); the documented "thrust, then impulse" order is untested because the plan excludes magnitudes.
+
+MERGED fb2e270, 480 tests + 2 smoke.
+Checklist: STATUS touched: movement "Jump" bullet (and trimmed the tutorial bullet to stay under 45 KB); issues: 26-10-26-12 closed by the coder, no dangling link; PLAYTEST touched: P-MOV-12; KEYS unchanged; MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals.
