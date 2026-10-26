@@ -319,8 +319,10 @@ def valley_blend(x, y, z):
     """The valley over the surroundings `z` (metres) for |y| <= HILL_Y[0]: valley_z inside
     VALLEY_X; its west end eases outward and its east end inward over valley_end_blend(y), so
     nothing east of VALLEY_X changes; on the north side, within VALLEY_SEAM_Y of y = HILL_Y[0],
-    it eases into `z` so B's knoll meets it without a step (the south side meets C's mesa at
-    HILL_Z)."""
+    it eases into `z` so B's knoll meets it without a step. On the south side the valley meets
+    C's mesa at HILL_Z only where the valley is full depth (x <= VALLEY_X[1] -
+    valley_end_blend(y)) and the mesa is full height; elsewhere along y = -HILL_Y[0] a step
+    remains."""
     ay = abs(y)
     if ay > HILL_Y[0]:
         return z
