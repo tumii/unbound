@@ -496,6 +496,7 @@ def near_hole(x, y):
                for dx in range(-2, 3) for dy in range(-2, 3))
 
 
+# ISSUE 26-10-11-14 Layer-0 readers assume layer 0 is the surface you stand on (layers 0 and 1 are buried here)
 def layer_m(layer, x, y):
     """Layer 0, 1 or 2's height at (x, y), metres, with s = terrain_m(x, y): at a tunnel sample
     (is_tunnel) TUNNEL_FLOOR_Z - PIPE_DEPTH (layer 0, under the walkways and the half pipe),
@@ -640,6 +641,7 @@ def ring_piece(a_in0, a_in1, a_out0, a_out1):
     return pts
 
 
+# ISSUE 26-10-27-01 Tunnel and crater shaft: leftovers from review and art critique
 def crater_wall():
     """The shaft's wall as solid z_span regions over the annulus r CRATER_R..R_TOP about CRATER_C,
     up to RIM_Z - CRATER_WALL_TOP_DROP (just under the heightmap rim, so the rim draws once):
