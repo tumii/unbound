@@ -54,7 +54,6 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sound_feed.hpp"
-#include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
@@ -111,6 +110,7 @@
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/tutorial/director.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -898,8 +898,8 @@ int main(int argc, char** argv) {
     // only when tutorial_active (local play only), owned here so it outlives both the physics
     // thread and the render loop below. The director's view reaches main.cpp
     // only through the published SessionView's `tutorial` field.
-    std::optional<unbound::app::TutorialDirector> tutorial_director;
-    unbound::SnapshotBuffer<unbound::app::TutorialAppState> tutorial_app_buffer;
+    std::optional<unbound::tutorial::TutorialDirector> tutorial_director;
+    unbound::SnapshotBuffer<unbound::tutorial::TutorialAppState> tutorial_app_buffer;
     if (tutorial_active) {
         std::vector<std::string> const course_problems =
             unbound::tutorial::resolveCourseMap(map).problems;
@@ -912,9 +912,10 @@ int main(int argc, char** argv) {
         }
         tutorial_director.emplace(k_tutorial_spawn_hold_s, &map);
     }
-    unbound::app::TutorialChannels const tutorial_channels =
-        tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
-                        : unbound::app::TutorialChannels{};
+    unbound::tutorial::TutorialChannels const tutorial_channels =
+        tutorial_active
+            ? unbound::tutorial::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
+            : unbound::tutorial::TutorialChannels{};
     // The key walkthrough's own state; opened by the shell on the
     // rising edge of tutorial_view.awaiting_keys (see TutorialShellActions::open_key_picker).
     unbound::app::KeyPickerState key_picker;
@@ -1302,12 +1303,12 @@ int main(int argc, char** argv) {
                 tutorial_name_confirmed,
                 tutorial_popup_dismissed,
                 key_picker.stage == unbound::app::KeyPickerStage::k_done,
-                !render3d ? unbound::app::TutorialViewKind::k_side_2d
+                !render3d ? unbound::tutorial::TutorialViewKind::k_side_2d
                 : shell.cameras.view_mode == unbound::ViewMode::k_side
-                    ? unbound::app::TutorialViewKind::k_side_3d
+                    ? unbound::tutorial::TutorialViewKind::k_side_3d
                 : shell.cameras.view_mode == unbound::ViewMode::k_third
-                    ? unbound::app::TutorialViewKind::k_third
-                    : unbound::app::TutorialViewKind::k_first,
+                    ? unbound::tutorial::TutorialViewKind::k_third
+                    : unbound::tutorial::TutorialViewKind::k_first,
                 tutorial_key_names,
                 tutorial_now_ns};
             tutorial_name_confirmed.reset();

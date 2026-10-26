@@ -110,3 +110,76 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# What the shell tells the director every frame: view kind, the player's name, key names, the
+# key walkthrough's completion.
+cc_library(
+    name = "app_state",
+    hdrs = ["app_state.hpp"],
+    deps = ["//src/unbound/ui:tutorial_view"],
+)
+
+# The course's phase machine on the step table: reads its course from the map's course zones,
+# spawns the ego and the blocker groups, grants weapons, respawns a dead ego at its anchor, spawns
+# and drives the boss, publishes the checklist view and popups and the tutor and boss roster tags.
+# Run from the local physics thread between ticks.
+cc_library(
+    name = "director",
+    srcs = ["director.cpp"],
+    hdrs = ["director.hpp"],
+    deps = [
+        ":app_state",
+        ":boss",
+        ":course",
+        ":steps",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_server",
+        "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/game:shield",
+        "//unbound/kinematics:jet_ground_effect",
+        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:agent_identity",
+        "//unbound/state:events",
+    ],
+)
+
+# TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones: spawn
+# and blockers, the checklist view shape, respawn anchors, target zones, popups, the boss's shotgun
+# and the full phase progression to completion.
+cc_test(
+    name = "director_test",
+    srcs = ["director_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":course",
+        ":director",
+        "//src/unbound/app:session",
+        "//src/unbound/server:game_server",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:presentation_fold",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The channels the local physics thread reads a tutorial run through: the director and the
+# shell's app-state buffer.
+cc_library(
+    name = "channels",
+    hdrs = ["channels.hpp"],
+    deps = [
+        ":app_state",
+        ":director",
+        "//src/unbound/sync",
+    ],
+)

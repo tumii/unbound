@@ -9,7 +9,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerScore/ChatLineTag/... (SDL-free)
@@ -23,6 +22,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/sync/latched_input_buffer.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/tutorial/channels.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -315,7 +315,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, app::TutorialChannels tutorial = {},
+                      int bots, int bot_team, tutorial::TutorialChannels tutorial = {},
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer = nullptr,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer = nullptr,
                       profile::ThreadProfile* profile = nullptr,

@@ -106,7 +106,7 @@ cc_library(
         ":mine_sound_edges",
         ":round_ledger",
         ":sound_feed",
-        ":tutorial_channels",
+        "//src/unbound/tutorial:channels",
         ":voice_feed",
         "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
@@ -631,74 +631,6 @@ cc_test(
     ],
 )
 
-# The tutorial course's phase machine: reads its course from the
-# map's course zones, spawns the ego and the blocker groups, grants weapons, respawns a dead ego
-# at its anchor, spawns and drives the boss, publishes the checklist view and popups. Run from the
-# local physics thread between ticks.
-cc_library(
-    name = "tutorial",
-    srcs = ["tutorial_director.cpp"],
-    hdrs = ["tutorial_director.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/tutorial:boss",
-        ":tutorial_channels",
-        "//src/unbound/tutorial:course",
-        "//src/unbound/server:game_server",
-        "//src/unbound/ui:tutorial_view",
-        "//src/unbound/world",
-        "//unbound/common:suit",
-        "//unbound/common:units",
-        "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/game:shield",
-        "//unbound/kinematics:jet_ground_effect",
-        "//unbound/kinematics:presentation_fold",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:agent",
-        "//unbound/state:events",
-        "//src/unbound/rules:spawn_state",
-    ],
-)
-
-# TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones: spawn
-# and blockers, the checklist view shape, respawn anchors, target zones, popups, the boss's shotgun
-# and the full phase progression to completion.
-cc_test(
-    name = "tutorial_director_test",
-    srcs = ["tutorial_director_test.cc"],
-    data = ["//maps:tutorial_fpsmap"],
-    deps = [
-        ":session",
-        ":tutorial",
-        "//src/unbound/tutorial:course",
-        "//src/unbound/physics:types",
-        "//src/unbound/server:game_server",
-        "//src/unbound/world",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:loadout",
-        "//unbound/kinematics:presentation_fold",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The tutorial's cross-thread channel types, split out of the director so
-# app:session can name them without an app:session <-> app:tutorial target cycle (the director
-# depends on app:session for makeSpawnState).
-cc_library(
-    name = "tutorial_channels",
-    hdrs = ["tutorial_channels.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/server:game_server",
-        "//src/unbound/sync",
-        "//src/unbound/ui:tutorial_view",
-        "//unbound/state:events",
-    ],
-)
-
 # The tutorial's shell-side state machine (name capture, key-walkthrough
 # open/finish latch, completion write), pure over the published SessionView -- the director
 # itself (physics thread) is untouched.
@@ -709,7 +641,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":session",
-        ":tutorial_channels",
+        "//src/unbound/tutorial:app_state",
         "//src/unbound/ui:tutorial_view",
     ],
 )
@@ -722,7 +654,7 @@ cc_test(
     srcs = ["tutorial_shell_test.cc"],
     deps = [
         ":session",
-        ":tutorial_channels",
+        "//src/unbound/tutorial:app_state",
         ":tutorial_shell",
         "//src/unbound/ui:tutorial_view",
         "@googletest//:gtest",
@@ -1326,8 +1258,7 @@ cc_binary(
         ":shell_panels",
         ":sound_feed",
         ":voice_samples",
-        ":tutorial",
-        ":tutorial_channels",
+        "//src/unbound/tutorial:director",
         ":tutorial_shell",
         "//src/unbound/shell:view_policy",
         ":window_mode_apply",

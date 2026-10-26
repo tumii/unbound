@@ -8,7 +8,7 @@
 #include <string>
 
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/app/tutorial_channels.hpp"
+#include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
 // tutorial_shell.hpp's own Doxygen: TutorialShell::update's four independent, monotonic one-shot
@@ -302,19 +302,19 @@ TEST(TutorialShellAppStateTest, MirrorsTheLastUpdateCallsViewKindAndKeyNames) {
     SessionView const view = activeTutorialView();
 
     ShellEvents events;
-    events.view = TutorialViewKind::k_third;
+    events.view = tutorial::TutorialViewKind::k_third;
     events.key_names.left = "A";
     shell.update(view, events);
 
-    EXPECT_EQ(shell.appState().view, TutorialViewKind::k_third);
+    EXPECT_EQ(shell.appState().view, tutorial::TutorialViewKind::k_third);
     EXPECT_EQ(shell.appState().key_names.left, "A");
 
     ShellEvents later;
-    later.view = TutorialViewKind::k_first;
+    later.view = tutorial::TutorialViewKind::k_first;
     later.key_names.left = "Q";
     shell.update(view, later);
 
-    EXPECT_EQ(shell.appState().view, TutorialViewKind::k_first);
+    EXPECT_EQ(shell.appState().view, tutorial::TutorialViewKind::k_first);
     EXPECT_EQ(shell.appState().key_names.left, "Q");
 }
 
