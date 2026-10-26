@@ -1,6 +1,6 @@
 // largeArmPose (the heavy's large carrier arm as the two-segment weapon arm): on the hanging
 // gun's rest claw anchor, the ready pose mid-draw, the drawn reach measured, no snap across
-// pitch, determinism; and forearmRestPose against idleWeaponPose's forearm rests.
+// pitch, determinism.
 #include "src/unbound/animation/large_arm_pose.hpp"
 
 #include <gtest/gtest.h>
@@ -395,47 +395,6 @@ TEST(LargeArmPoseTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeasure
             "of the draw %.2f degrees\n",
             std::string(weapon::name(w)).c_str(), largest_turn, largest_draw_turn);
         ++checked;
-    }
-    EXPECT_GT(checked, 0);
-}
-
-// detail::forearmRestPose is exactly idleWeaponPose's melee rest: the left arm's melee weapon, on
-// the arms humanArmPoses poses, across suits, headings and pitches.
-TEST(ForearmRestPoseTest, IsIdleWeaponPosesRestForTheMeleeWeapon) {
-    int checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        SlotWeapons const weapons = fullestLoadout(suit).weapons;
-        BodyProportions const& body = suitGeometry(suit).body_proportions;
-        for (double const yaw : {0.0, 140.0}) {
-            for (double const pitch : {-45.0, 0.0, 45.0}) {
-                PlayerState const state =
-                    stateWith(suit, weapons, InventorySlot::k_melee, yaw, pitch);
-                WeaponAim const aim = aimOf(state, yaw, pitch);
-                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
-                detail::HeadingBasis const h = detail::headingBasis(aim.frame);
-                for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-                    auto const slot = static_cast<InventorySlot>(i);
-                    weapon::WeaponType const w = weapons[i];
-                    if (w == weapon::WeaponType::k_none) continue;
-                    Category const c = carrierClass(suit, weapons, slot);
-                    if (c != Category::k_melee) continue;
-                    WeaponBoxPose const want = idleWeaponPose(state, aim, k_now, slot);
-                    WeaponBoxPose const got = detail::forearmRestPose(
-                        arms.left, h, weaponFrameVec(weaponFoldedHalfExtents(w)), body);
-                    SCOPED_TRACE(std::string(suit::name(suit)) + " slot " + std::to_string(i));
-                    EXPECT_QUANTITY_NEAR(got.center.x, want.center.x, 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(got.center.y, want.center.y, 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(got.center.z, want.center.z, 1e-9 * mm);
-                    EXPECT_NEAR(dot(got.forward, want.forward), 1.0, 1e-12);
-                    EXPECT_NEAR(dot(got.right, want.right), 1.0, 1e-12);
-                    EXPECT_NEAR(dot(got.up, want.up), 1.0, 1e-12);
-                    EXPECT_QUANTITY_NEAR(got.half_extents.x, want.half_extents.x, 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(got.half_extents.y, want.half_extents.y, 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(got.half_extents.z, want.half_extents.z, 1e-9 * mm);
-                    ++checked;
-                }
-            }
-        }
     }
     EXPECT_GT(checked, 0);
 }

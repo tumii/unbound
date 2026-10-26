@@ -1,20 +1,35 @@
 #!/usr/bin/env bash
-# A light suit draws its sword (switch:0 at 0 ms) and swings it at 300 ms. At 250 ms the sword is
-# still strapped: a 200 mm stub (k_melee_folded_length) along the left forearm. The 250 ms swing
-# extends the blade over its first 20 % (300..350 ms): 310 ms shows it growing, 350 ms at full
-# reach, 500 ms after the swing.
-# Correct: a short stub strapped to the forearm; the blade growing to full length early in the
-# swing, its tip then at the same reach as before. Wrong: the full-length sword strapped on; the
-# blade growing through the whole swing.
+# The melee grip on the left forearm armour, its grab, the swing's arc and the put-back, 1280x720,
+# every suit, mesh and body mode, from the side and the front. The melee slot is drawn at 0; the
+# swing scripted at 300 commits at 300: the 250 ms swing's first 25 ms are the grab (300 to 325),
+# the 225 ms arc follows (to 550), and the 50 ms put-back runs in the cooldown (550 to 600).
+# Output: <out>/<model>/<suit>/<camera>/.
+# Correct: at 300 a short flat grip (10 cm) lies along the outer side of the left forearm armour
+# on a thin rail, its front at the armour's front edge. In the grab the left hand bends sideways
+# to the pinky side and opens, the grip slides straight forward off the rail into the palm and the
+# hand closes. The arc then runs with the blade out almost at once (one frame). At its end the
+# blade is gone: the closed hand comes back beside the forearm, opens, the grip slides back onto
+# the rail and the hand turns back.
+# Wrong: no grab (the blade appears at the arc start), the grip moving sideways rather than
+# forward, the blade growing over many frames, the grip popping back with no slide, a 20 cm stub
+# or a blade at rest. Accepted: the hand jumps from the grab pose to the arc start; a small elbow
+# step on the way back; clipping anywhere.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-out="${1:-/tmp/unbound_sv/fold_b_melee}"
-bazel-bin/tools/scene_viewer/scene_viewer \
-    --out "$out" \
-    --suit light \
-    --camera side \
-    --size 1280x720 \
-    --do "switch:0@0,fire@300" \
-    --at 250,310,350,500
+out="${1:-generated/sv/fold-b-melee}"
+shift || true
+V=bazel-bin/tools/scene_viewer/scene_viewer
+
+at="300,305,310,315,320,325,330,335,340,360,450,550,555,560,570,580,590,595,600,620"
+
+for model in body mesh; do
+    for suit in light medium heavy; do
+        for camera in side front; do
+            "$V" --out "$out/$model/$suit/$camera" --suit "$suit" --suit-model "$model" \
+                --weapons melee,pistol --camera "$camera" --do "switch:0@0,fire@300" --at "$at" \
+                --size 1280x720 "$@"
+        done
+    done
+done

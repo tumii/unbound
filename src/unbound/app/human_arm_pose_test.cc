@@ -605,9 +605,10 @@ TEST(HumanArmPosesTest, AMeleeSwingPutsTheLeftHandOnTheSwingUntilItsProgressReac
             WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(yaw, 0.0));
             HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             EXPECT_EQ(arms.left.hold, HandHold::k_melee) << suit::name(suit) << " slot " << i;
+            double const a = meleeArcProgress(*q);
             expectReachingFor(
                 suit, arms.left,
-                fistFromWrist(suit, meleeHandPoint(state, *q), meleeSwingDirAt(state, *q)));
+                fistFromWrist(suit, meleeHandPoint(state, a), meleeSwingDirAt(state, a)));
 
             // Faded (progress 1): the table again.
             state.live.melee.cooldown_remaining = 1 * ns;
@@ -1826,8 +1827,8 @@ TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
     }
 }
 
-// In a melee swing the left hand points along the swing direction of its progress or is turned from
-// it at the inner reach within the promised bound, for every swing pitch in -45..45.
+// In a melee swing's arc the left hand points along the swing direction of the arc's progress or
+// is turned from it at the inner reach within the promised bound, for every swing pitch in -45..45.
 TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
     int swings = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1843,13 +1844,14 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
                 state.live.melee.cooldown_remaining =
                     meleeCooldown(blade) - (meleeOf(blade).swing * tenth / 10);
                 std::optional<double> const q = meleeSwingProgress(state);
-                if (!q.has_value() || *q >= 1.0) continue;
+                if (!q.has_value() || *q < k_melee_grab_end || *q >= 1.0) continue;
                 WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(yaw, 0.0));
                 HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
                 ASSERT_EQ(left.hold, HandHold::k_melee);
                 SCOPED_TRACE(::testing::Message()
                              << suit::name(suit) << " pitch " << pitch_deg << " q " << *q);
-                expectAtMostTheInnerReachTurn(suit, left, meleeSwingDirAt(state, *q));
+                expectAtMostTheInnerReachTurn(suit, left,
+                                              meleeSwingDirAt(state, meleeArcProgress(*q)));
                 ++swings;
             }
         }

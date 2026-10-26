@@ -92,13 +92,26 @@ cc_library(
     ],
 )
 
-# The side arm's link: the rest rule, the seat gap, the strap section and the hinge radius, read by
-# animation's side-arm pose and model.
+# What the forearm armour carries: the side arm's link (strap section, pin radius) and the melee
+# grip's rail, read by animation's forearm mounts and the 3D draw.
 cc_library(
-    name = "sidearm_harness",
-    hdrs = ["suit/sidearm_harness.hpp"],
+    name = "forearm_mounts",
+    hdrs = ["suit/forearm_mounts.hpp"],
     deps = [
         "//unbound/common:units",
+    ],
+)
+
+# The forearm armour hull's rest geometry (axis, ridge, radii), read by the drawn hull and by
+# animation's forearm mounts.
+cc_library(
+    name = "forearm_hull",
+    hdrs = ["suit/forearm_hull.hpp"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
     ],
 )
 
@@ -317,6 +330,22 @@ cc_test(
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# forearmHull and the ridge functions against their documented relations.
+cc_test(
+    name = "forearm_hull_test",
+    srcs = ["suit/forearm_hull_test.cc"],
+    deps = [
+        ":forearm_hull",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

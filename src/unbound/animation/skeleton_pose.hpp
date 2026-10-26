@@ -23,7 +23,8 @@ namespace detail {
 
 /// \brief Writes one arm of `pose` from `arm`: the bones `upper_arm`, `forearm`, `hand` get the
 ///   origins `arm.shoulder`, `arm.elbow`, `arm.wrist` and the axes documented on `posedSkeleton`,
-///   with `rest` the rest pose; the hand takes `arm`'s hand axes.
+///   with `rest` the rest pose; the forearm is `forearmBone(rest, arm, side)` of that side; the
+///   hand takes `arm`'s hand axes.
 /// \pre `upper_arm`, `forearm`, `hand` are one side's arm bones; `rest`'s elbow differs from its
 ///   shoulder and wrist and the rest arm is bent (`detail::limbFrames`).
 inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose const& arm,
@@ -35,7 +36,8 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
         limbFrames(rest_upper_arm, {rest_upper_arm.origin, rest_forearm.origin, rest_hand.origin},
                    {arm.shoulder, arm.elbow, arm.wrist});
     pose.bones[toUnderlying(upper_arm)] = limb.first;
-    pose.bones[toUnderlying(forearm)] = limb.second;
+    pose.bones[toUnderlying(forearm)] = forearmBone(
+        rest, arm, upper_arm == Bone::k_left_upper_arm ? BodySide::k_left : BodySide::k_right);
     pose.bones[toUnderlying(hand)] = BoneFrame{.origin = arm.wrist,
                                                .right = cross(arm.hand_forward, arm.hand_up),
                                                .forward = arm.hand_forward,
@@ -120,15 +122,15 @@ namespace detail {
 ///   `aim.frame`, `aim.target` (about the vertical line through the feet),
 ///   `state.live.look.view_yaw` and `state.live.melee.swing_yaw` by the same angle about world up
 ///   rotates every origin about the vertical line through the feet and every axis by that angle
-///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a melee
-///   swing is in flight the left hand follows the latched `state.live.melee.swing_yaw`, not
-///   `aim.frame`, so turning the aim alone leaves the left hand's world point where the latched yaw
-///   puts it and the left arm's bones do not turn with the heading. `motion`: the body's motion;
-///   body-attached points and directions follow `torsoSkeletonPose(state, aim.frame, motion)`
-///   (chest, or pelvis for the hip keys), world-referenced ones do not. With the zero motion the
-///   result is the unmoved pose; every reach and clearance statement above is for the zero motion.
-///   Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are
-///   unchanged. Pure.
+///   (within floating-point rounding). The exception inherited from `humanArmPoses`: in the melee
+///   arc and the put-back's first half the left hand follows the latched
+///   `state.live.melee.swing_yaw`, not `aim.frame`, so turning the aim alone leaves the left hand's
+///   world point where the latched yaw puts it and the left arm's bones do not turn with the
+///   heading. `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose; every reach
+///   and clearance statement above is for the zero motion. Every non-arm bone is
+///   `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {}) {

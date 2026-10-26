@@ -35,6 +35,7 @@
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/forearm_hull.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
@@ -3961,6 +3962,31 @@ TEST_P(BuildSuitMeshesTest, NoPelvisOrThighArmourVertexMeetsAnExhaustAStowOrAnOr
             }
         }
     }
+}
+
+// forearmRidgePoint's mesh relation: the ridge point at `-tip` (the hull's V behind the elbow) and
+// at `front_along` (the front edge) are outer vertices of that side's `k_forearm` armour mesh, in
+// the bone's rest frame (1e-3 mm).
+TEST_P(BuildSuitMeshesTest, TheForearmRidgesEndsAreVerticesOfThatSidesArmour) {
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_forearm) continue;
+        ForearmHull const hull = forearmHull(GetParam(), part.side);
+        FrameOffsetMm const joint = jointOf(part);
+        for (Length const along : {-hull.tip, hull.front_along}) {
+            Vec3<Length> const p = forearmRidgePoint(hull, along);
+            V3 const want{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                          p.z.numerical_value_in(mm)};
+            double nearest = 1e18;
+            for (EntityVertex const& v : m_layers[i].armor.vertices) {
+                nearest = std::min(nearest, dist(bodyFramePoint(v, joint), want));
+            }
+            EXPECT_LE(nearest, 1e-3) << "part " << i << " along " << along.numerical_value_in(mm);
+            ++checked;
+        }
+    }
+    EXPECT_EQ(checked, 4);
 }
 
 }  // namespace

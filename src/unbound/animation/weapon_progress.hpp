@@ -13,7 +13,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
-// How far the slot swap and the melee swing have run, for the drawn weapon and the posed arms
+// How far the slot swap, the melee swing and its put-back have run, for the drawn weapon and the
+// posed arms
 // (split out of weapon_motion.hpp so the arm pose reads them without
 // the weapon motion). Pure, a function of state (plus a caller-supplied time) alone.
 namespace unbound {
@@ -84,6 +85,47 @@ namespace unbound {
     NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.live.melee.cooldown_remaining;
     double const progress =
         static_cast<double>(toNanos(elapsed)) / static_cast<double>(toNanos(spec.swing));
+    return std::clamp(progress, 0.0, 1.0);
+}
+
+/// \brief Share of the melee swing the left hand takes to grab the grip off its rail: 1/10 (25 ms
+///   of the 250 ms swing); the arc runs over the rest.
+inline constexpr double k_melee_grab_end = 1.0 / 10.0;
+
+/// \brief How long the left hand takes to put the grip back after the swing: 50 ms, inside every
+///   melee weapon's cooldown tail (`meleeCooldown(w) - meleeOf(w).swing >= k_melee_stow_duration`
+///   for `k_melee` and `k_shock_lance`, static_asserted).
+inline constexpr NanosecondI64 k_melee_stow_duration = 50'000'000 * ns;
+
+static_assert(meleeCooldown(weapon::WeaponType::k_melee) -
+                          meleeOf(weapon::WeaponType::k_melee).swing >=
+                      k_melee_stow_duration &&
+                  meleeCooldown(weapon::WeaponType::k_shock_lance) -
+                          meleeOf(weapon::WeaponType::k_shock_lance).swing >=
+                      k_melee_stow_duration,
+              "the put-back fits every melee weapon's cooldown tail");
+
+/// \brief The arc's progress at swing progress `q`: `clamp((q - k_melee_grab_end) / (1 -
+///   k_melee_grab_end), 0, 1)`: 0 through the grab, 1 at `q = 1`, linear between. Pure.
+[[nodiscard]] constexpr double meleeArcProgress(double q) {
+    return std::clamp((q - k_melee_grab_end) / (1.0 - k_melee_grab_end), 0.0, 1.0);
+}
+
+/// \brief The put-back's progress: `nullopt` when `state.live.melee.cooldown_remaining <= 0`,
+///   when `meleeOf(w).swing <= 0`, or while the swing runs (`elapsed < swing`); otherwise
+///   `clamp((elapsed - swing) / k_melee_stow_duration, 0, 1)`, with `elapsed = meleeCooldown(w) -
+///   cooldown_remaining` and `w` the melee slot's occupant. So at `elapsed == swing` it is 0 while
+///   `meleeSwingProgress` is 1. Pure.
+[[nodiscard]] inline std::optional<double> meleeStowProgress(PlayerState const& state) {
+    if (state.live.melee.cooldown_remaining <= 0 * ns) return std::nullopt;
+    weapon::WeaponType const melee_weapon =
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+    weapon::Melee const& spec = meleeOf(melee_weapon);
+    if (spec.swing <= 0 * ns) return std::nullopt;
+    NanosecondI64 const elapsed = meleeCooldown(melee_weapon) - state.live.melee.cooldown_remaining;
+    if (elapsed < spec.swing) return std::nullopt;
+    double const progress = static_cast<double>(toNanos(elapsed - spec.swing)) /
+                            static_cast<double>(toNanos(k_melee_stow_duration));
     return std::clamp(progress, 0.0, 1.0);
 }
 
