@@ -518,6 +518,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Blocks and the boss's body state survive every pick (look back into the rooms; the doors stay open).
   - 720p and 1080p: the map step's message fits the prompt area.
   - Developer: leg B as heavy with feathering.
+- P-MOD-17 Tutorial armory (after the map step; 1080p, then 720p for the refusal lines):
+  - The marker leads to the pipe mouth on the East roof's SW corner; riding the pipe ends on the armory's top floor; falling out and pressing K returns you to the roof.
+  - On the top floor, pistol-sized props turn over amber pads; stepping on one equips it (slot 1, in hand); stepping on another swaps. Standing on a pad when the booths open takes it at once.
+  - Fly down to the medium floor as light: a medium weapon refuses with the "take the medium armour" line; take the medium armour: the suit changes where you stand and a light armour prop appears next to it; the medium weapon now goes to slot 3.
+  - Large floor: heavy armour, then the mortar. Back to light: slots 3 and 4 empty.
+  - Ground floor: grenades and mines go to the arm (F throws or places them); the grapple, railgun and marker too; the protector as light is refused.
+  - Die on purpose: you respawn on the top floor with the suit and weapons you last took.
+  - Props: weapons read as the held models, twice the size, turning slowly (Over: so large they clip the floor above); suit capsules float slightly above their pads (issue 26-10-26-23 (b)): say whether it matters.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
