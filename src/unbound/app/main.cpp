@@ -92,6 +92,7 @@
 #include "src/unbound/replay/replay_codec.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/first_start.hpp"
 #include "src/unbound/shell/cameras.hpp"

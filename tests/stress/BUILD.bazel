@@ -55,5 +55,6 @@ cc_binary(
         "//src/unbound/server:game_host",
         "//src/unbound/world",
         "//unbound/common:suit",
+        "//src/unbound/rules:spawn_state",
     ],
 )

@@ -171,6 +171,7 @@ cc_library(
         "//unbound/state:events",
         "//unbound/state:rules",
         "//unbound/state:world",
+        "//src/unbound/rules:spawn_state",
     ],
 )
 
@@ -249,6 +250,7 @@ cc_test(
         "//unbound/profile:thread_profile",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//src/unbound/rules:spawn_state",
     ],
 )
 
@@ -639,7 +641,6 @@ cc_library(
     hdrs = ["tutorial_director.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":session",
         ":tutorial_boss",
         ":tutorial_channels",
         "//src/unbound/physics:tutorial_course",
@@ -656,6 +657,7 @@ cc_library(
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:events",
+        "//src/unbound/rules:spawn_state",
     ],
 )
 
@@ -1272,6 +1274,7 @@ cc_library(
         "//unbound/state:controls",
         "//unbound/state:flag",
         "//unbound/state:rules",
+        "//src/unbound/rules:spawn_state",
     ],
 )
 
@@ -1431,6 +1434,7 @@ cc_binary(
         "//unbound/state:rules",
         "@imgui",
         "@imgui//:imgui_sdl3",
+        "//src/unbound/rules:spawn_state",
     ] + select({
         "//src/unbound/render:backend_2d_flag": ["//src/unbound/render:backend_2d"],
         "//src/unbound/render:backend_3d_flag": ["//src/unbound/render:backend_3d"],
