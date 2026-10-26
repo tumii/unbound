@@ -64,6 +64,7 @@ ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
     names.toggle_view = bindingKeyLabel(config.bind_toggle_view);
     names.chat = bindingKeyLabel(config.bind_chat);
     names.throw_grenade = bindingKeyLabel(config.bind_throw);
+    names.melee = bindingKeyLabel(config.bind_melee);
     return names;
 }
 

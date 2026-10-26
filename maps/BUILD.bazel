@@ -156,11 +156,9 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The 2D tutorial course: a single-layer terrain profile
-# plus the step/building/kicker/corridor/arena structures and the course zones
-# the tutorial director reads (tutorial/course.hpp names them).
-# maps/tutorial_source/tutorial.json is the source, edited in the map editor.
-# ISSUE 26-08-03-05 Tutorial map and parcours layout fixes
+# The tutorial map: terrain, volcano, trench, bowl, the East building and pillars A-D, all
+# from named constants, with the course zones the tutorial director reads
+# (tutorial/course.hpp names them). See maps/tutorial_source/gen_tutorial.py.
 genrule(
     name = "tutorial_fpsmap_gen",
     srcs = glob(["tutorial_source/**"]),
@@ -200,36 +198,26 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# The generated tutorial map: terrain, volcano, trench, bowl, the East building and pillars
-# A-D, all from named constants. See maps/tutorial_next_source/gen_tutorial.py.
-genrule(
-    name = "tutorial_next_fpsmap_gen",
-    srcs = glob(["tutorial_next_source/**"]),
-    outs = ["tutorial_next.fpsmap"],
-    cmd = "$(location //src/unbound/world:map_compile) $(location tutorial_next_source/tutorial_next.json) $@",
-    tools = ["//src/unbound/world:map_compile"],
-)
-
-# The checked-in tutorial_next outputs are what gen_tutorial.py writes, byte for byte.
+# The checked-in tutorial outputs are what gen_tutorial.py writes, byte for byte.
 py_test(
-    name = "tutorial_next_gen_test",
-    srcs = ["tutorial_next_source/gen_tutorial.py"],
+    name = "tutorial_gen_test",
+    srcs = ["tutorial_source/gen_tutorial.py"],
     args = ["--check"],
-    data = glob(["tutorial_next_source/tutorial_next*"]),
+    data = glob(["tutorial_source/tutorial*"]),
     legacy_create_init = False,
-    main = "tutorial_next_source/gen_tutorial.py",
+    main = "tutorial_source/gen_tutorial.py",
 )
 
 # gen_tutorial.py against its docstring: write, --check, build(), read_png16.
 py_test(
-    name = "tutorial_next_gen_contract_test",
+    name = "tutorial_gen_contract_test",
     srcs = [
-        "tutorial_next_source/gen_tutorial.py",
-        "tutorial_next_source/gen_tutorial_test.py",
+        "tutorial_source/gen_tutorial.py",
+        "tutorial_source/gen_tutorial_test.py",
     ],
-    data = glob(["tutorial_next_source/tutorial_next*"]),
+    data = glob(["tutorial_source/tutorial*"]),
     legacy_create_init = False,
-    main = "tutorial_next_source/gen_tutorial_test.py",
+    main = "tutorial_source/gen_tutorial_test.py",
 )
 
 # The slice-wars valley: five slice zones north to south, each with a linked
@@ -266,12 +254,6 @@ filegroup(
 filegroup(
     name = "testbed_fpsmap",
     srcs = [":testbed.fpsmap"],
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "tutorial_next_fpsmap",
-    srcs = [":tutorial_next.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -394,7 +376,6 @@ filegroup(
         ":slice_valley.fpsmap",
         ":testbed.fpsmap",
         ":tutorial.fpsmap",
-        ":tutorial_next.fpsmap",
     ],
     visibility = ["//visibility:public"],
 )

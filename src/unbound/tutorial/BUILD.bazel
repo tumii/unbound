@@ -43,12 +43,17 @@ cc_library(
     deps = [
         ":steps",
         "//src/unbound/world",
+        "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:vec3",
         "//unbound/common:weapon",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/kinematics:deployable",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:events",
     ],
 )
 
@@ -63,45 +68,31 @@ cc_test(
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/world",
+        "//unbound/common:angle",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:game_mode",
         "//unbound/game:loadout",
         "//unbound/kinematics:projectile",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:controls",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
 
-# maps/tutorial.fpsmap checked against its documented numbers: terrain profile knots, the
-# documented structures, the valley floor, plus the course zones (resolveCourseMap clean, respawn
-# anchors on their surfaces, placed blocks resting on the shore).
-cc_test(
-    name = "tutorial_map_test",
-    srcs = ["map_test.cc"],
-    data = ["//maps:tutorial_fpsmap"],
-    deps = [
-        ":course",
-        "//src/unbound/world",
-        "//src/unbound/world:structure_contains",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The generated tutorial map's layout relations and per-suit physics checks (the volcano and the
+# The tutorial map's layout relations and per-suit physics checks (the volcano and the
 # trench cannot be climbed, the light suit's jet-held jump-jet misses B and a disc jump
 # reaches it).
 cc_test(
-    name = "next_map_test",
+    name = "tutorial_map_test",
     size = "large",
-    srcs = ["next_map_test.cc"],
-    data = [
-        "//maps:tutorial_fpsmap",
-        "//maps:tutorial_next_fpsmap",
-    ],
+    srcs = ["map_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
     deps = [
         "//src/unbound/world",
         "//src/unbound/world:structure_contains",
@@ -199,13 +190,13 @@ cc_test(
     deps = [
         ":course",
         ":director",
-        "//src/unbound/app:session",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
-        "//unbound/kinematics:presentation_fold",
+        "//unbound/kinematics:suit",
+        "//unbound/state:world",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

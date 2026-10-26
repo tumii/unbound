@@ -30,6 +30,7 @@
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -2533,6 +2534,21 @@ TEST(JoinerSeesHostDeployablesTest, BodilessJoinerOnTheSpawnScreen) {
 
 TEST(JoinerSeesHostDeployablesTest, SpectatingJoiner) {
     expectJoinerSeesHostMarker(JoinerState::k_spectating);
+}
+
+// tutorScoreRow's doc: the tutor's row is a zero-count spectator row.
+TEST(TutorScoreRowTest, IsTheTutorOnTheSpectatorTeamWithEveryCountZero) {
+    PlayerScore const row = tutorScoreRow();
+    EXPECT_EQ(row.agent_id, tutorial::k_tutor_agent_id);
+    EXPECT_EQ(row.team_id, k_spectator_team);
+    EXPECT_EQ(row.kills, 0);
+    EXPECT_EQ(row.deaths, 0);
+    EXPECT_EQ(row.damage_dealt, 0);
+    EXPECT_EQ(row.damage_taken, 0);
+    EXPECT_EQ(row.top_speed_mm_s, 0);
+    EXPECT_EQ(row.captures, 0);
+    EXPECT_EQ(row.returns, 0);
+    EXPECT_EQ(row.score, 0);
 }
 
 }  // namespace

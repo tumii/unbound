@@ -278,7 +278,9 @@ void endHudDrags(AssemblyState& state);
 ///   exclusion ring of reservation_distance_mm on the picking team's side) plus, in local play off
 ///   play, the remembered spawn in the player's colours; the tutorial's checkpoint marker in its
 ///   own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable; the
-///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump; and
+///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump, where,
+///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0
+///   (one table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`

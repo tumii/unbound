@@ -134,22 +134,21 @@ TEST(ApplyTutorialGatesTest, WeaponSelectGateControlsEverySlotAndCycleAction) {
     }
 }
 
-// k_melee_attack follows gates.weapon_select (melee becomes visible
-// from k_view_3d on, the same phase weapon_select opens); k_attach follows gates.attach on its
-// own (true from k_p_grind on).
-TEST(ApplyTutorialGatesTest, MeleeAttackFollowsWeaponSelectAndAttachFollowsItsOwnGate) {
+// k_melee_attack follows gates.melee; k_attach follows gates.attach on its own.
+TEST(ApplyTutorialGatesTest, MeleeAttackFollowsMeleeAndAttachFollowsItsOwnGate) {
     ui::TutorialGates gates;
     ActionLevels const all_other_gates_on = [&] {
         ui::TutorialGates g;
         g.move = g.jump = g.ski = g.jet = g.fire = g.view_toggle = g.throw_grenade = true;
+        g.weapon_select = g.weapon_slot_1 = true;
         return applyTutorialGates(allTrue(), g, /*completed=*/false);
     }();
     EXPECT_FALSE(at(all_other_gates_on, InputAction::k_melee_attack))
-        << "weapon_select off must still mask melee_attack";
+        << "melee off must still mask melee_attack";
     EXPECT_FALSE(at(all_other_gates_on, InputAction::k_attach))
         << "attach off must still mask k_attach";
 
-    gates.weapon_select = true;
+    gates.melee = true;
     ActionLevels const melee_open = applyTutorialGates(allTrue(), gates, /*completed=*/false);
     EXPECT_TRUE(at(melee_open, InputAction::k_melee_attack));
     EXPECT_FALSE(at(melee_open, InputAction::k_attach));
@@ -159,6 +158,16 @@ TEST(ApplyTutorialGatesTest, MeleeAttackFollowsWeaponSelectAndAttachFollowsItsOw
     ActionLevels const attach_open = applyTutorialGates(allTrue(), gates, /*completed=*/false);
     EXPECT_TRUE(at(attach_open, InputAction::k_attach));
     EXPECT_FALSE(at(attach_open, InputAction::k_melee_attack));
+}
+
+// gates.melee alone decides k_melee_attack before completion; completion opens it regardless.
+TEST(ApplyTutorialGatesTest, MeleeAttackIgnoresWeaponSelectAndOpensOnCompletion) {
+    ui::TutorialGates gates;
+    gates.weapon_select = true;
+    EXPECT_FALSE(
+        at(applyTutorialGates(allTrue(), gates, /*completed=*/false), InputAction::k_melee_attack));
+    EXPECT_TRUE(at(applyTutorialGates(allTrue(), ui::TutorialGates{}, /*completed=*/true),
+                   InputAction::k_melee_attack));
 }
 
 // throw_grenade (true from k_grenades on) gates

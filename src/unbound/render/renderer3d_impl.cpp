@@ -1430,7 +1430,7 @@ class Renderer3d final : public Renderer {
                 m_entity->addOrientedBox(toVec3(pose.patch_center), patch_half_extents, tbar_axis,
                                          toVec3(pose.patch_normal), up, patch_color);
             }
-            // The tutorial parcours' own active checkpoint: a translucent, world-axis-aligned box.
+            // The tutorial course's own active checkpoint: a translucent, world-axis-aligned box.
             // addOrientedBox/addTranslucentOrientedBox pair half_extents_mm's (x, y, z) with
             // (right, up, forward) respectively -- with a world-axis basis (forward = world X,
             // right = world Y, up = world Z) that means the half extent along world X must be

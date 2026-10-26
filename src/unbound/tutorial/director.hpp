@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/server/game_server.hpp"
@@ -40,14 +41,18 @@ class TutorialDirector {
     TutorialDirector(double respawn_delay_s, GameMap const* map);
 
     /// \brief Runs BEFORE `server.tick()`.
-    /// \detail First call: the tutor becomes a spectator, the ego is spawned (team 0) at the
-    ///   start anchor (the first spawn zone linked to "start", through makeSpawnState, so the
-    ///   spawn zone's z span applies), every blocker group's blockerDeployables (inside that
-    ///   zone's footprint AABB and z span) is added with GameServer::addDeployable, and the k_name
-    ///   line is queued. Every call: applies a pending phase-entry effect (k_fire grants the
-    ///   pistol, k_disc the disc launcher in slot 2, k_boss spawns the boss at the anchor of the
-    ///   spawn zone linked to "boss"), respawns a dead ego at the current respawn anchor once the
-    ///   delay has elapsed, and feeds a live boss its scripted input aimed at the ego.
+    /// \detail First call: the tutor becomes a spectator, the ego is assigned k_deep_team and
+    ///   spawned at the start anchor (the first spawn zone linked to "start", through
+    ///   makeSpawnState, so the spawn zone's z span applies), every blocker group's
+    ///   blockerDeployables (inside that zone's footprint AABB and z span) is added with
+    ///   GameServer::addDeployable, and the k_name line is queued. Every call: first removes
+    ///   (GameServer::removeDeployable) and marks destroyed every block the last afterTick found
+    ///   reached by an ego melee swing during a k_group_meleed step, then applies a pending
+    ///   phase-entry effect (k_fire grants the pistol, k_disc the disc launcher in slot 2, k_boss
+    ///   assigns the boss k_core_team and spawns it at the anchor of the spawn zone linked to
+    ///   "boss"; blocks stay team 0; k_open_group removes the row's blocker group's live blocks),
+    ///   respawns a dead ego at the current respawn anchor once the delay has elapsed, and feeds a
+    ///   live boss its scripted input aimed at the ego.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -55,26 +60,28 @@ class TutorialDirector {
     /// \brief Runs AFTER `server.tick()`: evaluates the active phase's completion rule against
     ///   `server.state()` and `events`, advances at most one phase per tick (queuing that phase's
     ///   chat lines), and refreshes view().
-    /// \detail Completion rules: k_name on `app_state.name_answered`; every phase with a
-    ///   target zone when the ego's position lies in that zone (world/spawn_zone.hpp's
-    ///   mapZoneContains, footprint and z span), plus k_p_dash needing a dash this phase,
-    ///   k_p_grind a ski lock (`body.ski_locked`) this phase and k_p_speed a speed >=
-    ///   k_speed_gate_min_mm_s; k_jump on a grounded->airborne transition with vz >= 3000
-    ///   mm/s; k_ski after k_ski_ticks_to_advance skiing ticks; k_fire once the ego
-    ///   fired; k_blocks / k_disc / k_grenades once every block of blocker group 0 / 1 / 2 is
-    ///   destroyed; k_shielded / k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while
-    ///   that phase is active, or as soon as every block of group 1 / 2 is destroyed (so a group
-    ///   cleared early never stalls the run; the next phase's entry effects -- grant and popup --
-    ///   follow as on a hit); k_boss on the boss's death; the view phases on app_state.view
-    ///   (k_view_3d on any view other than k_side_2d: k_side_3d, k_third or k_first); k_keys on
-    ///   app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
+    /// \detail Completion rules (steps.hpp's CompletionRule): k_name on
+    ///   `app_state.name_answered`; every phase with a target zone (k_arena: room_4) when the
+    ///   ego's position lies in that zone (world/spawn_zone.hpp's mapZoneContains, footprint and z
+    ///   span); k_jump on a grounded->airborne transition with vz >= 3000 mm/s; k_ski after
+    ///   k_ski_ticks_to_advance skiing ticks; k_melee once every block of blocker group 0 is
+    ///   destroyed, where an ego MeleeSwingEvent this tick that meleeReachesBlock reports for a
+    ///   live block of that group marks it for removal by the next beforeTick (swings of other
+    ///   agents and swings that do not reach leave it); k_fire once the ego fired; k_shoot_box /
+    ///   k_disc / k_grenades once every block of blocker group 1 / 2 / 3 is destroyed;
+    ///   k_shielded on a DeployableDamageEvent on a block of group 2 while that phase is active,
+    ///   or as soon as every block of group 2 is destroyed (so a group cleared early never stalls
+    ///   the run; the next phase's entry effects -- grant and popup -- follow as on a hit); k_boss
+    ///   on the boss's death; the view phases on app_state.view (k_view_3d on any view other than
+    ///   k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured. Entering
+    ///   k_done completes the course (view().completed).
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
     ///   shows the valley hint.
-    ///   Every phase entry queues that phase's message as a tutor line; entering k_move_left
-    ///   first queues a greeting naming the player (app_state.player_name, or "friend" when
-    ///   empty).
+    ///   Every phase entry queues that phase's message as a tutor line; entering the step after
+    ///   the k_name_answered row first queues "Nice to meet you, <name>!" (name, or "friend"
+    ///   when empty).
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 
@@ -106,10 +113,14 @@ class TutorialDirector {
     [[nodiscard]] std::vector<AgentIdentity> rosterIdentities() const;
 
    private:
+    /// \brief Removes block `index` of blocker group `group` from the server and marks it
+    ///   destroyed; does nothing for a block already destroyed.
+    void removeBlock(GameServer& server, std::size_t group, std::size_t index);
     /// \brief Applies the active step's pending entry effect (step(m_phase).entry, see
     ///   EntryEffect): k_grant_weapons sets the ego's weapons to the row's weapons with its
     ///   spawn_slot; k_spawn_boss spawns the boss at the boss spawn zone's anchor and resets its
-    ///   script; k_none does nothing.
+    ///   script; k_open_group removes every live block of the row's blocker group; k_none does
+    ///   nothing.
     void applyPhaseEntry(GameServer& server);
     /// \brief The ego body to (re)spawn: the current respawn anchor's footprint anchor through
     ///   makeSpawnState with `loadout` and `spawn_hold`.
@@ -126,10 +137,11 @@ class TutorialDirector {
     [[nodiscard]] bool blockerGroupCleared(std::size_t group) const;
     /// \brief Moves to the next phase: clears per-phase latches, moves the respawn anchor to the
     ///   completed phase's respawn_after when set, queues the entry lines, arms the entry effect
-    ///   when the new row has one; k_p_exit goes to k_done and marks the course completed.
+    ///   when the new row has one; entering k_done marks the course completed.
     void advancePhase();
-    /// \brief Queues `phase`'s message (keys substituted), preceded on k_move_left by the
-    ///   greeting naming the player ("friend" when no name).
+    /// \brief Queues `phase`'s message (keys substituted); entering the step after the
+    ///   k_name_answered row first queues "Nice to meet you, <name>!" (name, or "friend" when
+    ///   empty).
     void queueEntryLines(Phase phase);
 
     double m_respawn_delay_s;
@@ -160,15 +172,18 @@ class TutorialDirector {
     /// \brief Set by a DeployableDamageEvent on a block of the active step's blocker group while
     ///   that step's rule is k_group_hit_or_cleared, cleared on every phase entry.
     bool m_group_hit_this_phase = false;
+    /// \brief (group, index) of blocks an ego melee swing reached during a k_group_meleed step;
+    ///   the next beforeTick removes them.
+    std::vector<std::pair<std::size_t, std::size_t>> m_melee_removals;
     bool m_boss_spawned = false;
     bool m_boss_dead = false;
     BossScript m_boss_script;
 
     /// \brief Set whenever `dashFlashActive(presentationOf(server.presentation(), 0), tick)` while
-    ///   k_p_dash is active, cleared on every phase entry.
+    ///   a k_in_zone_after_dash step is active, cleared on every phase entry.
     bool m_dashed_this_phase = false;
-    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while k_p_grind is active,
-    ///   cleared on every phase entry.
+    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while a
+    ///   k_in_zone_after_wall_ride step is active, cleared on every phase entry.
     bool m_wall_ridden_this_phase = false;
 
     ui::TutorialView m_view;

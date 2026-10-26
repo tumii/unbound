@@ -10,7 +10,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "gen_tutorial.py")
-OUTPUTS = ("tutorial_next.json", "tutorial_next_layer0.png")
+OUTPUTS = ("tutorial.json", "tutorial_layer0.png")
 
 sys.path.insert(0, HERE)
 import gen_tutorial  # noqa: E402
@@ -69,7 +69,7 @@ class GenTutorialTest(unittest.TestCase):
 
     def test_read_png16_row_zero_is_the_south_edge(self):
         """The volcano stands in the north-west corner; the south edge is lowland."""
-        rows = gen_tutorial.read_png16(os.path.join(HERE, "tutorial_next_layer0.png"))
+        rows = gen_tutorial.read_png16(os.path.join(HERE, "tutorial_layer0.png"))
         self.assertGreater(len(rows), 1)
         self.assertGreater(max(rows[-1]), max(rows[0]))
 
