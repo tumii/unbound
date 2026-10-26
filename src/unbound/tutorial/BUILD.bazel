@@ -155,6 +155,25 @@ cc_test(
     ],
 )
 
+# The scripted agents' roster (boss and six target bots) and the bots' three cluster scripts:
+# pure over (bot states, anchors, now, script).
+cc_library(
+    name = "bots",
+    srcs = ["bots.cpp"],
+    hdrs = ["bots.hpp"],
+    deps = [
+        ":course",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+    ],
+)
+
 # What the shell tells the director every frame: view kind, the player's name, key names, the
 # key walkthrough's completion.
 cc_library(
