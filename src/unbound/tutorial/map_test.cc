@@ -1,9 +1,11 @@
 // The baked maps/tutorial.fpsmap against the layout's relations: the extruded 2D strip and
-// its profile bands, the trench, the volcano's terrace, cliff and crater, the bowl, the C-D band,
+// its profile bands, the valley under the 2D gap that is the bowl between B and C, the volcano's
+// terrace, cliff and crater, the C-D band,
 // the building sites, the East building's rooms and doorways, pillars A-D with their stoppers,
 // the leg B gap, the course and spawn zones, leg A's walls, leg E's orbs and the bowl zone; then
-// the per-suit physics: the volcano and the trench cannot be climbed, a light and a medium disc
-// jump reach B, every leg A wall locks a rider, and the grapple from D hooks the first orb.
+// the per-suit physics: the volcano cannot be climbed, no suit jets out of the valley, a light
+// suit skis from the valley's north slope to C, a light and a medium disc jump reach B, every
+// leg A wall locks a rider, and the grapple from D hooks the first orb.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -47,6 +49,13 @@ constexpr double k_y_n = 70.0;
 constexpr double k_top_z = 36.0;
 constexpr double k_hill_z = 26.0;
 constexpr double k_floor_z = 7.0;
+constexpr double k_valley_x0 = 18.0;
+constexpr double k_valley_x1 = 56.0;
+constexpr double k_valley_flat_y = 3.0;
+constexpr double k_valley_floor_z = -49.0;
+constexpr double k_kicker_x = 16.0;
+constexpr double k_kicker_z = 2.566;
+constexpr double k_hill_y = 60.0;
 constexpr double k_quantum = 0.003;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
@@ -116,27 +125,37 @@ TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirBands) {
         double tol;
     };
     std::vector<Knot> const knots = {
-        {-164.0, 20.0, 3.1}, {-150.0, 20.0, 3.1}, {-120.0, 12.0, 3.1},
-        {-90.0, 12.0, 3.1},  {-70.0, 18.0, 3.1},  {-26.0, 18.0, 0.6},
-        {6.0, -2.0, 0.6},    {16.0, 3.0, 0.6},    {24.0, -49.0, 0.6},
+        {-164.0, 20.0, 3.1}, {-150.0, 20.0, 3.1}, {-120.0, 12.0, 3.1}, {-90.0, 12.0, 3.1},
+        {-70.0, 18.0, 3.1},  {-26.0, 18.0, 0.6},  {6.0, -2.0, 0.6},    {16.0, 3.0, 0.6},
     };
     for (Knot const& k : knots) {
         EXPECT_NEAR(layer0(tutorialMap(), k.x, 0.0), k.z, k.tol) << "x=" << k.x;
     }
-    EXPECT_GT(layer0(tutorialMap(), 16.0, 0.0) - surface(40.0, 0.0), 50.0);
-    for (double x = 16.0; x < 24.0; x += 2.0) {
-        EXPECT_GT(surface(x, 0.0, 10.0), surface(x + 2.0, 0.0, 10.0)) << "x=" << x;
-    }
+    EXPECT_NEAR(layer0(tutorialMap(), k_kicker_x, 0.0), k_kicker_z, k_quantum);
 }
 
-// -- Trench ----------------------------------------------------------------------------------
+// -- Valley ----------------------------------------------------------------------------------
 
-TEST(TutorialMapTest, TrenchFloorSitsFiftyMetresDownWithTheStripShouldersBesideIt) {
-    for (double x = 26.0; x <= 56.0; x += 2.0) {
-        EXPECT_NEAR(surface(x, 0.0, 6.0), -49.0, 0.6) << "x=" << x;
+TEST(TutorialMapTest, TheValleyFloorLiesBetweenWallsOverFiftyMetresHigh) {
+    for (double x = k_valley_x0; x <= k_valley_x1; x += 2.0) {
+        EXPECT_NEAR(surface(x, 0.0), k_valley_floor_z, k_quantum) << "x=" << x;
     }
-    EXPECT_GE(surface(40.0, 5.0), -1.0);
-    EXPECT_GE(surface(40.0, -5.0), -1.0);
+    EXPECT_GT(surface(k_kicker_x, 0.0) - k_valley_floor_z, 50.0);
+    EXPECT_GT(surface(k_valley_x1 + 2.0, 0.0) - k_valley_floor_z, 50.0);
+}
+
+TEST(TutorialMapTest, TheValleyRisesFromItsFloorToTheHills) {
+    for (double x : {30.0, 40.0, 50.0}) {
+        for (double sign : {1.0, -1.0}) {
+            double highest = layer0(tutorialMap(), x, sign * k_valley_flat_y);
+            for (double ay = k_valley_flat_y + 1.0; ay <= k_hill_y; ay += 1.0) {
+                double const z = layer0(tutorialMap(), x, sign * ay);
+                EXPECT_GE(z, highest - 1.0) << x << "," << sign * ay;
+                highest = std::max(highest, z);
+            }
+            EXPECT_NEAR(layer0(tutorialMap(), x, sign * k_hill_y), k_hill_z, 1.0) << x;
+        }
+    }
 }
 
 // -- Volcano ---------------------------------------------------------------------------------
@@ -162,23 +181,7 @@ TEST(TutorialMapTest, VolcanoTerraceCliffAndCrater) {
     }
 }
 
-// -- Bowl, band, sites -----------------------------------------------------------------------
-
-TEST(TutorialMapTest, BowlRisesFromTheValleyToTheHills) {
-    for (double sign : {1.0, -1.0}) {
-        double previous = layer0(tutorialMap(), k_x_b, sign * 6.0);
-        for (double ay = 8.0; ay <= 60.0; ay += 2.0) {
-            double const z = layer0(tutorialMap(), k_x_b, sign * ay);
-            EXPECT_GE(z, previous) << "y=" << sign * ay;
-            EXPECT_LE(std::abs(z - previous), 2.0) << "y=" << sign * ay;
-            previous = z;
-        }
-        EXPECT_NEAR(layer0(tutorialMap(), k_x_b, sign * 60.0), k_hill_z, 1.0);
-        for (double ay = 4.0; ay <= 6.0; ay += 2.0) {
-            EXPECT_NEAR(layer0(tutorialMap(), k_x_b, sign * ay), 0.0, 1.0) << "y=" << sign * ay;
-        }
-    }
-}
+// -- Band, sites ----------------------------------------------------------------------------
 
 TEST(TutorialMapTest, CdBandIsNearlyFlat) {
     for (double x = 60.0; x <= 138.0; x += 2.0) {
@@ -349,7 +352,7 @@ TEST(TutorialMapPhysicsTest, NoSuitClimbsTheVolcanoFromTheTerrace) {
     }
 }
 
-TEST(TutorialMapPhysicsTest, NoSuitClimbsOutOfTheTrench) {
+TEST(TutorialMapPhysicsTest, NoSuitJetsOutOfTheValley) {
     for (suit::SuitType suit : k_suits) {
         course_dims::Maneuver m;
         m.suit = suit;
@@ -372,6 +375,85 @@ bool landsOnB(std::vector<course_dims::Sample> const& samples) {
         return s.grounded && std::hypot(x - k_x_b, y - k_y_n) <= k_r_cap &&
                static_cast<double>(s.z_mm) / 1000.0 >= k_top_z - 1.0;
     });
+}
+
+/// \brief Whether any sample after the settled one is grounded on C's cap (within R_CAP of
+///   its centre, at most 1 m below TOP_Z).
+bool landsOnC(std::vector<course_dims::Sample> const& samples) {
+    return std::any_of(samples.begin() + 1, samples.end(), [](course_dims::Sample const& s) {
+        double const x = static_cast<double>(s.x_mm) / 1000.0;
+        double const y = static_cast<double>(s.y_mm) / 1000.0;
+        return s.grounded && std::hypot(x - k_x_b, y + k_y_n) <= k_r_cap &&
+               static_cast<double>(s.z_mm) / 1000.0 >= k_top_z - 1.0;
+    });
+}
+
+/// \brief How the leg C skier steers: where the jet starts, when forward is released and when
+///   the jet is released.
+struct LegCSteer {
+    double jet_start_m = 0.0;
+    double release_distance_m = 0.0;
+    double release_speed_m_s = 0.0;
+    double apex_margin_m = 0.0;
+};
+
+/// \brief A light suit settled on the valley's north slope at (X_B, 50) facing south, holding
+///   forward and ski every tick, for 2000 ticks. From the first tick its feet lie south of
+///   y = -jet_start_m it jets (jet held, thrust_z +1); forward is released for good once its plan
+///   distance to C's centre is below release_distance_m or its southward speed exceeds
+///   release_speed_m_s, and the jet is released for good once its feet rise apex_margin_m above
+///   TOP_Z.
+/// \detail This models a player steering onto C's cap: holding forward through the jet aims the
+///   thrust 45 degrees forward and flies into C's column below the cap's overhang.
+std::vector<course_dims::Sample> skiAcrossTheValley(LegCSteer const& steer) {
+    course_dims::Maneuver m;
+    m.suit = suit::SuitType::k_light;
+    m.feet_x_mm = toMm(k_x_b);
+    m.feet_y_mm = toMm(50.0);
+    m.feet_z_mm = toMm(layer0(tutorialMap(), k_x_b, 50.0) + 0.5);
+    m.yaw = yawToQuantum(-std::numbers::pi / 2);
+    m.max_ticks = 2000;
+    bool jetting = false;
+    bool forward = true;
+    bool spent = false;
+    return course_dims::runScripted(
+        tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& last) {
+            double const x = static_cast<double>(last.x_mm) / 1000.0;
+            double const y = static_cast<double>(last.y_mm) / 1000.0;
+            double const z = static_cast<double>(last.z_mm) / 1000.0;
+            if (!spent && y < -steer.jet_start_m) jetting = true;
+            if (jetting &&
+                (std::hypot(x - k_x_b, y + k_y_n) < steer.release_distance_m ||
+                 -static_cast<double>(last.vy_mm_s) / 1000.0 > steer.release_speed_m_s)) {
+                forward = false;
+            }
+            if (jetting && z > k_top_z + steer.apex_margin_m) {
+                jetting = false;
+                spent = true;
+            }
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = forward;
+            in.controls.ski_held = true;
+            in.controls.jet_held = jetting;
+            in.controls.thrust_z = jetting ? std::int8_t{1} : std::int8_t{0};
+            return in;
+        });
+}
+
+TEST(TutorialMapPhysicsTest, ALightSuitSkisFromTheValleysNorthSlopeToC) {
+    bool landed = false;
+    for (double jet_start : {10.0, 20.0, 30.0, 40.0, 50.0}) {
+        for (double distance : {12.0, 16.0, 20.0, 25.0, 30.0}) {
+            for (double speed : {8.0, 12.0, 16.0, 1000.0}) {
+                for (double margin : {0.5, 2.0, 4.0, 8.0}) {
+                    if (landed) break;
+                    landed = landsOnC(skiAcrossTheValley({jet_start, distance, speed, margin}));
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(landed);
 }
 
 /// \brief A light-suit manoeuvre from 2 m inside A's west edge, heading -x, flying `plan`.
