@@ -216,6 +216,7 @@ py_test(
     srcs = ["tutorial_next_source/gen_tutorial.py"],
     args = ["--check"],
     data = glob(["tutorial_next_source/tutorial_next*"]),
+    legacy_create_init = False,
     main = "tutorial_next_source/gen_tutorial.py",
 )
 

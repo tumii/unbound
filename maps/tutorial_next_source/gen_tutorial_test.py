@@ -68,9 +68,9 @@ class GenTutorialTest(unittest.TestCase):
             self.assertEqual(data, self.read(HERE, name), name)
 
     def test_read_png16_row_zero_is_the_south_edge(self):
+        """The volcano stands in the north-west corner; the south edge is lowland."""
         rows = gen_tutorial.read_png16(os.path.join(HERE, "tutorial_next_layer0.png"))
         self.assertGreater(len(rows), 1)
-        # The volcano stands in the north-west corner; the south edge is lowland.
         self.assertGreater(max(rows[-1]), max(rows[0]))
 
 
