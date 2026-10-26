@@ -85,6 +85,9 @@ PIPE_WALL = 0.3
 PIPE_SEGMENTS = 15
 PIPE_SWEEP_DEG = 270.0
 PIPE_GAP_SEED = 2610
+LCG_MUL = 1103515245
+LCG_ADD = 12345
+LCG_MOD = 1 << 31
 BOOTH_PAD = 2.5
 BOOTH_PAD_H = 0.1
 BOOTH_ZONE_H = 3.0
@@ -110,6 +113,7 @@ BOOTH_FLOORS = [
 SUIT_BOOTHS = [("suit_light", FLOOR_TOPS[1], -25.0), ("suit_medium", FLOOR_TOPS[1], -31.0),
                ("suit_heavy", FLOOR_TOPS[0], -37.0)]
 PIPE_MOUTH_ZONE = (66.0, 72.0, -15.0, -9.0)
+PIPE_MOUTH_ZONE_H = 6.0
 TOP_FLOOR_ZONE = (-21.0, -5.0, -32.0, -19.0)
 TOP_FLOOR_ZONE_H = 4.0
 TOP_FLOOR_SPAWN = (-13.0, -26.0)
@@ -553,9 +557,10 @@ def east_building():
 
 
 def sw_building():
-    """The SW building: a north and an east wall from SW_WALL_Z0 to SW_ROOF_Z (the map border
-    closes S and W), the east wall open only at PIPE_OPENING, a roof over the whole site and one
-    slab per FLOOR_TOPS entry spanning x ARMORY_X0 to the east wall's inner face."""
+    """The SW building: north, east, south and west walls WALL_T thick from SW_WALL_Z0 to
+    SW_ROOF_Z (south and west along the map border), the east wall open only at PIPE_OPENING, a
+    roof over the whole site and one slab per FLOOR_TOPS entry spanning x ARMORY_X0 to the east
+    wall's inner face and y from the south wall's inner face to the north wall's."""
     x_map0, y_map0 = sample_x(0), sample_y(0)
     wx0 = SW_X1 - WALL_T
     oy, oz = PIPE_OPENING["y"], PIPE_OPENING["z"]
@@ -565,6 +570,8 @@ def sw_building():
         box(wx0, SW_X1, oy[1], SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
         box(wx0, SW_X1, oy[0], oy[1], SW_WALL_Z0, oz[0]),
         box(wx0, SW_X1, oy[0], oy[1], oz[1], SW_ROOF_Z),
+        box(x_map0, SW_X1, y_map0, y_map0 + WALL_T, SW_WALL_Z0, SW_ROOF_Z),
+        box(x_map0, x_map0 + WALL_T, y_map0, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
         box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z),
     ]
     for top in FLOOR_TOPS:
@@ -574,12 +581,13 @@ def sw_building():
 
 def pipe_gap_clocks():
     """The clock hour of each pipe segment's open quarter: 12 for segment 0, then
-    1 + ((s >> 16) % 12) per segment from a 31-bit LCG seeded with PIPE_GAP_SEED."""
+    1 + ((s >> 16) % 12) for segment i >= 1, with s_1 = PIPE_GAP_SEED and
+    s_{i+1} = (LCG_MUL * s_i + LCG_ADD) mod LCG_MOD."""
     out = [12]
     seed = PIPE_GAP_SEED
     for _ in range(1, PIPE_SEGMENTS):
         out.append(1 + ((seed >> 16) % 12))
-        seed = (1103515245 * seed + 12345) % (1 << 31)
+        seed = (LCG_MUL * seed + LCG_ADD) % LCG_MOD
     return out
 
 
@@ -666,6 +674,8 @@ def pillars():
 
 
 def structures():
+    """Every structure record: the old step and house, the East building, pillars A-D with their
+    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe and the booth pads."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + sw_building() +
             leaky_pipe() + booth_pads())
@@ -690,6 +700,11 @@ def circle(cx, cy, r):
 
 
 def zones():
+    """Every course zone: the strip's old zones, gap, valley, the room entries and rooms,
+    grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one
+    booth_<name> per booths() entry over its pad (span floor top to + BOOTH_ZONE_H), pipe_mouth on
+    the roof's edge at the pipe's mouth (TOP_Z to + PIPE_MOUTH_ZONE_H) and top_floor (the top
+    floor slab to + TOP_FLOOR_ZONE_H)."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
         if xs is None:
@@ -728,13 +743,17 @@ def zones():
     for name, cx, cy, top in booths():
         out.append(course("booth_" + name, poly(cx - h, cx + h, cy - h, cy + h), top,
                           top + BOOTH_ZONE_H))
-    out.append(course("pipe_mouth", poly(*PIPE_MOUTH_ZONE), TOP_Z, TOP_Z + 6.0))
+    out.append(course("pipe_mouth", poly(*PIPE_MOUTH_ZONE), TOP_Z, TOP_Z + PIPE_MOUTH_ZONE_H))
     out.append(course("top_floor", poly(*TOP_FLOOR_ZONE), FLOOR_TOPS[3],
                       FLOOR_TOPS[3] + TOP_FLOOR_ZONE_H))
     return out
 
 
 def spawn_zones(zone_list):
+    """A team-0 spawn circle of SPAWN_RADIUS per anchor, linked by index to its course zone in
+    `zone_list` and spanning its surface +- SPAWN_HALF_SPAN: start, step, bowl_exit, building,
+    gap, boss, room_4, roof, roof_edge, top_floor (at TOP_FLOOR_SPAWN on the top floor slab) and
+    each pillar top."""
     index = {z["name"]: i for i, z in enumerate(zone_list)}
     house_top = OLD_HOUSE["center"][2] + OLD_HOUSE["half"][2]
     room_4 = ROOMS[3]["x"]
