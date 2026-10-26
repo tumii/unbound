@@ -591,6 +591,7 @@ def pipe_gap_clocks():
     return out
 
 
+# ISSUE 26-10-26-22 SW building and leaky pipe: leftovers from review and art critique
 def leaky_pipe():
     """PIPE_SEGMENTS concave arcs of radius PIPE_R along the axis PIPE_A -> PIPE_B in equal plan
     steps, each sweeping PIPE_SWEEP_DEG with its open quarter centred at the clock hour from

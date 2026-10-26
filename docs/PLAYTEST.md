@@ -712,6 +712,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 
 Build first: `bazel build //...`.
 
+- P-MAP-26 SW building and leaky pipe (`/map tutorial`, roam, light, 3D):
+  - From the start belt the SW building is a closed block with a roof (four walls); you cannot get in except through the pipe (Wrong: a gap at a corner or under the roof).
+  - Ride the pipe from the East roof's SW corner: the open quarter jumps around, sometimes under you; falling out drops you into the valley; it ends on the top floor inside (Wrong: a seam you snag on between segments; the exit blocked by the wall). Can you see the gaps that face the ground in time (issue 26-10-26-22 (a))?
+  - Inside: four floors open toward a large hall, amber pads in rows; fly down into the hall and back up onto each floor from its open side. Can you tell from the hall which floor holds what?
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
