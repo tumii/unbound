@@ -10,6 +10,7 @@
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/render/look_at.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"

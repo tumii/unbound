@@ -109,6 +109,7 @@ cc_library(
         "//unbound/state:rules",
         "//unbound/state:world",
         "//unbound/structure:structure_primitive",
+        "//src/unbound/rules:spawn_state",
     ],
 )
 

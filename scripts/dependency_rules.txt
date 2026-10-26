@@ -487,6 +487,7 @@ tools/scene_viewer -> render:ui_scale
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
+tools/scene_viewer -> rules
 tools/scene_viewer -> shell
 tools/scene_viewer -> testing
 tools/scene_viewer -> ui

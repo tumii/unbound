@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-#include "src/unbound/app/session.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
