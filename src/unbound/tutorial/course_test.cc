@@ -1057,5 +1057,21 @@ TEST(PickableZoneOwnersTest, OnTheBakedMapPillarAsSpawnZoneOpensPillarAOnly) {
     }
 }
 
+// Step::pickable: completing the row makes its target zone's linked spawn zone pickable, so every
+// pickable row needs both on the baked map; the map step itself picks among them.
+TEST(PickableRowsTest, EveryPickableRowHasATargetZoneWithALinkedSpawnZone) {
+    std::size_t pickable_rows = 0;
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = static_cast<Phase>(i);
+        if (!step(p).pickable) continue;
+        ++pickable_rows;
+        std::optional<std::string_view> const name = targetZoneName(p);
+        ASSERT_TRUE(name.has_value()) << i;
+        EXPECT_TRUE(hasLinkedSpawnZone(tutorialMap(), zoneIndexNamed(tutorialMap(), *name))) << i;
+        EXPECT_TRUE(tutorialCourse().respawn_after[i].has_value()) << i;
+    }
+    EXPECT_GT(pickable_rows, 0U);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
