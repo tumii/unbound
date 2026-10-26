@@ -13,13 +13,11 @@ namespace unbound::app {
 ///   k_up_jump_jet; ski gates k_down, k_ski, k_ski_down; jet gates k_jet (and k_up_jump_jet
 ///   needs BOTH jump and jet); fire gates k_fire; k_weapon_slot_1 passes when
 ///   `gates.weapon_select || gates.weapon_slot_1`; weapon_select alone gates k_weapon_slot_2..4,
-///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last, and
-///   k_melee_attack itself (melee becomes visible from k_view_3d on, the same phase
-///   weapon_select opens); throw_grenade gates k_throw (true from k_grenades on, so the arm is only
-///   throwable once that phase has taught it);
-///   `gates.attach` gates k_attach (true from k_p_grind on);
-///   k_reload is masked unconditionally -- the tutorial never grants a magazine
-///   weapon, so it is never taught and never needed. The k_fov_* levels and the shell
+///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last; melee gates
+///   k_melee_attack (true from k_melee on); throw_grenade gates k_throw (true from k_grenades on,
+///   so the arm is only throwable once that phase has taught it); `gates.attach` gates k_attach
+///   (true from k_p_grind on); k_reload is masked unconditionally -- the tutorial never grants a
+///   magazine weapon, so it is never taught and never needed. The k_fov_* levels and the shell
 ///   preview keys k_trajectory_preview and k_marker_laser pass through untouched.
 ///   `completed == true` returns `levels` unchanged. Pure.
 [[nodiscard]] inline ActionLevels applyTutorialGates(ActionLevels levels,
@@ -52,7 +50,7 @@ namespace unbound::app {
     mask(InputAction::k_weapon_prev, gates.weapon_select);
     mask(InputAction::k_weapon_last, gates.weapon_select);
     mask(InputAction::k_throw, gates.throw_grenade);
-    mask(InputAction::k_melee_attack, gates.weapon_select);
+    mask(InputAction::k_melee_attack, gates.melee);
     mask(InputAction::k_attach, gates.attach);
     mask(InputAction::k_reload, false);
     return levels;
