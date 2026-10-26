@@ -21,7 +21,8 @@ namespace unbound::shell {
 
 /// \brief The funnel at the top of a frame, after the session view is read.
 /// \todo ISSUE 26-10-17-16 The funnel module's interim shape
-/// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing. The server's
+/// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing unless
+///   screen.spawn_screen_by_map_key (M opened the spawn screen, which stays up). The server's
 ///   announced respawn delay and reservation distance are copied from the view's session info. A
 ///   changed LocalPlayerView::mode_changes resets the funnel to the team step for the view's team
 ///   count (ui::resetFunnelForMode) and clears death.had_real_spawn. The funnel then follows the
@@ -104,11 +105,12 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
 ///   drawn.
 /// \pre As applyFunnelCommand.
 /// \detail loadout_screen_select is chooseLoadout with its row; pick_team, auto_team and spectate
-///   act as PickTeam, AutoTeam and Spectate; funnel_loadout is chooseSavedLoadout at in.now_ns;
-///   confirm_remembered_spawn is ConfirmRememberedSpawn. Frame order (shell::stepShell): this
-///   runs before the frame's events and before this frame's syncFunnelFromView, so it reads
-///   has_body, server_team and local_agent_id as last frame's sync left them against this frame's
-///   view.
+///   act as PickTeam, AutoTeam and Spectate, except in a tutorial session
+///   (in.session->tutorial_active), where they are dropped (no TeamRequest); funnel_loadout is
+///   chooseSavedLoadout at in.now_ns; confirm_remembered_spawn is ConfirmRememberedSpawn. Frame
+///   order (shell::stepShell): this runs before the frame's events and before this frame's
+///   syncFunnelFromView, so it reads has_body, server_team and local_agent_id as last frame's sync
+///   left them against this frame's view.
 void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,
                              FrameInputs const& in, FunnelContext const& context, RequestState& ids,
                              ShellRequests& requests);

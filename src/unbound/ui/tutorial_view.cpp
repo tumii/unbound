@@ -20,6 +20,7 @@ std::optional<std::string_view> placeholderValue(std::string_view token,
     if (token == "chat") return names.chat;
     if (token == "throw") return names.throw_grenade;
     if (token == "melee") return names.melee;
+    if (token == "map") return names.map;
     return std::nullopt;
 }
 

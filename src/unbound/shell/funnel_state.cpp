@@ -62,7 +62,7 @@ bool publishRespawn(FunnelState& state, ScreenState& screen, FrameInputs const& 
                                               context.respawn_hold);
     respawn.loadout = state.pending_loadout;
 
-    if (state.map_edit_mode) {
+    if (state.map_edit_mode || in.session->tutorial_active) {
         respawn.reserve_only = true;
         issue(ids, requests, std::move(respawn));
         state.map_edit_mode = false;

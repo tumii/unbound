@@ -47,7 +47,9 @@ void confirmRemembered(FunnelState& state, ScreenState& screen, DeathState& deat
 
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session) {
-    if (session.tutorial_active) screen.app_mode = AppMode::k_playing;
+    if (session.tutorial_active && !screen.spawn_screen_by_map_key) {
+        screen.app_mode = AppMode::k_playing;
+    }
     state.client_respawn_delay_s = view.session.respawn_delay_s;
     state.client_reservation_distance_m = view.session.spawn_reservation_distance_m;
     if (view.local.mode_changes != state.seen_mode_changes) {
@@ -189,9 +191,11 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
         static_cast<void>(chooseLoadout(state, death, view, actions.loadout_screen_select->index,
                                         actions.loadout_screen_select->loadout));
     }
-    if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
-    if (actions.auto_team) requestAutoTeam(state, ids, requests);
-    if (actions.spectate) requestSpectate(state, ids, requests);
+    if (!in.session->tutorial_active) {
+        if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
+        if (actions.auto_team) requestAutoTeam(state, ids, requests);
+        if (actions.spectate) requestSpectate(state, ids, requests);
+    }
     if (actions.funnel_loadout.has_value()) {
         chooseSavedLoadout(state, death, view, actions.funnel_loadout->index,
                            actions.funnel_loadout->loadout, actions.funnel_loadout->name,

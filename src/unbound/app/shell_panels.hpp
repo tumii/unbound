@@ -53,6 +53,8 @@ struct FunnelPanelActions {
     std::function<void()> request_spectate;
     std::function<void(int index, Loadout const&)> choose_loadout;  ///< index 1..9
     std::function<void()> open_settings;  ///< the panel's "Settings" button
+    /// False in a tutorial: the team heading, the Auto, team and spectate buttons are not drawn.
+    bool team_choice = true;
 };
 
 /// \brief Submits the map-select "Loadout" panel: heading, the team block, a separator, the
@@ -65,7 +67,8 @@ struct FunnelPanelActions {
 ///   per row, tinted for `!funnel.watching && funnel.team == n`; column 2 holds `F8: spectate` in
 ///   the first row (tinted while `funnel.watching`), nothing below. Loadout row i (1..9) is
 ///   tinted iff `funnel.loadout_confirmed && selected_loadout == i`; disabled as today. Returns
-///   the window height as today.
+///   the window height as today. With `actions.team_choice` false the whole team block (its
+///   heading with the F-key hints, Auto, the team buttons and spectate) is skipped.
 /// \detail Anchored by its top-right corner at (`window_width - k_loadout_panel_margin_px`,
 ///   `k_loadout_panel_margin_px`), fixed width `k_funnel_dialog_width_px`, title "Loadout",
 ///   `ImGuiWindowFlags_NoResize`. The selected team/auto/spectate/loadout button is tinted

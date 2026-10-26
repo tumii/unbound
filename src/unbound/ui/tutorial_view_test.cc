@@ -46,6 +46,12 @@ TEST(SubstituteKeyNamesTest, MeleePlaceholderTakesTheMeleeName) {
     EXPECT_EQ(substituteKeyNames("Hit it with {melee}.", names), "Hit it with E.");
 }
 
+TEST(SubstituteKeyNamesTest, MapPlaceholderTakesTheMapName) {
+    TutorialKeyNames names = sampleNames();
+    names.map = "M";
+    EXPECT_EQ(substituteKeyNames("Press {map} for the map.", names), "Press M for the map.");
+}
+
 TEST(SubstituteKeyNamesTest, SurroundingTextSurvivesAroundThePlaceholder) {
     TutorialKeyNames const names = sampleNames();
     EXPECT_EQ(substituteKeyNames("Hold {down} and {jet}.", names),

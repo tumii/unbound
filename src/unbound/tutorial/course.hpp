@@ -189,6 +189,16 @@ struct CourseMap {
 ///   (skipped for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
 [[nodiscard]] CourseMap resolveCourseMap(GameMap const& map);
 
+/// \brief The zone owners that make exactly `pickable_spawn_zones` pickable among the course's
+///   anchors.
+/// \detail One entry per map.zones, in map order. A zone of kind k_course to which at least one
+///   spawn zone links (spawn_zones[s].zone_index) is k_zone_closed unless some spawn zone linked
+///   to it is in `pickable_spawn_zones`, in which case it keeps its authored owner_team. Every
+///   other zone keeps its authored owner_team. Indices in `pickable_spawn_zones` that are out of
+///   range or unlinked are ignored. Pure.
+[[nodiscard]] std::vector<std::uint8_t> pickableZoneOwners(
+    GameMap const& map, std::span<std::size_t const> pickable_spawn_zones);
+
 /// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
 ///   mortar} (the draft's "mortar, medium disc, light grenade, shotgun"), arm grenade
 ///   {k_sticky, k_impulse} (the behind-the-player branch alternates sticky kinetic grenades with
