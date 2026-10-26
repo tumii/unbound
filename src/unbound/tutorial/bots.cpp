@@ -50,11 +50,14 @@ bool needsHomeWalk(PlayerState const& bot, Vec3Point<ExactLength> anchor) {
            horizontalMm(bot.live.body.position, anchor) > static_cast<double>(k_bot_home_radius_mm);
 }
 
-/// \brief Whether `bot`'s energy is at or below k_bot_empty_fraction of its suit's.
-bool energyEmpty(PlayerState const& bot) {
+/// \brief Whether `bot`'s energy is at or below `fraction` of its suit's.
+bool energyAtOrBelow(PlayerState const& bot, double fraction) {
     double const max = static_cast<double>(suit::describe(bot.spawn.suit_type).energy);
-    return static_cast<double>(bot.live.vitals.energy) <= k_bot_empty_fraction * max;
+    return static_cast<double>(bot.live.vitals.energy) <= fraction * max;
 }
+
+/// \brief Whether `bot`'s energy is at or below k_bot_empty_fraction of its suit's.
+bool energyEmpty(PlayerState const& bot) { return energyAtOrBelow(bot, k_bot_empty_fraction); }
 
 /// \brief Sets `input`'s jet with vertical thrust `z`.
 void jet(PlayerInputState* input, std::int8_t z) {
@@ -120,7 +123,7 @@ PlayerInputState hoverInput(PlayerState const& bot, Vec3Point<ExactLength> ancho
             script->stage_ticks = 0;
             return input;
         }
-        jet(&input, 0);
+        if (bot.live.body.velocity.z.numerical_value_in(mm / s) <= 0) jet(&input, 0);
         script->stage_ticks += 1;
     }
     return input;
@@ -160,7 +163,7 @@ std::array<PlayerInputState, 2> pairInputs(PlayerState const* a, PlayerState con
         script->stage_ticks = 0;
     }
     if (script->stage == PairStage::k_launch) {
-        if (script->stage_ticks == 0 || !energyEmpty(*bot)) {
+        if (script->stage_ticks == 0 || !energyAtOrBelow(*bot, k_pair_climb_reserve_fraction)) {
             if (script->stage_ticks == 0) input.intents.jump_pressed = true;
             jet(&input, 1);
             script->stage_ticks += 1;

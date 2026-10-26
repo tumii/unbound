@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -12,6 +13,7 @@
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/tutorial/boss.hpp"
+#include "src/unbound/tutorial/bots.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -23,7 +25,8 @@
 // thread between ticks -- the only place the course's own scripted world changes (spawns, weapon
 // grants, respawns, the blocks, the boss, the tutor's chat lines) enter the simulation. Every
 // place it reacts to is a named course zone in the map (tutorial/course.hpp's
-// resolveCourseMap); tutorial/boss.hpp holds the boss's own script.
+// resolveCourseMap); tutorial/boss.hpp holds the boss's own script, tutorial/bots.hpp the roster
+// and the target bots' scripts.
 namespace unbound::tutorial {
 
 /// \brief The tutorial's phase machine, run by the local physics thread between ticks.
@@ -82,6 +85,18 @@ class TutorialDirector {
     ///   pouch). Each applied booth satisfies k_booth_used and makes the respawn suit the ego's
     ///   suit and the respawn tools the ego's resulting set (loadout form) and slot; those tools
     ///   survive later anchor moves until the next booth or accepted pick.
+    ///   Target bots: k_booths' entry (EntryEffect::k_spawn_bots) assigns every k_after_delay bot
+    ///   of k_scripted_agents k_core_team and spawns it with its roster loadout through
+    ///   makeSpawnStateOnSurface and a spawn hold of k_tutorial_spawn_hold_s: the heavy and the
+    ///   mediums at their zones' footprint anchors, the lights at ringPoint(ring centre, 0 / 2 / 4)
+    ///   (0, 120 and 240 degrees) about the "bot_ring" zone's footprint anchor. A bot's anchor z
+    ///   (and the ring centre's) is the map's top terrain layer there (the hall's floor, not the
+    ///   roof above it); a bot spawns with its feet on its anchor (no flying start). From then on
+    ///   every call drives the live bots (setInput): the heavy with hoverInput (protector_target 3
+    ///   m from its anchor toward +x), the mediums with pairInputs, the lights with ringInputs, a
+    ///   dead bot passed as null. A dead bot counts down k_bot_respawn_s and then respawns at its
+    ///   anchor the same way, its own script part reset (the heavy's HoverScript, a light's ring
+    ///   target back to its start point; the mediums' shared script is kept).
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -110,7 +125,12 @@ class TutorialDirector {
     ///   state.tick), ego grounded and outside the target zone); k_map (k_spawn_picked) once
     ///   notePick accepted a pick since its entry; k_pipe and k_armory in their target zones
     ///   ("pipe_mouth", "top_floor"); k_booths (k_booth_used) once a booth was applied since its
-    ///   entry. Entering k_done (after k_booths) completes the course (view().completed).
+    ///   entry; k_bots (k_bots_destroyed) once every target bot died at least once since they
+    ///   spawned (any DeathEvent with that victim, or the body gone). Entering k_done (after
+    ///   k_bots) completes the course (view().completed). Each tick the ego enters the
+    ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
+    ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
+    ///   own (CORE) protector turret at its next rest.
     ///   Booths are live from k_booths on and once completed; the light armour booth only while
     ///   the ego's suit is not light. Each tick with an ego body, every booth's presence becomes
     ///   (booth live AND the ego's feet in its zone, mapZoneContains); a booth whose presence is
@@ -177,7 +197,8 @@ class TutorialDirector {
     /// \brief The roster tags the session publishes beside the ego's own, in this order: the
     ///   tutor {k_tutor_agent_id, "unbound-tutor", body and effect Color{200,200,200,255}} and the
     ///   boss {k_boss_agent_id, std::string(k_boss_name), body Color{200,40,40,255}, effect
-    ///   Color{255,90,60,255}}, uid 0 for both. The same for every call over the run.
+    ///   Color{255,90,60,255}}, then the six target bots in k_scripted_agents order with their
+    ///   roster names and the boss's colours; uid 0 for all. The same for every call over the run.
     /// \detail The tutor's grey is team_palette's own "no team" hue (an engineering choice): it
     ///   never has a body, so its tag exists only to name its chat lines. The boss is a real
     ///   playing agent whose score row comes from the server's stats; its tag gives it name and
@@ -290,6 +311,29 @@ class TutorialDirector {
     bool m_boss_spawned = false;
     bool m_boss_dead = false;
     BossScript m_boss_script;
+
+    /// \brief The number of target bots: k_scripted_agents after the boss.
+    static constexpr std::size_t k_bot_count = k_scripted_agents.size() - 1;
+    /// \brief One target bot's director-side record.
+    struct BotRecord {
+        Vec3Point<ExactLength> anchor;
+        bool alive = false;
+        std::int64_t respawn_ticks_remaining = 0;
+        bool destroyed_once = false;
+    };
+    /// \brief Spawns target bot `bot` (index into the bots of k_scripted_agents) at its anchor
+    ///   with the tutorial spawn hold and resets its script part.
+    void spawnBot(GameServer& server, std::size_t bot);
+    /// \brief Spawns every target bot (EntryEffect::k_spawn_bots).
+    void spawnBots(GameServer& server);
+    /// \brief Counts down dead bots' respawns and feeds the live ones their scripted inputs.
+    void driveBots(GameServer& server);
+    bool m_bots_spawned = false;
+    std::array<BotRecord, k_bot_count> m_bots{};
+    Vec3Point<ExactLength> m_ring_centre;
+    HoverScript m_hover_script;
+    PairScript m_pair_script;
+    RingScript m_ring_script = makeRingScript();
 
     /// \brief The technique latch of the active technique row (see CompletionRule), false on
     ///   every phase entry.

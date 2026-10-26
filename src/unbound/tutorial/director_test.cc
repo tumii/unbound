@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/bots.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -461,6 +462,14 @@ void completeActivePhase(Harness& h) {
             for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
             return;
         }
+        case Phase::k_bots:
+            for (tutorial::ScriptedAgent const& bot : tutorial::k_scripted_agents) {
+                if (bot.respawn == tutorial::RespawnPolicy::k_after_delay) {
+                    (void)h.server.killAgent(bot.id);
+                }
+            }
+            for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
+            return;
         default:
             return;
     }
@@ -493,9 +502,9 @@ TEST(TutorialDirectorTest, BossRosterTagCarriesTheCoursesBossName) {
     EXPECT_EQ(boss->name, tutorial::k_boss_name);
 }
 
-// The two documented roster tags, tutor first, then the boss.
+// The documented roster tags: the tutor first, then the boss, then the six target bots.
 void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
-    ASSERT_EQ(tags.size(), 2u);
+    ASSERT_EQ(tags.size(), 1 + tutorial::k_scripted_agents.size());
     AgentIdentity const& tutor = tags[0];
     EXPECT_EQ(tutor.agent_id, tutorial::k_tutor_agent_id);
     EXPECT_EQ(tutor.name, "unbound-tutor");
@@ -508,6 +517,13 @@ void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
     EXPECT_TRUE(boss.body_color == (Color{200, 40, 40, 255}));
     EXPECT_TRUE(boss.effect_color == (Color{255, 90, 60, 255}));
     EXPECT_EQ(boss.uid, 0u);
+    for (std::size_t i = 1; i < tutorial::k_scripted_agents.size(); ++i) {
+        AgentIdentity const& bot = tags[1 + i];
+        EXPECT_EQ(bot.agent_id, tutorial::k_scripted_agents[i].id);
+        EXPECT_EQ(bot.name, std::string(tutorial::k_scripted_agents[i].name));
+        EXPECT_TRUE(bot.body_color == (Color{200, 40, 40, 255}));
+        EXPECT_EQ(bot.uid, 0u);
+    }
 }
 
 TEST(TutorialDirectorTest, RosterIdentitiesBeforeAnyTickAreTheTutorThenTheBoss) {
@@ -1739,8 +1755,7 @@ TEST(TutorialDirectorArmoryTest, ThePistolBoothEquipsThePistolInSlotOneAndComple
     ASSERT_TRUE(ego.has_value());
     EXPECT_EQ(ego->live.slots.current, k_w1_slot);
     EXPECT_EQ(ego->spawn.loadout.weapons[k_w1_slot], W::k_pistol);
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
 }
 
 TEST(TutorialDirectorArmoryTest, AMediumWeaponAsLightIsRefusedWithOneLineNamingTheMediumArmour) {
@@ -1942,8 +1957,8 @@ TEST(TutorialDirectorArmoryTest, ABoothTurningLiveUnderTheEgoCountsAsEntered) {
                                 static_cast<double>(toMillimeters(on_pad.live.body.position.z))))
         << "test premise: the pistol pad lies inside the top floor zone";
     h.server.resetAgent(k_ego_agent_id, on_pad);
-    for (int t = 0; t < 4 && h.director.phase() != tutorial::Phase::k_done; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    for (int t = 0; t < 4 && h.director.phase() != tutorial::Phase::k_bots; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
     EXPECT_EQ(h.ego()->live.slots.current, k_w1_slot);
 }
 
@@ -1963,7 +1978,7 @@ TEST(TutorialDirectorArmoryTest, TheLightArmourTurningLiveUnderAMediumEgoCountsA
     ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium) << "test premise";
     for (int t = 0; t < 4 && h.ego()->spawn.suit_type != suit::SuitType::k_light; ++t) h.tick();
     EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
 }
 
 }  // namespace

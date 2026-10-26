@@ -190,8 +190,10 @@ TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenTheArmoryThenKDone) {
               static_cast<std::uint8_t>(Phase::k_pipe) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_booths),
               static_cast<std::uint8_t>(Phase::k_armory) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_bots),
               static_cast<std::uint8_t>(Phase::k_booths) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_bots) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------

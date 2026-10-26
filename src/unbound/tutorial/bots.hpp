@@ -45,11 +45,14 @@ inline constexpr double k_bot_respawn_s = 5.0;
 /// \brief Horizontal distance from its anchor beyond which a resting bot walks home, mm.
 inline constexpr std::int64_t k_bot_home_radius_mm = 1500;
 /// \brief Ticks the heavy jets upward before it hovers.
-inline constexpr std::int32_t k_hover_climb_ticks = 60;
-/// \brief The share of the suit's energy at or below which a climb or hover counts as empty.
+inline constexpr std::int32_t k_hover_climb_ticks = 40;
+/// \brief The share of the suit's energy at or below which the heavy's hover counts as empty.
 inline constexpr double k_bot_empty_fraction = 0.02;
+/// \brief The share of the suit's energy at or below which a medium's climb ends: the rest brakes
+///   its fall, since a medium's jet cannot stop a fall from a climb that emptied it.
+inline constexpr double k_pair_climb_reserve_fraction = 0.5;
 /// \brief Height above its anchor below which a falling medium brakes, mm.
-inline constexpr std::int64_t k_brake_height_mm = 6000;
+inline constexpr std::int64_t k_brake_height_mm = 9000;
 /// \brief Fall speed at or above which a medium below k_brake_height_mm brakes, mm/s.
 inline constexpr std::int64_t k_brake_speed_mm_s = 6000;
 /// \brief The lights' ring radius, mm.
@@ -89,18 +92,18 @@ inline constexpr Loadout k_bot_heavy_loadout{
 ///   k_after_delay. Every loadout passes validateLoadout.
 inline constexpr std::array<ScriptedAgent, 7> k_scripted_agents = {{
     {k_boss_agent_id, k_boss_name, bossLoadout(), k_boss_zone_name, RespawnPolicy::k_never},
-    {k_bot_heavy_id, "target-heavy-1", k_bot_heavy_loadout, "bot_heavy",
+    {k_bot_heavy_id, "target-heavy-1", k_bot_heavy_loadout, k_bot_heavy_zone_name,
      RespawnPolicy::k_after_delay},
-    {k_bot_medium_id, "target-medium-1", meleeOnlyLoadout(suit::SuitType::k_medium), "bot_medium_a",
-     RespawnPolicy::k_after_delay},
+    {k_bot_medium_id, "target-medium-1", meleeOnlyLoadout(suit::SuitType::k_medium),
+     k_bot_medium_a_zone_name, RespawnPolicy::k_after_delay},
     {k_bot_medium_id + 1, "target-medium-2", meleeOnlyLoadout(suit::SuitType::k_medium),
-     "bot_medium_b", RespawnPolicy::k_after_delay},
-    {k_bot_light_id, "target-light-1", meleeOnlyLoadout(suit::SuitType::k_light), "bot_ring",
-     RespawnPolicy::k_after_delay},
-    {k_bot_light_id + 1, "target-light-2", meleeOnlyLoadout(suit::SuitType::k_light), "bot_ring",
-     RespawnPolicy::k_after_delay},
-    {k_bot_light_id + 2, "target-light-3", meleeOnlyLoadout(suit::SuitType::k_light), "bot_ring",
-     RespawnPolicy::k_after_delay},
+     k_bot_medium_b_zone_name, RespawnPolicy::k_after_delay},
+    {k_bot_light_id, "target-light-1", meleeOnlyLoadout(suit::SuitType::k_light),
+     k_bot_ring_zone_name, RespawnPolicy::k_after_delay},
+    {k_bot_light_id + 1, "target-light-2", meleeOnlyLoadout(suit::SuitType::k_light),
+     k_bot_ring_zone_name, RespawnPolicy::k_after_delay},
+    {k_bot_light_id + 2, "target-light-3", meleeOnlyLoadout(suit::SuitType::k_light),
+     k_bot_ring_zone_name, RespawnPolicy::k_after_delay},
 }};
 
 /// \brief Ring point `k` (mod k_ring_points): `ring_centre` moved k_ring_radius_mm horizontally at
@@ -125,8 +128,10 @@ struct HoverScript {
 ///   toward and aim_target = `protector_target`, and the flag cleared; else, at full energy
 ///   (vitals.energy >= describe(suit).energy), the stage turns to launch and this tick is the
 ///   launch's first; else no keys. Launch: jump_pressed on its first tick, jet_held with thrust_z
-///   +1 for k_hover_climb_ticks ticks, then hover. Hover: jet_held with thrust_z 0 while energy >
-///   k_bot_empty_fraction * max; at or below it the stage turns to fall and the tick has no keys.
+///   +1 for k_hover_climb_ticks ticks, then hover. Hover: while energy > k_bot_empty_fraction *
+///   max, no keys on ticks with vz > 0 (the climb coasts out) and jet_held with thrust_z 0 on the
+///   others (the jet cancels gravity, so the heavy holds the height where its climb peaked); at or
+///   below it the stage turns to fall and the tick has no keys.
 ///   Fall: no keys; the first grounded tick turns to rest (and acts as rest). Outside a walk or a
 ///   placement view_yaw keeps the bot's current look. Never fire_pressed, fire_held or
 ///   melee_pressed. Deterministic. Pure but for *script.
@@ -153,8 +158,8 @@ struct PairScript {
 ///   k_bot_home_radius_mm (horizontal) from its anchor walks home (view_yaw toward,
 ///   move_forward); grounded within it turns to launch and this tick is the launch's first; not
 ///   grounded, no keys. Launch: jump_pressed and jet_held thrust_z +1 on its first tick, then
-///   jet_held thrust_z +1 while energy > k_bot_empty_fraction * describe(suit).energy; at or
-///   below it the stage turns to fall and this tick acts as fall. Fall: jet_held thrust_z +1 on
+///   jet_held thrust_z +1 while energy > k_pair_climb_reserve_fraction * describe(suit).energy; at
+///   or below it the stage turns to fall and this tick acts as fall. Fall: jet_held thrust_z +1 on
 ///   ticks where its feet are less than k_brake_height_mm above its anchor's z and vz <=
 ///   -k_brake_speed_mm_s, else no keys; when grounded, the other bot becomes active at home.
 ///   Inactive bot: grounded and farther than k_bot_home_radius_mm from its anchor walks home,

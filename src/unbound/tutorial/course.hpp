@@ -65,6 +65,14 @@ inline constexpr std::string_view k_boss_zone_name = "boss";
 inline constexpr std::string_view k_valley_zone_name = "valley";
 /// \brief The name of the course zone that is the bowl for k_leg_c's energy hint.
 inline constexpr std::string_view k_bowl_zone_name = "bowl";
+/// \brief The course zone whose centre anchors the heavy target bot.
+inline constexpr std::string_view k_bot_heavy_zone_name = "bot_heavy";
+/// \brief The course zone whose centre anchors the first medium target bot.
+inline constexpr std::string_view k_bot_medium_a_zone_name = "bot_medium_a";
+/// \brief The course zone whose centre anchors the second medium target bot.
+inline constexpr std::string_view k_bot_medium_b_zone_name = "bot_medium_b";
+/// \brief The course zone whose centre is the centre of the light target bots' ring.
+inline constexpr std::string_view k_bot_ring_zone_name = "bot_ring";
 /// \brief The energy share at or below which k_leg_c's bowl hint counts the pool as empty.
 inline constexpr double k_bowl_hint_energy_fraction = 0.05;
 /// \brief How far past a rubber patch's radius the ego's feet may be on the tick its fall turns
@@ -224,6 +232,14 @@ struct CourseMap {
     std::size_t boss_spawn = 0;
     /// Per booths() entry, in that order: index into map.zones of the zone named boothZoneName.
     std::vector<std::size_t> booth_zone;
+    /// Index into map.zones of the zone named k_bot_heavy_zone_name.
+    std::size_t bot_heavy = 0;
+    /// Index into map.zones of the zone named k_bot_medium_a_zone_name.
+    std::size_t bot_medium_a = 0;
+    /// Index into map.zones of the zone named k_bot_medium_b_zone_name.
+    std::size_t bot_medium_b = 0;
+    /// Index into map.zones of the zone named k_bot_ring_zone_name.
+    std::size_t bot_ring = 0;
     /// Empty iff the map carries a complete course; the indices above mean nothing otherwise.
     std::vector<std::string> problems;
 };
@@ -236,15 +252,17 @@ struct CourseMap {
 ///   names, in this order: every targetZoneName in phase order (each name once, at its first
 ///   occurrence: "roof_edge", "pillar_a".."pillar_d" and "roof" among them), then "start", "boss",
 ///   "valley", "bowl", then blockerZoneName(0..4) ("entry_1", "entry_2", "entry_3",
-///   "grenade_targets", "entry_4"), then boothZoneName of every booths() entry in that order.
-///   booth_zone[b] = the zone named boothZoneName(booths()[b]) (0 when missing). One `problems`
+///   "grenade_targets", "entry_4"), then boothZoneName of every booths() entry in that order, then
+///   "bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring". booth_zone[b] = the zone named
+///   boothZoneName(booths()[b]) (0 when missing); bot_heavy, bot_medium_a, bot_medium_b and
+///   bot_ring = the zone of that name (0 when missing). One `problems`
 ///   line per defect;
 ///   the checks run as passes in this order, each over the required names in that order:
 ///   (1) no zone with that name -> "course zone \"<name>\" missing"; (2) present but not
 ///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley, bowl or blocker
-///   zone or a booth zone without z_span -> "course zone \"<name>\" needs a z span"; (4) a blocker
-///   zone whose footprint AABB is narrower in x than n * 2 * k_block_half_thickness_mm (n =
-///   blockerSet size)
+///   zone, a booth zone or a bot zone without z_span -> "course zone \"<name>\" needs a z span";
+///   (4) a blocker zone whose footprint AABB is narrower in x than n * 2 *
+///   k_block_half_thickness_mm (n = blockerSet size)
 ///   -> "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to
 ///   start / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\""
 ///   (skipped for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
