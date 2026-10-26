@@ -152,13 +152,12 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = 0`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F1-F10, N and M are inert; X and Z are
-unlocked by the view phases at the end (X is inert again during parcours part
-2 so the free heading is never re-clamped, and returns once the course
-completes); weapon keys are taught in order (fire and slot 1 at the fire step,
-then the pistol, the disc launcher after the first hit on the shielded block,
-the grenade throw after the first hit on the mixed blocks; slots 2/3 open with
-the disc launcher). The first phase asks your name in a WELCOME dialog: Enter
+and respawn at the section spawn; F1-F10, N and M are inert; Z (view toggle)
+opens at the first 3D view step, X (slice/side view) only once the course
+completes; weapon keys are taught in order (melee at the melee step, which
+breaks the box in the first doorway; fire and slot 1 at the fire step, then the
+pistol; the disc launcher after the first hit on the shielded box, slots 2/3
+with it; the grenade throw at the grenade step in room 3). The first phase asks your name in a WELCOME dialog: Enter
 confirms it (same as "Start", only with a non-blank name). The SHIELDS and
 GRENADES popups close with Enter or "Got it", not during their first second.
 While a dialog or popup is open the game gets no input, Escape included.

@@ -51,6 +51,7 @@ enum class Phase : std::uint8_t {
 /// \brief Number of `Phase` values.
 inline constexpr std::size_t k_phase_count = 22;
 
+// ISSUE 26-10-26-18 Tutorial rooms: leftovers from review (unused in-zone rule variants)
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
 ///   k_in_zone: the ego's feet lie in the step's target zone (mapZoneContains, footprint and z
