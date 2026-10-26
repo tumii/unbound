@@ -6,7 +6,7 @@
     {
       "heightmap": "tutorial_layer0.png",
       "z_zero_mm": -60000,
-      "z_step_mm": 2
+      "z_step_mm": 3
     }
   ],
   "regions": [

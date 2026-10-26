@@ -47,7 +47,7 @@ constexpr double k_y_n = 70.0;
 constexpr double k_top_z = 36.0;
 constexpr double k_hill_z = 26.0;
 constexpr double k_floor_z = 7.0;
-constexpr double k_quantum = 0.002;
+constexpr double k_quantum = 0.003;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
