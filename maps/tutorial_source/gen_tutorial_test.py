@@ -173,5 +173,88 @@ class TutorialOutputTest(unittest.TestCase):
         self.assertEqual(r["radius_mm"], g.mm(g.CRATER_R))
 
 
+class GenTutorialRoundOneTest(unittest.TestCase):
+    """smooth_foot_distance, valley_blend and the baked strip against their contracts."""
+
+    def ray(self, deg, r):
+        cx, cy = gen_tutorial.CRATER_C
+        a = math.radians(deg)
+        return cx + r * math.cos(a), cy + r * math.sin(a)
+
+    def test_smooth_foot_distance_is_inf_at_the_crater_centre(self):
+        self.assertEqual(gen_tutorial.smooth_foot_distance(*gen_tutorial.CRATER_C), math.inf)
+
+    def test_smooth_foot_distance_depends_only_on_the_ray(self):
+        f = gen_tutorial.smooth_foot_distance
+        for deg in (-90.0, -45.0, 0.0):
+            self.assertAlmostEqual(f(*self.ray(deg, 5.0)), f(*self.ray(deg, 80.0)), places=9)
+
+    def test_smooth_foot_distance_averages_the_rays_it_spreads_over(self):
+        g = gen_tutorial
+        half = g.FOOT_SMOOTH_DEG / 2.0
+        for deg in (-90.0, -67.5, -45.0, -22.5, 0.0):
+            hits = [g.foot_distance(*self.ray(deg - half + i * 0.25, 10.0))
+                    for i in range(int(g.FOOT_SMOOTH_DEG / 0.25) + 1)]
+            hits = [h for h in hits if h != math.inf]
+            v = g.smooth_foot_distance(*self.ray(deg, 10.0))
+            self.assertGreaterEqual(v, min(hits) - 1e-6, deg)
+            self.assertLessEqual(v, max(hits) + 1e-6, deg)
+
+    def test_smooth_foot_distance_is_inf_where_every_ray_misses(self):
+        g = gen_tutorial
+        deg = 135.0
+        half = g.FOOT_SMOOTH_DEG / 2.0
+        misses = all(g.foot_distance(*self.ray(deg + a, 10.0)) == math.inf
+                     for a in (-half, 0.0, half))
+        self.assertTrue(misses, "no ray toward the NW corner misses the foot")
+        self.assertEqual(g.smooth_foot_distance(*self.ray(deg, 10.0)), math.inf)
+
+    def test_valley_blend_leaves_z_alone_beyond_the_hills(self):
+        g = gen_tutorial
+        for y in (g.HILL_Y[0] + 0.5, -g.HILL_Y[0] - 0.5, 90.0):
+            self.assertEqual(g.valley_blend(40.0, y, 7.25), 7.25)
+
+    def test_valley_blend_is_the_valley_inside_valley_x_clear_of_its_east_ease_and_the_seam(self):
+        g = gen_tutorial
+        for x in (g.VALLEY_X[0], 37.0, g.VALLEY_X[1] - 12.0):  # the east end eases inward
+            for y in (0.0, 20.0, -20.0, -g.HILL_Y[0]):
+                self.assertAlmostEqual(g.valley_blend(x, y, 99.0), g.valley_z(x, y), places=9,
+                                       msg=(x, y))
+
+    def test_valley_blend_changes_nothing_east_of_valley_x(self):
+        g = gen_tutorial
+        for x in (g.VALLEY_X[1] + 0.1, g.VALLEY_X[1] + 5.0, 100.0):
+            for y in (0.0, 10.0, -30.0):
+                self.assertEqual(g.valley_blend(x, y, 3.5), 3.5, (x, y))
+
+    def test_valley_blend_west_end_is_sheer_near_the_axis_and_eases_out_further_off(self):
+        g = gen_tutorial
+        x0 = g.VALLEY_X[0]
+        self.assertEqual(g.valley_blend(x0 - 0.5, 0.0, 3.5), 3.5)
+        w = g.valley_end_blend(-30.0)
+        self.assertEqual(g.valley_blend(x0 - w - 0.5, -30.0, 3.5), 3.5)
+        inner = g.valley_blend(x0 - w / 2.0, -30.0, 30.0)
+        self.assertLess(inner, 30.0)
+        self.assertGreater(inner, g.valley_z(x0, -30.0))
+
+    def test_the_baked_strip_matches_the_profile_to_the_quantum(self):
+        """Criterion 2: at y = 0 every sample x <= STRIP_X_MAX is STRIP_PROFILE_M within one
+        Z_STEP_MM step."""
+        g = gen_tutorial
+        rows = g.read_png16(os.path.join(HERE, "tutorial_layer0.png"))
+        row = rows[(g.NY - 1) // 2]
+        self.assertEqual(g.sample_y((g.NY - 1) // 2), 0.0)
+        checked = 0
+        for ix in range(g.NX):
+            x = g.sample_x(ix)
+            if x > g.STRIP_X_MAX:
+                continue
+            z_m = (g.Z_ZERO_MM + row[ix] * g.Z_STEP_MM) / 1000.0
+            self.assertAlmostEqual(z_m, g.STRIP_PROFILE_M[ix], delta=g.Z_STEP_MM / 1000.0,
+                                   msg="x=%g" % x)
+            checked += 1
+        self.assertEqual(checked, len(g.STRIP_PROFILE_M))
+
+
 if __name__ == "__main__":
     unittest.main()
