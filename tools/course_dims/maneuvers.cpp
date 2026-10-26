@@ -117,7 +117,8 @@ std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m) {
         input.controls.view_pitch = 0;
         input.controls.move_forward = m.plan.forward;
         input.intents.jump_pressed = t == m.plan.jump_tick;
-        if (t > m.plan.jump_tick) {
+        if (t > m.plan.jump_tick &&
+            (m.plan.jet_ticks < 0 || t - m.plan.jump_tick <= m.plan.jet_ticks)) {
             input.controls.jet_held = true;
             input.controls.thrust_z = m.plan.thrust_z;
         }
@@ -160,7 +161,6 @@ FlightResult flyFromPlatform(GameMap const& map, suit::SuitType suit, FlightPlan
     std::int64_t reach = 0;
     for (std::size_t i = std::min(first, samples.size() - 1); i < end; ++i) {
         apex = std::max(apex, samples[i].z_mm);
-        // ISSUE 26-10-26-13 reach takes the largest x, the header says the last x
         if (samples[i].z_mm >= k_platform_top_mm)
             reach = std::max<std::int64_t>(reach, samples[i].x_mm);
     }
