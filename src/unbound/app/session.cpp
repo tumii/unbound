@@ -1201,7 +1201,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, app::TutorialChannels tutorial,
+                      int bots, int bot_team, tutorial::TutorialChannels tutorial,
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                       profile::ThreadProfile* profile,
@@ -1220,23 +1220,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
-    // The tutor is a neutral-grey spectator: an
-    // engineering choice, team_palette's own "no team" hue -- it never has a body, so its
-    // roster tag exists only to name its chat lines.
     auto const publish_local_tag = [&] {
         std::vector<AgentIdentity> tags = {toAgentIdentity(local_identity, k_ego_agent_id)};
         if (tutorial.director != nullptr) {
-            tags.push_back(AgentIdentity{tutorial::k_tutor_agent_id, "unbound-tutor",
-                                         identityColor(200, 200, 200),
-                                         identityColor(200, 200, 200)});
-            // BOSS_2D: a real playing agent (unlike the tutor), so it already gets a
-            // PlayerScore row for free the first tick it is in server.stats() (GameServer::tick's
-            // own top-speed sweep touches every world agent's stats entry) -- only the name/color
-            // roster tag is missing here. Read from the director so this and
-            // tutorial/course.hpp's k_boss_name never drift apart.
-            tags.push_back(AgentIdentity{tutorial::k_boss_agent_id,
-                                         std::string(tutorial.director->bossName()),
-                                         identityColor(200, 40, 40), identityColor(255, 90, 60)});
+            std::vector<AgentIdentity> const tutorial_tags = tutorial.director->rosterIdentities();
+            tags.insert(tags.end(), tutorial_tags.begin(), tutorial_tags.end());
         }
         session_view.setRoster(tags);
     };
@@ -1846,8 +1834,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // lines "(spec)" -- the scoreboard itself drops spectators on draw.
         if (tutorial.director != nullptr) {
             scores.push_back(
-                // ISSUE 26-09-06-04 Tutor PlayerScore init and BOSS_2D AgentIdentity test
-                PlayerScore{tutorial::k_tutor_agent_id, 0, 0, 0, 0, 0, k_spectator_team});
+                PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team});
         }
         session_view.setStats(scores);
         std::int64_t const sound_now_ns = nowNs();

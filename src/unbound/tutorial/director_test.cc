@@ -1,4 +1,4 @@
-#include "src/unbound/app/tutorial_director.hpp"
+#include "src/unbound/tutorial/director.hpp"
 
 #include <gtest/gtest.h>
 
@@ -26,7 +26,7 @@
 // uses. The ego is teleported (GameServer::resetAgent) into target zones, the jump and ski rules
 // use real input, and event-gated phases are driven by synthetic WorldStepEvents fed to afterTick
 // (only the event's presence matters to the director), except where a test says otherwise.
-namespace unbound::app {
+namespace unbound::tutorial {
 namespace {
 
 // A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
@@ -299,9 +299,13 @@ TEST(TutorialDirectorTest, TheBakedMapCarriesACompleteCourse) {
     EXPECT_TRUE(tutorialCourse().problems.empty());
 }
 
-TEST(TutorialDirectorTest, BossNameReturnsTheCoursesBossName) {
+TEST(TutorialDirectorTest, BossRosterTagCarriesTheCoursesBossName) {
     Harness h;
-    EXPECT_EQ(h.director.bossName(), tutorial::k_boss_name);
+    std::vector<AgentIdentity> const tags = h.director.rosterIdentities();
+    auto const boss = std::ranges::find_if(
+        tags, [](AgentIdentity const& t) { return t.agent_id == tutorial::k_boss_agent_id; });
+    ASSERT_NE(boss, tags.end());
+    EXPECT_EQ(boss->name, tutorial::k_boss_name);
 }
 
 // -- Before the first beforeTick
@@ -832,4 +836,4 @@ TEST(TutorialDirectorTest, View3dCompletesOnAnyViewButTheFlatSideView) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::tutorial

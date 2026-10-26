@@ -8,13 +8,14 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/tutorial/boss.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
+#include "unbound/state/agent_identity.hpp"
 #include "unbound/state/events.hpp"
 
 // The tutorial course's phase machine, run by the local physics
@@ -22,20 +23,20 @@
 // grants, respawns, the blocks, the boss, the tutor's chat lines) enter the simulation. Every
 // place it reacts to is a named course zone in the map (tutorial/course.hpp's
 // resolveCourseMap); tutorial/boss.hpp holds the boss's own script.
-namespace unbound::app {
+namespace unbound::tutorial {
 
 /// \brief The tutorial's phase machine, run by the local physics thread between ticks.
 /// \detail Owns the phase, the completion counters, the respawn anchor, the boss script state,
 ///   the blocker ids it placed and the queue of chat lines the tutor wants posted. Deterministic
 ///   given the server's state, the map and the inputs it is shown; reads no clock, no config, no
 ///   devices.
-class TutorialDirector final : public TutorialDirectorInterface {
+class TutorialDirector {
    public:
     /// \brief A director at k_name that has placed nothing yet: resolves the course from `*map`
-    ///   (tutorial::resolveCourseMap), sets the respawn anchor to the start spawn zone and builds
+    ///   (resolveCourseMap), sets the respawn anchor to the start spawn zone and builds
     ///   the initial k_name view (view() is valid before any tick).
     /// \pre respawn_delay_s >= 0; map != nullptr, outlives the director, and
-    ///   tutorial::resolveCourseMap(*map).problems is empty.
+    ///   resolveCourseMap(*map).problems is empty.
     TutorialDirector(double respawn_delay_s, GameMap const* map);
 
     /// \brief Runs BEFORE `server.tick()`.
@@ -49,7 +50,7 @@ class TutorialDirector final : public TutorialDirectorInterface {
     ///   delay has elapsed, and feeds a live boss its scripted input aimed at the ego.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
-    void beforeTick(GameServer& server, TutorialAppState const& app_state) override;
+    void beforeTick(GameServer& server, TutorialAppState const& app_state);
 
     /// \brief Runs AFTER `server.tick()`: evaluates the active phase's completion rule against
     ///   `server.state()` and `events`, advances at most one phase per tick (queuing that phase's
@@ -58,8 +59,8 @@ class TutorialDirector final : public TutorialDirectorInterface {
     ///   target zone when the ego's position lies in that zone (world/spawn_zone.hpp's
     ///   mapZoneContains, footprint and z span), plus k_p_dash needing a dash this phase,
     ///   k_p_grind a ski lock (`body.ski_locked`) this phase and k_p_speed a speed >=
-    ///   tutorial::k_speed_gate_min_mm_s; k_jump on a grounded->airborne transition with vz >= 3000
-    ///   mm/s; k_ski after tutorial::k_ski_ticks_to_advance skiing ticks; k_fire once the ego
+    ///   k_speed_gate_min_mm_s; k_jump on a grounded->airborne transition with vz >= 3000
+    ///   mm/s; k_ski after k_ski_ticks_to_advance skiing ticks; k_fire once the ego
     ///   fired; k_blocks / k_disc / k_grenades once every block of blocker group 0 / 1 / 2 is
     ///   destroyed; k_shielded / k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while
     ///   that phase is active, or as soon as every block of group 1 / 2 is destroyed (so a group
@@ -69,34 +70,46 @@ class TutorialDirector final : public TutorialDirectorInterface {
     ///   app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
-    ///   grounded inside the "valley" zone for tutorial::k_valley_stuck_ticks consecutive ticks
+    ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
     ///   shows the valley hint.
     ///   Every phase entry queues that phase's message as a tutor line; entering k_move_left
     ///   first queues a greeting naming the player (app_state.player_name, or "friend" when
     ///   empty).
     /// \pre Exactly once per tick, after that tick's beforeTick.
-    void afterTick(GameServer const& server, WorldStepEvents const& events) override;
+    void afterTick(GameServer const& server, WorldStepEvents const& events);
 
     /// \brief The checklist/prompt/gates/marker/popup for the shell, as of the last afterTick
     ///   (or the initial k_name view before any tick). See ui::TutorialView for the contract.
-    [[nodiscard]] ui::TutorialView const& view() const override { return m_view; }
-    /// \brief See TutorialDirectorInterface::bossName.
-    [[nodiscard]] std::string_view bossName() const override { return tutorial::k_boss_name; }
+    [[nodiscard]] ui::TutorialView const& view() const { return m_view; }
     /// \brief The active phase.
-    [[nodiscard]] tutorial::Phase phase() const { return m_phase; }
+    [[nodiscard]] Phase phase() const { return m_phase; }
     /// \brief The ids addDeployable returned for blocker group `group`, in blockerSet order
     ///   (empty before the first beforeTick).
-    /// \pre group < tutorial::k_blocker_group_count.
+    /// \pre group < k_blocker_group_count.
     [[nodiscard]] std::span<std::uint64_t const> blockerIds(std::size_t group) const {
         return m_blocker_ids[group];
     }
 
-    [[nodiscard]] std::vector<std::string> takeTutorLines() override;
+    /// \brief Drains the chat lines the tutor wants posted since the last call, oldest first,
+    ///   already substituted (no `{placeholder}` left). Empty when nothing happened. The caller
+    ///   posts them as k_tutor_agent_id, scope k_all, in order.
+    [[nodiscard]] std::vector<std::string> takeTutorLines();
+
+    /// \brief The roster tags the session publishes beside the ego's own, in this order: the
+    ///   tutor {k_tutor_agent_id, "unbound-tutor", body and effect Color{200,200,200,255}} and the
+    ///   boss {k_boss_agent_id, std::string(k_boss_name), body Color{200,40,40,255}, effect
+    ///   Color{255,90,60,255}}, uid 0 for both. The same for every call over the run.
+    /// \detail The tutor's grey is team_palette's own "no team" hue (an engineering choice): it
+    ///   never has a body, so its tag exists only to name its chat lines. The boss is a real
+    ///   playing agent whose score row comes from the server's stats; its tag gives it name and
+    ///   colours.
+    [[nodiscard]] std::vector<AgentIdentity> rosterIdentities() const;
 
    private:
-    /// \brief Applies the active phase's pending entry effect: k_fire / k_disc set the ego's
-    ///   weapons to weaponsForPhase with spawnSlotForPhase; k_boss spawns the boss at the boss
-    ///   spawn zone's anchor and resets its script. Other phases: nothing.
+    /// \brief Applies the active step's pending entry effect (step(m_phase).entry, see
+    ///   EntryEffect): k_grant_weapons sets the ego's weapons to the row's weapons with its
+    ///   spawn_slot; k_spawn_boss spawns the boss at the boss spawn zone's anchor and resets its
+    ///   script; k_none does nothing.
     void applyPhaseEntry(GameServer& server);
     /// \brief The ego body to (re)spawn: the current respawn anchor's footprint anchor through
     ///   makeSpawnState with `loadout` and `spawn_hold`.
@@ -113,24 +126,24 @@ class TutorialDirector final : public TutorialDirectorInterface {
     [[nodiscard]] bool blockerGroupCleared(std::size_t group) const;
     /// \brief Moves to the next phase: clears per-phase latches, moves the respawn anchor to the
     ///   completed phase's respawn_after when set, queues the entry lines, arms the entry effect
-    ///   (k_fire, k_disc, k_boss); k_p_exit goes to k_done and marks the course completed.
+    ///   when the new row has one; k_p_exit goes to k_done and marks the course completed.
     void advancePhase();
     /// \brief Queues `phase`'s message (keys substituted), preceded on k_move_left by the
     ///   greeting naming the player ("friend" when no name).
-    void queueEntryLines(tutorial::Phase phase);
+    void queueEntryLines(Phase phase);
 
     double m_respawn_delay_s;
     GameMap const* m_map;
-    tutorial::CourseMap m_course;
+    CourseMap m_course;
     std::size_t m_respawn_spawn_zone = 0;
 
     bool m_started = false;
-    tutorial::Phase m_phase = tutorial::Phase::k_name;
+    Phase m_phase = Phase::k_name;
     bool m_pending_phase_entry = false;
     bool m_completed = false;
 
-    std::array<std::vector<std::uint64_t>, tutorial::k_blocker_group_count> m_blocker_ids;
-    std::array<std::vector<bool>, tutorial::k_blocker_group_count> m_blocker_destroyed;
+    std::array<std::vector<std::uint64_t>, k_blocker_group_count> m_blocker_ids;
+    std::array<std::vector<bool>, k_blocker_group_count> m_blocker_destroyed;
 
     bool m_ego_dead = false;
     std::int64_t m_respawn_ticks_remaining = 0;
@@ -144,14 +157,12 @@ class TutorialDirector final : public TutorialDirectorInterface {
     std::int32_t m_valley_grounded_ticks = 0;
     bool m_valley_hint_shown = false;
     bool m_fired = false;
-    /// \brief Set by a DeployableDamageEvent on a blocker-group-1 block while k_shielded is
-    ///   active (the phase guard excludes a stray earlier hit).
-    bool m_shielded_hit_landed = false;
-    /// \brief Set by a DeployableDamageEvent on a blocker-group-2 block while k_mixed is active.
-    bool m_mixed_hit_landed = false;
+    /// \brief Set by a DeployableDamageEvent on a block of the active step's blocker group while
+    ///   that step's rule is k_group_hit_or_cleared, cleared on every phase entry.
+    bool m_group_hit_this_phase = false;
     bool m_boss_spawned = false;
     bool m_boss_dead = false;
-    tutorial::BossScript m_boss_script;
+    BossScript m_boss_script;
 
     /// \brief Set whenever `dashFlashActive(presentationOf(server.presentation(), 0), tick)` while
     ///   k_p_dash is active, cleared on every phase entry.
@@ -163,4 +174,4 @@ class TutorialDirector final : public TutorialDirectorInterface {
     ui::TutorialView m_view;
 };
 
-}  // namespace unbound::app
+}  // namespace unbound::tutorial
