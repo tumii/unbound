@@ -672,6 +672,7 @@ TEST_F(FrameAssemblyTest, TutorialPropsBecomeCoursePropsAndNoneOutsideATutorial)
     EXPECT_DOUBLE_EQ(props[1].center_mm.y, 700.0);
     EXPECT_DOUBLE_EQ(props[1].center_mm.z, 1200.0);
     EXPECT_EQ(props[1].suit, std::optional<suit::SuitType>{suit::SuitType::k_heavy});
+    EXPECT_EQ(props[1].weapon, weapon::WeaponType::k_none);
     EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).course_props.size(), 2U);
 }
 
