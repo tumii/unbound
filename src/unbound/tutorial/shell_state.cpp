@@ -1,8 +1,8 @@
-#include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
 
 #include <algorithm>
 
-namespace unbound::app {
+namespace unbound::tutorial {
 
 namespace {
 
@@ -82,9 +82,8 @@ void TutorialShell::adoptPlayer(std::string player_name) {
     m_player_name = std::move(player_name);
 }
 
-tutorial::TutorialAppState TutorialShell::appState() const {
-    return tutorial::TutorialAppState{m_view, m_name_answered, m_player_name, m_key_names,
-                                      m_keys_configured};
+TutorialAppState TutorialShell::appState() const {
+    return TutorialAppState{m_view, m_name_answered, m_player_name, m_key_names, m_keys_configured};
 }
 
 bool TutorialShell::nameDialogOpen() const {
@@ -104,4 +103,4 @@ bool TutorialShell::popupDismissible() const {
 
 bool TutorialShell::dialogOpen() const { return nameDialogOpen() || currentPopup().has_value(); }
 
-}  // namespace unbound::app
+}  // namespace unbound::tutorial

@@ -54,7 +54,6 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sound_feed.hpp"
-#include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
@@ -111,6 +110,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/tutorial/director.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -922,13 +922,13 @@ int main(int argc, char** argv) {
     // The tutorial's shell-side state machine:
     // the name dialog, the teaching popups, the key walkthrough's open/finish latch and the
     // completion write, each firing at most once.
-    unbound::app::TutorialShell tutorial_shell;
+    unbound::tutorial::TutorialShell tutorial_shell;
     // The name dialog's edit buffer and colours (seeded from the running config the first frame
     // the dialog shows), and the dialog/popup results a frame's draw hands to the next frame's
     // TutorialShell::update.
     unbound::app::NameDialogState tutorial_name_dialog;
     bool tutorial_name_dialog_seeded = false;
-    std::optional<unbound::app::NameDialogResult> tutorial_name_confirmed;
+    std::optional<unbound::tutorial::NameDialogResult> tutorial_name_confirmed;
     bool tutorial_popup_dismissed = false;
     // The config set the name dialog installed (its slug), where the key walkthrough and the
     // completion write save; unset until the install succeeds.
@@ -1299,7 +1299,7 @@ int main(int argc, char** argv) {
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now() - start_time)
                     .count();
-            unbound::app::ShellEvents const shell_events{
+            unbound::tutorial::ShellEvents const shell_events{
                 tutorial_name_confirmed,
                 tutorial_popup_dismissed,
                 key_picker.stage == unbound::app::KeyPickerStage::k_done,
@@ -1313,10 +1313,10 @@ int main(int argc, char** argv) {
                 tutorial_now_ns};
             tutorial_name_confirmed.reset();
             tutorial_popup_dismissed = false;
-            unbound::app::TutorialShellActions const actions =
+            unbound::tutorial::TutorialShellActions const actions =
                 tutorial_shell.update(*view, shell_events);
             if (actions.install_player_config.has_value()) {
-                unbound::app::NameDialogResult const& chosen = *actions.install_player_config;
+                unbound::tutorial::NameDialogResult const& chosen = *actions.install_player_config;
                 unbound::GameConfig fresh = unbound::loadGameConfigNamedSet(config_dir, "default");
                 fresh.player_name = chosen.name;
                 fresh.player_color_r = chosen.suit_rgb[0];
@@ -1776,7 +1776,7 @@ int main(int argc, char** argv) {
                     static_cast<float>(config.effect_color_b) / 255.0f};
             }
             if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
-            if (std::optional<unbound::app::NameDialogResult> result =
+            if (std::optional<unbound::tutorial::NameDialogResult> result =
                     unbound::app::drawTutorialNameDialog(&tutorial_name_dialog, ui_w, ui_h)) {
                 tutorial_name_confirmed = std::move(result);
             }

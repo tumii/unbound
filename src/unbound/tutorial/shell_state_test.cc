@@ -1,4 +1,4 @@
-#include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,15 +7,15 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/app/session_view.hpp"
+#include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
-// tutorial_shell.hpp's own Doxygen: TutorialShell::update's four independent, monotonic one-shot
+// shell_state.hpp's own Doxygen: TutorialShell::update's four independent, monotonic one-shot
 // latches (name dialog confirm, key-picker open, key-walkthrough-finished save, completion
 // write), the "no action ever fires outside the tutorial" rule, and appState()'s own mirror of the
 // latched name/keys-configured state plus the last update call's view/key_names.
-namespace unbound::app {
+namespace unbound::tutorial {
 namespace {
 
 bool allFalse(TutorialShellActions const& actions) {
@@ -302,19 +302,19 @@ TEST(TutorialShellAppStateTest, MirrorsTheLastUpdateCallsViewKindAndKeyNames) {
     SessionView const view = activeTutorialView();
 
     ShellEvents events;
-    events.view = tutorial::TutorialViewKind::k_third;
+    events.view = TutorialViewKind::k_third;
     events.key_names.left = "A";
     shell.update(view, events);
 
-    EXPECT_EQ(shell.appState().view, tutorial::TutorialViewKind::k_third);
+    EXPECT_EQ(shell.appState().view, TutorialViewKind::k_third);
     EXPECT_EQ(shell.appState().key_names.left, "A");
 
     ShellEvents later;
-    later.view = tutorial::TutorialViewKind::k_first;
+    later.view = TutorialViewKind::k_first;
     later.key_names.left = "Q";
     shell.update(view, later);
 
-    EXPECT_EQ(shell.appState().view, tutorial::TutorialViewKind::k_first);
+    EXPECT_EQ(shell.appState().view, TutorialViewKind::k_first);
     EXPECT_EQ(shell.appState().key_names.left, "Q");
 }
 
@@ -389,4 +389,4 @@ TEST(TutorialShellAdoptPlayerTest, SecondAdoptChangesNothing) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::tutorial
