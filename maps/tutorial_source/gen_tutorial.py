@@ -33,7 +33,7 @@ Z_STEP_MM = 3
 CRATER_C = (-254.0, 224.0)
 CRATER_R = 15.0
 RIM_Z = 130.0
-RIM_W = 4.0
+RIM_W = 6.0
 R_TOP = CRATER_R + RIM_W
 VOLCANO_POWER = 5.0
 VOLCANO_RUNOUT = 120.0
@@ -60,6 +60,13 @@ HALF_PIPE_T = 0.3
 HALF_PIPE_LANE_DX = 3.0
 HALF_PIPE_SEGMENT_MAX = 20.0
 BEND_R = 3.0
+HALF_PIPE_DROP = 0.01
+CRATER_PIT_R = CRATER_R + 1.5 * CELL_M
+CRATER_WALL_SECTORS = 24
+CRATER_WALL_POINT_DEG = 5.0
+CRATER_WALL_TOP_DROP = 0.05
+MOUTH_JAMB_GAP = 0.01
+MOUTH_CUT_GAP = 0.05
 PLATFORMS = 12
 PLATFORM_W = 2.0
 PLATFORM_T = 1.0
@@ -180,7 +187,6 @@ STOPPER_SEGMENTS = 6
 STOPPER_SWEEP_DEG = 90.0
 # ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique
 STOPPER_OVERLAP = 0.15
-CRATER_CUT_CLEARANCE = 0.5
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 12, "to_clock": 3,
      "stopper_h": 5.0},
@@ -332,14 +338,15 @@ def runout(y):
 
 def volcano_z(x, y):
     """The volcano, metres, with d the distance to CRATER_C and f the smoothed foot distance:
-    CRATER_FLOOR_Z for d < CRATER_R - 1.5 * CELL_M (so every heightmap triangle reaching the
-    crater wall at CRATER_R has its samples on the rim), RIM_Z out to R_TOP, a power-law flank
+    CRATER_FLOOR_Z for d < CRATER_PIT_R (beyond the crater wall at CRATER_R, so no heightmap
+    triangle stands inside the shaft; crater_wall() is the drawn and solid wall), RIM_Z out to
+    R_TOP (every heightmap triangle with a pit sample ends inside R_TOP), a power-law flank
     from RIM_Z down to BELT_Z at f plus an undulation that ramps in off the rim (so the foot lies
     at BELT_Z +- 3 m), then a runout into the lowland over runout(y). Where the ray misses the
     foot (f = inf, toward the NW corner) the surface stays at RIM_Z plus the undulation out to the
     map edge."""
     d = math.hypot(x - CRATER_C[0], y - CRATER_C[1])
-    if d < CRATER_R - 1.5 * CELL_M:
+    if d < CRATER_PIT_R:
         return CRATER_FLOOR_Z
     if d <= R_TOP:
         return RIM_Z
@@ -423,6 +430,9 @@ def valley_blend(x, y, z):
 
 @lru_cache(maxsize=None)
 def terrain_m(x, y):
+    """The ground surface, metres: the lowland, volcano, belt and hills by maximum, the strip, the
+    valley, the C-D band, the building sites and the crater pit (CRATER_FLOOR_Z inside
+    CRATER_PIT_R of CRATER_C), the later overriding the earlier."""
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
     z = max(z, belt_z(x, y))
@@ -439,6 +449,8 @@ def terrain_m(x, y):
             z = LOWLAND_Z
         elif VALLEY_X[1] < x < EAST_SITE_X[0]:
             z = lerp(z, LOWLAND_Z, smoothstep((x - VALLEY_X[1]) / (EAST_SITE_X[0] - VALLEY_X[1])))
+    if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) < CRATER_PIT_R:
+        z = CRATER_FLOOR_Z
     return z
 
 
@@ -448,25 +460,24 @@ def quantise(z_m):
 
 def in_cavity(x, y):
     """Whether (x, y) lies in the tunnel cavity's footprint: |x - TUNNEL_X| <= TUNNEL_HALF_W +
-    CELL_M and TUNNEL_Y0 <= y <= TUNNEL_Y1 + CELL_M (one cell past the crater wall, so the
-    heightmap triangles at the tunnel's north end lie inside the crater void)."""
-    return (abs(x - TUNNEL_X) <= TUNNEL_HALF_W + CELL_M
-            and TUNNEL_Y0 <= y <= TUNNEL_Y1 + CELL_M)
+    CELL_M and TUNNEL_Y0 <= y <= TUNNEL_Y1."""
+    return abs(x - TUNNEL_X) <= TUNNEL_HALF_W + CELL_M and TUNNEL_Y0 <= y <= TUNNEL_Y1
 
 
 def layer_m(layer, x, y):
     """Layer 0, 1 or 2's height at (x, y), metres, with s = terrain_m(x, y) and the ceiling
-    c = TUNNEL_FLOOR_Z + TUNNEL_H: s for every layer outside the tunnel cavity; inside it layer 0
-    is TUNNEL_FLOOR_Z - PIPE_DEPTH (under the walkways and the half pipe), layer 1 is c and
-    layer 2 is s where s >= c + TUNNEL_CEILING_MIN, else c (layers 1 and 2 coincide: no slab, so
-    the ceiling's heightmap triangles at the mouth do not dip below c)."""
+    c = TUNNEL_FLOOR_Z + TUNNEL_H: s for every layer outside the tunnel cavity and where s <
+    c + TUNNEL_CEILING_MIN (the SW building's floor at the south end, the crater pit at the
+    north end); elsewhere inside it TUNNEL_FLOOR_Z - PIPE_DEPTH (layer 0, under the walkways and
+    the half pipe), c (layer 1, the ceiling) and s (layer 2). The slab the heightmap triangles
+    leave between the two kinds of sample at each end is cut away by mouth_cuts()."""
     s = terrain_m(x, y)
-    if not in_cavity(x, y):
+    ceiling = TUNNEL_FLOOR_Z + TUNNEL_H
+    if not in_cavity(x, y) or s < ceiling + TUNNEL_CEILING_MIN:
         return s
     if layer == 0:
         return TUNNEL_FLOOR_Z - PIPE_DEPTH
-    ceiling = TUNNEL_FLOOR_Z + TUNNEL_H
-    if layer == 1 or s < ceiling + TUNNEL_CEILING_MIN:
+    if layer == 1:
         return ceiling
     return s
 
@@ -539,15 +550,72 @@ def read_png16(path):
 
 
 def tunnel_walls():
-    """The tunnel's side walls: one solid layer_gap region (base layer 0) per side, from
-    TUNNEL_X +- TUNNEL_HALF_W outward by TUNNEL_WALL_T, over the cavity's y range."""
+    """The tunnel's side walls: one box per side from TUNNEL_X +- TUNNEL_HALF_W outward by
+    TUNNEL_WALL_T, y TUNNEL_Y0 to TUNNEL_Y1, z TUNNEL_FLOOR_Z - PIPE_DEPTH to the ceiling
+    TUNNEL_FLOOR_Z + TUNNEL_H (buried under the terrain, so the volcano's outside is
+    unchanged)."""
+    lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z + TUNNEL_H
+    hw, w = TUNNEL_HALF_W, TUNNEL_HALF_W + TUNNEL_WALL_T
+    return [box(TUNNEL_X - w, TUNNEL_X - hw, TUNNEL_Y0, TUNNEL_Y1, lo, hi),
+            box(TUNNEL_X + hw, TUNNEL_X + w, TUNNEL_Y0, TUNNEL_Y1, lo, hi)]
+
+
+def mouth_cuts():
+    """Two void layer_gap regions (base layer 1, the ceiling slab) |x - TUNNEL_X| <=
+    TUNNEL_HALF_W + MOUTH_CUT_GAP: y TUNNEL_Y0 - 1 to TUNNEL_Y0 + CELL_M at the south end (an
+    open cut from the SW building's wall to the first full ceiling row) and TUNNEL_Y1 - 1.5 *
+    CELL_M to TUNNEL_Y1 + 1.5 * CELL_M at the north end (inside crater_wall's mouth piece, which
+    refills above the ceiling). Each removes the slab the heightmap triangles slope between a
+    tunnel row and a floor-level row, so the passage is open from floor to ceiling; where both
+    rows are floor-level the slab, and the cut's wall, is empty."""
+    hw = TUNNEL_HALF_W + MOUTH_CUT_GAP
     out = []
-    for side in (-1.0, 1.0):
-        inner = TUNNEL_X + side * TUNNEL_HALF_W
-        outer = TUNNEL_X + side * (TUNNEL_HALF_W + TUNNEL_WALL_T)
-        pts = rect(min(inner, outer), max(inner, outer), TUNNEL_Y0, TUNNEL_Y1 + CELL_M)
-        out.append({"shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
-                    "points_mm": pts})
+    for y0, y1 in ((TUNNEL_Y0 - 1.0, TUNNEL_Y0 + CELL_M),
+                   (TUNNEL_Y1 - 1.5 * CELL_M, TUNNEL_Y1 + 1.5 * CELL_M)):
+        out.append({"shape": "polygon", "sign": "void", "extent": "layer_gap", "base_layer": 1,
+                    "points_mm": rect(TUNNEL_X - hw, TUNNEL_X + hw, y0, y1)})
+    return out
+
+
+def ring_point(r, deg):
+    a = math.radians(deg)
+    return [mm(CRATER_C[0] + r * math.cos(a)), mm(CRATER_C[1] + r * math.sin(a))]
+
+
+def ring_piece(a_in0, a_in1, a_out0, a_out1):
+    """An annulus piece r CRATER_R..R_TOP about CRATER_C: the inner arc from a_in0 to a_in1 and
+    the outer arc back from a_out1 to a_out0 (degrees, counter-clockwise), a point at least every
+    CRATER_WALL_POINT_DEG on each arc."""
+    n_in = max(1, math.ceil((a_in1 - a_in0) / CRATER_WALL_POINT_DEG))
+    n_out = max(1, math.ceil((a_out1 - a_out0) / CRATER_WALL_POINT_DEG))
+    pts = [ring_point(CRATER_R, a_in0 + (a_in1 - a_in0) * i / n_in) for i in range(n_in + 1)]
+    pts += [ring_point(R_TOP, a_out1 - (a_out1 - a_out0) * i / n_out) for i in range(n_out + 1)]
+    return pts
+
+
+def crater_wall():
+    """The shaft's wall as solid z_span regions over the annulus r CRATER_R..R_TOP about CRATER_C,
+    up to RIM_Z - CRATER_WALL_TOP_DROP (just under the heightmap rim, so the rim draws once):
+    the mouth piece between the lines x = TUNNEL_X +- (TUNNEL_HALF_W + MOUTH_JAMB_GAP) south of
+    the centre from the tunnel's ceiling TUNNEL_FLOOR_Z + TUNNEL_H up, and the rest of the ring
+    in CRATER_WALL_SECTORS pieces from CRATER_FLOOR_Z up, each joining its neighbours along a
+    straight edge."""
+    w = TUNNEL_HALF_W + MOUTH_JAMB_GAP
+    di = math.degrees(math.asin(w / CRATER_R))
+    do = math.degrees(math.asin(w / R_TOP))
+    top = mm(RIM_Z - CRATER_WALL_TOP_DROP)
+
+    def region(pts, z0):
+        return {"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
+                "points_mm": pts, "z_min_mm": mm(z0), "z_max_mm": top}
+
+    out = [region(ring_piece(270.0 - di, 270.0 + di, 270.0 - do, 270.0 + do),
+                  TUNNEL_FLOOR_Z + TUNNEL_H)]
+    n = CRATER_WALL_SECTORS
+    for k in range(n):
+        a_in = [lerp(270.0 + di, 630.0 - di, (k + j) / n) for j in (0, 1)]
+        a_out = [lerp(270.0 + do, 630.0 - do, (k + j) / n) for j in (0, 1)]
+        out.append(region(ring_piece(a_in[0], a_in[1], a_out[0], a_out[1]), CRATER_FLOOR_Z))
     return out
 
 
@@ -576,13 +644,9 @@ def spiral_platforms():
 
 
 def regions():
-    """The tunnel's side walls, the crater void circle (which re-opens the walls' north ends
-    inside the crater), then the spiral platforms inside it."""
-    return tunnel_walls() + [
-        {"shape": "circle", "sign": "void", "extent": "z_span", "base_layer": 0,
-         "center_mm": [mm(CRATER_C[0]), mm(CRATER_C[1])], "radius_mm": mm(CRATER_R),
-         "z_min_mm": mm(CRATER_FLOOR_Z), "z_max_mm": mm(RIM_Z + CRATER_CUT_CLEARANCE)},
-    ] + spiral_platforms()
+    """The tunnel's mouth cuts, the crater wall (which refills above the north cut), then the
+    spiral platforms against it."""
+    return mouth_cuts() + crater_wall() + spiral_platforms()
 
 
 def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
@@ -658,7 +722,7 @@ def east_building():
 def sw_building():
     """The SW building: north, east, south and west walls WALL_T thick from SW_WALL_Z0 to
     SW_ROOF_Z (south and west along the map border), the north wall open only at the tunnel mouth
-    (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the tunnel sill),
+    (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the terrain),
     the east wall open only at PIPE_OPENING, a roof over the whole site and one slab per
     FLOOR_TOPS entry spanning x ARMORY_X0 to the east wall's inner face and y from the south
     wall's inner face to the north wall's."""
@@ -692,14 +756,15 @@ def groove_section():
 
 
 def groove_straight(x, y0, y1):
-    """The half pipe along x from y0 to y1 (heading north), axis at TUNNEL_FLOOR_Z, as equal arc
+    """The half pipe along x from y0 to y1 (heading north), axis at TUNNEL_FLOOR_Z -
+    HALF_PIPE_DROP (lips just under the walkways' tops, so no top is drawn twice), as equal arc
     segments of at most HALF_PIPE_SEGMENT_MAX each."""
     n = math.ceil((y1 - y0) / HALF_PIPE_SEGMENT_MAX)
     step = (y1 - y0) / n
     out = []
     for i in range(n):
         record = {"kind": "arc", "center_mm": [mm(x), mm(y0 + (i + 0.5) * step),
-                                               mm(TUNNEL_FLOOR_Z)],
+                                               mm(TUNNEL_FLOOR_Z - HALF_PIPE_DROP)],
                   "yaw_deg": 0.0, "length_mm": mm(step)}
         record.update(groove_section())
         out.append(record)
@@ -708,8 +773,8 @@ def groove_straight(x, y0, y1):
 
 def groove_bend(cx, cy, yaw_deg):
     """A 90-degree bend of the half pipe about (cx, cy), centre line BEND_R out, sweeping
-    counter-clockwise from the direction yaw_deg, axis at TUNNEL_FLOOR_Z."""
-    record = {"kind": "bend", "center_mm": [mm(cx), mm(cy), mm(TUNNEL_FLOOR_Z)],
+    counter-clockwise from the direction yaw_deg, axis at TUNNEL_FLOOR_Z - HALF_PIPE_DROP."""
+    record = {"kind": "bend", "center_mm": [mm(cx), mm(cy), mm(TUNNEL_FLOOR_Z - HALF_PIPE_DROP)],
               "yaw_deg": yaw_deg, "bend_radius_mm": mm(BEND_R), "bend_deg": 90.0}
     record.update(groove_section())
     return record
@@ -743,25 +808,22 @@ def bend_strip_edges():
 
 
 def tunnel_floor():
-    """The tunnel's floor, every box from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z: a sill
-    TUNNEL_WALL_T past either side of the tunnel from one cell inside the SW building to
-    TUNNEL_Y0 and a cap across the tunnel from TUNNEL_Y1 one cell into the crater (closing the
-    cavity's heightmap slopes at both ends); then the walkways, covering the tunnel's width
-    outside the half pipe (more than HALF_PIPE_R + HALF_PIPE_T from its centre line) and never
-    reaching inside HALF_PIPE_R of it: west of the south lane up to the S, east of the north lane
-    from the S, the two squares inside the bends and the strips (bend_strip_edges) outside
-    them."""
+    """The tunnel's walkways, every box from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z,
+    covering the tunnel's width outside the half pipe (more than HALF_PIPE_R + HALF_PIPE_T from
+    its centre line) and never reaching inside HALF_PIPE_R of it: west of the south lane from
+    TUNNEL_Y0 up to the S and east of the north lane from the S to the cavity's last sample row,
+    both reaching HALF_PIPE_T / 2 into the shell,
+    where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside the bends
+    and the strips (bend_strip_edges) outside them."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
-    w = TUNNEL_HALF_W + TUNNEL_WALL_T
     x, hw, lane = TUNNEL_X, TUNNEL_HALF_W, HALF_PIPE_LANE_DX
+    y_end = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
     r_out = HALF_PIPE_R + HALF_PIPE_T
     inner = BEND_R - r_out
     outer = BEND_R + r_out
     ys, yn = Y_MID - BEND_R, Y_MID + BEND_R
-    out = [box(x - w, x + w, TUNNEL_Y0 - CELL_M, TUNNEL_Y0, lo, hi),
-           box(x - hw, x + hw, TUNNEL_Y1, TUNNEL_Y1 + CELL_M, lo, hi),
-           box(x - hw, x + lane - r_out, TUNNEL_Y0, ys, lo, hi),
-           box(x - lane + r_out, x + hw, yn, TUNNEL_Y1, lo, hi),
+    out = [box(x - hw, x + lane - r_out + HALF_PIPE_T / 2, TUNNEL_Y0, ys, lo, hi),
+           box(x - lane + r_out - HALF_PIPE_T / 2, x + hw, yn, y_end, lo, hi),
            box(x, x + inner, ys, ys + inner, lo, hi),
            box(x - inner, x, yn - inner, yn, lo, hi)]
     edges = bend_strip_edges()
@@ -869,10 +931,10 @@ def pillars():
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
     stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe, the booth pads, the
-    tunnel's half pipe and its floor."""
+    tunnel's side walls, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + sw_building() +
-            leaky_pipe() + booth_pads() + half_pipe() + tunnel_floor())
+            leaky_pipe() + booth_pads() + tunnel_walls() + half_pipe() + tunnel_floor())
 
 
 def rect(x0, x1, y0, y1):

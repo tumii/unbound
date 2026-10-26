@@ -122,13 +122,16 @@ class GenTutorialTerrainTest(unittest.TestCase):
             self.assertGreaterEqual(g.runout(float(y)), prev)
             prev = g.runout(float(y))
 
-    def test_volcano_is_floor_inside_the_crater_and_rim_out_to_r_top(self):
+    def test_volcano_is_floor_inside_the_pit_and_rim_out_to_r_top(self):
         g = gen_tutorial
         cx, cy = g.CRATER_C
         for deg in range(0, 360, 30):
             a = math.radians(deg)
             self.assertEqual(g.volcano_z(cx, cy), g.CRATER_FLOOR_Z)
-            for d in (g.CRATER_R, (g.CRATER_R + g.R_TOP) / 2.0, g.R_TOP):
+            for d in (g.CRATER_R, g.CRATER_PIT_R - 0.01):
+                self.assertEqual(g.volcano_z(cx + d * math.cos(a), cy + d * math.sin(a)),
+                                 g.CRATER_FLOOR_Z)
+            for d in (g.CRATER_PIT_R, g.R_TOP):
                 self.assertEqual(g.volcano_z(cx + d * math.cos(a), cy + d * math.sin(a)), g.RIM_Z)
 
     def test_volcano_flank_lies_below_the_rim(self):
@@ -154,7 +157,7 @@ class GenTutorialTerrainTest(unittest.TestCase):
 
 
 class TutorialOutputTest(unittest.TestCase):
-    """The checked-in manifest's layer step and its crater void region."""
+    """The checked-in manifest's layer step and its crater wall regions."""
 
     def setUp(self):
         with open(os.path.join(HERE, "tutorial.json"), encoding="utf-8") as f:
@@ -163,15 +166,9 @@ class TutorialOutputTest(unittest.TestCase):
     def test_layer_step_is_three_millimetres(self):
         self.assertEqual(self.manifest["layers"][0]["z_step_mm"], 3)
 
-    def test_the_crater_void_circle_is_a_region(self):
-        g = gen_tutorial
-        circles = [r for r in self.manifest["regions"] if r["shape"] == "circle"]
-        self.assertEqual(len(circles), 1)
-        r = circles[0]
-        self.assertEqual(r["shape"], "circle")
-        self.assertEqual(r["sign"], "void")
-        self.assertEqual(r["center_mm"], [g.mm(g.CRATER_C[0]), g.mm(g.CRATER_C[1])])
-        self.assertEqual(r["radius_mm"], g.mm(g.CRATER_R))
+    def test_the_crater_wall_regions_are_in_the_manifest(self):
+        for r in gen_tutorial.crater_wall():
+            self.assertIn(r, self.manifest["regions"])
 
 
 class GenTutorialRoundOneTest(unittest.TestCase):
@@ -344,15 +341,15 @@ class GenTutorialFinaleTest(unittest.TestCase):
     """in_cavity, layer_m, tunnel_walls, spiral_platforms, half_pipe, bend_strip_edges,
     tunnel_floor, the finale zones and the volcano_bottom spawn against their docstrings."""
 
-    def test_in_cavity_spans_the_tunnel_width_plus_a_cell_from_y0_to_a_cell_past_y1(self):
+    def test_in_cavity_spans_the_tunnel_width_plus_a_cell_from_y0_to_y1(self):
         g = gen_tutorial
         w = g.TUNNEL_HALF_W + g.CELL_M
         self.assertTrue(g.in_cavity(g.TUNNEL_X, g.Y_MID))
         self.assertTrue(g.in_cavity(g.TUNNEL_X + w, g.TUNNEL_Y0))
-        self.assertTrue(g.in_cavity(g.TUNNEL_X - w, g.TUNNEL_Y1 + g.CELL_M))
+        self.assertTrue(g.in_cavity(g.TUNNEL_X - w, g.TUNNEL_Y1))
         self.assertFalse(g.in_cavity(g.TUNNEL_X + w + 0.01, g.Y_MID))
         self.assertFalse(g.in_cavity(g.TUNNEL_X, g.TUNNEL_Y0 - 0.01))
-        self.assertFalse(g.in_cavity(g.TUNNEL_X, g.TUNNEL_Y1 + g.CELL_M + 0.01))
+        self.assertFalse(g.in_cavity(g.TUNNEL_X, g.TUNNEL_Y1 + 0.01))
 
     def test_layer_m_is_the_terrain_on_every_layer_outside_the_cavity(self):
         g = gen_tutorial
@@ -370,28 +367,31 @@ class GenTutorialFinaleTest(unittest.TestCase):
             for dx in (0.0, 4.0, -4.0):
                 x = g.TUNNEL_X + dx
                 s = g.terrain_m(x, y)
-                self.assertEqual(g.layer_m(0, x, y), g.TUNNEL_FLOOR_Z - g.PIPE_DEPTH)
-                self.assertEqual(g.layer_m(1, x, y), c)
                 if s >= c + g.TUNNEL_CEILING_MIN:
+                    self.assertEqual(g.layer_m(0, x, y), g.TUNNEL_FLOOR_Z - g.PIPE_DEPTH)
+                    self.assertEqual(g.layer_m(1, x, y), c)
                     self.assertEqual(g.layer_m(2, x, y), s, (x, y))
                     checked_deep += 1
                 else:
-                    self.assertEqual(g.layer_m(2, x, y), c, (x, y))
+                    for layer in range(3):
+                        self.assertEqual(g.layer_m(layer, x, y), s, (layer, x, y))
             y += 1.0
         self.assertGreater(checked_deep, 0)
 
     def test_terrain_grid_defaults_to_the_top_layer(self):
         self.assertEqual(gen_tutorial.terrain_grid(), gen_tutorial.terrain_grid(2))
 
-    def test_tunnel_walls_are_two_solid_layer_gaps_flanking_the_tunnel(self):
+    def test_tunnel_walls_are_two_boxes_flanking_the_tunnel(self):
         g = gen_tutorial
         walls = g.tunnel_walls()
         self.assertEqual(len(walls), 2)
         sides = []
         for w in walls:
-            self.assertEqual((w["sign"], w["extent"], w["base_layer"]), ("solid", "layer_gap", 0))
-            xs = [p[0] for p in w["points_mm"]]
-            ys = [p[1] for p in w["points_mm"]]
+            self.assertEqual(w["kind"], "box")
+            (cx, cy, cz), (hx, hy, hz) = w["center_mm"], w["half_mm"]
+            self.assertEqual(cz + hz, g.mm(g.TUNNEL_FLOOR_Z + g.TUNNEL_H))
+            xs = [cx - hx, cx + hx]
+            ys = [cy - hy, cy + hy]
             inner = min(xs) if min(xs) >= g.mm(g.TUNNEL_X) else max(xs)
             outer = max(xs) if inner == min(xs) else min(xs)
             self.assertEqual(abs(inner - g.mm(g.TUNNEL_X)), g.mm(g.TUNNEL_HALF_W))
@@ -422,12 +422,12 @@ class GenTutorialFinaleTest(unittest.TestCase):
                 self.assertGreaterEqual(a, -0.01, k)
                 self.assertLessEqual(a, g.PLATFORM_SPAN_DEG + 0.01, k)
 
-    def test_regions_list_the_platforms_after_the_crater_void(self):
-        regions = gen_tutorial.regions()
-        void = [i for i, r in enumerate(regions) if r["shape"] == "circle" and r["sign"] == "void"]
-        self.assertEqual(len(void), 1)
-        self.assertEqual(regions[-gen_tutorial.PLATFORMS:], gen_tutorial.spiral_platforms())
-        self.assertLess(void[0], len(regions) - gen_tutorial.PLATFORMS)
+    def test_regions_list_the_platforms_after_the_crater_wall(self):
+        g = gen_tutorial
+        regions = g.regions()
+        self.assertEqual(regions[-g.PLATFORMS:], g.spiral_platforms())
+        wall = g.crater_wall()
+        self.assertEqual(regions[-g.PLATFORMS - len(wall):-g.PLATFORMS], wall)
 
     def test_half_pipe_is_two_lanes_joined_by_two_quarter_bends(self):
         g = gen_tutorial
@@ -440,11 +440,11 @@ class GenTutorialFinaleTest(unittest.TestCase):
             self.assertEqual(b["bend_radius_mm"], g.mm(g.BEND_R))
             self.assertEqual(b["center_mm"][0], g.mm(g.TUNNEL_X))
             self.assertLess(abs(b["center_mm"][1] - g.mm(g.Y_MID)), g.mm(6.0))
-            self.assertEqual(b["center_mm"][2], g.mm(g.TUNNEL_FLOOR_Z))
+            self.assertEqual(b["center_mm"][2], g.mm(g.TUNNEL_FLOOR_Z - g.HALF_PIPE_DROP))
         for a in arcs:
             self.assertEqual(a["radius_mm"], g.mm(g.HALF_PIPE_R))
             self.assertEqual((a["sweep_start_deg"], a["sweep_deg"]), (270.0, 180.0))
-            self.assertEqual(a["center_mm"][2], g.mm(g.TUNNEL_FLOOR_Z))
+            self.assertEqual(a["center_mm"][2], g.mm(g.TUNNEL_FLOOR_Z - g.HALF_PIPE_DROP))
             self.assertLessEqual(a["length_mm"], g.mm(g.HALF_PIPE_SEGMENT_MAX))
             south = a["center_mm"][1] < g.mm(g.Y_MID)
             want = g.TUNNEL_X + (g.HALF_PIPE_LANE_DX if south else -g.HALF_PIPE_LANE_DX)
