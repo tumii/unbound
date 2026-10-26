@@ -37,10 +37,9 @@ inline constexpr ExactSpeed k_action_shooter_velocity_tolerance = 20'000 * (mm /
 ///   author's START-of-tick energy covers its suit's `dash_energy_cost`.
 [[nodiscard]] bool dashGate(PlayerState const& prev, std::array<std::int8_t, 3> const& thrust);
 
-/// \brief The jump gate: the body is on the ground and not jetting this tick
-///   (`grounded_not_jetting`) and the jump cooldown, already decayed by this tick, is at or below
-///   0.
-[[nodiscard]] bool jumpGate(bool grounded_not_jetting, NanosecondI64 decayed_jump_cooldown);
+/// \brief The jump gate: the body is on the ground this tick (`grounded`, jetting or not) and the
+///   jump cooldown, already decayed by this tick, is at or below 0.
+[[nodiscard]] bool jumpGate(bool grounded, NanosecondI64 decayed_jump_cooldown);
 
 /// \brief The slot-switch gate: `slot` names an inventory slot (`< k_inventory_slot_count`) whose
 ///   weapon is not `k_none` and that is not `prev.live.slots.current`.
