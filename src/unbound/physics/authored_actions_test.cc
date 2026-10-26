@@ -2390,5 +2390,91 @@ TEST(LateApplyTest, ALateBouncyRoundCrossingARubberPatchBouncesLikeTheInTimeRoun
     EXPECT_FALSE(sameVelocity(plain_round->live.velocity, late_round->live.velocity));
 }
 
+// --- jump with jet ---
+
+TEST(JumpGateTest, OpensOnTheGroundWithTheCooldownAtOrBelowZero) {
+    EXPECT_TRUE(jumpGate(true, 0 * ns));
+    EXPECT_TRUE(jumpGate(true, -1 * ns));
+    EXPECT_FALSE(jumpGate(true, k_physics_tick_ns * ns));
+    EXPECT_FALSE(jumpGate(false, 0 * ns));
+}
+
+PlayerInputState jumpJet(bool jump, bool jet) {
+    PlayerInputState in;
+    in.intents.jump_pressed = jump;
+    in.controls.jet_held = jet;
+    in.controls.thrust_z = jet ? 1 : 0;
+    return in;
+}
+
+TEST(JumpWithJetTest, AGroundedJumpAndJetBothApplyAndLiftHigherThanTheJetAlone) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState const w0 = loneAuthor(suit);
+        Decided const both = decide(w0, jumpJet(true, true), map);
+        Decided const jet = decide(w0, jumpJet(false, true), map);
+        Decided const jump = decide(w0, jumpJet(true, false), map);
+        std::string const name(suit::displayName(suit));
+        EXPECT_TRUE(onlyOfKind(both.actions, ActionKind::k_jump).has_value()) << name;
+        EXPECT_TRUE(onlyOfKind(jump.actions, ActionKind::k_jump).has_value()) << name;
+        EXPECT_FALSE(onlyOfKind(jet.actions, ActionKind::k_jump).has_value()) << name;
+        EXPECT_GT(author(both.world).live.body.velocity.z, author(jet.world).live.body.velocity.z)
+            << name;
+        EXPECT_EQ(author(both.world).live.body.jump_cooldown_remaining, k_jump_min_interval)
+            << name;
+        EXPECT_EQ(author(jump.world).live.body.jump_cooldown_remaining, k_jump_min_interval)
+            << name;
+    }
+}
+
+TEST(JumpWithJetTest, AnAirborneBodyJettingDoesNotJump) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState w0 = loneAuthor(suit);
+        PlayerState& a = w0.agents[0];
+        a.live.body.position = pointAt(0, 0, 5000);
+        a.live.body.prev_position = a.live.body.position;
+        a.live.body.grounded = false;
+        Decided const d = decide(w0, jumpJet(true, true), map);
+        EXPECT_FALSE(onlyOfKind(d.actions, ActionKind::k_jump).has_value())
+            << suit::displayName(suit);
+    }
+}
+
+TEST(JumpWithJetTest, AGroundedJettingBodyOnJumpCooldownDoesNotJump) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState w0 = loneAuthor(suit);
+        w0.agents[0].live.body.jump_cooldown_remaining = k_jump_min_interval;
+        Decided const d = decide(w0, jumpJet(true, true), map);
+        EXPECT_FALSE(onlyOfKind(d.actions, ActionKind::k_jump).has_value())
+            << suit::displayName(suit);
+    }
+}
+
+TEST(JumpWithJetTest, AnInTimeJumpOnAGroundedJettingTickApplies) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : allSuits()) {
+        WorldState const w0 = loneAuthor(suit);
+        PlayerInputState in = jumpJet(true, true);
+        Decided const d = decide(w0, in, map);
+        std::optional<AgentAction> const jump = onlyOfKind(d.actions, ActionKind::k_jump);
+        ASSERT_TRUE(jump.has_value()) << suit::displayName(suit);
+        in.controls.tick = nextTick(w0.tick);
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in.controls, {*jump}));
+        WorldStepEvents events;
+        WorldState const applied = stepWorld(w0, wi, map, nullptr, &events);
+        EXPECT_TRUE(events.rejected_actions.empty()) << suit::displayName(suit);
+        bool applied_jump = false;
+        for (AgentActionRecord const& r : events.actions) {
+            applied_jump = applied_jump || (r.agent_id == k_author && r.action.seq == jump->seq);
+        }
+        EXPECT_TRUE(applied_jump) << suit::displayName(suit);
+        EXPECT_EQ(author(applied).live.body.jump_cooldown_remaining, k_jump_min_interval)
+            << suit::displayName(suit);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
