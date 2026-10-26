@@ -671,6 +671,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
+    // ISSUE 26-10-26-12 A jump pressed on a tick with the jet held never fires
     bool const jetting = input.controls.jet_held &&
                          (prev.live.body.jetting ? prev.live.vitals.energy > 0
                                                  : static_cast<double>(prev.live.vitals.energy) >=

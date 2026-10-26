@@ -160,6 +160,7 @@ FlightResult flyFromPlatform(GameMap const& map, suit::SuitType suit, FlightPlan
     std::int64_t reach = 0;
     for (std::size_t i = std::min(first, samples.size() - 1); i < end; ++i) {
         apex = std::max(apex, samples[i].z_mm);
+        // ISSUE 26-10-26-13 reach takes the largest x, the header says the last x
         if (samples[i].z_mm >= k_platform_top_mm)
             reach = std::max<std::int64_t>(reach, samples[i].x_mm);
     }
