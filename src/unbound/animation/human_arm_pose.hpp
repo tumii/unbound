@@ -39,9 +39,8 @@
 // The suit's own two human arms, posed to hold what the current carrier holds: the right hand on
 // a held weapon's grip, the left hand steadying it, the left arm stretched along the aim (the
 // wrist laser) or taking the melee grip off its forearm rail, swinging it and putting it back; the
-// static ready pose otherwise. Each
-// arm places its palm on a hand target and solves the wrist behind it (the hand's boxes are
-// hand_pose.hpp).
+// static ready pose otherwise. Each arm places its palm on a hand target and solves the wrist
+// behind it (the hand's boxes are hand_pose.hpp).
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
 // caller-supplied aim and time) alone.
 namespace unbound {
@@ -497,6 +496,13 @@ struct HandTarget {
 ///   `right = arm.hand_up`, `up = cross(right, forward)`, half extents
 ///   `weaponFrameVec(weaponFoldedHalfExtents(w))`, centred so that `gripPalmPoint(box, w, suit,
 ///   k_right) == palmCenter(suit, arm)`. Reads only `arm`'s wrist and hand axes. Pure.
+///   On a settled side-arm hold it is the held gun: with `arm = humanArmPoses(state, aim, now,
+///   motion, presentation).right`, `slotSwitchProgress(state, now) == 1`, the current slot on the
+///   side-arm carrier and `w` its weapon, it equals `heldWeaponPose(state, aim)` (centre within
+///   1e-6 mm, axes within 1e-9, half extents exactly) whenever the right wrist target lies within
+///   the arm's reach and is not turned at the inner reach (`settledHoldArms`' grip: the hand's
+///   axes are then `B.forward` and `B.right` and its palm `gripPalmPoint(B, w, suit, k_right)`), so
+///   `weaponBoxPoses`' switch from the snap pose's gun to `heldWeaponPose` at `t = 1` is seamless.
 /// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
 ///   `suit` valid.
 [[nodiscard]] inline WeaponBoxPose sidearmInHandBox(suit::SuitType suit, weapon::WeaponType w,

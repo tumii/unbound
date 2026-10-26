@@ -1,6 +1,6 @@
 // largeArmPose (the heavy's large carrier arm as the two-segment weapon arm): on the hanging
 // gun's rest claw anchor, the ready pose mid-draw, the drawn reach measured, no snap across
-// pitch, determinism;.
+// pitch, determinism.
 #include "src/unbound/animation/large_arm_pose.hpp"
 
 #include <gtest/gtest.h>
