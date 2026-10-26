@@ -157,7 +157,7 @@ TEST(TutorialNextMapTest, BowlRisesFromTheValleyToTheHills) {
         double previous = layer0(nextMap(), k_x_b, sign * 6.0);
         for (double ay = 8.0; ay <= 60.0; ay += 2.0) {
             double const z = layer0(nextMap(), k_x_b, sign * ay);
-            EXPECT_GE(z, previous - 0.5) << "y=" << sign * ay;
+            EXPECT_GE(z, previous) << "y=" << sign * ay;
             EXPECT_LE(std::abs(z - previous), 2.0) << "y=" << sign * ay;
             previous = z;
         }

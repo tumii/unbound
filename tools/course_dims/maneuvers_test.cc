@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
@@ -74,6 +75,53 @@ TEST(RunManeuverTest, StaysGroundedUntilTheJumpThenRises) {
     for (std::size_t i = 6; i < samples.size(); ++i)
         rose = rose || samples[i].z_mm > samples[0].z_mm;
     EXPECT_TRUE(rose);
+}
+
+std::int64_t apexZ(std::vector<Sample> const& samples) {
+    std::int64_t top = samples.front().z_mm;
+    for (Sample const& s : samples) top = std::max(top, s.z_mm);
+    return top;
+}
+
+Maneuver jetHold(std::int32_t jet_ticks) {
+    Maneuver m = climbManeuver(4, 300);
+    m.plan.jet_ticks = jet_ticks;
+    return m;
+}
+
+TEST(RunManeuverTest, JetTicksDefaultsToTheWholeRun) {
+    EXPECT_EQ(FlightPlan{}.jet_ticks, -1);
+    Maneuver m = climbManeuver(4, 300);
+    std::vector<Sample> const held = runManeuver(map(), m);
+    EXPECT_GT(apexZ(held), apexZ(runManeuver(map(), jetHold(0))));
+}
+
+TEST(RunManeuverTest, BoundedJetHoldMatchesTheWholeRunUntilItsRelease) {
+    constexpr std::int32_t k_hold = 30;
+    std::vector<Sample> const held = runManeuver(map(), jetHold(-1));
+    std::vector<Sample> const bounded = runManeuver(map(), jetHold(k_hold));
+    ASSERT_EQ(held.size(), bounded.size());
+    // Ticks 0..jump_tick+hold run the same inputs: the state before the release tick agrees.
+    std::size_t const same = 4 + k_hold + 1;
+    for (std::size_t i = 0; i < same; ++i) EXPECT_EQ(held[i], bounded[i]) << "sample " << i;
+    EXPECT_NE(held, bounded);
+}
+
+TEST(RunManeuverTest, LongerJetHoldClimbsAtLeastAsHigh) {
+    std::int64_t previous = apexZ(runManeuver(map(), jetHold(0)));
+    for (std::int32_t hold : {10, 40, 120, -1}) {
+        std::int64_t const apex = apexZ(runManeuver(map(), jetHold(hold)));
+        EXPECT_GE(apex, previous) << "jet_ticks=" << hold;
+        previous = apex;
+    }
+    EXPECT_GT(apexZ(runManeuver(map(), jetHold(-1))), apexZ(runManeuver(map(), jetHold(0))));
+}
+
+TEST(RunManeuverTest, ZeroJetTicksIsTheJumpWithoutThrust) {
+    Maneuver no_jet = jetHold(0);
+    Maneuver no_thrust = jetHold(-1);
+    no_thrust.plan.thrust_z = 0;
+    EXPECT_LE(apexZ(runManeuver(map(), no_jet)), apexZ(runManeuver(map(), no_thrust)));
 }
 
 TEST(FlyFromPlatformTest, JetJumpFliesForEverySuit) {
