@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,13 +18,18 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/events.hpp"
 
 // tutorial/course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
@@ -217,6 +224,104 @@ TEST(CourseZoneNamesTest, EveryCourseNameIsUniqueAndNonEmpty) {
     EXPECT_EQ(std::adjacent_find(sorted.begin(), sorted.end()), sorted.end());
 }
 
+TEST(BlockerZoneNameTest, NamesEachGroupAsDocumented) {
+    EXPECT_EQ(blockerZoneName(0), "entry_1");
+    EXPECT_EQ(blockerZoneName(1), "entry_2");
+    EXPECT_EQ(blockerZoneName(2), "entry_3");
+    EXPECT_EQ(blockerZoneName(3), "grenade_targets");
+    EXPECT_EQ(blockerZoneName(4), "entry_4");
+}
+
+// -- tutorialModeRules / teams ----------------------------------------------------------------
+
+TEST(TutorialModeRulesTest, IsRoamWithTwoTeamsAndOtherwiseRoamsRules) {
+    ModeRules const rules = tutorialModeRules();
+    EXPECT_EQ(rules.kind, ModeKind::k_roam);
+    EXPECT_EQ(rules.team_count, 2);
+    ModeRules roam_with_two = rulesFor(ModeKind::k_roam);
+    roam_with_two.team_count = 2;
+    EXPECT_EQ(rules, roam_with_two);
+}
+
+TEST(TutorialTeamsTest, EgoAndBossPlayForDistinctTeamsInsideTheTutorialsTeamCount) {
+    EXPECT_NE(k_core_team, k_deep_team);
+    for (std::uint8_t const team : {k_core_team, k_deep_team}) {
+        EXPECT_GE(team, 1);
+        EXPECT_LE(team, tutorialModeRules().team_count);
+    }
+}
+
+// -- meleeReachesBlock: reach, arc and the overlap case ----------------------------------------
+
+constexpr double k_block_half_mm = 100.0;
+
+double meleeRangeMm() { return meleeOf(weapon::WeaponType::k_melee).range.numerical_value_in(mm); }
+
+// The capsule centre of a light suit whose feet are at the origin.
+double capsuleCentreZMm() {
+    return suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) / 2.0;
+}
+
+MeleeSwingEvent swingFacing(double yaw_rad, double pitch_rad) {
+    MeleeSwingEvent swing;
+    swing.owner = 1;
+    swing.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    swing.yaw = yawToQuantum(yaw_rad);
+    swing.pitch = pitchToQuantum(pitch_rad);
+    return swing;
+}
+
+// A small cube block whose nearest face point to the capsule centre lies `gap_mm` away along the
+// unit direction (dx, dy, dz) (the cube is centred one half extent further along it).
+DeployableState blockAlong(double dx, double dy, double dz, double gap_mm) {
+    double const c = gap_mm + k_block_half_mm;
+    DeployableState block;
+    block.spawn.center = Vec3Point<ExactLength>{
+        exactLengthFromMm(std::llround(dx * c)), exactLengthFromMm(std::llround(dy * c)),
+        exactLengthFromMm(std::llround(capsuleCentreZMm() + dz * c))};
+    ExactLength const h = exactLengthFromMm(std::llround(k_block_half_mm));
+    block.spawn.half_extents = Vec3<ExactLength>{h, h, h};
+    block.spawn.yaw = 0;
+    return block;
+}
+
+bool reaches(MeleeSwingEvent const& swing, DeployableState const& block) {
+    return meleeReachesBlock(swing, suit::SuitType::k_light, weapon::WeaponType::k_melee, block);
+}
+
+TEST(MeleeReachesBlockTest, ABlockStraightAheadWithinRangeIsReached) {
+    EXPECT_TRUE(reaches(swingFacing(0.0, 0.0), blockAlong(1, 0, 0, meleeRangeMm() / 2.0)));
+}
+
+TEST(MeleeReachesBlockTest, TheSameBlockHalfAMetreBeyondRangeIsNotReached) {
+    EXPECT_FALSE(reaches(swingFacing(0.0, 0.0), blockAlong(1, 0, 0, meleeRangeMm() + 500.0)));
+}
+
+TEST(MeleeReachesBlockTest, ABlockBehindTheSwingIsNotReached) {
+    EXPECT_FALSE(
+        reaches(swingFacing(std::numbers::pi, 0.0), blockAlong(1, 0, 0, meleeRangeMm() / 2.0)));
+}
+
+TEST(MeleeReachesBlockTest, ABlockBesideTheSwingOutsideItsArcIsNotReached) {
+    ASSERT_GT(meleeOf(weapon::WeaponType::k_melee).half_angle_cos, 0.0)
+        << "test premise: the arc is narrower than a half circle";
+    EXPECT_FALSE(reaches(swingFacing(0.0, 0.0), blockAlong(0, 1, 0, meleeRangeMm() / 2.0)));
+}
+
+TEST(MeleeReachesBlockTest, PitchingDownTowardABlockBelowReachesIt) {
+    double const pitch = -std::numbers::pi / 6.0;
+    EXPECT_TRUE(reaches(swingFacing(0.0, pitch),
+                        blockAlong(std::cos(pitch), 0, std::sin(pitch), meleeRangeMm() / 2.0)));
+}
+
+TEST(MeleeReachesBlockTest, ABlockOverlappingTheCapsuleCentreIsReachedFacingAnyWay) {
+    DeployableState block = blockAlong(1, 0, 0, 0.0);
+    block.spawn.center =
+        Vec3Point<ExactLength>{0 * mm, 0 * mm, exactLengthFromMm(std::llround(capsuleCentreZMm()))};
+    EXPECT_TRUE(reaches(swingFacing(0.0, 0.0), block));
+    EXPECT_TRUE(reaches(swingFacing(std::numbers::pi, 0.0), block));
+}
+
 std::size_t countKind(std::span<BlockKind const> set, BlockKind kind) {
     return static_cast<std::size_t>(std::count(set.begin(), set.end(), kind));
 }
@@ -380,6 +485,14 @@ TEST(ResolveCourseMapTest, AMissingRequiredZoneReportsExactlyThatName) {
     map.zones[zoneIndexNamed(map, "gap")].name = "renamed_away";
     EXPECT_EQ(resolveCourseMap(map).problems,
               std::vector<std::string>{"course zone " + quoted("gap") + " missing"});
+}
+
+TEST(ResolveCourseMapTest, AMissingGrenadeTargetsZoneIsReportedFirstInPassOne) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "grenade_targets")].name = "renamed_away";
+    std::vector<std::string> const problems = resolveCourseMap(map).problems;
+    ASSERT_FALSE(problems.empty());
+    EXPECT_EQ(problems.front(), "course zone " + quoted("grenade_targets") + " missing");
 }
 
 TEST(ResolveCourseMapTest, ACaptureKindZoneIsReported) {
