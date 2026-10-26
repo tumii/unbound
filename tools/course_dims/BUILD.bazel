@@ -10,7 +10,7 @@ cc_library(
     hdrs = ["maneuvers.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/app:session",
+        "//src/unbound/rules:spawn_state",
         "//src/unbound/server:game_server",
         "//src/unbound/world",
         "//unbound/common:angle",
