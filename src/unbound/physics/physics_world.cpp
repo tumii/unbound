@@ -1222,6 +1222,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // map has no layer above the bearing one, so both depths are zero and this
     // never engages.
     if (contact0.face.has_value() && contact0.face->origin == FaceOrigin::k_layer) {
+        // ISSUE 26-10-27-02 pinchDepth treats a zero gap to the next layer as a wall at any height
         MilliMeterF64 const depth_start =
             pinchDepth(map, contact0.face->index, start_feet.x, start_feet.y, volume.heightMm());
         MilliMeterF64 const depth_end =
