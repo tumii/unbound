@@ -7,9 +7,9 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"

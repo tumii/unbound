@@ -1,0 +1,75 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# The tutorial: the course's step table, its map side, the director that runs it between ticks on
+# the local physics thread, the boss script and the shell-side state. tutorial reaches game,
+# kinematics, rules, server, shell, state, sync, ui and world, never physics, render, net or app.
+package(default_visibility = ["//visibility:public"])
+
+# The course as one constexpr table, a row per phase: texts, target zone, completion rule, entry
+# effect, checklist group, unlocks, inventory and popup.
+cc_library(
+    name = "steps",
+    hdrs = ["steps.hpp"],
+    deps = [
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
+# The course's map side: zone names, blocker groups and their deployables, resolveCourseMap,
+# the boss's loadout and the agent ids.
+cc_library(
+    name = "course",
+    srcs = ["course.cpp"],
+    hdrs = ["course.hpp"],
+    deps = [
+        ":steps",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:deployable",
+    ],
+)
+
+# course.hpp's own data contract (phase table, boss loadout, placed deployables) plus physics
+# checks driven against the real baked maps/tutorial.fpsmap.
+cc_test(
+    name = "course_test",
+    srcs = ["course_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":course",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# maps/tutorial.fpsmap checked against its documented numbers: terrain profile knots, the
+# documented structures, the valley floor, plus the course zones (resolveCourseMap clean, respawn
+# anchors on their surfaces, placed blocks resting on the shore).
+cc_test(
+    name = "tutorial_map_test",
+    srcs = ["map_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":course",
+        "//src/unbound/world",
+        "//src/unbound/world:structure_contains",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

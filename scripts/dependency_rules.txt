@@ -416,6 +416,17 @@ server -> world
 sync -> physics
 sync -> world
 
+# The tutorial: course table, director, boss script and shell state; never physics, render, net or app.
+tutorial -> game
+tutorial -> kinematics
+tutorial -> rules
+tutorial -> server
+tutorial -> shell
+tutorial -> state
+tutorial -> sync
+tutorial -> ui
+tutorial -> world
+
 client -> kinematics
 client -> state
 ui -> state

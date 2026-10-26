@@ -439,22 +439,6 @@ cc_test(
     ],
 )
 
-# maps/tutorial.fpsmap checked against its documented numbers: terrain
-# profile knots, the documented structures, the valley floor, plus the course zones
-# (resolveCourseMap clean, respawn anchors on their surfaces, placed blocks resting on the shore).
-cc_test(
-    name = "tutorial_map_test",
-    srcs = ["tutorial_map_test.cc"],
-    data = ["//maps:tutorial_fpsmap"],
-    deps = [
-        ":structure_contains",
-        ":world",
-        "//src/unbound/physics:tutorial_course",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # DEPRECATED: replaced by map_compile + the checked-in map source. Kept as
 # the reference generator the source was exported from; not in the map pipeline.
 cc_binary(

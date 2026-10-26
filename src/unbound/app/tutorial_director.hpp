@@ -10,8 +10,8 @@
 
 #include "src/unbound/app/tutorial_boss.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/state/agent.hpp"
@@ -20,7 +20,7 @@
 // The tutorial course's phase machine, run by the local physics
 // thread between ticks -- the only place the course's own scripted world changes (spawns, weapon
 // grants, respawns, the blocks, the boss, the tutor's chat lines) enter the simulation. Every
-// place it reacts to is a named course zone in the map (physics/tutorial_course.hpp's
+// place it reacts to is a named course zone in the map (tutorial/course.hpp's
 // resolveCourseMap); app/tutorial_boss.hpp holds the boss's own script.
 namespace unbound::app {
 

@@ -28,7 +28,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/physics/tutorial_course.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/volume_sample.hpp"
