@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/physics/physics_world.hpp"
@@ -968,6 +969,92 @@ TEST(TutorialCourseSimTest, BossLoadoutGrenadeSpawnsAStickyKineticThrownProjecti
         }
     }
     EXPECT_TRUE(found) << "the boss's grenade spec never produced a thrown projectile";
+}
+
+// -- pickableZoneOwners: which course anchors the map screen may pick ----------------------------
+
+bool hasLinkedSpawnZone(GameMap const& map, std::size_t zone) {
+    return std::ranges::any_of(map.spawn_zones, [zone](SpawnZone const& s) {
+        return s.zone_index == static_cast<std::int32_t>(zone);
+    });
+}
+
+// zones: 0 course, owner 0, two linked spawn zones (0, 1); 1 course, owner 2, unlinked; 2 capture,
+// owner 3, linked by spawn zone 2; 3 course, owner 1, linked by spawn zone 3. Spawn zone 4 is
+// unlinked.
+GameMap pickableFixtureMap() {
+    GameMap map;
+    auto zone = [&map](MapZoneKind kind, std::uint8_t owner, std::string name) {
+        MapZone z;
+        z.kind = kind;
+        z.owner_team = owner;
+        z.name = std::move(name);
+        map.zones.push_back(z);
+    };
+    zone(MapZoneKind::k_course, 0, "linked_twice");
+    zone(MapZoneKind::k_course, 2, "unlinked");
+    zone(MapZoneKind::k_capture, 3, "capture");
+    zone(MapZoneKind::k_course, 1, "linked_once");
+    for (std::int32_t const link : {0, 0, 2, 3, k_spawn_zone_unlinked}) {
+        SpawnZone s;
+        s.zone_index = link;
+        map.spawn_zones.push_back(s);
+    }
+    return map;
+}
+
+TEST(PickableZoneOwnersTest, AnEmptySetClosesLinkedCourseZonesOnly) {
+    GameMap const map = pickableFixtureMap();
+    EXPECT_EQ(pickableZoneOwners(map, {}),
+              (std::vector<std::uint8_t>{k_zone_closed, 2, 3, k_zone_closed}));
+}
+
+TEST(PickableZoneOwnersTest, OneOfTwoSpawnZonesLinkedToAZoneOpensIt) {
+    GameMap const map = pickableFixtureMap();
+    for (std::size_t const picked : {std::size_t{0}, std::size_t{1}}) {
+        std::array<std::size_t, 1> const set{picked};
+        EXPECT_EQ(pickableZoneOwners(map, set), (std::vector<std::uint8_t>{0, 2, 3, k_zone_closed}))
+            << picked;
+    }
+    std::array<std::size_t, 1> const once{3};
+    EXPECT_EQ(pickableZoneOwners(map, once), (std::vector<std::uint8_t>{k_zone_closed, 2, 3, 1}));
+}
+
+TEST(PickableZoneOwnersTest, OutOfRangeAndUnlinkedIndicesAreIgnored) {
+    GameMap const map = pickableFixtureMap();
+    std::array<std::size_t, 3> const set{4, 99, 2};
+    EXPECT_EQ(pickableZoneOwners(map, set), pickableZoneOwners(map, {}));
+}
+
+TEST(PickableZoneOwnersTest, OnTheBakedMapAnEmptySetClosesEveryLinkedCourseZone) {
+    GameMap const& map = tutorialMap();
+    std::vector<std::uint8_t> const owners = pickableZoneOwners(map, {});
+    ASSERT_EQ(owners.size(), map.zones.size());
+    for (std::size_t z = 0; z < map.zones.size(); ++z) {
+        bool const closes =
+            map.zones[z].kind == MapZoneKind::k_course && hasLinkedSpawnZone(map, z);
+        EXPECT_EQ(owners[z], closes ? k_zone_closed : map.zones[z].owner_team) << map.zones[z].name;
+    }
+}
+
+TEST(PickableZoneOwnersTest, OnTheBakedMapPillarAsSpawnZoneOpensPillarAOnly) {
+    GameMap const& map = tutorialMap();
+    std::optional<std::size_t> const spawn =
+        tutorialCourse().respawn_after[static_cast<std::size_t>(Phase::k_leg_a)];
+    ASSERT_TRUE(spawn.has_value());
+    std::array<std::size_t, 1> const set{*spawn};
+    std::vector<std::uint8_t> const closed = pickableZoneOwners(map, {});
+    std::vector<std::uint8_t> const owners = pickableZoneOwners(map, set);
+    ASSERT_EQ(owners.size(), map.zones.size());
+    std::size_t const pillar_a = zoneIndexNamed(map, "pillar_a");
+    for (std::size_t z = 0; z < map.zones.size(); ++z) {
+        if (z == pillar_a) {
+            EXPECT_EQ(owners[z], map.zones[z].owner_team);
+            EXPECT_NE(owners[z], k_zone_closed);
+        } else {
+            EXPECT_EQ(owners[z], closed[z]) << map.zones[z].name;
+        }
+    }
 }
 
 }  // namespace
