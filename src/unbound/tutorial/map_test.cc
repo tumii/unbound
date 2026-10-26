@@ -1,24 +1,9 @@
-// The baked maps/tutorial.fpsmap checked against the documented numbers
-// for the 2D half of the course (the parcours' own track terrain and structures are covered
-// separately): the two-scale undulating terrain profile (applied
-// everywhere -- no flat spans anywhere, full amplitude/wavelength (3 m over 80/60 m) except a
-// reduced ripple (0.5 m over 24 m) kept across the retuned, longer/steeper ramp/kicker/cliff chain
-// the ski/jet physics invariants are tuned against), the deep valley floor, and the five course
-// deployables' resting height. Unlike cave_map_test.cc's from-scratch rebuild, this queries the
-// baked map directly against the documented numbers -- the terrain profile is fully
-// specified by the baked map's own knots, there is nothing to independently reconstruct.
-//
-// Most of the fifteen 2D-half structures are checked by BEHAVIOUR, never by exact centre/half
-// extent (pinning raw geometry makes every retune a broken test): that a step, a house, the shore
-// bank and the arena bank exist, in that order along x,
-// each seating its own base below the terrain under it with its top poking above it (no light
-// under any of them); that a ledge and the wider shore plate exist between the house and the
-// bank/beyond it, the ledge floating clear of the terrain by a wide margin (the deliberate
-// overhang) and the plate's own top face at the course's own named shore height; and that
-// wall-shaped structures exist east of the bank, resting on a plate at that same height. The
-// shore bank itself IS pinned by centre/half extent, since its numbers are a documented
-// contract, and a dedicated test walks its footprint to confirm no gap remains for a
-// player to fall through east of x = 68 000 (the gap zone's west edge).
+// The baked maps/tutorial.fpsmap against the layout's relations: the extruded 2D strip and
+// its profile bands, the trench, the volcano's terrace, cliff and crater, the bowl, the C-D band,
+// the building sites, the East building's rooms and doorways, pillars A-D with their stoppers,
+// the leg B gap, the course and spawn zones; then the per-suit physics: the volcano and the
+// trench cannot be climbed, the light suit's jet-held jump-jet misses B and a disc jump
+// reaches it.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,605 +13,396 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "tools/course_dims/maneuvers.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 namespace unbound {
 namespace {
 
+constexpr double k_crater_x = -254.0;
+constexpr double k_crater_y = 224.0;
+constexpr double k_terrace_z = 50.0;
+constexpr double k_rim_z = 130.0;
+constexpr double k_lowland_z = 1.0;
+constexpr double k_x_b = 40.0;
+constexpr double k_leg_b_gap = 103.0;
+constexpr double k_r_a = 5.0;
+constexpr double k_r_cap = 10.0;
+constexpr double k_x_a = k_x_b + k_r_cap + k_leg_b_gap + k_r_a;
+constexpr double k_y_n = 70.0;
+constexpr double k_top_z = 36.0;
+constexpr double k_hill_z = 26.0;
+constexpr double k_floor_z = 7.0;
+constexpr double k_quantum = 0.002;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+/// \brief The baked generated tutorial map, loaded once.
 GameMap const& tutorialMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
     return k_map;
 }
 
-double layer0HeightMm(double x_mm, double y_mm = 0.0) {
-    return layerSurfaceAt(tutorialMap(), 0, x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
-}
-
-tutorial::CourseMap const& tutorialCourse() {
-    static tutorial::CourseMap const k_course = tutorial::resolveCourseMap(tutorialMap());
-    return k_course;
-}
-
-RegionPoint spawnAnchor(std::size_t spawn_zone_index) {
-    return planShapeAnchorMm(tutorialMap().spawn_zones[spawn_zone_index].footprint,
-                             tutorialMap().region_points);
-}
-
-double spawnSurfaceAtAnchorMm(std::size_t spawn_zone_index) {
-    RegionPoint const anchor = spawnAnchor(spawn_zone_index);
-    return spawnSurfaceHeight(tutorialMap(), anchor.x_mm * mm, anchor.y_mm * mm)
-        .numerical_value_in(mm);
-}
-
-std::size_t respawnAfter(tutorial::Phase phase) {
-    return *tutorialCourse().respawn_after[static_cast<std::size_t>(phase)];
-}
-
-// The course's shore height: the surface the respawn anchor after k_gap (on the far shore)
-// resolves to.
-double shoreTopMm() { return spawnSurfaceAtAnchorMm(respawnAfter(tutorial::Phase::k_gap)); }
-
-// Every block the director places, from the map's own blocker zones.
-std::vector<DeployableState> mapBlocks() {
-    std::vector<DeployableState> blocks;
-    for (std::size_t g = 0; g < tutorial::k_blocker_group_count; ++g) {
-        MapZone const& zone = tutorialMap().zones[tutorialCourse().blocker_zone[g]];
-        std::vector<DeployableState> const group = tutorial::blockerDeployables(
-            g, planShapeAabbMm(zone.footprint, tutorialMap().region_points), *zone.z_span);
-        blocks.insert(blocks.end(), group.begin(), group.end());
+/// \brief Whether (x, y, z) in metres is inside the column's solid intervals or any
+///   structure of `map`.
+bool solidAt(GameMap const& map, double x_m, double y_m, double z_m) {
+    if (pointInSolidColumn(map, x_m * 1000.0 * mm, y_m * 1000.0 * mm, z_m * 1000.0 * mm)) {
+        return true;
     }
-    return blocks;
+    Vec3<double> const p{x_m * 1000.0, y_m * 1000.0, z_m * 1000.0};
+    return std::any_of(map.structures.begin(), map.structures.end(),
+                       [&](StructurePrimitive const& s) { return structureContainsPoint(s, p); });
 }
 
-// -- Terrain profile knots: full-amplitude knots (outside the ramp/kicker/cliff chain) are
-// checked within +-3100 mm (the two-scale undulation's full amplitude is exactly 3000 mm, bounded
-// by the sin*cos product); the chain's own knots keep a reduced +-500 mm band.
+/// \brief solidAt on the generated map.
+bool solidAt(double x_m, double y_m, double z_m) { return solidAt(tutorialMap(), x_m, y_m, z_m); }
 
-TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirUndulationBand) {
+/// \brief The highest solid surface at (x, y) at or below `from_z_m`, metres, to 1 mm.
+/// \pre Some z at or below `from_z_m` is solid.
+double surfaceBelow(GameMap const& map, double x_m, double y_m, double from_z_m) {
+    double z = from_z_m;
+    while (!solidAt(map, x_m, y_m, z)) z -= 0.25;
+    double lo = z;
+    double hi = z + 0.25;
+    while (hi - lo > 0.001) {
+        double const mid = (lo + hi) / 2.0;
+        (solidAt(map, x_m, y_m, mid) ? lo : hi) = mid;
+    }
+    return lo;
+}
+
+/// \brief surfaceBelow on the generated map.
+double surface(double x_m, double y_m, double from_z_m = 200.0) {
+    return surfaceBelow(tutorialMap(), x_m, y_m, from_z_m);
+}
+
+/// \brief Layer 0's terrain height at (x, y) of `map`, metres (regions and structures
+///   ignored).
+double layer0(GameMap const& map, double x_m, double y_m) {
+    return layerSurfaceAt(map, 0, x_m * 1000.0 * mm, y_m * 1000.0 * mm)
+               .height_mm.numerical_value_in(mm) /
+           1000.0;
+}
+
+// -- Strip -----------------------------------------------------------------------------------
+
+TEST(TutorialMapTest, StripIsExtrudedAcrossItsCore) {
+    for (double x = -260.0; x <= 16.0; x += 2.0) {
+        double const mid = surface(x, 0.0);
+        EXPECT_NEAR(surface(x, 6.0), mid, 0.001) << "x=" << x;
+        EXPECT_NEAR(surface(x, -6.0), mid, 0.001) << "x=" << x;
+    }
+}
+
+TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirBands) {
     struct Knot {
-        double x_mm;
-        double z_mm;
-        double tol_mm;
+        double x;
+        double z;
+        double tol;
     };
     std::vector<Knot> const knots = {
-        {-164000.0, 20000.0, 3100.0},  // the step's apron
-        {-150000.0, 20000.0, 3100.0},  // the plateau
-        {-120000.0, 12000.0, 3100.0},  // the bowl floor
-        {-90000.0, 12000.0, 3100.0},   // the bowl's east wall
-        {-70000.0, 18000.0, 3100.0},   // the house's ground
-        {-26000.0, 18000.0, 600.0},    // the terrain ramp's top
-        {6000.0, -2000.0, 600.0},      // the terrain ramp's foot / the kicker's base
-        {16000.0, 3000.0, 600.0},      // the natural kicker's lip
-        {24000.0, -49000.0, 600.0},    // the cliff's foot
-        {66000.0, -49000.0, 600.0},    // the valley floor, flat to the ledge's face
+        {-164.0, 20.0, 3.1}, {-150.0, 20.0, 3.1}, {-120.0, 12.0, 3.1},
+        {-90.0, 12.0, 3.1},  {-70.0, 18.0, 3.1},  {-26.0, 18.0, 0.6},
+        {6.0, -2.0, 0.6},    {16.0, 3.0, 0.6},    {24.0, -49.0, 0.6},
     };
     for (Knot const& k : knots) {
-        EXPECT_NEAR(layer0HeightMm(k.x_mm), k.z_mm, k.tol_mm) << "x=" << k.x_mm;
+        EXPECT_NEAR(layer0(tutorialMap(), k.x, 0.0), k.z, k.tol) << "x=" << k.x;
+    }
+    EXPECT_GT(layer0(tutorialMap(), 16.0, 0.0) - surface(40.0, 0.0), 50.0);
+    for (double x = 16.0; x < 24.0; x += 2.0) {
+        EXPECT_GT(surface(x, 0.0, 10.0), surface(x + 2.0, 0.0, 10.0)) << "x=" << x;
     }
 }
 
-TEST(TutorialMapTest, ValleyFloorIsMoreThanFiftyMetresBelowTheKickerLip) {
-    double const lip_mm = layer0HeightMm(16000.0);
-    double const valley_mm = layer0HeightMm(40000.0);
-    EXPECT_GT(lip_mm - valley_mm, 50000.0) << "lip=" << lip_mm << " valley=" << valley_mm;
-}
+// -- Trench ----------------------------------------------------------------------------------
 
-TEST(TutorialMapTest, UndulationVariesOffTheSliceEverywhereNowNoMaskedSpans) {
-    EXPECT_GT(std::abs(layer0HeightMm(-100000.0, 0.0) - layer0HeightMm(-100000.0, 12000.0)), 100.0);
-    // x = 3000 sits on the terrain ramp -- not flat:
-    // off-slice (y != 0) must differ from the on-slice value here too.
-    EXPECT_GT(std::abs(layer0HeightMm(3000.0, 0.0) - layer0HeightMm(3000.0, 12000.0)), 100.0);
-}
-
-// -- Structures: behaviour, never raw centre/half extent -----------------------------------------
-
-double topZmm(StructurePrimitive const& s) { return s.center_z_mm + s.half_z_mm; }
-double bottomZmm(StructurePrimitive const& s) { return s.center_z_mm - s.half_z_mm; }
-
-// A structure "seats" on the terrain layer when its own solid volume straddles the ground
-// directly under its centre (y = 0, the course line): base below ground, top above -- exactly
-// what "no light under it" and "visibly standing proud of the ground" mean, without naming any
-// raw centre/half value.
-bool restsOnTerrain(StructurePrimitive const& s) {
-    double const ground_mm = layer0HeightMm(s.center_x_mm);
-    return bottomZmm(s) < ground_mm && topZmm(s) > ground_mm;
-}
-
-// The structures that seat their own base on the terrain layer -- the step, the house, the shore
-// bank and the arena bank -- sorted west to east. The ledge is a deliberate overhang and the
-// room/arena walls and roofs rest on a plate, not the terrain, so neither belongs here.
-std::vector<StructurePrimitive> terrainSeatedStructuresByX() {
-    std::vector<StructurePrimitive> seated;
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && restsOnTerrain(s)) seated.push_back(s);
+TEST(TutorialMapTest, TrenchFloorIsTheOldValleyFloor) {
+    for (double x = 26.0; x <= 56.0; x += 2.0) {
+        EXPECT_NEAR(surface(x, 0.0, 6.0), -49.0, 0.6) << "x=" << x;
     }
-    std::sort(seated.begin(), seated.end(),
-              [](StructurePrimitive const& a, StructurePrimitive const& b) {
-                  return a.center_x_mm < b.center_x_mm;
-              });
-    return seated;
+    EXPECT_GE(surface(40.0, 5.0), -1.0);
+    EXPECT_GE(surface(40.0, -5.0), -1.0);
 }
 
-// The floating (non-terrain-seated) structures WEST OF THE ARENA (x < 168 000) whose own top face
-// sits at the course's shore height (shoreTopMm)
-// -- the ledge and the wider shore plate -- sorted by half_x_mm ascending (the ledge is by far the
-// narrower of the two). The arena has its own, wider plate at the same top height (the exit
-// apron's join), so the x bound keeps this to the shore's own pair.
-std::vector<StructurePrimitive> shorePlatformsByHalfXAscending() {
-    double const shore_top_mm = shoreTopMm();
-    std::vector<StructurePrimitive> platforms;
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && !restsOnTerrain(s) && s.center_x_mm < 168000.0 &&
-            std::abs(topZmm(s) - shore_top_mm) < 1.0) {
-            platforms.push_back(s);
+// -- Volcano ---------------------------------------------------------------------------------
+
+std::array<double, 3> const k_terrace_angles = {-0.25 * std::numbers::pi, -0.1 * std::numbers::pi,
+                                                -0.4 * std::numbers::pi};
+
+TEST(TutorialMapTest, VolcanoTerraceCliffAndCrater) {
+    for (double a : k_terrace_angles) {
+        double const x = k_crater_x + 45.0 * std::cos(a);
+        double const y = k_crater_y + 45.0 * std::sin(a);
+        EXPECT_NEAR(surface(x, y, k_terrace_z + 10.0), k_terrace_z, 1.0) << "a=" << a;
+        double const cx = k_crater_x + 30.0 * std::cos(a);
+        double const cy = k_crater_y + 30.0 * std::sin(a);
+        for (double z = k_terrace_z; z <= k_rim_z; z += 5.0) {
+            EXPECT_TRUE(solidAt(cx, cy, z)) << "a=" << a << " z=" << z;
         }
-    }
-    std::sort(platforms.begin(), platforms.end(),
-              [](StructurePrimitive const& a, StructurePrimitive const& b) {
-                  return a.half_x_mm < b.half_x_mm;
-              });
-    return platforms;
-}
-
-// The floating structures taller than they are wide (half_z_mm > half_x_mm) -- the room/arena
-// walls, as opposed to the roofs and plates (wider than tall) -- sorted west to east.
-std::vector<StructurePrimitive> wallShapedStructuresByX() {
-    std::vector<StructurePrimitive> walls;
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && !restsOnTerrain(s) && s.half_z_mm > s.half_x_mm) {
-            walls.push_back(s);
-        }
-    }
-    std::sort(walls.begin(), walls.end(),
-              [](StructurePrimitive const& a, StructurePrimitive const& b) {
-                  return a.center_x_mm < b.center_x_mm;
-              });
-    return walls;
-}
-
-// 25 structures total: 15 base boxes (the 2D-half table above) + dash_wall + 5 grind_wall_<i>
-// boxes (21 boxes) + 4 pipe_<i> arcs.
-TEST(TutorialMapTest, HasTwentyFiveStructuresTwentyOneBoxesFourArcs) {
-    GameMap const& map = tutorialMap();
-    EXPECT_EQ(map.structures.size(), 25u);
-    std::size_t box_count = 0;
-    std::size_t arc_count = 0;
-    for (StructurePrimitive const& s : map.structures) {
-        if (s.kind == StructureKind::k_box) ++box_count;
-        if (s.kind == StructureKind::k_arc) ++arc_count;
-    }
-    EXPECT_EQ(box_count, 21u);
-    EXPECT_EQ(arc_count, 4u);
-}
-
-// The last ten structures in placement order are the parcours' own: dash_wall, the five
-// grind_wall_<i> boxes and the four pipe_<i> arcs (tutorial.json lists them
-// after the fifteen 2D-half structures, and the map compiler preserves manifest order).
-std::vector<StructurePrimitive> parcoursStructuresInPlacementOrder() {
-    GameMap const& map = tutorialMap();
-    return {map.structures.begin() + 15, map.structures.end()};
-}
-
-// The terrain at the arena plate's own north edge (the exit apron, (250 m, 62 m)) is within 1 m
-// of the plate's own top (7 m), so the parcours' first station opens with a step, not a fall.
-TEST(TutorialMapTest, TerrainAtTheExitApronMatchesTheArenaPlatesTop) {
-    EXPECT_NEAR(layer0HeightMm(250000.0, 62000.0), 7000.0, 1000.0);
-}
-
-// bowlRise raises the ground at least 10 m at 100 m off the arc: sampled 100 m inside the 220 m
-// radius at theta = 45 deg (comfortably inside the map, far from the 2D course and the exit
-// apron), against the corridor's own centreline at the same theta (bowlRise == 0 there), so the
-// difference isolates bowlRise's own contribution from the track knot and undulation.
-TEST(TutorialMapTest, BowlRiseRaisesTheGroundAtLeastTenMetresOneHundredMetresOffTheArc) {
-    double const on_corridor_mm = layer0HeightMm(185563.0, 155563.0);
-    double const hundred_m_inward_mm = layer0HeightMm(114853.0, 84853.0);
-    EXPECT_GE(hundred_m_inward_mm - on_corridor_mm, 10000.0);
-}
-
-// Retune pass: the track's own knot heights, sampled along the
-// corridor centreline at the arc coordinate theta. At theta = 74/99/162 deg (inside a station's
-// own flat span -- grind, pipe, beacon -- stationFlatWeight is 0, so trackRoller_m contributes
-// nothing) the baked height matches trackKnot_z_m within 1 m; at theta = 40/125 deg (rollers on,
-// well clear of every station) it stays within +-7.1 m (the roller's own combined amplitude, 5 m +
-// 2 m, plus a metre of slack for the grid/PNG quantisation). TRACK_KNOTS are the knots the
-// terrain was generated from.
-TEST(TutorialMapTest, TrackKnotHeightsMatchAlongTheCorridorCentreline) {
-    struct Knot {
-        double theta_deg;
-        double z_m;
-    };
-    std::vector<Knot> const knots = {
-        {0.0, 7.0},    {20.0, 7.0},    {32.0, -2.0}, {55.0, -2.0},  {85.0, -6.0},
-        {110.0, -8.0}, {135.0, -32.0}, {162.0, 4.0}, {180.0, 20.0},
-    };
-    auto track_knot_zmm = [&knots](double theta_deg) {
-        if (theta_deg <= knots.front().theta_deg) return knots.front().z_m * 1000.0;
-        if (theta_deg >= knots.back().theta_deg) return knots.back().z_m * 1000.0;
-        for (std::size_t i = 0; i + 1 < knots.size(); ++i) {
-            if (knots[i].theta_deg <= theta_deg && theta_deg <= knots[i + 1].theta_deg) {
-                double const t = (theta_deg - knots[i].theta_deg) /
-                                 (knots[i + 1].theta_deg - knots[i].theta_deg);
-                return (knots[i].z_m + t * (knots[i + 1].z_m - knots[i].z_m)) * 1000.0;
-            }
-        }
-        return knots.back().z_m * 1000.0;
-    };
-    struct Case {
-        double theta_deg;
-        double tol_mm;
-    };
-    std::vector<Case> const cases = {
-        {74.0, 1000.0}, {99.0, 1000.0}, {162.0, 1000.0}, {40.0, 7100.0}, {125.0, 7100.0},
-    };
-    double const track_radius_m = 220.0;
-    double const track_center_x_m = 30.0;
-    for (Case const& c : cases) {
-        double const theta_rad = c.theta_deg * std::numbers::pi_v<double> / 180.0;
-        double const x_mm = (track_center_x_m + track_radius_m * std::cos(theta_rad)) * 1000.0;
-        double const y_mm = track_radius_m * std::sin(theta_rad) * 1000.0;
-        EXPECT_NEAR(layer0HeightMm(x_mm, y_mm), track_knot_zmm(c.theta_deg), c.tol_mm)
-            << "theta=" << c.theta_deg;
-    }
-}
-
-// The dash wall and the five grind walls each seat their own base at least TERRAIN_SEAT_MARGIN_M
-// (3.5 m, less a hair for rounding) below the local (blended) terrain at their own centre. The
-// four pipes are the deliberate exception (a documented placement rule): their ride floor
-// (centre - radius) rests AT the local terrain, checked separately below.
-TEST(TutorialMapTest, TheDashWallAndGrindWallsSeatAtLeastThreeMetresBelowLocalTerrain) {
-    for (StructurePrimitive const& s : parcoursStructuresInPlacementOrder()) {
-        if (s.kind != StructureKind::k_box) continue;
-        double const ground_mm = layer0HeightMm(s.center_x_mm, s.center_y_mm);
-        EXPECT_LE(bottomZmm(s), ground_mm - 3000.0 + 1.0)
-            << "structure at x=" << s.center_x_mm << " y=" << s.center_y_mm;
-    }
-}
-
-// The four pipes' own ride floor (centre - radius) rests within a metre of the local terrain --
-// the placement rule: "the pipe floor rests on the ground".
-TEST(TutorialMapTest, EveryPipesRideFloorRestsOnLocalTerrain) {
-    for (StructurePrimitive const& s : parcoursStructuresInPlacementOrder()) {
-        if (s.kind != StructureKind::k_arc) continue;
-        double const ground_mm = layer0HeightMm(s.center_x_mm, s.center_y_mm);
-        EXPECT_NEAR(s.center_z_mm - s.radius_mm, ground_mm, 1000.0)
-            << "pipe at x=" << s.center_x_mm << " y=" << s.center_y_mm;
-    }
-}
-
-// (b) Step, house, the shore bank and the arena bank exist in course order (west to east) and
-// each seats its own base below the terrain under its footprint with its top above it -- no light
-// under any of them, sampled across each structure's own x footprint along the course line.
-TEST(TutorialMapTest, StepHouseAndBothBanksSeatOnTheTerrainInCourseOrderWithNoGapUnderneath) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u) << "expected the step, the house, the shore bank and the arena "
-                                    "bank to seat their own base on the terrain layer";
-    for (std::size_t i = 1; i < seated.size(); ++i) {
-        EXPECT_LT(seated[i - 1].center_x_mm, seated[i].center_x_mm) << "not sorted west to east";
-    }
-    for (StructurePrimitive const& s : seated) {
-        for (double const frac : {-1.0, -0.5, 0.0, 0.5, 1.0}) {
-            double const x_mm = s.center_x_mm + frac * s.half_x_mm;
-            double const ground_mm = layer0HeightMm(x_mm);
-            EXPECT_LT(bottomZmm(s), ground_mm)
-                << "gap under the structure at centre x=" << s.center_x_mm << ", sample x=" << x_mm;
-            EXPECT_GT(topZmm(s), ground_mm)
-                << "structure buried at centre x=" << s.center_x_mm << ", sample x=" << x_mm;
+        double const px = k_crater_x + 10.0 * std::cos(a);
+        double const py = k_crater_y + 10.0 * std::sin(a);
+        for (double z = k_terrace_z + 0.5; z <= k_rim_z; z += 5.0) {
+            EXPECT_FALSE(solidAt(px, py, z)) << "a=" << a << " z=" << z;
         }
     }
 }
 
-// The shore bank's own centre/half extent, pinned directly against its documented numbers:
-// the same footprint as shore_plate (x 66..168 m, y +-40 m), z from TERRAIN_SEAT_MARGIN_M below
-// VALLEY_FLOOR_Z_M up to SHORE_PLATE_OVERLAP_M into the plate.
-TEST(TutorialMapTest, ShoreBankExtentsMatchThePlanNumbers) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    StructurePrimitive const& bank = seated[2];
-    EXPECT_EQ(bank.kind, StructureKind::k_box);
-    EXPECT_NEAR(bank.center_x_mm, 117000.0, 1.0);
-    EXPECT_NEAR(bank.center_y_mm, 0.0, 1.0);
-    EXPECT_NEAR(bank.half_x_mm, 51000.0, 1.0);
-    EXPECT_NEAR(bank.half_y_mm, 40000.0, 1.0);
-    EXPECT_NEAR(bottomZmm(bank), -52500.0, 1.0);
-    EXPECT_NEAR(topZmm(bank), 3500.0, 1.0);
+// -- Bowl, band, sites -----------------------------------------------------------------------
+
+TEST(TutorialMapTest, BowlRisesFromTheValleyToTheHills) {
+    for (double sign : {1.0, -1.0}) {
+        double previous = layer0(tutorialMap(), k_x_b, sign * 6.0);
+        for (double ay = 8.0; ay <= 60.0; ay += 2.0) {
+            double const z = layer0(tutorialMap(), k_x_b, sign * ay);
+            EXPECT_GE(z, previous) << "y=" << sign * ay;
+            EXPECT_LE(std::abs(z - previous), 2.0) << "y=" << sign * ay;
+            previous = z;
+        }
+        EXPECT_NEAR(layer0(tutorialMap(), k_x_b, sign * 60.0), k_hill_z, 1.0);
+        for (double ay = 4.0; ay <= 6.0; ay += 2.0) {
+            EXPECT_NEAR(layer0(tutorialMap(), k_x_b, sign * ay), 0.0, 1.0) << "y=" << sign * ay;
+        }
+    }
 }
 
-// The arena bank's own centre/half extent: the same z relation as the shore bank, but widened
-// north (center_y 11000, half_y 51000 -> y -40..+62 m) so the parcours' exit apron joins it flush.
-TEST(TutorialMapTest, ArenaBankExtendsNorthForTheExitApron) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    StructurePrimitive const& bank = seated[3];
-    EXPECT_NEAR(bank.center_y_mm, 11000.0, 1.0);
-    EXPECT_NEAR(bank.half_y_mm, 51000.0, 1.0);
-    EXPECT_NEAR(bottomZmm(bank), -52500.0, 1.0);
-    EXPECT_NEAR(topZmm(bank), 3500.0, 1.0);
-    EXPECT_GT(bank.center_y_mm + bank.half_y_mm, 60000.0) << "does not reach the exit apron";
+TEST(TutorialMapTest, CdBandIsNearlyFlat) {
+    for (double x = 60.0; x <= 138.0; x += 2.0) {
+        EXPECT_NEAR(surface(x, -k_y_n), k_lowland_z, 0.6) << "x=" << x;
+    }
 }
 
-// (c) The ledge sits between the house and the shore bank and overhangs the terrain by a wide
-// margin (a deliberate floating platform, not seated on the ground beneath it).
-TEST(TutorialMapTest, LedgeSitsBetweenTheHouseAndTheShoreBankAndOverhangsTheTerrain) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    std::vector<StructurePrimitive> const platforms = shorePlatformsByHalfXAscending();
-    ASSERT_EQ(platforms.size(), 2u) << "expected exactly the ledge and the shore plate at the "
-                                       "course's named shore height";
-    StructurePrimitive const& ledge = platforms[0];
-    EXPECT_GT(ledge.center_x_mm, seated[1].center_x_mm) << "ledge is not east of the house";
-    EXPECT_LT(ledge.center_x_mm, seated[2].center_x_mm) << "ledge is not west of the shore bank";
-    double const gap_mm = bottomZmm(ledge) - layer0HeightMm(ledge.center_x_mm);
-    EXPECT_GT(gap_mm, 20000.0) << "ledge does not overhang the terrain beneath it";
+TEST(TutorialMapTest, BuildingSitesAreFlatLowland) {
+    for (double x = -260.0; x <= -6.0; x += 8.0) {
+        for (double y = -230.0; y <= -20.0; y += 8.0) {
+            EXPECT_NEAR(layer0(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
+        }
+    }
+    for (double x = 60.0; x <= 166.0; x += 2.0) {
+        for (double y = -24.0; y <= 24.0; y += 8.0) {
+            EXPECT_NEAR(layer0(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
+        }
+    }
 }
 
-// (d) The shore plate's own top face is exactly the course's named shore height, and it sits over
-// exactly the bank's own footprint (the two share one x-span by design -- see the Numbers table).
-TEST(TutorialMapTest, ShorePlateTopIsTheNamedShoreHeightAndSharesTheBanksFootprint) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    std::vector<StructurePrimitive> const platforms = shorePlatformsByHalfXAscending();
-    ASSERT_EQ(platforms.size(), 2u);
-    StructurePrimitive const& plate = platforms[1];
-    StructurePrimitive const& bank = seated[2];
-    EXPECT_NEAR(topZmm(plate), shoreTopMm(), 1.0);
-    EXPECT_NEAR(plate.center_x_mm - plate.half_x_mm, bank.center_x_mm - bank.half_x_mm, 1.0)
-        << "plate's west edge does not match the bank's";
-    EXPECT_NEAR(plate.center_x_mm + plate.half_x_mm, bank.center_x_mm + bank.half_x_mm, 1.0)
-        << "plate's east edge does not match the bank's";
+// -- East building ---------------------------------------------------------------------------
+
+struct Room {
+    double probe_x;
+};
+std::array<Room, 4> const k_rooms = {Room{77.0}, Room{90.0}, Room{102.0}, Room{132.0}};
+std::array<double, 4> const k_cross_walls = {70.5, 83.5, 96.5, 117.5};
+
+TEST(TutorialMapTest, SlabRoomsAndDoorways) {
+    for (double x : {59.0, 64.0, 69.0, 148.0, 155.0, 159.0}) {
+        EXPECT_NEAR(surface(x, 0.0, 20.0), k_floor_z, 0.001) << "x=" << x;
+    }
+    for (Room const& r : k_rooms) {
+        EXPECT_FALSE(solidAt(r.probe_x, 0.0, k_floor_z + 1.0)) << r.probe_x;
+        EXPECT_NEAR(surface(r.probe_x, 0.0, k_floor_z + 1.0), k_floor_z, 0.001) << r.probe_x;
+    }
+    for (std::size_t i = 0; i < k_cross_walls.size(); ++i) {
+        double const w = k_cross_walls[i];
+        EXPECT_FALSE(solidAt(w, 0.0, 9.0)) << "wall " << w;
+        EXPECT_TRUE(solidAt(w, 5.0, 9.0)) << "wall " << w;
+        EXPECT_TRUE(solidAt(w, -5.0, 9.0)) << "wall " << w;
+    }
+    EXPECT_FALSE(solidAt(132.0, 14.5, 9.0));
+    EXPECT_TRUE(solidAt(126.0, 14.5, 9.0));
+    EXPECT_TRUE(solidAt(146.5, 0.0, 9.0));
+    EXPECT_NEAR(surface(100.0, 0.0), k_top_z, 0.001);
+    EXPECT_NEAR(surface(132.0, 0.0), k_top_z, 0.001);
 }
 
-// The bank's own top face extends at least half a metre up into the plate's solid volume, so
-// there is no coplanar z-fighting join between the two.
-TEST(TutorialMapTest, ShoreBankOverlapsTheShorePlateByAtLeastHalfAMetre) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    std::vector<StructurePrimitive> const platforms = shorePlatformsByHalfXAscending();
-    ASSERT_EQ(platforms.size(), 2u);
-    StructurePrimitive const& plate = platforms[1];
-    StructurePrimitive const& bank = seated[2];
-    EXPECT_GE(topZmm(bank) - bottomZmm(plate), 500.0 - 1.0)
-        << "the bank does not overlap the shore plate by >= 0.5 m";
+// -- Pillars ---------------------------------------------------------------------------------
+
+struct Pillar {
+    char const* zone;
+    double x, y, top_r;
+    double from_deg, to_deg;
+};
+std::array<Pillar, 4> const k_pillars = {
+    Pillar{"pillar_a", k_x_a, k_y_n, k_r_a, 90.0, 0.0},
+    Pillar{"pillar_b", k_x_b, k_y_n, k_r_cap, 180.0, 90.0},
+    Pillar{"pillar_c", k_x_b, -k_y_n, k_r_cap, 270.0, 180.0},
+    Pillar{"pillar_d", k_x_a, -k_y_n, k_r_a, 0.0, -90.0},
+};
+
+TEST(TutorialMapTest, PillarTopsCapsAndStoppers) {
+    for (Pillar const& p : k_pillars) {
+        EXPECT_NEAR(surface(p.x, p.y), k_top_z, 0.001) << p.zone;
+        double const mid = (p.from_deg + p.to_deg) / 2.0 * std::numbers::pi / 180.0;
+        double const open = mid + std::numbers::pi;
+        double const inner = p.top_r - 1.0;
+        EXPECT_NEAR(surface(p.x + inner * std::cos(open), p.y + inner * std::sin(open)), k_top_z,
+                    0.001)
+            << p.zone;
+        double const rim = p.top_r - 0.25;
+        EXPECT_TRUE(solidAt(p.x + rim * std::cos(mid), p.y + rim * std::sin(mid), k_top_z + 1.0))
+            << p.zone;
+        EXPECT_FALSE(solidAt(p.x + rim * std::cos(open), p.y + rim * std::sin(open), k_top_z + 1.0))
+            << p.zone;
+        double const outside = p.top_r + 0.5;
+        EXPECT_FALSE(
+            solidAt(p.x + outside * std::cos(open), p.y + outside * std::sin(open), k_top_z - 0.5))
+            << p.zone;
+    }
+    EXPECT_TRUE(solidAt(k_x_b + k_r_cap - 0.5, k_y_n, k_top_z - 0.5));
+    EXPECT_TRUE(solidAt(k_x_b + k_r_cap - 0.5, -k_y_n, k_top_z - 0.5));
 }
 
-// Wall-shaped structures (the room/arena walls) exist east of the shore bank, each resting its
-// own base on a plate at the course's named shore height rather than the terrain.
-TEST(TutorialMapTest, WallsExistEastOfTheShoreBankRestingOnAPlateAtShoreHeight) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    std::vector<StructurePrimitive> const platforms = shorePlatformsByHalfXAscending();
-    ASSERT_EQ(platforms.size(), 2u);
-    StructurePrimitive const& plate = platforms[1];
-    std::vector<StructurePrimitive> const walls = wallShapedStructuresByX();
-    ASSERT_FALSE(walls.empty()) << "no wall-shaped structures found";
-    StructurePrimitive const& easternmost_wall = walls.back();
-    EXPECT_GT(easternmost_wall.center_x_mm, seated[2].center_x_mm)
-        << "no wall east of the shore bank";
-    EXPECT_NEAR(bottomZmm(easternmost_wall), topZmm(plate), 1.0)
-        << "the easternmost wall does not rest its base on a plate at shore height";
+TEST(TutorialMapTest, LegBGapIsTheDesignedGap) {
+    double b_east = k_x_b;
+    while (solidAt(b_east + 0.01, k_y_n, k_top_z - 0.5)) b_east += 0.01;
+    double a_west = k_x_a;
+    while (solidAt(a_west - 0.01, k_y_n, k_top_z - 0.5)) a_west -= 0.01;
+    EXPECT_NEAR(a_west - b_east, k_leg_b_gap, 0.1);
 }
 
-// The shore bank + plate together must leave no gap a player can fall through anywhere along the
-// shore -- for every x in the bank's own span [68 000, 168 000] (just past the k_gap task's own
-// trigger, through the far edge) some structure covers every sampled z from the valley floor up
-// to just under the plate's top, so the only walkable surface east of the ledge is the plate
-// itself.
-TEST(TutorialMapTest, TheShoreBankAndPlateLeaveNoGapFromTheGapTaskThroughTheFarEdge) {
-    GameMap const& map = tutorialMap();
-    std::vector<double> const xs_mm = {68000.0, 72000.0, 100000.0, 117000.0, 150000.0, 168000.0};
-    std::vector<double> const zs_mm = {-49000.0, -35000.0, -20000.0, -5000.0, 3000.0, 6900.0};
-    for (double const x_mm : xs_mm) {
-        for (double const z_mm : zs_mm) {
-            bool inside_some_structure = false;
-            for (StructurePrimitive const& s : map.structures) {
-                if (structureContainsPoint(s, Vec3<double>{x_mm, 0.0, z_mm})) {
-                    inside_some_structure = true;
+// -- Zones -----------------------------------------------------------------------------------
+
+TEST(TutorialMapTest, CourseZonesExistOnceWithASpan) {
+    std::vector<std::string> const names = {
+        "start",         "move_left", "move_right", "step",     "bowl_exit",       "building",
+        "gap",           "valley",    "entry_1",    "entry_2",  "entry_3",         "entry_4",
+        "room_1",        "room_2",    "room_3",     "room_4",   "grenade_targets", "boss",
+        "balcony_north", "roof",      "roof_edge",  "pillar_a", "pillar_b",        "pillar_c",
+        "pillar_d"};
+    for (std::string const& name : names) {
+        auto const count = std::count_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
+                                         [&](MapZone const& z) { return z.name == name; });
+        ASSERT_EQ(count, 1) << name;
+        MapZone const& zone = *std::find_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
+                                            [&](MapZone const& z) { return z.name == name; });
+        EXPECT_EQ(zone.kind, MapZoneKind::k_course) << name;
+        EXPECT_TRUE(zone.z_span.has_value()) << name;
+        if (name.starts_with("entry_")) {
+            RegionAabbMm const box = planShapeAabbMm(zone.footprint, tutorialMap().region_points);
+            EXPECT_GE(box.max_x_mm - box.min_x_mm, 2000.0) << name;
+        }
+    }
+}
+
+TEST(TutorialMapTest, SpawnZoneSpansContainTheirSurface) {
+    ASSERT_FALSE(tutorialMap().spawn_zones.empty());
+    for (SpawnZone const& s : tutorialMap().spawn_zones) {
+        ASSERT_TRUE(s.z_span.has_value());
+        RegionPoint const a = planShapeAnchorMm(s.footprint, tutorialMap().region_points);
+        double const z =
+            spawnSurfaceHeight(tutorialMap(), a.x_mm * mm, a.y_mm * mm).numerical_value_in(mm);
+        EXPECT_GE(z, s.z_span->min_mm) << a.x_mm << "," << a.y_mm;
+        EXPECT_LE(z, s.z_span->max_mm) << a.x_mm << "," << a.y_mm;
+    }
+}
+
+// -- Physics ---------------------------------------------------------------------------------
+
+/// \brief Metres to whole millimetres, rounded.
+std::int64_t toMm(double m) { return std::llround(m * 1000.0); }
+
+/// \brief The highest feet z among `samples`, metres. \pre `samples` is not empty.
+double highestZ(std::vector<course_dims::Sample> const& samples) {
+    std::int64_t top = samples.front().z_mm;
+    for (course_dims::Sample const& s : samples) top = std::max(top, s.z_mm);
+    return static_cast<double>(top) / 1000.0;
+}
+
+TEST(TutorialNextMapPhysicsTest, NoSuitClimbsTheVolcanoFromTheTerrace) {
+    double const a = k_terrace_angles[0];
+    for (suit::SuitType suit : k_suits) {
+        std::vector<course_dims::FlightPlan> plans;
+        course_dims::FlightPlan climb;
+        climb.forward = false;
+        plans.push_back(climb);
+        for (std::int32_t jump : {0, 4, 8}) {
+            course_dims::FlightPlan disc;
+            disc.disc = true;
+            disc.jump_tick = jump;
+            plans.push_back(disc);
+        }
+        for (course_dims::FlightPlan const& plan : plans) {
+            course_dims::Maneuver m;
+            m.suit = suit;
+            m.feet_x_mm = toMm(k_crater_x + 45.0 * std::cos(a));
+            m.feet_y_mm = toMm(k_crater_y + 45.0 * std::sin(a));
+            m.feet_z_mm = toMm(k_terrace_z + 0.5);
+            m.yaw = yawToQuantum(a + std::numbers::pi);
+            m.plan = plan;
+            m.max_ticks = 1200;
+            EXPECT_LT(highestZ(course_dims::runManeuver(tutorialMap(), m)), k_rim_z - 5.0)
+                << static_cast<int>(suit) << " disc=" << plan.disc << " jump=" << plan.jump_tick;
+        }
+    }
+}
+
+TEST(TutorialNextMapPhysicsTest, NoSuitClimbsOutOfTheTrench) {
+    for (suit::SuitType suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.feet_x_mm = toMm(52.0);
+        m.feet_y_mm = 0;
+        m.feet_z_mm = toMm(-48.5);
+        m.plan.forward = false;
+        m.max_ticks = 1200;
+        EXPECT_LT(highestZ(course_dims::runManeuver(tutorialMap(), m)), k_lowland_z)
+            << static_cast<int>(suit);
+    }
+}
+
+/// \brief Whether any sample after the settled one is grounded on B's cap (within R_CAP of
+///   its centre, at most 1 m below TOP_Z).
+bool landsOnB(std::vector<course_dims::Sample> const& samples) {
+    return std::any_of(samples.begin() + 1, samples.end(), [](course_dims::Sample const& s) {
+        double const x = static_cast<double>(s.x_mm) / 1000.0;
+        double const y = static_cast<double>(s.y_mm) / 1000.0;
+        return s.grounded && std::hypot(x - k_x_b, y - k_y_n) <= k_r_cap &&
+               static_cast<double>(s.z_mm) / 1000.0 >= k_top_z - 1.0;
+    });
+}
+
+/// \brief A light-suit manoeuvre from 2 m inside A's west edge, heading -x, flying `plan`.
+course_dims::Maneuver fromA(course_dims::FlightPlan const& plan) {
+    course_dims::Maneuver m;
+    m.suit = suit::SuitType::k_light;
+    m.feet_x_mm = toMm(k_x_a - k_r_a + 2.0);
+    m.feet_y_mm = toMm(k_y_n);
+    m.feet_z_mm = toMm(k_top_z + 0.5);
+    m.yaw = yawToQuantum(std::numbers::pi);
+    m.plan = plan;
+    m.max_ticks = 900;
+    return m;
+}
+
+// ISSUE 26-10-26-15 Decide: how leg B becomes a disc-only crossing
+TEST(TutorialNextMapPhysicsTest, LightJetHeldJumpJetNeverLandsOnB) {
+    course_dims::FlightPlan plan;
+    EXPECT_FALSE(landsOnB(course_dims::runManeuver(tutorialMap(), fromA(plan))));
+}
+
+TEST(TutorialNextMapPhysicsTest, LightDiscJumpReachesB) {
+    bool landed = false;
+    for (std::int32_t jump : {0, 2, 4}) {
+        for (std::int64_t behind : {500, 1000}) {
+            for (std::int32_t jet : {100, 150, 200, 250, 300, -1}) {
+                course_dims::FlightPlan plan;
+                plan.disc = true;
+                plan.jump_tick = jump;
+                plan.aim_behind_mm = behind;
+                plan.jet_ticks = jet;
+                if (landsOnB(course_dims::runManeuver(tutorialMap(), fromA(plan)))) {
+                    landed = true;
                     break;
                 }
             }
-            EXPECT_TRUE(inside_some_structure)
-                << "x=" << x_mm << " z=" << z_mm << " is a gap -- covered by no structure";
+            if (landed) break;
         }
+        if (landed) break;
     }
-}
-
-// The valley west of the bank is a closed pit -- its own floor, just west of the bank's west face
-// (x = 66 000), is NOT inside any structure (still open, walkable valley), so the wall genuinely
-// starts exactly there and nowhere earlier.
-TEST(TutorialMapTest, TheValleyStaysOpenJustWestOfTheShoreBanksWestFace) {
-    GameMap const& map = tutorialMap();
-    double const x_mm = 64000.0;
-    double const z_mm = layer0HeightMm(x_mm) + 500.0;
-    bool inside_some_structure = false;
-    for (StructurePrimitive const& s : map.structures) {
-        if (structureContainsPoint(s, Vec3<double>{x_mm, 0.0, z_mm})) {
-            inside_some_structure = true;
-            break;
-        }
-    }
-    EXPECT_FALSE(inside_some_structure)
-        << "the valley floor just west of the shore bank is unexpectedly solid";
-}
-
-// -- The map's own frame: 271 x 241 cells of 2 m -
-// an engineering-fixed frame (220 m arc radius + shoulder needs y <= 240 m; the arena's east wall
-// at 256 m needs x <= 270 m), not a retuning target the "Retune pass" allowance touches.
-
-TEST(TutorialMapTest, MapGridIsTwoSeventyOneByTwoFortyOneCellsOfTwoMetres) {
-    GameMap const& map = tutorialMap();
-    ASSERT_FALSE(map.layers.empty());
-    EXPECT_EQ(map.layers[0].grid_width, 271u);
-    EXPECT_EQ(map.layers[0].grid_height, 241u);
-    EXPECT_DOUBLE_EQ(map.cell_size_m, 2.0);
-}
-
-// -- The arena's own plate shares the arena bank's footprint at the shore's own top height -------
-
-TEST(TutorialMapTest, ArenaPlateSharesTheArenaBanksFootprintAtTheShoreHeight) {
-    std::vector<StructurePrimitive> const seated = terrainSeatedStructuresByX();
-    ASSERT_EQ(seated.size(), 4u);
-    StructurePrimitive const& arena_bank = seated[3];
-    double const shore_top_mm = shoreTopMm();
-
-    StructurePrimitive const* arena_plate = nullptr;
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && !restsOnTerrain(s) && s.center_x_mm >= 168000.0 &&
-            std::abs(topZmm(s) - shore_top_mm) < 1.0) {
-            arena_plate = &s;
-        }
-    }
-    ASSERT_NE(arena_plate, nullptr)
-        << "no floating plate at the shore's own top height east of the shore bank";
-    EXPECT_NEAR(arena_plate->center_y_mm, arena_bank.center_y_mm, 1.0);
-    EXPECT_NEAR(arena_plate->half_y_mm, arena_bank.half_y_mm, 1.0);
-    EXPECT_NEAR(arena_plate->center_x_mm - arena_plate->half_x_mm,
-                arena_bank.center_x_mm - arena_bank.half_x_mm, 1.0)
-        << "arena_plate's west edge does not match arena_bank's";
-    EXPECT_NEAR(arena_plate->center_x_mm + arena_plate->half_x_mm,
-                arena_bank.center_x_mm + arena_bank.half_x_mm, 1.0)
-        << "arena_plate's east edge does not match arena_bank's";
-}
-
-// -- The two doorway lintels: a narrow floating structure at each doorway, exactly 2.2 m of
-// headroom above the shore plate's own top (lintel_a/lintel_b
-// bottom 9.2 m, plate top 7 m) -------------------------------------------------------------------
-
-TEST(TutorialMapTest, TheTwoLintelsLeaveExactlyTwoPointTwoMetresOfHeadroomOverThePlate) {
-    double const shore_top_mm = shoreTopMm();
-    std::vector<StructurePrimitive> lintels;
-    for (StructurePrimitive const& s : tutorialMap().structures) {
-        if (s.kind == StructureKind::k_box && !restsOnTerrain(s) && std::abs(s.center_y_mm) < 1.0 &&
-            s.half_x_mm < 2000.0 && s.half_z_mm < 2000.0 && s.center_x_mm > 76000.0 &&
-            s.center_x_mm < 168000.0) {
-            lintels.push_back(s);
-        }
-    }
-    ASSERT_EQ(lintels.size(), 2u) << "expected exactly the two doorway lintels";
-    std::sort(lintels.begin(), lintels.end(),
-              [](StructurePrimitive const& a, StructurePrimitive const& b) {
-                  return a.center_x_mm < b.center_x_mm;
-              });
-    EXPECT_LT(lintels[0].center_x_mm, lintels[1].center_x_mm);
-    for (StructurePrimitive const& lintel : lintels) {
-        EXPECT_NEAR(bottomZmm(lintel) - shore_top_mm, 2200.0, 50.0)
-            << "lintel at x=" << lintel.center_x_mm;
-    }
-}
-
-// -- The course resolves completely from the baked map ------------------------------------------
-
-TEST(TutorialMapTest, ResolveCourseMapFindsNoProblems) {
-    EXPECT_TRUE(tutorialCourse().problems.empty());
-    for (std::string const& problem : tutorialCourse().problems) ADD_FAILURE() << problem;
-}
-
-// -- Every placed block sits under a ceiling (the room it bars), never through one ---------------
-
-TEST(TutorialMapTest, EveryPlacedBlockSitsUnderTheCeilingAboveIt) {
-    for (DeployableState const& block : mapBlocks()) {
-        double const block_x_mm = static_cast<double>(toMillimeters(block.spawn.center.x));
-        double const block_top_mm = static_cast<double>(toMillimeters(block.spawn.center.z)) +
-                                    static_cast<double>(toMillimeters(block.spawn.half_extents.z));
-        StructurePrimitive const* ceiling = nullptr;
-        for (StructurePrimitive const& s : tutorialMap().structures) {
-            if (s.kind != StructureKind::k_box || restsOnTerrain(s)) continue;
-            if (block_x_mm < s.center_x_mm - s.half_x_mm ||
-                block_x_mm > s.center_x_mm + s.half_x_mm) {
-                continue;
-            }
-            if (bottomZmm(s) <= shoreTopMm() + 1.0) continue;
-            if (ceiling == nullptr || bottomZmm(s) < bottomZmm(*ceiling)) ceiling = &s;
-        }
-        ASSERT_NE(ceiling, nullptr) << "no ceiling above the block at x=" << block_x_mm;
-        EXPECT_GE(bottomZmm(*ceiling), block_top_mm) << "block at x=" << block_x_mm;
-    }
-}
-
-// -- Every parcours station's zone reaches from the ground's reach into the air above it ---------
-
-TEST(TutorialMapTest, EveryParcoursZoneSpanStandsAboveItsLocalTerrain) {
-    for (auto p = static_cast<std::uint8_t>(tutorial::Phase::k_p_leave);
-         p <= static_cast<std::uint8_t>(tutorial::Phase::k_p_exit); ++p) {
-        MapZone const& zone = tutorialMap().zones[*tutorialCourse().target_zone[p]];
-        RegionPoint const anchor = planShapeAnchorMm(zone.footprint, tutorialMap().region_points);
-        double const terrain_mm = layer0HeightMm(anchor.x_mm, anchor.y_mm);
-        ASSERT_TRUE(zone.z_span.has_value()) << zone.name;
-        EXPECT_GE(zone.z_span->max_mm, terrain_mm) << zone.name;
-        EXPECT_LE(zone.z_span->min_mm, terrain_mm + 8000.0) << zone.name;
-    }
-}
-
-// -- Every parcours respawn anchor resolves close to the local ground, never a distant roof: the
-// anchor after k_p_leave sits north of the arena roof, on the arena plate's top (the shore
-// height); the rest stand on terrain or a wide, flat obstacle top (within ~16 m of the terrain,
-// well under the 20+ m roofs) --------------------------------------------------------------------
-
-TEST(TutorialMapTest, EveryParcoursRespawnAnchorResolvesCloseToTheLocalGroundNeverADistantRoof) {
-    EXPECT_NEAR(spawnSurfaceAtAnchorMm(respawnAfter(tutorial::Phase::k_p_leave)), shoreTopMm(),
-                1000.0);
-    for (auto p = static_cast<std::uint8_t>(tutorial::Phase::k_p_ski);
-         p <= static_cast<std::uint8_t>(tutorial::Phase::k_p_height); ++p) {
-        std::size_t const spawn = respawnAfter(static_cast<tutorial::Phase>(p));
-        RegionPoint const anchor = spawnAnchor(spawn);
-        EXPECT_NEAR(spawnSurfaceAtAnchorMm(spawn), layer0HeightMm(anchor.x_mm, anchor.y_mm),
-                    16000.0)
-            << "phase " << static_cast<int>(p);
-    }
-}
-
-TEST(TutorialMapTest, EverySpawnZoneAnchorStandsOnAFiniteSurface) {
-    for (std::size_t i = 0; i < tutorialMap().spawn_zones.size(); ++i) {
-        EXPECT_TRUE(std::isfinite(spawnSurfaceAtAnchorMm(i))) << "spawn zone " << i;
-    }
-}
-
-// -- The respawn anchors after k_building, k_gap and k_arena and the boss's anchor stand on a
-// structure's top face -- the house roof, the shore plate, the arena plate under its roof (the
-// spawn zone's z span picks the floor), never inside a structure ---------------------------------
-
-TEST(TutorialMapTest, StructureAnchorsResolveToAStructuresTopFace) {
-    std::vector<std::size_t> const spawns = {
-        respawnAfter(tutorial::Phase::k_building), respawnAfter(tutorial::Phase::k_gap),
-        respawnAfter(tutorial::Phase::k_arena), tutorialCourse().boss_spawn};
-    for (std::size_t const spawn : spawns) {
-        RegionPoint const anchor = spawnAnchor(spawn);
-        double const z_mm = spawnSurfaceAtAnchorMm(spawn);
-        bool inside_some_structure = false;
-        for (StructurePrimitive const& s : tutorialMap().structures) {
-            if (structureContainsPoint(s, Vec3<double>{anchor.x_mm, anchor.y_mm, z_mm - 1.0})) {
-                inside_some_structure = true;
-                break;
-            }
-        }
-        EXPECT_TRUE(inside_some_structure) << "spawn zone " << spawn << " z=" << z_mm;
-        bool buried = false;
-        for (StructurePrimitive const& s : tutorialMap().structures) {
-            if (structureContainsPoint(s, Vec3<double>{anchor.x_mm, anchor.y_mm, z_mm + 10.0})) {
-                buried = true;
-            }
-        }
-        EXPECT_FALSE(buried) << "spawn zone " << spawn << " resolves inside a structure";
-    }
-}
-
-// -- Every placed block rests on the shore plate's top ------------------------------------------
-
-TEST(TutorialMapTest, EveryPlacedBlockRestsOnTheShorePlateTop) {
-    std::vector<StructurePrimitive> const platforms = shorePlatformsByHalfXAscending();
-    ASSERT_EQ(platforms.size(), 2u);
-    StructurePrimitive const& plate = platforms[1];
-    for (DeployableState const& d : mapBlocks()) {
-        double const x_mm = static_cast<double>(toMillimeters(d.spawn.center.x));
-        double const bottom_mm = static_cast<double>(toMillimeters(d.spawn.center.z)) -
-                                 static_cast<double>(toMillimeters(d.spawn.half_extents.z));
-        EXPECT_NEAR(bottom_mm, shoreTopMm(), 1.0) << "x=" << x_mm;
-        EXPECT_TRUE(structureContainsPoint(plate, Vec3<double>{x_mm, 0.0, bottom_mm - 10.0}))
-            << "x=" << x_mm;
-        EXPECT_FALSE(structureContainsPoint(plate, Vec3<double>{x_mm, 0.0, bottom_mm + 10.0}))
-            << "x=" << x_mm;
-    }
+    EXPECT_TRUE(landed);
 }
 
 }  // namespace
