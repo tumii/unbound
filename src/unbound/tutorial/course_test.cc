@@ -432,6 +432,15 @@ TEST(BlockerDeployablesTest, KindsFollowBlockerSetOrderWithTheirDocumentedHealth
     }
 }
 
+TEST(BlockerDeployablesTest, EveryBlockIsOnTeamZeroWithNoOwner) {
+    for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+        for (DeployableState const& d : blockerDeployables(g, wideBox(g), k_block_span)) {
+            EXPECT_EQ(d.spawn.team_id, 0) << g;
+            EXPECT_EQ(d.spawn.owner, 0u) << g;
+        }
+    }
+}
+
 TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
     for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
         double const width =
