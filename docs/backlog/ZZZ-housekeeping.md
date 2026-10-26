@@ -30,15 +30,14 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * shotgun reload hand pose (fist is better than holding hand)
   * rail below shoulder weapons to thick, shall be half the width
   * flag cloth shall glow
-  * skatepark: ragged edges at crack (screenshot)
-  * skatepark: spawn points must be far larger (full hills) and red team at red side/blue team at blue side
+  * drop: spawn zones must be far larger (take lower/upper 20% of the map)
+  * skatepark: ragged edges at crack (screenshot_20261012_080421.png)
+  * skatepark: spawn points must be far larger (take full 20% side-length rounded corners each
   * investigate homepage damage tables
   * trajectory predictor: use 10ms steps? should suffice...
-  * arch pass: do same for session as was done for main
 
 * features:
   * add weapon: speed lance
-  * add grenade load: bouncy
   * animations shall always work with a target position rather than a fixed pose, i.e., a transition between 2 animations is not a teleport but a change of movement from the current state (this is pure visualization only)
   * animations - add reload animations for all weapons
   * extended scoreboard is shown at game end, showing interesting statistics, e.g., number of midairs, longest hang-time midair, fastest grab, etc.
@@ -46,3 +45,4 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * revisit netcode, in detail (understand status quo vs vision)
   * story draft to page / rework art / decide on arms/flags style
   * three faction armors
+  * arch pass: do same for session as was done for main
