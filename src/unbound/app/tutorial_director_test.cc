@@ -727,7 +727,7 @@ TEST(TutorialDirectorTest, BossNeverFiresTheShotgunAtAnEgoInFront) {
     double const boss_x_mm = xMm(*boss);
 
     constexpr std::int32_t k_boss_volley_margin_ticks = 1000;
-    std::int32_t const cycle_ticks = k_boss_launch_ticks + k_boss_volley_margin_ticks;
+    std::int32_t const cycle_ticks = tutorial::k_boss_launch_ticks + k_boss_volley_margin_ticks;
     std::size_t boss_fires = 0;
     std::size_t boss_shotgun_rounds = 0;
     for (std::int32_t t = 0; t < 3 * cycle_ticks; ++t) {

@@ -26,7 +26,7 @@
 //src/unbound/app:session_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/app/session_test.cc:510
 //src/unbound/app:sim_input_gate_test -> //src/unbound/render:api  # used without include: AppMode at src/unbound/app/sim_input_gate_test.cc:9
 //src/unbound/app:sound_feed_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
-//src/unbound/app:tutorial_boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/tutorial:boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:tutorial_director_test -> //src/unbound/physics:types  # used without include: PlayerState at src/unbound/app/tutorial_director_test.cc:32
 //src/unbound/app:tutorial_input_test -> //src/unbound/input:keymap  # used without include: ActionLevels at src/unbound/app/tutorial_input_test.cc:11
 //src/unbound/app:tutorial_input_test -> //src/unbound/ui:tutorial_view  # used without include: TutorialGates at src/unbound/app/tutorial_input_test.cc:22

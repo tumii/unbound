@@ -73,3 +73,40 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The tutorial boss's scripted input: pure over (boss state, target, now, script) --
+# launch/fall/volley state machine, header-only.
+cc_library(
+    name = "boss",
+    hdrs = ["boss.hpp"],
+    deps = [
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+    ],
+)
+
+cc_test(
+    name = "boss_test",
+    srcs = ["boss_test.cc"],
+    deps = [
+        ":boss",
+        ":course",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/kinematics:projectile",
+        "//unbound/kinematics:tuning",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

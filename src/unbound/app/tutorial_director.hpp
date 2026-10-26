@@ -8,9 +8,9 @@
 #include <string_view>
 #include <vector>
 
-#include "src/unbound/app/tutorial_boss.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/boss.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -21,7 +21,7 @@
 // thread between ticks -- the only place the course's own scripted world changes (spawns, weapon
 // grants, respawns, the blocks, the boss, the tutor's chat lines) enter the simulation. Every
 // place it reacts to is a named course zone in the map (tutorial/course.hpp's
-// resolveCourseMap); app/tutorial_boss.hpp holds the boss's own script.
+// resolveCourseMap); tutorial/boss.hpp holds the boss's own script.
 namespace unbound::app {
 
 /// \brief The tutorial's phase machine, run by the local physics thread between ticks.
@@ -151,7 +151,7 @@ class TutorialDirector final : public TutorialDirectorInterface {
     bool m_mixed_hit_landed = false;
     bool m_boss_spawned = false;
     bool m_boss_dead = false;
-    BossScript m_boss_script;
+    tutorial::BossScript m_boss_script;
 
     /// \brief Set whenever `dashFlashActive(presentationOf(server.presentation(), 0), tick)` while
     ///   k_p_dash is active, cleared on every phase entry.

@@ -22,7 +22,7 @@
 // handed; it never moves horizontally, skis or melees. It always aims at its target (or the
 // fallback direction), and while volleying it either fires the standard weapon volley or, when
 // the target sits behind it, alternates the arm's grenade throw with the sidearm.
-namespace unbound::app {
+namespace unbound::tutorial {
 
 enum class BossStage : std::uint8_t { k_launch, k_fall, k_volley };
 
@@ -157,4 +157,4 @@ inline constexpr std::uint8_t k_boss_sidearm_slot =
     return input;
 }
 
-}  // namespace unbound::app
+}  // namespace unbound::tutorial
