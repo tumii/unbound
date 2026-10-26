@@ -36,9 +36,9 @@ STRIP_BLEND = 14.0
 TRENCH_X = (24.0, 58.0)
 TRENCH_HALF_Y = 3.0
 TRENCH_FLOOR_Z = -49.0
-TRENCH_TOP_Z = 40.0
 LOWLAND_Z = 1.0
 X_B = 40.0
+# ISSUE 26-10-26-15 Decide: how leg B becomes a disc-only crossing
 LEG_B_GAP = 103.0
 R_A = 5.0
 R_CAP = 10.0
@@ -93,6 +93,9 @@ CAP_Z = 35.0
 STOPPER_T = 0.5
 STOPPER_SEGMENTS = 6
 STOPPER_SWEEP_DEG = 90.0
+STOPPER_OVERLAP = 0.15
+SUMMIT_SECTOR_DEG = 10.0
+TRENCH_CUT_CLEARANCE = 0.5
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 12, "to_clock": 3,
      "stopper_h": 5.0},
@@ -334,22 +337,67 @@ def read_png16(path):
     return [rows[height - 1 - r] for r in range(height)]
 
 
+def clip_to_map(points):
+    """`points` (a polygon, metres) clipped to the map's sample rectangle (Sutherland-Hodgman)."""
+    half_x = (NX - 1) / 2 * CELL_M
+    half_y = (NY - 1) / 2 * CELL_M
+    edges = [(0, -half_x, 1), (0, half_x, -1), (1, -half_y, 1), (1, half_y, -1)]
+    for axis, bound, side in edges:
+        out = []
+        for i, cur in enumerate(points):
+            prev = points[i - 1]
+            cur_in = (cur[axis] - bound) * side >= 0
+            prev_in = (prev[axis] - bound) * side >= 0
+            if cur_in != prev_in:
+                t = (bound - prev[axis]) / (cur[axis] - prev[axis])
+                out.append((prev[0] + t * (cur[0] - prev[0]), prev[1] + t * (cur[1] - prev[1])))
+            if cur_in:
+                out.append(cur)
+        points = out
+        if not points:
+            break
+    return points
+
+
+def summit_sectors():
+    """The summit annulus (CRATER_R..SUMMIT_R around CRATER_C) as polygon sectors inside the map."""
+    cx, cy = CRATER_C
+    out = []
+    count = int(round(360.0 / SUMMIT_SECTOR_DEG))
+    for i in range(count):
+        a0 = math.radians(i * SUMMIT_SECTOR_DEG)
+        a1 = math.radians((i + 1) * SUMMIT_SECTOR_DEG)
+        sector = [(cx + r * math.cos(a), cy + r * math.sin(a))
+                  for r, a in ((CRATER_R, a0), (SUMMIT_R, a0), (SUMMIT_R, a1), (CRATER_R, a1))]
+        clipped = clip_to_map(sector)
+        if len(clipped) >= 3:
+            out.append([[mm(x), mm(y)] for x, y in clipped])
+    return out
+
+
+def trench_cut_top():
+    """Just above the highest terrain over the trench footprint, metres."""
+    top = max(terrain_m(x, y)
+              for x in range(int(TRENCH_X[0]), int(TRENCH_X[1]) + 1)
+              for y in range(-int(TRENCH_HALF_Y), int(TRENCH_HALF_Y) + 1))
+    return top + TRENCH_CUT_CLEARANCE
+
+
 def regions():
     cx, cy = mm(CRATER_C[0]), mm(CRATER_C[1])
     tx0, tx1 = mm(TRENCH_X[0]), mm(TRENCH_X[1])
     ty = mm(TRENCH_HALF_Y)
-    return [
-        {"shape": "circle", "sign": "solid", "extent": "z_span", "base_layer": 0,
-         "center_mm": [cx, cy], "radius_mm": mm(SUMMIT_R),
-         "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(RIM_Z)},
+    summit = [{"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
+               "points_mm": points, "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(RIM_Z)}
+              for points in summit_sectors()]
+    return summit + [
         {"shape": "circle", "sign": "void", "extent": "z_span", "base_layer": 0,
          "center_mm": [cx, cy], "radius_mm": mm(CRATER_R),
-         "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(RIM_Z + 1)},
+         "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(TERRACE_Z + TRENCH_CUT_CLEARANCE)},
         {"shape": "polygon", "sign": "void", "extent": "z_span", "base_layer": 0,
          "points_mm": [[tx0, -ty], [tx1, -ty], [tx1, ty], [tx0, ty]],
-         "z_min_mm": mm(TRENCH_FLOOR_Z), "z_max_mm": mm(TRENCH_TOP_Z)},
+         "z_min_mm": mm(TRENCH_FLOOR_Z), "z_max_mm": mm(trench_cut_top())},
     ]
-
 
 def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
     record = {"kind": "box",
@@ -436,7 +484,7 @@ def pillars():
         radius = top_radius(p) - STOPPER_T / 2
         start = clock_deg(p["from_clock"])
         step = -STOPPER_SWEEP_DEG / STOPPER_SEGMENTS
-        half_len = radius * math.tan(math.radians(abs(step) / 2))
+        half_len = radius * math.tan(math.radians(abs(step) / 2)) + STOPPER_OVERLAP
         for i in range(STOPPER_SEGMENTS):
             theta = start + (i + 0.5) * step
             px = cx + radius * math.cos(math.radians(theta))

@@ -92,7 +92,8 @@ cc_test(
 )
 
 # The generated tutorial map's layout relations and per-suit physics checks (the volcano and the
-# trench cannot be climbed, the light suit reaches B from A only with a disc jump).
+# trench cannot be climbed, the light suit's jet-held jump-jet misses B and a disc jump
+# reaches it).
 cc_test(
     name = "next_map_test",
     size = "large",
