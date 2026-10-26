@@ -93,8 +93,8 @@ cc_test(
 )
 
 # The tutorial map's layout relations and per-suit physics checks (the volcano and the
-# trench cannot be climbed, the light suit's jet-held jump-jet misses B and a disc jump
-# reaches it).
+# trench cannot be climbed, disc jumps reach B, the leg A walls lock, the
+# grapple from D hooks an orb).
 cc_test(
     name = "tutorial_map_test",
     size = "large",
@@ -105,7 +105,14 @@ cc_test(
         "//src/unbound/world:structure_contains",
         "//tools/course_dims:maneuvers",
         "//unbound/common:angle",
+        "//unbound/common:extension",
         "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/state:controls",
+        "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
