@@ -22,7 +22,10 @@ namespace unbound::tutorial {
 ///   melee), k_fire (the pistol arrives), k_shoot_box (entry_2's box), k_shielded/k_disc
 ///   (entry_3's shielded box, the shield popup at k_disc), k_grenades (the targets behind room 3's
 ///   wall, the grenade popup), k_arena (entry_4 opens; target zone room_4), k_boss, the three view
-///   phases, k_keys (the key walkthrough), then k_done.
+///   phases, k_keys (the key walkthrough), k_balcony (out of room 4 onto the north balcony),
+///   k_roof (the marker over the roof edge), k_leg_a..k_leg_e (the five 3D movement legs: wall
+///   ride to A, blast jump to B, ski to C, rubber bounce to D, grapple back to the roof), then
+///   k_done.
 enum class Phase : std::uint8_t {
     k_name,
     k_move_left,
@@ -45,11 +48,18 @@ enum class Phase : std::uint8_t {
     k_view_third,
     k_view_first,
     k_keys,
+    k_balcony,
+    k_roof,
+    k_leg_a,
+    k_leg_b,
+    k_leg_c,
+    k_leg_d,
+    k_leg_e,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 22;
+inline constexpr std::size_t k_phase_count = 29;
 
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
@@ -158,7 +168,10 @@ inline constexpr UnlockSet k_all_unlocks =
 ///   `opens`/`closes` are applied on entering the step (see unlocksAt). `weapons`/`spawn_slot`: the
 ///   ego's inventory and equipped slot while the step is active, used by grants and respawns; every
 ///   `weapons` passes validateLoadout for the light suit and `weapons[spawn_slot] != k_none`.
-///   `popup`: the teaching popup shown while the step is active.
+///   `popup`: the teaching popup shown while the step is active. `hint`: the row's failure hint
+///   (may hold key placeholders), empty = none; shown as TutorialView::hint once the row's hint
+///   condition was met during the step (TutorialDirector::afterTick). `weapons[k_arm]` is the arm
+///   the row grants with k_grant_weapons and refills on every respawn.
 struct Step {
     Phase phase = Phase::k_name;
     std::string_view task;
@@ -173,6 +186,7 @@ struct Step {
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
     std::uint8_t spawn_slot = 0;
     std::optional<ui::TutorialPopupKind> popup;
+    std::string_view hint;
 };
 
 namespace steps_detail {
@@ -193,6 +207,22 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w2 = {
     weapon::WeaponType::k_none,
     weapon::WeaponType::k_none,
     weapon::WeaponType::k_none};
+/// \brief k_w2 with rubber impact grenades in the arm.
+inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w3 = {
+    weapon::WeaponType::k_melee,
+    weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_disc_launcher_s,
+    weapon::WeaponType::k_none,
+    weapon::WeaponType::k_none,
+    weapon::WeaponType::k_grenade_impact_rubber};
+/// \brief k_w2 with the grappling hook in the arm.
+inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_w4 = {
+    weapon::WeaponType::k_melee,
+    weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_disc_launcher_s,
+    weapon::WeaponType::k_none,
+    weapon::WeaponType::k_none,
+    weapon::WeaponType::k_grapple};
 
 }  // namespace steps_detail
 
@@ -380,14 +410,89 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .task_group = 5,
      .weapons = steps_detail::k_w2,
      .spawn_slot = 1},
+    {.phase = Phase::k_balcony,
+     .task = "Go out onto the balcony",
+     .message = "Head out through the north door onto the balcony.",
+     .target_zone = "balcony_north",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 6,
+     .weapons = steps_detail::k_w2,
+     .spawn_slot = 1},
+    {.phase = Phase::k_roof,
+     .task = "Get onto the roof",
+     .message = "Now up: jet onto the roof, to the marker hanging over its edge.",
+     .target_zone = "roof_edge",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 6,
+     .weapons = steps_detail::k_w2,
+     .spawn_slot = 1},
+    {.phase = Phase::k_leg_a,
+     .task = "Ride the walls to pillar A",
+     .message = "Three walls float north of the roof, on the way to pillar A. Climb above their "
+                "lower edge first, then ride them: hold {down} and the side key ({left} or "
+                "{right}) toward a wall, and jump with {up} to reach the next one. Land on "
+                "pillar A.",
+     .target_zone = "pillar_a",
+     .rule = CompletionRule::k_in_zone_after_wall_ride,
+     .task_group = 7,
+     .opens = unlockBit(Unlock::k_attach),
+     .weapons = steps_detail::k_w2,
+     .spawn_slot = 1,
+     .hint = "You did not ride a wall on the way. Press {respawn} to try again from the roof."},
+    {.phase = Phase::k_leg_b,
+     .task = "Blast-jump to pillar B",
+     .message = "Pillar B lies far to the west. The disc launcher is in your hand: fire it at "
+                "your feet with {fire} as you jump with {up}, then hold {jet} all the way.",
+     .target_zone = "pillar_b",
+     .rule = CompletionRule::k_in_zone_after_blast_jump,
+     .entry = EntryEffect::k_grant_weapons,
+     .task_group = 7,
+     .weapons = steps_detail::k_w2,
+     .spawn_slot = 2,
+     .hint = "That landing had no blast jump. Press {respawn} to try again from pillar A."},
+    {.phase = Phase::k_leg_c,
+     .task = "Ski to pillar C",
+     .message = "Pillar C stands south across the bowl. Drop into the bowl, ski down with "
+                "{down}, jump the trench at the bottom and save your jet for the climb up to C.",
+     .target_zone = "pillar_c",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 7,
+     .weapons = steps_detail::k_w2,
+     .spawn_slot = 2,
+     .hint = "Out of energy in the bowl? Ski downhill without jetting and keep the jet for the "
+             "climb. Press {respawn} to go back to pillar B."},
+    {.phase = Phase::k_leg_d,
+     .task = "Bounce up to pillar D",
+     .message = "Your arm now throws rubber grenades: where one bursts, the ground bounces you "
+                "back up and the fall does not hurt. Throw one with {throw} onto the flat ground "
+                "between C and D, drop onto it and bounce up to pillar D.",
+     .target_zone = "pillar_d",
+     .rule = CompletionRule::k_in_zone_after_rubber_bounce,
+     .entry = EntryEffect::k_grant_weapons,
+     .task_group = 7,
+     .weapons = steps_detail::k_w3,
+     .spawn_slot = 2,
+     .hint = "You reached D without a rubber bounce. Press {respawn} to try again from pillar C."},
+    {.phase = Phase::k_leg_e,
+     .task = "Swing back to the roof",
+     .message = "Your arm now holds a grappling hook. Aim at an orb, hold {throw} and release to "
+                "cast, then swing from orb to orb back to the roof. Press {throw} again to let "
+                "go.",
+     .target_zone = "roof",
+     .rule = CompletionRule::k_in_zone_after_grapple,
+     .entry = EntryEffect::k_grant_weapons,
+     .task_group = 7,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2,
+     .hint = "You reached the roof without the hook. Press {respawn} to try again from pillar D."},
     {.phase = Phase::k_done,
      .task = "",
      .message = "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
                 "the menu.",
      .rule = CompletionRule::k_never,
-     .task_group = 5,
-     .weapons = steps_detail::k_w2,
-     .spawn_slot = 1},
+     .task_group = 7,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
 }};
 
 /// \brief True iff every row of k_steps sits at the index of its own phase.
@@ -440,7 +545,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \brief The map zone name `phase` completes in, or nullopt for a phase with another rule.
 /// \detail step(phase).target_zone when non-empty: k_move_left "move_left", k_move_right
 ///   "move_right", k_step "step", k_bowl_exit "bowl_exit", k_building "building", k_gap "gap",
-///   k_arena "room_4". Every other phase: nullopt. Pure.
+///   k_arena "room_4", k_balcony "balcony_north", k_roof "roof_edge", k_leg_a..k_leg_d
+///   "pillar_a".."pillar_d", k_leg_e "roof". Every other phase: nullopt. Pure.
 [[nodiscard]] constexpr std::optional<std::string_view> targetZoneName(Phase phase) {
     std::string_view const zone = step(phase).target_zone;
     if (zone.empty()) return std::nullopt;
@@ -448,8 +554,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 }
 
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
-///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; k_done
-///   shares 5. Pure.
+///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; 6 =
+///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e; k_done shares 7. Pure.
 [[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) { return step(phase).task_group; }
 
 /// \brief The earliest phase with `phase`'s taskGroup. Pure.
@@ -463,18 +569,19 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \brief The ego's inventory while `phase` is active (light suit throughout the course),
 ///   step(phase).weapons.
 /// \detail k_name..k_melee: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
-///   pistol arrives on k_fire's entry); k_disc..k_done: {melee, pistol, disc_launcher_s, none...}
-///   (the disc launcher arrives on k_disc's entry). Melee always fills slot 0 (validateLoadout
-///   never allows an empty melee slot); k_melee teaches it on entry_1's box. Every set passes
-///   validateLoadout for suit::SuitType::k_light. Pure.
+///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
+///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
+///   k_grenade_impact_rubber in the arm; k_leg_e and k_done: the same with k_grapple in the arm.
+///   Melee always fills slot 0 (validateLoadout never allows an empty melee slot); k_melee teaches
+///   it on entry_1's box. Every set passes validateLoadout for suit::SuitType::k_light. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     return step(phase).weapons;
 }
 
 /// \brief The equipped slot a grant or spawn selects for `phase`, step(phase).spawn_slot: 0
-///   (melee) before k_fire, 2 (`k_weapon_2`, the newly granted disc launcher) for k_disc, 1
-///   (`k_weapon_1`, the pistol) otherwise. Pure.
+///   (melee) before k_fire, 2 (`k_weapon_2`, the disc launcher) for k_disc and from k_leg_b on,
+///   1 (`k_weapon_1`, the pistol) otherwise. Pure.
 [[nodiscard]] constexpr std::uint8_t spawnSlotForPhase(Phase phase) {
     return step(phase).spawn_slot;
 }

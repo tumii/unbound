@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <vector>
@@ -15,12 +16,16 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/rubber_patch.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread
@@ -77,6 +82,8 @@ PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase pha
                                                   exactLengthFromMm(std::llround(z_mm))};
     s.live.body.prev_position = s.live.body.position;
     s.spawn.loadout.weapons = tutorial::weaponsForPhase(phase);
+    s.spawn.arm_weapon = armWeapon(Loadout{suit::SuitType::k_light, s.spawn.loadout.weapons});
+    s.live.arm.item = armItemForWeapon(s.spawn.arm_weapon);
     s.live.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
 }
@@ -144,6 +151,7 @@ struct Harness {
                                            extra.deployable_destroyed.end());
         events.melee_swings.insert(events.melee_swings.end(), extra.melee_swings.begin(),
                                    extra.melee_swings.end());
+        events.damage.insert(events.damage.end(), extra.damage.begin(), extra.damage.end());
         director.afterTick(server, events);
         record();
     }
@@ -195,10 +203,164 @@ MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
     return swing;
 }
 
-// Completes the director's active phase by the cheapest means its rule allows.
+// The leg A wall nearest the roof: the box structure whose lower face lies at least 5 m above
+// the roof's zone floor, south-most of those north of the roof.
+StructurePrimitive const& firstLegWall() {
+    double const roof_mm = targetZone(tutorial::Phase::k_leg_e).z_span->min_mm;
+    StructurePrimitive const* best = nullptr;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm < roof_mm + 4900.0) {
+            continue;
+        }
+        if (st.center_y_mm <= 0.0) continue;
+        if (best == nullptr || st.center_y_mm < best->center_y_mm) best = &st;
+    }
+    return *best;
+}
+
+// The leg E orb nearest pillar D's zone anchor.
+StructurePrimitive const& firstOrb() {
+    RegionPoint const d = planShapeAnchorMm(targetZone(tutorial::Phase::k_leg_d).footprint,
+                                            tutorialMap().region_points);
+    StructurePrimitive const* best = nullptr;
+    double best_d = 0.0;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_sphere) continue;
+        double const dist = std::hypot(st.center_x_mm - d.x_mm, st.center_y_mm - d.y_mm);
+        if (best == nullptr || dist < best_d) {
+            best = &st;
+            best_d = dist;
+        }
+    }
+    return *best;
+}
+
+// Wall ride: an airborne ego beside the first wall's east (rider) face, drifting into it, held
+// on ski, attach and the side key toward the wall until it wall-locks.
+void rideFirstWall(Harness& h, tutorial::Phase phase) {
+    StructurePrimitive const& wall = firstLegWall();
+    double const face_x = wall.center_x_mm + wall.half_x_mm;
+    PlayerState body = egoBodyAt(face_x + 1000.0, wall.center_y_mm - wall.half_y_mm + 1000.0,
+                                 wall.center_z_mm - wall.half_z_mm + 2000.0, phase);
+    body.live.body.velocity = Vec3<ExactSpeed>{-2000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    h.server.resetAgent(k_ego_agent_id, body);
+    for (int t = 0; t < 100; ++t) {
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(std::numbers::pi / 2);
+        in.controls.move_forward = true;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.move_left = true;
+        h.tick(in);
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.body.ski_locked) return;
+    }
+}
+
+// Blast jump: one tick whose events carry a self-inflicted explosion on the ego.
+void injectSelfBlast(Harness& h) {
+    DamageEvent blast;
+    blast.source_owner = k_ego_agent_id;
+    blast.target_agent = k_ego_agent_id;
+    blast.amount = 1;
+    blast.source = DamageSource::k_explosion;
+    h.tickWithEvents(WorldStepEvents{.damage = {blast}});
+}
+
+// Rubber bounce: from the flat band between C and D, throw a rubber grenade at the ground ahead,
+// wait for its patch, then drop the ego onto the patch until it rises.
+void bounceOnRubber(Harness& h, tutorial::Phase phase) {
+    RegionPoint const c = planShapeAnchorMm(targetZone(tutorial::Phase::k_leg_c).footprint,
+                                            tutorialMap().region_points);
+    RegionPoint const d = planShapeAnchorMm(targetZone(tutorial::Phase::k_leg_d).footprint,
+                                            tutorialMap().region_points);
+    double const x = 0.5 * (c.x_mm + d.x_mm);
+    double const y = 0.5 * (c.y_mm + d.y_mm);
+    h.server.resetAgent(k_ego_agent_id, groundedEgoAt(x, y, phase));
+    h.tick();
+    double const target_x = x + 3000.0;
+    double const target_z =
+        spawnSurfaceHeight(tutorialMap(), target_x * mm, y * mm).numerical_value_in(mm);
+    PlayerInputState aim;
+    aim.controls.view_yaw = 0;
+    aim.controls.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(target_x)),
+                                                     exactLengthFromMm(std::llround(y)),
+                                                     exactLengthFromMm(std::llround(target_z))};
+    PlayerInputState hold = aim;
+    hold.intents.throw_held = true;
+    for (int t = 0; t < 60; ++t) h.tick(hold);
+    std::optional<RubberPatch> patch;
+    for (int t = 0; t < 300 && !patch.has_value(); ++t) {
+        h.tick(aim);
+        for (RubberPatch const& p : h.server.state().rubber_patches) {
+            if (rubberPatchActive(p, h.server.state().tick)) patch = p;
+        }
+    }
+    if (!patch.has_value()) return;
+    PlayerState drop =
+        egoBodyAt(static_cast<double>(toMillimeters(patch->center.x)),
+                  static_cast<double>(toMillimeters(patch->center.y)),
+                  static_cast<double>(toMillimeters(patch->center.z)) + 6000.0, phase);
+    drop.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -8000 * (mm / s)};
+    h.server.resetAgent(k_ego_agent_id, drop);
+    for (int t = 0; t < 200; ++t) {
+        h.tick();
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.body.velocity.z.numerical_value_in(mm / s) > 0) return;
+    }
+}
+
+// Grapple: on D's top centre, hold throw aimed at the first orb, release and wait for the hook
+// to attach.
+void hookFirstOrb(Harness& h, tutorial::Phase phase) {
+    MapZone const& d_zone = targetZone(tutorial::Phase::k_leg_d);
+    RegionPoint const d = planShapeAnchorMm(d_zone.footprint, tutorialMap().region_points);
+    h.server.resetAgent(k_ego_agent_id, groundedEgoAt(d.x_mm, d.y_mm, phase));
+    h.tick();
+    std::optional<PlayerState> const start = h.ego();
+    StructurePrimitive const& orb = firstOrb();
+    double const eye_z = static_cast<double>(toMillimeters(start->live.body.position.z)) + 1500.0;
+    double const dx = orb.center_x_mm - xMm(*start);
+    double const dy = orb.center_y_mm - yMm(*start);
+    PlayerInputState aim;
+    aim.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+    aim.controls.view_pitch =
+        pitchToQuantum(std::atan2(orb.center_z_mm - eye_z, std::hypot(dx, dy)));
+    aim.controls.aim_target =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
+                               exactLengthFromMm(std::llround(orb.center_y_mm)),
+                               exactLengthFromMm(std::llround(orb.center_z_mm))};
+    PlayerInputState hold = aim;
+    hold.intents.throw_held = true;
+    for (int t = 0; t < 60; ++t) h.tick(hold);
+    for (int t = 0; t < 300; ++t) {
+        h.tick(aim);
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.grapple.phase == GrapplePhase::k_attached) return;
+    }
+}
+
+// Completes the director's active phase by the cheapest means its rule allows; a technique leg
+// first performs its technique (a recipe above), then lands in the target zone.
 void completeActivePhase(Harness& h) {
     using tutorial::Phase;
     Phase const phase = h.director.phase();
+    switch (phase) {
+        case Phase::k_leg_a:
+            rideFirstWall(h, phase);
+            break;
+        case Phase::k_leg_b:
+            injectSelfBlast(h);
+            break;
+        case Phase::k_leg_d:
+            bounceOnRubber(h, phase);
+            break;
+        case Phase::k_leg_e:
+            hookFirstOrb(h, phase);
+            break;
+        default:
+            break;
+    }
     if (tutorialCourse().target_zone[static_cast<std::size_t>(phase)].has_value()) {
         h.server.resetAgent(k_ego_agent_id, egoInZone(targetZone(phase), phase));
         h.tick();
@@ -268,6 +430,7 @@ void completeActivePhase(Harness& h) {
             return;
         case Phase::k_view_3d:
             h.app_state.view = TutorialViewKind::k_side_3d;
+            h.server.setConstraint(freeHeading());
             h.tick();
             return;
         case Phase::k_view_third:

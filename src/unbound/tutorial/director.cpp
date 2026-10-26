@@ -14,8 +14,6 @@
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
-#include "unbound/kinematics/jet_ground_effect.hpp"
-#include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::tutorial {
@@ -34,6 +32,9 @@ double yMm(PlayerState const& s) {
 double zMm(PlayerState const& s) {
     return static_cast<double>(toMillimeters(s.live.body.position.z));
 }
+
+/// \brief The arm's index in an inventory array.
+constexpr auto k_arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
 
 /// \brief Simulation ticks per second the respawn delay is converted with.
 constexpr double k_ticks_per_second = 100.0;
@@ -120,6 +121,7 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
             break;
         case EntryEffect::k_grant_weapons:
             (void)server.setAgentWeapons(0, row.weapons, row.spawn_slot);
+            (void)server.setAgentArm(0, row.weapons[k_arm_slot]);
             break;
         case EntryEffect::k_open_group:
             for (std::size_t i = 0; i < m_blocker_ids[row.blocker_group].size(); ++i) {
@@ -141,6 +143,12 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
     }
 }
 
+void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
+    server.resetAgent(0, spawn);
+    (void)server.setAgentArm(0, step(m_phase).weapons[k_arm_slot]);
+    m_technique_latch = false;
+}
+
 void TutorialDirector::queueEntryLines(Phase phase) {
     auto const index = static_cast<std::size_t>(phase);
     if (index > 0 && k_steps[index - 1].rule == CompletionRule::k_name_answered) {
@@ -160,7 +168,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         (void)server.assignTeam(0, k_deep_team);
         PlayerState const spawn =
             spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
-        server.resetAgent(0, spawn);
+        spawnEgo(server, spawn);
         for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
             MapZone const& zone = m_map->zones[m_course.blocker_zone[g]];
             RegionAabbMm const box = planShapeAabbMm(zone.footprint, m_map->region_points);
@@ -183,7 +191,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         if (m_respawn_ticks_remaining <= 0) {
             PlayerState const spawn =
                 spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
-            server.resetAgent(0, spawn);
+            spawnEgo(server, spawn);
             m_ego_dead = false;
         }
     }
@@ -248,6 +256,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
 
 void TutorialDirector::advancePhase() {
     m_technique_latch = false;
+    m_row_hint_shown = false;
     m_group_hit_this_phase = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
@@ -288,6 +297,24 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             if (vz >= 3000.0) m_jumped = true;
         }
         if (ego->live.body.skiing) ++m_ski_ticks;
+        if (isTechniqueRule(row.rule)) {
+            auto const zone = m_course.target_zone[static_cast<std::size_t>(m_phase)];
+            bool const in_target = zone.has_value() && egoInZone(*ego, *zone);
+            bool const grounded = ego->live.body.grounded;
+            m_technique_latch =
+                nextTechniqueLatch(m_technique_latch,
+                                   techniqueUsed(row.rule, m_prev_ego, *ego, events.damage,
+                                                 state.rubber_patches, state.tick),
+                                   grounded && !in_target);
+            if (grounded && in_target && !m_technique_latch) m_row_hint_shown = true;
+        }
+        if (m_phase == Phase::k_leg_c && ego->live.body.grounded &&
+            egoInZone(*ego, m_course.bowl_zone) &&
+            static_cast<double>(ego->live.vitals.energy) <=
+                k_bowl_hint_energy_fraction *
+                    static_cast<double>(suit::describe(ego->spawn.suit_type).energy)) {
+            m_row_hint_shown = true;
+        }
         if (m_phase == Phase::k_gap) {
             if (ego->live.body.grounded && egoInZone(*ego, m_course.valley_zone)) {
                 ++m_valley_grounded_ticks;
@@ -377,7 +404,9 @@ void TutorialDirector::rebuildView() {
         m_view.tasks.push_back(std::move(task));
     }
     m_view.message = std::string(row.message);
-    if (m_phase == Phase::k_gap && m_valley_hint_shown) {
+    if (m_row_hint_shown && !row.hint.empty()) {
+        m_view.hint = std::string(row.hint);
+    } else if (m_phase == Phase::k_gap && m_valley_hint_shown) {
         m_view.hint = "You are in the valley. Press {respawn} to respawn on the roof.";
     } else if (static_cast<std::uint8_t>(m_phase) >= static_cast<std::uint8_t>(Phase::k_gap)) {
         m_view.hint = "Stuck? {respawn} restarts the section.";
