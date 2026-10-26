@@ -232,6 +232,25 @@ class GameServer {
     ///   (carriedPouchFor) is not changed here; the next tick records the full pouch.
     [[nodiscard]] bool setAgentArm(std::uint64_t agent_id, weapon::WeaponType arm_entry);
 
+    /// \brief Replaces a living agent's suit and inventory in place: spawn.suit_type = `suit`; the
+    ///   inventory as setAgentWeapons(weapons, current_slot) would set it (cooldowns zeroed,
+    ///   magazines re-stamped, spin 0); the arm as setAgentArm(weapons[k_arm]) would set it on the
+    ///   new suit (spawn.arm_weapon = armWeapon(Loadout{suit, weapons}), the fresh-spawn rule for
+    ///   weapons[k_arm], live.arm full pouch armCapacity(suit, item), a grapple not idle becomes
+    ///   idle); vitals.armor and vitals.energy = describe(suit).armor and .energy. Position,
+    ///   velocity, look, body flags and shield are untouched. The tutor's armour booths.
+    /// \pre Between ticks. validateLoadout(Loadout{suit, weapons}); current_slot <
+    ///   k_inventory_slot_count, weapons[current_slot] != k_none and current_slot !=
+    ///   InventorySlot::k_arm. A violation returns false and changes nothing.
+    /// \detail Returns false and changes nothing when `agent_id` has no body or its arm holds the
+    ///   flag. Records a loadout change (loadoutChanges). The capsule follows the suit from the
+    ///   next tick (feet stay where they were). The pouch record (carriedPouchFor) is not changed
+    ///   here.
+    [[nodiscard]] bool setAgentSuit(
+        std::uint64_t agent_id, suit::SuitType suit,
+        std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
+        std::uint8_t current_slot);
+
     /// \brief Server-authoritative suicide: drains this agent's armor so the NEXT tick's
     ///   stepWorld kills it exactly as any lethal hit would -- one death in the event stream
     ///   (killer == victim), counted by the stats, the ladder and the announcements alike.
