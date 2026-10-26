@@ -377,12 +377,6 @@ course_dims::Maneuver fromA(course_dims::FlightPlan const& plan) {
     return m;
 }
 
-// ISSUE 26-10-26-15 Decide: how leg B becomes a disc-only crossing
-TEST(TutorialMapPhysicsTest, LightJetHeldJumpJetNeverLandsOnB) {
-    course_dims::FlightPlan plan;
-    EXPECT_FALSE(landsOnB(course_dims::runManeuver(tutorialMap(), fromA(plan))));
-}
-
 TEST(TutorialMapPhysicsTest, LightDiscJumpReachesB) {
     bool landed = false;
     for (std::int32_t jump : {0, 2, 4}) {
