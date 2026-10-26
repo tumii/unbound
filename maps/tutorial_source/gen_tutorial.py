@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Generates the tutorial map: one terrain layer around a 2D course strip, a volcano in the NW
-corner, the 2D gap's valley widened into the bowl between pillars B and C, the East building,
-pillars A-D, and the closed SW building with its booth floors, entered only through a leaky pipe
-from the East roof.
+"""Generates the tutorial map: terrain around a 2D course strip, a volcano in the NW corner whose
+crater is a shaft down to the lowland, the 2D gap's valley widened into the bowl between pillars
+B and C, the East building, pillars A-D, the closed SW building with its booth floors, entered
+only through a leaky pipe from the East roof, and the tunnel from the SW building's ground floor
+north into the crater's bottom.
+
+Layers: three heightmaps bounding the ground and the tunnel's ceiling slab (layer_m); outside
+the tunnel all three are the terrain surface.
 
 Frame: x east, y north, origin at the map centre; metres unless a name ends in _MM.
 
 Deterministic (the pipe's gaps come from a fixed-seed LCG, not Python's random). Outputs (next
-to this script): tutorial.json and tutorial_layer0.png. Run from anywhere:
+to this script): tutorial.json and tutorial_layer0..2.png. Run from anywhere:
 python3 maps/tutorial_source/gen_tutorial.py [--check]
 --check regenerates into memory and exits 1 naming the first output that differs from the file
 on disk.
@@ -18,6 +22,7 @@ import os
 import struct
 import sys
 import zlib
+from functools import lru_cache
 
 NX = 271
 NY = 241
@@ -30,7 +35,6 @@ CRATER_R = 15.0
 RIM_Z = 130.0
 RIM_W = 4.0
 R_TOP = CRATER_R + RIM_W
-CRATER_FLOOR_Z = 48.0
 VOLCANO_POWER = 5.0
 VOLCANO_RUNOUT = 120.0
 BELT_Z = 20.0
@@ -40,6 +44,16 @@ VALLEY_X = (18.0, 56.0)
 VALLEY_FLAT_Y = 3.0
 VALLEY_FLOOR_Z = -49.0
 LOWLAND_Z = 1.0
+TUNNEL_FLOOR_Z = LOWLAND_Z
+CRATER_FLOOR_Z = TUNNEL_FLOOR_Z
+TUNNEL_X = CRATER_C[0]
+TUNNEL_HALF_W = 5.0
+TUNNEL_H = 5.0
+PIPE_DEPTH = 2.5
+TUNNEL_Y0 = -18.0
+TUNNEL_Y1 = CRATER_C[1] - CRATER_R
+TUNNEL_CEILING_MIN = 0.5
+TUNNEL_WALL_T = CELL_M + 1.0
 X_B = 40.0
 LEG_B_GAP = 103.0
 R_A = 5.0
@@ -388,6 +402,7 @@ def valley_blend(x, y, z):
     return lerp(z, valley_z(x, y), t)
 
 
+@lru_cache(maxsize=None)
 def terrain_m(x, y):
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
@@ -412,8 +427,34 @@ def quantise(z_m):
     return min(65535, max(0, int(round((z_m * 1000.0 - Z_ZERO_MM) / Z_STEP_MM))))
 
 
-def terrain_grid():
-    return [[quantise(terrain_m(sample_x(ix), sample_y(iy))) for ix in range(NX)]
+def in_cavity(x, y):
+    """Whether (x, y) lies in the tunnel cavity's footprint: |x - TUNNEL_X| <= TUNNEL_HALF_W +
+    CELL_M and TUNNEL_Y0 <= y <= TUNNEL_Y1 + CELL_M (one cell past the crater wall, so the
+    heightmap triangles at the tunnel's north end lie inside the crater void)."""
+    return (abs(x - TUNNEL_X) <= TUNNEL_HALF_W + CELL_M
+            and TUNNEL_Y0 <= y <= TUNNEL_Y1 + CELL_M)
+
+
+def layer_m(layer, x, y):
+    """Layer 0, 1 or 2's height at (x, y), metres, with s = terrain_m(x, y) and the ceiling
+    c = TUNNEL_FLOOR_Z + TUNNEL_H: s for every layer outside the tunnel cavity; inside it layer 0
+    is TUNNEL_FLOOR_Z - PIPE_DEPTH (under the walkways and the half pipe), layer 1 is c and
+    layer 2 is s where s >= c + TUNNEL_CEILING_MIN, else c (layers 1 and 2 coincide: no slab, so
+    the ceiling's heightmap triangles at the mouth do not dip below c)."""
+    s = terrain_m(x, y)
+    if not in_cavity(x, y):
+        return s
+    if layer == 0:
+        return TUNNEL_FLOOR_Z - PIPE_DEPTH
+    ceiling = TUNNEL_FLOOR_Z + TUNNEL_H
+    if layer == 1 or s < ceiling + TUNNEL_CEILING_MIN:
+        return ceiling
+    return s
+
+
+def terrain_grid(layer=2):
+    """Layer `layer`'s quantised samples (layer_m), row 0 southmost."""
+    return [[quantise(layer_m(layer, sample_x(ix), sample_y(iy))) for ix in range(NX)]
             for iy in range(NY)]
 
 
@@ -478,8 +519,23 @@ def read_png16(path):
     return [rows[height - 1 - r] for r in range(height)]
 
 
+def tunnel_walls():
+    """The tunnel's side walls: one solid layer_gap region (base layer 0) per side, from
+    TUNNEL_X +- TUNNEL_HALF_W outward by TUNNEL_WALL_T, over the cavity's y range."""
+    out = []
+    for side in (-1.0, 1.0):
+        inner = TUNNEL_X + side * TUNNEL_HALF_W
+        outer = TUNNEL_X + side * (TUNNEL_HALF_W + TUNNEL_WALL_T)
+        pts = rect(min(inner, outer), max(inner, outer), TUNNEL_Y0, TUNNEL_Y1 + CELL_M)
+        out.append({"shape": "polygon", "sign": "solid", "extent": "layer_gap", "base_layer": 0,
+                    "points_mm": pts})
+    return out
+
+
 def regions():
-    return [
+    """The tunnel's side walls, then the crater void circle (which re-opens the walls' north ends
+    inside the crater)."""
+    return tunnel_walls() + [
         {"shape": "circle", "sign": "void", "extent": "z_span", "base_layer": 0,
          "center_mm": [mm(CRATER_C[0]), mm(CRATER_C[1])], "radius_mm": mm(CRATER_R),
          "z_min_mm": mm(CRATER_FLOOR_Z), "z_max_mm": mm(RIM_Z + CRATER_CUT_CLEARANCE)},
@@ -558,14 +614,20 @@ def east_building():
 
 def sw_building():
     """The SW building: north, east, south and west walls WALL_T thick from SW_WALL_Z0 to
-    SW_ROOF_Z (south and west along the map border), the east wall open only at PIPE_OPENING, a
-    roof over the whole site and one slab per FLOOR_TOPS entry spanning x ARMORY_X0 to the east
-    wall's inner face and y from the south wall's inner face to the north wall's."""
+    SW_ROOF_Z (south and west along the map border), the north wall open only at the tunnel mouth
+    (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the tunnel sill),
+    the east wall open only at PIPE_OPENING, a roof over the whole site and one slab per
+    FLOOR_TOPS entry spanning x ARMORY_X0 to the east wall's inner face and y from the south
+    wall's inner face to the north wall's."""
     x_map0, y_map0 = sample_x(0), sample_y(0)
     wx0 = SW_X1 - WALL_T
     oy, oz = PIPE_OPENING["y"], PIPE_OPENING["z"]
+    tx0, tx1 = TUNNEL_X - TUNNEL_HALF_W, TUNNEL_X + TUNNEL_HALF_W
+    tz1 = TUNNEL_FLOOR_Z + TUNNEL_H
     out = [
-        box(x_map0, SW_X1, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(x_map0, tx0, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(tx1, SW_X1, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(tx0, tx1, SW_Y1 - WALL_T, SW_Y1, tz1, SW_ROOF_Z),
         box(wx0, SW_X1, y_map0, oy[0], SW_WALL_Z0, SW_ROOF_Z),
         box(wx0, SW_X1, oy[1], SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
         box(wx0, SW_X1, oy[0], oy[1], SW_WALL_Z0, oz[0]),
@@ -577,6 +639,19 @@ def sw_building():
     for top in FLOOR_TOPS:
         out.append(box(ARMORY_X0, wx0, y_map0 + WALL_T, SW_Y1 - WALL_T, top - 1, top))
     return out
+
+
+def tunnel_floor():
+    """The tunnel's floor: a sill TUNNEL_WALL_T past either side of the tunnel from one cell
+    inside the SW building to TUNNEL_Y0 and a cap across the tunnel from TUNNEL_Y1 one cell into
+    the crater, both from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z, closing the cavity's
+    heightmap slopes at both ends; between them a flat floor at TUNNEL_FLOOR_Z."""
+    lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
+    w = TUNNEL_HALF_W + TUNNEL_WALL_T
+    x0, x1 = TUNNEL_X - TUNNEL_HALF_W, TUNNEL_X + TUNNEL_HALF_W
+    return [box(TUNNEL_X - w, TUNNEL_X + w, TUNNEL_Y0 - CELL_M, TUNNEL_Y0, lo, hi),
+            box(x0, x1, TUNNEL_Y1, TUNNEL_Y1 + CELL_M, lo, hi),
+            box(x0, x1, TUNNEL_Y0, TUNNEL_Y1, lo, hi)]
 
 
 def pipe_gap_clocks():
@@ -675,10 +750,11 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe and the booth pads."""
+    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe, the booth pads and the
+    tunnel's floor."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + sw_building() +
-            leaky_pipe() + booth_pads())
+            leaky_pipe() + booth_pads() + tunnel_floor())
 
 
 def rect(x0, x1, y0, y1):
@@ -782,13 +858,14 @@ MAP_NAME = "tutorial"
 
 
 def build():
-    """The outputs as {file name: bytes}."""
-    png_name = MAP_NAME + "_layer0.png"
+    """The outputs as {file name: bytes}: the manifest and the three layer heightmaps."""
+    png_names = [MAP_NAME + "_layer%d.png" % i for i in range(3)]
     manifest = {
         "name": MAP_NAME,
         "cell_size_mm": mm(CELL_M),
         "mirror": "none",
-        "layers": [{"heightmap": png_name, "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM}],
+        "layers": [{"heightmap": n, "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM}
+                   for n in png_names],
         "regions": regions(),
         "structures": structures(),
         "zones": zones(),
@@ -796,7 +873,10 @@ def build():
         "objectives": [],
     }
     text = json.dumps(manifest, indent=2) + "\n"
-    return {MAP_NAME + ".json": text.encode(), png_name: png16_bytes(terrain_grid())}
+    outputs = {MAP_NAME + ".json": text.encode()}
+    for i, name in enumerate(png_names):
+        outputs[name] = png16_bytes(terrain_grid(i))
+    return outputs
 
 
 def main():
