@@ -574,8 +574,43 @@ TEST_F(RoutingTest, TutorialWithoutTheMapScreenGivesNoMapKeyAndNoLoadoutChoice) 
     EventRoute const r = route(down(k_m));
     EXPECT_EQ(countOf<SpawnScreenExit>(r.commands), 0u);
     EXPECT_EQ(countOf<MapKey>(r.commands), 0u);
-    for (KeyCode code = KeyCode{k_key_1 + 1}; code <= k_key_9; ++code) {
+    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
         EXPECT_EQ(countOf<ChooseLoadout>(route(down(code)).commands), 0u) << code;
+    }
+}
+
+TEST_F(RoutingTest, TutorialMapScreenDigitsOneToNineChooseTheirLoadout) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_map_screen = true;
+    m_context.funnel_input_live = true;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    for (KeyCode code = k_key_1; code <= k_key_9; ++code) {
+        EventRoute const r = route(down(code));
+        ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u) << code;
+        EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index,
+                  code - k_key_1 + 1);
+    }
+}
+
+// Team, auto-team and spectate keys stay inert in a tutorial whether or not its map gate is open
+// (the shell's flag covers every phase, completed included).
+TEST_F(RoutingTest, TutorialNeverRoutesTeamAutoTeamOrSpectateKeys) {
+    m_session.tutorial_active = true;
+    m_context.funnel_input_live = true;
+    for (bool const flag : {false, true}) {
+        m_context.tutorial_map_screen = flag;
+        for (AppMode const mode : {AppMode::k_playing, AppMode::k_birds_eye_select_spawn}) {
+            m_context.app_mode = mode;
+            for (std::uint8_t const teams : {std::uint8_t{0}, std::uint8_t{2}, std::uint8_t{4}}) {
+                m_context.team_count = teams;
+                for (KeyCode code = k_key_f1; code <= KeyCode{k_key_f1 + 4}; ++code) {
+                    EventRoute const r = route(down(code));
+                    EXPECT_EQ(countOf<PickTeam>(r.commands) + countOf<AutoTeam>(r.commands), 0u)
+                        << code << " flag " << flag;
+                }
+                EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 0u) << flag;
+            }
+        }
     }
 }
 
@@ -608,6 +643,10 @@ TEST_F(RoutingTest, OutsideATutorialTheMapScreenFlagChangesNothing) {
         m_context.app_mode = AppMode::k_birds_eye_select_spawn;
         EXPECT_EQ(countOf<SpawnScreenExit>(route(down(k_m)).commands), 1u) << flag;
         EXPECT_EQ(countOf<ChooseLoadout>(route(down(KeyCode{k_key_1 + 2})).commands), 1u) << flag;
+        m_context.team_count = 2;
+        EXPECT_EQ(countOf<PickTeam>(route(down(k_key_f1)).commands), 1u) << flag;
+        EXPECT_EQ(countOf<AutoTeam>(route(down(KeyCode{k_key_f1 + 4})).commands), 1u) << flag;
+        EXPECT_EQ(countOf<Spectate>(route(down(k_key_f8)).commands), 1u) << flag;
     }
 }
 
