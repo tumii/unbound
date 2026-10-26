@@ -466,7 +466,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_map: {
                 stage = RouteStage::k_fly;
-                if (!session.replay_mode && no_panel && !session.tutorial_active && fresh_down &&
+                if (!session.replay_mode && no_panel &&
+                    (!session.tutorial_active || context.tutorial_map_screen) && fresh_down &&
                     matches(bindings.map, key_event->key)) {
                     if (playing) return fired(RouteConsumer::k_shell, {MapKey{}}, stage);
                     if (on_spawn_screen) {
@@ -554,7 +555,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_funnel_keys: {
                 stage = RouteStage::k_keypad_loadout;
-                if (!session.replay_mode && no_panel && !session.tutorial_active && !connecting &&
+                if (!session.replay_mode && no_panel &&
+                    (!session.tutorial_active || context.tutorial_map_screen) && !connecting &&
                     fresh_down && context.funnel_input_live) {
                     std::vector<ShellCommand> commands;
                     KeyCode const key = key_event->key;

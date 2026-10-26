@@ -21,7 +21,8 @@ namespace unbound::shell {
 
 /// \brief The funnel at the top of a frame, after the session view is read.
 /// \todo ISSUE 26-10-17-16 The funnel module's interim shape
-/// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing. The server's
+/// \detail In a tutorial (`session.tutorial_active`) app_mode becomes k_playing unless
+///   screen.spawn_screen_by_map_key (M opened the spawn screen, which stays up). The server's
 ///   announced respawn delay and reservation distance are copied from the view's session info. A
 ///   changed LocalPlayerView::mode_changes resets the funnel to the team step for the view's team
 ///   count (ui::resetFunnelForMode) and clears death.had_real_spawn. The funnel then follows the
