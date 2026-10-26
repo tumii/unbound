@@ -27,12 +27,13 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 * minor: 
   * evaluate: how much work would an arm server (raspi/android) be? -- and: measure the performance the current server has first (does it do superfluous work?)
   * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
+  * wrist laser into armor, no separate box please
   * shotgun reload hand pose (fist is better than holding hand)
   * rail below shoulder weapons to thick, shall be half the width
   * flag cloth shall glow
   * drop: spawn zones must be far larger (take lower/upper 20% of the map)
   * skatepark: ragged edges at crack (screenshot_20261012_080421.png)
-  * skatepark: spawn points must be far larger (take full 20% side-length rounded corners each
+  * skatepark: spawn points must be far larger (take full 20% side-length rounded corners each)
   * investigate homepage damage tables
   * trajectory predictor: use 10ms steps? should suffice...
 
