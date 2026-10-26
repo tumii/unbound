@@ -42,18 +42,17 @@ class TutorialDirector {
 
     /// \brief Runs BEFORE `server.tick()`.
     /// \detail First call: the tutor becomes a spectator, the ego is assigned k_deep_team and
-    /// spawned at the
-    ///   start anchor (the first spawn zone linked to "start", through makeSpawnState, so the
-    ///   spawn zone's z span applies), every blocker group's blockerDeployables (inside that
-    ///   zone's footprint AABB and z span) is added with GameServer::addDeployable, and the k_name
-    ///   line is queued. Every call: first removes (GameServer::removeDeployable) and marks
-    ///   destroyed every block the last afterTick found reached by an ego melee swing during a
-    ///   k_group_meleed step, then applies a pending phase-entry effect (k_fire grants the
-    ///   pistol, k_disc the disc launcher in slot 2, k_boss assigns the boss k_core_team and spawns
-    ///   it at the anchor of the spawn zone linked to "boss"; blocks stay team 0; k_open_group
-    ///   removes the row's blocker group's live blocks), respawns a dead ego at the current respawn
-    ///   anchor once the delay has elapsed, and feeds a live boss its scripted input aimed at the
-    ///   ego.
+    ///   spawned at the start anchor (the first spawn zone linked to "start", through
+    ///   makeSpawnState, so the spawn zone's z span applies), every blocker group's
+    ///   blockerDeployables (inside that zone's footprint AABB and z span) is added with
+    ///   GameServer::addDeployable, and the k_name line is queued. Every call: first removes
+    ///   (GameServer::removeDeployable) and marks destroyed every block the last afterTick found
+    ///   reached by an ego melee swing during a k_group_meleed step, then applies a pending
+    ///   phase-entry effect (k_fire grants the pistol, k_disc the disc launcher in slot 2, k_boss
+    ///   assigns the boss k_core_team and spawns it at the anchor of the spawn zone linked to
+    ///   "boss"; blocks stay team 0; k_open_group removes the row's blocker group's live blocks),
+    ///   respawns a dead ego at the current respawn anchor once the delay has elapsed, and feeds a
+    ///   live boss its scripted input aimed at the ego.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -184,8 +183,7 @@ class TutorialDirector {
     ///   a k_in_zone_after_dash step is active, cleared on every phase entry.
     bool m_dashed_this_phase = false;
     /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while a
-    ///   k_in_zone_after_wall_ride step is active,
-    ///   cleared on every phase entry.
+    ///   k_in_zone_after_wall_ride step is active, cleared on every phase entry.
     bool m_wall_ridden_this_phase = false;
 
     ui::TutorialView m_view;

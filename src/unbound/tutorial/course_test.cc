@@ -622,15 +622,12 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 }
 
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
-// z 24.1 m) reaches the kicker's lip (x >= 16 m), and at least once lands grounded below the
-// shore/ledge height (x >= 18 m, z < 6 m -- the open valley floor, more than 50 m deep, is what
-// actually catches an unpowered launch), and never reaches the gap zone's west edge -- the k_gap
-// task's own completion zone -- because skiing alone cannot
-// clear the (now 50 m) gap: the shore bank's own west face (x = 66 000) is what now stops an
-// unpowered launch, rather than it settling on open valley floor further east. (The run keeps
-// bouncing rather than coming to rest, so this checks the invariant over the whole run rather
-// than the state at one arbitrary cutoff tick.)
-TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
+// z 24.1 m) reaches the strip's last rise (x >= 16 m), at least once lands grounded down in the
+// trench (x >= 18 m, z < 6 m), and never reaches the gap zone's west edge -- the k_gap task's
+// own completion zone on the East building's west balcony -- because skiing alone cannot clear
+// the trench. (The run keeps bouncing rather than coming to rest, so this checks the invariant
+// over the whole run rather than the state at one arbitrary cutoff tick.)
+TEST(TutorialCourseSimTest, SkiOnlyFromTheRoofNeverReachesTheGapZone) {
     double const gap_west_mm = gapZoneWestEdgeMm();
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
@@ -647,13 +644,13 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRampNeverReachesTheGapZone) {
         ASSERT_LT(xMm(state), gap_west_mm)
             << "ski-only run reached the gap zone at tick " << t << ", x=" << xMm(state);
     }
-    EXPECT_TRUE(reached_lip) << "never reached the kicker's lip (x >= 16 m)";
-    EXPECT_TRUE(landed_in_valley) << "never grounded below the shore/ledge height in the valley";
+    EXPECT_TRUE(reached_lip) << "never reached the strip's last rise (x >= 16 m)";
+    EXPECT_TRUE(landed_in_valley) << "never grounded down in the trench";
 }
 
-// (b) Ski down the ramp, take the kicker, hold jet from x >= 6 m on: grounded on the ledge or the
-// shore (x in [58 m, 168 m), z >= 6 m) within 15 s (1500 ticks).
-TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeconds) {
+// (b) Ski down from the house roof, hold jet from x >= 6 m on: grounded on the East building's
+// west balcony or beyond (x in [58 m, 168 m), z >= 6 m) within 15 s (1500 ticks).
+TEST(TutorialCourseSimTest, SkiPlusJetFromTheStripClearsTheTrenchWithinFifteenSeconds) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool landed_far_side = false;
     for (int t = 0; t < 1500 && !landed_far_side; ++t) {
@@ -670,12 +667,12 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
             landed_far_side = true;
         }
     }
-    EXPECT_TRUE(landed_far_side) << "never landed grounded on the ledge/shore within 15 s; ended "
+    EXPECT_TRUE(landed_far_side) << "never landed grounded on the building side within 15 s; ended "
                                  << "at x=" << xMm(state) << " z=" << zMm(state)
                                  << " grounded=" << state.live.body.grounded;
 }
 
-// (d) With every course block in the world, walking right along the shore from x 60 m never
+// (d) With every course block in the world, walking right along the west balcony from x 60 m never
 // passes the first blocker group's near face; with the first group removed, the same walk never
 // passes the second group's near face.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {

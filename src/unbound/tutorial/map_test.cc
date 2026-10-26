@@ -121,7 +121,7 @@ TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirBands) {
 
 // -- Trench ----------------------------------------------------------------------------------
 
-TEST(TutorialMapTest, TrenchFloorIsTheOldValleyFloor) {
+TEST(TutorialMapTest, TrenchFloorSitsFiftyMetresDownWithTheStripShouldersBesideIt) {
     for (double x = 26.0; x <= 56.0; x += 2.0) {
         EXPECT_NEAR(surface(x, 0.0, 6.0), -49.0, 0.6) << "x=" << x;
     }
@@ -311,7 +311,7 @@ double highestZ(std::vector<course_dims::Sample> const& samples) {
     return static_cast<double>(top) / 1000.0;
 }
 
-TEST(TutorialNextMapPhysicsTest, NoSuitClimbsTheVolcanoFromTheTerrace) {
+TEST(TutorialMapPhysicsTest, NoSuitClimbsTheVolcanoFromTheTerrace) {
     double const a = k_terrace_angles[0];
     for (suit::SuitType suit : k_suits) {
         std::vector<course_dims::FlightPlan> plans;
@@ -339,7 +339,7 @@ TEST(TutorialNextMapPhysicsTest, NoSuitClimbsTheVolcanoFromTheTerrace) {
     }
 }
 
-TEST(TutorialNextMapPhysicsTest, NoSuitClimbsOutOfTheTrench) {
+TEST(TutorialMapPhysicsTest, NoSuitClimbsOutOfTheTrench) {
     for (suit::SuitType suit : k_suits) {
         course_dims::Maneuver m;
         m.suit = suit;
@@ -378,12 +378,12 @@ course_dims::Maneuver fromA(course_dims::FlightPlan const& plan) {
 }
 
 // ISSUE 26-10-26-15 Decide: how leg B becomes a disc-only crossing
-TEST(TutorialNextMapPhysicsTest, LightJetHeldJumpJetNeverLandsOnB) {
+TEST(TutorialMapPhysicsTest, LightJetHeldJumpJetNeverLandsOnB) {
     course_dims::FlightPlan plan;
     EXPECT_FALSE(landsOnB(course_dims::runManeuver(tutorialMap(), fromA(plan))));
 }
 
-TEST(TutorialNextMapPhysicsTest, LightDiscJumpReachesB) {
+TEST(TutorialMapPhysicsTest, LightDiscJumpReachesB) {
     bool landed = false;
     for (std::int32_t jump : {0, 2, 4}) {
         for (std::int64_t behind : {500, 1000}) {

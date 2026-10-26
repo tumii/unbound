@@ -55,8 +55,7 @@ inline constexpr std::uint8_t k_deep_team = 2;
 }
 
 /// \brief The speed a k_in_zone_at_speed step demands inside its zone: 25 m/s (90 km/h) --
-/// comfortably past a
-///   light suit's 10 m/s run, reached by skiing the drop into it.
+///   comfortably past a light suit's 10 m/s run, reached by skiing the drop into it.
 inline constexpr double k_speed_gate_min_mm_s = 25000.0;
 
 /// \brief The name of the course zone whose linked spawn zone is the course's first respawn anchor.
@@ -147,8 +146,8 @@ struct CourseMap {
 ///   target_zone[p], else nullopt. start_spawn/boss_spawn = the first spawn zone linked to the
 ///   zone named "start"/"boss". Required names, in this order: every targetZoneName in phase
 ///   order, then "start", "boss", "valley", then blockerZoneName(0..4) ("entry_1", "entry_2",
-///   "entry_3", "grenade_targets", "entry_4"). One `problems` line per
-///   defect; the checks run as passes in this order, each over the required names in that order:
+///   "entry_3", "grenade_targets", "entry_4"). One `problems` line per defect;
+///   the checks run as passes in this order, each over the required names in that order:
 ///   (1) no zone with that name -> "course zone \"<name>\" missing"; (2) present but not
 ///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley or blocker zone
 ///   without z_span -> "course zone \"<name>\" needs a z span"; (4) a blocker zone whose footprint
