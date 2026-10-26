@@ -455,6 +455,12 @@ void completeActivePhase(Harness& h) {
             h.tick();
             return;
         }
+        case Phase::k_booths: {
+            MapZone const& booth = tutorialMap().zones[tutorialCourse().booth_zone[0]];
+            h.server.resetAgent(k_ego_agent_id, egoInZone(booth, phase));
+            for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
+            return;
+        }
         default:
             return;
     }
@@ -1392,7 +1398,7 @@ TEST(TutorialDirectorLegsTest, TheTaskListStartsAtBalconyThenAtLegA) {
     EXPECT_EQ(leg_tasks[0].text, std::string(tutorial::step(tutorial::Phase::k_leg_a).task));
 }
 
-TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenKDoneCompletesTheCourse) {
+TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenThePipeLeavesTheCourseOpen) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_leg_e);
     if (HasFatalFailure()) return;
@@ -1401,8 +1407,8 @@ TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenKDoneCompletesTheCourse) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_map);
     EXPECT_FALSE(h.director.view().completed);
     completeActivePhase(h);
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_pipe);
+    EXPECT_FALSE(h.director.view().completed);
 }
 
 // -- Smoke: k_keys through k_done, a death on every leg ----------------------------------------
@@ -1572,7 +1578,7 @@ TEST(TutorialDirectorMapTest, APickOutsideEverySpawnZoneOrInALockedOneChangesNot
     }
 }
 
-TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStepAndTheCourse) {
+TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStep) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_map);
     if (HasFatalFailure()) return;
@@ -1581,8 +1587,8 @@ TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStepAndTheCours
     EXPECT_FALSE(h.director.view().completed);
     pickSpawnZone(h, respawnAfter(tutorial::Phase::k_leg_b), suit::SuitType::k_light);
     h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_pipe);
+    EXPECT_FALSE(h.director.view().completed);
 }
 
 TEST(TutorialDirectorMapTest, APickWhileDoneLeavesThePhaseAndChecklistUnchanged) {
@@ -1669,6 +1675,295 @@ TEST(TutorialDirectorTest, View3dCompletesOnAnyViewButTheFlatSideView) {
     h.app_state.view = TutorialViewKind::k_side_2d;
     for (int t = 0; t < 5; ++t) h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_3d);
+}
+
+// -- The armory: booths, refusal lines, props and the booth respawn tools ----------------------
+
+using W = weapon::WeaponType;
+
+std::size_t boothIndexOf(BoothKind kind, W w, suit::SuitType s = suit::SuitType::k_light) {
+    std::span<Booth const> const all = booths();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (all[i].kind != kind) continue;
+        if (kind == BoothKind::k_weapon ? all[i].weapon == w : all[i].suit == s) return i;
+    }
+    ADD_FAILURE() << "no such booth";
+    return 0;
+}
+
+std::size_t weaponBooth(W w) { return boothIndexOf(BoothKind::k_weapon, w); }
+std::size_t armourBooth(suit::SuitType s) { return boothIndexOf(BoothKind::k_suit, W::k_none, s); }
+
+MapZone const& boothZone(std::size_t booth) {
+    return tutorialMap().zones[tutorialCourse().booth_zone[booth]];
+}
+
+// Moves the live ego, keeping its suit, inventory and arm, into the middle of `booth`'s zone at
+// rest, then ticks twice: the entering tick queues the booth, the next beforeTick applies it.
+void stepOntoBooth(Harness& h, std::size_t booth) {
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value()) << "test setup: the ego needs a body";
+    PlayerState const in_zone = egoInZone(boothZone(booth), h.director.phase());
+    ego->live.body.position = in_zone.live.body.position;
+    ego->live.body.prev_position = in_zone.live.body.position;
+    ego->live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    h.server.resetAgent(k_ego_agent_id, *ego);
+    h.tick();
+    h.tick();
+}
+
+// Moves the ego far away from every booth (back to the course start) for one tick.
+void leaveBooths(Harness& h) {
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    PlayerState const away = egoInZone(targetZone(tutorial::Phase::k_pipe), h.director.phase());
+    ego->live.body.position = away.live.body.position;
+    ego->live.body.prev_position = away.live.body.position;
+    h.server.resetAgent(k_ego_agent_id, *ego);
+    h.tick();
+}
+
+W heldWeapon(PlayerState const& ego) { return ego.spawn.loadout.weapons[ego.live.slots.current]; }
+
+constexpr auto k_w1_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+constexpr auto k_w3_index = static_cast<std::size_t>(InventorySlot::k_weapon_3);
+constexpr auto k_w4_index = static_cast<std::size_t>(InventorySlot::k_weapon_4);
+
+TEST(TutorialDirectorArmoryTest, ThePistolBoothEquipsThePistolInSlotOneAndCompletesTheBooths) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_pistol));
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->live.slots.current, k_w1_slot);
+    EXPECT_EQ(ego->spawn.loadout.weapons[k_w1_slot], W::k_pistol);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorArmoryTest, AMediumWeaponAsLightIsRefusedWithOneLineNamingTheMediumArmour) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    h.tick();
+    (void)h.director.takeTutorLines();
+    PlayerState const before = *h.ego();
+    stepOntoBooth(h, weaponBooth(W::k_chaingun_m));
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(ego->spawn.loadout.weapons, before.spawn.loadout.weapons);
+    EXPECT_EQ(ego->spawn.arm_weapon, before.spawn.arm_weapon);
+    EXPECT_EQ(ego->live.slots.current, before.live.slots.current);
+    std::vector<std::string> const lines = h.director.takeTutorLines();
+    ASSERT_EQ(lines.size(), 1U);
+    EXPECT_NE(lines[0].find("medium"), std::string::npos) << lines[0];
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_booths) << "a refusal is no booth used";
+}
+
+TEST(TutorialDirectorArmoryTest, TheProtectorAsLightIsRefusedWithOneLineNamingTheProtector) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    h.tick();
+    (void)h.director.takeTutorLines();
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    std::vector<std::string> const lines = h.director.takeTutorLines();
+    ASSERT_EQ(lines.size(), 1U);
+    EXPECT_NE(lines[0].find("protector"), std::string::npos) << lines[0];
+    EXPECT_NE(h.ego()->spawn.arm_weapon, W::k_protector);
+}
+
+TEST(TutorialDirectorArmoryTest, TheMediumArmourThenTheMediumChaingunPutsItInPositionThree) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_medium));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium);
+    EXPECT_EQ(h.ego()->live.vitals.armor, suit::describe(suit::SuitType::k_medium).armor);
+    stepOntoBooth(h, weaponBooth(W::k_chaingun_m));
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.suit_type, suit::SuitType::k_medium);
+    EXPECT_EQ(ego->spawn.loadout.weapons[k_w3_index], W::k_chaingun_m);
+    EXPECT_EQ(heldWeapon(*ego), W::k_chaingun_m);
+}
+
+TEST(TutorialDirectorArmoryTest, LeavingAndReenteringThePistolBoothAfterTheShotgunEquipsThePistol) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_pistol));
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_shotgun));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(heldWeapon(*h.ego()), W::k_shotgun);
+    leaveBooths(h);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_pistol));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.ego()->live.slots.current, k_w1_slot);
+    EXPECT_EQ(heldWeapon(*h.ego()), W::k_pistol);
+}
+
+TEST(TutorialDirectorArmoryTest, AGrenadeBoothArmsThatGrenadeWithAFullPouch) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_grenade_bouncy_shock));
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.arm_weapon, W::k_grenade_bouncy_shock);
+    EXPECT_EQ(ego->live.arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(ego->live.arm.items_ready, armCapacity(ego->spawn.suit_type, ArmItem::k_grenade));
+}
+
+TEST(TutorialDirectorArmoryTest, TheLightArmourBoothIsNotLiveWhileLight) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_light));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_booths);
+    EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+}
+
+std::size_t lightArmourProps(ui::TutorialView const& view) {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(view.props, [](ui::TutorialProp const& p) {
+            return p.is_suit && p.suit == static_cast<std::uint8_t>(suit::SuitType::k_light);
+        }));
+}
+
+TEST(TutorialDirectorArmoryTest, PropsAreOnePerLiveBoothAndTheLightArmourAppearsAfterTheMedium) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_armory);
+    if (HasFatalFailure()) return;
+    EXPECT_TRUE(h.director.view().props.empty()) << "booths are not live before k_booths";
+    completeActivePhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_booths);
+    EXPECT_EQ(h.director.view().props.size(), booths().size() - 1);
+    EXPECT_EQ(lightArmourProps(h.director.view()), 0U);
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_medium));
+    if (HasFatalFailure()) return;
+    h.tick();
+    EXPECT_EQ(h.director.view().props.size(), booths().size());
+    EXPECT_EQ(lightArmourProps(h.director.view()), 1U);
+}
+
+TEST(TutorialDirectorArmoryTest, PropsFollowBoothOrderWithWeaponsAndSuits) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::vector<ui::TutorialProp> const& props = h.director.view().props;
+    std::vector<Booth> live;
+    for (Booth const& b : booths()) {
+        if (b.kind == BoothKind::k_suit && b.suit == suit::SuitType::k_light) continue;
+        live.push_back(b);
+    }
+    ASSERT_EQ(props.size(), live.size());
+    for (std::size_t i = 0; i < live.size(); ++i) {
+        EXPECT_EQ(props[i].is_suit, live[i].kind == BoothKind::k_suit) << i;
+        if (live[i].kind == BoothKind::k_weapon) {
+            EXPECT_EQ(props[i].weapon, static_cast<std::uint8_t>(live[i].weapon)) << i;
+        } else {
+            EXPECT_EQ(props[i].suit, static_cast<std::uint8_t>(live[i].suit)) << i;
+        }
+    }
+}
+
+TEST(TutorialDirectorArmoryTest, ADeathAfterTheBoothsRespawnsOnTheTopFloorInTheLastSuitAndLoadout) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_medium));
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_chaingun_m));
+    if (HasFatalFailure()) return;
+    PlayerState const before = *h.ego();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.suit_type, suit::SuitType::k_medium);
+    EXPECT_EQ(ego->spawn.loadout.weapons, before.spawn.loadout.weapons);
+    EXPECT_EQ(ego->spawn.arm_weapon, before.spawn.arm_weapon);
+    EXPECT_EQ(ego->live.slots.current, before.live.slots.current);
+    EXPECT_EQ(ego->live.arm.items_ready, armCapacity(suit::SuitType::k_medium, ego->live.arm.item));
+    EXPECT_TRUE(
+        insideFootprint(spawnZone(respawnAfter(tutorial::Phase::k_armory)).footprint, *ego));
+}
+
+// Smoke: from the map step through the pipe and onto the top floor, the heavy armour and a large
+// weapon, a death, and the respawn heavy on the top floor holding it.
+TEST(TutorialDirectorArmoryTest, SmokeMapPipeArmoryHeavyArmourMortarDieRespawnHoldingIt) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_heavy));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_heavy);
+    stepOntoBooth(h, weaponBooth(W::k_mortar));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.loadout.weapons[k_w4_index], W::k_mortar);
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.suit_type, suit::SuitType::k_heavy);
+    EXPECT_EQ(ego->spawn.loadout.weapons[k_w4_index], W::k_mortar);
+    EXPECT_EQ(heldWeapon(*ego), W::k_mortar);
+    EXPECT_TRUE(
+        insideFootprint(spawnZone(respawnAfter(tutorial::Phase::k_armory)).footprint, *ego));
+}
+
+// A booth turning live while the ego already stands in it counts as entered: complete k_armory
+// standing on the pistol pad (inside the top floor), and the first k_booths tick takes it.
+TEST(TutorialDirectorArmoryTest, ABoothTurningLiveUnderTheEgoCountsAsEntered) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_armory);
+    if (HasFatalFailure()) return;
+    h.tick();
+    ASSERT_NE(h.ego()->live.slots.current, k_w1_slot) << "test premise: the pistol is not held";
+    MapZone const& pad = boothZone(weaponBooth(W::k_pistol));
+    PlayerState const on_pad = egoInZone(pad, tutorial::Phase::k_armory);
+    ASSERT_TRUE(mapZoneContains(tutorialMap(), targetZone(tutorial::Phase::k_armory), xMm(on_pad),
+                                yMm(on_pad),
+                                static_cast<double>(toMillimeters(on_pad.live.body.position.z))))
+        << "test premise: the pistol pad lies inside the top floor zone";
+    h.server.resetAgent(k_ego_agent_id, on_pad);
+    for (int t = 0; t < 4 && h.director.phase() != tutorial::Phase::k_done; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_EQ(h.ego()->live.slots.current, k_w1_slot);
+}
+
+TEST(TutorialDirectorArmoryTest, TheLightArmourTurningLiveUnderAMediumEgoCountsAsEntered) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_light));  // not live while light
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_booths);
+    // Swap to medium in place (the server call an armour booth makes), staying on the light pad.
+    PlayerState const ego = *h.ego();
+    ASSERT_TRUE(h.server.setAgentSuit(k_ego_agent_id, suit::SuitType::k_medium,
+                                      ego.spawn.loadout.weapons, ego.live.slots.current));
+    h.tick();
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium) << "test premise";
+    for (int t = 0; t < 4 && h.ego()->spawn.suit_type != suit::SuitType::k_light; ++t) h.tick();
+    EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
 }
 
 }  // namespace

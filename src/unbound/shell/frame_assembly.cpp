@@ -446,6 +446,18 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         marker.color = RenderColor{0.35F, 0.85F, 1.0F, 1.0F};
         overlays.course_markers.push_back(marker);
     }
+    if (context.tutorial != nullptr) {
+        for (ui::TutorialProp const& prop : context.tutorial->props) {
+            CourseProp out_prop;
+            out_prop.center_mm = Vec3d{prop.center_x_mm, prop.center_y_mm, prop.center_z_mm};
+            if (prop.is_suit) {
+                out_prop.suit = static_cast<suit::SuitType>(prop.suit);
+            } else {
+                out_prop.weapon = static_cast<weapon::WeaponType>(prop.weapon);
+            }
+            overlays.course_props.push_back(out_prop);
+        }
+    }
     overlays.show_scoreboard = k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab];
     if (overlays.show_scoreboard) {
         overlays.scoreboard = ui::scoreRowsFrom(*view.stats, roster, bots, state.bot_suit_memory);
@@ -475,6 +487,7 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.spawn_zone_effective_teams = overlays.spawn_zone_effective_teams;
     scene.spawn_markers = overlays.spawn_markers;
     scene.course_markers = overlays.course_markers;
+    scene.course_props = overlays.course_props;
     scene.show_scoreboard = overlays.show_scoreboard;
     scene.scoreboard = overlays.scoreboard;
     scene.match = overlays.match;

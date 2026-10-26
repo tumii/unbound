@@ -637,6 +637,45 @@ TEST_F(FrameAssemblyTest, TutorialScoreboardIsOneTableUntilTeamsShow) {
     EXPECT_EQ(teams(assemble()), (std::vector<int>{1, 2}));
 }
 
+// ui::TutorialView::props become the scene's course props: one per prop, same centre, a weapon
+// prop's weapon, a suit prop's suit; none outside a tutorial.
+TEST_F(FrameAssemblyTest, TutorialPropsBecomeCoursePropsAndNoneOutsideATutorial) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_TRUE(assemble().overlays.course_props.empty()) << "outside a tutorial";
+
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    ui::TutorialProp pistol;
+    pistol.center_x_mm = 1000.0;
+    pistol.center_y_mm = -2000.0;
+    pistol.center_z_mm = 3000.0;
+    pistol.weapon = static_cast<std::uint8_t>(weapon::WeaponType::k_pistol);
+    ui::TutorialProp heavy;
+    heavy.center_x_mm = -500.0;
+    heavy.center_y_mm = 700.0;
+    heavy.center_z_mm = 1200.0;
+    heavy.suit = static_cast<std::uint8_t>(suit::SuitType::k_heavy);
+    heavy.is_suit = true;
+    tutorial.props = {pistol, heavy};
+    m_context.tutorial = &tutorial;
+
+    FrameAssembly const a = assemble();
+    std::vector<CourseProp> const& props = a.overlays.course_props;
+    ASSERT_EQ(props.size(), 2U);
+    EXPECT_DOUBLE_EQ(props[0].center_mm.x, 1000.0);
+    EXPECT_DOUBLE_EQ(props[0].center_mm.y, -2000.0);
+    EXPECT_DOUBLE_EQ(props[0].center_mm.z, 3000.0);
+    EXPECT_EQ(props[0].weapon, weapon::WeaponType::k_pistol);
+    EXPECT_FALSE(props[0].suit.has_value());
+    EXPECT_DOUBLE_EQ(props[1].center_mm.x, -500.0);
+    EXPECT_DOUBLE_EQ(props[1].center_mm.y, 700.0);
+    EXPECT_DOUBLE_EQ(props[1].center_mm.z, 1200.0);
+    EXPECT_EQ(props[1].suit, std::optional<suit::SuitType>{suit::SuitType::k_heavy});
+    EXPECT_EQ(props[1].weapon, weapon::WeaponType::k_none);
+    EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).course_props.size(), 2U);
+}
+
 TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
     m_match.show = true;
     m_match.phase_name = "live";

@@ -1450,6 +1450,10 @@ class Renderer3d final : public Renderer {
                                                     world_forward, world_right, world_up,
                                                     marker_color);
             }
+            for (CourseProp const& prop : s.course_props) {
+                render::addCourseProp(*m_entity, prop, std::max<std::int64_t>(s.now_ns, 0),
+                                      weaponColor);
+            }
             phase.emplace("render.agents");
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
