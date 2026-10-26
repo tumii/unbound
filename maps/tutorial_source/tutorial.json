@@ -1142,6 +1142,246 @@
         110000,
         500
       ]
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        67500,
+        -12400,
+        38767
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 225.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        62500,
+        -13200,
+        38300
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 195.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        57500,
+        -14000,
+        37833
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 345.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        52500,
+        -14800,
+        37367
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 135.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        47500,
+        -15600,
+        36900
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 15.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        42500,
+        -16400,
+        36433
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 195.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        37500,
+        -17200,
+        35967
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 285.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        32500,
+        -18000,
+        35500
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 75.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        27500,
+        -18800,
+        35033
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 165.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        22500,
+        -19600,
+        34567
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 135.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        17500,
+        -20400,
+        34100
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 315.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        12500,
+        -21200,
+        33633
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 135.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        7500,
+        -22000,
+        33167
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 315.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        2500,
+        -22800,
+        32700
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 255.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -2500,
+        -23600,
+        32233
+      ],
+      "yaw_deg": -260.909723,
+      "length_mm": 5064,
+      "slope": -0.092161126,
+      "radius_mm": 3000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 255.0,
+      "sweep_deg": 270.0,
+      "edge": "rounded"
     }
   ],
   "zones": [

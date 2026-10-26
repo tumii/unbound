@@ -77,6 +77,13 @@ SW_ROOF_Z = 45.0
 PIPE_OPENING = {"y": (-28.0, -20.0), "z": (28.0, 36.0)}
 FLOOR_TOPS = (8.0, 15.0, 22.0, 29.0)
 ARMORY_X0 = -93.0
+PIPE_A = (70.0, -12.0, 39.0)
+PIPE_B = (-5.0, -24.0, 32.0)
+PIPE_R = 3.0
+PIPE_WALL = 0.3
+PIPE_SEGMENTS = 15
+PIPE_SWEEP_DEG = 270.0
+PIPE_GAP_SEED = 2610
 EAST_SITE_HALF_Y = 24.0
 
 SLAB_X = (58.0, 160.0)
@@ -536,6 +543,38 @@ def sw_building():
     return out
 
 
+def pipe_gap_clocks():
+    """The clock hour of each pipe segment's open quarter: 12 for segment 0, then
+    1 + ((s >> 16) % 12) per segment from a 31-bit LCG seeded with PIPE_GAP_SEED."""
+    out = [12]
+    seed = PIPE_GAP_SEED
+    for _ in range(1, PIPE_SEGMENTS):
+        out.append(1 + ((seed >> 16) % 12))
+        seed = (1103515245 * seed + 12345) % (1 << 31)
+    return out
+
+
+def leaky_pipe():
+    """PIPE_SEGMENTS concave arcs of radius PIPE_R along the axis PIPE_A -> PIPE_B in equal plan
+    steps, each sweeping PIPE_SWEEP_DEG with its open quarter centred at the clock hour from
+    pipe_gap_clocks (looking along travel: 12 top, 3 right, 6 bottom), rounded at the gap's lips."""
+    ax, ay, az = PIPE_A
+    bx, by, bz = PIPE_B
+    plan = math.hypot(bx - ax, by - ay)
+    yaw = round(math.degrees(math.atan2(by - ay, bx - ax)) - 90.0, 6)
+    out = []
+    for i, hour in enumerate(pipe_gap_clocks()):
+        t = (i + 0.5) / PIPE_SEGMENTS
+        open_deg = (180.0 - 30.0 * hour) % 360.0
+        out.append({"kind": "arc",
+                    "center_mm": [mm(lerp(ax, bx, t)), mm(lerp(ay, by, t)), mm(lerp(az, bz, t))],
+                    "yaw_deg": yaw, "length_mm": mm(plan / PIPE_SEGMENTS),
+                    "slope": round((bz - az) / plan, 9), "radius_mm": mm(PIPE_R),
+                    "thickness_mm": mm(PIPE_WALL), "sweep_start_deg": (open_deg + 45.0) % 360.0,
+                    "sweep_deg": PIPE_SWEEP_DEG, "edge": "rounded"})
+    return out
+
+
 def clock_deg(hour):
     return 90.0 - 30.0 * hour
 
@@ -576,7 +615,8 @@ def pillars():
 
 def structures():
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
-            leg_a_walls() + leg_e_orbs() + sw_building())
+            leg_a_walls() + leg_e_orbs() + sw_building() +
+            leaky_pipe())
 
 
 def rect(x0, x1, y0, y1):
