@@ -276,8 +276,9 @@ void centreNextWindow(int window_width, int window_height) {
 
 }  // namespace
 
-std::optional<NameDialogResult> drawTutorialNameDialog(NameDialogState* state, int window_width,
-                                                       int window_height) {
+std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState* state,
+                                                                 int window_width,
+                                                                 int window_height) {
     centreNextWindow(window_width, window_height);
     ImGui::Begin("WELCOME", nullptr,
                  ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
@@ -296,11 +297,12 @@ std::optional<NameDialogResult> drawTutorialNameDialog(NameDialogState* state, i
     bool const confirmed = valid && (start_clicked || enterPressed());
     ImGui::End();
     if (!confirmed) return std::nullopt;
-    return NameDialogResult{std::string(state->name.data()),
-                            {byteChannel(state->suit_rgb[0]), byteChannel(state->suit_rgb[1]),
-                             byteChannel(state->suit_rgb[2])},
-                            {byteChannel(state->effect_rgb[0]), byteChannel(state->effect_rgb[1]),
-                             byteChannel(state->effect_rgb[2])}};
+    return tutorial::NameDialogResult{
+        std::string(state->name.data()),
+        {byteChannel(state->suit_rgb[0]), byteChannel(state->suit_rgb[1]),
+         byteChannel(state->suit_rgb[2])},
+        {byteChannel(state->effect_rgb[0]), byteChannel(state->effect_rgb[1]),
+         byteChannel(state->effect_rgb[2])}};
 }
 
 bool drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible, int window_width,

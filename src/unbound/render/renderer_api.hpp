@@ -104,7 +104,7 @@ struct SpawnMarker {
 };
 
 /// \brief A tutorial checkpoint volume drawn as a see-through box the player passes through.
-/// \detail Never solid and never in the sim: physics/tutorial_course.hpp's own containment test
+/// \detail Never solid and never in the sim: tutorial/course.hpp's own containment test
 ///   is the only truth. Axis-aligned, world millimetres.
 struct CourseMarker {
     Vec3d center_mm;

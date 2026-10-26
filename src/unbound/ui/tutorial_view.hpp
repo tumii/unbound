@@ -12,11 +12,11 @@
 // shows (the checklist/prompt/hint), which actions the course currently
 // allows, and the placeholder substitution that turns a template string into
 // the player's own bound-key names. Depends on nothing so both
-// app/tutorial_director and render/hud_common can name it without a cycle.
+// tutorial/director and render/hud_common can name it without a cycle.
 namespace unbound::ui {
 
 /// \brief Which actions the tutorial lets through right now (shell/tutorial_input.hpp applies it).
-/// \detail Each gate opens at a phase (physics/tutorial_course.hpp's Phase order) and, except
+/// \detail Each gate opens at a phase (tutorial/steps.hpp's Phase order) and, except
 ///   `side_view`, never closes again: move >= k_move_left, jump >= k_jump, ski >= k_ski, jet >=
 ///   k_building, fire and weapon_slot_1 >= k_fire, weapon_select >= k_disc, throw_grenade >=
 ///   k_grenades, view_toggle >= k_view_3d, attach >= k_p_grind; side_view is open for
@@ -99,7 +99,7 @@ struct TutorialMarker {
 ///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` `{throw}`
 ///   placeholders for substituteKeyNames.
 ///
-///   `tasks` is scoped to the active phase's checklist group (physics/tutorial_course.hpp's
+///   `tasks` is scoped to the active phase's checklist group (tutorial/steps.hpp's
 ///   `taskGroup`/`taskGroupStart`): one row per phase from taskGroupStart(active) up to and
 ///   including the ACTIVE phase, the active one `active`, earlier ones `done` -- upcoming phases
 ///   are absent, not just unmarked -- so `tasks.size() == index(active) -
@@ -107,18 +107,18 @@ struct TutorialMarker {
 ///   and done, and `gates` are all true.
 ///
 ///   `awaiting_name` is true exactly while the active phase is k_name. `show_energy_bar`/
-///   `show_health_bars` mirror physics/tutorial_course.hpp's
+///   `show_health_bars` mirror tutorial/steps.hpp's
 ///   energyBarVisibleForPhase/healthBarsVisibleForPhase (both true once `completed`). `hide_melee`
 ///   is true while the course has not yet reached its 3D view phases
-///   (physics/tutorial_course.hpp's `meleeVisibleForPhase`) -- melee is not taught as a 2D course
+///   (tutorial/steps.hpp's `meleeVisibleForPhase`) -- melee is not taught as a 2D course
 ///   mechanic, so the shell's weapons widget should skip its row until this clears. `hide_arm` is
-///   true before physics/tutorial_course.hpp's `armVisibleForPhase` (false until k_grenades,
+///   true before tutorial/steps.hpp's `armVisibleForPhase` (false until k_grenades,
 ///   finding 4's phase that teaches the arm's bouncy explosive grenades and their regen rule) --
 ///   the arm/grenade row should stay hidden before that even though `AgentLive::arm.item`
 ///   defaults to a live grenade regardless of phase.
 ///
 ///   `marker` is set exactly while the active phase has a target zone
-///   (physics/tutorial_course.hpp's `targetZoneName`): x/y = that zone's footprint AABB, z = its
+///   (tutorial/steps.hpp's `targetZoneName`): x/y = that zone's footprint AABB, z = its
 ///   z_span (centre and half extents of that box); empty otherwise, and once `completed` -- one
 ///   target on screen at a time, on purpose.
 ///

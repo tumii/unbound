@@ -1,0 +1,174 @@
+#include "src/unbound/tutorial/steps.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <optional>
+#include <string_view>
+
+#include "src/unbound/tutorial/course.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/loadout.hpp"
+
+// The course table's contract: one row per phase, the zone names, the unlock fold against the
+// gate phases ui::TutorialGates documents, the HUD visibility phases ui::TutorialView documents,
+// valid inventories, the checklist groups, entry effects and popups.
+namespace unbound::tutorial {
+namespace {
+
+Phase phaseAt(std::size_t i) { return static_cast<Phase>(i); }
+
+bool atLeast(Phase p, Phase from) { return static_cast<int>(p) >= static_cast<int>(from); }
+
+TEST(StepsTest, EveryRowCarriesItsOwnPhase) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        EXPECT_EQ(step(phaseAt(i)).phase, phaseAt(i)) << i;
+    }
+}
+
+TEST(StepsTest, TargetZoneNameIsSetExactlyForTheDocumentedPhases) {
+    auto const expected = [](Phase p) -> std::optional<std::string_view> {
+        switch (p) {
+            case Phase::k_move_left:
+                return "move_left";
+            case Phase::k_move_right:
+                return "move_right";
+            case Phase::k_step:
+                return "step";
+            case Phase::k_bowl_exit:
+                return "bowl_exit";
+            case Phase::k_building:
+                return "building";
+            case Phase::k_gap:
+                return "gap";
+            case Phase::k_arena:
+                return "arena";
+            case Phase::k_p_leave:
+                return "p_leave";
+            case Phase::k_p_ski:
+                return "p_ski";
+            case Phase::k_p_dash:
+                return "p_dash";
+            case Phase::k_p_grind:
+                return "p_grind";
+            case Phase::k_p_pipe:
+                return "p_pipe";
+            case Phase::k_p_speed:
+                return "p_speed";
+            case Phase::k_p_height:
+                return "p_height";
+            case Phase::k_p_exit:
+                return "p_exit";
+            default:
+                return std::nullopt;
+        }
+    };
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        EXPECT_EQ(targetZoneName(phaseAt(i)), expected(phaseAt(i))) << i;
+    }
+}
+
+TEST(StepsTest, GatesOpenAtTheirDocumentedPhases) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        ui::TutorialGates const g = gatesFor(unlocksAt(p));
+        EXPECT_EQ(g.move, atLeast(p, Phase::k_move_left)) << i;
+        EXPECT_EQ(g.jump, atLeast(p, Phase::k_jump)) << i;
+        EXPECT_EQ(g.ski, atLeast(p, Phase::k_ski)) << i;
+        EXPECT_EQ(g.jet, atLeast(p, Phase::k_building)) << i;
+        EXPECT_EQ(g.fire, atLeast(p, Phase::k_fire)) << i;
+        EXPECT_EQ(g.weapon_slot_1, atLeast(p, Phase::k_fire)) << i;
+        EXPECT_EQ(g.weapon_select, atLeast(p, Phase::k_disc)) << i;
+        EXPECT_EQ(g.throw_grenade, atLeast(p, Phase::k_grenades)) << i;
+        EXPECT_EQ(g.view_toggle, atLeast(p, Phase::k_view_3d)) << i;
+        EXPECT_EQ(g.attach, atLeast(p, Phase::k_p_grind)) << i;
+        EXPECT_EQ(g.side_view, atLeast(p, Phase::k_view_3d) && !atLeast(p, Phase::k_p_leave)) << i;
+    }
+}
+
+void expectAllGates(ui::TutorialGates const& g, bool open) {
+    EXPECT_EQ(g.move, open);
+    EXPECT_EQ(g.jump, open);
+    EXPECT_EQ(g.ski, open);
+    EXPECT_EQ(g.jet, open);
+    EXPECT_EQ(g.fire, open);
+    EXPECT_EQ(g.weapon_slot_1, open);
+    EXPECT_EQ(g.weapon_select, open);
+    EXPECT_EQ(g.view_toggle, open);
+    EXPECT_EQ(g.throw_grenade, open);
+    EXPECT_EQ(g.side_view, open);
+    EXPECT_EQ(g.attach, open);
+}
+
+TEST(StepsTest, AllUnlocksOpenEveryGate) { expectAllGates(gatesFor(k_all_unlocks), true); }
+
+TEST(StepsTest, NoUnlocksCloseEveryGate) { expectAllGates(gatesFor(0), false); }
+
+TEST(StepsTest, HudRowsBecomeVisibleAtTheirDocumentedPhases) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        EXPECT_EQ(meleeVisibleForPhase(p), atLeast(p, Phase::k_view_3d)) << i;
+        EXPECT_EQ(armVisibleForPhase(p), atLeast(p, Phase::k_grenades)) << i;
+        EXPECT_EQ(energyBarVisibleForPhase(p), atLeast(p, Phase::k_building)) << i;
+        EXPECT_EQ(healthBarsVisibleForPhase(p), atLeast(p, Phase::k_fire)) << i;
+    }
+}
+
+TEST(StepsTest, EveryPhaseInventoryIsAValidLightLoadoutWithItsSpawnSlotFilled) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        auto const weapons = weaponsForPhase(p);
+        EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons})) << i;
+        ASSERT_LT(spawnSlotForPhase(p), weapons.size()) << i;
+        EXPECT_NE(weapons[spawnSlotForPhase(p)], weapon::WeaponType::k_none) << i;
+    }
+}
+
+TEST(StepsTest, TaskGroupStartIsTheFirstPhaseOfItsGroup) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        Phase const start = taskGroupStart(p);
+        EXPECT_EQ(taskGroup(start), taskGroup(p)) << i;
+        EXPECT_LE(static_cast<std::size_t>(start), i) << i;
+        if (start != Phase::k_name) {
+            Phase const before = phaseAt(static_cast<std::size_t>(start) - 1);
+            EXPECT_NE(taskGroup(before), taskGroup(p)) << i;
+        }
+    }
+}
+
+TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscAndBoss) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        EntryEffect const expected = (p == Phase::k_fire || p == Phase::k_disc)
+                                         ? EntryEffect::k_grant_weapons
+                                     : p == Phase::k_boss ? EntryEffect::k_spawn_boss
+                                                          : EntryEffect::k_none;
+        EXPECT_EQ(step(p).entry, expected) << i;
+    }
+}
+
+TEST(StepsTest, PopupsSitOnlyOnDiscAndGrenades) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        std::optional<ui::TutorialPopupKind> expected;
+        if (p == Phase::k_disc) expected = ui::TutorialPopupKind::k_shield;
+        if (p == Phase::k_grenades) expected = ui::TutorialPopupKind::k_grenades;
+        EXPECT_EQ(step(p).popup, expected) << i;
+    }
+}
+
+TEST(StepsTest, GroupRulesNameAnExistingBlockerGroup) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Step const& s = step(phaseAt(i));
+        if (s.rule == CompletionRule::k_group_cleared ||
+            s.rule == CompletionRule::k_group_hit_or_cleared) {
+            EXPECT_LT(s.blocker_group, k_blocker_group_count) << i;
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound::tutorial

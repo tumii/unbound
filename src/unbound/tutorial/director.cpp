@@ -1,0 +1,396 @@
+#include "src/unbound/tutorial/director.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+#include <utility>
+
+#include "src/unbound/rules/spawn_state.hpp"
+#include "src/unbound/tutorial/steps.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/kinematics/jet_ground_effect.hpp"
+#include "unbound/kinematics/presentation_fold.hpp"
+#include "unbound/kinematics/tuning.hpp"
+
+namespace unbound::tutorial {
+
+namespace {
+
+/// \brief `s`'s own world x, millimetres.
+double xMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.x));
+}
+/// \brief `s`'s own world y, millimetres.
+double yMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.y));
+}
+/// \brief `s`'s own world z, millimetres.
+double zMm(PlayerState const& s) {
+    return static_cast<double>(toMillimeters(s.live.body.position.z));
+}
+
+/// \brief Simulation ticks per second the respawn delay is converted with.
+constexpr double k_ticks_per_second = 100.0;
+
+/// \brief Whole seconds in `duration` (truncated).
+std::int64_t wholeSeconds(NanosecondI64 duration) {
+    constexpr std::int64_t k_ns_per_second = 1'000'000'000;
+    return duration.numerical_value_in(ns) / k_ns_per_second;
+}
+
+/// \brief `text` with every occurrence of `token` replaced by `value`.
+std::string replaceAll(std::string text, std::string_view token, std::string const& value) {
+    std::size_t pos = 0;
+    while ((pos = text.find(token, pos)) != std::string::npos) {
+        text.replace(pos, token.size(), value);
+        pos += value.size();
+    }
+    return text;
+}
+
+/// \brief The popup of kind `kind`, numbers formatted from the constants and keys substituted
+///   from `key_names`.
+ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames const& key_names) {
+    if (kind == ui::TutorialPopupKind::k_shield) {
+        std::string const body = replaceAll(
+            "Your shield takes damage first. It starts to regenerate after {S} s without being "
+            "hit; hitpoints never come back. Your disc launcher on {slot2} hits much harder than "
+            "the pistol. Weapons you are not holding reload slower, and switching is instant, so "
+            "keep both loaded.",
+            "{S}", std::to_string(wholeSeconds(k_shield_regen_delay)));
+        return ui::TutorialPopup{ui::TutorialPopupKind::k_shield, "SHIELDS",
+                                 ui::substituteKeyNames(body, key_names)};
+    }
+    std::string body =
+        "Your suit's arm throws grenades. Hold {throw} to charge, release to throw. You carry "
+        "{N}; they regrow one at a time, {R} s each.";
+    body = replaceAll(
+        std::move(body), "{N}",
+        std::to_string(static_cast<int>(suit::describe(suit::SuitType::k_light).grenades)));
+    body = replaceAll(std::move(body), "{R}", std::to_string(wholeSeconds(k_grenade_reload_ns)));
+    return ui::TutorialPopup{ui::TutorialPopupKind::k_grenades, "GRENADES",
+                             ui::substituteKeyNames(body, key_names)};
+}
+
+/// \brief An opaque roster colour from 0-255 channels.
+constexpr Color rosterColor(std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
+    return Color{red, green, blue, 255};
+}
+
+}  // namespace
+
+TutorialDirector::TutorialDirector(double respawn_delay_s, GameMap const* map)
+    : m_respawn_delay_s(respawn_delay_s), m_map(map), m_course(resolveCourseMap(*map)) {
+    m_respawn_spawn_zone = m_course.start_spawn;
+    rebuildView();
+}
+
+PlayerState TutorialDirector::spawnBodyAtAnchor(Loadout const& loadout,
+                                                NanosecondI64 spawn_hold) const {
+    RegionPoint const anchor =
+        planShapeAnchorMm(m_map->spawn_zones[m_respawn_spawn_zone].footprint, m_map->region_points);
+    return makeSpawnState(*m_map, anchor.x_mm, anchor.y_mm, loadout, spawn_hold);
+}
+
+bool TutorialDirector::egoInZone(PlayerState const& ego, std::size_t zone_index) const {
+    return mapZoneContains(*m_map, m_map->zones[zone_index], xMm(ego), yMm(ego), zMm(ego));
+}
+
+bool TutorialDirector::blockerGroupCleared(std::size_t group) const {
+    std::vector<bool> const& destroyed = m_blocker_destroyed[group];
+    return !destroyed.empty() && std::ranges::all_of(destroyed, [](bool d) { return d; });
+}
+
+void TutorialDirector::applyPhaseEntry(GameServer& server) {
+    Step const& row = step(m_phase);
+    switch (row.entry) {
+        case EntryEffect::k_none:
+            break;
+        case EntryEffect::k_grant_weapons:
+            (void)server.setAgentWeapons(0, row.weapons, row.spawn_slot);
+            break;
+        case EntryEffect::k_spawn_boss: {
+            RegionPoint const anchor = planShapeAnchorMm(
+                m_map->spawn_zones[m_course.boss_spawn].footprint, m_map->region_points);
+            PlayerState const boss =
+                makeSpawnState(*m_map, anchor.x_mm, anchor.y_mm, bossLoadout(), 0 * ns);
+            server.resetAgent(k_boss_agent_id, boss);
+            m_boss_spawned = true;
+            m_boss_dead = false;
+            m_boss_script = BossScript{};
+            break;
+        }
+    }
+}
+
+void TutorialDirector::queueEntryLines(Phase phase) {
+    auto const index = static_cast<std::size_t>(phase);
+    if (index > 0 && k_steps[index - 1].rule == CompletionRule::k_name_answered) {
+        std::string const name =
+            m_last_app_state.player_name.empty() ? "friend" : m_last_app_state.player_name;
+        m_tutor_lines.push_back("Nice to meet you, " + name + "!");
+    }
+    m_tutor_lines.push_back(
+        ui::substituteKeyNames(step(phase).message, m_last_app_state.key_names));
+}
+
+void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& app_state) {
+    m_last_app_state = app_state;
+    if (!m_started) {
+        m_started = true;
+        server.assignSpectator(k_tutor_agent_id);
+        (void)server.assignTeam(0, 0);
+        PlayerState const spawn =
+            spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
+        server.resetAgent(0, spawn);
+        for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+            MapZone const& zone = m_map->zones[m_course.blocker_zone[g]];
+            RegionAabbMm const box = planShapeAabbMm(zone.footprint, m_map->region_points);
+            for (DeployableState const& d :
+                 blockerDeployables(g, box, zone.z_span.value_or(ZSpanMm{}))) {
+                m_blocker_ids[g].push_back(server.addDeployable(d));
+                m_blocker_destroyed[g].push_back(false);
+            }
+        }
+        queueEntryLines(m_phase);
+    }
+    if (m_pending_phase_entry) {
+        applyPhaseEntry(server);
+        m_pending_phase_entry = false;
+    }
+    if (m_ego_dead) {
+        if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
+        if (m_respawn_ticks_remaining <= 0) {
+            PlayerState const spawn =
+                spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
+            server.resetAgent(0, spawn);
+            m_ego_dead = false;
+        }
+    }
+    if (m_boss_spawned && !m_boss_dead) {
+        WorldState const& state = server.state();
+        PlayerState const* boss = nullptr;
+        PlayerState const* ego = nullptr;
+        for (PlayerState const& a : state.agents) {
+            if (a.spawn.agent_id == k_boss_agent_id) boss = &a;
+            if (a.spawn.agent_id == 0) ego = &a;
+        }
+        if (boss != nullptr) {
+            std::optional<Vec3Point<ExactLength>> target;
+            if (ego != nullptr) target = ego->live.body.position;
+            server.setInput(k_boss_agent_id, bossInput(*boss, target, state.tick, &m_boss_script));
+        }
+    }
+}
+
+bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) const {
+    Step const& row = step(m_phase);
+    auto const in_target_zone = [&] {
+        auto const zone = m_course.target_zone[static_cast<std::size_t>(m_phase)];
+        return ego.has_value() && zone.has_value() && egoInZone(*ego, *zone);
+    };
+    switch (row.rule) {
+        case CompletionRule::k_never:
+            return false;
+        case CompletionRule::k_name_answered:
+            return m_last_app_state.name_answered;
+        case CompletionRule::k_in_zone:
+            return in_target_zone();
+        case CompletionRule::k_in_zone_after_dash:
+            return in_target_zone() && m_dashed_this_phase;
+        case CompletionRule::k_in_zone_after_wall_ride:
+            return in_target_zone() && m_wall_ridden_this_phase;
+        case CompletionRule::k_in_zone_at_speed:
+            return in_target_zone() &&
+                   magnitude(ego->live.body.velocity).numerical_value_in(mm / s) >=
+                       k_speed_gate_min_mm_s;
+        case CompletionRule::k_jumped:
+            return m_jumped;
+        case CompletionRule::k_ski_ticks:
+            return m_ski_ticks >= k_ski_ticks_to_advance;
+        case CompletionRule::k_fired:
+            return m_fired;
+        case CompletionRule::k_group_cleared:
+            return blockerGroupCleared(row.blocker_group);
+        case CompletionRule::k_group_hit_or_cleared:
+            return m_group_hit_this_phase || blockerGroupCleared(row.blocker_group);
+        case CompletionRule::k_boss_dead:
+            return m_boss_dead;
+        case CompletionRule::k_view_not_side_2d:
+            return m_last_app_state.view != TutorialViewKind::k_side_2d;
+        case CompletionRule::k_view_third:
+            return m_last_app_state.view == TutorialViewKind::k_third;
+        case CompletionRule::k_view_first:
+            return m_last_app_state.view == TutorialViewKind::k_first;
+        case CompletionRule::k_keys_configured:
+            return m_last_app_state.keys_configured;
+    }
+    return false;
+}
+
+void TutorialDirector::advancePhase() {
+    m_dashed_this_phase = false;
+    m_wall_ridden_this_phase = false;
+    m_group_hit_this_phase = false;
+    if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
+        m_respawn_spawn_zone = *spawn;
+    }
+    if (m_phase == Phase::k_p_exit) {
+        m_completed = true;
+        m_phase = Phase::k_done;
+        queueEntryLines(m_phase);
+        return;
+    }
+    m_phase = static_cast<Phase>(static_cast<std::uint8_t>(m_phase) + 1);
+    queueEntryLines(m_phase);
+    if (step(m_phase).entry != EntryEffect::k_none) m_pending_phase_entry = true;
+}
+
+void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const& events) {
+    WorldState const& state = server.state();
+    Step const& row = step(m_phase);
+    std::optional<PlayerState> ego;
+    for (PlayerState const& a : state.agents) {
+        if (a.spawn.agent_id == 0) {
+            ego = a;
+            break;
+        }
+    }
+
+    bool ego_died_this_tick = false;
+    for (DeathEvent const& d : events.deaths) {
+        if (d.victim == 0) ego_died_this_tick = true;
+        if (d.victim == k_boss_agent_id) m_boss_dead = true;
+    }
+    if (!ego.has_value() && m_prev_ego.has_value()) ego_died_this_tick = true;
+    if (ego_died_this_tick && !m_ego_dead) {
+        m_ego_dead = true;
+        double const ticks = m_respawn_delay_s * k_ticks_per_second;
+        m_respawn_ticks_remaining = ticks > 0.0 ? static_cast<std::int64_t>(ticks + 0.5) : 0;
+    }
+    if (ego.has_value()) m_ego_dead = false;
+
+    if (ego.has_value()) {
+        if (m_prev_ego.has_value() && m_prev_ego->live.body.grounded && !ego->live.body.grounded) {
+            double const vz = ego->live.body.velocity.z.numerical_value_in(mm / s);
+            if (vz >= 3000.0) m_jumped = true;
+        }
+        if (ego->live.body.skiing) ++m_ski_ticks;
+        if (row.rule == CompletionRule::k_in_zone_after_dash &&
+            dashFlashActive(presentationOf(server.presentation(), ego->spawn.agent_id),
+                            state.tick)) {
+            m_dashed_this_phase = true;
+        }
+        if (row.rule == CompletionRule::k_in_zone_after_wall_ride && ego->live.body.ski_locked) {
+            m_wall_ridden_this_phase = true;
+        }
+        if (m_phase == Phase::k_gap) {
+            if (ego->live.body.grounded && egoInZone(*ego, m_course.valley_zone)) {
+                ++m_valley_grounded_ticks;
+                if (m_valley_grounded_ticks >= k_valley_stuck_ticks) m_valley_hint_shown = true;
+            } else {
+                m_valley_grounded_ticks = 0;
+            }
+        }
+    }
+
+    for (FireEvent const& f : events.fires) {
+        if (f.owner == 0) m_fired = true;
+    }
+    for (DeployableDestroyedEvent const& d : events.deployable_destroyed) {
+        for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
+            for (std::size_t i = 0; i < m_blocker_ids[g].size(); ++i) {
+                if (d.deployable_id == m_blocker_ids[g][i]) m_blocker_destroyed[g][i] = true;
+            }
+        }
+    }
+    if (row.rule == CompletionRule::k_group_hit_or_cleared) {
+        std::vector<std::uint64_t> const& group_ids = m_blocker_ids[row.blocker_group];
+        for (DeployableDamageEvent const& d : events.deployable_damage) {
+            if (std::ranges::find(group_ids, d.deployable_id) != group_ids.end()) {
+                m_group_hit_this_phase = true;
+            }
+        }
+    }
+
+    if (phaseComplete(ego)) advancePhase();
+
+    m_prev_ego = ego;
+    rebuildView();
+}
+
+std::vector<std::string> TutorialDirector::takeTutorLines() {
+    std::vector<std::string> lines = std::move(m_tutor_lines);
+    m_tutor_lines.clear();
+    return lines;
+}
+
+std::vector<AgentIdentity> TutorialDirector::rosterIdentities() const {
+    return {
+        AgentIdentity{.agent_id = k_tutor_agent_id,
+                      .name = "unbound-tutor",
+                      .body_color = rosterColor(200, 200, 200),
+                      .effect_color = rosterColor(200, 200, 200)},
+        AgentIdentity{.agent_id = k_boss_agent_id,
+                      .name = std::string(k_boss_name),
+                      .body_color = rosterColor(200, 40, 40),
+                      .effect_color = rosterColor(255, 90, 60)},
+    };
+}
+
+void TutorialDirector::rebuildView() {
+    Step const& row = step(m_phase);
+    m_view.active = true;
+    m_view.completed = m_completed;
+    m_view.tasks.clear();
+    std::uint8_t const first_task_index =
+        m_completed ? 0 : static_cast<std::uint8_t>(taskGroupStart(m_phase));
+    std::uint8_t const last_task_index = m_completed ? static_cast<std::uint8_t>(k_phase_count) - 2
+                                                     : static_cast<std::uint8_t>(m_phase);
+    m_view.tasks.reserve(static_cast<std::size_t>(last_task_index - first_task_index) + 1);
+    for (std::uint8_t i = first_task_index; i <= last_task_index; ++i) {
+        ui::TutorialTask task;
+        task.text = std::string(k_steps[i].task);
+        task.done = m_completed || static_cast<std::uint8_t>(m_phase) > i;
+        task.active = !m_completed && static_cast<std::uint8_t>(m_phase) == i;
+        m_view.tasks.push_back(std::move(task));
+    }
+    m_view.message = std::string(row.message);
+    if (m_phase == Phase::k_gap && m_valley_hint_shown) {
+        m_view.hint = "You are in the valley. Press {respawn} to respawn on the roof.";
+    } else if (static_cast<std::uint8_t>(m_phase) >= static_cast<std::uint8_t>(Phase::k_gap)) {
+        m_view.hint = "Stuck? {respawn} restarts the section.";
+    } else {
+        m_view.hint.clear();
+    }
+    UnlockSet const unlocks = m_completed ? k_all_unlocks : unlocksAt(m_phase);
+    auto const has = [unlocks](Unlock u) { return (unlocks & unlockBit(u)) != 0; };
+    m_view.gates = gatesFor(unlocks);
+    m_view.hide_melee = !has(Unlock::k_melee_row);
+    m_view.hide_arm = !has(Unlock::k_arm_row);
+    m_view.awaiting_name = row.rule == CompletionRule::k_name_answered;
+    m_view.awaiting_keys = row.rule == CompletionRule::k_keys_configured;
+    m_view.show_energy_bar = has(Unlock::k_energy_bar);
+    m_view.show_health_bars = has(Unlock::k_health_bars);
+    m_view.marker = std::nullopt;
+    if (auto const zone_index = m_course.target_zone[static_cast<std::size_t>(m_phase)];
+        zone_index.has_value() && !m_completed) {
+        MapZone const& zone = m_map->zones[*zone_index];
+        RegionAabbMm const box = planShapeAabbMm(zone.footprint, m_map->region_points);
+        ZSpanMm const span = zone.z_span.value_or(ZSpanMm{});
+        m_view.marker = ui::TutorialMarker{
+            0.5 * (box.min_x_mm + box.max_x_mm), 0.5 * (box.min_y_mm + box.max_y_mm),
+            0.5 * (span.min_mm + span.max_mm),   0.5 * (box.max_x_mm - box.min_x_mm),
+            0.5 * (box.max_y_mm - box.min_y_mm), 0.5 * (span.max_mm - span.min_mm)};
+    }
+    m_view.popup = std::nullopt;
+    if (row.popup.has_value()) m_view.popup = popupFor(*row.popup, m_last_app_state.key_names);
+}
+
+}  // namespace unbound::tutorial

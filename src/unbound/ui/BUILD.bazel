@@ -230,7 +230,7 @@ cc_test(
 )
 
 # Tutorial checklist/prompt/gate presentation data: what
-# app/tutorial_director publishes and render/hud_common draws. Dependency-free.
+# tutorial/director publishes and render/hud_common draws. Dependency-free.
 cc_library(
     name = "tutorial_view",
     srcs = ["tutorial_view.cpp"],

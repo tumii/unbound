@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "src/unbound/app/session.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"

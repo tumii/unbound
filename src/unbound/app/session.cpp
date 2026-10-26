@@ -39,7 +39,6 @@
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
@@ -47,6 +46,7 @@
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
+#include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -55,6 +55,7 @@
 #include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -907,37 +908,6 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     }
 }
 
-PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
-                                    Loadout const& loadout, NanosecondI64 spawn_hold) {
-    assert(spawn_hold >= 0 * ns);
-    PlayerState state;
-    state.live.body.position = Vec3Point<ExactLength>{
-        exactLengthFromMm(std::llround(spawn_x)), exactLengthFromMm(std::llround(spawn_y)),
-        exactLengthFromMm(std::llround(surface_z + k_spawn_height_above_ground_mm))};
-    state.spawn.suit_type = loadout.suit;
-    state.live.vitals.energy = suit::describe(loadout.suit).energy;
-    state.live.vitals.armor = suit::describe(loadout.suit).armor;
-    // The arm slot's weapon becomes the arm's weapon and item; the slot itself stays occupied only
-    // while the arm fires that weapon (ArmItem::k_weapon).
-    state.spawn.arm_weapon = armWeapon(loadout);
-    state.live.arm.item = armItemForWeapon(state.spawn.arm_weapon);
-    state.spawn.loadout.weapons = loadout.weapons;
-    if (state.live.arm.item != ArmItem::k_weapon) {
-        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
-            weapon::WeaponType::k_none;
-    }
-    state.live.slots.current = defaultSpawnSlot(state.spawn.loadout.weapons);
-    state.live.slots.cooldown_remaining.fill(0 * ns);
-    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
-        state.live.slots.magazine_rounds[i] = magazineRounds(state.spawn.loadout.weapons[i]);
-    }
-    state.live.slots.magazine_reload_remaining.fill(0 * ns);
-    state.live.arm.items_ready = armCapacity(loadout.suit, state.live.arm.item);
-    state.live.arm.refill_remaining_ns = 0 * ns;
-    state.live.vitals.spawn_hold_remaining_ns = spawn_hold;
-    return state;
-}
-
 SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
     SpawnRequestData request;
     request.loadout = respawn.loadout;
@@ -948,15 +918,6 @@ SpawnRequestData spawnRequestFor(RespawnRequest const& respawn, bool clamped) {
     request.reserve_only = respawn.reserve_only;
     request.hold_until_release = respawn.hold_until_release;
     return request;
-}
-
-PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
-                           Loadout const& loadout, NanosecondI64 spawn_hold) {
-    // Structure-aware: a spawn over a ramp/roof/pipe lands on top of it, not on
-    // the terrain beneath.
-    MilliMeterF64 const surface = spawnSurfaceHeight(map, spawn_x * mm, spawn_y * mm);
-    return makeSpawnStateOnSurface(spawn_x, spawn_y, surface.numerical_value_in(mm), loadout,
-                                   spawn_hold);
 }
 
 bool worldHasAgent(WorldState const& world, std::uint64_t agent_id) {
@@ -1240,7 +1201,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
-                      int bots, int bot_team, app::TutorialChannels tutorial,
+                      int bots, int bot_team, tutorial::TutorialChannels tutorial,
                       SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
                       SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
                       profile::ThreadProfile* profile,
@@ -1259,23 +1220,11 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // Single-player: the only named player is the ego; bots derive their tags
     // render-side. Re-published below whenever identity_buffer changes (a
     // config-menu edit), so name/color apply live with no restart.
-    // The tutor is a neutral-grey spectator: an
-    // engineering choice, team_palette's own "no team" hue -- it never has a body, so its
-    // roster tag exists only to name its chat lines.
     auto const publish_local_tag = [&] {
         std::vector<AgentIdentity> tags = {toAgentIdentity(local_identity, k_ego_agent_id)};
         if (tutorial.director != nullptr) {
-            tags.push_back(AgentIdentity{tutorial::k_tutor_agent_id, "unbound-tutor",
-                                         identityColor(200, 200, 200),
-                                         identityColor(200, 200, 200)});
-            // BOSS_2D: a real playing agent (unlike the tutor), so it already gets a
-            // PlayerScore row for free the first tick it is in server.stats() (GameServer::tick's
-            // own top-speed sweep touches every world agent's stats entry) -- only the name/color
-            // roster tag is missing here. Read from the director so this and
-            // physics/tutorial_course.hpp's k_boss_name never drift apart.
-            tags.push_back(AgentIdentity{tutorial::k_boss_agent_id,
-                                         std::string(tutorial.director->bossName()),
-                                         identityColor(200, 40, 40), identityColor(255, 90, 60)});
+            std::vector<AgentIdentity> const tutorial_tags = tutorial.director->rosterIdentities();
+            tags.insert(tags.end(), tutorial_tags.begin(), tutorial_tags.end());
         }
         session_view.setRoster(tags);
     };
@@ -1885,8 +1834,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // lines "(spec)" -- the scoreboard itself drops spectators on draw.
         if (tutorial.director != nullptr) {
             scores.push_back(
-                // ISSUE 26-09-06-04 Tutor PlayerScore init and BOSS_2D AgentIdentity test
-                PlayerScore{tutorial::k_tutor_agent_id, 0, 0, 0, 0, 0, k_spectator_team});
+                PlayerScore{.agent_id = tutorial::k_tutor_agent_id, .team_id = k_spectator_team});
         }
         session_view.setStats(scores);
         std::int64_t const sound_now_ns = nowNs();

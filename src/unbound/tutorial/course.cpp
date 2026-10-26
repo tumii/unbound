@@ -1,4 +1,4 @@
-#include "src/unbound/physics/tutorial_course.hpp"
+#include "src/unbound/tutorial/course.hpp"
 
 #include <cmath>
 
