@@ -63,8 +63,8 @@ TEST(TaskGroupTest, GroupsAreNonDecreasingAcrossTheEnum) {
     }
 }
 
-TEST(TaskGroupTest, KDoneSharesTheLastLegsGroup) {
-    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_leg_e));
+TEST(TaskGroupTest, KDoneSharesTheLastPhasesGroup) {
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(static_cast<Phase>(k_phase_count - 2)));
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -175,17 +175,23 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
     EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_keys sits right after k_view_first, k_balcony right after k_keys, k_map right after k_leg_e
-// and k_done right after k_map.
-TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenKDone) {
+// k_keys sits right after k_view_first, k_balcony right after k_keys, k_map right after k_leg_e,
+// then k_pipe, k_armory, k_booths and k_done.
+TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenTheArmoryThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_balcony),
               static_cast<std::uint8_t>(Phase::k_keys) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_map),
               static_cast<std::uint8_t>(Phase::k_leg_e) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_pipe),
               static_cast<std::uint8_t>(Phase::k_map) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_armory),
+              static_cast<std::uint8_t>(Phase::k_pipe) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_booths),
+              static_cast<std::uint8_t>(Phase::k_armory) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_booths) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------
@@ -206,12 +212,12 @@ TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
 // -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
 // -------------------------
 
-TEST(CourseZoneNamesTest, ExactlyTheMovementArenaAndLegPhasesHaveATargetZone) {
-    std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
-                                         Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
-                                         Phase::k_arena,     Phase::k_balcony,    Phase::k_roof,
-                                         Phase::k_leg_a,     Phase::k_leg_b,      Phase::k_leg_c,
-                                         Phase::k_leg_d,     Phase::k_leg_e};
+TEST(CourseZoneNamesTest, ExactlyTheMovementArenaLegAndPipePhasesHaveATargetZone) {
+    std::vector<Phase> const expected = {
+        Phase::k_move_left, Phase::k_move_right, Phase::k_step,  Phase::k_bowl_exit,
+        Phase::k_building,  Phase::k_gap,        Phase::k_arena, Phase::k_balcony,
+        Phase::k_roof,      Phase::k_leg_a,      Phase::k_leg_b, Phase::k_leg_c,
+        Phase::k_leg_d,     Phase::k_leg_e,      Phase::k_pipe,  Phase::k_armory};
     std::vector<Phase> with_zone;
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         if (targetZoneName(static_cast<Phase>(i)).has_value()) {

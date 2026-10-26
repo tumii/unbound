@@ -455,6 +455,12 @@ void completeActivePhase(Harness& h) {
             h.tick();
             return;
         }
+        case Phase::k_booths: {
+            MapZone const& booth = tutorialMap().zones[tutorialCourse().booth_zone[0]];
+            h.server.resetAgent(k_ego_agent_id, egoInZone(booth, phase));
+            for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
+            return;
+        }
         default:
             return;
     }
@@ -1392,7 +1398,7 @@ TEST(TutorialDirectorLegsTest, TheTaskListStartsAtBalconyThenAtLegA) {
     EXPECT_EQ(leg_tasks[0].text, std::string(tutorial::step(tutorial::Phase::k_leg_a).task));
 }
 
-TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenKDoneCompletesTheCourse) {
+TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenThePipeLeavesTheCourseOpen) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_leg_e);
     if (HasFatalFailure()) return;
@@ -1401,8 +1407,8 @@ TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenKDoneCompletesTheCourse) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_map);
     EXPECT_FALSE(h.director.view().completed);
     completeActivePhase(h);
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_pipe);
+    EXPECT_FALSE(h.director.view().completed);
 }
 
 // -- Smoke: k_keys through k_done, a death on every leg ----------------------------------------
@@ -1572,7 +1578,7 @@ TEST(TutorialDirectorMapTest, APickOutsideEverySpawnZoneOrInALockedOneChangesNot
     }
 }
 
-TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStepAndTheCourse) {
+TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStep) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_map);
     if (HasFatalFailure()) return;
@@ -1581,8 +1587,8 @@ TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStepAndTheCours
     EXPECT_FALSE(h.director.view().completed);
     pickSpawnZone(h, respawnAfter(tutorial::Phase::k_leg_b), suit::SuitType::k_light);
     h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_pipe);
+    EXPECT_FALSE(h.director.view().completed);
 }
 
 TEST(TutorialDirectorMapTest, APickWhileDoneLeavesThePhaseAndChecklistUnchanged) {
