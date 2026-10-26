@@ -1,7 +1,7 @@
 """gen_tutorial.py against its docstring: writing reproduces the checked-in outputs, --check exits 0
 when both match and 1 naming the first differing output, build() returns {file name: bytes},
-read_png16 gives rows with row 0 southmost; the terrain functions match their docstrings; the SW building, the leaky pipe and the booths
-match theirs."""
+read_png16 gives rows with row 0 southmost; the terrain functions match their docstrings; the SW
+building, the leaky pipe and the booths match theirs."""
 import json
 import math
 import os
