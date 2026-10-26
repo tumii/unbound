@@ -26,10 +26,12 @@ Z_STEP_MM = 3
 
 CRATER_C = (-254.0, 224.0)
 CRATER_R = 15.0
-SUMMIT_R = 40.0
-TERRACE_R = 50.0
-TERRACE_Z = 50.0
 RIM_Z = 130.0
+RIM_W = 4.0
+R_TOP = CRATER_R + RIM_W
+CRATER_FLOOR_Z = 48.0
+VOLCANO_POWER = 5.0
+VOLCANO_RUNOUT = 120.0
 BELT_Z = 20.0
 STRIP_HALF = 6.0
 STRIP_BLEND = 14.0
@@ -93,7 +95,7 @@ STOPPER_SEGMENTS = 6
 STOPPER_SWEEP_DEG = 90.0
 # ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique
 STOPPER_OVERLAP = 0.15
-SUMMIT_SECTOR_DEG = 10.0
+CRATER_CUT_CLEARANCE = 0.5
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 12, "to_clock": 3,
      "stopper_h": 5.0},
@@ -217,16 +219,26 @@ def foot_distance(x, y):
     return best
 
 
+def runout(y):
+    """The width (metres) over which the volcano's foot falls to the lowland: VOLCANO_FOOT_FALL
+    beside the strip, easing to VOLCANO_RUNOUT north of the belt."""
+    return lerp(VOLCANO_FOOT_FALL, VOLCANO_RUNOUT, smoothstep((y - BELT_HALF_Y) / 16.0))
+
+
 def volcano_z(x, y):
+    """The volcano: CRATER_FLOOR_Z well inside the crater, RIM_Z out to R_TOP, a power-law flank
+    down to BELT_Z at the foot line, then a runout into the lowland."""
     d = math.hypot(x - CRATER_C[0], y - CRATER_C[1])
-    if d <= TERRACE_R:
-        return TERRACE_Z
+    if d < CRATER_R - 1.5 * CELL_M:
+        return CRATER_FLOOR_Z
+    if d <= R_TOP:
+        return RIM_Z
     f = foot_distance(x, y)
     if d <= f:
-        flank = smoothstep((d - TERRACE_R) / (f - TERRACE_R))
-        return (TERRACE_Z - (TERRACE_Z - BELT_Z) * flank
-                + undulation(x, y) * smoothstep((d - TERRACE_R) / FLANK_UNDULATION_RAMP))
-    return BELT_Z - (BELT_Z - LOWLAND_Z) * smoothstep((d - f) / VOLCANO_FOOT_FALL)
+        u = (d - R_TOP) / (f - R_TOP)
+        return (BELT_Z + (RIM_Z - BELT_Z) * (1.0 - u) ** VOLCANO_POWER
+                + undulation(x, y) * smoothstep((d - R_TOP) / FLANK_UNDULATION_RAMP))
+    return lerp(BELT_Z, base_z(x, y), smoothstep((d - f) / runout(y)))
 
 
 def belt_z(x, y):
@@ -361,54 +373,13 @@ def read_png16(path):
     return [rows[height - 1 - r] for r in range(height)]
 
 
-def clip_to_map(points):
-    """`points` (a polygon, metres) clipped to the map's sample rectangle (Sutherland-Hodgman)."""
-    half_x = (NX - 1) / 2 * CELL_M
-    half_y = (NY - 1) / 2 * CELL_M
-    edges = [(0, -half_x, 1), (0, half_x, -1), (1, -half_y, 1), (1, half_y, -1)]
-    for axis, bound, side in edges:
-        out = []
-        for i, cur in enumerate(points):
-            prev = points[i - 1]
-            cur_in = (cur[axis] - bound) * side >= 0
-            prev_in = (prev[axis] - bound) * side >= 0
-            if cur_in != prev_in:
-                t = (bound - prev[axis]) / (cur[axis] - prev[axis])
-                out.append((prev[0] + t * (cur[0] - prev[0]), prev[1] + t * (cur[1] - prev[1])))
-            if cur_in:
-                out.append(cur)
-        points = out
-        if not points:
-            break
-    return points
-
-
-def summit_sectors():
-    """The summit annulus (CRATER_R..SUMMIT_R around CRATER_C) as polygon sectors inside the map."""
-    cx, cy = CRATER_C
-    out = []
-    count = int(round(360.0 / SUMMIT_SECTOR_DEG))
-    for i in range(count):
-        a0 = math.radians(i * SUMMIT_SECTOR_DEG)
-        a1 = math.radians((i + 1) * SUMMIT_SECTOR_DEG)
-        sector = [(cx + r * math.cos(a), cy + r * math.sin(a))
-                  for r, a in ((CRATER_R, a0), (SUMMIT_R, a0), (SUMMIT_R, a1), (CRATER_R, a1))]
-        clipped = clip_to_map(sector)
-        if len(clipped) >= 3:
-            out.append([[mm(x), mm(y)] for x, y in clipped])
-    return out
-
-
 def regions():
-    cx, cy = mm(CRATER_C[0]), mm(CRATER_C[1])
-    summit = [{"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
-               "points_mm": points, "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(RIM_Z)}
-              for points in summit_sectors()]
-    return summit + [
+    return [
         {"shape": "circle", "sign": "void", "extent": "z_span", "base_layer": 0,
-         "center_mm": [cx, cy], "radius_mm": mm(CRATER_R),
-         "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(TERRACE_Z + 0.5)},
+         "center_mm": [mm(CRATER_C[0]), mm(CRATER_C[1])], "radius_mm": mm(CRATER_R),
+         "z_min_mm": mm(CRATER_FLOOR_Z), "z_max_mm": mm(RIM_Z + CRATER_CUT_CLEARANCE)},
     ]
+
 
 def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
     record = {"kind": "box",

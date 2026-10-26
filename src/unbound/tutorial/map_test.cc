@@ -1,9 +1,9 @@
 // The baked maps/tutorial.fpsmap against the layout's relations: the extruded 2D strip and
 // its profile bands, the valley under the 2D gap that is the bowl between B and C, the volcano's
-// terrace, cliff and crater, the C-D band,
+// one mountain with a round crater pit and no groove at the valley, the C-D band,
 // the building sites, the East building's rooms and doorways, pillars A-D with their stoppers,
 // the leg B gap, the course and spawn zones, leg A's walls, leg E's orbs and the bowl zone; then
-// the per-suit physics: the volcano cannot be climbed, no suit jets out of the valley, a light
+// the per-suit physics: no suit jets out of the valley, a light
 // suit skis from the valley's north slope to C, a light and a medium disc jump reach B, every
 // leg A wall locks a rider, and the grapple from D hooks the first orb.
 #include <algorithm>
@@ -37,8 +37,12 @@ namespace {
 
 constexpr double k_crater_x = -254.0;
 constexpr double k_crater_y = 224.0;
-constexpr double k_terrace_z = 50.0;
 constexpr double k_rim_z = 130.0;
+constexpr double k_crater_r = 15.0;
+constexpr double k_rim_w = 4.0;
+constexpr double k_crater_floor_z = 48.0;
+constexpr double k_map_half_x = 270.0;
+constexpr double k_map_half_y = 240.0;
 constexpr double k_lowland_z = 1.0;
 constexpr double k_x_b = 40.0;
 constexpr double k_leg_b_gap = 103.0;
@@ -160,23 +164,60 @@ TEST(TutorialMapTest, TheValleyRisesFromItsFloorToTheHills) {
 
 // -- Volcano ---------------------------------------------------------------------------------
 
-std::array<double, 3> const k_terrace_angles = {-0.25 * std::numbers::pi, -0.1 * std::numbers::pi,
-                                                -0.4 * std::numbers::pi};
+/// \brief Whether (x, y) lies inside the map's sample rectangle.
+bool insideMap(double x_m, double y_m) {
+    return std::abs(x_m) <= k_map_half_x && std::abs(y_m) <= k_map_half_y;
+}
 
-TEST(TutorialMapTest, VolcanoTerraceCliffAndCrater) {
-    for (double a : k_terrace_angles) {
-        double const x = k_crater_x + 45.0 * std::cos(a);
-        double const y = k_crater_y + 45.0 * std::sin(a);
-        EXPECT_NEAR(surface(x, y, k_terrace_z + 10.0), k_terrace_z, 1.0) << "a=" << a;
-        double const cx = k_crater_x + 30.0 * std::cos(a);
-        double const cy = k_crater_y + 30.0 * std::sin(a);
-        for (double z = k_terrace_z; z <= k_rim_z; z += 5.0) {
-            EXPECT_TRUE(solidAt(cx, cy, z)) << "a=" << a << " z=" << z;
+TEST(TutorialMapTest, TheCraterIsARoundPitInsideAFlatRim) {
+    for (double deg = 0.0; deg < 360.0; deg += 10.0) {
+        double const a = deg * std::numbers::pi / 180.0;
+        auto const at = [&](double d) {
+            return std::pair{k_crater_x + d * std::cos(a), k_crater_y + d * std::sin(a)};
+        };
+        auto const [rx, ry] = at(k_crater_r + k_rim_w / 2.0);
+        if (insideMap(rx, ry)) EXPECT_GE(surface(rx, ry), k_rim_z - 1.0) << deg;
+        auto const [ox, oy] = at(k_crater_r + 0.2);
+        if (insideMap(ox, oy)) EXPECT_GE(surface(ox, oy), k_rim_z - 1.0) << deg;
+        auto const [ix, iy] = at(k_crater_r - 0.2);
+        if (insideMap(ix, iy)) EXPECT_NEAR(surface(ix, iy), k_crater_floor_z, k_quantum) << deg;
+        for (double d = 0.0; d < k_crater_r - 1.0; d += 2.0) {
+            auto const [px, py] = at(d);
+            if (insideMap(px, py)) {
+                EXPECT_NEAR(surface(px, py), k_crater_floor_z, k_quantum) << deg << " d=" << d;
+            }
         }
-        double const px = k_crater_x + 10.0 * std::cos(a);
-        double const py = k_crater_y + 10.0 * std::sin(a);
-        for (double z = k_terrace_z + 0.5; z <= k_rim_z; z += 5.0) {
-            EXPECT_FALSE(solidAt(px, py, z)) << "a=" << a << " z=" << z;
+    }
+}
+
+TEST(TutorialMapTest, TheVolcanoFallsSteeplyFromItsRimThenEasesOut) {
+    for (double deg : {-90.0, -67.5, -45.0, -22.5, 0.0}) {
+        double const a = deg * std::numbers::pi / 180.0;
+        double const r_top = k_crater_r + k_rim_w;
+        auto const z_at = [&](double d) {
+            return layer0(tutorialMap(), k_crater_x + d * std::cos(a),
+                          k_crater_y + d * std::sin(a));
+        };
+        auto const inside = [&](double d) {
+            return insideMap(k_crater_x + d * std::cos(a), k_crater_y + d * std::sin(a));
+        };
+        for (double d = r_top; d + 2.0 <= r_top + 150.0 && inside(d + 2.0); d += 2.0) {
+            double const step = z_at(d + 2.0) - z_at(d);
+            EXPECT_LE(step, 1.0) << deg << " d=" << d;
+            EXPECT_GE(step, -6.0) << deg << " d=" << d;
+        }
+        EXPECT_GE(z_at(r_top) - z_at(r_top + 30.0), 40.0) << deg;
+    }
+}
+
+TEST(TutorialMapTest, NoGrooveWhereTheVolcanoMeetsTheValley) {
+    for (double y : {20.0, 30.0, 40.0, 50.0}) {
+        std::vector<double> z;
+        for (double x = 0.0; x <= 16.0; x += 2.0) z.push_back(layer0(tutorialMap(), x, y));
+        for (std::size_t i = 1; i + 1 < z.size(); ++i) {
+            double const west = *std::max_element(z.begin(), z.begin() + static_cast<long>(i));
+            double const east = *std::max_element(z.begin() + static_cast<long>(i) + 1, z.end());
+            EXPECT_FALSE(z[i] < west - 1.0 && z[i] < east - 1.0) << "y=" << y << " i=" << i;
         }
     }
 }
@@ -322,34 +363,6 @@ double highestZ(std::vector<course_dims::Sample> const& samples) {
     std::int64_t top = samples.front().z_mm;
     for (course_dims::Sample const& s : samples) top = std::max(top, s.z_mm);
     return static_cast<double>(top) / 1000.0;
-}
-
-TEST(TutorialMapPhysicsTest, NoSuitClimbsTheVolcanoFromTheTerrace) {
-    double const a = k_terrace_angles[0];
-    for (suit::SuitType suit : k_suits) {
-        std::vector<course_dims::FlightPlan> plans;
-        course_dims::FlightPlan climb;
-        climb.forward = false;
-        plans.push_back(climb);
-        for (std::int32_t jump : {0, 4, 8}) {
-            course_dims::FlightPlan disc;
-            disc.disc = true;
-            disc.jump_tick = jump;
-            plans.push_back(disc);
-        }
-        for (course_dims::FlightPlan const& plan : plans) {
-            course_dims::Maneuver m;
-            m.suit = suit;
-            m.feet_x_mm = toMm(k_crater_x + 45.0 * std::cos(a));
-            m.feet_y_mm = toMm(k_crater_y + 45.0 * std::sin(a));
-            m.feet_z_mm = toMm(k_terrace_z + 0.5);
-            m.yaw = yawToQuantum(a + std::numbers::pi);
-            m.plan = plan;
-            m.max_ticks = 1200;
-            EXPECT_LT(highestZ(course_dims::runManeuver(tutorialMap(), m)), k_rim_z - 5.0)
-                << static_cast<int>(suit) << " disc=" << plan.disc << " jump=" << plan.jump_tick;
-        }
-    }
 }
 
 TEST(TutorialMapPhysicsTest, NoSuitJetsOutOfTheValley) {
