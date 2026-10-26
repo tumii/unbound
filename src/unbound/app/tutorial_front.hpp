@@ -1,0 +1,101 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "src/unbound/app/key_picker.hpp"
+#include "src/unbound/app/shell_panels.hpp"
+#include "src/unbound/config/game_config.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/tutorial/app_state.hpp"
+#include "src/unbound/tutorial/channels.hpp"
+#include "src/unbound/tutorial/director.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// The client's tutorial run as main.cpp sees it: one object that owns the director, its app-state
+// channel, the shell-side latches, the name dialog and the config set the run writes to, called in
+// frame order.
+namespace unbound::app {
+
+/// \brief One frame's facts the tutorial front end needs beside the published SessionView.
+/// \detail `key_walkthrough_finished`: the key picker's stage is k_done this frame. `view`: the
+///   view the shell renders (k_side_2d in the 2D backend, else side/third/first by the 3D view
+///   mode). `now_ns`: monotonic frame time, non-decreasing across calls.
+struct TutorialFrameFacts {
+    bool key_walkthrough_finished = false;
+    tutorial::TutorialViewKind view = tutorial::TutorialViewKind::k_side_2d;
+    ui::TutorialKeyNames key_names;
+    std::int64_t now_ns = 0;
+};
+
+/// \brief The client's tutorial run: the director and its app-state channel, the shell-side
+///   latches (tutorial::TutorialShell), the name dialog's buffer, and the config set the run
+///   writes to. main.cpp owns at most one and calls it in frame order.
+class TutorialFrontEnd {
+   public:
+    /// \brief Starts the run on `*map`.
+    /// \detail Returns tutorial::resolveCourseMap(*map).problems. When that is empty: builds the
+    ///   director (spawn hold tutorial::k_tutorial_spawn_hold_s); and when `active_player` is not
+    ///   a protected config name (isProtectedConfigName), adopts it (TutorialShell::adoptPlayer
+    ///   with `player_name`), makes `active_player` the run's config set, prints
+    ///   "[tutorial] playing as config '<active_player>'", and the name dialog never opens.
+    ///   When problems are non-empty nothing is built.
+    /// \pre `map` non-null and outlives this object; called once.
+    [[nodiscard]] std::vector<std::string> begin(GameMap const* map,
+                                                 std::string const& active_player,
+                                                 std::string const& player_name);
+
+    /// \brief The physics thread's channels: this run's director and app-state buffer.
+    /// \pre begin returned no problem.
+    [[nodiscard]] tutorial::TutorialChannels channels();
+
+    /// \brief One frame. TutorialShell::update gets `view`, `facts` and whatever the last
+    ///   drawDialogs recorded (a name confirm, a popup dismiss; each is consumed once). Then its
+    ///   actions are applied:
+    ///   install_player_config: a fresh set loaded from config_dir's "default" gets the name, the
+    ///     colours and a new uid, and is installed under uniqueConfigName(config_dir,
+    ///     configNameFromPlayerName(name)). On success that slug becomes the run's config set
+    ///     ("[tutorial] config '<slug>' is now active"); on failure "[tutorial] could not write
+    ///     config '<slug>' -- this session only". Either way `*config` becomes the fresh set.
+    ///   open_key_picker: keyPickerBegin(key_picker).
+    ///   save_keys: the input domain of `*config` is saved into the run's config set when there is
+    ///     one ("[tutorial] keys saved into config '<slug>'"), else "[tutorial] no config of your
+    ///     own -- keys apply for this session only".
+    ///   write_completion: config->tutorial_completed = 1, then the player domain is saved into
+    ///     the run's config set when there is one; "[tutorial] complete -- free play unlocked".
+    /// \return true iff install_player_config or save_keys fired this frame (the caller
+    ///   re-applies its bindings).
+    /// \pre begin returned no problem; `config` and `key_picker` non-null.
+    [[nodiscard]] bool update(SessionView const& view, TutorialFrameFacts const& facts,
+                              std::string const& config_dir, GameConfig* config,
+                              KeyPickerState* key_picker);
+
+    /// \brief TutorialShell::dialogOpen of this run.
+    [[nodiscard]] bool dialogOpen() const;
+    /// \brief Publishes TutorialShell::appState() to the app-state buffer.
+    void publishAppState();
+    /// \brief Draws the name dialog while TutorialShell::nameDialogOpen(), else the current
+    ///   popup if any (dismissible per popupDismissible). The modal dim goes under it when `dim`.
+    ///   The first time the name dialog shows, its colours are seeded from `config`'s player and
+    ///   effect colours. Records a confirm or dismiss for the next update. ImGui; not unit-tested.
+    void drawDialogs(GameConfig const& config, bool dim, int ui_w, int ui_h);
+
+   private:
+    std::optional<tutorial::TutorialDirector> m_director;
+    SnapshotBuffer<tutorial::TutorialAppState> m_app_buffer;
+    tutorial::TutorialShell m_shell;
+    NameDialogState m_name_dialog;
+    bool m_name_dialog_seeded = false;
+    std::optional<tutorial::NameDialogResult> m_name_confirmed;
+    bool m_popup_dismissed = false;
+    /// \brief The run's config set (its name), where the key save and the completion write land;
+    ///   unset until one is adopted or installed.
+    std::optional<std::string> m_config_name;
+};
+
+}  // namespace unbound::app

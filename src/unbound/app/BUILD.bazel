@@ -1227,8 +1227,7 @@ cc_binary(
         ":shell_panels",
         ":sound_feed",
         ":voice_samples",
-        "//src/unbound/tutorial:director",
-        "//src/unbound/tutorial:shell_state",
+        ":tutorial_front",
         "//src/unbound/shell:view_policy",
         ":window_mode_apply",
         "//src/unbound/animation:human_arm",
@@ -1242,7 +1241,6 @@ cc_binary(
         "//src/unbound/net",
         "//src/unbound/overview",
         "//src/unbound/physics:sim",
-        "//src/unbound/tutorial:course",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
         "//src/unbound/render:api",
@@ -2066,5 +2064,30 @@ cc_test(
         "//unbound/game:voice_line",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# The client's tutorial run as main.cpp drives it: the director and its app-state channel, the
+# shell-side latches, the name dialog and popups, and the config writes they trigger.
+cc_library(
+    name = "tutorial_front",
+    srcs = ["tutorial_front.cpp"],
+    hdrs = ["tutorial_front.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config_menu",
+        ":key_picker",
+        ":shell_panels",
+        "//src/unbound/config",
+        "//src/unbound/config:player_set",
+        "//src/unbound/shell:session_datums",
+        "//src/unbound/sync",
+        "//src/unbound/tutorial:app_state",
+        "//src/unbound/tutorial:channels",
+        "//src/unbound/tutorial:course",
+        "//src/unbound/tutorial:director",
+        "//src/unbound/tutorial:shell_state",
+        "//src/unbound/ui:tutorial_view",
+        "//src/unbound/world",
     ],
 )
