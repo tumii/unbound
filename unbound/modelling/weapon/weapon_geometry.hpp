@@ -723,8 +723,15 @@ inline namespace modelling {
 /// \brief Upper bound of `weaponParts(t).size()` over every weapon.
 inline constexpr std::size_t k_weapon_part_max = 13;
 
-/// \brief The strapped (idle) length of every melee weapon.
-inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
+/// \brief The melee grip, the whole melee weapon at rest: half extents (right 15, forward 50,
+///   up 10); `forward` the blade axis, flat across `up`; its length covers every suit's palm width
+///   (`2 * suitHand(suit).palm_half.right <= 2 * forward`, static_asserted in suit_geometry.hpp).
+inline constexpr FrameOffsetMm k_melee_grip_half_extents{
+    .right = 15 * mm, .forward = 50 * mm, .up = 10 * mm};
+
+/// \brief The blade's length when it starts to extend: the grip's, `2 *
+///   k_melee_grip_half_extents.forward`.
+inline constexpr MilliMeterI32 k_melee_folded_length = 2 * k_melee_grip_half_extents.forward;
 
 /// \brief The envelope of `type` drawn folded (at rest), as half extents in the weapon frame.
 /// \detail Impaler / ex-tip impaler: `(R, spine.forward, R)` with `spine` the half extents of the
@@ -732,14 +739,14 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
 ///   whose square is `>= (r + t)^2 + w^2` for every folding part (`r = |offset.up|`, `t =
 ///   half_extents.up`, `w = half_extents.forward`). So every part of the impaler, the spine
 ///   included and every half-limb fully folded (`weaponPartPoses` at `fold = 1`) at every roll,
-///   lies inside this envelope. `k_melee` and `k_shock_lance`: `(15, k_melee_folded_length / 2,
-///   50)`. Every other type: `weaponBoxHalfExtents(type)`. Never larger than
-///   `weaponBoxHalfExtents(type)` on any axis.
+///   lies inside this envelope. `k_melee` and `k_shock_lance`: `k_melee_grip_half_extents` (the
+///   grip alone; the blade is drawn only in the swing). Every other type:
+///   `weaponBoxHalfExtents(type)`. Never larger than `weaponBoxHalfExtents(type)` on any axis.
 [[nodiscard]] constexpr FrameOffsetMm weaponFoldedHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
         case weapon::WeaponType::k_shock_lance:
-            return {.right = 15 * mm, .forward = k_melee_folded_length / 2, .up = 50 * mm};
+            return k_melee_grip_half_extents;
         case weapon::WeaponType::k_impaler_s:
         case weapon::WeaponType::k_impaler_ex_s:
         case weapon::WeaponType::k_impaler_m:

@@ -1038,7 +1038,8 @@ static_assert(stowSeatInFrontOfPackRear(suitGeometry(suit::SuitType::k_heavy).bo
 ///   `proximal_length >= 2 * k_weapon_trigger_half_extents.right + half_thickness` (the fingers
 ///   reach around the grip); the mitt's `proximal_length - half_thickness >
 ///   k_weapon_trigger_half_extents.right + palm_half.up` (a gripping hand's trigger box centre lies
-///   between the palm and the mitt's distal segment, `humanArmPoses`); every length, half width
+///   between the palm and the mitt's distal segment, `humanArmPoses`); `palm_half.right <=
+///   k_melee_grip_half_extents.forward` (the melee grip spans the palm); every length, half width
 ///   and half thickness is > 0, and so is every `palm_half` component; `wrist_to_palm >
 ///   palm_half.forward`.
 [[nodiscard]] constexpr HandGeometry const& suitHand(suit::SuitType t) {
@@ -1578,6 +1579,7 @@ namespace detail {
                (2 * k_weapon_trigger_half_extents.right) + mitt.half_thickness &&
            mitt.proximal_length - mitt.half_thickness >
                k_weapon_trigger_half_extents.right + hand.palm_half.up &&
+           hand.palm_half.right <= k_melee_grip_half_extents.forward &&
            hand.wrist_to_palm > hand.palm_half.forward;
 }
 

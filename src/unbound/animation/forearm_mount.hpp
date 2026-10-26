@@ -8,10 +8,12 @@
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/forearm_hull.hpp"
+#include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // What rides the forearm armour, carried by the posed forearm bone: the rested side arm on the
-// right hull's ridge. Rest body-frame geometry (unbound/modelling/suit/forearm_hull.hpp)
+// right hull's ridge, the rested melee grip and its rail on the left one, and the left hand's axes
+// when it takes that grip. Rest body-frame geometry (unbound/modelling/suit/forearm_hull.hpp)
 // moved rigidly with the bone, so it never turns with the wrist. Must not include
 // human_arm_pose.hpp (:human_arm depends on it). Presentation only; pure.
 namespace unbound {
@@ -64,6 +66,52 @@ namespace unbound {
                                                   BoneFrame const& right_forearm) {
     return forearmRidgeBox(forearmHull(suit, BodySide::k_right),
                            weaponFrameVec(weaponFoldedHalfExtents(w)), right_forearm);
+}
+
+/// \brief The rested melee grip of `w`: `forearmRidgeBox(forearmHull(suit, k_left),
+///   weaponFrameVec(weaponFoldedHalfExtents(w)), left_forearm)` (the grip, flat on the left
+///   ridge). Pure.
+/// \pre `suit` valid; `w` is `k_melee` or `k_shock_lance`; `left_forearm` orthonormal.
+[[nodiscard]] inline WeaponBoxPose meleeRestBox(suit::SuitType suit, weapon::WeaponType w,
+                                                BoneFrame const& left_forearm) {
+    return forearmRidgeBox(forearmHull(suit, BodySide::k_left),
+                           weaponFrameVec(weaponFoldedHalfExtents(w)), left_forearm);
+}
+
+/// \brief The melee rail: `forearmRidgeBox(forearmHull(suit, k_left), (k_melee_rail_section.width
+///   / 2, k_melee_rail_section.thickness / 2, k_melee_grip_half_extents.forward), left_forearm)`:
+///   the rested grip's ridge stretch, inside the rested grip (the grip's clasp is not modelled).
+///   Pure.
+/// \pre `suit` valid; `left_forearm` orthonormal.
+[[nodiscard]] inline WeaponBoxPose meleeRailBox(suit::SuitType suit,
+                                                BoneFrame const& left_forearm) {
+    Vec3<Length> const half{MilliMeterF64{k_melee_rail_section.width} * 0.5,
+                            MilliMeterF64{k_melee_rail_section.thickness} * 0.5,
+                            MilliMeterF64{k_melee_grip_half_extents.forward}};
+    return forearmRidgeBox(forearmHull(suit, BodySide::k_left), half, left_forearm);
+}
+
+/// \brief A hand's two axes.
+struct HandAxes {
+    Vec3<double> forward;
+    Vec3<double> up;
+};
+
+/// \brief The left hand's axes when it takes the melee grip, bent 90 degrees to the pinky side.
+/// \pre `suit` valid; `left_forearm` orthonormal.
+/// \detail In the rest frame of `H = forearmHull(suit, k_left)`: `forward = n =
+///   forearmRidgeNormal(H)`; `up` = `(0, 0, 1)` minus its `n` component, normalised; each carried
+///   by `boneDirection(left_forearm, .)`. Unit and orthogonal; `dot(forward,
+///   boneDirection(left_forearm, forearmRidgeDirection(H))) == 0` (within rounding). With the
+///   rest bone (unit body axes) `forward.x < 0` (toward the left side) and `up.z > 0`. Pure.
+[[nodiscard]] inline HandAxes meleeGrabHandAxes(suit::SuitType suit,
+                                                BoneFrame const& left_forearm) {
+    ForearmHull const hull = forearmHull(suit, BodySide::k_left);
+    Vec3<double> const n = forearmRidgeNormal(hull);
+    Vec3<double> const world_up{0.0, 0.0, 1.0};
+    Vec3<double> const up = normalized(world_up - n * dot(world_up, n));
+    return HandAxes{.forward = boneDirection(left_forearm, n),
+                    .up = boneDirection(left_forearm, up)};
 }
 
 }  // namespace unbound

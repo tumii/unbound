@@ -415,6 +415,7 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:forearm_hull",
+        "//unbound/modelling:forearm_mounts",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
     ],
