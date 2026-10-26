@@ -14,6 +14,7 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
@@ -547,6 +548,44 @@ bool GameServer::setAgentArm(std::uint64_t agent_id, weapon::WeaponType arm_entr
                                   .items_ready = armCapacity(agent.spawn.suit_type, item),
                                   .refill_remaining_ns = 0 * ns};
         if (agent.live.grapple.phase != GrapplePhase::k_idle) agent.live.grapple = AgentGrapple{};
+        recordLoadoutChange(agent_id, agent.spawn.loadout);
+        return true;
+    }
+    return false;
+}
+
+bool GameServer::setAgentSuit(std::uint64_t agent_id, suit::SuitType suit,
+                              std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
+                              std::uint8_t current_slot) {
+    constexpr auto k_arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.spawn.agent_id != agent_id) continue;
+        if (agent.live.arm.item == ArmItem::k_flag) return false;
+        if (current_slot >= k_inventory_slot_count || current_slot == k_arm_index) return false;
+        if (weapons[current_slot] == weapon::WeaponType::k_none) return false;
+        Loadout loadout{suit, weapons};
+        if (!validateLoadout(loadout)) return false;
+        agent.spawn.suit_type = suit;
+        agent.spawn.arm_weapon = armWeapon(loadout);
+        ArmItem const item = armItemForWeapon(agent.spawn.arm_weapon);
+        if (item != ArmItem::k_weapon) loadout.weapons[k_arm_index] = weapon::WeaponType::k_none;
+        agent.spawn.loadout.weapons = loadout.weapons;
+        agent.live.slots.current = current_slot;
+        agent.live.slots.cooldown_remaining.fill(0 * ns);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            agent.live.slots.magazine_rounds[i] = magazineRounds(loadout.weapons[i]);
+        }
+        agent.live.slots.magazine_reload_remaining.fill(0 * ns);
+        agent.live.slots.spin_ns = 0 * ns;
+        agent.live.arm = AgentArm{.item = item,
+                                  .charge_ns = 0 * ns,
+                                  .cooldown_remaining = 0 * ns,
+                                  .items_ready = armCapacity(suit, item),
+                                  .refill_remaining_ns = 0 * ns};
+        if (agent.live.grapple.phase != GrapplePhase::k_idle) agent.live.grapple = AgentGrapple{};
+        suit::SuitDescription const& desc = suit::describe(suit);
+        agent.live.vitals.armor = desc.armor;
+        agent.live.vitals.energy = desc.energy;
         recordLoadoutChange(agent_id, agent.spawn.loadout);
         return true;
     }
