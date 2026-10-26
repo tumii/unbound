@@ -112,6 +112,7 @@ enum class Unlock : std::uint8_t {
     k_arm_row,
     k_energy_bar,
     k_health_bars,
+    k_teams,
     k_count,
 };
 

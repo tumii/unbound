@@ -100,9 +100,16 @@ PlayerState groundedEgoAt(double x_mm, double y_mm, tutorial::Phase phase) {
     return s;
 }
 
+/// \brief A server on `map` running the tutorial session's rules, as the app builds it.
+GameServer tutorialServer(GameMap const& map) {
+    GameServer server(map, Slice{}, 64);
+    server.setModeRules(tutorial::tutorialModeRules());
+    return server;
+}
+
 struct Harness {
     GameMap map = tutorialMap();
-    GameServer server{map, Slice{}, 64};
+    GameServer server = tutorialServer(map);
     TutorialDirector director{/*respawn_delay_s=*/0.0, &map};
     TutorialAppState app_state;
     std::vector<tutorial::Phase> visited;
@@ -375,13 +382,13 @@ TEST(TutorialDirectorTest, FirstBeforeTickAssignsTheTutorToSpectatorWithNoBody) 
     }
 }
 
-TEST(TutorialDirectorTest, FirstBeforeTickSpawnsTheEgoInTheStartSpawnZoneOnTeamZero) {
+TEST(TutorialDirectorTest, FirstBeforeTickSpawnsTheEgoInTheStartSpawnZoneOnDeep) {
     Harness h;
     h.tick();
     std::optional<PlayerState> const ego = h.ego();
     ASSERT_TRUE(ego.has_value());
     EXPECT_TRUE(insideFootprint(spawnZone(tutorialCourse().start_spawn).footprint, *ego));
-    EXPECT_EQ(ego->spawn.team_id, 0);
+    EXPECT_EQ(ego->spawn.team_id, tutorial::k_deep_team);
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_name);
 }
 
@@ -467,7 +474,7 @@ TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveLeftAndQueuesTheGreeti
 
 TEST(TutorialDirectorTest, DeathRespawnsInTheStartSpawnZoneAfterTheConfiguredDelay) {
     GameMap const& map = tutorialMap();
-    GameServer server(map, Slice{}, 64);
+    GameServer server = tutorialServer(map);
     TutorialDirector director(/*respawn_delay_s=*/0.5, &map);
     TutorialAppState app_state;
     app_state.name_answered = true;
