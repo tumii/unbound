@@ -43,9 +43,10 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_probe_
 
 /// \brief The scripted inputs of one manoeuvre, in manoeuvre ticks (tick 0 = first tick after
 ///   settling).
-/// \detail `jump_tick`: the one tick with jump_pressed; jet is held from the tick after it on with
+/// \detail `jump_tick`: the one tick with jump_pressed; jet is held from the tick after it with
 ///   `thrust_z` (step() ignores a jump on a tick whose jet is held, so the jump tick itself holds
-///   no jet).
+///   no jet). `jet_ticks`: the jet is held from the tick after `jump_tick` for `jet_ticks` ticks
+///   (0: never held), or to the end of the run when -1 (default).
 ///   `forward`: move_forward on every tick. `disc`: fire once at `fire_tick` at the point
 ///   `aim_behind_mm` behind tick 0's feet along the heading, at tick 0's feet z.
 struct FlightPlan {
@@ -55,6 +56,7 @@ struct FlightPlan {
     std::int64_t aim_behind_mm = 0;
     std::int8_t thrust_z = 1;
     bool forward = true;
+    std::int32_t jet_ticks = -1;
 };
 
 /// \brief One agent's manoeuvre: suit, inventory (equipped slot = defaultSpawnSlot), start feet
@@ -85,14 +87,16 @@ struct Sample {
 ///   is the state after manoeuvre tick t. The result has max_ticks + 1 samples, or fewer when the
 ///   agent lost its body. Deterministic.
 /// \pre validateLoadout(Loadout{m.suit, m.weapons}); the start position lies above a surface of
-///   `map` within the play bounds; m.max_ticks >= 0; plan.jump_tick, plan.fire_tick >= 0.
+///   `map` within the play bounds; m.max_ticks >= 0; plan.jump_tick, plan.fire_tick >= 0;
+///   plan.jet_ticks >= -1.
 [[nodiscard]] std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m);
 
 /// \brief A platform flight's measures.
 /// \detail The flight is the samples from index jump_tick (the last state before the jump) up to
 ///   its end: the first sample with index > jump_tick whose feet z < k_platform_top_mm, or that is
 ///   grounded with x < k_platform_edge_x_mm (landed back), or the last sample. `reach_mm`:
-///   max(0, x of the last flight sample before the end with z >= k_platform_top_mm).
+///   the largest x past the platform edge among flight samples at or above the platform top
+///   before the flight ends, >= 0.
 ///   `apex_gain_mm`: highest feet z over the flight minus k_platform_top_mm (>= 0, since the flight
 ///   starts on the top). `flight_ticks`: end index - jump_tick.
 struct FlightResult {
