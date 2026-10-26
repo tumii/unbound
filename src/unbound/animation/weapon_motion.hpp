@@ -723,7 +723,8 @@ struct WeaponPartPoses {
 ///   (`weaponColor(state.spawn.loadout.weapons[i])`). Pure; both renderers draw exactly this set
 ///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.live.slots.current`, `presentation.previous_slot` <
-///   `k_inventory_slot_count`; every field of `motion` finite.
+///   `k_inventory_slot_count`; every field of `motion` finite; an occupied melee slot holds
+///   `k_melee` or `k_shock_lance` (`meleeSlotBox`).
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;

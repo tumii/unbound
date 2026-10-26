@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # The melee grip on the left forearm armour, its grab, the swing's arc and the put-back, 1280x720,
 # every suit, mesh and body mode, from the side and the front. The melee slot is drawn at 0; the
-# swing scripted at 300 commits on the next tick (310): the 250 ms swing's first 25 ms are the
-# grab (310 to 335), the 225 ms arc follows (to 560), and the 50 ms put-back runs in the cooldown
-# (560 to 610).
+# swing scripted at 300 commits at 300: the 250 ms swing's first 25 ms are the grab (300 to 325),
+# the 225 ms arc follows (to 550), and the 50 ms put-back runs in the cooldown (550 to 600).
 # Output: <out>/<model>/<suit>/<camera>/.
 # Correct: at 300 a short flat grip (10 cm) lies along the outer side of the left forearm armour
 # on a thin rail, its front at the armour's front edge. In the grab the left hand bends sideways
@@ -23,7 +22,7 @@ out="${1:-generated/sv/fold-b-melee}"
 shift || true
 V=bazel-bin/tools/scene_viewer/scene_viewer
 
-at="300,305,310,315,320,325,330,335,340,360,450,555,560,570,580,590,600,620"
+at="300,305,310,315,320,325,330,335,340,360,450,550,555,560,570,580,590,595,600,620"
 
 for model in body mesh; do
     for suit in light medium heavy; do
