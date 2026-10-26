@@ -22,6 +22,8 @@ namespace unbound::ui {
 ///   k_grenades, view_toggle >= k_view_3d, attach >= k_p_grind; side_view is open for
 ///   [k_view_3d, k_p_leave). Once the course is completed every gate is open.
 struct TutorialGates {
+    /// \brief Lets k_melee_attack through: from k_melee on.
+    bool melee = false;
     /// \brief Movement left/right: open from k_move_left on.
     bool move = false;
     /// \brief Jump: open from k_jump on.
@@ -64,11 +66,11 @@ struct TutorialTask {
 
 /// \brief The bound key names the placeholders resolve to (filled by the app from GameConfig:
 ///   primary, else secondary, else the empty string). `chat` = bind_chat, `slot1` =
-///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`); the rest as their
-///   names say.
+///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`), `melee` = bind_melee
+///   (placeholder `{melee}`); the rest as their names say.
 struct TutorialKeyNames {
     std::string left, right, up, down, jet, fire, slot1, slot2, respawn, side_view, toggle_view,
-        chat, throw_grenade;
+        chat, throw_grenade, melee;
 };
 
 /// \brief Which teaching popup the tutorial shows.
@@ -97,7 +99,7 @@ struct TutorialMarker {
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
 ///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` `{throw}`
-///   placeholders for substituteKeyNames.
+///   `{melee}` placeholders for substituteKeyNames.
 ///
 ///   `tasks` is scoped to the active phase's checklist group (tutorial/steps.hpp's
 ///   `taskGroup`/`taskGroupStart`): one row per phase from taskGroupStart(active) up to and

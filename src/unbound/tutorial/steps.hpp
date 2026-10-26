@@ -112,6 +112,7 @@ enum class Unlock : std::uint8_t {
     k_arm_row,
     k_energy_bar,
     k_health_bars,
+    k_melee,
     k_teams,
     k_count,
 };
@@ -478,6 +479,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
     gates.throw_grenade = has(Unlock::k_throw_grenade);
     gates.side_view = has(Unlock::k_side_view);
     gates.attach = has(Unlock::k_attach);
+    gates.melee = has(Unlock::k_melee);
     return gates;
 }
 
