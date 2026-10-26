@@ -50,10 +50,14 @@ cc_library(
         "//unbound/common:weapon",
         "//unbound/game:game_mode",
         "//unbound/game:loadout",
+        "//unbound/game:rubber_patch",
         "//unbound/kinematics:deployable",
+        "//unbound/kinematics:rubber_patch",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
         "//unbound/state:events",
+        "//unbound/state:rubber_patch",
     ],
 )
 

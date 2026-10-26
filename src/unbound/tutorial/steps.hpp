@@ -51,13 +51,15 @@ enum class Phase : std::uint8_t {
 /// \brief Number of `Phase` values.
 inline constexpr std::size_t k_phase_count = 22;
 
-// ISSUE 26-10-26-18 Tutorial rooms: leftovers from review (unused in-zone rule variants)
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
 ///   k_in_zone: the ego's feet lie in the step's target zone (mapZoneContains, footprint and z
-///   span); k_in_zone_after_dash / k_in_zone_after_wall_ride / k_in_zone_at_speed: in the zone
-///   AND, since the step's entry, a dash flash / a ski_locked tick was seen, or AND the ego's
-///   speed >= k_speed_gate_min_mm_s (no row uses these three today). k_jumped: a grounded->airborne
+///   span). k_in_zone_after_wall_ride / k_in_zone_after_blast_jump /
+///   k_in_zone_after_rubber_bounce / k_in_zone_after_grapple: the ego's feet lie in the step's
+///   target zone AND the technique latch is set. The latch is false on the step's entry and after
+///   every director (re)spawn of the ego; each tick it becomes nextTechniqueLatch(latch,
+///   techniqueUsed(rule, ...), ego grounded and outside the target zone) (tutorial/course.hpp) --
+///   "the technique was used on the flight that lands". k_jumped: a grounded->airborne
 ///   transition with vz >= 3000 mm/s. k_ski_ticks: >= k_ski_ticks_to_advance skiing ticks counted
 ///   over the whole run. k_fired: an ego FireEvent. k_group_cleared: every block of `blocker_group`
 ///   destroyed. k_group_hit_or_cleared: a DeployableDamageEvent on a block of `blocker_group` while
@@ -72,9 +74,10 @@ enum class CompletionRule : std::uint8_t {
     k_never,
     k_name_answered,
     k_in_zone,
-    k_in_zone_after_dash,
     k_in_zone_after_wall_ride,
-    k_in_zone_at_speed,
+    k_in_zone_after_blast_jump,
+    k_in_zone_after_rubber_bounce,
+    k_in_zone_after_grapple,
     k_jumped,
     k_ski_ticks,
     k_fired,
@@ -89,6 +92,15 @@ enum class CompletionRule : std::uint8_t {
     /// that group that an ego melee swing reaches (meleeReachesBlock).
     k_group_meleed,
 };
+
+/// \brief Whether `rule` is one of the four technique rules (k_in_zone_after_wall_ride,
+///   k_in_zone_after_blast_jump, k_in_zone_after_rubber_bounce, k_in_zone_after_grapple). Pure.
+[[nodiscard]] constexpr bool isTechniqueRule(CompletionRule rule) {
+    return rule == CompletionRule::k_in_zone_after_wall_ride ||
+           rule == CompletionRule::k_in_zone_after_blast_jump ||
+           rule == CompletionRule::k_in_zone_after_rubber_bounce ||
+           rule == CompletionRule::k_in_zone_after_grapple;
+}
 
 /// \brief What entering a step does to the world, applied by the next beforeTick.
 /// \detail k_grant_weapons: the ego's inventory becomes the row's `weapons` with `spawn_slot`

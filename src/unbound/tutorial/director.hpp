@@ -179,12 +179,9 @@ class TutorialDirector {
     bool m_boss_dead = false;
     BossScript m_boss_script;
 
-    /// \brief Set whenever `dashFlashActive(presentationOf(server.presentation(), 0), tick)` while
-    ///   a k_in_zone_after_dash step is active, cleared on every phase entry.
-    bool m_dashed_this_phase = false;
-    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while a
-    ///   k_in_zone_after_wall_ride step is active, cleared on every phase entry.
-    bool m_wall_ridden_this_phase = false;
+    /// \brief The technique latch of the active technique row (see CompletionRule), false on
+    ///   every phase entry.
+    bool m_technique_latch = false;
 
     ui::TutorialView m_view;
 };
