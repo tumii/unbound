@@ -452,15 +452,15 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .hint = "That landing had no blast jump. Press {respawn} to try again from pillar A."},
     {.phase = Phase::k_leg_c,
      .task = "Ski to pillar C",
-     .message = "Pillar C stands south across the bowl. Drop into the bowl, ski down with "
-                "{down}, jump the trench at the bottom and save your jet for the climb up to C.",
+     .message = "Pillar C stands south across the valley. Ski down into it with {down}, let "
+                "your speed carry you up the far side, and save your jet for the last climb to C.",
      .target_zone = "pillar_c",
      .rule = CompletionRule::k_in_zone,
      .task_group = 7,
      .weapons = steps_detail::k_w2,
      .spawn_slot = 2,
-     .hint = "Out of energy in the bowl? Ski downhill without jetting and keep the jet for the "
-             "climb. Press {respawn} to go back to pillar B."},
+     .hint = "Out of energy in the valley? Ski downhill without jetting and keep the jet for "
+             "the climb. Press {respawn} to go back to pillar B."},
     {.phase = Phase::k_leg_d,
      .task = "Bounce up to pillar D",
      .message = "Your arm now throws rubber grenades: where one bursts, the ground bounces you "
