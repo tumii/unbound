@@ -281,8 +281,9 @@ struct RouteContext {
     bool has_remembered_spawn = false;
     bool have_live_pick = false;
     bool map_pan_active = false;
-    /// The tutorial lets M and the map screen's loadout keys through: its map gate is open or it
-    /// is completed; false outside a tutorial.
+    /// The tutorial lets the map key (MapKey, SpawnScreenExit) and the spawn screen's loadout
+    /// digits 1-9 (ChooseLoadout) through: its map gate is open or it is completed; false outside
+    /// a tutorial. F1-F5 (team, auto-team) and F8 (spectate) never open in a tutorial.
     bool tutorial_map_screen = false;
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels
@@ -463,7 +464,8 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_funnel_keys: a non-repeat key down outside a replay, outside the tutorial or with
 ///     tutorial_map_screen, no panel open, not connecting, with funnel_input_live: ChooseLoadout
 ///     for keys 1-9; PickTeam{0} for F1 when team_count is 0, else PickTeam{1..4} for F1..F4 and
-///     AutoTeam for F5; Spectate for F8.
+///     AutoTeam for F5; Spectate for F8. In a tutorial only ChooseLoadout fires: the team,
+///     auto-team and spectate keys stay inert at every phase, completed included.
 ///   - k_keypad_loadout: a non-repeat down outside a replay, the tutorial and any playback, not
 ///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not
 ///     connecting: ChooseLoadout {i} for each ShellBindings::loadout[i - 1] (i = 1..9) the key

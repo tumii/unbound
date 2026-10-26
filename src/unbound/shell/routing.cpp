@@ -563,9 +563,9 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     for (int index = 1; index <= 9; ++index) {
                         if (isDigitKey(key, index)) commands.emplace_back(ChooseLoadout{index});
                     }
-                    if (context.team_count == 0) {
+                    if (!session.tutorial_active && context.team_count == 0) {
                         if (key == k_key_f1) commands.emplace_back(PickTeam{0});
-                    } else {
+                    } else if (!session.tutorial_active) {
                         for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
                             if (key == k_key_f1 + static_cast<KeyCode>(team - 1)) {
                                 commands.emplace_back(PickTeam{team});
@@ -573,7 +573,9 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                         }
                         if (key == k_key_f5) commands.emplace_back(AutoTeam{});
                     }
-                    if (key == k_key_f8) commands.emplace_back(Spectate{});
+                    if (key == k_key_f8 && !session.tutorial_active) {
+                        commands.emplace_back(Spectate{});
+                    }
                     if (!commands.empty()) {
                         return fired(RouteConsumer::k_shell, std::move(commands), stage);
                     }
