@@ -824,9 +824,12 @@ TEST(TutorialMapPhysicsTest, EverySuitWalksFromTheArmoryIntoTheTunnel) {
                 in.controls.move_forward = true;
                 return in;
             });
-        EXPECT_TRUE(std::any_of(samples.begin(), samples.end(), [](course_dims::Sample const& s) {
-            return s.grounded && s.y_mm >= toMm(-10.0);
-        })) << static_cast<int>(suit);
+        EXPECT_TRUE(std::any_of(
+            samples.begin(), samples.end(),
+            [](course_dims::Sample const& s) { return s.grounded && s.y_mm >= toMm(-10.0); }))
+            << static_cast<int>(suit) << " end " << samples.back().x_mm << ","
+            << samples.back().y_mm << "," << samples.back().z_mm << " g" << samples.back().grounded
+            << " n" << samples.size();
     }
 }
 
@@ -1346,6 +1349,45 @@ TEST(TutorialMapPhysicsTest, ALightSuitSkisNorthAlongTheWalkwayInsideTheTunnel) 
         }
     }
     EXPECT_TRUE(reached);
+}
+
+TEST(TutorialMapTunnelTest, TheCraterSideMouthIsOpenFromFloorToCeiling) {
+    for (double y = 205.0; y <= k_crater_y - k_crater_r + 4.0; y += 0.25) {
+        for (double dx = -4.5; dx <= 4.5; dx += 0.5) {
+            for (double z = k_tunnel_floor_z + 0.25; z < k_ceiling_z - 0.25; z += 0.5) {
+                EXPECT_FALSE(solidAt(k_tunnel_x + dx, y, z)) << dx << "," << y << "," << z;
+            }
+        }
+    }
+}
+
+// Walking north along the east walkway carries every suit out of the tunnel onto the crater floor.
+TEST(TutorialMapPhysicsTest, EverySuitWalksFromTheTunnelOntoTheCraterFloor) {
+    for (suit::SuitType const suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.feet_x_mm = toMm(k_tunnel_x + 4.0);
+        m.feet_y_mm = toMm(200.0);
+        m.feet_z_mm = toMm(k_tunnel_floor_z + 0.5);
+        m.yaw = yawToQuantum(std::numbers::pi / 2);
+        m.max_ticks = 600;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+                PlayerInputState in;
+                in.controls.view_yaw = m.yaw;
+                in.controls.move_forward = true;
+                return in;
+            });
+        EXPECT_TRUE(std::any_of(
+            samples.begin(), samples.end(),
+            [](course_dims::Sample const& s) {
+                return s.grounded && s.y_mm >= toMm(k_crater_y - k_crater_r + 3.0) &&
+                       std::abs(static_cast<double>(s.z_mm) / 1000.0 - k_crater_floor_z) < 0.1;
+            }))
+            << static_cast<int>(suit) << " end " << samples.back().x_mm << ","
+            << samples.back().y_mm << "," << samples.back().z_mm << " g" << samples.back().grounded
+            << " n" << samples.size();
+    }
 }
 
 }  // namespace

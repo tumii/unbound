@@ -516,5 +516,101 @@ class GenTutorialFinaleTest(unittest.TestCase):
         self.assertGreaterEqual(hi, g.mm(g.TUNNEL_FLOOR_Z))
 
 
+def inside_polygon(pts, x, y):
+    """Even-odd point-in-polygon test on [[x, y], ...]."""
+    inside = False
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+class GenTutorialCraterWallTest(unittest.TestCase):
+    """crater_wall, ring_piece, mouth_cuts and the pit against their docstrings."""
+
+    def radius(self, p):
+        cx, cy = gen_tutorial.CRATER_C
+        return math.hypot(p[0] / 1000.0 - cx, p[1] / 1000.0 - cy)
+
+    def test_ring_piece_traces_both_arcs_a_point_at_least_every_point_deg(self):
+        g = gen_tutorial
+        cx, cy = g.CRATER_C
+        pts = g.ring_piece(10.0, 40.0, 12.0, 38.0)
+        inner = [p for p in pts if abs(self.radius(p) - g.CRATER_R) < 0.01]
+        outer = [p for p in pts if abs(self.radius(p) - g.R_TOP) < 0.01]
+        self.assertEqual(len(inner) + len(outer), len(pts))
+        for arc, (a0, a1) in ((inner, (10.0, 40.0)), (outer, (12.0, 38.0))):
+            angs = sorted(math.degrees(math.atan2(p[1] / 1000.0 - cy, p[0] / 1000.0 - cx))
+                          for p in arc)
+            self.assertAlmostEqual(angs[0], a0, delta=0.01)
+            self.assertAlmostEqual(angs[-1], a1, delta=0.01)
+            for u, v in zip(angs, angs[1:]):
+                self.assertLessEqual(v - u, g.CRATER_WALL_POINT_DEG + 0.01)
+
+    def test_crater_wall_is_the_mouth_piece_and_the_sectors_on_the_annulus(self):
+        g = gen_tutorial
+        wall = g.crater_wall()
+        self.assertEqual(len(wall), g.CRATER_WALL_SECTORS + 1)
+        ceiling = g.mm(g.TUNNEL_FLOOR_Z + g.TUNNEL_H)
+        mouths = [r for r in wall if r["z_min_mm"] == ceiling]
+        self.assertEqual(len(mouths), 1)
+        for r in wall:
+            self.assertEqual((r["sign"], r["extent"]), ("solid", "z_span"))
+            self.assertEqual(r["z_max_mm"], g.mm(g.RIM_Z - g.CRATER_WALL_TOP_DROP))
+            if r is not mouths[0]:
+                self.assertEqual(r["z_min_mm"], g.mm(g.CRATER_FLOOR_Z))
+            for p in r["points_mm"]:
+                self.assertGreaterEqual(self.radius(p), g.CRATER_R - 0.01)
+                self.assertLessEqual(self.radius(p), g.R_TOP + 0.01)
+        jamb = g.mm(g.TUNNEL_HALF_W + g.MOUTH_JAMB_GAP)
+        for p in mouths[0]["points_mm"]:
+            self.assertLessEqual(abs(p[0] - g.mm(g.TUNNEL_X)), jamb + 2)
+            self.assertLess(p[1], g.mm(g.CRATER_C[1]))
+
+    def test_crater_wall_pieces_cover_the_ring_once(self):
+        g = gen_tutorial
+        cx, cy = g.CRATER_C
+        r = (g.CRATER_R + g.R_TOP) / 2.0
+        wall = g.crater_wall()
+        mouth = [w for w in wall if w["z_min_mm"] != g.mm(g.CRATER_FLOOR_Z)][0]
+        for i in range(720):
+            a = math.radians(i / 2.0 + 0.25)
+            x, y = g.mm(cx + r * math.cos(a)), g.mm(cy + r * math.sin(a))
+            hits = sum(inside_polygon(w["points_mm"], x, y) for w in wall)
+            self.assertEqual(hits, 1, i / 2.0)
+        self.assertTrue(inside_polygon(mouth["points_mm"], g.mm(g.TUNNEL_X), g.mm(cy - r)))
+
+    def test_mouth_cuts_open_the_ceiling_slab_at_both_ends(self):
+        g = gen_tutorial
+        cuts = g.mouth_cuts()
+        self.assertEqual(len(cuts), 2)
+        half = g.mm(g.TUNNEL_HALF_W + g.MOUTH_CUT_GAP)
+        spans = []
+        for c in cuts:
+            self.assertEqual((c["sign"], c["extent"], c["base_layer"]), ("void", "layer_gap", 1))
+            xs = [p[0] for p in c["points_mm"]]
+            ys = [p[1] for p in c["points_mm"]]
+            self.assertEqual((min(xs), max(xs)), (g.mm(g.TUNNEL_X) - half, g.mm(g.TUNNEL_X) + half))
+            spans.append((min(ys), max(ys)))
+        spans.sort()
+        self.assertEqual(spans[0], (g.mm(g.TUNNEL_Y0 - 1), g.mm(g.TUNNEL_Y0 + g.CELL_M)))
+        self.assertEqual(spans[1], (g.mm(g.TUNNEL_Y1 - 1.5 * g.CELL_M),
+                                    g.mm(g.TUNNEL_Y1 + 1.5 * g.CELL_M)))
+
+    def test_regions_start_with_the_mouth_cuts(self):
+        g = gen_tutorial
+        self.assertEqual(g.regions()[:2], g.mouth_cuts())
+
+    def test_the_pit_is_flat_out_to_the_pit_radius_past_the_wall(self):
+        g = gen_tutorial
+        cx, cy = g.CRATER_C
+        self.assertGreater(g.CRATER_PIT_R, g.CRATER_R)
+        for deg in range(0, 360, 15):
+            a = math.radians(deg)
+            for d in (0.0, g.CRATER_R / 2, g.CRATER_R + 0.01, g.CRATER_PIT_R - 0.01):
+                self.assertEqual(g.volcano_z(cx + d * math.cos(a), cy + d * math.sin(a)),
+                                 g.CRATER_FLOOR_Z, (deg, d))
+
+
 if __name__ == "__main__":
     unittest.main()
