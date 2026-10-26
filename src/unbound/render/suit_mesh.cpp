@@ -25,6 +25,7 @@
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/forearm_hull.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -745,9 +746,6 @@ EntityMeshData yokeArmour(std::array<BodyPart, 3> const& strap_parts, FrameOffse
 /// \brief How far a limb's hull stops short of a joint, as a share of the
 ///   segment's radius (at most a third of the segment): the undersuit and the joint show there.
 constexpr double k_band_end_inset_share = 0.5;
-/// \brief The forearm hull: its share of the circumference and its facets.
-constexpr double k_hull_arc = 0.75;
-constexpr int k_hull_facets = 6;
 /// \brief Facets of the shin's closed greave.
 constexpr int k_tube_facets = 8;
 /// \brief The shin chevrons' span, and the share of a chevron's length its successor starts
@@ -790,7 +788,7 @@ constexpr double k_thigh_chevron_half_arc = 0.4 * std::numbers::pi;
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
     ArmorLayout layout;
-    double elbow_radius;
+    ForearmHull forearm_hull;
     double thigh_radius;
     double strap_x;
     double shin_overshoot;
@@ -808,32 +806,28 @@ double taperedRadius(double radius, double along) {
     return radius * (1.0 - (1.0 - k_limb_taper) * along * along);
 }
 
-/// \brief The conic forearm `a`-`b`'s hull (`radius` at `a`, `end_radius` at `b`, `t` the plate
-///   thickness): `buildTubeShell` from `a` to `min(k_band_end_inset_share * end_radius, L / 3)`
-///   before `b`, radius `radius + t` at `a` and the cone's radius at its end plus `t`, arc
-///   `k_hull_arc`, on the side between outward and the elbow's point (`unit(+x - y)` made
-///   orthogonal to the segment), its start a tip reaching `elbow_radius` past `a`.
-EntityMeshData forearmHull(P3 const& a, P3 const& b, double radius, double end_radius,
-                           double elbow_radius, ArmorLayout const& layout) {
-    double const length = lengthP(b - a);
-    P3 const axis = unitOrZero(b - a);
-    double const inset = std::min(end_radius * k_band_end_inset_share, length / 3.0);
-    double const end_along = length - inset;
-    double const thickness = thicknessMm(layout);
-    TubeShellShape const hull{
+/// \brief The forearm hull `hull` (`forearmHull`, rest body frame) as a mesh in its bone's frame,
+///   its axis starting at `a` (the bone's joint): `buildTubeShell` from `a` to `a + axis *
+///   front_along`, `side` the hull's, radius `elbow_outer_radius` at `a` and `front_outer_radius`
+///   at its end, arc `k_forearm_hull_arc`, `k_forearm_hull_facets` facets, plate `thickness`, its
+///   start a tip reaching `tip` behind `a`.
+EntityMeshData forearmHullMesh(P3 const& a, ForearmHull const& hull) {
+    auto const mesh_axes = [](Vec3<double> const& v) { return P3{v.x, v.z, v.y}; };
+    auto const mm_of = [](Length v) { return v.numerical_value_in(mm); };
+    P3 const axis = mesh_axes(hull.axis);
+    TubeShellShape const shell{
         .start = toFloat3(a),
-        .end = toFloat3(a + (axis * end_along)),
-        .side = toFloat3(orthogonalUnit(P3{1.0, -1.0, 0.0}, axis)),
-        .radius = static_cast<float>(radius + thickness),
-        .arc = static_cast<float>(k_hull_arc),
-        .facets = k_hull_facets,
-        .thickness = static_cast<float>(thickness),
-        .start_point = static_cast<float>(elbow_radius),
+        .end = toFloat3(a + (axis * mm_of(hull.front_along))),
+        .side = toFloat3(mesh_axes(hull.side)),
+        .radius = static_cast<float>(mm_of(hull.elbow_outer_radius)),
+        .arc = static_cast<float>(k_forearm_hull_arc),
+        .facets = k_forearm_hull_facets,
+        .thickness = static_cast<float>(mm_of(hull.thickness)),
+        .start_point = static_cast<float>(mm_of(hull.tip)),
         .tone = MeshTone::k_primary,
-        .end_radius =
-            static_cast<float>(radius + ((end_radius - radius) * end_along / length) + thickness),
+        .end_radius = static_cast<float>(mm_of(hull.front_outer_radius)),
     };
-    return buildTubeShell(hull);
+    return buildTubeShell(shell);
 }
 
 /// \brief The shell plate shape of `layout` over the grid `inner` / `normal` (`k_shell_rows` x
@@ -1217,9 +1211,7 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_hip_joint:
             return {.base = sphereMesh(a, std::min(radius, context.thigh_radius)), .armor = {}};
         case BodyPartKind::k_forearm:
-            return {.base = {},
-                    .armor = forearmHull(a, b, radius, mmD(part.end_radius), context.elbow_radius,
-                                         layout)};
+            return {.base = {}, .armor = forearmHullMesh(a, context.forearm_hull)};
         case BodyPartKind::k_shin:
             return {.base = {},
                     .armor = shinPlates(a, b, radius, mmD(part.end_radius), context.shin_overshoot,
@@ -1691,7 +1683,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     }
     PartContext const context{
         .layout = layout,
-        .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
+        .forearm_hull = forearmHull(suit, BodySide::k_right),
         .thigh_radius = thigh_radius,
         .strap_x = (neck_radius + shoulder_x) / 2.0,
         .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),

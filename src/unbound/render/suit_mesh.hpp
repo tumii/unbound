@@ -493,11 +493,13 @@ struct SuitPartMeshes {
 ///     along the hit's surface normal; lit for `k > 0` (chevron 0's ends start level with the
 ///     shoulder joint's centre, right below the pauldron's lower edge, so no mail band shows
 ///     between them at rest);
-///   - `k_forearm` (`r` its radius, `R_b` its end radius, `L = |b - a|`, `e = L - min(R_b / 2, L /
-///     3)`, `r(x) = r + (R_b - r) x / L`): armour `buildTubeShell({a, a + e u, side, r + t, 3/4, 6,
-///     t, r_elbow, k_primary, r(e) + t})` with `side = unit(+x - y)` made orthogonal to `u`
-///     (`r_elbow` the elbow joint part's radius): 144 vertices, conic, wrapping over the top of
-///     the forearm; its tip vertex lies `r_elbow` behind `a` along `-u`;
+///   - `k_forearm`, with `H = forearmHull(suit, k_right)` (unbound/modelling/suit/forearm_hull.hpp,
+///     rest body frame; mesh axes `(x, y, z) = (right, up, forward)`): armour `buildTubeShell({a,
+///     a + H.axis * H.front_along, H.side, H.elbow_outer_radius, k_forearm_hull_arc,
+///     k_forearm_hull_facets, H.thickness, H.tip, k_primary, H.front_outer_radius})`: 144
+///     vertices, conic, wrapping over the top of the forearm, the facet boundary at the shell's
+///     `side` its ridge (`forearmRidgePoint`); its tip vertex lies `H.tip` behind `a` along
+///     `-H.axis`;
 ///   - arm clearance: at rest every `k_shoulder_joint`, `k_upper_arm` and `k_forearm` armour
 ///     vertex moved into the body frame lies at least `k_stow_gap - 1 mm` from every stow solid and
 ///     outside every orb's cavity (`|v - c| >= R + k_pack_orb_gap_mm`, as the torso clause); its

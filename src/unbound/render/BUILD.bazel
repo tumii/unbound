@@ -1406,6 +1406,7 @@ cc_library(
         "//unbound/common:vec3",
         "//unbound/modelling:anatomy",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:forearm_hull",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],

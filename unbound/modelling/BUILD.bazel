@@ -102,6 +102,19 @@ cc_library(
     ],
 )
 
+# The forearm armour hull's rest geometry (axis, ridge, radii), read by the drawn hull and by
+# animation's forearm mounts.
+cc_library(
+    name = "forearm_hull",
+    hdrs = ["suit/forearm_hull.hpp"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+    ],
+)
+
 # The one solid definition of a body part (bodyPartOutsideMm), read by
 # the mannequin meshes, the thruster clearance and the no-clip check.
 cc_library(
