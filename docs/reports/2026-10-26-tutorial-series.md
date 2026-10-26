@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D7, O4
+Next: D9, O5
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -12,12 +12,15 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D4: No art-critic pass on the tutorial module: nothing on screen changes by design; P-MOD-14 is the human check.
 - D5: The module reviewer's guideline and nit items (a leftover test include of `app:session` in `director_test`, greeting rule undocumented, a broken comment reflow, two stale comments, no test on the tutor score row) went into one issue, 26-10-26-14, instead of a fix round; verdict was mergeable with no defects.
 - D6: Second batch: `PLAN-tutorial-map-east.md` (Pair normal) and `PLAN-jump-with-jet.md` (Pair low) run in parallel; `PLAN-tutorial-2d-rooms.md` waits for map-east, as its plan requires. The three plans were committed to `main` first.
+- D7: Map-east review F2: the strip ended at x = 18 and left a notch and a 1 m lip before the trench at x = 24; decided from AC3 ("cliff and valley at the old x") that the old cliff runs continuously down to the trench floor at x = 24.
+- D8: The jump-with-jet writeback left the old kernel identity hash in STATUS; corrected on `main`.
 
 ## Open points for the developer
 
 - O1: Issue 26-10-26-12 (jump dropped when jet held): decided by the developer, "the jump should fire"; `PLAN-jump-with-jet.md` implements it.
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
-- O3: Playtest P-MOD-14 and P-MOV-12 (jump and jet on one frame); (the whole tutorial, start to "Part 1 complete", the tutorial must read exactly as before the move to the step table).
+- O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table) and P-MOV-12 (jump and jet on one frame).
+- O4: Map-east `LEG_B_GAP`: decided in session by the developer to derive it from a sweep of no-disc landings (jet release times) instead of the jet-held reach; the new value and whether medium and heavy still disc-jump it follow in the plan's entry.
 
 ## Plans
 

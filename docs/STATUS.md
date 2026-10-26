@@ -21,7 +21,7 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 ## Current versions
 
 - Snapshot format `k_snapshot_format_version` = 68 (`sync/serialization.hpp`). Bump on any serialized-layout or decode-range change (constraint below); old files and peers are rejected.
-- Kernel identity `k_kernel_identity_hash` = `0xc088244c6f91c923` (`physics/kernel_identity_test.cc`: FNV-1a 64 over every tick of a fixed six-agent scenario's `k_full | k_loadouts` snapshots; Linux clang only). Changes only with sim behaviour or snapshot layout.
+- Kernel identity `k_kernel_identity_hash` = `0x22c65c65abb62f51` (`physics/kernel_identity_test.cc`: FNV-1a 64 over every tick of a fixed six-agent scenario's `k_full | k_loadouts` snapshots; Linux clang only). Changes only with sim behaviour or snapshot layout.
 - Replay `k_replay_format_version` = 2 (`replay/replay_format.hpp`, magic "UBRP"; world records carry the replay-only `k_presentation` section); the header also stores the snapshot version, so every snapshot bump invalidates recorded files. Low period 5, keyframe 500, ring 6000 ticks.
 - `.fpsmap`: unversioned dev format (magic `UNBNDMAP`); rebake all on change.
 - Config: `default.<domain>.cfg` lists every descriptor key (pinned by `config/default_config_files_test`); a new field = one edit in `config/game_config_fields.*` plus the default file. Wire has no protocol version.
