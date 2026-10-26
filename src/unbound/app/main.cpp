@@ -54,6 +54,7 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sound_feed.hpp"
+#include "src/unbound/app/tutorial_front.hpp"
 #include "src/unbound/app/voice_samples.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
 #include "src/unbound/app/world_overlays.hpp"
@@ -108,9 +109,6 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
-#include "src/unbound/tutorial/course.hpp"
-#include "src/unbound/tutorial/director.hpp"
-#include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -184,10 +182,6 @@ constexpr bool k_can_hot_swap = false;
                           static_cast<double>(unbound::toMillimeters(state.live.body.position.y)),
                           static_cast<double>(unbound::toMillimeters(state.live.body.position.z))};
 }
-
-/// \brief The tutorial's spawn hold in seconds: fixed, independent of
-///   `respawn_delay_s`, because the tutorial's pacing was built on it.
-constexpr double k_tutorial_spawn_hold_s = 1.0;
 
 constexpr float k_time_scale_label_top_px = 64.0f;
 constexpr ImU32 k_time_scale_label_color = IM_COL32(255, 191, 64, 255);
@@ -894,15 +888,15 @@ int main(int argc, char** argv) {
         config.player_color_g, config.player_color_b,
         config.effect_color_r, config.effect_color_g,
         config.effect_color_b, unbound::parsePlayerUid(config.player_uid)};
-    // The tutorial's phase machine and its cross-thread channel: constructed
-    // only when tutorial_active (local play only), owned here so it outlives both the physics
-    // thread and the render loop below. The director's view reaches main.cpp
-    // only through the published SessionView's `tutorial` field.
-    std::optional<unbound::tutorial::TutorialDirector> tutorial_director;
-    unbound::SnapshotBuffer<unbound::tutorial::TutorialAppState> tutorial_app_buffer;
+    // The tutorial run: director, app-state channel, shell latches, name dialog and the config
+    // set it writes to. Built only when tutorial_active (local play only), owned here so it
+    // outlives both the physics thread and the render loop below.
+    std::optional<unbound::app::TutorialFrontEnd> tutorial_front;
     if (tutorial_active) {
-        std::vector<std::string> const course_problems =
-            unbound::tutorial::resolveCourseMap(map).problems;
+        tutorial_front.emplace();
+        std::vector<std::string> const course_problems = tutorial_front->begin(
+            &map, unbound::readActiveSelection(config_dir).at(unbound::ConfigSection::k_player),
+            config.player_name);
         if (!course_problems.empty()) {
             for (std::string const& problem : course_problems) {
                 std::fprintf(stderr, "[tutorial] map has no complete course: %s\n",
@@ -910,42 +904,10 @@ int main(int argc, char** argv) {
             }
             return 1;
         }
-        tutorial_director.emplace(k_tutorial_spawn_hold_s, &map);
     }
-    unbound::tutorial::TutorialChannels const tutorial_channels =
-        tutorial_active
-            ? unbound::tutorial::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
-            : unbound::tutorial::TutorialChannels{};
     // The key walkthrough's own state; opened by the shell on the
     // rising edge of tutorial_view.awaiting_keys (see TutorialShellActions::open_key_picker).
     unbound::app::KeyPickerState key_picker;
-    // The tutorial's shell-side state machine:
-    // the name dialog, the teaching popups, the key walkthrough's open/finish latch and the
-    // completion write, each firing at most once.
-    unbound::tutorial::TutorialShell tutorial_shell;
-    // The name dialog's edit buffer and colours (seeded from the running config the first frame
-    // the dialog shows), and the dialog/popup results a frame's draw hands to the next frame's
-    // TutorialShell::update.
-    unbound::app::NameDialogState tutorial_name_dialog;
-    bool tutorial_name_dialog_seeded = false;
-    std::optional<unbound::tutorial::NameDialogResult> tutorial_name_confirmed;
-    bool tutorial_popup_dismissed = false;
-    // The config set the name dialog installed (its slug), where the key walkthrough and the
-    // completion write save; unset until the install succeeds.
-    std::optional<std::string> tutorial_config_name;
-    // A player set of one's own already active (the first-start wizard's, or a later pick):
-    // the tutorial adopts it instead of asking for a name, and its key save and completion land
-    // there.
-    if (tutorial_active) {
-        std::string const active_player =
-            unbound::readActiveSelection(config_dir).at(unbound::ConfigSection::k_player);
-        if (!unbound::isProtectedConfigName(active_player)) {
-            tutorial_shell.adoptPlayer(config.player_name);
-            tutorial_config_name = active_player;
-            tutorial_name_dialog_seeded = true;
-            std::printf("[tutorial] playing as config '%s'\n", active_player.c_str());
-        }
-    }
 
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
@@ -965,8 +927,10 @@ int main(int argc, char** argv) {
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
                 &sound_queue, &scene_queue, &map, current_map_name, initial_state, initial_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
-                effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
-                &spawn_release_buffer, &session_profile, &voice_buffer);
+                effective_bots, config.bot_team,
+                tutorial_front.has_value() ? tutorial_front->channels()
+                                           : unbound::tutorial::TutorialChannels{},
+                &time_scale_buffer, &spawn_release_buffer, &session_profile, &voice_buffer);
             break;
         case NetMode::k_host:
             physics_thread = std::jthread(
@@ -1291,17 +1255,9 @@ int main(int argc, char** argv) {
         unbound::ui::TutorialView const tutorial_view =
             view->tutorial.value_or(unbound::ui::TutorialView{});
 
-        // The tutorial's shell-side one-shot latches: the name dialog's confirm and the popup's
-        // dismiss from the previous frame's draw (consumed once here), the key walkthrough's
-        // open/finish latch, and the completion write.
-        {
-            std::int64_t const tutorial_now_ns =
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::steady_clock::now() - start_time)
-                    .count();
-            unbound::tutorial::ShellEvents const shell_events{
-                tutorial_name_confirmed,
-                tutorial_popup_dismissed,
+        // The tutorial's shell-side one-shot latches and the config writes they trigger.
+        if (tutorial_front.has_value()) {
+            unbound::app::TutorialFrameFacts const facts{
                 key_picker.stage == unbound::app::KeyPickerStage::k_done,
                 !render3d ? unbound::tutorial::TutorialViewKind::k_side_2d
                 : shell.cameras.view_mode == unbound::ViewMode::k_side
@@ -1310,57 +1266,11 @@ int main(int argc, char** argv) {
                     ? unbound::tutorial::TutorialViewKind::k_third
                     : unbound::tutorial::TutorialViewKind::k_first,
                 tutorial_key_names,
-                tutorial_now_ns};
-            tutorial_name_confirmed.reset();
-            tutorial_popup_dismissed = false;
-            unbound::tutorial::TutorialShellActions const actions =
-                tutorial_shell.update(*view, shell_events);
-            if (actions.install_player_config.has_value()) {
-                unbound::tutorial::NameDialogResult const& chosen = *actions.install_player_config;
-                unbound::GameConfig fresh = unbound::loadGameConfigNamedSet(config_dir, "default");
-                fresh.player_name = chosen.name;
-                fresh.player_color_r = chosen.suit_rgb[0];
-                fresh.player_color_g = chosen.suit_rgb[1];
-                fresh.player_color_b = chosen.suit_rgb[2];
-                fresh.effect_color_r = chosen.effect_rgb[0];
-                fresh.effect_color_g = chosen.effect_rgb[1];
-                fresh.effect_color_b = chosen.effect_rgb[2];
-                fresh.player_uid = unbound::generatePlayerUid();
-                std::string const slug = unbound::uniqueConfigName(
-                    config_dir, unbound::configNameFromPlayerName(chosen.name));
-                if (unbound::installPlayerConfig(config_dir, slug, fresh)) {
-                    tutorial_config_name = slug;
-                    std::printf("[tutorial] config '%s' is now active\n", slug.c_str());
-                } else {
-                    std::printf("[tutorial] could not write config '%s' -- this session only\n",
-                                slug.c_str());
-                }
-                config = fresh;
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - start_time)
+                    .count()};
+            if (tutorial_front->update(*view, facts, config_dir, &config, &key_picker)) {
                 apply_bindings();
-            }
-            if (actions.open_key_picker) {
-                unbound::app::keyPickerBegin(&key_picker);
-            }
-            if (actions.save_keys) {
-                apply_bindings();
-                if (tutorial_config_name.has_value()) {
-                    unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_input,
-                                                   *tutorial_config_name, config);
-                    std::printf("[tutorial] keys saved into config '%s'\n",
-                                tutorial_config_name->c_str());
-                } else {
-                    std::printf(
-                        "[tutorial] no config of your own -- keys apply for this session "
-                        "only\n");
-                }
-            }
-            if (actions.write_completion) {
-                config.tutorial_completed = 1;
-                if (tutorial_config_name.has_value()) {
-                    unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_player,
-                                                   *tutorial_config_name, config);
-                }
-                std::printf("[tutorial] complete -- free play unlocked\n");
             }
         }
 
@@ -1372,7 +1282,8 @@ int main(int argc, char** argv) {
         pump_panels.loadout_screen_open = loadout_screen.open;
         pump_panels.key_walkthrough_capturing = unbound::app::keyPickerCapturing(key_picker);
         pump_panels.key_walkthrough_open = unbound::app::keyPickerOpen(key_picker);
-        pump_panels.tutorial_dialog_open = tutorial_shell.dialogOpen();
+        pump_panels.tutorial_dialog_open =
+            tutorial_front.has_value() && tutorial_front->dialogOpen();
         unbound::app::FramePump frame_pump =
             unbound::app::pumpFrame(now_ns, pump_panels, render3d, renderer->supportsMouselook(),
                                     pick_world, cursor_ray, window);
@@ -1522,7 +1433,7 @@ int main(int argc, char** argv) {
         if (out.requests.time_scale.has_value()) time_scale = *out.requests.time_scale;
         publish_requests(out.requests);
         listener_buffer.publish(out.listener);
-        if (tutorial_active) tutorial_app_buffer.publish(tutorial_shell.appState());
+        if (tutorial_front.has_value()) tutorial_front->publishAppState();
 
         unbound::LocalPlayerView const& local_view = view->local;
         unbound::PlayerState const& snapshot = local_view.state;
@@ -1763,30 +1674,9 @@ int main(int argc, char** argv) {
 
         // The tutorial's WELCOME dialog and teaching popups, over the modal dim; their results
         // reach TutorialShell::update on the next frame.
-        if (tutorial_shell.nameDialogOpen()) {
-            if (!tutorial_name_dialog_seeded) {
-                tutorial_name_dialog_seeded = true;
-                tutorial_name_dialog.suit_rgb = {
-                    static_cast<float>(config.player_color_r) / 255.0f,
-                    static_cast<float>(config.player_color_g) / 255.0f,
-                    static_cast<float>(config.player_color_b) / 255.0f};
-                tutorial_name_dialog.effect_rgb = {
-                    static_cast<float>(config.effect_color_r) / 255.0f,
-                    static_cast<float>(config.effect_color_g) / 255.0f,
-                    static_cast<float>(config.effect_color_b) / 255.0f};
-            }
-            if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
-            if (std::optional<unbound::tutorial::NameDialogResult> result =
-                    unbound::app::drawTutorialNameDialog(&tutorial_name_dialog, ui_w, ui_h)) {
-                tutorial_name_confirmed = std::move(result);
-            }
-        } else if (std::optional<unbound::ui::TutorialPopup> const popup =
-                       tutorial_shell.currentPopup()) {
-            if (!config_menu.open && !loadout_screen.open) unbound::app::drawModalDim();
-            if (unbound::app::drawTutorialPopup(*popup, tutorial_shell.popupDismissible(), ui_w,
-                                                ui_h)) {
-                tutorial_popup_dismissed = true;
-            }
+        if (tutorial_front.has_value()) {
+            tutorial_front->drawDialogs(config, !config_menu.open && !loadout_screen.open, ui_w,
+                                        ui_h);
         }
 
         // Spawn-hold countdown: the authoritative hold while the (possibly held) body exists, or
