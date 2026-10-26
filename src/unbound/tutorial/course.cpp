@@ -1,9 +1,14 @@
 #include "src/unbound/tutorial/course.hpp"
 
+#include <algorithm>
 #include <cmath>
 
+#include "unbound/common/angle.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
 
 namespace unbound::tutorial {
 
@@ -100,6 +105,29 @@ std::vector<DeployableState> blockerDeployables(std::size_t group, RegionAabbMm 
         out.push_back(state);
     }
     return out;
+}
+
+bool meleeReachesBlock(MeleeSwingEvent const& swing, suit::SuitType suit, weapon::WeaponType melee,
+                       DeployableState const& block) {
+    double const px = static_cast<double>(toMillimeters(swing.position.x));
+    double const py = static_cast<double>(toMillimeters(swing.position.y));
+    double const pz = static_cast<double>(toMillimeters(swing.position.z)) +
+                      0.5 * toMillimetersF64(suitCapsule(suit).heightMm());
+    auto const nearest = [](double p, ExactLength center, ExactLength half) {
+        double const c = static_cast<double>(toMillimeters(center));
+        double const h = static_cast<double>(toMillimeters(half));
+        return std::clamp(p, c - h, c + h);
+    };
+    double const vx = nearest(px, block.spawn.center.x, block.spawn.half_extents.x) - px;
+    double const vy = nearest(py, block.spawn.center.y, block.spawn.half_extents.y) - py;
+    double const vz = nearest(pz, block.spawn.center.z, block.spawn.half_extents.z) - pz;
+    double const dist = std::sqrt(vx * vx + vy * vy + vz * vz);
+    weapon::Melee const& spec = meleeOf(melee);
+    if (dist > toMillimetersF64(spec.range)) return false;
+    if (dist < 1.0) return true;
+    Vec3<double> const f =
+        aimDirFromYawPitch(yawFromQuantum(swing.yaw), pitchFromQuantum(swing.pitch));
+    return f.x * vx + f.y * vy + f.z * vz >= spec.half_angle_cos * dist;
 }
 
 CourseMap resolveCourseMap(GameMap const& map) {

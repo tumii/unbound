@@ -107,6 +107,12 @@ bool TutorialDirector::blockerGroupCleared(std::size_t group) const {
     return !destroyed.empty() && std::ranges::all_of(destroyed, [](bool d) { return d; });
 }
 
+void TutorialDirector::removeBlock(GameServer& server, std::size_t group, std::size_t index) {
+    if (m_blocker_destroyed[group][index]) return;
+    (void)server.removeDeployable(m_blocker_ids[group][index]);
+    m_blocker_destroyed[group][index] = true;
+}
+
 void TutorialDirector::applyPhaseEntry(GameServer& server) {
     Step const& row = step(m_phase);
     switch (row.entry) {
@@ -114,6 +120,11 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
             break;
         case EntryEffect::k_grant_weapons:
             (void)server.setAgentWeapons(0, row.weapons, row.spawn_slot);
+            break;
+        case EntryEffect::k_open_group:
+            for (std::size_t i = 0; i < m_blocker_ids[row.blocker_group].size(); ++i) {
+                removeBlock(server, row.blocker_group, i);
+            }
             break;
         case EntryEffect::k_spawn_boss: {
             RegionPoint const anchor = planShapeAnchorMm(
@@ -162,6 +173,8 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         }
         queueEntryLines(m_phase);
     }
+    for (auto const& [group, index] : m_melee_removals) removeBlock(server, group, index);
+    m_melee_removals.clear();
     if (m_pending_phase_entry) {
         applyPhaseEntry(server);
         m_pending_phase_entry = false;
@@ -219,6 +232,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         case CompletionRule::k_fired:
             return m_fired;
         case CompletionRule::k_group_cleared:
+        case CompletionRule::k_group_meleed:
             return blockerGroupCleared(row.blocker_group);
         case CompletionRule::k_group_hit_or_cleared:
             return m_group_hit_this_phase || blockerGroupCleared(row.blocker_group);
@@ -243,13 +257,8 @@ void TutorialDirector::advancePhase() {
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
     }
-    if (m_phase == Phase::k_p_exit) {
-        m_completed = true;
-        m_phase = Phase::k_done;
-        queueEntryLines(m_phase);
-        return;
-    }
     m_phase = static_cast<Phase>(static_cast<std::uint8_t>(m_phase) + 1);
+    if (m_phase == Phase::k_done) m_completed = true;
     queueEntryLines(m_phase);
     if (step(m_phase).entry != EntryEffect::k_none) m_pending_phase_entry = true;
 }
@@ -317,6 +326,23 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         for (DeployableDamageEvent const& d : events.deployable_damage) {
             if (std::ranges::find(group_ids, d.deployable_id) != group_ids.end()) {
                 m_group_hit_this_phase = true;
+            }
+        }
+    }
+
+    if (row.rule == CompletionRule::k_group_meleed) {
+        std::size_t const group = row.blocker_group;
+        for (MeleeSwingEvent const& swing : events.melee_swings) {
+            if (swing.owner != 0) continue;
+            for (DeployableState const& d : state.deployables) {
+                for (std::size_t i = 0; i < m_blocker_ids[group].size(); ++i) {
+                    if (d.spawn.id != m_blocker_ids[group][i] || m_blocker_destroyed[group][i]) {
+                        continue;
+                    }
+                    if (meleeReachesBlock(swing, suit::SuitType::k_light, row.weapons[0], d)) {
+                        m_melee_removals.emplace_back(group, i);
+                    }
+                }
             }
         }
     }
