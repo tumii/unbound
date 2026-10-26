@@ -233,6 +233,15 @@ TEST(StepsTest, TheMapScreenIsUnlockedFromTheMapStepButNotOnLegE) {
                      .map_screen);
 }
 
+TEST(StepsTest, PickableIsSetOnExactlyTheRoofAndTheFiveLegs) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        bool const expected =
+            p == Phase::k_roof || (atLeast(p, Phase::k_leg_a) && !atLeast(p, Phase::k_map));
+        EXPECT_EQ(step(p).pickable, expected) << i;
+    }
+}
+
 TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
     EXPECT_EQ(step(Phase::k_map).rule, CompletionRule::k_spawn_picked);
     EXPECT_EQ(targetZoneName(Phase::k_map), std::nullopt);

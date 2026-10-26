@@ -1585,6 +1585,24 @@ TEST(TutorialDirectorMapTest, TheFirstAcceptedPickCompletesTheMapStepAndTheCours
     EXPECT_TRUE(h.director.view().completed);
 }
 
+TEST(TutorialDirectorMapTest, APickWhileDoneLeavesThePhaseAndChecklistUnchanged) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_done);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::vector<ui::TutorialTask> const before = h.director.view().tasks;
+    pickSpawnZone(h, respawnAfter(tutorial::Phase::k_leg_c), suit::SuitType::k_medium);
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+    std::vector<ui::TutorialTask> const after = h.director.view().tasks;
+    ASSERT_EQ(after.size(), before.size());
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        EXPECT_EQ(after[i].text, before[i].text) << i;
+        EXPECT_EQ(after[i].done, before[i].done) << i;
+    }
+}
+
 TEST(TutorialDirectorMapTest, TheMapScreenGateOpensFromTheMapStepOn) {
     Harness h;
     h.tick();

@@ -4749,16 +4749,25 @@ TEST(GameServerSetZoneOwnersTest, AValidVectorOnARoamServerIsApplied) {
 
 TEST(GameServerSetZoneOwnersTest, AClosedZoneRefusesPicksInItsLinkedSpawnZone) {
     GameServer server = roamZoneServer();
-    // Team 1's spawn zone linked to zones[1] sits at (-5000, 0).
-    ASSERT_EQ(spawnPickRefusal(server.map(), 1, server.zoneOwners(), -5000.0, 0.0, {}, 0.0),
-              SpawnPickRefusal::k_none)
+    // The centres of team 1's spawn zones linked to zones[1] and zones[0].
+    auto team1_centre = [&server](std::int32_t zone) {
+        for (SpawnZone const& s : server.map().spawn_zones) {
+            if (s.team_id == 1 && s.zone_index == zone) return s.footprint;
+        }
+        ADD_FAILURE() << "fixture has no team-1 spawn zone for zone " << zone;
+        return PlanShape{};
+    };
+    PlanShape const closing = team1_centre(1);
+    PlanShape const open = team1_centre(0);
+    auto refusal = [&server](PlanShape const& at) {
+        return spawnPickRefusal(server.map(), 1, server.zoneOwners(), at.center_x_mm,
+                                at.center_y_mm, {}, 0.0);
+    };
+    ASSERT_EQ(refusal(closing), SpawnPickRefusal::k_none)
         << "test setup: the authored owners must accept the point";
     ASSERT_TRUE(server.setZoneOwners({0, k_zone_closed, 0}));
-    EXPECT_EQ(spawnPickRefusal(server.map(), 1, server.zoneOwners(), -5000.0, 0.0, {}, 0.0),
-              SpawnPickRefusal::k_outside_zone);
-    EXPECT_EQ(spawnPickRefusal(server.map(), 1, server.zoneOwners(), -5000.0, -6000.0, {}, 0.0),
-              SpawnPickRefusal::k_none)
-        << "an open zone's spawn zone still accepts";
+    EXPECT_EQ(refusal(closing), SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(refusal(open), SpawnPickRefusal::k_none) << "an open zone's spawn zone still accepts";
 }
 
 TEST(GameServerSetZoneOwnersTest, SetModeRulesAfterwardsRestoresTheAuthoredOwners) {
