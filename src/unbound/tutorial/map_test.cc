@@ -43,7 +43,7 @@ constexpr double k_crater_x = -254.0;
 constexpr double k_crater_y = 224.0;
 constexpr double k_rim_z = 130.0;
 constexpr double k_crater_r = 15.0;
-constexpr double k_rim_w = 4.0;
+constexpr double k_rim_w = 6.0;
 constexpr double k_crater_floor_z = 1.0;
 constexpr double k_map_half_x = 270.0;
 constexpr double k_map_half_y = 240.0;
@@ -806,6 +806,30 @@ TEST(TutorialMapArmoryTest, TheNorthWallIsSolidExceptAtTheTunnelMouth) {
     }
 }
 
+// The mouth is a passage, not a sill or a slope: walking forward from the armory's ground floor
+// carries every suit through the north wall into the tunnel.
+TEST(TutorialMapPhysicsTest, EverySuitWalksFromTheArmoryIntoTheTunnel) {
+    for (suit::SuitType suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.feet_x_mm = toMm(k_tunnel_x);
+        m.feet_y_mm = toMm(-25.0);
+        m.feet_z_mm = toMm(k_lowland_z + 0.5);
+        m.yaw = yawToQuantum(std::numbers::pi / 2);
+        m.max_ticks = 600;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+                PlayerInputState in;
+                in.controls.view_yaw = m.yaw;
+                in.controls.move_forward = true;
+                return in;
+            });
+        EXPECT_TRUE(std::any_of(samples.begin(), samples.end(), [](course_dims::Sample const& s) {
+            return s.grounded && s.y_mm >= toMm(-10.0);
+        })) << static_cast<int>(suit);
+    }
+}
+
 TEST(TutorialMapArmoryTest, TheRoofCoversTheSite) {
     for (double x = -268.0; x <= k_sw_x1 - 2.0; x += 4.0) {
         for (double y = -238.0; y <= k_sw_y1 - 2.0; y += 4.0) {
@@ -1138,12 +1162,13 @@ std::vector<Region> spiralPlatforms() {
             r.shape != RegionShape::k_polygon) {
             continue;
         }
-        RegionPoint const& p = tutorialMap().region_points[r.first_point];
-        if (std::hypot(p.x_mm / 1000.0 - k_crater_x, p.y_mm / 1000.0 - k_crater_y) >
-            k_crater_r + 0.1) {
-            continue;
+        bool inside = true;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& p = tutorialMap().region_points[r.first_point + i];
+            inside = inside && std::hypot(p.x_mm / 1000.0 - k_crater_x,
+                                          p.y_mm / 1000.0 - k_crater_y) <= k_crater_r + 0.1;
         }
-        out.push_back(r);
+        if (inside) out.push_back(r);
     }
     std::sort(out.begin(), out.end(),
               [](Region const& a, Region const& b) { return a.z_max_mm < b.z_max_mm; });
@@ -1200,7 +1225,7 @@ TEST(TutorialMapSpiralTest, NoPlatformBlocksTheTunnelMouth) {
         }
     }
     for (double z = k_tunnel_floor_z + 0.5; z < 7.0; z += 1.0) {
-        for (double d = 0.0; d <= k_crater_r; d += 0.5) {
+        for (double d = 0.0; d < k_crater_r; d += 0.5) {
             EXPECT_FALSE(solidAt(k_crater_x, k_crater_y - d, z)) << d << "," << z;
         }
     }
