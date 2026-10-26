@@ -752,7 +752,7 @@ tools/bench -> world
 
 # Headless physics probes for map dimensions (the tutorial's disc-jump gap and jet climbs).
 tools/course_dims -> server
-tools/course_dims -> app
+tools/course_dims -> rules
 tools/course_dims -> world
 tools/course_dims -> structure
 tools/course_dims -> state
