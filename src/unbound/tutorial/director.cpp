@@ -131,6 +131,7 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
 
 void TutorialDirector::queueEntryLines(Phase phase) {
     auto const index = static_cast<std::size_t>(phase);
+    // ISSUE 26-10-26-14 Tutorial package: small leftovers (greeting rule not in the doc)
     if (index > 0 && k_steps[index - 1].rule == CompletionRule::k_name_answered) {
         std::string const name =
             m_last_app_state.player_name.empty() ? "friend" : m_last_app_state.player_name;
