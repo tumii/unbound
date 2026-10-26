@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# The side arm's link, 1280x720, mid detail (--suit-model body) and mesh mode, every suit, from
-# the side and the front (and first person for draw_small and rest_small), the 20 ms draw at
-# sub-tick 2 ms steps:
+# The side arm on its forearm mount, 1280x720, mid detail (--suit-model body) and mesh mode, every
+# suit, from the side and the front (and first person for draw_small and rest_small), the 20 ms
+# draw at sub-tick 2 ms steps:
 # A switch scripted at 300 takes effect on the next tick, so its 20 ms draw runs 310 to 330.
 # - draw_melee: settled on the melee slot, the pistol drawn at 300 (frames 310 to 330);
 # - draw_small: settled on the small gun (slot 2), the pistol drawn at 300 (frames 310 to 330);
@@ -11,18 +11,20 @@
 # - draw_up75, draw_down75: draw_melee looking 75 degrees up and down (frames 310 to 330);
 # - rest_impaler: the pistol at rest while the impaler S is held (frame 300).
 # Output: <out>/<sequence>/<model>/<suit>/<camera>/.
-# Correct: at rest the pistol lies snug under the right forearm, muzzle forward, its front just
-# behind the wrist, on a small steel-grey link (with the hand in the ready pose it lies along the
-# forearm's outer side), clear of the forearm, the held gun, the tubes and the helmet; in first
-# person it stays out of the view's centre. Drawing: 310 to 320 the arm comes forward and the hand opens; 320 to 326 the
-# pistol swings down, forward and up, level, beside the open palm; 326 to 328 it slides sideways
-# onto the grip; 328 to 330 the hand closes. From the small gun the right hand leaves the gun at
-# once and the left hand takes it to the left tube. Putting away: the hand opens (310 to 320), the
-# pistol slides off the grip (320 to 330) and swings back under the forearm (330 to 360), then the
-# hand turns on to the ready pose.
-# Wrong: a gun hanging below the forearm on a long strap at rest; the pistol through the fingers,
-# the forearm, the body or the helmet; the link stretching;
-# the hand closed before the pistol is seated; frames 312 to 328 identical (the snap not shown).
+# Correct: at rest the pistol lies along the outer (pinky) side of the right forearm armour, its
+# top on the armour's centre line (the ridge), its muzzle at the armour's front edge pointing at
+# the hand, its grip pointing away from the arm; a grey strap runs from a pin on the ridge to the
+# back of the grip. In body mode it sits a little inside the thicker forearm; a long side arm
+# reaches past the elbow. Drawing: 310 to 320 the arm comes forward and the hand opens; 320 to 328
+# the pistol swings in one arc about the pin, the strap turning about it, into the open palm; 328
+# to 330 the hand closes. Putting away: the hand opens, the pistol arcs back onto the forearm
+# armour by about 360, then the hand turns on to its next pose. The rest follows the forearm bone,
+# never the wrist: with the small gun held the pistol stays on the armour while the hand bends.
+# Wrong: a gap between gun and armour in mesh mode, the gun sunk into the armour in mesh mode, the
+# gun under the forearm behind the wrist, the gun tilted with the hand; two separate motions
+# (swing, then a sideways slide), the pin moving along the arm, the strap stretching visibly on a
+# straight wrist, frames 320 to 328 identical. Clipping through the forearm, hand, body or
+# thrusters on the way is accepted.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

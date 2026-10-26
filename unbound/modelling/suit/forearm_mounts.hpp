@@ -8,22 +8,6 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief Where the rested side arm lies, relative to the right forearm: its front `behind_wrist`
-///   behind the wrist along the forearm, its top `under_forearm` below the drawn forearm's thickest
-///   radius on the pinky side. Negative values move it forward or into the forearm (the model's
-///   hand-made breaks).
-struct SidearmRestRule {
-    MilliMeterI32 behind_wrist;
-    MilliMeterI32 under_forearm;
-    constexpr bool operator==(SidearmRestRule const&) const = default;
-};
-
-/// \brief The shipped rest: 5 mm behind the wrist, 5 mm under the forearm.
-inline constexpr SidearmRestRule k_sidearm_rest{.behind_wrist = 5 * mm, .under_forearm = 5 * mm};
-
-/// \brief The clearance between a rising side arm and the palm slab beside it, 2 mm.
-inline constexpr MilliMeterI32 k_sidearm_seat_gap = 2 * mm;
-
 /// \brief A flat strap's section: `width` across, `thickness` along its flat normal.
 struct StrapSection {
     MilliMeterI32 width;

@@ -1536,9 +1536,9 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
     }
 }
 
-// The documented rest relation for `slot` of `state`: the side arm on its wrist harness at the
-// rest angle on the posed right arm; the melee weapon parallel to the posed left forearm, `r_f +
-// x + gap` out along the side's outward normal.
+// The documented rest relation for `slot` of `state`: the side arm on the posed right forearm
+// bone's armour ridge (`sidearmRestBox`); the melee weapon parallel to the posed left forearm, `r_f
+// + x + gap` out along the side's outward normal.
 void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, InventorySlot slot) {
     WeaponAim const aim = along(state, aim_dir);
     weapon::WeaponCategoryType const carrier =
@@ -1551,14 +1551,12 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     HumanArmPose const& arm = right_arm ? arms.right : arms.left;
     WeaponBoxPose const pose = idleWeaponPose(state, aim, k_now, slot);
     if (right_arm) {
-        WeaponBoxPose const harness =
-            sidearmHarnessPose(state.spawn.suit_type,
-                               state.spawn.loadout.weapons[static_cast<std::size_t>(slot)], arm,
-                               SidearmHarnessState{.swing = 1.0, .seat = 0.0})
-                .gun;
-        expectNear(harness.center, pose.center);
-        EXPECT_NEAR(dot(harness.forward, pose.forward), 1.0, 1e-9);
-        EXPECT_NEAR(dot(harness.up, pose.up), 1.0, 1e-9);
+        WeaponBoxPose const rest = sidearmRestBox(
+            state.spawn.suit_type, state.spawn.loadout.weapons[static_cast<std::size_t>(slot)],
+            forearmBone(torsoSkeletonPose(state, aim.frame, {}), arm, BodySide::k_right));
+        expectNear(rest.center, pose.center);
+        EXPECT_NEAR(dot(rest.forward, pose.forward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(rest.up, pose.up), 1.0, 1e-9);
         return;
     }
     detail::HeadingBasis const h = detail::headingBasis(aim_dir);
@@ -1581,7 +1579,7 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     EXPECT_NEAR(dot(pose.up, cross(pose.right, pose.forward)), 1.0, 1e-9);
 }
 
-TEST(IdleWeaponPoseTest, SidearmOnItsHarnessAndSwordAlongTheOutsideOfItsPosedForearm) {
+TEST(IdleWeaponPoseTest, SidearmOnItsForearmRidgeAndSwordAlongTheOutsideOfItsPosedForearm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
         state.live.body.position = Vec3Point<ExactLength>{250 * mm, 50 * mm, -80 * mm};
@@ -1603,7 +1601,7 @@ TEST(IdleWeaponPoseTest, SidearmOnItsHarnessAndSwordAlongTheOutsideOfItsPosedFor
     }
 }
 
-TEST(IdleWeaponPoseTest, TheHarnessedSidearmMovesWithTheHandWhenATwoHandedWeaponIsDrawn) {
+TEST(IdleWeaponPoseTest, TheRestedSidearmMovesWithTheForearmWhenATwoHandedWeaponIsDrawn) {
     PlayerState state = carrierState(suit::SuitType::k_medium);
     Vec3<double> const aim = aimAt(30.0, 0.0);
     state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
@@ -2594,7 +2592,7 @@ TEST(WeaponPartPosesCarrierTest, CountIsThePartsPlusOneWhenTriggerOrRailIsEngage
     }
 }
 
-// --- the side arm on its harness ---
+// --- the side arm on its link ---
 
 // `carrierState(suit)` with the side arm (`k_weapon_1`) drawn from `from` at progress `t` (the
 // side arm current, its own draw duration), or with `put_away` put away to `from` at stow progress
@@ -2631,13 +2629,13 @@ TEST(SidearmSlotTest, IsTheSideArmCarriersSlotAndNulloptWithoutOne) {
         state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
             weapon::WeaponType::k_none;
         EXPECT_FALSE(sidearmSlot(state).has_value()) << suit::name(suit);
-        EXPECT_FALSE(sidearmHarnessState(state, {}, k_now).has_value()) << suit::name(suit);
+        EXPECT_FALSE(sidearmHandShare(state, {}, k_now).has_value()) << suit::name(suit);
         ++checked;
     }
     EXPECT_GT(checked, 0);
 }
 
-TEST(SidearmHarnessStateTest, IsTheRestWhileAnotherSlotIsSettledAndZeroWhenTheSideArmIsSettled) {
+TEST(SidearmHandShareTest, IsZeroWhileAnotherSlotIsSettledAndOneWhenTheSideArmIsSettled) {
     for (suit::SuitType const suit : k_suits) {
         if (!hasSidearm(suit)) continue;
         PlayerState state = carrierState(suit);
@@ -2645,22 +2643,20 @@ TEST(SidearmHarnessStateTest, IsTheRestWhileAnotherSlotIsSettledAndZeroWhenTheSi
             state.live.slots.current = static_cast<std::uint8_t>(other);
             AgentPresentation presentation;
             presentation.previous_slot = static_cast<std::uint8_t>(other);
-            std::optional<SidearmHarnessState> const hs =
-                sidearmHarnessState(state, presentation, k_now);
+            std::optional<double> const hs = sidearmHandShare(state, presentation, k_now);
             ASSERT_TRUE(hs.has_value());
-            EXPECT_EQ(*hs, (SidearmHarnessState{.swing = 1.0, .seat = 0.0})) << suit::name(suit);
+            EXPECT_EQ(*hs, 0.0) << suit::name(suit);
         }
         state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         AgentPresentation presentation;
         presentation.previous_slot = state.live.slots.current;
-        std::optional<SidearmHarnessState> const hs =
-            sidearmHarnessState(state, presentation, k_now);
+        std::optional<double> const hs = sidearmHandShare(state, presentation, k_now);
         ASSERT_TRUE(hs.has_value());
-        EXPECT_EQ(*hs, (SidearmHarnessState{.swing = 0.0, .seat = 1.0})) << suit::name(suit);
+        EXPECT_EQ(*hs, 1.0) << suit::name(suit);
     }
 }
 
-TEST(SidearmHarnessStateTest, FollowsTheDrawAndPutAwaySchedules) {
+TEST(SidearmHandShareTest, FollowsTheDrawAndPutAwaySchedules) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         if (!hasSidearm(suit)) continue;
@@ -2668,18 +2664,16 @@ TEST(SidearmHarnessStateTest, FollowsTheDrawAndPutAwaySchedules) {
             SidearmSwitch const draw = sidearmSwitch(suit, InventorySlot::k_melee, t, false);
             double const td = slotSwitchProgress(draw.state, k_now);
             ASSERT_LT(td, 1.0);
-            std::optional<SidearmHarnessState> const a =
-                sidearmHarnessState(draw.state, draw.presentation, k_now);
+            std::optional<double> const a = sidearmHandShare(draw.state, draw.presentation, k_now);
             ASSERT_TRUE(a.has_value());
-            EXPECT_EQ(*a, sidearmDrawHarness(td)) << suit::name(suit) << " draw " << t;
+            EXPECT_EQ(*a, sidearmDrawHandShare(td)) << suit::name(suit) << " draw " << t;
 
             SidearmSwitch const away = sidearmSwitch(suit, InventorySlot::k_melee, t, true);
             double const ts = slotStowProgress(away.state, away.presentation, k_now);
             ASSERT_LT(ts, 1.0);
-            std::optional<SidearmHarnessState> const b =
-                sidearmHarnessState(away.state, away.presentation, k_now);
+            std::optional<double> const b = sidearmHandShare(away.state, away.presentation, k_now);
             ASSERT_TRUE(b.has_value());
-            EXPECT_EQ(*b, sidearmPutAwayHarness(ts)) << suit::name(suit) << " put-away " << t;
+            EXPECT_EQ(*b, sidearmPutAwayHandShare(ts)) << suit::name(suit) << " put-away " << t;
             ++checked;
         }
     }
@@ -2692,9 +2686,9 @@ void expectSameBox(WeaponBoxPose const& want, WeaponBoxPose const& got) {
     EXPECT_NEAR(dot(want.up, got.up), 1.0, 1e-9);
 }
 
-// The side arm's box rides its harness on the right arm at the schedule's angle while it is drawn
+// The side arm's box rides its link about the pin at the schedule's hand share while it is drawn
 // or put away, is the held pose once drawn and its rest once put away.
-TEST(WeaponBoxPosesTest, TheSideArmRidesItsHarnessThroughTheDrawAndThePutAway) {
+TEST(WeaponBoxPosesTest, TheSideArmRidesItsLinkThroughTheDrawAndThePutAway) {
     int checked = 0;
     auto const side = static_cast<std::size_t>(InventorySlot::k_weapon_1);
     for (suit::SuitType const suit : k_suits) {
@@ -2722,9 +2716,11 @@ TEST(WeaponBoxPosesTest, TheSideArmRidesItsHarnessThroughTheDrawAndThePutAway) {
                                      : heldWeaponPose(s.state, aim),
                             *box);
                     } else {
-                        SidearmHarnessState const hs =
-                            put_away ? sidearmPutAwayHarness(p) : sidearmDrawHarness(p);
-                        expectSameBox(sidearmHarnessPose(suit, w, right, hs).gun, *box);
+                        double const share =
+                            put_away ? sidearmPutAwayHandShare(p) : sidearmDrawHandShare(p);
+                        BoneFrame const forearm = forearmBone(
+                            torsoSkeletonPose(s.state, aim.frame, {}), right, BodySide::k_right);
+                        expectSameBox(sidearmSnapPose(suit, w, forearm, right, share).gun, *box);
                     }
                     ++checked;
                 }
@@ -2804,11 +2800,9 @@ TEST(HumanArmPosesTest, TheRightPalmIsContinuousAcrossTheSideArmPhaseBounds) {
             bool const tube = tubeSlotOf(carrierState(suit), from).has_value();
             for (bool const put_away : {false, true}) {
                 std::vector<double> const bounds =
-                    put_away ? std::vector<double>{k_sidearm_open_end, k_sidearm_unseat_end,
-                                                   k_sidearm_swing_back_end,
+                    put_away ? std::vector<double>{k_sidearm_open_end, k_sidearm_swing_back_end,
                                                    tube ? k_tube_in_end : 0.999}
-                             : std::vector<double>{1e-5, k_sidearm_reach_end, k_sidearm_swing_end,
-                                                   k_sidearm_seat_end};
+                             : std::vector<double>{1e-5, k_sidearm_reach_end, k_sidearm_swing_end};
                 for (double const b : bounds) {
                     SidearmSwitch const s = sidearmSwitch(suit, from, b, put_away);
                     SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
@@ -2842,45 +2836,25 @@ TEST(HumanArmPosesTest, TheRightPalmIsContinuousAcrossTheSideArmPhaseBounds) {
     EXPECT_GT(checked, 0);
 }
 
-// On the settled side-arm hold at pitch 0 the swing passes under the arm: half way, the gun centre
-// lies further toward the forearm's pinky side (`-t_a`) than in the hand and at rest.
-TEST(SidearmHarnessPoseTest, OnTheSettledHoldTheSwingPassesUnderTheArm) {
-    int checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        if (!hasSidearm(suit)) continue;
-        PlayerState state = carrierState(suit);
-        state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-        AgentPresentation presentation;
-        presentation.previous_slot = state.live.slots.current;
-        HumanArmPose const right =
-            humanArmPoses(state, along(state, aimAt(0.0, 0.0)), k_now, {}, presentation).right;
-        Vec3<double> const f_a = normalized(right.wrist - right.elbow);
-        Vec3<double> const u_a = normalized(right.hand_up - f_a * dot(right.hand_up, f_a));
-        Vec3<double> const t_a = cross(u_a, f_a);
-        weapon::WeaponType const w =
-            state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)];
-        auto const depth = [&](double swing) {
-            return dot(sidearmHarnessPose(suit, w, right, {swing, 0.0}).gun.center - right.wrist,
-                       t_a)
-                .numerical_value_in(mm);
-        };
-        EXPECT_LT(depth(0.5), depth(0.0)) << suit::name(suit);
-        EXPECT_LT(depth(0.5), depth(1.0)) << suit::name(suit);
-        ++checked;
-    }
-    EXPECT_GT(checked, 0);
-}
-
-// The right arms `humanArmPoses` yields for the side arm: ready (melee settled), holding the small
-// gun, the settled side-arm hold, and draws and put-aways from and to melee and the small gun, at
-// steep and level pitches.
+// The right arms `humanArmPoses` yields for the side arm, with their posed forearm bones: ready
+// (melee settled), holding the small gun, the settled side-arm hold, and draws and put-aways from
+// and to melee and the small gun, at steep and level pitches.
 struct SideArmArm {
     std::string what;
     HumanArmPose arm;
+    BoneFrame forearm;
 };
 
 std::vector<SideArmArm> sideArmArms(suit::SuitType suit, std::vector<double> const& pitches) {
     std::vector<SideArmArm> out;
+    auto const add = [&](std::string what, PlayerState const& state,
+                         AgentPresentation const& presentation, double pitch) {
+        WeaponAim const aim = along(state, aimAt(0.0, pitch));
+        HumanArmPose const right = humanArmPoses(state, aim, k_now, {}, presentation).right;
+        out.push_back(
+            {std::move(what), right,
+             forearmBone(torsoSkeletonPose(state, aim.frame, {}), right, BodySide::k_right)});
+    };
     for (double const pitch : pitches) {
         std::string const at = " pitch " + std::to_string(static_cast<int>(pitch));
         for (InventorySlot const settled :
@@ -2889,21 +2863,17 @@ std::vector<SideArmArm> sideArmArms(suit::SuitType suit, std::vector<double> con
             state.live.slots.current = static_cast<std::uint8_t>(settled);
             AgentPresentation presentation;
             presentation.previous_slot = state.live.slots.current;
-            out.push_back(
-                {"settled " + std::to_string(static_cast<int>(settled)) + at,
-                 humanArmPoses(state, along(state, aimAt(0.0, pitch)), k_now, {}, presentation)
-                     .right});
+            add("settled " + std::to_string(static_cast<int>(settled)) + at, state, presentation,
+                pitch);
         }
         for (InventorySlot const other : {InventorySlot::k_melee, InventorySlot::k_weapon_2}) {
             for (bool const put_away : {false, true}) {
                 for (int k = 0; k < 20; ++k) {
                     SidearmSwitch const s = sidearmSwitch(suit, other, k / 20.0, put_away);
-                    out.push_back({std::string(put_away ? "put-away " : "draw ") +
-                                       std::to_string(static_cast<int>(other)) + " t " +
-                                       std::to_string(k) + "/20" + at,
-                                   humanArmPoses(s.state, along(s.state, aimAt(0.0, pitch)), k_now,
-                                                 {}, s.presentation)
-                                       .right});
+                    add(std::string(put_away ? "put-away " : "draw ") +
+                            std::to_string(static_cast<int>(other)) + " t " + std::to_string(k) +
+                            "/20" + at,
+                        s.state, s.presentation, pitch);
                 }
             }
         }
@@ -2911,103 +2881,46 @@ std::vector<SideArmArm> sideArmArms(suit::SuitType suit, std::vector<double> con
     return out;
 }
 
-double linkDet(HumanArmPose const& arm) {
-    Vec3<double> const f_a = normalized(arm.wrist - arm.elbow);
-    Vec3<double> const u_a = normalized(arm.hand_up - f_a * dot(arm.hand_up, f_a));
-    Vec3<double> const t_a = cross(u_a, f_a);
-    Vec3<double> const t_h = cross(arm.hand_up, arm.hand_forward);
-    return (dot(arm.hand_forward, f_a) * dot(t_h, t_a)) -
-           (dot(t_h, f_a) * dot(arm.hand_forward, t_a));
-}
-
-// The game's right arms at `pitches` meet sidearmLink's preconditions (unit orthogonal hand axes, a
-// forearm, hand up off the forearm, det >= 1/8, the rest translation D non-zero and off t_a) and
-// the link meets its documented relations on them, on every suit.
-void expectLinkPreconditionsAndRelations(std::vector<double> const& pitches) {
+// The game's right arms at `pitches` meet sidearmSnapPose's preconditions (unit orthogonal hand
+// axes, the attach point at rest and in the hand at least 1 mm from the pin) for every side arm,
+// on every suit, and the snap pose is finite there at both ends.
+void expectSnapPreconditions(std::vector<double> const& pitches) {
     int checked = 0;
-    double worst_det = 1.0;
     for (suit::SuitType const suit : k_suits) {
         if (!hasSidearm(suit)) continue;
-        weapon::WeaponType const w =
-            carrierState(suit)
-                .spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)];
-        BodyProportions const& p = suitGeometry(suit).body_proportions;
-        double const r_f =
-            static_cast<double>((std::max(p.forearm_radius.start, p.forearm_radius.end) +
-                                 drawnInflation(BodyPartKind::k_forearm, p.inflation))
-                                    .numerical_value_in(mm));
-        double const hinge_r = static_cast<double>(k_sidearm_hinge_radius.numerical_value_in(mm));
         for (SideArmArm const& c : sideArmArms(suit, pitches)) {
             SCOPED_TRACE(std::string(suit::name(suit)) + " " + c.what);
             HumanArmPose const& arm = c.arm;
             EXPECT_NEAR(magnitude(arm.hand_forward), 1.0, 1e-9);
             EXPECT_NEAR(magnitude(arm.hand_up), 1.0, 1e-9);
             EXPECT_NEAR(dot(arm.hand_forward, arm.hand_up), 0.0, 1e-9);
-            ASSERT_GT(magnitude(arm.wrist - arm.elbow).numerical_value_in(mm), 1.0);
-            Vec3<double> const f_a = normalized(arm.wrist - arm.elbow);
-            EXPECT_LT(std::abs(dot(arm.hand_up, f_a)), 1.0 - 1e-6);
-            double const det = linkDet(arm);
-            worst_det = std::min(worst_det, det);
-            EXPECT_GE(det, 0.125);
-            Vec3<double> const u_a = normalized(arm.hand_up - f_a * dot(arm.hand_up, f_a));
-            Vec3<double> const t_a = cross(u_a, f_a);
-
-            SidearmLink const link = sidearmLink(suit, w, arm);
-            WeaponBoxPose const in_hand = sidearmHarnessPose(suit, w, arm, {0.0, 1.0}, link).gun;
-            WeaponBoxPose const rest = sidearmHarnessPose(suit, w, arm, {1.0, 0.0}, link).gun;
-            // {1, 0} is B translated by D - u_h * delta.
-            Vec3<Length> const d =
-                rest.center - in_hand.center + arm.hand_up * sidearmSeatOffset(w);
-            double const d_mm = magnitude(d).numerical_value_in(mm);
-            EXPECT_GT(d_mm, 1.0);
-            if (d_mm > 1e-9) {
-                EXPECT_LT(std::abs(dot(normalized(d), t_a)), 1.0 - 1e-3);
+            for (weapon::WeaponType const w :
+                 {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
+                  weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher}) {
+                Vec3<Length> const pin = sidearmPivot(suit, w, c.forearm);
+                Vec3<Length> const rest = sidearmAttachPoint(sidearmRestBox(suit, w, c.forearm), w);
+                Vec3<Length> const hand = sidearmAttachPoint(sidearmInHandBox(suit, w, arm), w);
+                EXPECT_GE(magnitude(rest - pin).numerical_value_in(mm), 1.0);
+                EXPECT_GE(magnitude(hand - pin).numerical_value_in(mm), 1.0);
+                for (double const share : {0.0, 1.0}) {
+                    WeaponBoxPose const gun = sidearmSnapPose(suit, w, c.forearm, arm, share).gun;
+                    EXPECT_TRUE(std::isfinite(gun.center.x.numerical_value_in(mm)));
+                    EXPECT_TRUE(std::isfinite(gun.center.y.numerical_value_in(mm)));
+                    EXPECT_TRUE(std::isfinite(gun.center.z.numerical_value_in(mm)));
+                }
             }
-            EXPECT_NEAR(dot(link.pin - arm.wrist, t_a).numerical_value_in(mm), -(r_f + hinge_r),
-                        1e-6);
-            EXPECT_NEAR(dot(link.pin - detail::sidearmEnvelopeAttachPoint(in_hand), arm.hand_up)
-                            .numerical_value_in(mm),
-                        0.0, 1e-6);
-            EXPECT_GE(link.rest_angle, 0.0);
-            EXPECT_LT(link.rest_angle, 2.0 * std::numbers::pi);
-
-            // A rigidly turned and moved copy: the pin moves with it, the angle stays.
-            double const turn = 0.9;
-            auto const dir = [&](Vec3<double> const& v) {
-                return Vec3<double>{(v.x * std::cos(turn)) - (v.y * std::sin(turn)),
-                                    (v.x * std::sin(turn)) + (v.y * std::cos(turn)), v.z};
-            };
-            Vec3<Length> const shift{250.0 * mm, -80.0 * mm, 40.0 * mm};
-            auto const point = [&](Vec3<Length> const& q) {
-                Vec3<double> const r =
-                    dir(Vec3<double>{q.x.numerical_value_in(mm), q.y.numerical_value_in(mm),
-                                     q.z.numerical_value_in(mm)});
-                return Vec3<Length>{r.x * mm, r.y * mm, r.z * mm} + shift;
-            };
-            HumanArmPose moved = arm;
-            moved.shoulder = point(arm.shoulder);
-            moved.elbow = point(arm.elbow);
-            moved.wrist = point(arm.wrist);
-            moved.hand_forward = dir(arm.hand_forward);
-            moved.hand_up = dir(arm.hand_up);
-            SidearmLink const moved_link = sidearmLink(suit, w, moved);
-            expectNear(point(link.pin), moved_link.pin);
-            EXPECT_NEAR(link.rest_angle, moved_link.rest_angle, 1e-9);
             ++checked;
         }
     }
     EXPECT_GT(checked, 0);
-    std::printf("[measured] least sidearmLink det over the game's right arms: %.3f\n", worst_det);
 }
 
-TEST(SidearmLinkTest, OnTheGamesRightArmsAtModeratePitchesThePreconditionsAndRelationsHold) {
-    expectLinkPreconditionsAndRelations({-45.0, 0.0, 45.0});
+TEST(SidearmSnapPoseTest, OnTheGamesRightArmsAtModeratePitchesThePreconditionsHold) {
+    expectSnapPreconditions({-45.0, 0.0, 45.0});
 }
 
-// At the steepest pitches too (the small-gun hold and the side-arm switches to and from it bend the
-// right hand furthest off the forearm).
-TEST(SidearmLinkTest, OnTheGamesRightArmsAtSteepPitchesThePreconditionsAndRelationsHold) {
-    expectLinkPreconditionsAndRelations({-89.0, 89.0});
+TEST(SidearmSnapPoseTest, OnTheGamesRightArmsAtSteepPitchesThePreconditionsHold) {
+    expectSnapPreconditions({-89.0, 89.0});
 }
 
 // Drawing from melee and putting away to melee at pitch 89: the right hand turns, it does not
@@ -3043,8 +2956,8 @@ TEST(HumanArmPosesTest, AtPitch89TheRightHandTurnsEvenlyThroughASideArmDrawAndPu
 }
 
 // Smoke: drawing and putting away the side arm from and to the melee slot and the small gun,
-// sampled every 2 ms. Every box is finite; while the side arm is not settled its box is the link's
-// gun at `sidearmHarnessState`.
+// sampled every 2 ms. Every box is finite; while the side arm is not settled its box is the snap
+// pose's gun (`sidearmSnapPoseOf`).
 TEST(SideArmSmokeTest, DrawAndPutAwaySampledEvery2MsStayFiniteAndRideTheLink) {
     int checked = 0;
     auto const side = static_cast<std::size_t>(InventorySlot::k_weapon_1);
@@ -3069,17 +2982,13 @@ TEST(SideArmSmokeTest, DrawAndPutAwaySampledEvery2MsStayFiniteAndRideTheLink) {
                     for (std::optional<WeaponBoxPose> const& b : boxes) {
                         if (b.has_value()) EXPECT_TRUE(finite(b->center));
                     }
-                    std::optional<SidearmHarnessState> const hs =
-                        sidearmHarnessState(s.state, s.presentation, now);
-                    ASSERT_TRUE(hs.has_value());
+                    std::optional<SidearmSnapPose> const snap =
+                        sidearmSnapPoseOf(s.state, aim, now, {}, s.presentation);
+                    ASSERT_TRUE(snap.has_value());
                     ASSERT_TRUE(boxes[side].has_value());
                     double const p = put_away ? slotStowProgress(s.state, s.presentation, now)
                                               : slotSwitchProgress(s.state, now);
-                    if (p < 1.0) {
-                        HumanArmPose const right =
-                            humanArmPoses(s.state, aim, now, {}, s.presentation).right;
-                        expectSameBox(sidearmHarnessPose(suit, w, right, *hs).gun, *boxes[side]);
-                    }
+                    if (p < 1.0) expectSameBox(snap->gun, *boxes[side]);
                     ++checked;
                 }
             }

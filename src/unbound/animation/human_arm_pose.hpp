@@ -490,41 +490,6 @@ struct HandTarget {
            box.right * (s * MilliMeterF64{k_weapon_trigger_half_extents.right + hand.palm_half.up});
 }
 
-/// \brief A side arm's place on its link: `swing` in [0, 1] the link's turn from the in-hand pose
-///   (0) to the rest (1), as a share of the link's rest angle; `seat` in [0, 1] how far the link
-///   has slid along its pin onto the grip (1 seated, 0 offset beside the palm). In hand `{0, 1}`;
-///   at rest `{1, 0}`.
-struct SidearmHarnessState {
-    double swing = 0.0;
-    double seat = 1.0;
-    constexpr bool operator==(SidearmHarnessState const&) const = default;
-};
-
-/// \brief How far the side arm `w` rises beside the palm before it seats:
-///   `weaponFoldedHalfExtents(w).right - k_weapon_trigger_half_extents.right + k_sidearm_seat_gap`
-///   (the palm's inner face lies on the trigger box's side face, so the offset envelope clears the
-///   palm slab by the gap). Pure.
-/// \pre `weapon::describe(w).category == k_side_arm`.
-[[nodiscard]] inline Length sidearmSeatOffset(weapon::WeaponType w) {
-    return MilliMeterF64{weaponFoldedHalfExtents(w).right - k_weapon_trigger_half_extents.right +
-                         k_sidearm_seat_gap};
-}
-
-/// \brief The side arm on its link (`sidearmHarnessPose`): the gun's box, the strap's box and the
-///   pin end of the link (`hinge`).
-struct SidearmHarnessPose {
-    WeaponBoxPose gun;
-    WeaponBoxPose strap;
-    Vec3<Length> hinge;
-};
-
-/// \brief The side arm's link on one arm pose: `pin` the pin's centre with the gun seated,
-///   `rest_angle` (radians, in [0, 2 pi)) the turn from the in-hand pose to the rest.
-struct SidearmLink {
-    Vec3<Length> pin;
-    double rest_angle = 0.0;
-};
-
 /// \brief The side arm `w` closed in the right hand of `arm`: `forward = arm.hand_forward`,
 ///   `right = arm.hand_up`, `up = cross(right, forward)`, half extents
 ///   `weaponFrameVec(weaponFoldedHalfExtents(w))`, centred so that `gripPalmPoint(box, w, suit,
@@ -540,159 +505,6 @@ struct SidearmLink {
                       .half_extents = weaponFrameVec(weaponFoldedHalfExtents(w))};
     box.center = box.center + (box.center - gripPalmPoint(box, w, suit, BodySide::k_right));
     return box;
-}
-
-namespace detail {
-
-/// \brief The centre of `box`'s bottom face's rear edge: `center - up * half.y - forward * half.z`.
-[[nodiscard]] inline Vec3<Length> sidearmEnvelopeAttachPoint(WeaponBoxPose const& box) {
-    return box.center - box.up * box.half_extents.y - box.forward * box.half_extents.z;
-}
-
-}  // namespace detail
-
-/// \brief The link that carries the side arm `w` from `suit`'s right hand on `arm` to the rest
-///   `rule` describes.
-/// \pre `arm`'s hand axes unit and orthogonal; `arm.wrist != arm.elbow`; `arm.hand_up` not
-///   parallel to `wrist - elbow`; `weapon::describe(w).category == k_side_arm`; `suit` valid;
-///   `det >= 1/8` (below: the hand bent more than about 83 degrees off the forearm; undefined;
-///   the game's right arms reach about 0.15 at view pitch +89, on the small-gun hold);
-///   the rest translation `D` (below) non-zero and not parallel to `t_a`, which holds whenever the
-///   in-hand box does not already meet both rest equalities of `rule` and `rule.behind_wrist` puts
-///   the rest behind the in-hand front (true for `k_sidearm_rest` on every pose the game makes;
-///   otherwise undefined).
-/// \detail Frames: forearm `f_a = unit(wrist - elbow)`, `u_a` = `arm.hand_up` made orthogonal to
-///   `f_a`, normalised, `t_a = cross(u_a, f_a)` (thumb side; `-t_a` the pinky side); hand `f_h =
-///   arm.hand_forward`, `u_h = arm.hand_up`, `t_h = cross(u_h, f_h)`. `r_f =
-///   max(forearm_radius.start, forearm_radius.end) + drawnInflation(k_forearm, inflation)` of
-///   `suitGeometry(suit).body_proportions` (the drawn forearm's thickest radius). `B` is the
-///   in-hand box (`sidearmInHandBox`), `delta = sidearmSeatOffset(w)`, `A0` the centre of
-///   `B`'s bottom face's rear edge, `A0s = A0 - u_h * delta`.
-///   - `D = a f_h + b t_h` solves, with `c` over the 8 corners of `B` translated by `-u_h * delta`:
-///     `max_c dot(c - wrist, f_a) + dot(D, f_a) = -rule.behind_wrist` and `max_c dot(c - wrist,
-///     t_a) + dot(D, t_a) = -(r_f + rule.under_forearm)`; `det` is the determinant of
-///     `[[dot(f_h, f_a), dot(t_h, f_a)], [dot(f_h, t_a), dot(t_h, t_a)]]`.
-///   - `n = unit(cross(u_h, D))`, negated when `dot(n, t_a) > 0`; `H = A0s + D / 2 + n h` with `h`
-///     such that `dot(H - wrist, t_a) = -(r_f + k_sidearm_hinge_radius)`; `pin = H + u_h * delta`.
-///   - `rest_angle`: the angle in [0, 2 pi) of the rotation about `k = -u_h` (positive turns `f_h`
-///     toward `-t_h`) that takes `A0s - H` to `A0s + D - H`.
-///   Consequences: `dot(pin - wrist, t_a) == -(r_f + k_sidearm_hinge_radius)`; `|A0s - H| == |A0s +
-///   D - H|`; `dot(pin - A0, u_h) == 0`; moving `arm` rigidly moves `pin` rigidly and keeps
-///   `rest_angle`. Pure, deterministic.
-[[nodiscard]] inline SidearmLink sidearmLink(suit::SuitType suit, weapon::WeaponType w,
-                                             HumanArmPose const& arm,
-                                             SidearmRestRule const& rule = k_sidearm_rest) {
-    Vec3<double> const f_a = normalized(arm.wrist - arm.elbow);
-    Vec3<double> const u_a = normalized(arm.hand_up - f_a * dot(arm.hand_up, f_a));
-    Vec3<double> const t_a = cross(u_a, f_a);
-    Vec3<double> const f_h = arm.hand_forward;
-    Vec3<double> const u_h = arm.hand_up;
-    Vec3<double> const t_h = cross(u_h, f_h);
-    BodyProportions const& p = suitGeometry(suit).body_proportions;
-    double const r_f = static_cast<double>((std::max(p.forearm_radius.start, p.forearm_radius.end) +
-                                            drawnInflation(BodyPartKind::k_forearm, p.inflation))
-                                               .numerical_value_in(mm));
-    Length const delta = sidearmSeatOffset(w);
-    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, arm);
-    Vec3<Length> const seat_shift = u_h * (delta * -1.0);
-    double front = -1e300;
-    double top = -1e300;
-    for (int corner = 0; corner < 8; ++corner) {
-        Vec3<Length> const c =
-            in_hand.center + seat_shift +
-            in_hand.right * (in_hand.half_extents.x * ((corner & 1) != 0 ? 1.0 : -1.0)) +
-            in_hand.up * (in_hand.half_extents.y * ((corner & 2) != 0 ? 1.0 : -1.0)) +
-            in_hand.forward * (in_hand.half_extents.z * ((corner & 4) != 0 ? 1.0 : -1.0));
-        front = std::max(front, dot(c - arm.wrist, f_a).numerical_value_in(mm));
-        top = std::max(top, dot(c - arm.wrist, t_a).numerical_value_in(mm));
-    }
-    double const rhs_f = -static_cast<double>(rule.behind_wrist.numerical_value_in(mm)) - front;
-    double const rhs_t =
-        -(r_f + static_cast<double>(rule.under_forearm.numerical_value_in(mm))) - top;
-    double const m00 = dot(f_h, f_a);
-    double const m01 = dot(t_h, f_a);
-    double const m10 = dot(f_h, t_a);
-    double const m11 = dot(t_h, t_a);
-    double const det = (m00 * m11) - (m01 * m10);
-    double const a = ((rhs_f * m11) - (m01 * rhs_t)) / det;
-    double const b = ((m00 * rhs_t) - (m10 * rhs_f)) / det;
-    Vec3<Length> const shift = f_h * (a * mm) + t_h * (b * mm);
-    Vec3<Length> const attach = detail::sidearmEnvelopeAttachPoint(in_hand) + seat_shift;
-    Vec3<double> n = normalized(cross(u_h, shift));
-    if (dot(n, t_a) > 0.0) n = n * -1.0;
-    Vec3<Length> const mid = attach + shift * 0.5;
-    double const hinge_depth =
-        -(r_f + static_cast<double>(k_sidearm_hinge_radius.numerical_value_in(mm)));
-    double const h = (hinge_depth - dot(mid - arm.wrist, t_a).numerical_value_in(mm)) / dot(n, t_a);
-    Vec3<Length> const hinge = mid + n * (h * mm);
-    Vec3<Length> const v0 = attach - hinge;
-    Vec3<Length> const v1 = attach + shift - hinge;
-    Vec3<double> const k = u_h * -1.0;
-    double const sine = dot(cross(v0, v1), k).numerical_value_in(mm * mm);
-    double const cosine = dot(v0, v1).numerical_value_in(mm * mm);
-    double angle = std::atan2(sine, cosine);
-    if (angle < 0.0) angle += 2.0 * std::numbers::pi;
-    if (angle >= 2.0 * std::numbers::pi) angle = 0.0;
-    return SidearmLink{.pin = hinge - seat_shift, .rest_angle = angle};
-}
-
-/// \brief The side arm `w` on `link` (the overload without it passes `sidearmLink(suit, w, arm)`)
-///   on `suit`'s right arm `arm` at `hs`.
-/// \pre as `sidearmLink` (the overload with `link`: without `det`); `hs.swing`, `hs.seat` in
-///   [0, 1].
-/// \detail With the hand frame, `B`, `delta`, `A0` as in `sidearmLink` and `k = -u_h`:
-///   - `hinge = link.pin - u_h * delta * (1 - hs.seat)`;
-///   - `A = hinge + R(A0 - link.pin)`, `R` the rotation by `hs.swing * link.rest_angle` about `k`
-///     (`R(v) = v cos + cross(k, v) sin + k dot(k, v) (1 - cos)`);
-///   - `gun`: `B` translated by `A - A0` (axes and half extents of `B`);
-///   - `strap`: `forward = unit(A - hinge)`, `up` = `k` made orthogonal to `forward`, normalised,
-///     `right = cross(forward, up)`, centre `(hinge + A) / 2`, half extents
-///     (`k_sidearm_strap_section.width / 2`, `.thickness / 2`, `|A - hinge| / 2`).
-///   Consequences: `{0, 1}` gives `gun == B`; with `sidearmLink`'s link, `{1, 0}` gives `B`
-///   translated by `sidearmLink`'s `D - u_h * delta`, so the gun's corners meet both rest
-///   equalities; `|A - hinge| == |A0 - link.pin|` for every `hs`; the gun's axes equal `B`'s for
-///   every `hs`; `dot(gun.center - B.center, u_h) == -delta * (1 - hs.seat)` for every `hs`; with
-///   the seat fixed, `gun.center` moves on a circle in a plane normal to `u_h`; moving `arm`
-///   rigidly moves the result rigidly. Pure.
-[[nodiscard]] inline SidearmHarnessPose sidearmHarnessPose(suit::SuitType suit,
-                                                           weapon::WeaponType w,
-                                                           HumanArmPose const& arm,
-                                                           SidearmHarnessState hs,
-                                                           SidearmLink const& link) {
-    Vec3<double> const u_h = arm.hand_up;
-    Vec3<double> const axis = u_h * -1.0;
-    WeaponBoxPose const in_hand = sidearmInHandBox(suit, w, arm);
-    Vec3<Length> const hinge = link.pin - u_h * (sidearmSeatOffset(w) * (1.0 - hs.seat));
-    Vec3<Length> const attach_in_hand = detail::sidearmEnvelopeAttachPoint(in_hand);
-    double const angle = hs.swing * link.rest_angle;
-    double const c = std::cos(angle);
-    double const s = std::sin(angle);
-    Vec3<Length> const v = attach_in_hand - link.pin;
-    Vec3<Length> const attach =
-        hinge + v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c));
-    WeaponBoxPose gun = in_hand;
-    gun.center = in_hand.center + (attach - attach_in_hand);
-    Vec3<double> const strap_forward = normalized(attach - hinge);
-    Vec3<double> const strap_up = normalized(axis - strap_forward * dot(axis, strap_forward));
-    WeaponBoxPose const strap{
-        .center = hinge + (attach - hinge) * 0.5,
-        .forward = strap_forward,
-        .right = cross(strap_forward, strap_up),
-        .up = strap_up,
-        .half_extents = Vec3<Length>{MilliMeterF64{k_sidearm_strap_section.width} * 0.5,
-                                     MilliMeterF64{k_sidearm_strap_section.thickness} * 0.5,
-                                     magnitude(attach - hinge) * 0.5}};
-    return SidearmHarnessPose{.gun = gun, .strap = strap, .hinge = hinge};
-}
-
-/// \brief `sidearmHarnessPose(suit, w, arm, hs, sidearmLink(suit, w, arm))`: the side arm on the
-///   link of the shipped rest rule. Pure.
-/// \pre as `sidearmLink`; `hs.swing`, `hs.seat` in [0, 1].
-[[nodiscard]] inline SidearmHarnessPose sidearmHarnessPose(suit::SuitType suit,
-                                                           weapon::WeaponType w,
-                                                           HumanArmPose const& arm,
-                                                           SidearmHarnessState hs) {
-    return sidearmHarnessPose(suit, w, arm, hs, sidearmLink(suit, w, arm));
 }
 
 /// \brief Where the side arm's link holds `w` posed as `box`: the centre of the bottom face's
@@ -835,85 +647,63 @@ struct SidearmSnapPose {
 }
 
 /// \brief The side-arm draw's progress (fraction of `slotSwitchProgress`) at which the right hand
-///   reaches the grip, fully open, and the link starts to swing ("reach" ends): 1/2 (10 ms).
+///   reaches the grip, fully open, and the gun starts its arc about the pin ("reach" ends): 1/2
+///   (10 ms).
 inline constexpr double k_sidearm_reach_end = 1.0 / 2.0;
 
-/// \brief The draw's progress at which the link's swing ends beside the palm: 4/5 (16 ms).
-inline constexpr double k_sidearm_swing_end = 4.0 / 5.0;
-
-/// \brief The draw's progress at which the gun is seated on the grip and the hand starts to close:
-///   9/10 (18 ms).
-inline constexpr double k_sidearm_seat_end = 9.0 / 10.0;
+/// \brief The draw's progress at which the side arm is in the hand and the hand starts to close:
+///   9/10 (18 ms of 20).
+inline constexpr double k_sidearm_swing_end = 9.0 / 10.0;
 
 /// \brief The put-away's progress (fraction of `slotStowProgress`) at which the hand is fully
-///   open: 1/15 (10 ms of 150).
+///   open and the gun starts its arc back: 1/15 (10 ms of 150); also when the hand leaves the grip.
 inline constexpr double k_sidearm_open_end = 1.0 / 15.0;
-
-/// \brief The put-away's progress at which the gun has slid off the grip and the swing back starts;
-///   also when the hand leaves the grip: 2/15 (20 ms).
-inline constexpr double k_sidearm_unseat_end = 2.0 / 15.0;
 
 /// \brief The put-away's progress at which the gun is back at rest: `k_tube_in_end` (1/3), so it
 ///   is down before the hand takes an incoming tube gun at the right hand-over key.
 inline constexpr double k_sidearm_swing_back_end = k_tube_in_end;
 
-/// \brief The link during the draw at progress `t` (`ease = armReadyEase`): `{1, 0}` for `t <=
-///   1/2`; `{1 - ease((t - 1/2) / (3/10)), 0}` up to 4/5; `{0, ease((t - 4/5) / (1/10))}` up to
-///   9/10; `{0, 1}` after. Continuous; swing non-increasing, seat non-decreasing; zero slope at
-///   every bound. Pure.
-[[nodiscard]] inline SidearmHarnessState sidearmDrawHarness(double t) {
-    if (t <= k_sidearm_reach_end) return {.swing = 1.0, .seat = 0.0};
-    if (t < k_sidearm_swing_end) {
-        return {.swing = 1.0 - armReadyEase((t - k_sidearm_reach_end) /
-                                            (k_sidearm_swing_end - k_sidearm_reach_end)),
-                .seat = 0.0};
-    }
-    if (t < k_sidearm_seat_end) {
-        return {.swing = 0.0,
-                .seat = armReadyEase((t - k_sidearm_swing_end) /
-                                     (k_sidearm_seat_end - k_sidearm_swing_end))};
-    }
-    return {.swing = 0.0, .seat = 1.0};
+/// \brief The side arm's hand share in the draw at progress `t` (`ease = armReadyEase`): 0 for
+///   `t <= k_sidearm_reach_end`; `ease((t - k_sidearm_reach_end) / (k_sidearm_swing_end -
+///   k_sidearm_reach_end))` below `k_sidearm_swing_end`; 1 from there. Continuous,
+///   non-decreasing, zero slope at both bounds. Pure.
+[[nodiscard]] inline double sidearmDrawHandShare(double t) {
+    if (t <= k_sidearm_reach_end) return 0.0;
+    if (t >= k_sidearm_swing_end) return 1.0;
+    return armReadyEase((t - k_sidearm_reach_end) / (k_sidearm_swing_end - k_sidearm_reach_end));
 }
 
-/// \brief The link during the put-away at progress `t`: `{0, 1}` for `t <= 1/15`; `{0, 1 -
-///   ease((t - 1/15) / (1/15))}` up to 2/15; `{ease((t - 2/15) / (1/3 - 2/15)), 0}` up to 1/3;
-///   `{1, 0}` after. Continuous; swing non-decreasing, seat non-increasing; zero slope at every
-///   bound. Pure.
-[[nodiscard]] inline SidearmHarnessState sidearmPutAwayHarness(double t) {
-    if (t <= k_sidearm_open_end) return {.swing = 0.0, .seat = 1.0};
-    if (t < k_sidearm_unseat_end) {
-        return {.swing = 0.0,
-                .seat = 1.0 - armReadyEase((t - k_sidearm_open_end) /
-                                           (k_sidearm_unseat_end - k_sidearm_open_end))};
-    }
-    if (t < k_sidearm_swing_back_end) {
-        return {.swing = armReadyEase((t - k_sidearm_unseat_end) /
-                                      (k_sidearm_swing_back_end - k_sidearm_unseat_end)),
-                .seat = 0.0};
-    }
-    return {.swing = 1.0, .seat = 0.0};
+/// \brief The side arm's hand share in the put-away at progress `t`: 1 for `t <=
+///   k_sidearm_open_end`; `1 - ease((t - k_sidearm_open_end) / (k_sidearm_swing_back_end -
+///   k_sidearm_open_end))` below `k_sidearm_swing_back_end`; 0 from there. Continuous,
+///   non-increasing, zero slope at both bounds. Pure.
+[[nodiscard]] inline double sidearmPutAwayHandShare(double t) {
+    if (t <= k_sidearm_open_end) return 1.0;
+    if (t >= k_sidearm_swing_back_end) return 0.0;
+    return 1.0 -
+           armReadyEase((t - k_sidearm_open_end) / (k_sidearm_swing_back_end - k_sidearm_open_end));
 }
 
 /// \brief The right hand's open share in the draw at progress `t`: `armReadyEase(t / (1/2))` below
-///   1/2, 1 on [1/2, 9/10), `1 - armReadyEase((t - 9/10) / (1/10))` on [9/10, 1), 0 from 1. In [0,
-///   1]; continuous on [0, 1]; 0 at 0 and 1. Pure.
+///   1/2 (`k_sidearm_reach_end`), 1 on [1/2, 9/10), `1 - armReadyEase((t - 9/10) / (1/10))` on
+///   [9/10, 1) (`k_sidearm_swing_end`), 0 from 1. In [0, 1]; continuous on [0, 1]; 0 at 0 and 1.
+///   Pure.
 [[nodiscard]] inline double sidearmDrawOpenShare(double t) {
     if (t >= 1.0) return 0.0;
     if (t < k_sidearm_reach_end) return armReadyEase(t / k_sidearm_reach_end);
-    if (t < k_sidearm_seat_end) return 1.0;
-    return 1.0 - armReadyEase((t - k_sidearm_seat_end) / (1.0 - k_sidearm_seat_end));
+    if (t < k_sidearm_swing_end) return 1.0;
+    return 1.0 - armReadyEase((t - k_sidearm_swing_end) / (1.0 - k_sidearm_swing_end));
 }
 
 /// \brief The right hand's open share in the put-away at progress `t`, its blend ending at `e`:
-///   with `r = k_sidearm_unseat_end` (2/15) and `c = e - (e - r) / 5`: `armReadyEase(t / (1/15))`
-///   below 1/15 (`k_sidearm_open_end`), 1 on [1/15, c), `1 - armReadyEase((t - c) / (e - c))` on
-///   [c, e), 0 from `e`. In [0, 1]; continuous; 0 at 0 and `e`. Pure.
-/// \pre `e > k_sidearm_unseat_end`.
+///   with `r = k_sidearm_open_end` (1/15) and `c = e - (e - r) / 5`: `armReadyEase(t / r)` below
+///   `r`, 1 on [r, c), `1 - armReadyEase((t - c) / (e - c))` on [c, e), 0 from `e`. In [0, 1];
+///   continuous; 0 at 0 and `e`. Pure.
+/// \pre `e > k_sidearm_open_end`.
 [[nodiscard]] inline double sidearmPutAwayOpenShare(double t, double e) {
     if (t >= e) return 0.0;
     if (t < k_sidearm_open_end) return armReadyEase(t / k_sidearm_open_end);
-    double const close_from = e - ((e - k_sidearm_unseat_end) / 5.0);
+    double const close_from = e - ((e - k_sidearm_open_end) / 5.0);
     if (t < close_from) return 1.0;
     return 1.0 - armReadyEase((t - close_from) / (e - close_from));
 }
@@ -1648,7 +1438,7 @@ namespace detail {
 ///     `ready_T` otherwise; its grip is `R0`'s for `t < k_sidearm_reach_end` and `k_trigger` from
 ///     there on (the grip changes only where the hand is fully open, so the curl is continuous);
 ///     its `open_share` is `sidearmDrawOpenShare(t)` (opening while it reaches, open while the gun
-///     swings in and seats, closing over the last 1/10); its elbow hint the settled hold's (the
+///     arcs in about its pin, closing over the last 1/10); its elbow hint the settled hold's (the
 ///     side-arm pole) throughout. Whenever the current slot is on the side-arm carrier (during the
 ///     draw and after it) the outgoing tube rule's right-hand part below is skipped (the right hand
 ///     lets go of the outgoing gun at once; its left-hand part stands).
@@ -1670,22 +1460,22 @@ namespace detail {
 ///   - Side-arm put-away (the just-left previous slot `presentation.previous_slot`, differing from
 ///     `current` and occupied, on the side-arm carrier, `t_s = slotStowProgress(state,
 ///     presentation, now) < 1`), overriding the rules above for the right hand: with `r =
-///     k_sidearm_unseat_end` (2/15), `e = k_tube_in_end` when a tube gun is incoming (`P.incoming`
-///     engaged) and 1 otherwise, `B' = firingWeaponPose(state, aim, previous)` and `T_in` the
-///     right hand-over grip `grip(H, weapon, right)` (as the incoming rule) for an incoming tube
-///     gun, else the ready target `ready_T`: for `t_s < e` the right hand holds `k_grip` with
-///     target `grip(B', w_prev, right)` for `t_s < r` and `detail::slerpedHand(grip(B', w_prev,
-///     right), T_in, ease((t_s - r) / (e - r)), K.right)` after (the hand turns, it does not lerp,
-///     so it never flips between opposite forwards), and `open_share` `sidearmPutAwayOpenShare(t_s,
-///     e)` (opening on the grip, open on the way, closing over the last fifth of the blend; the
-///     blend's grip switch at its share 1/2 falls where the hand is fully open, so the curl is
-///     continuous); from `t_s >= e` the rules above stand (the incoming tube gun's grip
-///     `grip(P.incoming.box, ...)`, equal to `T_in` at `e`). Its elbow hint turns by the same eased
-///     share from the side-arm hold's pole hint (`poleBendHint(right shoulder, holdElbowPole(state,
-///     aim.frame, holdClassForSlot(suit, previous, weapons)), K.right - K.up)`) to the incoming
-///     one: the hint the incoming tube rule gives for an incoming tube gun, else
-///     `detail::readyElbowHint(ready right arm, K.right - K.up)` (the elbow toward the ready
-///     elbow's side, so the arm meets the ready pose).
+///     k_sidearm_open_end` (1/15, where the hand is fully open and the gun starts its arc back), `e
+///     = k_tube_in_end` when a tube gun is incoming (`P.incoming` engaged) and 1 otherwise, `B' =
+///     firingWeaponPose(state, aim, previous)` and `T_in` the right hand-over grip `grip(H, weapon,
+///     right)` (as the incoming rule) for an incoming tube gun, else the ready target `ready_T`:
+///     for `t_s < e` the right hand holds `k_grip` with target `grip(B', w_prev, right)` for `t_s <
+///     r` and `detail::slerpedHand(grip(B', w_prev, right), T_in, ease((t_s - r) / (e - r)),
+///     K.right)` after (the hand turns, it does not lerp, so it never flips between opposite
+///     forwards), and `open_share` `sidearmPutAwayOpenShare(t_s, e)` (opening on the grip, open on
+///     the way, closing over the last fifth of the blend; the blend's grip switch at its share 1/2
+///     falls where the hand is fully open, so the curl is continuous); from `t_s >= e` the rules
+///     above stand (the incoming tube gun's grip `grip(P.incoming.box, ...)`, equal to `T_in` at
+///     `e`). Its elbow hint turns by the same eased share from the side-arm hold's pole hint
+///     (`poleBendHint(right shoulder, holdElbowPole(state, aim.frame, holdClassForSlot(suit,
+///     previous, weapons)), K.right - K.up)`) to the incoming one: the hint the incoming tube rule
+///     gives for an incoming tube gun, else `detail::readyElbowHint(ready right arm, K.right -
+///     K.up)` (the elbow toward the ready elbow's side, so the arm meets the ready pose).
 ///   Open share: every arm's `open_share` is 0 except the right arm in the two side-arm rules; it
 ///   is in [0, 1]. At `t == 1` (the side arm settled) the right arm is `settledHoldArms`' right
 ///   arm with `open_share` 0.
@@ -1931,10 +1721,10 @@ namespace detail {
                                                     .incoming->box,
                                                 held_weapon, BodySide::k_right)
                                       : ready_right_hand;
-            double const share = stow_progress < k_sidearm_unseat_end
+            double const share = stow_progress < k_sidearm_open_end
                                      ? 0.0
-                                     : armReadyEase((stow_progress - k_sidearm_unseat_end) /
-                                                    (end - k_sidearm_unseat_end));
+                                     : armReadyEase((stow_progress - k_sidearm_open_end) /
+                                                    (end - k_sidearm_open_end));
             Vec3<double> const sidearm_hint = poleBendHint(
                 ready_right.shoulder,
                 holdElbowPole(state, aim.frame,
