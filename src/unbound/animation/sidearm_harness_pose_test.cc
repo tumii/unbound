@@ -1,4 +1,4 @@
-// The side arm's link from its headers: the rest rule (unbound/modelling/suit/sidearm_harness.hpp),
+// The side arm's link from its headers: the rest rule (unbound/modelling/suit/forearm_mounts.hpp),
 // sidearmLink, sidearmHarnessPose, the draw and put-away schedules, the right hand's open shares
 // and the turned hand target slerpedHand (animation/human_arm_pose.hpp).
 #include <gtest/gtest.h>
@@ -17,7 +17,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/modelling/suit/body.hpp"
-#include "unbound/modelling/suit/sidearm_harness.hpp"
+#include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
 

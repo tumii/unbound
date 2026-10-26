@@ -43,7 +43,7 @@
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/modelling/suit/sidearm_harness.hpp"
+#include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 

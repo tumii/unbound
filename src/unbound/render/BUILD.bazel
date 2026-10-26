@@ -2406,7 +2406,7 @@ cc_library(
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:rope",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/modelling:sidearm_harness",
+        "//unbound/modelling:forearm_mounts",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "//unbound/state:agent",

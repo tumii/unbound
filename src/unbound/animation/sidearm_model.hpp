@@ -6,7 +6,7 @@
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
-#include "unbound/modelling/suit/sidearm_harness.hpp"
+#include "unbound/modelling/suit/forearm_mounts.hpp"
 
 // The measuring model of the side arm's link (its clearance is measured, not met:
 // issue 26-10-19-07): the rested, drawn and put-away side arm on
