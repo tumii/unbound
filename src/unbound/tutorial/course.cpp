@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "unbound/common/angle.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
@@ -65,10 +66,89 @@ std::vector<RequiredZone> requiredZones() {
     for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
         out.push_back(RequiredZone{std::string(blockerZoneName(g)), true, g});
     }
+    for (Booth const& b : booths()) {
+        out.push_back(RequiredZone{boothZoneName(b), true, std::nullopt});
+    }
     return out;
 }
 
+constexpr std::size_t k_weapon_booth_count =
+    static_cast<std::size_t>(weapon::WeaponType::k_flag_throw) - 1;
+
+/// \brief The booths() table: every weapon from k_melee up to (not including) k_flag_throw, then
+///   the three armours.
+constexpr std::array<Booth, k_weapon_booth_count + 3> makeBooths() {
+    std::array<Booth, k_weapon_booth_count + 3> out{};
+    for (std::size_t i = 0; i < k_weapon_booth_count; ++i) {
+        out[i] = Booth{BoothKind::k_weapon, static_cast<weapon::WeaponType>(i + 1),
+                       suit::SuitType::k_light};
+    }
+    out[k_weapon_booth_count] =
+        Booth{BoothKind::k_suit, weapon::WeaponType::k_none, suit::SuitType::k_light};
+    out[k_weapon_booth_count + 1] =
+        Booth{BoothKind::k_suit, weapon::WeaponType::k_none, suit::SuitType::k_medium};
+    out[k_weapon_booth_count + 2] =
+        Booth{BoothKind::k_suit, weapon::WeaponType::k_none, suit::SuitType::k_heavy};
+    return out;
+}
+
+constexpr std::array<Booth, k_weapon_booth_count + 3> k_booths = makeBooths();
+
+/// \brief The inventory slot a weapon booth fills: by weapon::category.
+std::size_t boothSlot(weapon::WeaponType w) {
+    switch (weapon::category(w)) {
+        case weapon::WeaponCategoryType::k_side_arm:
+            return static_cast<std::size_t>(InventorySlot::k_weapon_1);
+        case weapon::WeaponCategoryType::k_small:
+            return static_cast<std::size_t>(InventorySlot::k_weapon_2);
+        case weapon::WeaponCategoryType::k_medium:
+            return static_cast<std::size_t>(InventorySlot::k_weapon_3);
+        case weapon::WeaponCategoryType::k_large:
+            return static_cast<std::size_t>(InventorySlot::k_weapon_4);
+        case weapon::WeaponCategoryType::k_arm:
+            return static_cast<std::size_t>(InventorySlot::k_arm);
+        default:
+            return static_cast<std::size_t>(InventorySlot::k_melee);
+    }
+}
+
 }  // namespace
+
+std::span<Booth const> booths() { return k_booths; }
+
+std::string boothZoneName(Booth const& b) {
+    if (b.kind == BoothKind::k_suit) return "booth_suit_" + std::string(suit::name(b.suit));
+    return "booth_" + std::string(weapon::name(b.weapon));
+}
+
+BoothResult boothEquip(Booth const& booth, suit::SuitType suit,
+                       std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
+                       std::uint8_t current_slot) {
+    std::size_t const slot = boothSlot(booth.weapon);
+    std::array<weapon::WeaponType, k_inventory_slot_count> next = weapons;
+    next[slot] = booth.weapon;
+    if (validateLoadout(Loadout{suit, next})) {
+        bool const arm = slot == static_cast<std::size_t>(InventorySlot::k_arm);
+        return BoothResult{BoothRefusal::k_none, next,
+                           arm ? current_slot : static_cast<std::uint8_t>(slot)};
+    }
+    BoothRefusal const reason = validateLoadout(Loadout{suit::SuitType::k_medium, next})
+                                    ? BoothRefusal::k_needs_medium
+                                    : BoothRefusal::k_needs_heavy;
+    return BoothResult{reason, weapons, current_slot};
+}
+
+BoothResult suitSwapWeapons(std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
+                            suit::SuitType suit, std::uint8_t current_slot) {
+    constexpr auto k_arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
+    std::array<weapon::WeaponType, k_inventory_slot_count> next = weapons;
+    std::size_t const positions = suit::weaponPositionCount(suit);
+    for (std::size_t n = positions + 1; n < k_arm_index; ++n) next[n] = weapon::WeaponType::k_none;
+    if (!validateLoadout(Loadout{suit, next})) next[k_arm_index] = weapon::WeaponType::k_none;
+    bool const keep = current_slot < k_inventory_slot_count && current_slot != k_arm_index &&
+                      next[current_slot] != weapon::WeaponType::k_none;
+    return BoothResult{BoothRefusal::k_none, next, keep ? current_slot : defaultSpawnSlot(next)};
+}
 
 std::span<BlockKind const> blockerSet(std::size_t group) {
     switch (group) {
@@ -217,6 +297,8 @@ CourseMap resolveCourseMap(GameMap const& map) {
     }
     course.valley_zone = findZone(map, k_valley_zone_name).value_or(0);
     course.bowl_zone = findZone(map, k_bowl_zone_name).value_or(0);
+    for (Booth const& b : booths())
+        course.booth_zone.push_back(findZone(map, boothZoneName(b)).value_or(0));
 
     for (std::string_view const name : {k_start_zone_name, k_boss_zone_name}) {
         std::optional<std::size_t> const zone = findZone(map, name);

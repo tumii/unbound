@@ -150,6 +150,62 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
     return used_now || (latch && !grounded_outside_target);
 }
 
+/// \brief What a booth hands out.
+enum class BoothKind : std::uint8_t { k_weapon, k_suit };
+
+/// \brief One booth: a weapon (kind k_weapon) or an armour (kind k_suit).
+struct Booth {
+    BoothKind kind = BoothKind::k_weapon;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    suit::SuitType suit = suit::SuitType::k_light;
+};
+
+/// \brief Every booth of the armory: one per WeaponType except k_none and k_flag_throw, in
+///   WeaponType order, then the light, medium and heavy armour. Pure.
+[[nodiscard]] std::span<Booth const> booths();
+
+/// \brief "booth_" + weapon::name(b.weapon) for a weapon booth, "booth_suit_" + suit::name(b.suit)
+///   ("light", "medium", "heavy") for an armour booth. Pure.
+[[nodiscard]] std::string boothZoneName(Booth const& b);
+
+/// \brief Why a weapon booth refused.
+enum class BoothRefusal : std::uint8_t { k_none, k_needs_medium, k_needs_heavy };
+
+/// \brief A booth's result: the set to apply and the slot to equip, or a refusal.
+struct BoothResult {
+    BoothRefusal refusal = BoothRefusal::k_none;
+    std::array<weapon::WeaponType, k_inventory_slot_count> weapons{};
+    std::uint8_t current_slot = 0;
+};
+
+/// \brief Weapon booth `booth.weapon` taken by a `suit` holding `weapons` (loadout form: the
+///   k_arm entry is the arm weapon, k_none for the default throw) with `current_slot` equipped.
+/// \detail The slot by weapon::category: side arm k_weapon_1, small k_weapon_2, medium
+///   k_weapon_3, large k_weapon_4, melee k_melee, arm k_arm. new = weapons with that slot set to
+///   booth.weapon. validateLoadout(Loadout{suit, new}): refusal k_none, weapons new, current_slot
+///   the booth's slot (unchanged `current_slot` for k_arm). Otherwise: weapons and current_slot
+///   unchanged, refusal k_needs_medium when validateLoadout(Loadout{k_medium, new}) holds, else
+///   k_needs_heavy (so large weapons on light or medium, and the protector, whose grenade slots
+///   only heavy carries, on light or medium). Taking the weapon already in that slot is a valid
+///   equip. Pure.
+/// \pre booth.kind == k_weapon; validateLoadout(Loadout{suit, weapons});
+///   weapons[current_slot] != k_none.
+[[nodiscard]] BoothResult boothEquip(
+    Booth const& booth, suit::SuitType suit,
+    std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
+    std::uint8_t current_slot);
+
+/// \brief The set and slot after swapping to `suit`: every position k_weapon_n with n >
+///   suit::weaponPositionCount(suit) emptied; then, if validateLoadout(Loadout{suit, set}) still
+///   fails, the k_arm entry emptied too; current slot = `current_slot` when it is still occupied
+///   and not k_arm, else defaultSpawnSlot(set). refusal is always k_none. The result validates for
+///   `suit` whenever the input set validated for some suit. Pure.
+/// \pre The k_arm entry is k_none or fitsArmSlot; melee is occupied; current_slot <
+///   k_inventory_slot_count.
+[[nodiscard]] BoothResult suitSwapWeapons(
+    std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons, suit::SuitType suit,
+    std::uint8_t current_slot);
+
 /// \brief The course as found in a map: indices into map.zones / map.spawn_zones, plus problems.
 struct CourseMap {
     /// Per phase: index into map.zones of the zone named targetZoneName(phase).
@@ -166,6 +222,8 @@ struct CourseMap {
     std::size_t start_spawn = 0;
     /// Index into map.spawn_zones of the first spawn zone linked to the "boss" zone.
     std::size_t boss_spawn = 0;
+    /// Per booths() entry, in that order: index into map.zones of the zone named boothZoneName.
+    std::vector<std::size_t> booth_zone;
     /// Empty iff the map carries a complete course; the indices above mean nothing otherwise.
     std::vector<std::string> problems;
 };
@@ -178,12 +236,15 @@ struct CourseMap {
 ///   names, in this order: every targetZoneName in phase order (each name once, at its first
 ///   occurrence: "roof_edge", "pillar_a".."pillar_d" and "roof" among them), then "start", "boss",
 ///   "valley", "bowl", then blockerZoneName(0..4) ("entry_1", "entry_2", "entry_3",
-///   "grenade_targets", "entry_4"). One `problems` line per defect;
+///   "grenade_targets", "entry_4"), then boothZoneName of every booths() entry in that order.
+///   booth_zone[b] = the zone named boothZoneName(booths()[b]) (0 when missing). One `problems`
+///   line per defect;
 ///   the checks run as passes in this order, each over the required names in that order:
 ///   (1) no zone with that name -> "course zone \"<name>\" missing"; (2) present but not
 ///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley, bowl or blocker
-///   zone without z_span -> "course zone \"<name>\" needs a z span"; (4) a blocker zone whose
-///   footprint AABB is narrower in x than n * 2 * k_block_half_thickness_mm (n = blockerSet size)
+///   zone or a booth zone without z_span -> "course zone \"<name>\" needs a z span"; (4) a blocker
+///   zone whose footprint AABB is narrower in x than n * 2 * k_block_half_thickness_mm (n =
+///   blockerSet size)
 ///   -> "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to
 ///   start / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\""
 ///   (skipped for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
