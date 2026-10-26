@@ -1896,3 +1896,36 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The melee grip on the left forearm armour: the arc and put-back progress and shares, meleeSlotBox
+# through rest, grab, arc and put-back, and humanArmPoses' melee rules.
+cc_test(
+    name = "melee_mount_test",
+    srcs = ["melee_mount_test.cc"],
+    deps = [
+        ":body_motion",
+        ":forearm_mount",
+        ":human_arm",
+        ":skeleton",
+        ":skeleton_frame",
+        ":weapon",
+        ":weapon_blend",
+        ":weapon_progress",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/kinematics:wrist_laser",
+        "//unbound/modelling:forearm_hull",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:agent_presentation",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
