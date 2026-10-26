@@ -16,8 +16,10 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/state/world.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
@@ -173,17 +175,23 @@ struct Harness {
     }
 };
 
-// An ego melee swing facing +x (yaw 0, pitch 0) from 300 mm west of the first block of `group`,
-// feet at the block's bottom face: a swing that reaches that block.
-MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
-    std::uint64_t const id = h.director.blockerIds(group)[0];
-    DeployableState const& block = *std::ranges::find_if(
+DeployableState const* findDeployable(Harness const& h, std::uint64_t id) {
+    auto const it = std::ranges::find_if(
         h.server.state().deployables, [id](DeployableState const& d) { return d.spawn.id == id; });
+    return it == h.server.state().deployables.end() ? nullptr : &*it;
+}
+
+// An ego melee swing whose light-suit capsule centre sits at the centre of the first block of
+// `group`: meleeReachesBlock's overlap case, which reaches whatever the melee range.
+MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
+    DeployableState const* block = findDeployable(h, h.director.blockerIds(group)[0]);
     MeleeSwingEvent swing;
     swing.owner = k_ego_agent_id;
+    double const half_height_mm =
+        suitCapsule(suit::SuitType::k_light).heightMm().numerical_value_in(mm) / 2.0;
     swing.position = Vec3Point<ExactLength>{
-        block.spawn.center.x - block.spawn.half_extents.x - 300 * mm, block.spawn.center.y,
-        block.spawn.center.z - block.spawn.half_extents.z};
+        block->spawn.center.x, block->spawn.center.y,
+        block->spawn.center.z - exactLengthFromMm(std::llround(half_height_mm))};
     return swing;
 }
 
@@ -455,9 +463,8 @@ TEST(TutorialDirectorTest, AnsweringTheNameAdvancesToKMoveLeftAndQueuesTheGreeti
     EXPECT_TRUE(h.director.view().tasks[0].done);
     EXPECT_TRUE(h.director.view().tasks[1].active);
     std::vector<std::string> const lines = h.director.takeTutorLines();
-    EXPECT_TRUE(std::ranges::any_of(lines, [](std::string const& line) {
-        return line.find("Ben") != std::string::npos;
-    })) << "the greeting names the player";
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0], "Nice to meet you, Ben!") << "the greeting comes first";
 }
 
 // -- Respawn anchors
@@ -626,8 +633,8 @@ TEST(TutorialDirectorTest, AnEmptyNameIsGreetedAsFriend) {
     h.tick();
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_move_left);
     std::vector<std::string> const lines = h.director.takeTutorLines();
-    EXPECT_TRUE(std::ranges::any_of(
-        lines, [](std::string const& line) { return line.find("friend") != std::string::npos; }));
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines[0], "Nice to meet you, friend!");
 }
 
 // -- Gates and widget rows across the whole course
@@ -801,6 +808,93 @@ TEST(TutorialDirectorTest, TasksRunFromTheGroupStartToTheActivePhase) {
     ASSERT_TRUE(h.director.view().completed);
     ASSERT_EQ(h.director.view().tasks.size(), tutorial::k_phase_count - 1);
     for (ui::TutorialTask const& task : h.director.view().tasks) EXPECT_TRUE(task.done);
+}
+
+// -- k_melee: the tutor removes a block an ego swing reaches
+// ---------------------------------------
+
+TEST(TutorialDirectorTest, AnotherAgentsSwingInReachLeavesTheMeleeBlock) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_melee);
+    if (HasFatalFailure()) return;
+    std::uint64_t const id = h.director.blockerIds(0)[0];
+    MeleeSwingEvent swing = swingReachingFirstBlock(h, 0);
+    swing.owner = tutorial::k_boss_agent_id;
+    h.tickWithEvents(WorldStepEvents{.melee_swings = {swing}});
+    h.tick();
+    EXPECT_NE(findDeployable(h, id), nullptr);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_melee);
+}
+
+TEST(TutorialDirectorTest, AnEgoSwingOutOfReachLeavesTheMeleeBlock) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_melee);
+    if (HasFatalFailure()) return;
+    std::uint64_t const id = h.director.blockerIds(0)[0];
+    MeleeSwingEvent swing = swingReachingFirstBlock(h, 0);
+    // Far west of the block, facing it (yaw 0 = +x): beyond any melee reach.
+    swing.position.x =
+        swing.position.x -
+        exactLengthFromMm(std::llround(
+            meleeOf(weapon::WeaponType::k_melee).range.numerical_value_in(mm) + 20000.0));
+    h.tickWithEvents(WorldStepEvents{.melee_swings = {swing}});
+    h.tick();
+    EXPECT_NE(findDeployable(h, id), nullptr);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_melee);
+}
+
+TEST(TutorialDirectorTest, AnEgoSwingInReachRemovesTheBlockByTheNextBeforeTickAndAdvances) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_melee);
+    if (HasFatalFailure()) return;
+    std::uint64_t const id = h.director.blockerIds(0)[0];
+    h.tickWithEvents(WorldStepEvents{.melee_swings = {swingReachingFirstBlock(h, 0)}});
+    h.tick();
+    EXPECT_EQ(findDeployable(h, id), nullptr);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_fire);
+}
+
+TEST(TutorialDirectorTest, EnteringTheArenaRemovesTheLastDoorsBlocks) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grenades);
+    if (HasFatalFailure()) return;
+    std::vector<std::uint64_t> const ids(h.director.blockerIds(4).begin(),
+                                         h.director.blockerIds(4).end());
+    ASSERT_FALSE(ids.empty());
+    for (std::uint64_t const id : ids) EXPECT_NE(findDeployable(h, id), nullptr) << "before";
+    completeActivePhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_arena);
+    h.tick();  // the entry effect applies in the next beforeTick
+    for (std::uint64_t const id : ids) EXPECT_EQ(findDeployable(h, id), nullptr) << id;
+}
+
+// -- Teams ------------------------------------------------------------------------------------
+
+TEST(TutorialDirectorTest, TheBossPlaysForCore) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_boss);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::optional<PlayerState> const boss = h.boss();
+    ASSERT_TRUE(boss.has_value());
+    EXPECT_EQ(boss->spawn.team_id, tutorial::k_core_team);
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.team_id, tutorial::k_deep_team);
+}
+
+TEST(TutorialDirectorTest, TeamsShowOnlyOnceCompletedAndTheSideViewNeverOpensBefore) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        int const p = static_cast<int>(h.director.phase());
+        EXPECT_FALSE(h.director.view().show_teams) << p;
+        EXPECT_FALSE(h.director.view().gates.side_view) << p;
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    EXPECT_TRUE(h.director.view().show_teams);
+    EXPECT_TRUE(h.director.view().gates.side_view);
 }
 
 // -- Smoke: every phase in order, from k_name to k_done
