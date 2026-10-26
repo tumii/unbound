@@ -92,8 +92,8 @@ cc_test(
     ],
 )
 
-# The tutorial map's layout relations and per-suit physics checks (the volcano and the
-# trench cannot be climbed, disc jumps reach B, the leg A walls lock, the
+# The tutorial map's layout relations and per-suit physics checks (no suit jets out of the
+# valley, a light suit skis to C, disc jumps reach B, the leg A walls lock, the
 # grapple from D hooks an orb).
 cc_test(
     name = "tutorial_map_test",

@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D17, O8
+Next: D23, O8
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -22,6 +22,12 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D14: Legs review must-fix: `setAgentArm` wrote the grapple or rubber grenade into `weapons[k_arm]`, as the plan's API sketch said, which made the arm slot selectable as a weapon during legs D and E; decided to keep the spawn-state invariant instead (the arm slot holds an entry only for a weapon arm) and sent it as round 1 with three header contract gaps.
 - D15: Ski to C (the plan's map test never lands on C: every run ends on the trench floor) filed as issue 26-10-26-19 under the plan's own fail-stop (no map reshaping), not a fix round.
 - D16: Legs reviewer and art critic ran in parallel on the same commit; the critic's second batch (eye-height views) settled both its should-fix items.
+- D17: Fourth batch: `PLAN-tutorial-terrain.md` and `PLAN-tutorial-redo.md` (both Pair normal) in parallel, as both plans allow; they share `steps.hpp` and likely `map_test.cc`, so terrain merges first and redo merges `main` before its own merge. Both committed to `main` first.
+- D18: Terrain fail-stop in step 2 (leg C ski test never lands on C): the valley terrain works; the test's controller held forward while jetting, a 45-degree jet that flies every run into C's column under the overhanging cap. Decided to land the valley and change the controller to steer like a player (release forward near C, release the jet above the cap top, searched), not to reshape C.
+- D19: Terrain round 1: the reviewer's east-end cliff (the East site override cut the valley blend: 25-42 m steps at x 58-60) and the art critic's south-east volcano crease as must-fix, plus the y = 60 seam, the strip spur, a leg C test asserting more than one landing, and stale wording; the jagged crater opening goes to issue 26-10-26-16, C's y = -60 steps stay filed (26-10-26-17).
+- D20: Redo round 1: the tutorial's map-screen gate opened the whole funnel-keys stage, so F1-F5 and F8 could move the ego to CORE or spectator; decided from the plan's Goal ("M and the spawn screen's loadout keys") that only M and the loadout digits open in a tutorial.
+- D21: Terrain round 1 fixed the east-end cliff, the volcano crease, the north seam and the strip spur but moved and created smaller steps (C's north face at x 48..62 up to ~20 m, the East site's north edge ~7.7 m, the belt edge ~4 m); filed them in issue 26-10-26-17 (a) instead of a geometry round 2, which the art critic allowed; only a docstring fix went back. Accepted the round's departures from the plan's Design text (valley east end eases inward, blend order after the strip, smoothed volcano foot, north seam constant `VALLEY_SEAM_Y`), all answering review findings.
+- D22: Redo round 2: the spawn screen's funnel panel still offered team, Auto and spectate buttons in a tutorial; same rule as D20 applied to clicks. The chat route (`/spec`, `/team`) predates the branch and is filed instead.
 
 ## Open points for the developer
 
@@ -29,7 +35,7 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
 - O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table) and P-MOV-12 (jump and jet on one frame).
 - O4: Map-east leg B: the developer first chose a gap derived from no-disc landings; the coder showed none fits (a light suit holding jet pulses on and lands without a disc anywhere from ~103 to ~221 m; best disc flights light 214.6, medium 125.9, heavy 100.0 m), so the developer chose to merge at 103 m and defer. Decision open in issue 26-10-26-15.
-- O7: Legs: leg C as built probably cannot be done by skiing (issue 26-10-26-19); playtest P-MOD-15 and decide the bowl/trench or the lesson.
+- O7 (closed by terrain): Legs: leg C as built probably cannot be done by skiing (issue 26-10-26-19); playtest P-MOD-15 and decide the bowl/trench or the lesson.
 - O6: Playtest P-MOD-14 is now the whole new tutorial (rooms, melee, teams); P-MAP-25 is the map geometry under its new name `tutorial`.
 - O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
 
@@ -80,3 +86,10 @@ After the boss the tutorial goes balcony, roof, then legs A-E (wall ride over th
 
 MERGED 5f108fe, 482 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (trimmed to stay under 45 KB); issues touched: 26-10-26-15 closed by the coder, 26-10-26-18 item (a) closed by the coder and its Where line updated, 26-10-26-19 and 26-10-26-20 filed with code links; PLAYTEST touched: P-MOD-15 (legs), P-MAP-25 no longer names the closed issue; KEYS touched: Tutorial section (attach from leg A, arm grants); MAP touched: course_dims `runScripted`; plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-legs/`.
+
+### PLAN-tutorial-terrain (Pair normal)
+
+The 2D valley is now the leg C bowl (the trench is gone): ~75 m deep, lip-free, flat floor; the volcano is one natural mountain with a round crater and a long north-east runout; pillar B stands on a rounded knoll; heightmap step 3 mm. The leg C ski test passes with a steering controller (orchestrator decision; the plan's controller flew into C's column), closing issue 26-10-26-19. One round (east-end cliff, volcano crease, north seam, strip spur, test relation, wording) plus a docstring fix; remaining terrain steps filed (26-10-26-17 (a)); art critic mergeable with them filed.
+
+MERGED 4bd2585, 482 tests + 2 smoke.
+Checklist: STATUS unchanged (the Tutorial bullet's facts hold; map geometry detail lives in the generator and MAP); issues touched: 26-10-26-19 closed by the coder, 26-10-26-16 rewritten for the crater, 26-10-26-17 rewritten (trench items dropped, steps listed, taste updated) with a second link at `valley_blend`; PLAYTEST touched: P-MAP-25 rewritten, P-MOD-15 leg C; KEYS unchanged; MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-terrain/`.
