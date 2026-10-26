@@ -14,6 +14,7 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
 
@@ -38,6 +39,19 @@ inline constexpr std::int32_t k_valley_stuck_ticks = 100;
 inline constexpr std::uint64_t k_boss_agent_id = 100;
 /// \brief The server-assigned id the tutor speaks as -- above the boss (100) and any bot id.
 inline constexpr std::uint64_t k_tutor_agent_id = 101;
+
+/// \brief The team the boss plays for: CORE (world/team_palette.hpp's team 1).
+inline constexpr std::uint8_t k_core_team = 1;
+/// \brief The team the ego plays for from its first spawn: DEEP (world/team_palette.hpp's team 2).
+inline constexpr std::uint8_t k_deep_team = 2;
+
+/// \brief The tutorial session's rules: rulesFor(ModeKind::k_roam) with team_count 2, so the ego
+///   can play for DEEP and the boss and bots for CORE. Every other field is roam's. Pure.
+[[nodiscard]] constexpr ModeRules tutorialModeRules() {
+    ModeRules rules = rulesFor(ModeKind::k_roam);
+    rules.team_count = 2;
+    return rules;
+}
 
 /// \brief The speed k_p_speed demands inside its zone: 25 m/s (90 km/h) -- comfortably past a
 ///   light suit's 10 m/s run, reached by skiing the drop into it.

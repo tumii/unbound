@@ -449,6 +449,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     overlays.show_scoreboard = k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab];
     if (overlays.show_scoreboard) {
         overlays.scoreboard = ui::scoreRowsFrom(*view.stats, roster, bots, state.bot_suit_memory);
+        if (context.tutorial != nullptr && !context.tutorial->show_teams) {
+            for (auto& row : overlays.scoreboard) row.team_id = 0;
+        }
     }
     overlays.match = context.match != nullptr ? *context.match : MatchHudView{};
     return out;

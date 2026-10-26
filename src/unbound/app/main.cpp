@@ -109,6 +109,7 @@
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/shell/view_policy.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -660,9 +661,8 @@ int main(int argc, char** argv) {
     // picker offers (it owns the GameServer, so this IS the mode's own
     // team_count). A pure CLIENT instead learns team_count from the server's
     // k_match_state broadcast -- see SessionView::team_count below.
-    unbound::ModeRules const mode_rules = tutorial_active
-                                              ? unbound::rulesFor(unbound::ModeKind::k_roam)
-                                              : unbound::modeRulesFromConfig(config);
+    unbound::ModeRules const mode_rules = tutorial_active ? unbound::tutorial::tutorialModeRules()
+                                                          : unbound::modeRulesFromConfig(config);
     int const effective_bots = tutorial_active ? 0 : config.bots;
     // A hosted slice_wars match needs the map's four-rule layout (rules/slice_wars.hpp) -- local
     // play (no host) is left alone: it behaves like a plain duel over the authored owners, which
@@ -1745,7 +1745,8 @@ int main(int argc, char** argv) {
         {
             unbound::MatchViewState const& match = view->match;
             match_view.mode = match.mode;
-            match_view.show = match.round_based || match.team_count > 0;
+            match_view.show = (match.round_based || match.team_count > 0) &&
+                              (!tutorial_active || tutorial_view.show_teams);
             switch (match.phase) {
                 case unbound::MatchPhase::k_warmup:
                     match_view.phase_name = "warmup";

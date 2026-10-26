@@ -120,6 +120,7 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
                 m_map->spawn_zones[m_course.boss_spawn].footprint, m_map->region_points);
             PlayerState const boss =
                 makeSpawnState(*m_map, anchor.x_mm, anchor.y_mm, bossLoadout(), 0 * ns);
+            (void)server.assignTeam(k_boss_agent_id, k_core_team);
             server.resetAgent(k_boss_agent_id, boss);
             m_boss_spawned = true;
             m_boss_dead = false;
@@ -146,7 +147,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
     if (!m_started) {
         m_started = true;
         server.assignSpectator(k_tutor_agent_id);
-        (void)server.assignTeam(0, 0);
+        (void)server.assignTeam(0, k_deep_team);
         PlayerState const spawn =
             spawnBodyAtAnchor(Loadout{suit::SuitType::k_light, step(m_phase).weapons}, 0 * ns);
         server.resetAgent(0, spawn);
@@ -379,6 +380,7 @@ void TutorialDirector::rebuildView() {
     m_view.awaiting_keys = row.rule == CompletionRule::k_keys_configured;
     m_view.show_energy_bar = has(Unlock::k_energy_bar);
     m_view.show_health_bars = has(Unlock::k_health_bars);
+    m_view.show_teams = has(Unlock::k_teams);
     m_view.marker = std::nullopt;
     if (auto const zone_index = m_course.target_zone[static_cast<std::size_t>(m_phase)];
         zone_index.has_value() && !m_completed) {

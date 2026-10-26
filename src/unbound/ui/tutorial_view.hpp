@@ -142,6 +142,10 @@ struct TutorialView {
     ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
     ///   finishes. Mirrors `awaiting_name`'s contract for the name dialog.
     bool awaiting_keys = false;
+    /// \brief Whether team scores and team tables show: the k_teams unlock (true once
+    ///   completed). While false in a tutorial session the shell hides the score element and
+    ///   draws the scoreboard as one table.
+    bool show_teams = false;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name
