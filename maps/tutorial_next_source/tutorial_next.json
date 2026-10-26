@@ -1,0 +1,70 @@
+{
+  "name": "tutorial_next",
+  "cell_size_mm": 2000,
+  "mirror": "none",
+  "layers": [
+    {
+      "heightmap": "tutorial_next_layer0.png",
+      "z_zero_mm": -60000,
+      "z_step_mm": 2
+    }
+  ],
+  "regions": [
+    {
+      "shape": "circle",
+      "sign": "solid",
+      "extent": "z_span",
+      "base_layer": 0,
+      "center_mm": [
+        -254000,
+        224000
+      ],
+      "radius_mm": 40000,
+      "z_min_mm": 48000,
+      "z_max_mm": 130000
+    },
+    {
+      "shape": "circle",
+      "sign": "void",
+      "extent": "z_span",
+      "base_layer": 0,
+      "center_mm": [
+        -254000,
+        224000
+      ],
+      "radius_mm": 15000,
+      "z_min_mm": 48000,
+      "z_max_mm": 131000
+    },
+    {
+      "shape": "polygon",
+      "sign": "void",
+      "extent": "z_span",
+      "base_layer": 0,
+      "points_mm": [
+        [
+          24000,
+          -3000
+        ],
+        [
+          58000,
+          -3000
+        ],
+        [
+          58000,
+          3000
+        ],
+        [
+          24000,
+          3000
+        ]
+      ],
+      "z_min_mm": -49000,
+      "z_max_mm": 40000
+    }
+  ],
+  "structures": [],
+  "zones": [],
+  "spawn_zones": [],
+  "objectives": []
+}
