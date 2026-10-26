@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Generates the tutorial map: one terrain layer around a 2D course strip, a volcano in the NW
-corner, the 2D gap's valley widened into the bowl between pillars B and C, the East building and
-pillars A-D.
+corner, the 2D gap's valley widened into the bowl between pillars B and C, the East building,
+pillars A-D, and the closed SW building with its booth floors, entered only through a leaky pipe
+from the East roof.
 
 Frame: x east, y north, origin at the map centre; metres unless a name ends in _MM.
 
-Deterministic (no RNG). Outputs (next to this script): tutorial.json and
-tutorial_layer0.png. Run from anywhere:
+Deterministic (the pipe's gaps come from a fixed-seed LCG, not Python's random). Outputs (next
+to this script): tutorial.json and tutorial_layer0.png. Run from anywhere:
 python3 maps/tutorial_source/gen_tutorial.py [--check]
 --check regenerates into memory and exits 1 naming the first output that differs from the file
 on disk.
@@ -70,6 +71,52 @@ BAND_RIPPLE = 0.5
 SW_SITE_X_MAX = -4.0
 SW_SITE_Y_MAX = -18.0
 EAST_SITE_X = (60.0, 166.0)
+SW_X1 = -4.0
+SW_Y1 = -18.0
+SW_WALL_Z0 = -5.0
+SW_ROOF_Z = 45.0
+PIPE_OPENING = {"y": (-28.0, -20.0), "z": (28.0, 36.0)}
+FLOOR_TOPS = (8.0, 15.0, 22.0, 29.0)
+ARMORY_X0 = -93.0
+PIPE_A = (70.0, -12.0, 39.0)
+PIPE_B = (-5.0, -24.0, 32.0)
+PIPE_R = 3.0
+PIPE_WALL = 0.3
+PIPE_SEGMENTS = 15
+PIPE_SWEEP_DEG = 270.0
+PIPE_GAP_SEED = 2610
+LCG_MUL = 1103515245
+LCG_ADD = 12345
+LCG_MOD = 1 << 31
+BOOTH_PAD = 2.5
+BOOTH_PAD_H = 0.1
+BOOTH_ZONE_H = 3.0
+BOOTH_COLOR = [0.85, 0.65, 0.2, 1.0]
+BOOTH_X0 = -16.0
+BOOTH_DX = 6.0
+BOOTH_ROWS_Y = (-30.0, -38.0, -46.0)
+ARM_KINDS = ("explosive", "impulse", "shock", "rubber")
+BOOTH_FLOORS = [
+    (FLOOR_TOPS[3], [["pistol", "shotgun", "thumper", "ball_launcher"]]),
+    (FLOOR_TOPS[2], [[w + "_s" for w in ("chaingun", "disc_launcher", "shuriken_launcher",
+                                         "impaler", "impaler_ex", "grenade_launcher")]]),
+    (FLOOR_TOPS[1], [[w + "_m" for w in ("chaingun", "disc_launcher", "shuriken_launcher",
+                                         "impaler", "impaler_ex", "grenade_launcher")]]),
+    (FLOOR_TOPS[0], [[w + "_l" for w in ("chaingun", "disc_launcher", "shuriken_launcher",
+                                         "impaler", "impaler_ex", "grenade_launcher")]
+                     + ["mortar", "boom_blaster"]]),
+    (LOWLAND_Z, [["melee", "shock_lance", "railgun", "grapple", "protector", "marker"],
+                 ["grenade_%s_%s" % (m, k) for m in ("impact", "bouncy", "sticky")
+                  for k in ARM_KINDS],
+                 ["%s_%s" % (m, k) for m in ("mine", "ground_mine") for k in ARM_KINDS]]),
+]
+SUIT_BOOTHS = [("suit_light", FLOOR_TOPS[1], -25.0), ("suit_medium", FLOOR_TOPS[1], -31.0),
+               ("suit_heavy", FLOOR_TOPS[0], -37.0)]
+PIPE_MOUTH_ZONE = (66.0, 72.0, -15.0, -9.0)
+PIPE_MOUTH_ZONE_H = 6.0
+TOP_FLOOR_ZONE = (-21.0, -5.0, -32.0, -19.0)
+TOP_FLOOR_ZONE_H = 4.0
+TOP_FLOOR_SPAWN = (-13.0, -26.0)
 EAST_SITE_HALF_Y = 24.0
 
 SLAB_X = (58.0, 160.0)
@@ -509,6 +556,85 @@ def east_building():
     return out
 
 
+def sw_building():
+    """The SW building: north, east, south and west walls WALL_T thick from SW_WALL_Z0 to
+    SW_ROOF_Z (south and west along the map border), the east wall open only at PIPE_OPENING, a
+    roof over the whole site and one slab per FLOOR_TOPS entry spanning x ARMORY_X0 to the east
+    wall's inner face and y from the south wall's inner face to the north wall's."""
+    x_map0, y_map0 = sample_x(0), sample_y(0)
+    wx0 = SW_X1 - WALL_T
+    oy, oz = PIPE_OPENING["y"], PIPE_OPENING["z"]
+    out = [
+        box(x_map0, SW_X1, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(wx0, SW_X1, y_map0, oy[0], SW_WALL_Z0, SW_ROOF_Z),
+        box(wx0, SW_X1, oy[1], SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(wx0, SW_X1, oy[0], oy[1], SW_WALL_Z0, oz[0]),
+        box(wx0, SW_X1, oy[0], oy[1], oz[1], SW_ROOF_Z),
+        box(x_map0, SW_X1, y_map0, y_map0 + WALL_T, SW_WALL_Z0, SW_ROOF_Z),
+        box(x_map0, x_map0 + WALL_T, y_map0, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z),
+    ]
+    for top in FLOOR_TOPS:
+        out.append(box(ARMORY_X0, wx0, y_map0 + WALL_T, SW_Y1 - WALL_T, top - 1, top))
+    return out
+
+
+def pipe_gap_clocks():
+    """The clock hour of each pipe segment's open quarter: 12 for segment 0, then
+    1 + ((s >> 16) % 12) for segment i >= 1, with s_1 = PIPE_GAP_SEED and
+    s_{i+1} = (LCG_MUL * s_i + LCG_ADD) mod LCG_MOD."""
+    out = [12]
+    seed = PIPE_GAP_SEED
+    for _ in range(1, PIPE_SEGMENTS):
+        out.append(1 + ((seed >> 16) % 12))
+        seed = (LCG_MUL * seed + LCG_ADD) % LCG_MOD
+    return out
+
+
+def leaky_pipe():
+    """PIPE_SEGMENTS concave arcs of radius PIPE_R along the axis PIPE_A -> PIPE_B in equal plan
+    steps, each sweeping PIPE_SWEEP_DEG with its open quarter centred at the clock hour from
+    pipe_gap_clocks (looking along travel: 12 top, 3 right, 6 bottom), rounded at the gap's lips."""
+    ax, ay, az = PIPE_A
+    bx, by, bz = PIPE_B
+    plan = math.hypot(bx - ax, by - ay)
+    yaw = round(math.degrees(math.atan2(by - ay, bx - ax)) - 90.0, 6)
+    out = []
+    for i, hour in enumerate(pipe_gap_clocks()):
+        t = (i + 0.5) / PIPE_SEGMENTS
+        open_deg = (180.0 - 30.0 * hour) % 360.0
+        out.append({"kind": "arc",
+                    "center_mm": [mm(lerp(ax, bx, t)), mm(lerp(ay, by, t)), mm(lerp(az, bz, t))],
+                    "yaw_deg": yaw, "length_mm": mm(plan / PIPE_SEGMENTS),
+                    "slope": round((bz - az) / plan, 9), "radius_mm": mm(PIPE_R),
+                    "thickness_mm": mm(PIPE_WALL), "sweep_start_deg": (open_deg + 45.0) % 360.0,
+                    "sweep_deg": PIPE_SWEEP_DEG, "edge": "rounded"})
+    return out
+
+
+def booths():
+    """(name, centre x, centre y, floor top) per booth: the BOOTH_FLOORS weapons in rows
+    BOOTH_ROWS_Y with centres BOOTH_DX apart westward from BOOTH_X0, then SUIT_BOOTHS on row B."""
+    out = []
+    for top, rows in BOOTH_FLOORS:
+        for row_y, names in zip(BOOTH_ROWS_Y, rows):
+            out += [(n, BOOTH_X0 - BOOTH_DX * k, row_y, top) for k, n in enumerate(names)]
+    out += [(n, x, BOOTH_ROWS_Y[1], top) for n, top, x in SUIT_BOOTHS]
+    return out
+
+
+def booth_pads():
+    """A BOOTH_PAD square pad BOOTH_PAD_H tall on its floor's top, coloured BOOTH_COLOR, per
+    booth."""
+    h = BOOTH_PAD / 2
+    out = []
+    for _, cx, cy, top in booths():
+        pad = box(cx - h, cx + h, cy - h, cy + h, top, top + BOOTH_PAD_H)
+        pad["fill_color"] = BOOTH_COLOR
+        out.append(pad)
+    return out
+
+
 def clock_deg(hour):
     return 90.0 - 30.0 * hour
 
@@ -548,8 +674,11 @@ def pillars():
 
 
 def structures():
+    """Every structure record: the old step and house, the East building, pillars A-D with their
+    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe and the booth pads."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
-            leg_a_walls() + leg_e_orbs())
+            leg_a_walls() + leg_e_orbs() + sw_building() +
+            leaky_pipe() + booth_pads())
 
 
 def rect(x0, x1, y0, y1):
@@ -571,6 +700,11 @@ def circle(cx, cy, r):
 
 
 def zones():
+    """Every course zone: the strip's old zones, gap, valley, the room entries and rooms,
+    grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one
+    booth_<name> per booths() entry over its pad (span floor top to + BOOTH_ZONE_H), pipe_mouth on
+    the roof's edge at the pipe's mouth (TOP_Z to + PIPE_MOUTH_ZONE_H) and top_floor (the top
+    floor slab to + TOP_FLOOR_ZONE_H)."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
         if xs is None:
@@ -605,10 +739,21 @@ def zones():
                           TOP_Z + ZONE_H))
     out.append(course("bowl", poly(BOWL_ZONE["x"][0], BOWL_ZONE["x"][1], BOWL_ZONE["y"][0],
                                    BOWL_ZONE["y"][1]), BOWL_ZONE["z"][0], BOWL_ZONE["z"][1]))
+    h = BOOTH_PAD / 2
+    for name, cx, cy, top in booths():
+        out.append(course("booth_" + name, poly(cx - h, cx + h, cy - h, cy + h), top,
+                          top + BOOTH_ZONE_H))
+    out.append(course("pipe_mouth", poly(*PIPE_MOUTH_ZONE), TOP_Z, TOP_Z + PIPE_MOUTH_ZONE_H))
+    out.append(course("top_floor", poly(*TOP_FLOOR_ZONE), FLOOR_TOPS[3],
+                      FLOOR_TOPS[3] + TOP_FLOOR_ZONE_H))
     return out
 
 
 def spawn_zones(zone_list):
+    """A team-0 spawn circle of SPAWN_RADIUS per anchor, linked by index to its course zone in
+    `zone_list` and spanning its surface +- SPAWN_HALF_SPAN: start, step, bowl_exit, building,
+    gap, boss, room_4, roof, roof_edge, top_floor (at TOP_FLOOR_SPAWN on the top floor slab) and
+    each pillar top."""
     index = {z["name"]: i for i, z in enumerate(zone_list)}
     house_top = OLD_HOUSE["center"][2] + OLD_HOUSE["half"][2]
     room_4 = ROOMS[3]["x"]
@@ -622,6 +767,7 @@ def spawn_zones(zone_list):
         ("room_4", ((3 * room_4[0] + room_4[1]) / 4, 0.0), FLOOR_Z),
         ("roof", (100.0, 0.0), TOP_Z),
         ("roof_edge", ROOF_EDGE_SPAWN, TOP_Z),
+        ("top_floor", TOP_FLOOR_SPAWN, FLOOR_TOPS[3]),
     ] + [(p["name"], p["center"], TOP_Z) for p in PILLARS]
     out = []
     for name, (cx, cy), surface in anchors:

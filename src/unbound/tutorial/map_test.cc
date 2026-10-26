@@ -28,6 +28,9 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/structure/structure_primitive.hpp"
@@ -356,11 +359,11 @@ TEST(TutorialMapTest, LegBGapIsTheDesignedGap) {
 
 TEST(TutorialMapTest, CourseZonesExistOnceWithASpan) {
     std::vector<std::string> const names = {
-        "start",         "move_left", "move_right", "step",     "bowl_exit",       "building",
-        "gap",           "valley",    "entry_1",    "entry_2",  "entry_3",         "entry_4",
-        "room_1",        "room_2",    "room_3",     "room_4",   "grenade_targets", "boss",
-        "balcony_north", "roof",      "roof_edge",  "pillar_a", "pillar_b",        "pillar_c",
-        "pillar_d"};
+        "start",         "move_left",  "move_right", "step",     "bowl_exit",       "building",
+        "gap",           "valley",     "entry_1",    "entry_2",  "entry_3",         "entry_4",
+        "room_1",        "room_2",     "room_3",     "room_4",   "grenade_targets", "boss",
+        "balcony_north", "roof",       "roof_edge",  "pillar_a", "pillar_b",        "pillar_c",
+        "pillar_d",      "pipe_mouth", "top_floor"};
     for (std::string const& name : names) {
         auto const count = std::count_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
                                          [&](MapZone const& z) { return z.name == name; });
@@ -749,6 +752,264 @@ TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbInEverySuit) {
                                 [](course_dims::Sample const& s) { return s.grapple_attached; }))
             << "suit " << static_cast<int>(suit);
     }
+}
+
+// -- SW building -----------------------------------------------------------------------------
+
+constexpr double k_sw_x1 = -4.0;
+constexpr double k_sw_y1 = -18.0;
+constexpr double k_sw_roof_z = 45.0;
+constexpr double k_armory_x0 = -93.0;
+constexpr std::array<double, 4> k_floor_tops = {8.0, 15.0, 22.0, 29.0};
+constexpr double k_opening_y0 = -28.0;
+constexpr double k_opening_y1 = -20.0;
+constexpr double k_opening_z0 = 28.0;
+constexpr double k_opening_z1 = 36.0;
+
+TEST(TutorialMapArmoryTest, TheEastWallIsSolidExceptAtThePipeOpening) {
+    double const x = k_sw_x1 - 0.5;
+    for (double y = -239.0; y <= -19.0; y += 2.0) {
+        for (double z = 0.0; z <= 44.0; z += 2.0) {
+            bool const in_opening =
+                y >= k_opening_y0 && y <= k_opening_y1 && z >= k_opening_z0 && z <= k_opening_z1;
+            if (!in_opening) EXPECT_TRUE(solidAt(x, y, z)) << y << "," << z;
+        }
+    }
+    EXPECT_FALSE(
+        solidAt(x, (k_opening_y0 + k_opening_y1) / 2.0, (k_opening_z0 + k_opening_z1) / 2.0));
+}
+
+TEST(TutorialMapArmoryTest, TheNorthWallIsSolid) {
+    double const y = k_sw_y1 - 0.5;
+    for (double x = -269.0; x <= -5.0; x += 2.0) {
+        for (double z = 0.0; z <= 44.0; z += 2.0) {
+            EXPECT_TRUE(solidAt(x, y, z)) << x << "," << z;
+        }
+    }
+}
+
+TEST(TutorialMapArmoryTest, TheRoofCoversTheSite) {
+    for (double x = -268.0; x <= k_sw_x1 - 2.0; x += 4.0) {
+        for (double y = -238.0; y <= k_sw_y1 - 2.0; y += 4.0) {
+            EXPECT_TRUE(solidAt(x, y, k_sw_roof_z - 0.5)) << x << "," << y;
+        }
+    }
+}
+
+TEST(TutorialMapArmoryTest, FourSlabsSpanTheEastThirdOverAnOpenAtrium) {
+    constexpr double k_y = -150.0;  // clear of the booth rows
+    for (double top : k_floor_tops) {
+        for (double x : {k_armory_x0 + 0.5, -50.0, k_sw_x1 - 1.5}) {
+            EXPECT_NEAR(surface(x, k_y, top + 0.5), top, k_quantum) << top << " x=" << x;
+        }
+        EXPECT_FALSE(solidAt(k_armory_x0 - 0.5, k_y, top - 0.5)) << top;
+        for (double x = -260.0; x < k_armory_x0; x += 20.0) {
+            EXPECT_FALSE(solidAt(x, k_y, top - 0.5)) << top << " x=" << x;
+        }
+    }
+}
+
+// -- Leaky pipe ------------------------------------------------------------------------------
+
+constexpr std::array<double, 3> k_pipe_a = {70.0, -12.0, 39.0};
+constexpr std::array<double, 3> k_pipe_b = {-5.0, -24.0, 32.0};
+constexpr double k_pipe_r = 3.0;
+constexpr std::size_t k_pipe_segments = 15;
+
+/// \brief The arcs whose axis midpoint lies within 1 m (plan) of the A-B segment, ordered from A.
+std::vector<StructurePrimitive> pipeArcs() {
+    double const ex = k_pipe_b[0] - k_pipe_a[0];
+    double const ey = k_pipe_b[1] - k_pipe_a[1];
+    double const len2 = ex * ex + ey * ey;
+    std::vector<std::pair<double, StructurePrimitive>> found;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_arc) continue;
+        double const x = st.center_x_mm / 1000.0;
+        double const y = st.center_y_mm / 1000.0;
+        double const t =
+            std::clamp(((x - k_pipe_a[0]) * ex + (y - k_pipe_a[1]) * ey) / len2, 0.0, 1.0);
+        if (std::hypot(x - (k_pipe_a[0] + t * ex), y - (k_pipe_a[1] + t * ey)) <= 1.0) {
+            found.emplace_back(t, st);
+        }
+    }
+    std::sort(found.begin(), found.end(),
+              [](auto const& a, auto const& b) { return a.first < b.first; });
+    std::vector<StructurePrimitive> arcs;
+    for (auto const& f : found) arcs.push_back(f.second);
+    return arcs;
+}
+
+/// \brief The open quarter's centre angle of `arc`, degrees in [0, 360), 0 below the axis.
+double openCentreDeg(StructurePrimitive const& arc) {
+    double const deg =
+        (arc.sweep_start_rad + arc.sweep_rad + (2.0 * std::numbers::pi - arc.sweep_rad) / 2.0) *
+        180.0 / std::numbers::pi;
+    return std::fmod(std::fmod(deg, 360.0) + 360.0, 360.0);
+}
+
+TEST(TutorialMapArmoryTest, FifteenPipeSegmentsLieInOrderOnTheLineWithEqualSpacing) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    double const plan_len = std::hypot(k_pipe_b[0] - k_pipe_a[0], k_pipe_b[1] - k_pipe_a[1]);
+    for (std::size_t i = 0; i < arcs.size(); ++i) {
+        double const t = (static_cast<double>(i) + 0.5) / static_cast<double>(k_pipe_segments);
+        for (std::size_t c = 0; c < 3; ++c) {
+            double const want = k_pipe_a[c] + t * (k_pipe_b[c] - k_pipe_a[c]);
+            double const got = c == 0   ? arcs[i].center_x_mm
+                               : c == 1 ? arcs[i].center_y_mm
+                                        : arcs[i].center_z_mm;
+            EXPECT_NEAR(got / 1000.0, want, 0.01) << "segment " << i << " axis " << c;
+        }
+        if (i > 0) {
+            double const step = std::hypot(arcs[i].center_x_mm - arcs[i - 1].center_x_mm,
+                                           arcs[i].center_y_mm - arcs[i - 1].center_y_mm);
+            EXPECT_NEAR(step / 1000.0, plan_len / static_cast<double>(k_pipe_segments), 0.01) << i;
+        }
+    }
+}
+
+TEST(TutorialMapArmoryTest, EveryPipeSegmentIsAThreeQuarterPipeWithItsGapOnTheClock) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    for (std::size_t i = 0; i < arcs.size(); ++i) {
+        EXPECT_NEAR(arcs[i].sweep_rad * 180.0 / std::numbers::pi, 270.0, 1e-3) << i;
+        EXPECT_TRUE(arcs[i].arc_concave) << i;
+        double const centre = openCentreDeg(arcs[i]);
+        double const off = std::fmod(centre + 1e-3, 30.0);
+        EXPECT_LT(off, 2e-3) << "segment " << i << " gap at " << centre;
+    }
+    EXPECT_NEAR(openCentreDeg(arcs[0]), 180.0, 1e-3) << "segment 0's gap is at 12 o'clock";
+}
+
+TEST(TutorialMapArmoryTest, ThePipeRidesFromTheRoofTopToTheTopFloor) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    double const dz = (arcs[1].center_z_mm - arcs[0].center_z_mm) / 1000.0;
+    double const mouth_axis_z = arcs.front().center_z_mm / 1000.0 - dz / 2.0;
+    double const end_axis_z = arcs.back().center_z_mm / 1000.0 + dz / 2.0;
+    EXPECT_NEAR(arcs.front().radius_mm / 1000.0, k_pipe_r, 1e-3);
+    EXPECT_NEAR(mouth_axis_z - arcs.front().radius_mm / 1000.0, k_top_z, 0.05);
+    EXPECT_NEAR(end_axis_z - arcs.back().radius_mm / 1000.0, k_floor_tops.back(), 0.05);
+}
+
+TEST(TutorialMapArmoryTest, ThePipeStaysClearOfTheTwoDSlice) {
+    for (StructurePrimitive const& arc : pipeArcs()) {
+        double const half = arc.length_mm / 2.0;
+        double const outer = arc.radius_mm + arc.thickness_mm;
+        for (double sign : {-1.0, 1.0}) {
+            // Local +y runs along travel; yaw is the heading minus 90 degrees.
+            double const heading = arc.yaw_rad + std::numbers::pi / 2.0;
+            double const end_y = arc.center_y_mm + sign * half * std::sin(heading);
+            EXPECT_GE(std::abs(end_y) - outer, 500.0) << arc.center_x_mm;
+        }
+    }
+}
+
+// -- Booths ----------------------------------------------------------------------------------
+
+/// \brief The floor top a booth for a weapon of category `c` stands on, metres.
+double boothFloor(weapon::WeaponCategoryType c) {
+    switch (c) {
+        case weapon::WeaponCategoryType::k_side_arm:
+            return k_floor_tops[3];
+        case weapon::WeaponCategoryType::k_small:
+            return k_floor_tops[2];
+        case weapon::WeaponCategoryType::k_medium:
+            return k_floor_tops[1];
+        case weapon::WeaponCategoryType::k_large:
+            return k_floor_tops[0];
+        default:
+            return k_lowland_z;
+    }
+}
+
+/// \brief How many zones of the tutorial map are named `name`.
+long zoneCount(std::string_view name) {
+    return std::count_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
+                         [&](MapZone const& z) { return z.name == name; });
+}
+
+TEST(TutorialMapArmoryTest, EveryWeaponHasOneBoothOnItsCategorysFloor) {
+    for (auto i = std::uint8_t{1}; i < static_cast<std::uint8_t>(weapon::WeaponType::k_count);
+         ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (w == weapon::WeaponType::k_flag_throw) continue;
+        std::string const name = "booth_" + std::string(weapon::name(w));
+        ASSERT_EQ(zoneCount(name), 1) << name;
+        MapZone const& zone = zoneNamed(name);
+        EXPECT_EQ(zone.kind, MapZoneKind::k_course) << name;
+        ASSERT_TRUE(zone.z_span.has_value()) << name;
+        double const tol = boothFloor(weapon::category(w)) == k_lowland_z ? 0.1 : k_quantum;
+        EXPECT_NEAR(zone.z_span->min_mm / 1000.0, boothFloor(weapon::category(w)), tol) << name;
+    }
+}
+
+TEST(TutorialMapArmoryTest, TheSuitBoothsStandOnTheirFloors) {
+    std::vector<std::pair<std::string, double>> const suits = {
+        {"booth_suit_light", k_floor_tops[1]},
+        {"booth_suit_medium", k_floor_tops[1]},
+        {"booth_suit_heavy", k_floor_tops[0]}};
+    for (auto const& [name, top] : suits) {
+        ASSERT_EQ(zoneCount(name), 1) << name;
+        ASSERT_TRUE(zoneNamed(name).z_span.has_value()) << name;
+        EXPECT_NEAR(zoneNamed(name).z_span->min_mm / 1000.0, top, k_quantum) << name;
+    }
+}
+
+/// \brief Every zone whose name starts with "booth_".
+std::vector<MapZone const*> boothZones() {
+    std::vector<MapZone const*> out;
+    for (MapZone const& z : tutorialMap().zones) {
+        if (z.name.starts_with("booth_")) out.push_back(&z);
+    }
+    return out;
+}
+
+TEST(TutorialMapArmoryTest, EveryBoothHasAPadUnderItsFootprint) {
+    std::vector<MapZone const*> const booths = boothZones();
+    ASSERT_FALSE(booths.empty());
+    for (MapZone const* z : booths) {
+        ASSERT_TRUE(z->z_span.has_value()) << z->name;
+        RegionPoint const c = planShapeAnchorMm(z->footprint, tutorialMap().region_points);
+        double const bottom = z->z_span->min_mm;
+        bool const padded = std::any_of(
+            tutorialMap().structures.begin(), tutorialMap().structures.end(),
+            [&](StructurePrimitive const& st) {
+                double const top = st.center_z_mm + st.half_z_mm;
+                return st.kind == StructureKind::k_box && top >= bottom && top <= bottom + 500.0 &&
+                       structureContainsPoint(st, Vec3<double>{c.x_mm, c.y_mm, top - 1.0});
+            });
+        EXPECT_TRUE(padded) << z->name;
+    }
+}
+
+// Booths on different floors stack in plan by design; footprints overlap only within one floor.
+TEST(TutorialMapArmoryTest, NoTwoBoothFootprintsOnAFloorOverlap) {
+    std::vector<MapZone const*> const booths = boothZones();
+    for (MapZone const* z : booths) ASSERT_TRUE(z->z_span.has_value()) << z->name;
+    for (std::size_t i = 0; i < booths.size(); ++i) {
+        RegionAabbMm const a = planShapeAabbMm(booths[i]->footprint, tutorialMap().region_points);
+        for (std::size_t j = i + 1; j < booths.size(); ++j) {
+            if (booths[i]->z_span->max_mm <= booths[j]->z_span->min_mm ||
+                booths[j]->z_span->max_mm <= booths[i]->z_span->min_mm) {
+                continue;
+            }
+            RegionAabbMm const b =
+                planShapeAabbMm(booths[j]->footprint, tutorialMap().region_points);
+            bool const overlap = a.min_x_mm < b.max_x_mm && b.min_x_mm < a.max_x_mm &&
+                                 a.min_y_mm < b.max_y_mm && b.min_y_mm < a.max_y_mm;
+            EXPECT_FALSE(overlap) << booths[i]->name << " / " << booths[j]->name;
+        }
+    }
+}
+
+// -- Pipe mouth, top floor and its spawn ------------------------------------------------------
+
+TEST(TutorialMapArmoryTest, ASpawnZoneIsLinkedToTheTopFloor) {
+    auto const index =
+        static_cast<std::int32_t>(&zoneNamed("top_floor") - tutorialMap().zones.data());
+    EXPECT_TRUE(std::any_of(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
+                            [&](SpawnZone const& s) { return s.zone_index == index; }));
 }
 
 }  // namespace

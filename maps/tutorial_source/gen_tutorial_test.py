@@ -1,6 +1,7 @@
 """gen_tutorial.py against its docstring: writing reproduces the checked-in outputs, --check exits 0
 when both match and 1 naming the first differing output, build() returns {file name: bytes},
-read_png16 gives rows with row 0 southmost; the terrain functions match their docstrings."""
+read_png16 gives rows with row 0 southmost; the terrain functions match their docstrings; the SW
+building, the leaky pipe and the booths match theirs."""
 import json
 import math
 import os
@@ -254,6 +255,89 @@ class GenTutorialRoundOneTest(unittest.TestCase):
                                    msg="x=%g" % x)
             checked += 1
         self.assertEqual(checked, len(g.STRIP_PROFILE_M))
+
+
+class GenTutorialArmoryTest(unittest.TestCase):
+    """sw_building, pipe_gap_clocks, leaky_pipe, booths and booth_pads against their docstrings."""
+
+    def test_sw_building_is_boxes_reaching_the_roof(self):
+        g = gen_tutorial
+        parts = g.sw_building()
+        self.assertTrue(parts)
+        for p in parts:
+            self.assertEqual(p["kind"], "box")
+            self.assertLessEqual(p["center_mm"][2] + p["half_mm"][2], g.mm(g.SW_ROOF_Z))
+        self.assertTrue(any(p["center_mm"][2] + p["half_mm"][2] == g.mm(g.SW_ROOF_Z)
+                            for p in parts))
+        for top in g.FLOOR_TOPS:
+            self.assertTrue(any(p["center_mm"][2] + p["half_mm"][2] == g.mm(top) for p in parts),
+                            top)
+
+    def test_pipe_gap_clocks_start_at_twelve_and_stay_on_the_clock(self):
+        g = gen_tutorial
+        clocks = g.pipe_gap_clocks()
+        self.assertEqual(len(clocks), g.PIPE_SEGMENTS)
+        self.assertEqual(clocks[0], 12)
+        for h in clocks:
+            self.assertIn(h, range(1, 13))
+        self.assertEqual(g.pipe_gap_clocks(), clocks)
+
+    def test_leaky_pipe_segments_are_three_quarter_arcs_gapped_at_their_clock(self):
+        g = gen_tutorial
+        arcs = g.leaky_pipe()
+        self.assertEqual(len(arcs), g.PIPE_SEGMENTS)
+        for i, (arc, h) in enumerate(zip(arcs, g.pipe_gap_clocks())):
+            self.assertEqual(arc["kind"], "arc", i)
+            self.assertEqual(arc["radius_mm"], g.mm(g.PIPE_R), i)
+            self.assertAlmostEqual(arc["sweep_deg"], g.PIPE_SWEEP_DEG, i)
+            self.assertEqual(arc["edge"], "rounded", i)
+            gap = (arc["sweep_start_deg"] + arc["sweep_deg"] + (360.0 - arc["sweep_deg"]) / 2.0)
+            # 12 o'clock is straight up (180 from the zero below the axis), 3 is local +x (90).
+            self.assertAlmostEqual(gap % 360.0, (180.0 - 30.0 * h) % 360.0, 6, i)
+
+    def test_leaky_pipe_steps_equally_in_plan_from_a_to_b(self):
+        g = gen_tutorial
+        arcs = g.leaky_pipe()
+        steps = [math.dist(a["center_mm"][:2], b["center_mm"][:2]) for a, b in zip(arcs, arcs[1:])]
+        for s in steps:
+            self.assertAlmostEqual(s, steps[0], delta=2.0)
+        self.assertLess(math.dist(arcs[0]["center_mm"][:2], [g.mm(c) for c in g.PIPE_A[:2]]),
+                        math.dist(arcs[-1]["center_mm"][:2], [g.mm(c) for c in g.PIPE_A[:2]]))
+
+    def test_booths_are_unique_rows_westward_on_known_floors(self):
+        g = gen_tutorial
+        booths = g.booths()
+        names = [b[0] for b in booths]
+        self.assertEqual(len(names), len(set(names)))
+        rows = {}
+        for name, x, y, top in booths:
+            self.assertIn(y, g.BOOTH_ROWS_Y, name)
+            self.assertIn(top, g.FLOOR_TOPS + (g.LOWLAND_Z,), name)
+            if not name.startswith("suit_"):
+                rows.setdefault((top, y), []).append(x)
+        for key, xs in rows.items():
+            for a, b in zip(xs, xs[1:]):
+                self.assertAlmostEqual(a - b, g.BOOTH_DX, msg=key)
+        self.assertTrue(all(n.startswith("suit_") for n in names[-len(g.SUIT_BOOTHS):]))
+        for _, _, y, _ in booths[-len(g.SUIT_BOOTHS):]:
+            self.assertEqual(y, g.BOOTH_ROWS_Y[1])
+
+    def test_booth_pads_sit_on_their_floor_under_each_booth(self):
+        g = gen_tutorial
+        booths = g.booths()
+        pads = g.booth_pads()
+        self.assertEqual(len(pads), len(booths))
+        for (name, x, y, top), pad in zip(booths, pads):
+            self.assertEqual(pad["center_mm"][:2], [g.mm(x), g.mm(y)], name)
+            self.assertEqual(pad["center_mm"][2] - pad["half_mm"][2], g.mm(top), name)
+            self.assertEqual(2 * pad["half_mm"][2], g.mm(g.BOOTH_PAD_H), name)
+            self.assertEqual(2 * pad["half_mm"][0], g.mm(g.BOOTH_PAD), name)
+            self.assertEqual(pad["fill_color"], g.BOOTH_COLOR, name)
+
+    def test_every_booth_has_a_course_zone(self):
+        names = [z.get("name") for z in gen_tutorial.zones()]
+        for name, _, _, _ in gen_tutorial.booths():
+            self.assertEqual(names.count("booth_" + name), 1, name)
 
 
 if __name__ == "__main__":
