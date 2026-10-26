@@ -25,6 +25,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
@@ -33,6 +34,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/flag.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // The headless GameServer must (a) run the same deterministic kernel -- two
 // servers fed identical inputs produce byte-identical snapshots every tick;
@@ -2507,6 +2509,252 @@ TEST(SetAgentWeaponsTest, APendingGrantDoesNotSurviveIntoTheAgentsRespawnAfterDe
     EXPECT_EQ(agent->live.slots.current, 0)
         << "an orphaned grant from the agent's earlier death must "
            "not force the respawn off its own slot";
+}
+
+// -- setAgentWeapons / setAgentArm: the documented split ---------------------------------------
+
+constexpr std::size_t k_arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
+
+TEST(SetAgentWeaponsTest, ADifferentArmEntryIsWrittenButTheLiveArmIsNotRederived) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    PlayerState initial = makeAgent(0.0, 0.0);
+    initial.spawn.loadout.weapons = k_valid_light_loadout;
+    std::uint64_t const id = server.addAgent(initial);
+    ArmItem const item_before = agentById(server, id)->live.arm.item;
+
+    std::array<weapon::WeaponType, k_inventory_slot_count> with_grapple = k_valid_light_loadout;
+    with_grapple[k_arm_index] = weapon::WeaponType::k_grapple;
+    ASSERT_TRUE(server.setAgentWeapons(id, with_grapple, /*current_slot=*/1));
+
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.loadout.weapons, with_grapple);
+    EXPECT_EQ(agent->live.arm.item, item_before);
+}
+
+// --- setAgentArm (the tutor's arm grants and respawn refill) ------------------------------------
+
+// A light agent holding k_valid_light_loadout with slot 1 current and the default arm, moving
+// and with half its energy so "untouched" is observable.
+PlayerState armAgent() {
+    PlayerState p = makeAgent(1000.0, 0.0);
+    p.spawn.loadout.weapons = k_valid_light_loadout;
+    p.live.slots.current = 1;
+    p.live.body.velocity = Vec3<ExactSpeed>{300 * mm / s, 0 * mm / s, 0 * mm / s};
+    p.live.vitals.energy = suit::describe(p.spawn.suit_type).energy / 2;
+    return p;
+}
+
+TEST(SetAgentArmTest, GrantsTheGrappleWithAFullPouchAndLeavesBodyEnergyAndSlotUntouched) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    PlayerState const before = *agentById(server, id);
+
+    EXPECT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grapple));
+
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.loadout.weapons[k_arm_index], weapon::WeaponType::k_none)
+        << "a grapple arm leaves the arm slot empty (fresh-spawn rule)";
+    EXPECT_EQ(agent->spawn.arm_weapon, weapon::WeaponType::k_grapple);
+    EXPECT_EQ(agent->live.arm.item, ArmItem::k_grapple);
+    EXPECT_EQ(agent->live.arm.items_ready,
+              armCapacity(suit::SuitType::k_light, ArmItem::k_grapple));
+    EXPECT_EQ(agent->live.arm.charge_ns, 0 * ns);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (i == k_arm_index) continue;
+        EXPECT_EQ(agent->spawn.loadout.weapons[i], before.spawn.loadout.weapons[i]) << i;
+    }
+    EXPECT_EQ(toMillimeters(agent->live.body.position.x),
+              toMillimeters(before.live.body.position.x));
+    EXPECT_EQ(toMillimeters(agent->live.body.position.z),
+              toMillimeters(before.live.body.position.z));
+    EXPECT_EQ(agent->live.body.velocity.x.numerical_value_in(mm / s),
+              before.live.body.velocity.x.numerical_value_in(mm / s));
+    EXPECT_EQ(agent->live.vitals.energy, before.live.vitals.energy);
+    EXPECT_EQ(agent->live.slots.current, before.live.slots.current);
+}
+
+TEST(SetAgentArmTest, TheNextTickReportsTheLoadoutChange) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    server.tick();
+    server.tick();
+    ASSERT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grapple));
+    server.tick();
+    auto const& changes = server.loadoutChanges();
+    auto const row = std::ranges::find_if(
+        changes, [id](AgentLoadoutEntryData const& e) { return e.agent_id == id; });
+    ASSERT_NE(row, changes.end());
+    EXPECT_EQ(row->loadout.weapons, agentById(server, id)->spawn.loadout.weapons);
+}
+
+TEST(SetAgentArmTest, AGrappleOrGrenadeArmLeavesTheArmSlotUnselectable) {
+    for (weapon::WeaponType const arm :
+         {weapon::WeaponType::k_grapple, weapon::WeaponType::k_grenade_impact_rubber}) {
+        GameServer server(flatFloor(), Slice{}, 16);
+        std::uint64_t const id = server.addAgent(armAgent());
+        ASSERT_TRUE(server.setAgentArm(id, arm));
+        EXPECT_EQ(agentById(server, id)->spawn.loadout.weapons[k_arm_index],
+                  weapon::WeaponType::k_none);
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        server.setInput(id, in);
+        server.tick();
+        EXPECT_EQ(agentById(server, id)->live.slots.current, 1) << static_cast<int>(arm);
+    }
+}
+
+TEST(SetAgentArmTest, RubberGrenadesAreAThrownGrenadeArm) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    EXPECT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grenade_impact_rubber));
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->live.arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(agent->spawn.arm_weapon, weapon::WeaponType::k_grenade_impact_rubber);
+}
+
+TEST(SetAgentArmTest, AnEmptyEntryRestoresTheDefaultThrow) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    ASSERT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grapple));
+    EXPECT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_none));
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.arm_weapon, weapon::k_default_arm_throw);
+    EXPECT_EQ(agent->live.arm.item, armItemForWeapon(weapon::k_default_arm_throw));
+}
+
+// Holds the arm key 60 ticks and releases it for 60, aimed at `aim`.
+void throwOnce(GameServer& server, std::uint64_t id, Vec3Point<ExactLength> const& aim) {
+    PlayerInputState in;
+    in.controls.aim_target = aim;
+    in.intents.throw_held = true;
+    server.setInput(id, in);
+    for (int t = 0; t < 60; ++t) server.tick();
+    in.intents.throw_held = false;
+    server.setInput(id, in);
+    for (int t = 0; t < 60; ++t) server.tick();
+}
+
+TEST(SetAgentArmTest, TheSameArmOnASpentPouchRefillsIt) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    ASSERT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grenade_impact_rubber));
+    std::uint8_t const full = agentById(server, id)->live.arm.items_ready;
+    Vec3Point<ExactLength> const ahead{exactLengthFromMm(5000), 0 * mm, 0 * mm};
+    for (int i = 0; i < 5 && agentById(server, id)->live.arm.items_ready == full; ++i) {
+        throwOnce(server, id, ahead);
+    }
+    ASSERT_LT(agentById(server, id)->live.arm.items_ready, full)
+        << "test setup: a throw must spend the pouch";
+
+    EXPECT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grenade_impact_rubber));
+    EXPECT_EQ(agentById(server, id)->live.arm.items_ready, full);
+}
+
+TEST(SetAgentArmTest, AGrappleOutWhenTheArmChangesBecomesIdle) {
+    GameMap map = flatFloor();
+    StructurePrimitive box;
+    box.kind = StructureKind::k_box;
+    box.center_x_mm = 6000.0;
+    box.center_z_mm = 1500.0;
+    box.half_x_mm = 1000.0;
+    box.half_y_mm = 3000.0;
+    box.half_z_mm = 1500.0;
+    map.structures.push_back(box);
+    buildRegionIndex(&map);
+    GameServer server(map, Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    ASSERT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grapple));
+
+    PlayerInputState in;
+    in.controls.aim_target =
+        Vec3Point<ExactLength>{exactLengthFromMm(5000), 0 * mm, exactLengthFromMm(1500)};
+    in.intents.throw_held = true;
+    server.setInput(id, in);
+    for (int t = 0; t < 60; ++t) server.tick();
+    in.intents.throw_held = false;
+    server.setInput(id, in);
+    for (int t = 0; t < 100 && agentById(server, id)->live.grapple.phase == GrapplePhase::k_idle;
+         ++t) {
+        server.tick();
+    }
+    ASSERT_NE(agentById(server, id)->live.grapple.phase, GrapplePhase::k_idle)
+        << "test setup: the grapple must be out";
+
+    EXPECT_TRUE(server.setAgentArm(id, weapon::WeaponType::k_grenade_impact_rubber));
+    EXPECT_EQ(agentById(server, id)->live.grapple.phase, GrapplePhase::k_idle);
+}
+
+// The agent's spawn loadout and live arm, the parts setAgentArm would write.
+void expectArmUnchanged(GameServer const& server, std::uint64_t id, PlayerState const& before) {
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.loadout.weapons, before.spawn.loadout.weapons);
+    EXPECT_EQ(agent->spawn.arm_weapon, before.spawn.arm_weapon);
+    EXPECT_EQ(agent->live.arm.item, before.live.arm.item);
+    EXPECT_EQ(agent->live.arm.items_ready, before.live.arm.items_ready);
+}
+
+TEST(SetAgentArmTest, NoBodyIsRejected) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    EXPECT_FALSE(server.setAgentArm(999, weapon::WeaponType::k_grapple));
+}
+
+TEST(SetAgentArmTest, AnArmHoldingTheFlagIsRejected) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    PlayerState carrier = armAgent();
+    carrier.spawn.agent_id = id;
+    carrier.live.arm.item = ArmItem::k_flag;
+    server.resetAgent(id, carrier);
+    ASSERT_EQ(agentById(server, id)->live.arm.item, ArmItem::k_flag) << "test setup";
+    PlayerState const before = *agentById(server, id);
+    EXPECT_FALSE(server.setAgentArm(id, weapon::WeaponType::k_grapple));
+    expectArmUnchanged(server, id, before);
+}
+
+TEST(SetAgentArmTest, TheArmSlotSelectedIsRejected) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    PlayerState p = armAgent();
+    p.spawn.loadout.weapons[k_arm_index] = weapon::WeaponType::k_railgun;
+    p.spawn.arm_weapon = weapon::WeaponType::k_railgun;
+    p.live.arm.item = ArmItem::k_weapon;
+    p.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    std::uint64_t const id = server.addAgent(p);
+    ASSERT_EQ(agentById(server, id)->live.slots.current,
+              static_cast<std::uint8_t>(InventorySlot::k_arm))
+        << "test setup";
+    PlayerState const before = *agentById(server, id);
+    EXPECT_FALSE(server.setAgentArm(id, weapon::WeaponType::k_grapple));
+    expectArmUnchanged(server, id, before);
+}
+
+TEST(SetAgentArmTest, AnEntryTheArmSlotDoesNotTakeIsRejected) {
+    for (weapon::WeaponType const entry :
+         {weapon::WeaponType::k_flag_throw, weapon::WeaponType::k_disc_launcher_m}) {
+        ASSERT_FALSE(fitsArmSlot(entry)) << "test premise";
+        GameServer server(flatFloor(), Slice{}, 16);
+        std::uint64_t const id = server.addAgent(armAgent());
+        PlayerState const before = *agentById(server, id);
+        EXPECT_FALSE(server.setAgentArm(id, entry)) << static_cast<int>(entry);
+        expectArmUnchanged(server, id, before);
+    }
+}
+
+TEST(SetAgentArmTest, AnEntryTheSuitsLoadoutRejectsIsRejected) {
+    std::array<weapon::WeaponType, k_inventory_slot_count> with_protector = k_valid_light_loadout;
+    with_protector[k_arm_index] = weapon::WeaponType::k_protector;
+    ASSERT_TRUE(fitsArmSlot(weapon::WeaponType::k_protector)) << "test premise";
+    ASSERT_FALSE(validateLoadout(Loadout{suit::SuitType::k_light, with_protector}))
+        << "test premise";
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    PlayerState const before = *agentById(server, id);
+    EXPECT_FALSE(server.setAgentArm(id, weapon::WeaponType::k_protector));
+    expectArmUnchanged(server, id, before);
 }
 
 // -- Seeding, flag_return_s, capture scoring ----------------------

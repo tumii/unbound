@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -45,6 +46,20 @@ TEST(StepsTest, TargetZoneNameIsSetExactlyForTheDocumentedPhases) {
                 return "gap";
             case Phase::k_arena:
                 return "room_4";
+            case Phase::k_balcony:
+                return "balcony_north";
+            case Phase::k_roof:
+                return "roof_edge";
+            case Phase::k_leg_a:
+                return "pillar_a";
+            case Phase::k_leg_b:
+                return "pillar_b";
+            case Phase::k_leg_c:
+                return "pillar_c";
+            case Phase::k_leg_d:
+                return "pillar_d";
+            case Phase::k_leg_e:
+                return "roof";
             default:
                 return std::nullopt;
         }
@@ -68,7 +83,7 @@ TEST(StepsTest, GatesOpenAtTheirDocumentedPhases) {
         EXPECT_EQ(g.weapon_select, atLeast(p, Phase::k_disc)) << i;
         EXPECT_EQ(g.throw_grenade, atLeast(p, Phase::k_grenades)) << i;
         EXPECT_EQ(g.view_toggle, atLeast(p, Phase::k_view_3d)) << i;
-        EXPECT_FALSE(g.attach) << i;
+        EXPECT_EQ(g.attach, atLeast(p, Phase::k_leg_a)) << i;
         EXPECT_FALSE(g.side_view) << i;
     }
 }
@@ -125,24 +140,28 @@ TEST(StepsTest, TaskGroupStartIsTheFirstPhaseOfItsGroup) {
     }
 }
 
-TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaAndBoss) {
+TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaBossAndTheGrantingLegs) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
-        EntryEffect const expected = (p == Phase::k_fire || p == Phase::k_disc)
-                                         ? EntryEffect::k_grant_weapons
-                                     : p == Phase::k_boss  ? EntryEffect::k_spawn_boss
-                                     : p == Phase::k_arena ? EntryEffect::k_open_group
-                                                           : EntryEffect::k_none;
+        EntryEffect const expected =
+            (p == Phase::k_fire || p == Phase::k_disc || p == Phase::k_leg_b ||
+             p == Phase::k_leg_d || p == Phase::k_leg_e)
+                ? EntryEffect::k_grant_weapons
+            : p == Phase::k_boss  ? EntryEffect::k_spawn_boss
+            : p == Phase::k_arena ? EntryEffect::k_open_group
+                                  : EntryEffect::k_none;
         EXPECT_EQ(step(p).entry, expected) << i;
     }
     EXPECT_EQ(step(Phase::k_arena).blocker_group, 4);
 }
 
-TEST(StepsTest, NoRowOpensSideViewAttachOrTeams) {
-    UnlockSet const never =
-        unlockBit(Unlock::k_side_view) | unlockBit(Unlock::k_attach) | unlockBit(Unlock::k_teams);
+TEST(StepsTest, NoRowOpensSideViewOrTeamsAndOnlyLegAOpensAttach) {
+    UnlockSet const never = unlockBit(Unlock::k_side_view) | unlockBit(Unlock::k_teams);
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         EXPECT_EQ(step(phaseAt(i)).opens & never, 0U) << i;
+        EXPECT_EQ((step(phaseAt(i)).opens & unlockBit(Unlock::k_attach)) != 0,
+                  phaseAt(i) == Phase::k_leg_a)
+            << i;
     }
 }
 
@@ -165,6 +184,39 @@ TEST(StepsTest, GroupRulesNameAnExistingBlockerGroup) {
             EXPECT_LT(s.blocker_group, k_blocker_group_count) << i;
         }
     }
+}
+
+// isTechniqueRule's own doc: exactly the four k_in_zone_after_* rules.
+TEST(StepsTest, IsTechniqueRuleHoldsForExactlyTheFourTechniqueRules) {
+    for (std::uint8_t r = 0; r <= static_cast<std::uint8_t>(CompletionRule::k_group_meleed); ++r) {
+        auto const rule = static_cast<CompletionRule>(r);
+        bool const expected = rule == CompletionRule::k_in_zone_after_wall_ride ||
+                              rule == CompletionRule::k_in_zone_after_blast_jump ||
+                              rule == CompletionRule::k_in_zone_after_rubber_bounce ||
+                              rule == CompletionRule::k_in_zone_after_grapple;
+        EXPECT_EQ(isTechniqueRule(rule), expected) << +r;
+    }
+}
+
+// A technique rule completes in the row's target zone and shows the row's hint on a landing
+// without the technique, so both must be there.
+TEST(StepsTest, EveryTechniqueRowHasATargetZoneAndAHint) {
+    std::size_t technique_rows = 0;
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Step const& s = step(phaseAt(i));
+        if (!isTechniqueRule(s.rule)) continue;
+        ++technique_rows;
+        EXPECT_FALSE(s.target_zone.empty()) << i;
+        EXPECT_FALSE(s.hint.empty()) << i;
+    }
+    EXPECT_EQ(technique_rows, 4U);
+}
+
+TEST(StepsTest, LegCHasTheBowlHint) { EXPECT_FALSE(step(Phase::k_leg_c).hint.empty()); }
+
+TEST(StepsTest, AttachIsUnlockedFromLegAButNotOnTheRoof) {
+    EXPECT_NE(unlocksAt(Phase::k_leg_a) & unlockBit(Unlock::k_attach), 0U);
+    EXPECT_EQ(unlocksAt(Phase::k_roof) & unlockBit(Unlock::k_attach), 0U);
 }
 
 }  // namespace

@@ -526,6 +526,32 @@ bool GameServer::setAgentWeapons(
     return false;
 }
 
+bool GameServer::setAgentArm(std::uint64_t agent_id, weapon::WeaponType arm_entry) {
+    constexpr auto k_arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.spawn.agent_id != agent_id) continue;
+        if (agent.live.arm.item == ArmItem::k_flag) return false;
+        if (agent.live.slots.current == k_arm_index) return false;
+        if (arm_entry != weapon::WeaponType::k_none && !fitsArmSlot(arm_entry)) return false;
+        Loadout loadout{agent.spawn.suit_type, agent.spawn.loadout.weapons};
+        loadout.weapons[k_arm_index] = arm_entry;
+        if (!validateLoadout(loadout)) return false;
+        agent.spawn.arm_weapon = armWeapon(loadout);
+        ArmItem const item = armItemForWeapon(agent.spawn.arm_weapon);
+        if (item != ArmItem::k_weapon) loadout.weapons[k_arm_index] = weapon::WeaponType::k_none;
+        agent.spawn.loadout.weapons = loadout.weapons;
+        agent.live.arm = AgentArm{.item = item,
+                                  .charge_ns = 0 * ns,
+                                  .cooldown_remaining = 0 * ns,
+                                  .items_ready = armCapacity(agent.spawn.suit_type, item),
+                                  .refill_remaining_ns = 0 * ns};
+        if (agent.live.grapple.phase != GrapplePhase::k_idle) agent.live.grapple = AgentGrapple{};
+        recordLoadoutChange(agent_id, agent.spawn.loadout);
+        return true;
+    }
+    return false;
+}
+
 bool GameServer::killAgent(std::uint64_t agent_id) {
     for (PlayerState& agent : m_world.agents) {
         if (agent.spawn.agent_id != agent_id) continue;
