@@ -108,14 +108,6 @@ double surface(double x_m, double y_m, double from_z_m = 200.0) {
     return surfaceBelow(tutorialMap(), x_m, y_m, from_z_m);
 }
 
-/// \brief Layer 0's terrain height at (x, y) of `map`, metres (regions and structures
-///   ignored).
-double layer0(GameMap const& map, double x_m, double y_m) {
-    return layerSurfaceAt(map, 0, x_m * 1000.0 * mm, y_m * 1000.0 * mm)
-               .height_mm.numerical_value_in(mm) /
-           1000.0;
-}
-
 /// \brief The top layer's terrain height at (x, y) of `map`, metres (regions and structures
 ///   ignored): the outdoor surface, above any cavity the lower layers bound.
 double topLayer(GameMap const& map, double x_m, double y_m) {
@@ -146,9 +138,9 @@ TEST(TutorialMapTest, ProfileKnotsSampleWithinTheirBands) {
         {-70.0, 18.0, 3.1},  {-26.0, 18.0, 0.6},  {6.0, -2.0, 0.6},    {16.0, 3.0, 0.6},
     };
     for (Knot const& k : knots) {
-        EXPECT_NEAR(layer0(tutorialMap(), k.x, 0.0), k.z, k.tol) << "x=" << k.x;
+        EXPECT_NEAR(topLayer(tutorialMap(), k.x, 0.0), k.z, k.tol) << "x=" << k.x;
     }
-    EXPECT_NEAR(layer0(tutorialMap(), k_kicker_x, 0.0), k_kicker_z, k_quantum);
+    EXPECT_NEAR(topLayer(tutorialMap(), k_kicker_x, 0.0), k_kicker_z, k_quantum);
 }
 
 // -- Valley ----------------------------------------------------------------------------------
@@ -164,13 +156,13 @@ TEST(TutorialMapTest, TheValleyFloorLiesBetweenWallsOverFiftyMetresHigh) {
 TEST(TutorialMapTest, TheValleyRisesFromItsFloorToTheHills) {
     for (double x : {30.0, 40.0, 50.0}) {
         for (double sign : {1.0, -1.0}) {
-            double highest = layer0(tutorialMap(), x, sign * k_valley_flat_y);
+            double highest = topLayer(tutorialMap(), x, sign * k_valley_flat_y);
             for (double ay = k_valley_flat_y + 1.0; ay <= k_hill_y; ay += 1.0) {
-                double const z = layer0(tutorialMap(), x, sign * ay);
+                double const z = topLayer(tutorialMap(), x, sign * ay);
                 EXPECT_GE(z, highest - 1.0) << x << "," << sign * ay;
                 highest = std::max(highest, z);
             }
-            EXPECT_NEAR(layer0(tutorialMap(), x, sign * k_hill_y), k_hill_z, 1.0) << x;
+            EXPECT_NEAR(topLayer(tutorialMap(), x, sign * k_hill_y), k_hill_z, 1.0) << x;
         }
     }
 }
@@ -229,7 +221,7 @@ TEST(TutorialMapTest, TheVolcanoFallsSteeplyFromItsRimThenEasesOut) {
 TEST(TutorialMapTest, NoGrooveWhereTheVolcanoMeetsTheValley) {
     for (double y : {20.0, 30.0, 40.0, 50.0}) {
         std::vector<double> z;
-        for (double x = 0.0; x <= 16.0; x += 2.0) z.push_back(layer0(tutorialMap(), x, y));
+        for (double x = 0.0; x <= 16.0; x += 2.0) z.push_back(topLayer(tutorialMap(), x, y));
         for (std::size_t i = 1; i + 1 < z.size(); ++i) {
             double const west = *std::max_element(z.begin(), z.begin() + static_cast<long>(i));
             double const east = *std::max_element(z.begin() + static_cast<long>(i) + 1, z.end());
@@ -249,12 +241,12 @@ TEST(TutorialMapTest, CdBandIsNearlyFlat) {
 TEST(TutorialMapTest, BuildingSitesAreFlatLowland) {
     for (double x = -260.0; x <= -6.0; x += 8.0) {
         for (double y = -230.0; y <= -20.0; y += 8.0) {
-            EXPECT_NEAR(layer0(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
+            EXPECT_NEAR(topLayer(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
         }
     }
     for (double x = 60.0; x <= 166.0; x += 2.0) {
         for (double y = -24.0; y <= 24.0; y += 8.0) {
-            EXPECT_NEAR(layer0(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
+            EXPECT_NEAR(topLayer(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
         }
     }
 }
@@ -344,7 +336,7 @@ TEST(TutorialMapTest, PillarBStandsOnARoundedKnoll) {
     for (int i = 0; i < 8; ++i) {
         double const a = i * std::numbers::pi / 4.0;
         double const r = k_column_r + 1.0;
-        double const z = layer0(tutorialMap(), k_x_b + r * std::cos(a), k_y_n + r * std::sin(a));
+        double const z = topLayer(tutorialMap(), k_x_b + r * std::cos(a), k_y_n + r * std::sin(a));
         EXPECT_GE(z, k_hill_z - 2.0) << i;
         EXPECT_LE(z, k_hill_z + 0.5) << i;
         EXPECT_LT(bottom, z) << i;
@@ -352,7 +344,7 @@ TEST(TutorialMapTest, PillarBStandsOnARoundedKnoll) {
     for (double deg : {90.0, 45.0, 0.0, 180.0, 135.0}) {
         double const a = deg * std::numbers::pi / 180.0;
         auto const z_at = [&](double r) {
-            return layer0(tutorialMap(), k_x_b + r * std::cos(a), k_y_n + r * std::sin(a));
+            return topLayer(tutorialMap(), k_x_b + r * std::cos(a), k_y_n + r * std::sin(a));
         };
         for (double r = 6.0; r + 2.0 <= 50.0; r += 2.0) {
             EXPECT_GE(z_at(r + 2.0) - z_at(r), -2.0) << deg << " r=" << r;
@@ -474,7 +466,7 @@ std::vector<course_dims::Sample> skiAcrossTheValley(LegCSteer const& steer) {
     m.suit = suit::SuitType::k_light;
     m.feet_x_mm = toMm(k_x_b);
     m.feet_y_mm = toMm(50.0);
-    m.feet_z_mm = toMm(layer0(tutorialMap(), k_x_b, 50.0) + 0.5);
+    m.feet_z_mm = toMm(topLayer(tutorialMap(), k_x_b, 50.0) + 0.5);
     m.yaw = yawToQuantum(-std::numbers::pi / 2);
     m.max_ticks = 2000;
     bool jetting = false;
@@ -1387,6 +1379,29 @@ TEST(TutorialMapPhysicsTest, EverySuitWalksFromTheTunnelOntoTheCraterFloor) {
             << static_cast<int>(suit) << " end " << samples.back().x_mm << ","
             << samples.back().y_mm << "," << samples.back().z_mm << " g" << samples.back().grounded
             << " n" << samples.size();
+    }
+}
+
+// The way back: walking south from the crater floor carries every suit into the tunnel.
+TEST(TutorialMapPhysicsTest, EverySuitWalksFromTheCraterFloorIntoTheTunnel) {
+    for (suit::SuitType const suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.feet_x_mm = toMm(k_tunnel_x + 4.0);
+        m.feet_y_mm = toMm(k_crater_y - 4.0);
+        m.feet_z_mm = toMm(k_crater_floor_z + 0.5);
+        m.yaw = yawToQuantum(-std::numbers::pi / 2);
+        m.max_ticks = 600;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+                PlayerInputState in;
+                in.controls.view_yaw = m.yaw;
+                in.controls.move_forward = true;
+                return in;
+            });
+        EXPECT_TRUE(std::any_of(samples.begin(), samples.end(), [](course_dims::Sample const& s) {
+            return s.grounded && s.y_mm <= toMm(200.0);
+        })) << static_cast<int>(suit);
     }
 }
 
