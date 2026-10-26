@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/state/controls.hpp"
 
 // Headless physics probes for map dimensions: scripted manoeuvres flown through the real
 // GameServer::tick() on a flat probe world, and the per-suit measures the tutorial's disc-jump gap
@@ -44,11 +46,11 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_probe_
 /// \brief The scripted inputs of one manoeuvre, in manoeuvre ticks (tick 0 = first tick after
 ///   settling).
 /// \detail `jump_tick`: the one tick with jump_pressed; jet is held from the tick after it with
-///   `thrust_z` (step() ignores a jump on a tick whose jet is held, so the jump tick itself holds
-///   no jet). `jet_ticks`: the jet is held from the tick after `jump_tick` for `jet_ticks` ticks
-///   (0: never held), or to the end of the run when -1 (default).
-///   `forward`: move_forward on every tick. `disc`: fire once at `fire_tick` at the point
-///   `aim_behind_mm` behind tick 0's feet along the heading, at tick 0's feet z.
+///   `thrust_z` (the jet starts on the tick after `jump_tick`, the probe's convention; a jump on
+///   a jet-held tick fires too). `jet_ticks`: the jet is held from the tick after `jump_tick` for
+///   `jet_ticks` ticks (0: never held), or to the end of the run when -1 (default). `forward`:
+///   move_forward on every tick. `disc`: fire once at `fire_tick` at the point `aim_behind_mm`
+///   behind tick 0's feet along the heading, at tick 0's feet z.
 struct FlightPlan {
     bool disc = false;
     std::int32_t jump_tick = 0;
@@ -60,7 +62,11 @@ struct FlightPlan {
 };
 
 /// \brief One agent's manoeuvre: suit, inventory (equipped slot = defaultSpawnSlot), start feet
-///   position, heading and plan.
+///   position, heading and plan, plus a mid-air start.
+/// \detail `airborne` false: the agent settles onto the surface under the start position first
+///   (see runManeuver), and the start velocity is ignored. `airborne` true: the body is placed
+///   with its feet exactly at (feet_x_mm, feet_y_mm, feet_z_mm) and velocity (start_vx_mm_s,
+///   start_vy_mm_s, start_vz_mm_s), no settle tick runs, and result[0] is that placed state.
 struct Maneuver {
     suit::SuitType suit = suit::SuitType::k_light;
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_probe_weapons;
@@ -68,16 +74,36 @@ struct Maneuver {
     std::uint16_t yaw = 0;
     FlightPlan plan;
     std::int32_t max_ticks = k_max_flight_ticks;
+    bool airborne = false;
+    std::int64_t start_vx_mm_s = 0, start_vy_mm_s = 0, start_vz_mm_s = 0;
 };
 
-/// \brief One manoeuvre tick's outcome: feet position (mm), grounded, energy.
+/// \brief One manoeuvre tick's outcome: feet position (mm), velocity (mm/s), grounded, energy,
+///   whether the body is wall-locked (AgentBody::ski_locked) and whether its grapple is attached
+///   (GrapplePhase::k_attached).
 struct Sample {
     std::int64_t x_mm = 0, y_mm = 0, z_mm = 0;
     bool grounded = false;
     std::int32_t energy = 0;
+    std::int64_t vx_mm_s = 0, vy_mm_s = 0, vz_mm_s = 0;
+    bool ski_locked = false;
+    bool grapple_attached = false;
 
     friend bool operator==(Sample const&, Sample const&) = default;
 };
+
+/// \brief A scripted run's input source: the input for manoeuvre tick `t`, given the latest
+///   sample (result[t], i.e. the state before tick t).
+using Controller = std::function<PlayerInputState(std::int32_t t, Sample const& last)>;
+
+/// \brief Runs `m` on `map` like runManeuver, but every manoeuvre tick's input is
+///   `controller(t, last)`; `m.plan` is ignored. Same result shape: result[0] the settled (or
+///   placed, for `airborne`) state, result[t + 1] the state after tick t, fewer samples when the
+///   body is lost. Deterministic for a deterministic controller.
+/// \pre As runManeuver; for `airborne`, the start position lies inside the play bounds and not
+///   inside a solid.
+[[nodiscard]] std::vector<Sample> runScripted(GameMap const& map, Maneuver const& m,
+                                              Controller const& controller);
 
 /// \brief Flies `m` on `map` through GameServer::tick() and returns the settled state and the
 ///   state after every manoeuvre tick, in order.
@@ -85,7 +111,8 @@ struct Sample {
 ///   to k_settle_ticks no-key ticks with the heading set, until grounded), then runs max_ticks
 ///   ticks of the plan's inputs (see FlightPlan). `result[0]` is the settled state; `result[t + 1]`
 ///   is the state after manoeuvre tick t. The result has max_ticks + 1 samples, or fewer when the
-///   agent lost its body. Deterministic.
+///   agent lost its body. Deterministic. It is runScripted with the plan's inputs as controller;
+///   an `airborne` start skips the settle as there.
 /// \pre validateLoadout(Loadout{m.suit, m.weapons}); the start position lies above a surface of
 ///   `map` within the play bounds; m.max_ticks >= 0; plan.jump_tick, plan.fire_tick >= 0;
 ///   plan.jet_ticks >= -1.
