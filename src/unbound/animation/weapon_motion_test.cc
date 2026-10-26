@@ -2965,7 +2965,7 @@ void expectLinkPreconditionsAndRelations(std::vector<double> const& pitches) {
             }
             EXPECT_NEAR(dot(link.pin - arm.wrist, t_a).numerical_value_in(mm), -(r_f + hinge_r),
                         1e-6);
-            EXPECT_NEAR(dot(link.pin - detail::sidearmAttachPoint(in_hand), arm.hand_up)
+            EXPECT_NEAR(dot(link.pin - detail::sidearmEnvelopeAttachPoint(in_hand), arm.hand_up)
                             .numerical_value_in(mm),
                         0.0, 1e-6);
             EXPECT_GE(link.rest_angle, 0.0);
