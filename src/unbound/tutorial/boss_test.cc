@@ -1,4 +1,4 @@
-#include "src/unbound/app/tutorial_boss.hpp"
+#include "src/unbound/tutorial/boss.hpp"
 
 #include <gtest/gtest.h>
 
@@ -7,20 +7,20 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
-// app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
+// tutorial/boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
 // shot timing/order and target-behind alternation, aim (including that aim_target itself is set,
 // not just view_yaw), and the "never moves/skis/melees, never throws with the target in front" +
 // determinism guarantees, all per the header's own \detail.
-namespace unbound::app {
+namespace unbound::tutorial {
 namespace {
 
 // A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
@@ -533,4 +533,4 @@ TEST(BossInputTest, TwoScriptsFedTheIdenticalSequenceAgreeAtEveryTick) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::tutorial

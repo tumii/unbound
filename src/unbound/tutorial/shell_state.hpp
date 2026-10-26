@@ -5,16 +5,15 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/app/session_view.hpp"
-#include "src/unbound/app/tutorial_channels.hpp"
+#include "src/unbound/shell/session_datums.hpp"
+#include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 
-// The tutorial's SHELL half, split out of main.cpp -- a pure state machine
-// over the published SessionView and the shell's own one-shot events. The director (physics
-// thread, app/tutorial_director.hpp) stays exactly where it is; this class only decides WHEN the
-// shell must act (install the config set, show a popup, open the key walkthrough, write config)
-// from what the director's TutorialView reports each frame.
-namespace unbound::app {
+// The tutorial's shell half: a pure state machine over the published SessionView and the shell's
+// own one-shot events. The director (physics thread, tutorial/director.hpp) changes the world; this
+// class only decides WHEN the shell must act (install the config set, show a popup, open the key
+// walkthrough, write config) from what the director's TutorialView reports each frame.
+namespace unbound::tutorial {
 
 /// \brief What the name dialog returned: the typed name and two colours, each channel 0..255.
 struct NameDialogResult {
@@ -39,7 +38,8 @@ struct ShellEvents {
     /// This frame's view kind (which of side-2d/side-3d/third/first the shell is rendering),
     /// mirrored into `appState()`'s `TutorialAppState::view`.
     TutorialViewKind view = TutorialViewKind::k_side_2d;
-    /// This frame's bound-key names, mirrored into `appState()`'s `TutorialAppState::key_names`.
+    /// This frame's bound-key names, mirrored into `appState()`'s
+    /// `TutorialAppState::key_names`.
     ui::TutorialKeyNames key_names;
     /// Monotonic frame time, ns (any epoch, non-decreasing across calls).
     std::int64_t now_ns = 0;
@@ -94,7 +94,8 @@ class TutorialShell {
     ///   changes nothing. May be called before the first update.
     void adoptPlayer(std::string player_name);
 
-    /// \brief TutorialAppState for the director: name_answered/player_name latched from the
+    /// \brief TutorialAppState for the director: name_answered/player_name latched from
+    /// the
     ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
     ///   view/key_names from the last update.
     [[nodiscard]] TutorialAppState appState() const;
@@ -132,4 +133,4 @@ class TutorialShell {
     ui::TutorialKeyNames m_key_names;
 };
 
-}  // namespace unbound::app
+}  // namespace unbound::tutorial

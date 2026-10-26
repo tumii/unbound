@@ -416,6 +416,17 @@ server -> world
 sync -> physics
 sync -> world
 
+# The tutorial: course table, director, boss script and shell state; never physics, render, net or app.
+tutorial -> game
+tutorial -> kinematics
+tutorial -> rules
+tutorial -> server
+tutorial -> shell
+tutorial -> state
+tutorial -> sync
+tutorial -> ui
+tutorial -> world
+
 client -> kinematics
 client -> state
 ui -> state
@@ -487,6 +498,7 @@ tools/scene_viewer -> render:ui_scale
 tools/scene_viewer -> render:glow_tuning
 tools/scene_viewer -> render:visuals
 tools/scene_viewer -> render:view_tuning
+tools/scene_viewer -> rules
 tools/scene_viewer -> shell
 tools/scene_viewer -> testing
 tools/scene_viewer -> ui
@@ -740,7 +752,7 @@ tools/bench -> world
 
 # Headless physics probes for map dimensions (the tutorial's disc-jump gap and jet climbs).
 tools/course_dims -> server
-tools/course_dims -> app
+tools/course_dims -> rules
 tools/course_dims -> world
 tools/course_dims -> structure
 tools/course_dims -> state

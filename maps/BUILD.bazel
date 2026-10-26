@@ -156,7 +156,7 @@ filegroup(
 
 # The 2D tutorial course: a single-layer terrain profile
 # plus the step/building/kicker/corridor/arena structures and the course zones
-# the tutorial director reads (physics/tutorial_course.hpp names them).
+# the tutorial director reads (tutorial/course.hpp names them).
 # maps/tutorial_source/tutorial.json is the source, edited in the map editor.
 # ISSUE 26-08-03-05 Tutorial map and parcours layout fixes
 genrule(

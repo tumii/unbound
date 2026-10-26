@@ -119,7 +119,7 @@ struct AgentBody {
 ///   stamps the regen gate and the HUD read, and the overcharge/spawn-hold timers.
 struct AgentVitals {
     /// Energy pool units, see constants.hpp. Value-initialised to 0: the spawn factories
-    /// (app/session.hpp's makeSpawnState/makeSpawnStateOnSurface) set the suit's own maximum.
+    /// (rules/spawn_state.hpp's makeSpawnState/makeSpawnStateOnSurface) set the suit's own maximum.
     std::int32_t energy{};
     /// Armor hitpoints -- never regenerates (armor-regen is 0 for every suit). Damage hits `shield`
     /// first; only the overflow reaches this. Value-initialised to 0 like `energy`; the spawn
@@ -131,8 +131,9 @@ struct AgentVitals {
     std::int32_t shield = k_shield_max_hitpoints;
     /// The last tick any damage (shield or armor) was taken, or nullopt if never -- gates shield
     /// regen. A fresh spawn's state is always default-constructed (GameServer::resetAgent,
-    /// app/session.hpp's makeSpawnState/makeSpawnStateOnSurface never set this field themselves),
-    /// so every respawned body starts at nullopt -- a new life never inherits a stale regen gate.
+    /// rules/spawn_state.hpp's makeSpawnState/makeSpawnStateOnSurface never set this field
+    /// themselves), so every respawned body starts at nullopt -- a new life never inherits a stale
+    /// regen gate.
     std::optional<TickPoint> last_damage;
     /// Time this agent stays overcharged, 0 = not overcharged -- decays by dt each tick in step(),
     /// which skips ONLY the not-jetting regen line while this is positive (jet/ski-lock drain are

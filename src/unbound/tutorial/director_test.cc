@@ -1,4 +1,4 @@
-#include "src/unbound/app/tutorial_director.hpp"
+#include "src/unbound/tutorial/director.hpp"
 
 #include <gtest/gtest.h>
 
@@ -11,8 +11,8 @@
 #include <vector>
 
 #include "src/unbound/app/session.hpp"
-#include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
@@ -26,7 +26,7 @@
 // uses. The ego is teleported (GameServer::resetAgent) into target zones, the jump and ski rules
 // use real input, and event-gated phases are driven by synthetic WorldStepEvents fed to afterTick
 // (only the event's presence matters to the director), except where a test says otherwise.
-namespace unbound::app {
+namespace unbound::tutorial {
 namespace {
 
 // A default-constructed agent with the Light suit's own energy/armor maxima and a full arm pouch
@@ -299,9 +299,42 @@ TEST(TutorialDirectorTest, TheBakedMapCarriesACompleteCourse) {
     EXPECT_TRUE(tutorialCourse().problems.empty());
 }
 
-TEST(TutorialDirectorTest, BossNameReturnsTheCoursesBossName) {
+TEST(TutorialDirectorTest, BossRosterTagCarriesTheCoursesBossName) {
     Harness h;
-    EXPECT_EQ(h.director.bossName(), tutorial::k_boss_name);
+    std::vector<AgentIdentity> const tags = h.director.rosterIdentities();
+    auto const boss = std::ranges::find_if(
+        tags, [](AgentIdentity const& t) { return t.agent_id == tutorial::k_boss_agent_id; });
+    ASSERT_NE(boss, tags.end());
+    EXPECT_EQ(boss->name, tutorial::k_boss_name);
+}
+
+// The two documented roster tags, tutor first, then the boss.
+void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
+    ASSERT_EQ(tags.size(), 2u);
+    AgentIdentity const& tutor = tags[0];
+    EXPECT_EQ(tutor.agent_id, tutorial::k_tutor_agent_id);
+    EXPECT_EQ(tutor.name, "unbound-tutor");
+    EXPECT_TRUE(tutor.body_color == (Color{200, 200, 200, 255}));
+    EXPECT_TRUE(tutor.effect_color == (Color{200, 200, 200, 255}));
+    EXPECT_EQ(tutor.uid, 0u);
+    AgentIdentity const& boss = tags[1];
+    EXPECT_EQ(boss.agent_id, tutorial::k_boss_agent_id);
+    EXPECT_EQ(boss.name, std::string(tutorial::k_boss_name));
+    EXPECT_TRUE(boss.body_color == (Color{200, 40, 40, 255}));
+    EXPECT_TRUE(boss.effect_color == (Color{255, 90, 60, 255}));
+    EXPECT_EQ(boss.uid, 0u);
+}
+
+TEST(TutorialDirectorTest, RosterIdentitiesBeforeAnyTickAreTheTutorThenTheBoss) {
+    Harness h;
+    expectDocumentedRosterTags(h.director.rosterIdentities());
+}
+
+TEST(TutorialDirectorTest, RosterIdentitiesAreUnchangedAfterARunToTheBoss) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_boss);
+    h.tick();
+    expectDocumentedRosterTags(h.director.rosterIdentities());
 }
 
 // -- Before the first beforeTick
@@ -727,7 +760,7 @@ TEST(TutorialDirectorTest, BossNeverFiresTheShotgunAtAnEgoInFront) {
     double const boss_x_mm = xMm(*boss);
 
     constexpr std::int32_t k_boss_volley_margin_ticks = 1000;
-    std::int32_t const cycle_ticks = k_boss_launch_ticks + k_boss_volley_margin_ticks;
+    std::int32_t const cycle_ticks = tutorial::k_boss_launch_ticks + k_boss_volley_margin_ticks;
     std::size_t boss_fires = 0;
     std::size_t boss_shotgun_rounds = 0;
     for (std::int32_t t = 0; t < 3 * cycle_ticks; ++t) {
@@ -832,4 +865,4 @@ TEST(TutorialDirectorTest, View3dCompletesOnAnyViewButTheFlatSideView) {
 }
 
 }  // namespace
-}  // namespace unbound::app
+}  // namespace unbound::tutorial

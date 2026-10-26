@@ -1,8 +1,8 @@
-#include "src/unbound/app/tutorial_shell.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
 
 #include <algorithm>
 
-namespace unbound::app {
+namespace unbound::tutorial {
 
 namespace {
 
@@ -103,4 +103,4 @@ bool TutorialShell::popupDismissible() const {
 
 bool TutorialShell::dialogOpen() const { return nameDialogOpen() || currentPopup().has_value(); }
 
-}  // namespace unbound::app
+}  // namespace unbound::tutorial

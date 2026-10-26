@@ -1,4 +1,4 @@
-#include "src/unbound/physics/tutorial_course.hpp"
+#include "src/unbound/tutorial/course.hpp"
 
 #include <gtest/gtest.h>
 
@@ -24,7 +24,7 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 
-// physics/tutorial_course.hpp's own contract: the phase table's data (loadouts, slot selection,
+// tutorial/course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
 // maps/tutorial.fpsmap and its course zones: step/stepWorld directly, scripted inputs,
 // no director involved.
@@ -716,7 +716,7 @@ TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpo
 }
 
 // -- Finding 6 add-on: bossLoadout()'s grenade spec actually reaches a thrown projectile --------
-// (app/tutorial_boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
+// (tutorial/boss.hpp's bossInput only decides WHEN to throw -- world_step.cpp's arm-launch
 // path is what reads AgentSpawn::arm_weapon, so this is the integration check that the sticky/
 // kinetic throwable bossLoadout() carries survives spawn (session.cpp's state.spawn.arm_weapon =
 // armWeapon(loadout)) through to the spawned ProjectileState.)

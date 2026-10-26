@@ -7,10 +7,10 @@
 #include <string>
 
 #include "src/unbound/app/key_picker.hpp"
-#include "src/unbound/app/tutorial_shell.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
+#include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/ui/voice_menu.hpp"
@@ -116,8 +116,9 @@ struct NameDialogState {
 ///   rounded to 0..255. `state` holds the edit buffer and colours between frames. The caller
 ///   draws drawModalDim() first.
 /// \pre state != nullptr; window_width > 0 && window_height > 0.
-std::optional<NameDialogResult> drawTutorialNameDialog(NameDialogState* state, int window_width,
-                                                       int window_height);
+std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState* state,
+                                                                 int window_width,
+                                                                 int window_height);
 
 /// \brief Submits the centred, auto-sized popup: `popup.title`, the body wrapped at 520 px and
 ///   a "Got it" button below it (disabled while `dismissible` is false).
