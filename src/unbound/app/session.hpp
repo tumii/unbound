@@ -532,4 +532,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      profile::ThreadProfile* profile = nullptr,
                      SnapshotBuffer<VoiceRequest> const* voice_buffer = nullptr);
 
+/// \brief The tutor's scoreboard row: agent tutorial::k_tutor_agent_id on k_spectator_team, every
+///   count 0 (so the chat overlay prefixes its lines "(spec)"; the scoreboard drops spectators).
+[[nodiscard]] PlayerScore tutorScoreRow();
+
 }  // namespace unbound

@@ -40,6 +40,12 @@ TEST(SubstituteKeyNamesTest, EveryPlaceholderOnceResolvesToItsOwnBoundName) {
     EXPECT_EQ(substituteKeyNames("{chat}", names), "Y");
 }
 
+TEST(SubstituteKeyNamesTest, MeleePlaceholderTakesTheMeleeName) {
+    TutorialKeyNames names = sampleNames();
+    names.melee = "E";
+    EXPECT_EQ(substituteKeyNames("Hit it with {melee}.", names), "Hit it with E.");
+}
+
 TEST(SubstituteKeyNamesTest, SurroundingTextSurvivesAroundThePlaceholder) {
     TutorialKeyNames const names = sampleNames();
     EXPECT_EQ(substituteKeyNames("Hold {down} and {jet}.", names),

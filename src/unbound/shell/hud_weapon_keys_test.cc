@@ -292,6 +292,14 @@ TEST(TutorialKeyNamesTest, ThrowGrenadeTakesBindThrowPrimaryThenSecondary) {
     EXPECT_EQ(tutorialKeyNames(config).throw_grenade, "H");
 }
 
+TEST(TutorialKeyNamesTest, MeleeTakesBindMeleePrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_melee = {"E", "Q"};
+    EXPECT_EQ(tutorialKeyNames(config).melee, "E");
+    config.bind_melee = {"", "Q"};
+    EXPECT_EQ(tutorialKeyNames(config).melee, "Q");
+}
+
 TEST(BindingKeyLabelTest, NamesThePrimaryKeyFirst) {
     EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"K", "Delete"}), "K");
 }

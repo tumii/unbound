@@ -16,12 +16,17 @@
 namespace unbound::ui {
 
 /// \brief Which actions the tutorial lets through right now (shell/tutorial_input.hpp applies it).
-/// \detail Each gate opens at a phase (tutorial/steps.hpp's Phase order) and, except
-///   `side_view`, never closes again: move >= k_move_left, jump >= k_jump, ski >= k_ski, jet >=
-///   k_building, fire and weapon_slot_1 >= k_fire, weapon_select >= k_disc, throw_grenade >=
-///   k_grenades, view_toggle >= k_view_3d, attach >= k_p_grind; side_view is open for
-///   [k_view_3d, k_p_leave). Once the course is completed every gate is open.
+/// \detail Each gate opens at a phase (tutorial/steps.hpp's Phase order) and never closes
+///   again:
+///   - move >= k_move_left; jump >= k_jump; ski >= k_ski; jet >= k_building;
+///   - melee >= k_melee; fire and weapon_slot_1 >= k_fire; weapon_select >= k_disc;
+///     throw_grenade >= k_grenades;
+///   - view_toggle >= k_view_3d;
+///   - side_view and attach: never before completion;
+///   - everything once completed.
 struct TutorialGates {
+    /// \brief Lets k_melee_attack through: from k_melee on.
+    bool melee = false;
     /// \brief Movement left/right: open from k_move_left on.
     bool move = false;
     /// \brief Jump: open from k_jump on.
@@ -43,15 +48,10 @@ struct TutorialGates {
     /// once
     ///   taught, not just see the arm row). False everywhere else.
     bool throw_grenade = false;
-    /// \brief Lets the side-view key (bind_toggle_slice_view) through:
-    ///   true for the three view phases and k_keys, and once `completed`; FALSE for every parcours
-    ///   station -- dropping to the slice view re-clamps the session's movement heading (main.cpp's
-    ///   leave_mouselook publishes clampedTo(slice)), which would strand the player on a curved
-    ///   track. `view_toggle` (third <-> first person) stays open throughout.
+    /// \brief Lets the side-view key (bind_toggle_slice_view) through: only once `completed`.
+    ///   Once the player has left the side view for 3D it never comes back during the course.
     bool side_view = false;
-    /// \brief Lets k_attach through: true from k_p_grind on. The grind
-    ///   station is where the course teaches the structure-face ride (on a wall: forward + ski,
-    ///   wallrun/-slide). False everywhere else.
+    /// \brief Lets k_attach through: only once `completed`.
     bool attach = false;
 };
 
@@ -64,11 +64,11 @@ struct TutorialTask {
 
 /// \brief The bound key names the placeholders resolve to (filled by the app from GameConfig:
 ///   primary, else secondary, else the empty string). `chat` = bind_chat, `slot1` =
-///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`); the rest as their
-///   names say.
+///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`), `melee` = bind_melee
+///   (placeholder `{melee}`); the rest as their names say.
 struct TutorialKeyNames {
     std::string left, right, up, down, jet, fire, slot1, slot2, respawn, side_view, toggle_view,
-        chat, throw_grenade;
+        chat, throw_grenade, melee;
 };
 
 /// \brief Which teaching popup the tutorial shows.
@@ -97,7 +97,7 @@ struct TutorialMarker {
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
 ///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` `{throw}`
-///   placeholders for substituteKeyNames.
+///   `{melee}` placeholders for substituteKeyNames.
 ///
 ///   `tasks` is scoped to the active phase's checklist group (tutorial/steps.hpp's
 ///   `taskGroup`/`taskGroupStart`): one row per phase from taskGroupStart(active) up to and
@@ -109,11 +109,10 @@ struct TutorialMarker {
 ///   `awaiting_name` is true exactly while the active phase is k_name. `show_energy_bar`/
 ///   `show_health_bars` mirror tutorial/steps.hpp's
 ///   energyBarVisibleForPhase/healthBarsVisibleForPhase (both true once `completed`). `hide_melee`
-///   is true while the course has not yet reached its 3D view phases
-///   (tutorial/steps.hpp's `meleeVisibleForPhase`) -- melee is not taught as a 2D course
-///   mechanic, so the shell's weapons widget should skip its row until this clears. `hide_arm` is
+///   is true before k_melee (tutorial/steps.hpp's `meleeVisibleForPhase`), the phase that
+///   teaches melee, so the shell's weapons widget skips its row until this clears. `hide_arm` is
 ///   true before tutorial/steps.hpp's `armVisibleForPhase` (false until k_grenades,
-///   finding 4's phase that teaches the arm's bouncy explosive grenades and their regen rule) --
+///   the phase that teaches the arm's grenades and their regen rule) --
 ///   the arm/grenade row should stay hidden before that even though `AgentLive::arm.item`
 ///   defaults to a live grenade regardless of phase.
 ///
@@ -142,6 +141,10 @@ struct TutorialView {
     ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
     ///   finishes. Mirrors `awaiting_name`'s contract for the name dialog.
     bool awaiting_keys = false;
+    /// \brief Whether team scores and team tables show: the k_teams unlock (true once
+    ///   completed). While false in a tutorial session the shell hides the score element and
+    ///   draws the scoreboard as one table.
+    bool show_teams = false;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name
