@@ -84,6 +84,7 @@ TEST(StepsTest, GatesOpenAtTheirDocumentedPhases) {
         EXPECT_EQ(g.throw_grenade, atLeast(p, Phase::k_grenades)) << i;
         EXPECT_EQ(g.view_toggle, atLeast(p, Phase::k_view_3d)) << i;
         EXPECT_EQ(g.attach, atLeast(p, Phase::k_leg_a)) << i;
+        EXPECT_EQ(g.map_screen, atLeast(p, Phase::k_map)) << i;
         EXPECT_FALSE(g.side_view) << i;
     }
 }
@@ -101,6 +102,7 @@ void expectAllGates(ui::TutorialGates const& g, bool open) {
     EXPECT_EQ(g.side_view, open);
     EXPECT_EQ(g.attach, open);
     EXPECT_EQ(g.melee, open);
+    EXPECT_EQ(g.map_screen, open);
 }
 
 TEST(StepsTest, AllUnlocksOpenEveryGate) { expectAllGates(gatesFor(k_all_unlocks), true); }
@@ -117,11 +119,15 @@ TEST(StepsTest, HudRowsBecomeVisibleAtTheirDocumentedPhases) {
     }
 }
 
-TEST(StepsTest, EveryPhaseInventoryIsAValidLightLoadoutWithItsSpawnSlotFilled) {
+TEST(StepsTest, EveryPhaseInventoryIsValidInEverySuitWithItsSpawnSlotFilled) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
         auto const weapons = weaponsForPhase(p);
-        EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, weapons})) << i;
+        for (suit::SuitType const suit :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            EXPECT_TRUE(validateLoadout(Loadout{suit, weapons}))
+                << i << " suit " << static_cast<int>(suit);
+        }
         ASSERT_LT(spawnSlotForPhase(p), weapons.size()) << i;
         EXPECT_NE(weapons[spawnSlotForPhase(p)], weapon::WeaponType::k_none) << i;
     }
@@ -217,6 +223,19 @@ TEST(StepsTest, LegCHasTheBowlHint) { EXPECT_FALSE(step(Phase::k_leg_c).hint.emp
 TEST(StepsTest, AttachIsUnlockedFromLegAButNotOnTheRoof) {
     EXPECT_NE(unlocksAt(Phase::k_leg_a) & unlockBit(Unlock::k_attach), 0U);
     EXPECT_EQ(unlocksAt(Phase::k_roof) & unlockBit(Unlock::k_attach), 0U);
+}
+
+TEST(StepsTest, TheMapScreenIsUnlockedFromTheMapStepButNotOnLegE) {
+    EXPECT_NE(unlocksAt(Phase::k_map) & unlockBit(Unlock::k_map_screen), 0U);
+    EXPECT_EQ(unlocksAt(Phase::k_leg_e) & unlockBit(Unlock::k_map_screen), 0U);
+    EXPECT_TRUE(gatesFor(unlockBit(Unlock::k_map_screen)).map_screen);
+    EXPECT_FALSE(gatesFor(static_cast<UnlockSet>(k_all_unlocks & ~unlockBit(Unlock::k_map_screen)))
+                     .map_screen);
+}
+
+TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
+    EXPECT_EQ(step(Phase::k_map).rule, CompletionRule::k_spawn_picked);
+    EXPECT_EQ(targetZoneName(Phase::k_map), std::nullopt);
 }
 
 }  // namespace
