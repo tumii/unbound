@@ -122,15 +122,15 @@ namespace detail {
 ///   `aim.frame`, `aim.target` (about the vertical line through the feet),
 ///   `state.live.look.view_yaw` and `state.live.melee.swing_yaw` by the same angle about world up
 ///   rotates every origin about the vertical line through the feet and every axis by that angle
-///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a melee
-///   swing is in flight the left hand follows the latched `state.live.melee.swing_yaw`, not
-///   `aim.frame`, so turning the aim alone leaves the left hand's world point where the latched yaw
-///   puts it and the left arm's bones do not turn with the heading. `motion`: the body's motion;
-///   body-attached points and directions follow `torsoSkeletonPose(state, aim.frame, motion)`
-///   (chest, or pelvis for the hip keys), world-referenced ones do not. With the zero motion the
-///   result is the unmoved pose; every reach and clearance statement above is for the zero motion.
-///   Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are
-///   unchanged. Pure.
+///   (within floating-point rounding). The exception inherited from `humanArmPoses`: in the melee
+///   arc and the put-back's first half the left hand follows the latched
+///   `state.live.melee.swing_yaw`, not `aim.frame`, so turning the aim alone leaves the left hand's
+///   world point where the latched yaw puts it and the left arm's bones do not turn with the
+///   heading. `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is the unmoved pose; every reach
+///   and clearance statement above is for the zero motion. Every non-arm bone is
+///   `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {},
                                                 AgentPresentation const& presentation = {}) {

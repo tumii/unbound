@@ -12,6 +12,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
@@ -840,6 +841,34 @@ void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
                               draw->hinge_radius.numerical_value_in(unbound::mm), draw->color);
 }
 
+std::optional<MeleeRailDraw> meleeRailDraw(unbound::PlayerState const& state,
+                                           unbound::AgentPresentation const& presentation,
+                                           unbound::WeaponAim const& aim, unbound::TickPoint now,
+                                           unbound::BodyMotion const& motion) {
+    if (state.spawn.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_melee)] ==
+        unbound::weapon::WeaponType::k_none) {
+        return std::nullopt;
+    }
+    unbound::BoneFrame const forearm =
+        unbound::forearmBone(unbound::torsoSkeletonPose(state, aim.frame, motion),
+                             unbound::humanArmPoses(state, aim, now, motion, presentation).left,
+                             unbound::BodySide::k_left);
+    return MeleeRailDraw{.rail = unbound::meleeRailBox(state.spawn.suit_type, forearm),
+                         .color = k_forearm_mount_color};
+}
+
+void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
+                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+                  unbound::WeaponAim const& aim, unbound::TickPoint now,
+                  unbound::BodyMotion const& motion) {
+    std::optional<MeleeRailDraw> const draw = meleeRailDraw(state, presentation, aim, now, motion);
+    if (!draw.has_value()) return;
+    unbound::WeaponBoxPose const& rail = draw->rail;
+    entity_renderer.addOrientedBox(toRenderVec3(rail.center), toRenderVec3(rail.half_extents),
+                                   toRenderDir(rail.forward), toRenderDir(rail.right),
+                                   toRenderDir(rail.up), draw->color);
+}
+
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state,
                     unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
@@ -847,6 +876,7 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
                     SDL_FColor armor_color, SDL_FColor effect_color) {
     addSidearmHarness(entity_renderer, state, presentation, aim, now, motion);
+    addMeleeRail(entity_renderer, state, presentation, aim, now, motion);
     addTubeArms(entity_renderer, state, presentation, aim, now, motion, model, armor_color,
                 body_color);
     std::optional<unbound::LargeArmPose> const arm =

@@ -340,10 +340,11 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 ///   instead: the blade's trail personalizes to the wielder, the lance's announces the payload.
 ///   Draws nothing when no swing is in flight or fading (`meleeSwingProgress` is `nullopt`). The
 ///   blade slab itself is not drawn here -- `addWeaponBoxes`' `weaponBoxPoses` already puts it at
-///   `meleeBladePose` for the melee slot while the swing is below progress 1, so drawing it again
-///   here would submit it twice; this keeps the swing's blade correct in every view (first person
-///   included, where only `addWeaponBoxes` runs) and for remote agents (who have no first-person
-///   special case). From state alone, so a joined client draws a remote swing identically.
+///   `meleeBladePose` for the melee slot during the swing's arc (`meleeSlotBox`), so drawing it
+///   again here would submit it twice; this keeps the swing's blade correct in every view (first
+///   person included, where only `addWeaponBoxes` runs) and for remote agents (who have no
+///   first-person special case). From state alone, so a joined client draws a remote swing
+///   identically.
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
@@ -634,9 +635,35 @@ void addSidearmHarness(unbound::render3d::EntityRenderer& entity_renderer,
                        unbound::WeaponAim const& aim, unbound::TickPoint now,
                        unbound::BodyMotion const& motion);
 
+/// \brief What `addMeleeRail` draws: the rail's box and colour.
+struct MeleeRailDraw {
+    unbound::WeaponBoxPose rail;
+    SDL_FColor color;
+};
+
+/// \brief The melee rail on the drawn left forearm: when the melee slot holds a weapon,
+///   `{meleeRailBox(suit, forearmBone(T, A.left, k_left)), k_forearm_mount_color}` (`T =
+///   torsoSkeletonPose(state, aim.frame, motion)`, `A = humanArmPoses(state, aim, now, motion,
+///   presentation)`); nullopt when the melee slot holds `k_none`. From state alone, so a joined
+///   client draws the same. Pure.
+/// \pre as `sidearmHarnessDraw`.
+[[nodiscard]] std::optional<MeleeRailDraw> meleeRailDraw(
+    unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+    unbound::WeaponAim const& aim, unbound::TickPoint now, unbound::BodyMotion const& motion);
+
+/// \brief Emits `meleeRailDraw(state, presentation, aim, now, motion)` when engaged: one
+///   `addOrientedBox` (the rail's centre, half extents, axes, colour); nothing otherwise. The 2D
+///   renderer draws no rail.
+/// \pre as `meleeRailDraw`.
+void addMeleeRail(unbound::render3d::EntityRenderer& entity_renderer,
+                  unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
+                  unbound::WeaponAim const& aim, unbound::TickPoint now,
+                  unbound::BodyMotion const& motion);
+
 /// \brief The carrier arms of `state`: first the side arm's link (`addSidearmHarness(
-///   entity_renderer, state, presentation, aim, now, motion)`, in every `model`), then
-///   its tubes (`addTubeArms(entity_renderer, state,
+///   entity_renderer, state, presentation, aim, now, motion)`, in every `model`), then the melee
+///   rail (`addMeleeRail(entity_renderer, state, presentation, aim, now, motion)`, in every
+///   `model`), then its tubes (`addTubeArms(entity_renderer, state,
 ///   presentation, aim, now, motion, model, armor_color, body_color)`), then the heavy's large arm
 ///   when the suit has one (`largeArmPose`, animation/large_arm_pose.hpp) with its gripper
 ///   (`largeGripperPose`, animation/gripper_pose.hpp): in every `model` but `k_mesh` a sphere of

@@ -53,16 +53,16 @@ TEST(BuildMeleeTrailTest, MidSwingProducesOrderedNonEmptyAlphasEndingAtTheBladeP
         EXPECT_LE(slabs[i].alpha, slabs[i + 1].alpha);
     }
 
-    // The newest slab coincides with the blade's own pose at the current progress (q_N ==
-    // progress exactly).
-    WeaponBoxPose const current_blade = meleeBladePose(state, 0.5);
+    // The newest slab coincides with the blade's own pose at the current arc progress (a_N == a
+    // exactly).
+    WeaponBoxPose const current_blade = meleeBladePose(state, meleeArcProgress(0.5));
     MeleeTrailSlab const& newest = slabs.back();
     EXPECT_NEAR(newest.pose.forward.x, current_blade.forward.x, 1e-9);
     EXPECT_NEAR(newest.pose.forward.y, current_blade.forward.y, 1e-9);
 }
 
-// buildMeleeTrail's own doc: at progress p the slabs sit at yaws q_i = p * i / N (i = 1..N), which
-// is a(q) = swing_yaw + half_angle - 2*half_angle*q, strictly decreasing in q -- so, in the
+// buildMeleeTrail's own doc: at arc progress a the slabs sit at a_i = a * i / N (i = 1..N), whose
+// yaw is y(a) = swing_yaw + half_angle - 2*half_angle*a, strictly decreasing in a -- so, in the
 // returned (oldest -> newest) order, every slab's yaw must lie in [current blade yaw, left-end
 // yaw) and decrease monotonically from the oldest slab down toward the newest, which sits exactly
 // at the current blade yaw.
@@ -72,14 +72,17 @@ TEST(BuildMeleeTrailTest, SlabYawsDecreaseMonotonicallyFromTheLeftEndToTheCurren
     PlayerState state;
     state.spawn.suit_type = suit::SuitType::k_light;
     state.live.melee.swing_yaw = 0;
+    std::int64_t const arc_half_ns =
+        std::llround(static_cast<double>(toNanos(spec.swing)) *
+                     (k_melee_grab_end + (1.0 - k_melee_grab_end) / 2));
     state.live.melee.cooldown_remaining =
-        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{toNanos(spec.swing) / 2 * ns};
+        meleeCooldown(weapon::WeaponType::k_melee) - NanosecondI64{arc_half_ns * ns};
 
     std::vector<MeleeTrailSlab> const slabs = buildMeleeTrail(state);
     ASSERT_FALSE(slabs.empty());
 
     double const left_end_yaw = half_angle;  // a(0), swing_yaw == 0
-    double const current_blade_yaw = 0.0;    // a(progress == 0.5) == swing_yaw here
+    double const current_blade_yaw = 0.0;    // y(a == 0.5) == swing_yaw here
 
     double previous_yaw = left_end_yaw + 1e-6;  // sentinel above every real yaw
     for (MeleeTrailSlab const& slab : slabs) {

@@ -13,7 +13,8 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 
-// How far the slot swap and the melee swing have run, for the drawn weapon and the posed arms
+// How far the slot swap, the melee swing and its put-back have run, for the drawn weapon and the
+// posed arms
 // (split out of weapon_motion.hpp so the arm pose reads them without
 // the weapon motion). Pure, a function of state (plus a caller-supplied time) alone.
 namespace unbound {
