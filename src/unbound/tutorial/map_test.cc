@@ -43,7 +43,7 @@ constexpr double k_crater_y = 224.0;
 constexpr double k_rim_z = 130.0;
 constexpr double k_crater_r = 15.0;
 constexpr double k_rim_w = 4.0;
-constexpr double k_crater_floor_z = 48.0;
+constexpr double k_crater_floor_z = 1.0;
 constexpr double k_map_half_x = 270.0;
 constexpr double k_map_half_y = 240.0;
 constexpr double k_lowland_z = 1.0;
@@ -111,6 +111,15 @@ double surface(double x_m, double y_m, double from_z_m = 200.0) {
 ///   ignored).
 double layer0(GameMap const& map, double x_m, double y_m) {
     return layerSurfaceAt(map, 0, x_m * 1000.0 * mm, y_m * 1000.0 * mm)
+               .height_mm.numerical_value_in(mm) /
+           1000.0;
+}
+
+/// \brief The top layer's terrain height at (x, y) of `map`, metres (regions and structures
+///   ignored): the outdoor surface, above any cavity the lower layers bound.
+double topLayer(GameMap const& map, double x_m, double y_m) {
+    return layerSurfaceAt(map, static_cast<std::uint32_t>(map.layers.size() - 1), x_m * 1000.0 * mm,
+                          y_m * 1000.0 * mm)
                .height_mm.numerical_value_in(mm) /
            1000.0;
 }
@@ -198,8 +207,8 @@ TEST(TutorialMapTest, TheVolcanoFallsSteeplyFromItsRimThenEasesOut) {
         double const a = deg * std::numbers::pi / 180.0;
         double const r_top = k_crater_r + k_rim_w;
         auto const z_at = [&](double d) {
-            return layer0(tutorialMap(), k_crater_x + d * std::cos(a),
-                          k_crater_y + d * std::sin(a));
+            return topLayer(tutorialMap(), k_crater_x + d * std::cos(a),
+                            k_crater_y + d * std::sin(a));
         };
         auto const inside = [&](double d) {
             return insideMap(k_crater_x + d * std::cos(a), k_crater_y + d * std::sin(a));
@@ -765,6 +774,9 @@ constexpr double k_opening_y0 = -28.0;
 constexpr double k_opening_y1 = -20.0;
 constexpr double k_opening_z0 = 28.0;
 constexpr double k_opening_z1 = 36.0;
+constexpr double k_tunnel_x = -254.0;
+constexpr double k_tunnel_half_w = 5.0;
+constexpr double k_tunnel_h = 5.0;
 
 TEST(TutorialMapArmoryTest, TheEastWallIsSolidExceptAtThePipeOpening) {
     double const x = k_sw_x1 - 0.5;
@@ -779,11 +791,13 @@ TEST(TutorialMapArmoryTest, TheEastWallIsSolidExceptAtThePipeOpening) {
         solidAt(x, (k_opening_y0 + k_opening_y1) / 2.0, (k_opening_z0 + k_opening_z1) / 2.0));
 }
 
-TEST(TutorialMapArmoryTest, TheNorthWallIsSolid) {
+TEST(TutorialMapArmoryTest, TheNorthWallIsSolidExceptAtTheTunnelMouth) {
     double const y = k_sw_y1 - 0.5;
     for (double x = -269.0; x <= -5.0; x += 2.0) {
         for (double z = 0.0; z <= 44.0; z += 2.0) {
-            EXPECT_TRUE(solidAt(x, y, z)) << x << "," << z;
+            bool const in_mouth = std::abs(x - k_tunnel_x) < k_tunnel_half_w && z > k_lowland_z &&
+                                  z < k_lowland_z + k_tunnel_h;
+            if (!in_mouth) EXPECT_TRUE(solidAt(x, y, z)) << x << "," << z;
         }
     }
 }

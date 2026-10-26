@@ -7,9 +7,67 @@
       "heightmap": "tutorial_layer0.png",
       "z_zero_mm": -60000,
       "z_step_mm": 3
+    },
+    {
+      "heightmap": "tutorial_layer1.png",
+      "z_zero_mm": -60000,
+      "z_step_mm": 3
+    },
+    {
+      "heightmap": "tutorial_layer2.png",
+      "z_zero_mm": -60000,
+      "z_step_mm": 3
     }
   ],
   "regions": [
+    {
+      "shape": "polygon",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "points_mm": [
+        [
+          -262000,
+          -18000
+        ],
+        [
+          -259000,
+          -18000
+        ],
+        [
+          -259000,
+          211000
+        ],
+        [
+          -262000,
+          211000
+        ]
+      ]
+    },
+    {
+      "shape": "polygon",
+      "sign": "solid",
+      "extent": "layer_gap",
+      "base_layer": 0,
+      "points_mm": [
+        [
+          -249000,
+          -18000
+        ],
+        [
+          -246000,
+          -18000
+        ],
+        [
+          -246000,
+          211000
+        ],
+        [
+          -249000,
+          211000
+        ]
+      ]
+    },
     {
       "shape": "circle",
       "sign": "void",
@@ -20,7 +78,7 @@
         224000
       ],
       "radius_mm": 15000,
-      "z_min_mm": 48000,
+      "z_min_mm": 1000,
       "z_max_mm": 130500
     }
   ],
@@ -1016,14 +1074,40 @@
     {
       "kind": "box",
       "center_mm": [
-        -137000,
+        -264500,
         -18500,
         20000
       ],
       "half_mm": [
-        133000,
+        5500,
         500,
         25000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -126500,
+        -18500,
+        20000
+      ],
+      "half_mm": [
+        122500,
+        500,
+        25000
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -254000,
+        -18500,
+        25500
+      ],
+      "half_mm": [
+        5000,
+        500,
+        19500
       ]
     },
     {
@@ -2414,6 +2498,45 @@
         0.65,
         0.2,
         1.0
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -254000,
+        -19000,
+        -250
+      ],
+      "half_mm": [
+        8000,
+        1000,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -254000,
+        210000,
+        -250
+      ],
+      "half_mm": [
+        5000,
+        1000,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -254000,
+        95500,
+        -250
+      ],
+      "half_mm": [
+        5000,
+        113500,
+        1250
       ]
     }
   ],

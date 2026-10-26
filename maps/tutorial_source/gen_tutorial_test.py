@@ -13,7 +13,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "gen_tutorial.py")
-OUTPUTS = ("tutorial.json", "tutorial_layer0.png")
+OUTPUTS = ("tutorial.json", "tutorial_layer0.png", "tutorial_layer1.png", "tutorial_layer2.png")
 
 sys.path.insert(0, HERE)
 import gen_tutorial  # noqa: E402
@@ -154,7 +154,7 @@ class GenTutorialTerrainTest(unittest.TestCase):
 
 
 class TutorialOutputTest(unittest.TestCase):
-    """The checked-in manifest's layer step and its single region."""
+    """The checked-in manifest's layer step and its crater void region."""
 
     def setUp(self):
         with open(os.path.join(HERE, "tutorial.json"), encoding="utf-8") as f:
@@ -163,11 +163,11 @@ class TutorialOutputTest(unittest.TestCase):
     def test_layer_step_is_three_millimetres(self):
         self.assertEqual(self.manifest["layers"][0]["z_step_mm"], 3)
 
-    def test_the_only_region_is_the_crater_void_circle(self):
+    def test_the_crater_void_circle_is_a_region(self):
         g = gen_tutorial
-        regions = self.manifest["regions"]
-        self.assertEqual(len(regions), 1)
-        r = regions[0]
+        circles = [r for r in self.manifest["regions"] if r["shape"] == "circle"]
+        self.assertEqual(len(circles), 1)
+        r = circles[0]
         self.assertEqual(r["shape"], "circle")
         self.assertEqual(r["sign"], "void")
         self.assertEqual(r["center_mm"], [g.mm(g.CRATER_C[0]), g.mm(g.CRATER_C[1])])
@@ -242,7 +242,7 @@ class GenTutorialRoundOneTest(unittest.TestCase):
         """Criterion 2: at y = 0 every sample x <= STRIP_X_MAX is STRIP_PROFILE_M within one
         Z_STEP_MM step."""
         g = gen_tutorial
-        rows = g.read_png16(os.path.join(HERE, "tutorial_layer0.png"))
+        rows = g.read_png16(os.path.join(HERE, "tutorial_layer2.png"))
         row = rows[(g.NY - 1) // 2]
         self.assertEqual(g.sample_y((g.NY - 1) // 2), 0.0)
         checked = 0
