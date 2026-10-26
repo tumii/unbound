@@ -502,9 +502,10 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .hint = "You reached the roof without the hook. Press {respawn} to try again from pillar D."},
     {.phase = Phase::k_map,
      .task = "Pick a restart spot on the map",
-     .message = "Press {map} for the map. Click a pillar or the roof to restart from, and pick a "
-                "suit: 1 light, 2 medium, 3 heavy. Close the map and press {respawn}: you start "
-                "there in that suit, with that leg's tools. Redo the legs as often as you like.",
+     .message = "Press {map} for the map. First pick a suit: 1 light, 2 medium, 3 heavy. Then "
+                "click a pillar or the roof to restart from; you return to play. Press {respawn}: "
+                "you start there in that suit, with that leg's tools. Redo the legs as often as "
+                "you like.",
      .rule = CompletionRule::k_spawn_picked,
      .task_group = 7,
      .opens = unlockBit(Unlock::k_map_screen),
