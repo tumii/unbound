@@ -52,6 +52,9 @@ FLOOR_Z = 7.0
 VOLCANO_FOOT = [(-1000.0, 8.0), (-26.0, 8.0), (12.0, 46.0), (12.0, 1000.0)]
 VOLCANO_FOOT_FALL = 25.0
 FLANK_UNDULATION_RAMP = 20.0
+FOOT_SMOOTH_DEG = 20.0
+FOOT_SMOOTH_SAMPLES = 21
+VALLEY_SEAM_Y = 10.0
 BELT_X_MAX = -26.0
 BELT_HALF_Y = 14.0
 BELT_FALL = 4.0
@@ -89,8 +92,8 @@ NORTH_DOOR_X = (130.0, 134.0)
 ROOF_X = (70.0, 147.0)
 ROOF_HALF_Y = 15.0
 COLUMN_R = 5.0
-KNOLL_TOP_R = COLUMN_R + 2.0
-KNOLL_FALL = 45.0
+KNOLL_TOP_R = COLUMN_R + 4.0
+KNOLL_FALL = 60.0
 CAP_Z = 35.0
 STOPPER_T = 0.5
 STOPPER_SEGMENTS = 6
@@ -192,11 +195,13 @@ def sample_y(iy):
 
 
 def undulation(x, y):
+    """A gentle deterministic swell of at most 3 m either way, metres."""
     return (1.5 * math.sin(2 * math.pi * x / 80) * math.cos(2 * math.pi * y / 60)
             + 1.5 * math.cos(2 * math.pi * x / 60 + 0.7) * math.sin(2 * math.pi * y / 80 + 1.3))
 
 
 def base_z(x, y):
+    """The lowland: LOWLAND_Z plus the undulation, metres."""
     return LOWLAND_Z + undulation(x, y)
 
 
@@ -221,6 +226,24 @@ def foot_distance(x, y):
     return best
 
 
+def smooth_foot_distance(x, y):
+    """foot_distance averaged over FOOT_SMOOTH_SAMPLES ray angles spread over FOOT_SMOOTH_DEG
+    around the ray through (x, y), so the foot polyline's corners give no crease in the flank;
+    rays that miss the foot are left out, and inf when every ray misses."""
+    cx, cy = CRATER_C
+    d = math.hypot(x - cx, y - cy)
+    if d == 0.0:
+        return math.inf
+    a0 = math.atan2(y - cy, x - cx)
+    hits = []
+    for i in range(FOOT_SMOOTH_SAMPLES):
+        a = a0 + math.radians(FOOT_SMOOTH_DEG) * (i / (FOOT_SMOOTH_SAMPLES - 1) - 0.5)
+        f = foot_distance(cx + math.cos(a), cy + math.sin(a))
+        if f != math.inf:
+            hits.append(f)
+    return sum(hits) / len(hits) if hits else math.inf
+
+
 def runout(y):
     """The width (metres) over which the volcano's foot falls to the lowland: VOLCANO_FOOT_FALL
     beside the strip, easing to VOLCANO_RUNOUT north of the belt."""
@@ -228,14 +251,19 @@ def runout(y):
 
 
 def volcano_z(x, y):
-    """The volcano: CRATER_FLOOR_Z well inside the crater, RIM_Z out to R_TOP, a power-law flank
-    down to BELT_Z at the foot line, then a runout into the lowland."""
+    """The volcano, metres, with d the distance to CRATER_C and f the smoothed foot distance:
+    CRATER_FLOOR_Z for d < CRATER_R - 1.5 * CELL_M (so every heightmap triangle reaching the
+    crater wall at CRATER_R has its samples on the rim), RIM_Z out to R_TOP, a power-law flank
+    from RIM_Z down to BELT_Z at f plus an undulation that ramps in off the rim (so the foot lies
+    at BELT_Z +- 3 m), then a runout into the lowland over runout(y). Where the ray misses the
+    foot (f = inf, toward the NW corner) the surface stays at RIM_Z plus the undulation out to the
+    map edge."""
     d = math.hypot(x - CRATER_C[0], y - CRATER_C[1])
     if d < CRATER_R - 1.5 * CELL_M:
         return CRATER_FLOOR_Z
     if d <= R_TOP:
         return RIM_Z
-    f = foot_distance(x, y)
+    f = smooth_foot_distance(x, y)
     if d <= f:
         u = (d - R_TOP) / (f - R_TOP)
         return (BELT_Z + (RIM_Z - BELT_Z) * (1.0 - u) ** VOLCANO_POWER
@@ -287,26 +315,46 @@ def strip_z(x):
     return STRIP_PROFILE_M[int(round((x + (NX - 1) / 2 * CELL_M) / CELL_M))]
 
 
+def valley_blend(x, y, z):
+    """The valley over the surroundings `z` (metres) for |y| <= HILL_Y[0]: valley_z inside
+    VALLEY_X; its west end eases outward and its east end inward over valley_end_blend(y), so
+    nothing east of VALLEY_X changes; on the north side, within VALLEY_SEAM_Y of y = HILL_Y[0],
+    it eases into `z` so B's knoll meets it without a step (the south side meets C's mesa at
+    HILL_Z)."""
+    ay = abs(y)
+    if ay > HILL_Y[0]:
+        return z
+    w = valley_end_blend(y)
+    if x < VALLEY_X[0]:
+        if w == 0.0 or VALLEY_X[0] - x >= w:
+            return z
+        t = 1.0 - smoothstep((VALLEY_X[0] - x) / w)
+    elif x <= VALLEY_X[1]:
+        t = 1.0 if w == 0.0 else smoothstep((VALLEY_X[1] - x) / w)
+    else:
+        return z
+    if y > 0.0:
+        t *= 1.0 - smoothstep((y - (HILL_Y[0] - VALLEY_SEAM_Y)) / VALLEY_SEAM_Y)
+    return lerp(z, valley_z(x, y), t)
+
+
 def terrain_m(x, y):
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
     z = max(z, belt_z(x, y))
     z = max(z, hill_z(x, y))
-    if abs(y) <= HILL_Y[0]:
-        outside = max(VALLEY_X[0] - x, x - VALLEY_X[1], 0.0)
-        w = valley_end_blend(y)
-        if outside == 0.0:
-            z = valley_z(x, y)
-        elif outside < w:
-            z = lerp(valley_z(x, y), z, smoothstep(outside / w))
     if x <= STRIP_X_MAX and abs(y) <= STRIP_BLEND:
         z = lerp(strip_z(x), z, smoothstep((abs(y) - STRIP_HALF) / (STRIP_BLEND - STRIP_HALF)))
+    z = valley_blend(x, y, z)
     if BAND_X[0] <= x <= BAND_X[1] and abs(y + Y_N) <= BAND_HALF_Y:
         z = LOWLAND_Z + BAND_RIPPLE * math.sin(2 * math.pi * x / 24)
     if x <= SW_SITE_X_MAX and y <= SW_SITE_Y_MAX:
         z = LOWLAND_Z
-    if EAST_SITE_X[0] <= x <= EAST_SITE_X[1] and abs(y) <= EAST_SITE_HALF_Y:
-        z = LOWLAND_Z
+    if abs(y) <= EAST_SITE_HALF_Y:
+        if EAST_SITE_X[0] <= x <= EAST_SITE_X[1]:
+            z = LOWLAND_Z
+        elif VALLEY_X[1] < x < EAST_SITE_X[0]:
+            z = lerp(z, LOWLAND_Z, smoothstep((x - VALLEY_X[1]) / (EAST_SITE_X[0] - VALLEY_X[1])))
     return z
 
 
