@@ -434,7 +434,7 @@ TEST(WeaponBoxPosesTest, MeleeSlotFollowsTheBladePoseDuringASwing) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
         weaponBoxPoses(state, along(state, aim_dir), k_now);
     ASSERT_TRUE(poses[static_cast<std::size_t>(InventorySlot::k_melee)].has_value());
-    WeaponBoxPose const expected = meleeBladePose(state, 0.5);
+    WeaponBoxPose const expected = meleeBladePose(state, meleeArcProgress(0.5));
     WeaponBoxPose const actual = *poses[static_cast<std::size_t>(InventorySlot::k_melee)];
     EXPECT_QUANTITY_NEAR(expected.center.x, actual.center.x, k_tol);
     EXPECT_QUANTITY_NEAR(expected.center.y, actual.center.y, k_tol);
@@ -1537,8 +1537,7 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
 }
 
 // The documented rest relation for `slot` of `state`: the side arm on the posed right forearm
-// bone's armour ridge (`sidearmRestBox`); the melee weapon parallel to the posed left forearm, `r_f
-// + x + gap` out along the side's outward normal.
+// bone's armour ridge (`sidearmRestBox`), the melee grip on the posed left one (`meleeRestBox`).
 void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, InventorySlot slot) {
     WeaponAim const aim = along(state, aim_dir);
     weapon::WeaponCategoryType const carrier =
@@ -1546,40 +1545,22 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
     ASSERT_TRUE(carrier == weapon::WeaponCategoryType::k_side_arm ||
                 carrier == weapon::WeaponCategoryType::k_melee);
     bool const right_arm = carrier == weapon::WeaponCategoryType::k_side_arm;
-    double const s = right_arm ? 1.0 : -1.0;
     HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
-    HumanArmPose const& arm = right_arm ? arms.right : arms.left;
+    weapon::WeaponType const w = state.spawn.loadout.weapons[static_cast<std::size_t>(slot)];
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, {});
     WeaponBoxPose const pose = idleWeaponPose(state, aim, k_now, slot);
-    if (right_arm) {
-        WeaponBoxPose const rest = sidearmRestBox(
-            state.spawn.suit_type, state.spawn.loadout.weapons[static_cast<std::size_t>(slot)],
-            forearmBone(torsoSkeletonPose(state, aim.frame, {}), arm, BodySide::k_right));
-        expectNear(rest.center, pose.center);
-        EXPECT_NEAR(dot(rest.forward, pose.forward), 1.0, 1e-9);
-        EXPECT_NEAR(dot(rest.up, pose.up), 1.0, 1e-9);
-        return;
-    }
-    detail::HeadingBasis const h = detail::headingBasis(aim_dir);
-
-    Vec3<double> const axis = normalized(arm.wrist - arm.elbow);
-    EXPECT_NEAR(dot(pose.forward, axis), right_arm ? 1.0 : -1.0, 1e-9);
-    Vec3<Length> const mid = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
-                                       : arm.wrist + pose.forward * pose.half_extents.z;
-    Vec3<Length> const offset = pose.center - mid;
-    EXPECT_QUANTITY_NEAR(dot(offset, axis), 0.0 * mm, k_tol);
-    BodyProportions const& proportions = suitGeometry(state.spawn.suit_type).body_proportions;
-    Length const expected =
-        MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
-        pose.half_extents.x + k_forearm_rest_gap_mm;
-    EXPECT_QUANTITY_NEAR(magnitude(offset), expected, k_tol);
-    // Outward: on the arm's own side, and `right` points `s` times that normal.
-    Vec3<double> const n = normalized(offset);
-    EXPECT_GE(dot(n, h.right * s), 0.0);
-    EXPECT_NEAR(dot(pose.right, n * s), 1.0, 1e-9);
+    WeaponBoxPose const rest =
+        right_arm ? sidearmRestBox(state.spawn.suit_type, w,
+                                   forearmBone(torso, arms.right, BodySide::k_right))
+                  : meleeRestBox(state.spawn.suit_type, w,
+                                 forearmBone(torso, arms.left, BodySide::k_left));
+    expectNear(rest.center, pose.center);
+    EXPECT_NEAR(dot(rest.forward, pose.forward), 1.0, 1e-9);
+    EXPECT_NEAR(dot(rest.up, pose.up), 1.0, 1e-9);
     EXPECT_NEAR(dot(pose.up, cross(pose.right, pose.forward)), 1.0, 1e-9);
 }
 
-TEST(IdleWeaponPoseTest, SidearmOnItsForearmRidgeAndSwordAlongTheOutsideOfItsPosedForearm) {
+TEST(IdleWeaponPoseTest, SidearmAndMeleeGripRestOnTheirPosedForearmRidges) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = carrierState(suit);
         state.live.body.position = Vec3Point<ExactLength>{250 * mm, 50 * mm, -80 * mm};
@@ -1617,64 +1598,6 @@ TEST(IdleWeaponPoseTest, TheRestedSidearmMovesWithTheForearmWhenATwoHandedWeapon
         idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_weapon_1);
     EXPECT_GT(magnitude(after.center - before.center), 10.0 * mm);
     expectOnItsForearm(state, aim, InventorySlot::k_weapon_1);
-}
-
-// The strapped sword points back along the left forearm, its hilt (rear face) level with the
-// wrist, so the blade never reaches forward past the hand.
-TEST(IdleWeaponPoseTest, TheStrappedSwordPointsBackAlongTheForearmWithItsHiltAtTheWrist) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state = carrierState(suit);
-        for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
-                                           static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
-            state.live.slots.current = current;
-            AgentPresentation presentation;
-            presentation.previous_slot = current;
-            for (double const pitch : k_rest_pitches_deg) {
-                Vec3<double> const aim = aimAt(0.0, pitch);
-                HumanArmPose const arm =
-                    humanArmPoses(state, along(state, aim), k_now, {}, presentation).left;
-                WeaponBoxPose const sword = idleWeaponPose(
-                    state, along(state, aim), k_now, InventorySlot::k_melee, {}, presentation);
-                Vec3<double> const a = normalized(arm.wrist - arm.elbow);
-                SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
-                EXPECT_NEAR(dot(sword.forward, a), -1.0, 1e-9);
-                Vec3<Length> const hilt = sword.center - sword.forward * sword.half_extents.z;
-                Vec3<Length> const tip = sword.center + sword.forward * sword.half_extents.z;
-                EXPECT_QUANTITY_NEAR(dot(hilt - arm.wrist, a), 0.0 * mm, k_tol);
-                EXPECT_LT(dot(tip - arm.wrist, a), 0.0 * mm);
-            }
-        }
-    }
-}
-
-// The melee rest's outward normal never leans toward the own upper arm (`dot(n, u) <= 0`), so
-// the box clears the upper arm and elbow.
-TEST(IdleWeaponPoseTest, MeleeRestNormalNeverLeansTowardTheUpperArm) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state = carrierState(suit);
-        for (std::uint8_t const current : {static_cast<std::uint8_t>(InventorySlot::k_melee),
-                                           static_cast<std::uint8_t>(InventorySlot::k_weapon_2)}) {
-            state.live.slots.current = current;
-            AgentPresentation presentation;
-            presentation.previous_slot = current;
-            for (double const yaw : k_rest_yaws_deg) {
-                for (double const pitch : k_rest_pitches_deg) {
-                    Vec3<double> const aim = aimAt(yaw, pitch);
-                    HumanArmPoses const arms =
-                        humanArmPoses(state, along(state, aim), k_now, {}, presentation);
-                    HumanArmPose const& arm = arms.left;
-                    WeaponBoxPose const box = idleWeaponPose(
-                        state, along(state, aim), k_now, InventorySlot::k_melee, {}, presentation);
-                    Vec3<double> const a = normalized(arm.wrist - arm.elbow);
-                    Vec3<double> const u = normalized(arm.shoulder - arm.elbow);
-                    Vec3<Length> const off = box.center - arm.wrist;
-                    Vec3<double> const n = normalized(off - a * dot(off, a));
-                    EXPECT_LE(dot(n, u), 1e-9)
-                        << suit::name(suit) << " yaw " << yaw << " pitch " << pitch;
-                }
-            }
-        }
-    }
 }
 
 // --- folding weapons ---
@@ -2972,7 +2895,6 @@ TEST(SideArmSmokeTest, DrawAndPutAwaySampledEvery2MsStayFiniteAndRideTheLink) {
             for (bool const put_away : {false, true}) {
                 SidearmSwitch s = sidearmSwitch(suit, other, 0.0, put_away);
                 WeaponAim const aim = along(s.state, aimAt(0.0, 0.0));
-                weapon::WeaponType const w = s.state.spawn.loadout.weapons[side];
                 for (std::int64_t ms = 0; ms <= 400; ms += 2) {
                     TickPoint const now = k_now + ms * 1'000'000 * ns;
                     SCOPED_TRACE(std::string(suit::name(suit)) + " other " +
