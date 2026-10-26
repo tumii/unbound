@@ -88,6 +88,7 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
 ///   `color`.
 /// \pre as `humanArmPoses` (`aim.frame` unit).
 /// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
+/// \todo ISSUE 26-10-26-09 Embed the wrist laser into the forearm armour
 void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state,
                       unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
