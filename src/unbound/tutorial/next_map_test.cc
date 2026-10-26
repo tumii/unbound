@@ -2,7 +2,8 @@
 // its profile bands, the trench, the volcano's terrace, cliff and crater, the bowl, the C-D band,
 // the building sites, the East building's rooms and doorways, pillars A-D with their stoppers,
 // the leg B gap, the course and spawn zones; then the per-suit physics: the volcano and the
-// trench cannot be climbed, and the light suit reaches B from A only with a disc jump.
+// trench cannot be climbed, the light suit's jet-held jump-jet misses B and a disc jump
+// reaches it.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -388,7 +389,8 @@ course_dims::Maneuver fromA(course_dims::FlightPlan const& plan) {
     return m;
 }
 
-TEST(TutorialNextMapPhysicsTest, LightJumpJetFallsShortOfB) {
+// ISSUE 26-10-26-15 Decide: how leg B becomes a disc-only crossing
+TEST(TutorialNextMapPhysicsTest, LightJetHeldJumpJetNeverLandsOnB) {
     course_dims::FlightPlan plan;
     EXPECT_FALSE(landsOnB(course_dims::runManeuver(nextMap(), fromA(plan))));
 }
