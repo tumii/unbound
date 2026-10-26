@@ -184,6 +184,7 @@ cc_test(
         ":game_server",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/rules:spawn_select",
         "//src/unbound/sync:serialization",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:net_test_util",
