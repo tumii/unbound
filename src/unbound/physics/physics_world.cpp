@@ -671,7 +671,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // k_energy_drain_per_second, never a separate literal, so the spin-up feels the same length
     // across armors.
     double const jet_initiate_threshold = k_energy_drain_per_second * (k_jet_initiate_ms / 1000.0);
-    // ISSUE 26-10-26-12 A jump pressed on a tick with the jet held never fires
     bool const jetting = input.controls.jet_held &&
                          (prev.live.body.jetting ? prev.live.vitals.energy > 0
                                                  : static_cast<double>(prev.live.vitals.energy) >=
@@ -847,6 +846,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // debug readout, see kinematics/jet_ground_effect.hpp).
     double jet_clearance_mm = -1.0;
 
+    jump_rising_edge =
+        grounded && input.intents.jump_pressed && jumpGate(grounded, decayed_jump_cooldown);
     Vec3<Acceleration> accel = gravity_accel_for_mode;
     bool const jet_hovers = !walk_direction_engaged && dir_z == 0.0;
     // ISSUE 26-09-03-03 Jet blast knockback
@@ -890,7 +891,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         // A press while the cooldown is still running is
         // ignored outright (not queued/buffered), the same shape as the melee/arm cooldown gates
         // elsewhere in this function.
-        jump_rising_edge = input.intents.jump_pressed && jumpGate(true, decayed_jump_cooldown);
         if (!effective_skiing) {
             movement_accel =
                 groundModeAccel(prev.spawn.suit_type, prev_v, normal0, walk_direction, ski_held) +
@@ -972,7 +972,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         }
         AgentAction const* const in_time_jump = authored.takeInTime(ActionKind::k_jump);
         if (authored.admit(in_time_jump, in_time_jump != nullptr && !held &&
-                                             jumpGate(grounded && !jetting, new_jump_cooldown))) {
+                                             jumpGate(grounded, new_jump_cooldown))) {
             new_jump_cooldown = k_jump_min_interval;
             jumps.push_back(*in_time_jump);
         }

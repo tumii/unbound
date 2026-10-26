@@ -176,11 +176,13 @@ struct AgentStep {
 ///   `k_jet_initiate_ms` (kinematics/tuning.hpp) of full-rate drain, so the spin-up feels the same
 ///   length across armors. Without the split, a held jet at an empty pool would re-fire at full
 ///   thrust the instant one regen tick nudged the pool back above 0, delivering full thrust at a
-///   partial duty cycle indefinitely instead of the intended one tank's worth of burn. Jump (not
-///   jetting, `!jetting && grounded`, `grounded` as in the ski field's step 3 below) commits on
+///   partial duty cycle indefinitely instead of the intended one tank's worth of burn. Jump
+///   (`grounded`, `grounded` as in the ski field's step 3 below, whether or not the body is jetting
+///   this tick) commits on
 ///   `input.jump_pressed` AND `prev.live.body.jump_cooldown_remaining` (decayed by this tick's `dt`
 ///   first) at or below 0 -- a press while the cooldown is still running is silently ignored, not
-///   queued, the same shape as the melee gate below. A commit adds
+///   queued, the same shape as the melee gate below. A jump and a jet on the same tick both apply:
+///   the jet's thrust acceleration, then the jump impulse. A commit adds
 ///   `jumpImpulse(prev.spawn.suit_type, new_v, normal0, walk_direction)` (movement.hpp; `normal0`
 ///   the ski surface's `s0.normal` while `effective_skiing`, else the bearing ground's or walkable
 ///   structure top's normal, +z without one) to this tick's velocity and resets the cooldown to
