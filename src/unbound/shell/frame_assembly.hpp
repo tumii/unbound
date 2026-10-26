@@ -149,6 +149,7 @@ struct SceneOverlays {
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;
+    std::vector<CourseProp> course_props;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
     MatchHudView match;

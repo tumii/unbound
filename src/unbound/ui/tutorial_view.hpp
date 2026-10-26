@@ -97,6 +97,18 @@ struct TutorialMarker {
     double half_x_mm = 0.0, half_y_mm = 0.0, half_z_mm = 0.0;
 };
 
+/// \brief A rotating booth item the 3D view draws (render/renderer_api.hpp's
+///   FrameScene::course_props): a weapon (`weapon` = the underlying value of weapon::WeaponType)
+///   or, when `is_suit`, an armour (`suit` = the underlying value of suit::SuitType).
+/// \detail Plain integers and doubles, so this header stays dependency-free. Millimetres, world
+///   frame: the item's centre.
+struct TutorialProp {
+    double center_x_mm = 0.0, center_y_mm = 0.0, center_z_mm = 0.0;
+    std::uint8_t weapon = 0;
+    std::uint8_t suit = 0;
+    bool is_suit = false;
+};
+
 /// \brief Everything the shell shows for the tutorial this frame. Published by the director,
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
@@ -140,6 +152,11 @@ struct TutorialView {
     bool show_energy_bar = false;
     bool show_health_bars = false;
     std::optional<TutorialMarker> marker;
+    /// \brief One prop per live booth (tutorial/course.hpp's booths(), in that order; the light
+    ///   armour only while the ego is not light), from the first view on once booths are live
+    ///   (the active phase is k_booths or later, or `completed`); empty before that and outside a
+    ///   tutorial. Centre: the booth zone's footprint AABB centre in x/y, its z_span min + 1.2 m.
+    std::vector<TutorialProp> props;
     std::optional<TutorialPopup> popup;
     /// \brief True exactly while the active phase is k_keys: the shell opens the key
     ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it

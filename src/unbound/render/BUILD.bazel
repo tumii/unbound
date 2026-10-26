@@ -93,6 +93,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/profile:data",
         "//unbound/common:types",
+        "//unbound/common:weapon",
         "//unbound/game:flag",
         "//unbound/game:match_phase",
         "//unbound/kinematics:tuning",
@@ -2365,8 +2366,14 @@ cc_test(
 cc_library(
     name = "entity_effects",
     visibility = ["//visibility:public"],
-    srcs = ["entity_effects.cpp"],
-    hdrs = ["entity_effects.hpp"],
+    srcs = [
+        "course_prop.cpp",
+        "entity_effects.cpp",
+    ],
+    hdrs = [
+        "course_prop.hpp",
+        "entity_effects.hpp",
+    ],
     deps = [
         ":api",
         ":arm_mesh",
@@ -2411,6 +2418,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:rope",
+        "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
         "//unbound/modelling:forearm_mounts",
         "//unbound/modelling:suit",

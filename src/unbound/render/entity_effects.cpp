@@ -24,6 +24,7 @@
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/render/arm_mesh.hpp"
+#include "src/unbound/render/course_prop.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
@@ -43,6 +44,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/rope.hpp"
+#include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/forearm_mounts.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -440,6 +442,32 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
             toRenderVec3(slab.pose.center), toRenderVec3(slab.pose.half_extents),
             toRenderDir(slab.pose.forward), toRenderDir(slab.pose.right), toRenderDir(slab.pose.up),
             color);
+    }
+}
+
+void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::CourseProp const& prop, std::int64_t now_ns,
+                   SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
+    if (prop.suit.has_value()) {
+        unbound::Capsule const capsule = unbound::suitCapsule(*prop.suit);
+        double const radius_mm = capsule.radius_mm.numerical_value_in(unbound::mm);
+        double const half_length_mm =
+            0.5 * capsule.segment_length_mm.numerical_value_in(unbound::mm);
+        unbound::render3d::Vec3 const center{prop.center_mm.x, prop.center_mm.y, prop.center_mm.z};
+        unbound::render3d::Vec3 const up{0.0, 0.0, 1.0};
+        SDL_FColor const color{k_course_prop_suit_color.r, k_course_prop_suit_color.g,
+                               k_course_prop_suit_color.b, k_course_prop_suit_color.a};
+        entity_renderer.addTranslucentOrientedCylinder(center, up, radius_mm, half_length_mm,
+                                                       color);
+        entity_renderer.addTranslucentSphere(center + (up * half_length_mm), radius_mm, color);
+        entity_renderer.addTranslucentSphere(center - (up * half_length_mm), radius_mm, color);
+        return;
+    }
+    if (prop.weapon == unbound::weapon::WeaponType::k_none) return;
+    unbound::WeaponPartPoses const parts = coursePropParts(prop, now_ns);
+    SDL_FColor const color = color_for_weapon(prop.weapon);
+    for (std::size_t j = 0; j < parts.count; ++j) {
+        addWeaponPart(entity_renderer, parts.parts[j], color);
     }
 }
 
