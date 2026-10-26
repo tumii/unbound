@@ -622,5 +622,126 @@ class GenTutorialCraterWallTest(unittest.TestCase):
                                  g.CRATER_FLOOR_Z, (deg, d))
 
 
+class GenTutorialHoleTest(unittest.TestCase):
+    """is_tunnel, is_hole, near_hole, hole_mask, mouth_lintel, layer_m's buried layers, the rim
+    out to R_FLANK and the exact floor and rim heights against their docstrings."""
+
+    def end_samples(self):
+        """Every sample within three cells of the cavity's x range and of either end row."""
+        g = gen_tutorial
+        out = []
+        for iy in range(g.NY):
+            y = g.sample_y(iy)
+            if min(abs(y - g.TUNNEL_Y0), abs(y - g.TUNNEL_Y1)) > 3 * g.CELL_M:
+                continue
+            for ix in range(g.NX):
+                x = g.sample_x(ix)
+                if abs(x - g.TUNNEL_X) <= g.TUNNEL_HALF_W + 4 * g.CELL_M:
+                    out.append((ix, iy, x, y))
+        return out
+
+    def test_is_tunnel_is_a_cavity_sample_under_enough_terrain(self):
+        g = gen_tutorial
+        c = g.TUNNEL_FLOOR_Z + g.TUNNEL_H
+        for _, _, x, y in self.end_samples():
+            want = g.in_cavity(x, y) and g.terrain_m(x, y) >= c + g.TUNNEL_CEILING_MIN
+            self.assertEqual(g.is_tunnel(x, y), want, (x, y))
+        self.assertTrue(g.is_tunnel(g.TUNNEL_X, g.Y_MID))
+
+    def test_is_hole_is_a_cavity_non_tunnel_sample_beside_a_tunnel_sample(self):
+        g = gen_tutorial
+        found = 0
+        for _, _, x, y in self.end_samples():
+            want = (g.in_cavity(x, y) and not g.is_tunnel(x, y)
+                    and (g.is_tunnel(x, y - g.CELL_M) or g.is_tunnel(x, y + g.CELL_M)))
+            self.assertEqual(g.is_hole(x, y), want, (x, y))
+            found += want
+        self.assertGreater(found, 0)
+
+    def test_near_hole_is_a_hole_within_two_cells(self):
+        g = gen_tutorial
+        for _, _, x, y in self.end_samples():
+            want = any(g.is_hole(x + i * g.CELL_M, y + j * g.CELL_M)
+                       for i in range(-2, 3) for j in range(-2, 3))
+            self.assertEqual(g.near_hole(x, y), want, (x, y))
+
+    def test_hole_mask_is_is_hole_per_sample_row_zero_southmost(self):
+        g = gen_tutorial
+        mask = g.hole_mask()
+        self.assertEqual(len(mask), g.NY)
+        self.assertEqual(len(mask[0]), g.NX)
+        near = {(ix, iy) for ix, iy, _, _ in self.end_samples()}
+        for ix, iy, x, y in self.end_samples():
+            self.assertEqual(mask[iy][ix], 1 if g.is_hole(x, y) else 0, (x, y))
+        for iy in range(g.NY):
+            for ix in range(g.NX):
+                if (ix, iy) not in near:
+                    self.assertEqual(mask[iy][ix], 0, (ix, iy))
+
+    def test_layers_one_and_two_share_the_hole_mask_in_the_manifest(self):
+        g = gen_tutorial
+        outputs = g.build()
+        layers = json.loads(outputs["tutorial.json"])["layers"]
+        self.assertNotIn("kind_mask", layers[0])
+        for layer in layers[1:]:
+            self.assertEqual(layer["kind_mask"], "tutorial_holes.png")
+        self.assertIn("tutorial_holes.png", outputs)
+
+    def test_layer_0_drops_a_tunnel_height_near_holes_outside_the_tunnel(self):
+        g = gen_tutorial
+        checked = 0
+        for _, _, x, y in self.end_samples():
+            if g.is_tunnel(x, y):
+                continue
+            s = g.terrain_m(x, y)
+            drop = g.TUNNEL_H if g.near_hole(x, y) else 0.0
+            self.assertEqual(g.layer_m(0, x, y), s - g.LAYER_BURY - drop, (x, y))
+            self.assertEqual(g.layer_m(1, x, y), s - g.LAYER_BURY, (x, y))
+            self.assertEqual(g.layer_m(2, x, y), s, (x, y))
+            checked += g.near_hole(x, y)
+        self.assertGreater(checked, 0)
+
+    def test_no_lower_layer_reaches_the_surface_outside_the_tunnel(self):
+        g = gen_tutorial
+        self.assertGreater(g.LAYER_BURY, 0.0)
+        for iy in range(0, g.NY, 7):
+            for ix in range(0, g.NX, 7):
+                x, y = g.sample_x(ix), g.sample_y(iy)
+                if g.is_tunnel(x, y):
+                    continue
+                top = g.quantise(g.layer_m(2, x, y))
+                self.assertLess(g.quantise(g.layer_m(1, x, y)), top, (x, y))
+                self.assertLessEqual(g.quantise(g.layer_m(0, x, y)),
+                                     g.quantise(g.layer_m(1, x, y)), (x, y))
+
+    def test_mouth_lintel_spans_the_south_hole_row_from_the_ceiling_to_the_hillside(self):
+        g = gen_tutorial
+        b = g.mouth_lintel()
+        self.assertEqual(b["kind"], "box")
+        (cx, cy, cz), (hx, hy, hz) = b["center_mm"], b["half_mm"]
+        w = g.TUNNEL_HALF_W + g.TUNNEL_WALL_T
+        self.assertEqual((cx - hx, cx + hx), (g.mm(g.TUNNEL_X - w), g.mm(g.TUNNEL_X + w)))
+        self.assertEqual(cz - hz, g.mm(g.TUNNEL_FLOOR_Z + g.TUNNEL_H))
+        north = g.TUNNEL_Y0 + g.CELL_M
+        xs = [g.sample_x(ix) for ix in range(g.NX) if abs(g.sample_x(ix) - g.TUNNEL_X) <= w]
+        highest = max(g.terrain_m(x, north) for x in xs)
+        self.assertLessEqual(abs(cz + hz - g.mm(highest)), 1)
+
+    def test_the_rim_is_flat_out_to_r_flank(self):
+        g = gen_tutorial
+        cx, cy = g.CRATER_C
+        self.assertGreater(g.R_FLANK, g.R_TOP)
+        for deg in range(0, 360, 15):
+            a = math.radians(deg)
+            for d in (g.CRATER_PIT_R + 0.01, g.R_TOP, g.R_FLANK - 0.01):
+                self.assertEqual(g.volcano_z(cx + d * math.cos(a), cy + d * math.sin(a)), g.RIM_Z,
+                                 (deg, d))
+
+    def test_the_floor_and_the_rim_quantise_exactly(self):
+        g = gen_tutorial
+        for z in (g.TUNNEL_FLOOR_Z, g.RIM_Z):
+            self.assertEqual(g.Z_ZERO_MM + g.quantise(z) * g.Z_STEP_MM, g.mm(z), z)
+
+
 if __name__ == "__main__":
     unittest.main()
