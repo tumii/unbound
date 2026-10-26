@@ -19,6 +19,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/region.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "tools/course_dims/maneuvers.hpp"
@@ -1027,6 +1028,299 @@ TEST(TutorialMapArmoryTest, ASpawnZoneIsLinkedToTheTopFloor) {
         static_cast<std::int32_t>(&zoneNamed("top_floor") - tutorialMap().zones.data());
     EXPECT_TRUE(std::any_of(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
                             [&](SpawnZone const& s) { return s.zone_index == index; }));
+}
+
+// -- Tunnel, half pipe, crater shaft and spiral -------------------------------------------------
+
+constexpr double k_tunnel_floor_z = k_lowland_z;
+constexpr double k_tunnel_y0 = -18.0;
+constexpr double k_tunnel_y1 = k_crater_y - k_crater_r;
+constexpr double k_y_mid = (k_tunnel_y0 + k_tunnel_y1) / 2.0;
+constexpr double k_half_pipe_r = 2.0;
+constexpr double k_lane_dx = 3.0;
+constexpr double k_ceiling_z = k_tunnel_floor_z + k_tunnel_h;
+constexpr std::size_t k_platforms = 12;
+constexpr double k_platform_w = 2.0;
+constexpr double k_platform_rise = 10.0;
+constexpr double k_platform_span_deg = 30.0;
+constexpr double k_platform_step_deg = 40.0;
+constexpr double k_spiral_start_deg = 280.0;
+
+TEST(TutorialMapTunnelTest, TheTunnelIsOpenBetweenSolidSideWallsUnderAnEarthCeiling) {
+    for (double y = -17.0; y <= 207.0; y += 2.0) {
+        for (double dx : {0.0, 4.0, -4.0}) {
+            EXPECT_FALSE(solidAt(k_tunnel_x + dx, y, 3.5)) << dx << "," << y;
+        }
+        for (double dx : {5.5, -5.5})
+            EXPECT_TRUE(solidAt(k_tunnel_x + dx, y, 3.5)) << dx << "," << y;
+        if (surface(k_tunnel_x, y) > k_ceiling_z + 2.0) {
+            EXPECT_TRUE(solidAt(k_tunnel_x, y, k_ceiling_z + 0.5)) << y;
+        }
+    }
+}
+
+TEST(TutorialMapTunnelTest, TheTunnelFloorIsClosedAcrossItsWidth) {
+    for (double y = -17.3; y <= 207.0; y += 2.0) {
+        for (double x = k_tunnel_x - 4.9; x <= k_tunnel_x + 4.9; x += 0.35) {
+            EXPECT_GE(surface(x, y, k_ceiling_z - 0.5), k_tunnel_floor_z - k_half_pipe_r - 0.4)
+                << x << "," << y;
+        }
+    }
+}
+
+TEST(TutorialMapTunnelTest, TheGrooveRunsOnTheRightThenCrossesToTheLeft) {
+    double const bottom = k_tunnel_floor_z - k_half_pipe_r;
+    double const from = k_ceiling_z - 0.5;
+    EXPECT_NEAR(surface(k_tunnel_x + k_lane_dx, 0.0, from), bottom, 0.1);
+    EXPECT_NEAR(surface(k_tunnel_x - k_lane_dx, 0.0, from), k_tunnel_floor_z, k_quantum);
+    EXPECT_NEAR(surface(k_tunnel_x - k_lane_dx, 150.0, from), bottom, 0.1);
+    EXPECT_NEAR(surface(k_tunnel_x + k_lane_dx, 150.0, from), k_tunnel_floor_z, k_quantum);
+}
+
+TEST(TutorialMapTunnelTest, TwoQuarterBendsFormTheSAtTheMiddle) {
+    int bends = 0;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_bend) continue;
+        double const y = st.center_y_mm / 1000.0;
+        if (std::abs(st.center_x_mm / 1000.0 - k_tunnel_x) > k_tunnel_half_w) continue;
+        if (y < k_y_mid - 6.0 || y > k_y_mid + 6.0) continue;
+        EXPECT_NEAR(st.bend_rad * 180.0 / std::numbers::pi, 90.0, 1e-3);
+        ++bends;
+    }
+    EXPECT_EQ(bends, 2);
+}
+
+TEST(TutorialMapTunnelTest, TheTunnelPassesBelowTheTwoDStrip) {
+    double const s = surface(k_tunnel_x, 0.0);
+    EXPECT_NEAR(s, topLayer(tutorialMap(), k_tunnel_x, 0.0), k_quantum);
+    EXPECT_GT(s, k_ceiling_z);
+    EXPECT_FALSE(solidAt(k_tunnel_x, 0.0, 3.5));
+}
+
+TEST(TutorialMapTunnelTest, TheNorthWallOpensOnlyAtTheTunnelMouth) {
+    double const y = k_sw_y1 - 0.5;
+    EXPECT_FALSE(solidAt(k_tunnel_x, y, 3.0));
+    EXPECT_FALSE(solidAt(k_tunnel_x + k_tunnel_half_w - 0.5, y, k_ceiling_z - 0.5));
+    EXPECT_FALSE(solidAt(k_tunnel_x - k_tunnel_half_w + 0.5, y, k_tunnel_floor_z + 0.5));
+    EXPECT_TRUE(solidAt(k_tunnel_x + k_tunnel_half_w + 0.5, y, 3.0));
+    EXPECT_TRUE(solidAt(k_tunnel_x - k_tunnel_half_w - 0.5, y, 3.0));
+    EXPECT_TRUE(solidAt(k_tunnel_x, y, k_ceiling_z + 0.5));
+}
+
+TEST(TutorialMapTunnelTest, TheTunnelOpensOntoTheCraterFloor) {
+    EXPECT_FALSE(solidAt(k_tunnel_x, 208.0, 3.5));
+    for (double y = k_tunnel_y1 - 4.0; y <= k_crater_y; y += 0.5) {
+        EXPECT_FALSE(solidAt(k_tunnel_x, y, k_tunnel_floor_z + 0.5)) << y;
+        EXPECT_GE(surface(k_tunnel_x + 4.0, y, k_ceiling_z - 0.5), k_tunnel_floor_z - k_quantum)
+            << y;
+    }
+}
+
+TEST(TutorialMapTunnelTest, TheCraterFloorUnderThePlatformsIsTheTunnelFloor) {
+    for (double deg = 0.0; deg < 360.0; deg += 15.0) {
+        double const a = deg * std::numbers::pi / 180.0;
+        for (double d = 0.0; d < k_crater_r - 1.0; d += 1.0) {
+            double const x = k_crater_x + d * std::cos(a);
+            double const y = k_crater_y + d * std::sin(a);
+            if (!insideMap(x, y)) continue;
+            EXPECT_NEAR(surface(x, y, k_tunnel_floor_z + k_platform_rise - 1.5), k_tunnel_floor_z,
+                        k_quantum)
+                << deg << " d=" << d;
+        }
+    }
+}
+
+/// \brief The solid absolute-span polygon regions inside the crater circle, by ascending top.
+std::vector<Region> spiralPlatforms() {
+    std::vector<Region> out;
+    for (Region const& r : tutorialMap().regions) {
+        if (r.sign != RegionSign::k_solid || r.extent != RegionExtent::k_z_span ||
+            r.shape != RegionShape::k_polygon) {
+            continue;
+        }
+        RegionPoint const& p = tutorialMap().region_points[r.first_point];
+        if (std::hypot(p.x_mm / 1000.0 - k_crater_x, p.y_mm / 1000.0 - k_crater_y) >
+            k_crater_r + 0.1) {
+            continue;
+        }
+        out.push_back(r);
+    }
+    std::sort(out.begin(), out.end(),
+              [](Region const& a, Region const& b) { return a.z_max_mm < b.z_max_mm; });
+    return out;
+}
+
+/// \brief The angle (degrees in [0, 360)) of `p` about the crater centre, counter-clockwise from
+/// +x.
+double craterAngleDeg(RegionPoint const& p) {
+    double const deg = std::atan2(p.y_mm / 1000.0 - k_crater_y, p.x_mm / 1000.0 - k_crater_x) *
+                       180.0 / std::numbers::pi;
+    return std::fmod(deg + 360.0, 360.0);
+}
+
+/// \brief `deg` minus `from`, wrapped to [-180, 180).
+double angleFrom(double deg, double from) {
+    double const d = std::fmod(deg - from, 360.0);
+    double const wrapped = d < 0.0 ? d + 360.0 : d;
+    return wrapped >= 180.0 ? wrapped - 360.0 : wrapped;
+}
+
+TEST(TutorialMapSpiralTest, TwelvePlatformsRiseTenMetresAndFortyDegreesApartAgainstTheWall) {
+    std::vector<Region> const plats = spiralPlatforms();
+    ASSERT_EQ(plats.size(), k_platforms);
+    for (std::size_t k = 0; k < plats.size(); ++k) {
+        Region const& r = plats[k];
+        EXPECT_NEAR(r.z_max_mm / 1000.0,
+                    k_tunnel_floor_z + k_platform_rise * static_cast<double>(k + 1), k_quantum)
+            << k;
+        EXPECT_LT(r.z_min_mm, r.z_max_mm) << k;
+        double const start = k_spiral_start_deg + k_platform_step_deg * static_cast<double>(k);
+        double lo = 1e9;
+        double hi = -1e9;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& p = tutorialMap().region_points[r.first_point + i];
+            double const d = std::hypot(p.x_mm / 1000.0 - k_crater_x, p.y_mm / 1000.0 - k_crater_y);
+            EXPECT_GE(d, k_crater_r - k_platform_w - 0.01) << k;
+            EXPECT_LE(d, k_crater_r + 0.01) << k;
+            double const a = angleFrom(craterAngleDeg(p), start);
+            lo = std::min(lo, a);
+            hi = std::max(hi, a);
+        }
+        EXPECT_NEAR(lo, 0.0, 0.01) << k;
+        EXPECT_NEAR(hi, k_platform_span_deg, 0.01) << k;
+    }
+}
+
+TEST(TutorialMapSpiralTest, NoPlatformBlocksTheTunnelMouth) {
+    for (Region const& r : spiralPlatforms()) {
+        if (r.z_min_mm >= 7000.0) continue;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            double const a = craterAngleDeg(tutorialMap().region_points[r.first_point + i]);
+            EXPECT_FALSE(a > 260.0 && a < 280.0) << a;
+        }
+    }
+    for (double z = k_tunnel_floor_z + 0.5; z < 7.0; z += 1.0) {
+        for (double d = 0.0; d <= k_crater_r; d += 0.5) {
+            EXPECT_FALSE(solidAt(k_crater_x, k_crater_y - d, z)) << d << "," << z;
+        }
+    }
+}
+
+TEST(TutorialMapZonesTest, TheFinaleZonesExistWithSpansAndABottomSpawn) {
+    for (std::string_view name : {"tunnel_entrance", "volcano_bottom", "crater_glow"}) {
+        ASSERT_EQ(zoneCount(name), 1) << name;
+        MapZone const& z = zoneNamed(name);
+        EXPECT_EQ(z.kind, MapZoneKind::k_course) << name;
+        ASSERT_TRUE(z.z_span.has_value()) << name;
+        EXPECT_NEAR(z.z_span->min_mm / 1000.0, k_tunnel_floor_z, k_quantum) << name;
+    }
+    RegionAabbMm const box = zoneBox("tunnel_entrance");
+    EXPECT_LT(box.max_y_mm / 1000.0, k_sw_y1);
+    EXPECT_GE(box.min_x_mm / 1000.0, k_tunnel_x - k_tunnel_half_w - k_quantum);
+    EXPECT_LE(box.max_x_mm / 1000.0, k_tunnel_x + k_tunnel_half_w + k_quantum);
+    for (std::string_view name : {"volcano_bottom", "crater_glow"}) {
+        RegionPoint const c = zoneCentre(name);
+        EXPECT_NEAR(c.x_mm / 1000.0, k_crater_x, k_quantum) << name;
+        EXPECT_NEAR(c.y_mm / 1000.0, k_crater_y, k_quantum) << name;
+        RegionAabbMm const b = zoneBox(name);
+        EXPECT_LT((b.max_x_mm - b.min_x_mm) / 2000.0, k_crater_r - k_platform_w) << name;
+    }
+    auto const index =
+        static_cast<std::int32_t>(&zoneNamed("volcano_bottom") - tutorialMap().zones.data());
+    EXPECT_TRUE(std::any_of(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
+                            [&](SpawnZone const& s) { return s.zone_index == index; }));
+}
+
+/// \brief The point at radius CRATER_R - PLATFORM_W / 2 and mid-angle of platform `k`, metres.
+std::pair<double, double> platformMid(int k) {
+    double const deg = k_spiral_start_deg + k_platform_step_deg * k + k_platform_span_deg / 2.0;
+    double const a = deg * std::numbers::pi / 180.0;
+    double const r = k_crater_r - k_platform_w / 2.0;
+    return {k_crater_x + r * std::cos(a), k_crater_y + r * std::sin(a)};
+}
+
+// A fixed controller, no search: jump, then jet while the ballistic apex stays below 2 m over
+// platform 1's top, steer the plan speed toward platform 1's middle once above its top.
+TEST(TutorialMapPhysicsTest, EverySuitHopsFromTheFirstPlatformOntoTheSecond) {
+    auto const [x0, y0] = platformMid(0);
+    auto const [x1, y1] = platformMid(1);
+    double const top0 = k_tunnel_floor_z + k_platform_rise;
+    double const top1 = top0 + k_platform_rise;
+    for (suit::SuitType const suit : k_suits) {
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.feet_x_mm = toMm(x0);
+        m.feet_y_mm = toMm(y0);
+        m.feet_z_mm = toMm(top0 + 0.5);
+        m.yaw = yawToQuantum(std::atan2(y1 - y0, x1 - x0));
+        m.max_ticks = 600;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+                double const x = static_cast<double>(last.x_mm) / 1000.0;
+                double const y = static_cast<double>(last.y_mm) / 1000.0;
+                double const z = static_cast<double>(last.z_mm) / 1000.0;
+                double const vz = std::max(static_cast<double>(last.vz_mm_s) / 1000.0, 0.0);
+                double const dist = std::hypot(x1 - x, y1 - y);
+                PlayerInputState in;
+                in.controls.view_yaw = yawToQuantum(std::atan2(y1 - y, x1 - x));
+                in.intents.jump_pressed = t == 0;
+                bool const jet = t > 0 && dist > 0.7 && z + vz * vz / 19.6 < top1 + 2.0;
+                in.controls.jet_held = jet;
+                in.controls.thrust_z = jet ? std::int8_t{1} : std::int8_t{0};
+                double const ux = (x1 - x) / std::max(dist, 1e-6);
+                double const uy = (y1 - y) / std::max(dist, 1e-6);
+                double const toward = (static_cast<double>(last.vx_mm_s) * ux +
+                                       static_cast<double>(last.vy_mm_s) * uy) /
+                                      1000.0;
+                double const want = std::min(4.0, dist);
+                in.controls.move_forward = z > top1 + 0.5 && toward < want - 0.3;
+                in.controls.move_back = z > top1 + 0.5 && toward > want + 0.3;
+                return in;
+            });
+        double const start1 = k_spiral_start_deg + k_platform_step_deg;
+        bool const landed =
+            std::any_of(samples.begin() + 1, samples.end(), [&](course_dims::Sample const& s) {
+                double const x = static_cast<double>(s.x_mm) / 1000.0;
+                double const y = static_cast<double>(s.y_mm) / 1000.0;
+                double const a = angleFrom(craterAngleDeg(RegionPoint{static_cast<double>(s.x_mm),
+                                                                      static_cast<double>(s.y_mm)}),
+                                           start1);
+                double const d = std::hypot(x - k_crater_x, y - k_crater_y);
+                return s.grounded && std::abs(static_cast<double>(s.z_mm) / 1000.0 - top1) < 0.1 &&
+                       a >= 0.0 && a <= k_platform_span_deg && d >= k_crater_r - k_platform_w - 0.5;
+            });
+        EXPECT_TRUE(landed) << "suit " << static_cast<int>(suit);
+    }
+}
+
+TEST(TutorialMapPhysicsTest, ALightSuitSkisNorthAlongTheWalkwayInsideTheTunnel) {
+    course_dims::Maneuver m;
+    m.suit = suit::SuitType::k_light;
+    m.feet_x_mm = toMm(k_tunnel_x - k_lane_dx);
+    m.feet_y_mm = toMm(-15.0);
+    m.feet_z_mm = toMm(k_tunnel_floor_z + 0.5);
+    m.yaw = yawToQuantum(std::numbers::pi / 2);
+    m.max_ticks = 1500;
+    std::vector<course_dims::Sample> const samples =
+        course_dims::runScripted(tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            in.controls.ski_held = true;
+            return in;
+        });
+    bool reached = false;
+    for (course_dims::Sample const& s : samples) {
+        double const x = static_cast<double>(s.x_mm) / 1000.0;
+        double const y = static_cast<double>(s.y_mm) / 1000.0;
+        EXPECT_LT(std::abs(x - k_tunnel_x), k_tunnel_half_w) << "y=" << y;
+        EXPECT_LT(static_cast<double>(s.z_mm) / 1000.0, k_ceiling_z) << "y=" << y;
+        if (y >= 60.0) {
+            reached = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(reached);
 }
 
 }  // namespace
