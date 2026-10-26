@@ -631,37 +631,6 @@ cc_test(
     ],
 )
 
-# The tutorial's shell-side state machine (name capture, key-walkthrough
-# open/finish latch, completion write), pure over the published SessionView -- the director
-# itself (physics thread) is untouched.
-cc_library(
-    name = "tutorial_shell",
-    srcs = ["tutorial_shell.cpp"],
-    hdrs = ["tutorial_shell.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":session",
-        "//src/unbound/tutorial:app_state",
-        "//src/unbound/ui:tutorial_view",
-    ],
-)
-
-# Test contract: the four independent, monotonic one-shot latches (name
-# capture, key-picker open, walkthrough-finished config write, completion write), "no action
-# outside the tutorial", and appState()'s own view/key_names mirror. Tested without SDL.
-cc_test(
-    name = "tutorial_shell_test",
-    srcs = ["tutorial_shell_test.cc"],
-    deps = [
-        ":session",
-        "//src/unbound/tutorial:app_state",
-        ":tutorial_shell",
-        "//src/unbound/ui:tutorial_view",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Every round seen across the stepped worlds, and the ones that ended: the
 # thread mains feed it through SessionViewBuilder::observeRounds; pure, SDL-free.
 cc_library(
@@ -814,7 +783,7 @@ cc_library(
         "//src/unbound/world:team_palette",
         ":key_picker",
         "//src/unbound/config:loadout_config",
-        ":tutorial_shell",
+        "//src/unbound/tutorial:shell_state",
         "//src/unbound/config",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:view_tuning",
@@ -1259,7 +1228,7 @@ cc_binary(
         ":sound_feed",
         ":voice_samples",
         "//src/unbound/tutorial:director",
-        ":tutorial_shell",
+        "//src/unbound/tutorial:shell_state",
         "//src/unbound/shell:view_policy",
         ":window_mode_apply",
         "//src/unbound/animation:human_arm",

@@ -16,7 +16,7 @@ namespace unbound::app {
 ///   no `spawn_countdown_active`-style parameter. The map/spawn picker's own AppMode
 ///   values are the other state that reads as not-playing. The tutorial's key walkthrough is a
 ///   fourth modal owner: while it is open the player is pressing keys AT it, and none of those
-///   presses may reach the sim. `tutorial_dialog_open` (app/tutorial_shell.hpp's
+///   presses may reach the sim. `tutorial_dialog_open` (tutorial/shell_state.hpp's
 ///   TutorialShell::dialogOpen) is the fifth: typing a name or reading a popup never moves the
 ///   suit.
 [[nodiscard]] constexpr bool simInputLive(AppMode app_mode, bool config_menu_open,
