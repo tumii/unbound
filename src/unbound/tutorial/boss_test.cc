@@ -16,7 +16,7 @@
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
-// app/tutorial_boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
+// tutorial/boss.hpp's bossInput: the launch -> fall -> volley -> launch state machine, its
 // shot timing/order and target-behind alternation, aim (including that aim_target itself is set,
 // not just view_yaw), and the "never moves/skis/melees, never throws with the target in front" +
 // determinism guarantees, all per the header's own \detail.

@@ -23,11 +23,8 @@
 //src/unbound/app:round_ledger_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:server_main -> //src/unbound/physics:types  # used without include: MovementConstraint at src/unbound/app/server_main.cpp:82
 //src/unbound/app:session_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/app/session_test.cc:510
-//src/unbound/app:sim_input_gate_test -> //src/unbound/render:api  # used without include: AppMode at src/unbound/app/sim_input_gate_test.cc:9
 //src/unbound/app:sound_feed_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/tutorial:boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
-//src/unbound/app:tutorial_input_test -> //src/unbound/input:keymap  # used without include: ActionLevels at src/unbound/app/tutorial_input_test.cc:11
-//src/unbound/app:tutorial_input_test -> //src/unbound/ui:tutorial_view  # used without include: TutorialGates at src/unbound/app/tutorial_input_test.cc:22
 //src/unbound/client:client_actions_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/client_actions_test.cc:120
 //src/unbound/client:game_client_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/client/game_client_test.cc:99
 //src/unbound/client:remote_projectile_reconstructor_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepProjectile at src/unbound/client/remote_projectile_reconstructor_test.cc:83, isProjectileExpired at :520
