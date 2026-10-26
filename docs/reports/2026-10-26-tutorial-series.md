@@ -1,20 +1,22 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D4, O3
+Next: D6, O4
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
 ## Decisions taken without the developer
 
 - D1: Committed the two ready plans to `main` before the coders started; the six draft tutorial plans stay uncommitted for the planner.
-
 - D2: Accepted the dims coder's deviation from the plan's runner: jet is held from the tick after the jump, not on it, because a held jet takes the thrust branch in `step()` and the grounded jump never fires. Reviewer confirmed it in the code. The underlying behaviour is filed as issue 26-10-26-12 for a decision.
 - D3: The reviewer's nit (`flyFromPlatform` takes the largest x where the header says the last x) is filed as issue 26-10-26-13 instead of a fix round; the two agree for every probe flown today.
+- D4: No art-critic pass on the tutorial module: nothing on screen changes by design; P-MOD-14 is the human check.
+- D5: The module reviewer's guideline and nit items (a leftover test include of `app:session` in `director_test`, greeting rule undocumented, a broken comment reflow, two stale comments, no test on the tutor score row) went into one issue, 26-10-26-14, instead of a fix round; verdict was mergeable with no defects.
 
 ## Open points for the developer
 
 - O1: Issue 26-10-26-12: should jump and jet pressed on the same tick fire the jump? Today the jump is dropped. A player who presses both on one frame loses the jump.
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
+- O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table).
 
 ## Plans
 
@@ -28,3 +30,10 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 
 MERGED babafb6, 477 tests + 2 smoke.
 Checklist: STATUS unchanged (tool only, no game behaviour); issues touched: 26-10-26-12, 26-10-26-13 filed with code links; PLAYTEST unchanged (nothing a human sees); KEYS unchanged; MAP touched: tools `course_dims` entry; plan deleted; worktree and branch removed; no journals.
+
+### PLAN-tutorial-module (Pair normal)
+
+The tutorial now lives in `src/unbound/tutorial/` with a constexpr step table driving the director; spawn-state helpers moved to `rules:spawn_state`, the virtual director seam is gone, and `main.cpp` drives the tutorial through `app::TutorialFrontEnd`. One round: tester added `steps_test`, roster cases and `tutorial_front_test` (no defects, no gaps); reviewer found the director behaviour-equivalent to the old switches, mergeable, leftovers filed. The coder also moved the just-landed `tools/course_dims` onto `rules:spawn_state`.
+
+MERGED 8f99578, 480 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (trimmed to stay under 45 KB); issues touched: 26-09-06-04 closed by the coder (no dangling link), nit-26-10-17-12 item (c) removed by the coder, 26-10-26-14 filed with code links; PLAYTEST touched: P-MOD-14; KEYS unchanged (no bindings); MAP touched: dependency lines for rules and tutorial, new `tutorial` section, `rules` `spawn_state`, physics `:tutorial_course` removed, app tutorial bullet rewritten to `tutorial_front`, course_dims deps; plan deleted; worktree and branch removed; no journals.
