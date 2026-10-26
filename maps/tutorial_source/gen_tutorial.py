@@ -54,6 +54,12 @@ TUNNEL_Y0 = -18.0
 TUNNEL_Y1 = CRATER_C[1] - CRATER_R
 TUNNEL_CEILING_MIN = 0.5
 TUNNEL_WALL_T = CELL_M + 1.0
+Y_MID = (TUNNEL_Y0 + TUNNEL_Y1) / 2
+HALF_PIPE_R = 2.0
+HALF_PIPE_T = 0.3
+HALF_PIPE_LANE_DX = 3.0
+HALF_PIPE_SEGMENT_MAX = 20.0
+BEND_R = 3.0
 X_B = 40.0
 LEG_B_GAP = 103.0
 R_A = 5.0
@@ -641,17 +647,92 @@ def sw_building():
     return out
 
 
+def groove_section():
+    """The half pipe's cross-section: concave, radius HALF_PIPE_R, HALF_PIPE_T thick, the lower
+    half (lips level with the axis)."""
+    return {"radius_mm": mm(HALF_PIPE_R), "thickness_mm": mm(HALF_PIPE_T),
+            "sweep_start_deg": 270.0, "sweep_deg": 180.0}
+
+
+def groove_straight(x, y0, y1):
+    """The half pipe along x from y0 to y1 (heading north), axis at TUNNEL_FLOOR_Z, as equal arc
+    segments of at most HALF_PIPE_SEGMENT_MAX each."""
+    n = math.ceil((y1 - y0) / HALF_PIPE_SEGMENT_MAX)
+    step = (y1 - y0) / n
+    out = []
+    for i in range(n):
+        record = {"kind": "arc", "center_mm": [mm(x), mm(y0 + (i + 0.5) * step),
+                                               mm(TUNNEL_FLOOR_Z)],
+                  "yaw_deg": 0.0, "length_mm": mm(step)}
+        record.update(groove_section())
+        out.append(record)
+    return out
+
+
+def groove_bend(cx, cy, yaw_deg):
+    """A 90-degree bend of the half pipe about (cx, cy), centre line BEND_R out, sweeping
+    counter-clockwise from the direction yaw_deg, axis at TUNNEL_FLOOR_Z."""
+    record = {"kind": "bend", "center_mm": [mm(cx), mm(cy), mm(TUNNEL_FLOOR_Z)],
+              "yaw_deg": yaw_deg, "bend_radius_mm": mm(BEND_R), "bend_deg": 90.0}
+    record.update(groove_section())
+    return record
+
+
+def half_pipe():
+    """The tunnel's half pipe, its centre line: x = TUNNEL_X + HALF_PIPE_LANE_DX from TUNNEL_Y0 to
+    Y_MID - BEND_R; a bend about (TUNNEL_X, Y_MID - BEND_R) turning west to (TUNNEL_X, Y_MID); a
+    bend about (TUNNEL_X, Y_MID + BEND_R) turning back north (authored as its reverse, south then
+    east, since bends sweep counter-clockwise); x = TUNNEL_X - HALF_PIPE_LANE_DX from
+    Y_MID + BEND_R to TUNNEL_Y1.
+    Requires HALF_PIPE_LANE_DX == BEND_R, so the S joins both lanes."""
+    return (groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0, Y_MID - BEND_R)
+            + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
+               groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)]
+            + groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, TUNNEL_Y1))
+
+
+def bend_strip_edges():
+    """The u (distance from TUNNEL_X) edges of the walkway strips beside a bend's outer side:
+    0, then each next edge b after a with b^2 - a^2 = (BEND_R + r_out)^2 - (BEND_R +
+    HALF_PIPE_R)^2 (r_out = HALF_PIPE_R + HALF_PIPE_T), capped at TUNNEL_HALF_W. A strip [a, b]
+    whose top meets the shell's outer face at u = b then stays outside the groove's inner face
+    at u = a: it ends inside the shell."""
+    r_out = BEND_R + HALF_PIPE_R + HALF_PIPE_T
+    slack = r_out ** 2 - (BEND_R + HALF_PIPE_R) ** 2
+    edges = [0.0]
+    while edges[-1] < TUNNEL_HALF_W:
+        edges.append(min(TUNNEL_HALF_W, math.sqrt(edges[-1] ** 2 + slack)))
+    return edges
+
+
 def tunnel_floor():
-    """The tunnel's floor: a sill TUNNEL_WALL_T past either side of the tunnel from one cell
-    inside the SW building to TUNNEL_Y0 and a cap across the tunnel from TUNNEL_Y1 one cell into
-    the crater, both from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z, closing the cavity's
-    heightmap slopes at both ends; between them a flat floor at TUNNEL_FLOOR_Z."""
+    """The tunnel's floor, every box from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z: a sill
+    TUNNEL_WALL_T past either side of the tunnel from one cell inside the SW building to
+    TUNNEL_Y0 and a cap across the tunnel from TUNNEL_Y1 one cell into the crater (closing the
+    cavity's heightmap slopes at both ends); then the walkways, covering the tunnel's width
+    outside the half pipe (more than HALF_PIPE_R + HALF_PIPE_T from its centre line) and never
+    reaching inside HALF_PIPE_R of it: west of the south lane up to the S, east of the north lane
+    from the S, the two squares inside the bends and the strips (bend_strip_edges) outside
+    them."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
     w = TUNNEL_HALF_W + TUNNEL_WALL_T
-    x0, x1 = TUNNEL_X - TUNNEL_HALF_W, TUNNEL_X + TUNNEL_HALF_W
-    return [box(TUNNEL_X - w, TUNNEL_X + w, TUNNEL_Y0 - CELL_M, TUNNEL_Y0, lo, hi),
-            box(x0, x1, TUNNEL_Y1, TUNNEL_Y1 + CELL_M, lo, hi),
-            box(x0, x1, TUNNEL_Y0, TUNNEL_Y1, lo, hi)]
+    x, hw, lane = TUNNEL_X, TUNNEL_HALF_W, HALF_PIPE_LANE_DX
+    r_out = HALF_PIPE_R + HALF_PIPE_T
+    inner = BEND_R - r_out
+    outer = BEND_R + r_out
+    ys, yn = Y_MID - BEND_R, Y_MID + BEND_R
+    out = [box(x - w, x + w, TUNNEL_Y0 - CELL_M, TUNNEL_Y0, lo, hi),
+           box(x - hw, x + hw, TUNNEL_Y1, TUNNEL_Y1 + CELL_M, lo, hi),
+           box(x - hw, x + lane - r_out, TUNNEL_Y0, ys, lo, hi),
+           box(x - lane + r_out, x + hw, yn, TUNNEL_Y1, lo, hi),
+           box(x, x + inner, ys, ys + inner, lo, hi),
+           box(x - inner, x, yn - inner, yn, lo, hi)]
+    edges = bend_strip_edges()
+    for a, b in zip(edges, edges[1:]):
+        rise = math.sqrt(outer ** 2 - b ** 2)
+        out.append(box(x - b, x - a, ys, yn - rise, lo, hi))
+        out.append(box(x + a, x + b, ys + rise, yn, lo, hi))
+    return out
 
 
 def pipe_gap_clocks():
@@ -750,11 +831,11 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe, the booth pads and the
-    tunnel's floor."""
+    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe, the booth pads, the
+    tunnel's half pipe and its floor."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + sw_building() +
-            leaky_pipe() + booth_pads() + tunnel_floor())
+            leaky_pipe() + booth_pads() + half_pipe() + tunnel_floor())
 
 
 def rect(x0, x1, y0, y1):

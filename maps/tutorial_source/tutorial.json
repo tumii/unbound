@@ -2501,6 +2501,204 @@
       ]
     },
     {
+      "kind": "arc",
+      "center_mm": [
+        -251000,
+        -8792,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -251000,
+        9625,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -251000,
+        28042,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -251000,
+        46458,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -251000,
+        64875,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -251000,
+        83292,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "bend",
+      "center_mm": [
+        -254000,
+        92500,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "bend_radius_mm": 3000,
+      "bend_deg": 90.0,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "bend",
+      "center_mm": [
+        -254000,
+        98500,
+        1000
+      ],
+      "yaw_deg": 180.0,
+      "bend_radius_mm": 3000,
+      "bend_deg": 90.0,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -257000,
+        107708,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -257000,
+        126125,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -257000,
+        144542,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -257000,
+        162958,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -257000,
+        181375,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
+      "kind": "arc",
+      "center_mm": [
+        -257000,
+        199792,
+        1000
+      ],
+      "yaw_deg": 0.0,
+      "length_mm": 18417,
+      "radius_mm": 2000,
+      "thickness_mm": 300,
+      "sweep_start_deg": 270.0,
+      "sweep_deg": 180.0
+    },
+    {
       "kind": "box",
       "center_mm": [
         -254000,
@@ -2529,13 +2727,286 @@
     {
       "kind": "box",
       "center_mm": [
-        -254000,
-        95500,
+        -256150,
+        37250,
         -250
       ],
       "half_mm": [
-        5000,
-        113500,
+        2850,
+        55250,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -251850,
+        153750,
+        -250
+      ],
+      "half_mm": [
+        2850,
+        55250,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -253650,
+        92850,
+        -250
+      ],
+      "half_mm": [
+        350,
+        350,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -254350,
+        98150,
+        -250
+      ],
+      "half_mm": [
+        350,
+        350,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -254879,
+        93000,
+        -250
+      ],
+      "half_mm": [
+        879,
+        500,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -253121,
+        98000,
+        -250
+      ],
+      "half_mm": [
+        879,
+        500,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -256122,
+        93160,
+        -250
+      ],
+      "half_mm": [
+        364,
+        660,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -251878,
+        97840,
+        -250
+      ],
+      "half_mm": [
+        364,
+        660,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -256765,
+        93331,
+        -250
+      ],
+      "half_mm": [
+        279,
+        831,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -251235,
+        97669,
+        -250
+      ],
+      "half_mm": [
+        279,
+        831,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -257280,
+        93517,
+        -250
+      ],
+      "half_mm": [
+        236,
+        1017,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -250720,
+        97483,
+        -250
+      ],
+      "half_mm": [
+        236,
+        1017,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -257723,
+        93722,
+        -250
+      ],
+      "half_mm": [
+        207,
+        1222,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -250277,
+        97278,
+        -250
+      ],
+      "half_mm": [
+        207,
+        1222,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -258118,
+        93955,
+        -250
+      ],
+      "half_mm": [
+        188,
+        1455,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -249882,
+        97045,
+        -250
+      ],
+      "half_mm": [
+        188,
+        1455,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -258478,
+        94229,
+        -250
+      ],
+      "half_mm": [
+        172,
+        1729,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -249522,
+        96771,
+        -250
+      ],
+      "half_mm": [
+        172,
+        1729,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -258811,
+        94582,
+        -250
+      ],
+      "half_mm": [
+        161,
+        2082,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -249189,
+        96418,
+        -250
+      ],
+      "half_mm": [
+        161,
+        2082,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -258986,
+        94621,
+        -250
+      ],
+      "half_mm": [
+        14,
+        2121,
+        1250
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -249014,
+        96379,
+        -250
+      ],
+      "half_mm": [
+        14,
+        2121,
         1250
       ]
     }
