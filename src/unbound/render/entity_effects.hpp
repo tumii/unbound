@@ -348,6 +348,17 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
+/// \brief One tutorial booth item: for a weapon prop, every part of
+///   `render/course_prop.hpp`'s coursePropParts(prop, now_ns) drawn as a held weapon's part
+///   (opaque) in `color_for_weapon(prop.weapon)`; for a suit prop (`prop.suit` set), suitCapsule
+///   of that suit as a translucent vertical cylinder of the capsule's radius and segment length
+///   plus a translucent sphere at each end, centred on `prop.center_mm`, in
+///   k_course_prop_suit_color. Draws nothing for a weapon prop whose weapon is k_none.
+/// \pre now_ns >= 0.
+void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,
+                   unbound::CourseProp const& prop, std::int64_t now_ns,
+                   SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
+
 /// \brief The solids a posed `k_rounded_box` part is drawn from: two boxes and four cylinders
 ///   whose union is the rounded box.
 struct RoundedBoxSolids {
