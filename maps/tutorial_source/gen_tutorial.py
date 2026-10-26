@@ -38,7 +38,6 @@ TRENCH_HALF_Y = 3.0
 TRENCH_FLOOR_Z = -49.0
 LOWLAND_Z = 1.0
 X_B = 40.0
-# ISSUE 26-10-26-15 Decide: how leg B becomes a disc-only crossing
 LEG_B_GAP = 103.0
 R_A = 5.0
 R_CAP = 10.0
@@ -137,6 +136,17 @@ BALCONY_NORTH_Y = (15.0, 18.0)
 ROOF_EDGE_X = (128.0, 136.0)
 ROOF_EDGE_Y = (12.0, 19.0)
 SPAWN_RADIUS = 2.0
+WALLS = [
+    {"x": (147.5, 148.0), "y": (21.0, 33.0)},
+    {"x": (156.0, 156.5), "y": (37.0, 49.0)},
+    {"x": (149.5, 150.0), "y": (53.0, 63.0)},
+]
+WALL_Z = (TOP_Z + 5.0, TOP_Z + 11.0)
+ORB_R = 1.5
+ORBS = [(155.25, -56.25, TOP_Z + 16.0), (152.5, -42.5, TOP_Z + 14.0),
+        (149.75, -28.75, TOP_Z + 12.0)]
+BOWL_ZONE = {"x": (24.0, 56.0), "y": (-56.0, 56.0), "z": (-40.0, 30.0)}
+ROOF_EDGE_SPAWN = (143.0, 11.0)
 SPAWN_HALF_SPAN = 1.0
 
 # The 2D course profile along y = 0 (x = -270 + 2 * i for i in 0..147, the cliff down to the
@@ -415,6 +425,18 @@ def frustum(cx, cy, r_bottom, r_top, z0, z1):
             "half_height_mm": mm((z1 - z0) / 2)}
 
 
+def sphere(cx, cy, cz, r):
+    return {"kind": "sphere", "center_mm": [mm(cx), mm(cy), mm(cz)], "radius_mm": mm(r)}
+
+
+def leg_a_walls():
+    return [box(w["x"][0], w["x"][1], w["y"][0], w["y"][1], WALL_Z[0], WALL_Z[1]) for w in WALLS]
+
+
+def leg_e_orbs():
+    return [sphere(cx, cy, cz, ORB_R) for cx, cy, cz in ORBS]
+
+
 def old_box(spec):
     (cx, cy, cz), (hx, hy, hz) = spec["center"], spec["half"]
     return box(cx - hx, cx + hx, cy - hy, cy + hy, cz - hz, cz + hz)
@@ -497,7 +519,8 @@ def pillars():
 
 
 def structures():
-    return [old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars()
+    return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
+            leg_a_walls() + leg_e_orbs())
 
 
 def rect(x0, x1, y0, y1):
@@ -551,6 +574,8 @@ def zones():
     for p in PILLARS:
         out.append(course(p["name"], circle(p["center"][0], p["center"][1], top_radius(p)), TOP_Z,
                           TOP_Z + ZONE_H))
+    out.append(course("bowl", poly(BOWL_ZONE["x"][0], BOWL_ZONE["x"][1], BOWL_ZONE["y"][0],
+                                   BOWL_ZONE["y"][1]), BOWL_ZONE["z"][0], BOWL_ZONE["z"][1]))
     return out
 
 
@@ -567,6 +592,7 @@ def spawn_zones(zone_list):
         ("boss", ((BOSS_X[0] + BOSS_X[1]) / 2, 0.0), FLOOR_Z),
         ("room_4", ((3 * room_4[0] + room_4[1]) / 4, 0.0), FLOOR_Z),
         ("roof", (100.0, 0.0), TOP_Z),
+        ("roof_edge", ROOF_EDGE_SPAWN, TOP_Z),
     ] + [(p["name"], p["center"], TOP_Z) for p in PILLARS]
     out = []
     for name, (cx, cy), surface in anchors:

@@ -7,6 +7,8 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/game/rubber_patch.hpp"
+#include "unbound/kinematics/rubber_patch.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 
@@ -49,13 +51,17 @@ struct RequiredZone {
 std::vector<RequiredZone> requiredZones() {
     std::vector<RequiredZone> out;
     for (std::size_t p = 0; p < k_phase_count; ++p) {
-        if (auto const name = targetZoneName(static_cast<Phase>(p))) {
-            out.push_back(RequiredZone{std::string(*name), true, std::nullopt});
+        auto const name = targetZoneName(static_cast<Phase>(p));
+        if (!name.has_value()) continue;
+        if (std::ranges::any_of(out, [&](RequiredZone const& r) { return r.name == *name; })) {
+            continue;
         }
+        out.push_back(RequiredZone{std::string(*name), true, std::nullopt});
     }
     out.push_back(RequiredZone{std::string(k_start_zone_name), false, std::nullopt});
     out.push_back(RequiredZone{std::string(k_boss_zone_name), false, std::nullopt});
     out.push_back(RequiredZone{std::string(k_valley_zone_name), true, std::nullopt});
+    out.push_back(RequiredZone{std::string(k_bowl_zone_name), true, std::nullopt});
     for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
         out.push_back(RequiredZone{std::string(blockerZoneName(g)), true, g});
     }
@@ -129,6 +135,42 @@ bool meleeReachesBlock(MeleeSwingEvent const& swing, suit::SuitType suit, weapon
     return f.x * vx + f.y * vy + f.z * vz >= spec.half_angle_cos * dist;
 }
 
+bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
+                   PlayerState const& ego, std::span<DamageEvent const> damage,
+                   std::span<RubberPatch const> patches, TickPoint now) {
+    switch (rule) {
+        case CompletionRule::k_in_zone_after_wall_ride:
+            return ego.live.body.ski_locked;
+        case CompletionRule::k_in_zone_after_blast_jump:
+            return std::ranges::any_of(damage, [&](DamageEvent const& d) {
+                return d.source == DamageSource::k_explosion &&
+                       d.source_owner == ego.spawn.agent_id && d.target_agent == ego.spawn.agent_id;
+            });
+        case CompletionRule::k_in_zone_after_rubber_bounce: {
+            if (!prev.has_value()) return false;
+            double const min_bounce_mm_s = k_rubber_min_bounce_speed.numerical_value_in(mm / s);
+            double const prev_vz =
+                static_cast<double>(prev->live.body.velocity.z.numerical_value_in(mm / s));
+            if (prev_vz > -min_bounce_mm_s) return false;
+            if (ego.live.body.velocity.z.numerical_value_in(mm / s) <= 0) return false;
+            Vec3Point<ExactLength> const& feet = ego.live.body.position;
+            return std::ranges::any_of(patches, [&](RubberPatch const& p) {
+                if (!rubberPatchActive(p, now)) return false;
+                double const dx = static_cast<double>(toMillimeters(feet.x - p.center.x));
+                double const dy = static_cast<double>(toMillimeters(feet.y - p.center.y));
+                double const dz = static_cast<double>(toMillimeters(feet.z - p.center.z));
+                double const reach =
+                    rubberPatchRadius(p).numerical_value_in(mm) + k_rubber_touch_margin_mm;
+                return dx * dx + dy * dy + dz * dz <= reach * reach;
+            });
+        }
+        case CompletionRule::k_in_zone_after_grapple:
+            return ego.live.grapple.phase == GrapplePhase::k_attached;
+        default:
+            return false;
+    }
+}
+
 CourseMap resolveCourseMap(GameMap const& map) {
     CourseMap course;
     std::vector<RequiredZone> const required = requiredZones();
@@ -174,6 +216,7 @@ CourseMap resolveCourseMap(GameMap const& map) {
         course.blocker_zone[g] = findZone(map, blockerZoneName(g)).value_or(0);
     }
     course.valley_zone = findZone(map, k_valley_zone_name).value_or(0);
+    course.bowl_zone = findZone(map, k_bowl_zone_name).value_or(0);
 
     for (std::string_view const name : {k_start_zone_name, k_boss_zone_name}) {
         std::optional<std::size_t> const zone = findZone(map, name);

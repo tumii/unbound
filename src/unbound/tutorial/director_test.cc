@@ -6,8 +6,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "src/unbound/server/game_server.hpp"
@@ -15,12 +17,16 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/constraint.hpp"
+#include "unbound/kinematics/rubber_patch.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/state/world.hpp"
+#include "unbound/structure/structure_primitive.hpp"
 
 // TutorialDirector driven against the real baked maps/tutorial.fpsmap and its course zones
 // through the same beforeTick/server.tick()/afterTick sequence app/session.hpp's runPhysicsThread
@@ -77,6 +83,8 @@ PlayerState egoBodyAt(double x_mm, double y_mm, double z_mm, tutorial::Phase pha
                                                   exactLengthFromMm(std::llround(z_mm))};
     s.live.body.prev_position = s.live.body.position;
     s.spawn.loadout.weapons = tutorial::weaponsForPhase(phase);
+    s.spawn.arm_weapon = armWeapon(Loadout{suit::SuitType::k_light, s.spawn.loadout.weapons});
+    s.live.arm.item = armItemForWeapon(s.spawn.arm_weapon);
     s.live.slots.current = tutorial::spawnSlotForPhase(phase);
     return s;
 }
@@ -144,6 +152,7 @@ struct Harness {
                                            extra.deployable_destroyed.end());
         events.melee_swings.insert(events.melee_swings.end(), extra.melee_swings.begin(),
                                    extra.melee_swings.end());
+        events.damage.insert(events.damage.end(), extra.damage.begin(), extra.damage.end());
         director.afterTick(server, events);
         record();
     }
@@ -195,10 +204,164 @@ MeleeSwingEvent swingReachingFirstBlock(Harness const& h, std::size_t group) {
     return swing;
 }
 
-// Completes the director's active phase by the cheapest means its rule allows.
+// The leg A wall nearest the roof: the box structure whose lower face lies at least 5 m above
+// the roof's zone floor, south-most of those north of the roof.
+StructurePrimitive const& firstLegWall() {
+    double const roof_mm = targetZone(tutorial::Phase::k_leg_e).z_span->min_mm;
+    StructurePrimitive const* best = nullptr;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box || st.center_z_mm - st.half_z_mm < roof_mm + 4900.0) {
+            continue;
+        }
+        if (st.center_y_mm <= 0.0) continue;
+        if (best == nullptr || st.center_y_mm < best->center_y_mm) best = &st;
+    }
+    return *best;
+}
+
+// The leg E orb nearest pillar D's zone anchor.
+StructurePrimitive const& firstOrb() {
+    RegionPoint const d = planShapeAnchorMm(targetZone(tutorial::Phase::k_leg_d).footprint,
+                                            tutorialMap().region_points);
+    StructurePrimitive const* best = nullptr;
+    double best_d = 0.0;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_sphere) continue;
+        double const dist = std::hypot(st.center_x_mm - d.x_mm, st.center_y_mm - d.y_mm);
+        if (best == nullptr || dist < best_d) {
+            best = &st;
+            best_d = dist;
+        }
+    }
+    return *best;
+}
+
+// Wall ride: an airborne ego beside the first wall's east (rider) face, drifting into it, held
+// on ski, attach and the side key toward the wall until it wall-locks.
+void rideFirstWall(Harness& h, tutorial::Phase phase) {
+    StructurePrimitive const& wall = firstLegWall();
+    double const face_x = wall.center_x_mm + wall.half_x_mm;
+    PlayerState body = egoBodyAt(face_x + 1000.0, wall.center_y_mm - wall.half_y_mm + 1000.0,
+                                 wall.center_z_mm - wall.half_z_mm + 2000.0, phase);
+    body.live.body.velocity = Vec3<ExactSpeed>{-2000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
+    h.server.resetAgent(k_ego_agent_id, body);
+    for (int t = 0; t < 100; ++t) {
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(std::numbers::pi / 2);
+        in.controls.move_forward = true;
+        in.controls.ski_held = true;
+        in.controls.attach_held = true;
+        in.controls.move_left = true;
+        h.tick(in);
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.body.ski_locked) return;
+    }
+}
+
+// Blast jump: one tick whose events carry a self-inflicted explosion on the ego.
+void injectSelfBlast(Harness& h) {
+    DamageEvent blast;
+    blast.source_owner = k_ego_agent_id;
+    blast.target_agent = k_ego_agent_id;
+    blast.amount = 1;
+    blast.source = DamageSource::k_explosion;
+    h.tickWithEvents(WorldStepEvents{.damage = {blast}});
+}
+
+// Rubber bounce: from the flat band between C and D, throw a rubber grenade at the ground ahead,
+// wait for its patch, then drop the ego onto the patch until it rises.
+void bounceOnRubber(Harness& h, tutorial::Phase phase) {
+    RegionPoint const c = planShapeAnchorMm(targetZone(tutorial::Phase::k_leg_c).footprint,
+                                            tutorialMap().region_points);
+    RegionPoint const d = planShapeAnchorMm(targetZone(tutorial::Phase::k_leg_d).footprint,
+                                            tutorialMap().region_points);
+    double const x = 0.5 * (c.x_mm + d.x_mm);
+    double const y = 0.5 * (c.y_mm + d.y_mm);
+    h.server.resetAgent(k_ego_agent_id, groundedEgoAt(x, y, phase));
+    h.tick();
+    double const target_x = x + 3000.0;
+    double const target_z =
+        spawnSurfaceHeight(tutorialMap(), target_x * mm, y * mm).numerical_value_in(mm);
+    PlayerInputState aim;
+    aim.controls.view_yaw = 0;
+    aim.controls.aim_target = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(target_x)),
+                                                     exactLengthFromMm(std::llround(y)),
+                                                     exactLengthFromMm(std::llround(target_z))};
+    PlayerInputState hold = aim;
+    hold.intents.throw_held = true;
+    for (int t = 0; t < 60; ++t) h.tick(hold);
+    std::optional<RubberPatch> patch;
+    for (int t = 0; t < 300 && !patch.has_value(); ++t) {
+        h.tick(aim);
+        for (RubberPatch const& p : h.server.state().rubber_patches) {
+            if (rubberPatchActive(p, h.server.state().tick)) patch = p;
+        }
+    }
+    if (!patch.has_value()) return;
+    PlayerState drop =
+        egoBodyAt(static_cast<double>(toMillimeters(patch->center.x)),
+                  static_cast<double>(toMillimeters(patch->center.y)),
+                  static_cast<double>(toMillimeters(patch->center.z)) + 6000.0, phase);
+    drop.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -8000 * (mm / s)};
+    h.server.resetAgent(k_ego_agent_id, drop);
+    for (int t = 0; t < 200; ++t) {
+        h.tick();
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.body.velocity.z.numerical_value_in(mm / s) > 0) return;
+    }
+}
+
+// Grapple: on D's top centre, hold throw aimed at the first orb, release and wait for the hook
+// to attach.
+void hookFirstOrb(Harness& h, tutorial::Phase phase) {
+    MapZone const& d_zone = targetZone(tutorial::Phase::k_leg_d);
+    RegionPoint const d = planShapeAnchorMm(d_zone.footprint, tutorialMap().region_points);
+    h.server.resetAgent(k_ego_agent_id, groundedEgoAt(d.x_mm, d.y_mm, phase));
+    h.tick();
+    std::optional<PlayerState> const start = h.ego();
+    StructurePrimitive const& orb = firstOrb();
+    double const eye_z = static_cast<double>(toMillimeters(start->live.body.position.z)) + 1500.0;
+    double const dx = orb.center_x_mm - xMm(*start);
+    double const dy = orb.center_y_mm - yMm(*start);
+    PlayerInputState aim;
+    aim.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+    aim.controls.view_pitch =
+        pitchToQuantum(std::atan2(orb.center_z_mm - eye_z, std::hypot(dx, dy)));
+    aim.controls.aim_target =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
+                               exactLengthFromMm(std::llround(orb.center_y_mm)),
+                               exactLengthFromMm(std::llround(orb.center_z_mm))};
+    PlayerInputState hold = aim;
+    hold.intents.throw_held = true;
+    for (int t = 0; t < 60; ++t) h.tick(hold);
+    for (int t = 0; t < 300; ++t) {
+        h.tick(aim);
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.grapple.phase == GrapplePhase::k_attached) return;
+    }
+}
+
+// Completes the director's active phase by the cheapest means its rule allows; a technique leg
+// first performs its technique (a recipe above), then lands in the target zone.
 void completeActivePhase(Harness& h) {
     using tutorial::Phase;
     Phase const phase = h.director.phase();
+    switch (phase) {
+        case Phase::k_leg_a:
+            rideFirstWall(h, phase);
+            break;
+        case Phase::k_leg_b:
+            injectSelfBlast(h);
+            break;
+        case Phase::k_leg_d:
+            bounceOnRubber(h, phase);
+            break;
+        case Phase::k_leg_e:
+            hookFirstOrb(h, phase);
+            break;
+        default:
+            break;
+    }
     if (tutorialCourse().target_zone[static_cast<std::size_t>(phase)].has_value()) {
         h.server.resetAgent(k_ego_agent_id, egoInZone(targetZone(phase), phase));
         h.tick();
@@ -268,6 +431,7 @@ void completeActivePhase(Harness& h) {
             return;
         case Phase::k_view_3d:
             h.app_state.view = TutorialViewKind::k_side_3d;
+            h.server.setConstraint(freeHeading());
             h.tick();
             return;
         case Phase::k_view_third:
@@ -916,6 +1080,355 @@ TEST(TutorialDirectorTest, TeamsShowOnlyOnceCompletedAndTheSideViewNeverOpensBef
     ASSERT_TRUE(h.director.view().completed);
     EXPECT_TRUE(h.director.view().show_teams);
     EXPECT_TRUE(h.director.view().gates.side_view);
+}
+
+// -- The movement legs: technique latch, hints, grants, refill -------------------------------
+
+// afterTick's hint when no row hint is latched, from k_gap on.
+constexpr std::string_view k_stuck_line = "Stuck? {respawn} restarts the section.";
+
+constexpr std::array<tutorial::Phase, 4> k_technique_legs = {
+    tutorial::Phase::k_leg_a, tutorial::Phase::k_leg_b, tutorial::Phase::k_leg_d,
+    tutorial::Phase::k_leg_e};
+
+// The ego standing grounded at `zone`'s footprint anchor, one real tick later.
+void landIn(Harness& h, MapZone const& zone, tutorial::Phase phase) {
+    RegionPoint const anchor = planShapeAnchorMm(zone.footprint, tutorialMap().region_points);
+    h.server.resetAgent(k_ego_agent_id, groundedEgoAt(anchor.x_mm, anchor.y_mm, phase));
+    h.tick();
+}
+
+TEST(TutorialDirectorLegsTest, ALandingWithoutTheTechniqueStaysAndShowsTheRowHint) {
+    for (tutorial::Phase const leg : k_technique_legs) {
+        Harness h;
+        advanceTo(h, leg);
+        if (HasFatalFailure()) return;
+        EXPECT_EQ(h.director.view().hint, std::string(k_stuck_line))
+            << static_cast<int>(leg) << ": no row hint on entry";
+        landIn(h, targetZone(leg), leg);
+        EXPECT_EQ(h.director.phase(), leg) << static_cast<int>(leg);
+        EXPECT_EQ(h.director.view().hint, std::string(tutorial::step(leg).hint))
+            << static_cast<int>(leg);
+    }
+}
+
+TEST(TutorialDirectorLegsTest, TheRowHintPersistsOnLaterTicksAndAfterLeavingTheZone) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    landIn(h, targetZone(tutorial::Phase::k_leg_b), tutorial::Phase::k_leg_b);
+    std::string const hint(tutorial::step(tutorial::Phase::k_leg_b).hint);
+    ASSERT_EQ(h.director.view().hint, hint);
+    for (int t = 0; t < 10; ++t) h.tick();
+    EXPECT_EQ(h.director.view().hint, hint) << "later ticks in the zone";
+    landIn(h, targetZone(tutorial::Phase::k_leg_a), tutorial::Phase::k_leg_b);
+    for (int t = 0; t < 10; ++t) h.tick();
+    EXPECT_EQ(h.director.view().hint, hint) << "after leaving the zone";
+}
+
+// A real disc jump from A's west edge, flown through the server: the blast is the ego's own
+// event, the ego is airborne after it, and the latch it sets survives the flight to B.
+TEST(TutorialDirectorLegsTest, ARealDiscJumpFromAToBCompletesLegB) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    MapZone const& a = targetZone(tutorial::Phase::k_leg_a);
+    RegionAabbMm const a_box = planShapeAabbMm(a.footprint, tutorialMap().region_points);
+    RegionPoint const a_centre = planShapeAnchorMm(a.footprint, tutorialMap().region_points);
+    std::uint16_t const yaw = yawToQuantum(std::numbers::pi);
+    for (std::int32_t jump : {0, 2, 4, 6, 8, 10}) {
+        for (std::int64_t behind : {0, 500, 1000, 1500}) {
+            for (std::int32_t jet : {100, 150, 200, 250, 300, -1}) {
+                PlayerState start =
+                    groundedEgoAt(a_box.min_x_mm + 2000.0, a_centre.y_mm, tutorial::Phase::k_leg_b);
+                h.server.resetAgent(k_ego_agent_id, start);
+                h.tick();  // grounded outside B: the latch is clear before the flight
+                std::optional<PlayerState> const feet = h.ego();
+                ASSERT_TRUE(feet.has_value());
+                for (std::int32_t t = 0; t < 900 && h.director.phase() == tutorial::Phase::k_leg_b;
+                     ++t) {
+                    PlayerInputState in;
+                    in.controls.view_yaw = yaw;
+                    in.controls.move_forward = true;
+                    in.intents.jump_pressed = t == jump;
+                    bool const jetting = t > jump && (jet == -1 || t <= jump + jet);
+                    in.controls.jet_held = jetting;
+                    in.controls.thrust_z = jetting ? 1 : 0;
+                    if (t == 0) {
+                        in.intents.fire_pressed = true;
+                        in.controls.fire_held = true;
+                        in.controls.aim_target = Vec3Point<ExactLength>{
+                            feet->live.body.position.x + exactLengthFromMm(behind),
+                            feet->live.body.position.y, feet->live.body.position.z};
+                    }
+                    h.tick(in);
+                    std::optional<PlayerState> const ego = h.ego();
+                    if (!ego.has_value()) break;
+                }
+                if (h.director.phase() != tutorial::Phase::k_leg_b) {
+                    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
+                    return;
+                }
+                if (!h.ego().has_value()) {
+                    h.tick();
+                    h.tick();
+                }
+            }
+        }
+    }
+    ADD_FAILURE() << "no disc jump of the search completed leg B";
+}
+
+TEST(TutorialDirectorLegsTest, RespawnAnchorsFollowTheTableFromTheBossToDone) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_boss);
+    if (HasFatalFailure()) return;
+    completeActivePhase(h);
+    for (int guard = 0; guard < 32; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        auto const previous = static_cast<tutorial::Phase>(static_cast<int>(phase) - 1);
+        std::optional<std::size_t> anchor;
+        for (int p = static_cast<int>(previous); p >= 0 && !anchor.has_value(); --p) {
+            anchor = tutorialCourse().respawn_after[static_cast<std::size_t>(p)];
+        }
+        ASSERT_TRUE(anchor.has_value());
+        ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+        h.tick();
+        h.tick();
+        ASSERT_TRUE(h.ego().has_value()) << static_cast<int>(phase);
+        EXPECT_TRUE(insideFootprint(spawnZone(*anchor).footprint, *h.ego()))
+            << "phase " << static_cast<int>(phase);
+        if (h.director.view().completed) break;
+        completeActivePhase(h);
+    }
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+}
+
+TEST(TutorialDirectorLegsTest, EachTechniqueRecipeThenTheZoneAdvances) {
+    for (tutorial::Phase const leg : k_technique_legs) {
+        Harness h;
+        advanceTo(h, leg);
+        if (HasFatalFailure()) return;
+        completeActivePhase(h);
+        EXPECT_EQ(static_cast<int>(h.director.phase()), static_cast<int>(leg) + 1)
+            << static_cast<int>(leg);
+    }
+}
+
+TEST(TutorialDirectorLegsTest, GroundOutsideTheZoneAfterTheTechniqueClearsIt) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    injectSelfBlast(h);
+    landIn(h, targetZone(tutorial::Phase::k_leg_a), tutorial::Phase::k_leg_b);
+    h.server.resetAgent(k_ego_agent_id,
+                        egoInZone(targetZone(tutorial::Phase::k_leg_b), tutorial::Phase::k_leg_b));
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_b);
+}
+
+TEST(TutorialDirectorLegsTest, ARespawnAfterTheTechniqueClearsIt) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    injectSelfBlast(h);
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "test setup: the director must respawn the ego";
+    ASSERT_FALSE(h.ego()->live.body.grounded)
+        << "test setup: a flying start, so only the respawn can have cleared the latch";
+    h.server.resetAgent(k_ego_agent_id,
+                        egoInZone(targetZone(tutorial::Phase::k_leg_b), tutorial::Phase::k_leg_b));
+    h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_b);
+}
+
+TEST(TutorialDirectorLegsTest, LegCCompletesInItsZoneWithoutATechnique) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_c);
+    if (HasFatalFailure()) return;
+    landIn(h, targetZone(tutorial::Phase::k_leg_c), tutorial::Phase::k_leg_c);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_d);
+}
+
+// The ego grounded on the bowl's north slope (halfway from the zone's anchor to its footprint's
+// north edge, clear of the trench at the bottom) with `energy`, one real tick later.
+void standInTheBowl(Harness& h, std::int32_t energy) {
+    MapZone const& bowl = tutorialMap().zones[tutorialCourse().bowl_zone];
+    RegionPoint const anchor = planShapeAnchorMm(bowl.footprint, tutorialMap().region_points);
+    RegionAabbMm const box = planShapeAabbMm(bowl.footprint, tutorialMap().region_points);
+    double const y = 0.5 * (anchor.y_mm + box.max_y_mm);
+    PlayerState s = groundedEgoAt(anchor.x_mm, y, tutorial::Phase::k_leg_c);
+    s.live.vitals.energy = energy;
+    h.server.resetAgent(k_ego_agent_id, s);
+    h.tick();
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    ASSERT_TRUE(ego->live.body.grounded) << "test setup: the ego must stand in the bowl";
+    ASSERT_TRUE(mapZoneContains(tutorialMap(), bowl, xMm(*ego), yMm(*ego),
+                                static_cast<double>(toMillimeters(ego->live.body.position.z))))
+        << "test setup: the ego must stand inside the bowl zone";
+}
+
+TEST(TutorialDirectorLegsTest, AnEmptyPoolInTheBowlShowsLegCsHint) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_c);
+    if (HasFatalFailure()) return;
+    standInTheBowl(h, 0);
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
+    EXPECT_EQ(h.director.view().hint, std::string(tutorial::step(tutorial::Phase::k_leg_c).hint));
+}
+
+TEST(TutorialDirectorLegsTest, AFullPoolInTheBowlShowsNoLegCHint) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_c);
+    if (HasFatalFailure()) return;
+    standInTheBowl(h, suit::describe(suit::SuitType::k_light).energy);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 5; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_leg_c);
+    EXPECT_EQ(h.director.view().hint, std::string(k_stuck_line));
+}
+
+// The ego's arm after `phase`'s entry: the row's arm with a full pouch.
+void expectRowArmWithFullPouch(Harness const& h, tutorial::Phase phase) {
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    weapon::WeaponType const arm =
+        armWeapon(Loadout{suit::SuitType::k_light, tutorial::weaponsForPhase(phase)});
+    EXPECT_EQ(ego->spawn.arm_weapon, arm) << static_cast<int>(phase);
+    EXPECT_EQ(ego->live.arm.item, armItemForWeapon(arm)) << static_cast<int>(phase);
+    EXPECT_EQ(ego->live.arm.items_ready, armCapacity(suit::SuitType::k_light, ego->live.arm.item))
+        << static_cast<int>(phase);
+}
+
+TEST(TutorialDirectorLegsTest, LegsDAndEGrantTheirArmWithAFullPouch) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_d);
+    if (HasFatalFailure()) return;
+    h.tick();
+    expectRowArmWithFullPouch(h, tutorial::Phase::k_leg_d);
+    EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_grenade);
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, weapon::WeaponType::k_grenade_impact_rubber);
+    completeActivePhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_leg_e);
+    h.tick();
+    expectRowArmWithFullPouch(h, tutorial::Phase::k_leg_e);
+    EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_grapple);
+}
+
+TEST(TutorialDirectorLegsTest, LegBPutsTheDiscLauncherInHand) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_b);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->live.slots.current, 2);
+}
+
+TEST(TutorialDirectorLegsTest, ARespawnRefillsAnEmptiedPouch) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_d);
+    if (HasFatalFailure()) return;
+    h.tick();
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    PlayerInputState aim;
+    aim.controls.aim_target =
+        Vec3Point<ExactLength>{ego->live.body.position.x + exactLengthFromMm(5000),
+                               ego->live.body.position.y, ego->live.body.position.z};
+    PlayerInputState hold = aim;
+    hold.intents.throw_held = true;
+    for (int i = 0; i < 20 && h.ego().has_value() && h.ego()->live.arm.items_ready > 0; ++i) {
+        for (int t = 0; t < 60; ++t) h.tick(hold);
+        for (int t = 0; t < 30; ++t) h.tick(aim);
+    }
+    ASSERT_TRUE(h.ego().has_value());
+    ASSERT_EQ(h.ego()->live.arm.items_ready, 0) << "test setup: the pouch must be emptied";
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    ASSERT_FALSE(h.ego().has_value()) << "test setup: the ego must actually be dead here";
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "never respawned";
+    expectRowArmWithFullPouch(h, tutorial::Phase::k_leg_d);
+}
+
+TEST(TutorialDirectorLegsTest, AttachGateOpensFromLegAOn) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        EXPECT_EQ(h.director.view().gates.attach, phase >= tutorial::Phase::k_leg_a)
+            << static_cast<int>(phase);
+        completeActivePhase(h);
+    }
+    EXPECT_TRUE(h.director.view().gates.attach);
+}
+
+TEST(TutorialDirectorLegsTest, TheTaskListStartsAtBalconyThenAtLegA) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_roof);
+    if (HasFatalFailure()) return;
+    std::vector<ui::TutorialTask> const roof_tasks = h.director.view().tasks;
+    ASSERT_EQ(roof_tasks.size(), 2U);
+    EXPECT_EQ(roof_tasks[0].text, std::string(tutorial::step(tutorial::Phase::k_balcony).task));
+    advanceTo(h, tutorial::Phase::k_leg_c);
+    if (HasFatalFailure()) return;
+    std::vector<ui::TutorialTask> const leg_tasks = h.director.view().tasks;
+    ASSERT_EQ(leg_tasks.size(), 3U);
+    EXPECT_EQ(leg_tasks[0].text, std::string(tutorial::step(tutorial::Phase::k_leg_a).task));
+}
+
+TEST(TutorialDirectorLegsTest, EnteringKDoneFromLegECompletesTheCourse) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_e);
+    if (HasFatalFailure()) return;
+    EXPECT_FALSE(h.director.view().completed);
+    completeActivePhase(h);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+// -- Smoke: k_keys through k_done, a death on every leg ----------------------------------------
+
+TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_keys);
+    if (HasFatalFailure()) return;
+    std::size_t const keys_index = h.visited.size() - 1;
+    for (int guard = 0; guard < 16 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        if (phase >= tutorial::Phase::k_leg_a) {
+            h.tick();
+            expectRowArmWithFullPouch(h, phase);
+            auto const previous = static_cast<tutorial::Phase>(static_cast<int>(phase) - 1);
+            std::optional<std::size_t> const anchor =
+                tutorialCourse().respawn_after[static_cast<std::size_t>(previous)];
+            ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+            h.tick();
+            h.tick();
+            ASSERT_TRUE(h.ego().has_value()) << static_cast<int>(phase);
+            if (anchor.has_value()) {
+                EXPECT_TRUE(insideFootprint(spawnZone(*anchor).footprint, *h.ego()))
+                    << static_cast<int>(phase);
+            }
+            expectRowArmWithFullPouch(h, phase);
+        }
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    std::vector<tutorial::Phase> const legs(
+        h.visited.begin() + static_cast<std::ptrdiff_t>(keys_index), h.visited.end());
+    std::vector<tutorial::Phase> expected;
+    for (int p = static_cast<int>(tutorial::Phase::k_keys);
+         p <= static_cast<int>(tutorial::Phase::k_done); ++p) {
+        expected.push_back(static_cast<tutorial::Phase>(p));
+    }
+    EXPECT_EQ(legs, expected);
 }
 
 // -- Smoke: every phase in order, from k_name to k_done

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -39,9 +40,17 @@ Sample sampleOf(GameServer const& server) {
     for (PlayerState const& agent : server.state().agents) {
         if (agent.spawn.agent_id != k_ego_agent_id) continue;
         Vec3Point<ExactLength> const& p = agent.live.body.position;
-        return Sample{toMillimeters(p.x), toMillimeters(p.y), toMillimeters(p.z),
+        Vec3<ExactSpeed> const& v = agent.live.body.velocity;
+        return Sample{toMillimeters(p.x),
+                      toMillimeters(p.y),
+                      toMillimeters(p.z),
                       agent.live.body.grounded,
-                      static_cast<std::int32_t>(agent.live.vitals.energy)};
+                      static_cast<std::int32_t>(agent.live.vitals.energy),
+                      v.x.numerical_value_in(mm / s),
+                      v.y.numerical_value_in(mm / s),
+                      v.z.numerical_value_in(mm / s),
+                      agent.live.body.ski_locked,
+                      agent.live.grapple.phase == GrapplePhase::k_attached};
     }
     return Sample{};
 }
@@ -82,7 +91,8 @@ GameMap probeMap() {
     return map;
 }
 
-std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m) {
+std::vector<Sample> runScripted(GameMap const& map, Maneuver const& m,
+                                Controller const& controller) {
     GameServer server{map, Slice{}, 64};
     server.setConstraint(freeHeading());
     Loadout const loadout{m.suit, m.weapons};
@@ -91,27 +101,49 @@ std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m) {
         static_cast<double>(m.feet_z_mm) - k_spawn_height_above_ground_mm, loadout, 0 * ns);
     body.spawn.agent_id = k_ego_agent_id;
     body.spawn.team_id = 0;
+    if (m.airborne) {
+        body.live.body.position =
+            Vec3Point<ExactLength>{exactLengthFromMm(m.feet_x_mm), exactLengthFromMm(m.feet_y_mm),
+                                   exactLengthFromMm(m.feet_z_mm)};
+        body.live.body.velocity = Vec3<ExactSpeed>{
+            m.start_vx_mm_s * (mm / s), m.start_vy_mm_s * (mm / s), m.start_vz_mm_s * (mm / s)};
+        body.live.body.grounded = false;
+    }
     server.resetAgent(k_ego_agent_id, body);
 
-    PlayerInputState idle;
-    idle.controls.view_yaw = m.yaw;
-    for (std::int32_t i = 0; i < k_settle_ticks; ++i) {
-        server.setInput(k_ego_agent_id, idle);
-        server.tick();
-        if (!hasBody(server) || sampleOf(server).grounded) break;
+    if (!m.airborne) {
+        PlayerInputState idle;
+        idle.controls.view_yaw = m.yaw;
+        for (std::int32_t i = 0; i < k_settle_ticks; ++i) {
+            server.setInput(k_ego_agent_id, idle);
+            server.tick();
+            if (!hasBody(server) || sampleOf(server).grounded) break;
+        }
     }
 
     std::vector<Sample> samples;
     if (!hasBody(server)) return samples;
-    Sample const start = sampleOf(server);
-    samples.push_back(start);
+    samples.push_back(sampleOf(server));
+    for (std::int32_t t = 0; t < m.max_ticks; ++t) {
+        server.setInput(k_ego_agent_id, controller(t, samples.back()));
+        server.tick();
+        if (!hasBody(server)) break;
+        samples.push_back(sampleOf(server));
+    }
+    return samples;
+}
+
+std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m) {
     double const heading_rad = yawFromQuantum(m.yaw);
     double const behind_mm = static_cast<double>(m.plan.aim_behind_mm);
-    Vec3Point<ExactLength> const aim_target{
-        exactLengthFromMm(start.x_mm - std::llround(behind_mm * std::cos(heading_rad))),
-        exactLengthFromMm(start.y_mm - std::llround(behind_mm * std::sin(heading_rad))),
-        exactLengthFromMm(start.z_mm)};
-    for (std::int32_t t = 0; t < m.max_ticks; ++t) {
+    std::optional<Vec3Point<ExactLength>> aim_target;
+    Controller const controller = [&](std::int32_t t, Sample const& last) {
+        if (t == 0) {
+            aim_target = Vec3Point<ExactLength>{
+                exactLengthFromMm(last.x_mm - std::llround(behind_mm * std::cos(heading_rad))),
+                exactLengthFromMm(last.y_mm - std::llround(behind_mm * std::sin(heading_rad))),
+                exactLengthFromMm(last.z_mm)};
+        }
         PlayerInputState input;
         input.controls.view_yaw = m.yaw;
         input.controls.view_pitch = 0;
@@ -125,14 +157,11 @@ std::vector<Sample> runManeuver(GameMap const& map, Maneuver const& m) {
         if (m.plan.disc && t == m.plan.fire_tick) {
             input.intents.fire_pressed = true;
             input.controls.fire_held = true;
-            input.controls.aim_target = aim_target;
+            input.controls.aim_target = *aim_target;
         }
-        server.setInput(k_ego_agent_id, input);
-        server.tick();
-        if (!hasBody(server)) break;
-        samples.push_back(sampleOf(server));
-    }
-    return samples;
+        return input;
+    };
+    return runScripted(map, m, controller);
 }
 
 FlightResult flyFromPlatform(GameMap const& map, suit::SuitType suit, FlightPlan const& plan) {

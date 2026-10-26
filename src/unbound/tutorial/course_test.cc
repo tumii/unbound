@@ -23,13 +23,16 @@
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/game/rubber_patch.hpp"
 #include "unbound/kinematics/projectile.hpp"
+#include "unbound/kinematics/rubber_patch.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rubber_patch.hpp"
 
 // tutorial/course.hpp's own contract: the phase table's data (loadouts, slot selection,
 // checklist groups, the boss loadout) plus physics checks driven against the real baked
@@ -59,8 +62,8 @@ TEST(TaskGroupTest, GroupsAreNonDecreasingAcrossTheEnum) {
     }
 }
 
-TEST(TaskGroupTest, KDoneSharesKKeysGroup) {
-    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_keys));
+TEST(TaskGroupTest, KDoneSharesTheLastLegsGroup) {
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_leg_e));
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -119,7 +122,8 @@ TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
     }
     EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_grenades), 1);
-    EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_keys), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 2);
 }
 
 TEST(WeaponsForPhaseTest, KKeysEqualsKViewFirst) {
@@ -170,12 +174,15 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
     EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_keys sits right after k_view_first, and k_done right after k_keys.
-TEST(PhaseOrderTest, KKeysThenKDone) {
+// k_keys sits right after k_view_first, k_balcony right after k_keys, and k_done right after
+// k_leg_e.
+TEST(PhaseOrderTest, KKeysThenTheLegsThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_balcony),
               static_cast<std::uint8_t>(Phase::k_keys) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_leg_e) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------
@@ -196,10 +203,12 @@ TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
 // -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
 // -------------------------
 
-TEST(CourseZoneNamesTest, ExactlyTheMovementAndArenaPhasesHaveATargetZone) {
+TEST(CourseZoneNamesTest, ExactlyTheMovementArenaAndLegPhasesHaveATargetZone) {
     std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
                                          Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
-                                         Phase::k_arena};
+                                         Phase::k_arena,     Phase::k_balcony,    Phase::k_roof,
+                                         Phase::k_leg_a,     Phase::k_leg_b,      Phase::k_leg_c,
+                                         Phase::k_leg_d,     Phase::k_leg_e};
     std::vector<Phase> with_zone;
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         if (targetZoneName(static_cast<Phase>(i)).has_value()) {
@@ -218,6 +227,7 @@ TEST(CourseZoneNamesTest, EveryCourseNameIsUniqueAndNonEmpty) {
     names.push_back(k_start_zone_name);
     names.push_back(k_boss_zone_name);
     names.push_back(k_valley_zone_name);
+    names.push_back(k_bowl_zone_name);
     for (std::string_view const name : names) EXPECT_FALSE(name.empty());
     std::vector<std::string_view> sorted = names;
     std::sort(sorted.begin(), sorted.end());
@@ -458,6 +468,7 @@ TEST(BlockerDeployablesTest, TheMinimalLegalWidthPacksTouchingBlocks) {
 }
 
 // -- Acceptance-criteria physics checks (a)-(d), on the real baked map -----------------------
+// ISSUE 26-10-26-18 Tutorial rooms: leftovers from review
 // The deployables come from the map's own blocker zones (blockerDeployables), the stations from
 // its course zones.
 
@@ -582,6 +593,202 @@ TEST(ResolveCourseMapTest, EveryTargetPhaseResolvesToTheZoneOfItsName) {
         auto const name = targetZoneName(static_cast<Phase>(i));
         ASSERT_EQ(course.target_zone[i].has_value(), name.has_value()) << +i;
         if (name) EXPECT_EQ(tutorialMap().zones[*course.target_zone[i]].name, *name) << +i;
+    }
+}
+
+// -- resolveCourseMap: the bowl zone ---------------------------------------------------------
+
+TEST(ResolveCourseMapTest, TheBakedMapsBowlZoneIsNamedBowl) {
+    EXPECT_EQ(tutorialMap().zones[tutorialCourse().bowl_zone].name, k_bowl_zone_name);
+}
+
+TEST(ResolveCourseMapTest, AMissingBowlZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_bowl_zone_name)].name = "renamed_away";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(k_bowl_zone_name) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ABowlWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_bowl_zone_name)].z_span.reset();
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + quoted(k_bowl_zone_name) + " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, ValleyIsReportedBeforeBowl) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_bowl_zone_name)].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, k_valley_zone_name)].name = "renamed_away_2";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{"course zone " + quoted(k_valley_zone_name) + " missing",
+                                        "course zone " + quoted(k_bowl_zone_name) + " missing"}));
+}
+
+// -- techniqueUsed: one rule per technique, on hand-built states ------------------------------
+
+constexpr std::uint64_t k_ego_id = 0;
+constexpr std::uint64_t k_other_id = 7;
+
+PlayerState techniqueEgo() {
+    PlayerState ego = freshAgent();
+    ego.spawn.agent_id = k_ego_id;
+    return ego;
+}
+
+bool usedWith(CompletionRule rule, PlayerState const& ego,
+              std::span<DamageEvent const> damage = {}) {
+    return techniqueUsed(rule, std::nullopt, ego, damage, {}, k_step_now);
+}
+
+TEST(TechniqueUsedTest, WallRideIsTheEgosSkiLock) {
+    PlayerState ego = techniqueEgo();
+    ego.live.body.ski_locked = true;
+    EXPECT_TRUE(usedWith(CompletionRule::k_in_zone_after_wall_ride, ego));
+    ego.live.body.ski_locked = false;
+    EXPECT_FALSE(usedWith(CompletionRule::k_in_zone_after_wall_ride, ego));
+}
+
+DamageEvent blastEvent(std::uint64_t owner, std::uint64_t target, DamageSource source) {
+    DamageEvent e;
+    e.source_owner = owner;
+    e.target_agent = target;
+    e.amount = 1;
+    e.source = source;
+    return e;
+}
+
+TEST(TechniqueUsedTest, ASelfExplosionIsABlastJump) {
+    std::array<DamageEvent, 1> const damage = {
+        blastEvent(k_ego_id, k_ego_id, DamageSource::k_explosion)};
+    EXPECT_TRUE(usedWith(CompletionRule::k_in_zone_after_blast_jump, techniqueEgo(), damage));
+}
+
+TEST(TechniqueUsedTest, OtherBlastsAndOtherSelfSourcesAreNoBlastJump) {
+    std::vector<DamageEvent> const not_blast_jumps = {
+        blastEvent(k_other_id, k_ego_id, DamageSource::k_explosion),
+        blastEvent(k_ego_id, k_other_id, DamageSource::k_explosion),
+        blastEvent(k_ego_id, k_ego_id, DamageSource::k_projectile),
+        blastEvent(k_ego_id, k_ego_id, DamageSource::k_environment)};
+    for (DamageEvent const& e : not_blast_jumps) {
+        std::array<DamageEvent, 1> const damage = {e};
+        EXPECT_FALSE(usedWith(CompletionRule::k_in_zone_after_blast_jump, techniqueEgo(), damage))
+            << e.source_owner << "->" << e.target_agent << " source " << static_cast<int>(e.source);
+    }
+    EXPECT_FALSE(usedWith(CompletionRule::k_in_zone_after_blast_jump, techniqueEgo()));
+}
+
+// A rubber patch spawned one tick before k_step_now: active (rubberPatchActive).
+RubberPatch activePatch() {
+    RubberPatch patch;
+    patch.center = Vec3Point<ExactLength>{exactLengthFromMm(10000), exactLengthFromMm(20000),
+                                          exactLengthFromMm(1000)};
+    patch.source_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    patch.spawn_tick = tickFromNanos(0);
+    return patch;
+}
+
+// Feet `dx_mm` east of the patch centre, vertical speed `vz_mm_s`.
+PlayerState egoBesidePatch(RubberPatch const& patch, std::int64_t dx_mm, std::int64_t vz_mm_s) {
+    PlayerState ego = techniqueEgo();
+    ego.live.body.position = patch.center;
+    ego.live.body.position.x = patch.center.x + exactLengthFromMm(dx_mm);
+    ego.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), vz_mm_s * (mm / s)};
+    return ego;
+}
+
+// -(k_rubber_min_bounce_speed + 1 m/s), mm/s.
+std::int64_t fallingFastMmS() {
+    return -std::llround((k_rubber_min_bounce_speed + 1.0 * m / s).numerical_value_in(mm / s));
+}
+
+bool bounced(std::optional<PlayerState> const& prev, PlayerState const& ego,
+             std::span<RubberPatch const> patches, TickPoint now = k_step_now) {
+    return techniqueUsed(CompletionRule::k_in_zone_after_rubber_bounce, prev, ego, {}, patches,
+                         now);
+}
+
+TEST(TechniqueUsedTest, AFastFallTurnedIntoARiseOnAnActivePatchIsARubberBounce) {
+    std::array<RubberPatch, 1> const patches = {activePatch()};
+    PlayerState const prev = egoBesidePatch(patches[0], 0, fallingFastMmS());
+    EXPECT_TRUE(bounced(prev, egoBesidePatch(patches[0], 0, 1000), patches));
+}
+
+TEST(TechniqueUsedTest, NoPreviousStateIsNoRubberBounce) {
+    std::array<RubberPatch, 1> const patches = {activePatch()};
+    EXPECT_FALSE(bounced(std::nullopt, egoBesidePatch(patches[0], 0, 1000), patches));
+}
+
+TEST(TechniqueUsedTest, AFallSlowerThanTheMinimumBounceSpeedIsNoRubberBounce) {
+    std::array<RubberPatch, 1> const patches = {activePatch()};
+    std::int64_t const slow =
+        -std::llround(k_rubber_min_bounce_speed.numerical_value_in(mm / s)) + 1;
+    EXPECT_FALSE(
+        bounced(egoBesidePatch(patches[0], 0, slow), egoBesidePatch(patches[0], 0, 1000), patches));
+}
+
+TEST(TechniqueUsedTest, AnEgoNotRisingIsNoRubberBounce) {
+    std::array<RubberPatch, 1> const patches = {activePatch()};
+    PlayerState const prev = egoBesidePatch(patches[0], 0, fallingFastMmS());
+    EXPECT_FALSE(bounced(prev, egoBesidePatch(patches[0], 0, 0), patches));
+    EXPECT_FALSE(bounced(prev, egoBesidePatch(patches[0], 0, -1000), patches));
+}
+
+TEST(TechniqueUsedTest, TheTouchBandEndsAtTheRadiusPlusTheMargin) {
+    std::array<RubberPatch, 1> const patches = {activePatch()};
+    double const band_mm =
+        rubberPatchRadius(patches[0]).numerical_value_in(mm) + k_rubber_touch_margin_mm;
+    auto const inside = static_cast<std::int64_t>(std::floor(band_mm));
+    PlayerState const prev = egoBesidePatch(patches[0], inside, fallingFastMmS());
+    EXPECT_TRUE(bounced(prev, egoBesidePatch(patches[0], inside, 1000), patches));
+    EXPECT_FALSE(bounced(prev, egoBesidePatch(patches[0], inside + 1, 1000), patches));
+}
+
+TEST(TechniqueUsedTest, AnInactivePatchOrNoPatchIsNoRubberBounce) {
+    RubberPatch const patch = activePatch();
+    PlayerState const prev = egoBesidePatch(patch, 0, fallingFastMmS());
+    PlayerState const ego = egoBesidePatch(patch, 0, 1000);
+    std::array<RubberPatch, 1> const patches = {patch};
+    EXPECT_FALSE(bounced(prev, ego, patches, patch.spawn_tick)) << "spawned this tick";
+    EXPECT_FALSE(bounced(prev, ego, patches, patch.spawn_tick + k_rubber_patch_lifetime_ns))
+        << "past its lifetime";
+    EXPECT_FALSE(bounced(prev, ego, {}));
+}
+
+TEST(TechniqueUsedTest, AGrappleCountsOnlyWhileAttached) {
+    PlayerState ego = techniqueEgo();
+    for (GrapplePhase const phase : {GrapplePhase::k_idle, GrapplePhase::k_flying,
+                                     GrapplePhase::k_attached, GrapplePhase::k_retracting}) {
+        ego.live.grapple.phase = phase;
+        EXPECT_EQ(usedWith(CompletionRule::k_in_zone_after_grapple, ego),
+                  phase == GrapplePhase::k_attached)
+            << static_cast<int>(phase);
+    }
+}
+
+TEST(TechniqueUsedTest, ANonTechniqueRuleIsNeverUsedWhateverTheInputs) {
+    std::array<RubberPatch, 1> const patches = {activePatch()};
+    PlayerState const prev = egoBesidePatch(patches[0], 0, fallingFastMmS());
+    PlayerState ego = egoBesidePatch(patches[0], 0, 1000);
+    ego.live.body.ski_locked = true;
+    ego.live.grapple.phase = GrapplePhase::k_attached;
+    std::array<DamageEvent, 1> const damage = {
+        blastEvent(k_ego_id, k_ego_id, DamageSource::k_explosion)};
+    EXPECT_FALSE(techniqueUsed(CompletionRule::k_in_zone, prev, ego, damage, patches, k_step_now));
+}
+
+// -- nextTechniqueLatch: every input combination ---------------------------------------------
+
+TEST(NextTechniqueLatchTest, UseWinsThenGroundOutsideClearsElseItHolds) {
+    for (bool const latch : {false, true}) {
+        for (bool const used : {false, true}) {
+            for (bool const ground_outside : {false, true}) {
+                bool const expected = used || (!ground_outside && latch);
+                EXPECT_EQ(nextTechniqueLatch(latch, used, ground_outside), expected)
+                    << latch << used << ground_outside;
+            }
+        }
     }
 }
 

@@ -13,11 +13,14 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/state/agent.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/rubber_patch.hpp"
 
 // The tutorial course's map side: the names of the map zones it reacts to, the blocker groups,
 // the boss's loadout and the agent ids. Every place the course cares about -- targets, respawn
@@ -54,16 +57,19 @@ inline constexpr std::uint8_t k_deep_team = 2;
     return rules;
 }
 
-/// \brief The speed a k_in_zone_at_speed step demands inside its zone: 25 m/s (90 km/h) --
-///   comfortably past a light suit's 10 m/s run, reached by skiing the drop into it.
-inline constexpr double k_speed_gate_min_mm_s = 25000.0;
-
 /// \brief The name of the course zone whose linked spawn zone is the course's first respawn anchor.
 inline constexpr std::string_view k_start_zone_name = "start";
 /// \brief The name of the course zone whose linked spawn zone is where the boss spawns.
 inline constexpr std::string_view k_boss_zone_name = "boss";
 /// \brief The name of the course zone that is the valley for k_gap's stuck hint.
 inline constexpr std::string_view k_valley_zone_name = "valley";
+/// \brief The name of the course zone that is the bowl for k_leg_c's energy hint.
+inline constexpr std::string_view k_bowl_zone_name = "bowl";
+/// \brief The energy share at or below which k_leg_c's bowl hint counts the pool as empty.
+inline constexpr double k_bowl_hint_energy_fraction = 0.05;
+/// \brief How far past a rubber patch's radius the ego's feet may be on the tick its fall turns
+///   into a rise, mm.
+inline constexpr double k_rubber_touch_margin_mm = 1000.0;
 /// \brief Number of blocker groups (course zones the director fills with blocks).
 inline constexpr std::size_t k_blocker_group_count = 5;
 
@@ -122,6 +128,28 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
 [[nodiscard]] bool meleeReachesBlock(MeleeSwingEvent const& swing, suit::SuitType suit,
                                      weapon::WeaponType melee, DeployableState const& block);
 
+/// \brief Whether the ego used the technique `rule` asks for on this tick.
+/// \detail k_in_zone_after_wall_ride: ego.live.body.ski_locked. k_in_zone_after_blast_jump:
+///   `damage` holds an event with source DamageSource::k_explosion and source_owner ==
+///   target_agent == ego.spawn.agent_id (any own blast: disc or grenade); another agent's blast on
+///   the ego, the ego's blast on another agent and a self event of any other source do not count.
+///   k_in_zone_after_rubber_bounce: `prev` is set, prev's vz <= -k_rubber_min_bounce_speed, ego's
+///   vz > 0, and for some patch p of `patches` with rubberPatchActive(p, now) the distance from
+///   ego's feet (body.position) to p.center is <= rubberPatchRadius(p) +
+///   k_rubber_touch_margin_mm. k_in_zone_after_grapple: ego.live.grapple.phase ==
+///   GrapplePhase::k_attached (any target). Every other rule: false. Pure.
+/// \pre `prev`, when set, is the same agent's state one tick earlier.
+[[nodiscard]] bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
+                                 PlayerState const& ego, std::span<DamageEvent const> damage,
+                                 std::span<RubberPatch const> patches, TickPoint now);
+
+/// \brief The technique latch after one tick: true when `used_now`; else false when
+///   `grounded_outside_target`; else `latch`. Pure.
+[[nodiscard]] constexpr bool nextTechniqueLatch(bool latch, bool used_now,
+                                                bool grounded_outside_target) {
+    return used_now || (latch && !grounded_outside_target);
+}
+
 /// \brief The course as found in a map: indices into map.zones / map.spawn_zones, plus problems.
 struct CourseMap {
     /// Per phase: index into map.zones of the zone named targetZoneName(phase).
@@ -132,6 +160,8 @@ struct CourseMap {
     std::array<std::size_t, k_blocker_group_count> blocker_zone{};
     /// Index into map.zones of the zone named k_valley_zone_name.
     std::size_t valley_zone = 0;
+    /// Index into map.zones of the zone named k_bowl_zone_name.
+    std::size_t bowl_zone = 0;
     /// Index into map.spawn_zones of the first spawn zone linked to the "start" zone.
     std::size_t start_spawn = 0;
     /// Index into map.spawn_zones of the first spawn zone linked to the "boss" zone.
@@ -144,17 +174,19 @@ struct CourseMap {
 /// \detail target_zone[p] = index of the (first) zone named targetZoneName(p) (nullopt for
 ///   phases without one). respawn_after[p] = the first spawn zone (map order) whose zone_index is
 ///   target_zone[p], else nullopt. start_spawn/boss_spawn = the first spawn zone linked to the
-///   zone named "start"/"boss". Required names, in this order: every targetZoneName in phase
-///   order, then "start", "boss", "valley", then blockerZoneName(0..4) ("entry_1", "entry_2",
-///   "entry_3", "grenade_targets", "entry_4"). One `problems` line per defect;
+///   zone named "start"/"boss"; valley_zone/bowl_zone = the zone named "valley"/"bowl". Required
+///   names, in this order: every targetZoneName in phase order (each name once, at its first
+///   occurrence: "roof_edge", "pillar_a".."pillar_d" and "roof" among them), then "start", "boss",
+///   "valley", "bowl", then blockerZoneName(0..4) ("entry_1", "entry_2", "entry_3",
+///   "grenade_targets", "entry_4"). One `problems` line per defect;
 ///   the checks run as passes in this order, each over the required names in that order:
 ///   (1) no zone with that name -> "course zone \"<name>\" missing"; (2) present but not
-///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley or blocker zone
-///   without z_span -> "course zone \"<name>\" needs a z span"; (4) a blocker zone whose footprint
-///   AABB is narrower in x than n * 2 * k_block_half_thickness_mm (n = blockerSet size) ->
-///   "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to start
-///   / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\"" (skipped
-///   for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
+///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley, bowl or blocker
+///   zone without z_span -> "course zone \"<name>\" needs a z span"; (4) a blocker zone whose
+///   footprint AABB is narrower in x than n * 2 * k_block_half_thickness_mm (n = blockerSet size)
+///   -> "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to
+///   start / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\""
+///   (skipped for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
 [[nodiscard]] CourseMap resolveCourseMap(GameMap const& map);
 
 /// \brief The boss's loadout: heavy, {melee, shotgun, grenade_launcher_s, disc_launcher_m,
