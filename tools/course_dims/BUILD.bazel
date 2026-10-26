@@ -1,0 +1,51 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+# Headless physics probes for map dimensions: scripted manoeuvres flown through the real
+# GameServer::tick() on a flat probe world (the tutorial's disc-jump gap and jet climbs). Tool and
+# test only; nothing in the game links it.
+cc_library(
+    name = "maneuvers",
+    testonly = True,
+    srcs = ["maneuvers.cpp"],
+    hdrs = ["maneuvers.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/app:session",
+        "//src/unbound/server:game_server",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:constraint",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:world",
+        "//unbound/structure:structure_primitive",
+    ],
+)
+
+cc_binary(
+    name = "course_dims",
+    testonly = True,
+    srcs = ["course_dims.cpp"],
+    deps = [":maneuvers"],
+)
+
+# Test contract: the probe map's surfaces, the runner's samples (settled, deterministic, sized),
+# the platform flight and the per-suit search, and the JSON shape.
+cc_test(
+    name = "maneuvers_test",
+    size = "medium",
+    srcs = ["maneuvers_test.cc"],
+    deps = [
+        ":maneuvers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
