@@ -205,19 +205,23 @@ class GameServer {
     ///   `loadoutChanges`). No input carries a slot level (`select_slot` is an edge), so no input
     ///   of the agent can undo the grant: `slots.current` stays the granted slot until the agent
     ///   itself selects another. `weapons[k_arm]` is written as given; `spawn.arm_weapon` and
-    ///   `live.arm` are not re-derived (use setAgentArm to change the arm).
+    ///   `live.arm` are not re-derived (use setAgentArm to change the arm, which also re-applies
+    ///   the fresh-spawn rule to `weapons[k_arm]`).
     [[nodiscard]] bool setAgentWeapons(
         std::uint64_t agent_id,
         std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
         std::uint8_t current_slot);
 
-    /// \brief Replaces a living agent's arm in place: `weapons[k_arm] = arm_entry`,
-    ///   `spawn.arm_weapon = armWeapon(loadout)`, and `live.arm` = {item
-    ///   armItemForWeapon(arm_weapon), charge 0, cooldown 0, items_ready armCapacity(suit, item),
-    ///   refill 0}; a grapple not idle becomes the default (idle) AgentGrapple. Position, velocity,
-    ///   energy, armor, shield, the other slots and the current slot are untouched. Calling it with
-    ///   the arm the agent already holds refills its pouch. The tutor's arm grants and its respawn
-    ///   refill.
+    /// \brief Replaces a living agent's arm in place: with `loadout` = the agent's weapons with
+    ///   `arm_entry` in k_arm, `spawn.arm_weapon = armWeapon(loadout)` (k_default_arm_throw for
+    ///   k_none), and `weapons[k_arm]` follows the fresh-spawn rule (makeSpawnStateOnSurface): it
+    ///   holds `arm_entry` only when armItemForWeapon(arm_weapon) is ArmItem::k_weapon, k_none
+    ///   otherwise (so a grapple or grenade arm never makes the arm slot selectable); `live.arm` =
+    ///   {item armItemForWeapon(arm_weapon), charge 0, cooldown 0, items_ready armCapacity(suit,
+    ///   item), refill 0}; a grapple not idle becomes the default (idle) AgentGrapple. Position,
+    ///   velocity, energy, armor, shield, the other slots and the current slot are untouched.
+    ///   Calling it with the arm the agent already holds refills its pouch. The tutor's arm grants
+    ///   and its respawn refill.
     /// \pre Between ticks. `arm_entry == k_none` or `fitsArmSlot(arm_entry)`, and validateLoadout
     ///   of the agent's suit with its weapons and `arm_entry` in k_arm holds; a violation returns
     ///   false and changes nothing.

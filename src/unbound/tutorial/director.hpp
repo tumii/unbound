@@ -57,7 +57,9 @@ class TutorialDirector {
     ///   current respawn anchor once the delay has elapsed, and feeds a live boss its scripted
     ///   input aimed at the ego. Every (re)spawn of the ego, the first included, is followed by
     ///   setAgentArm(0, step(phase).weapons[k_arm]), so the pouch is full, and clears the
-    ///   technique latch.
+    ///   technique latch -- in this beforeTick, so before the respawn tick's afterTick. The
+    ///   respawned body is not grounded on its respawn tick: makeSpawnState places its feet
+    ///   k_spawn_height_above_ground_mm above the anchor's surface (a flying start).
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -91,6 +93,9 @@ class TutorialDirector {
     ///   below k_bowl_hint_energy_fraction of describe(its suit).energy latches it. While
     ///   latched, view().hint is the row's `hint` (placeholders left for the shell); it takes
     ///   precedence over the valley line and the "Stuck?" line and clears on phase entry.
+    ///   Without a latched row hint, view().hint is the valley line ("You are in the valley...")
+    ///   during k_gap once the valley hint was shown, else "Stuck? {respawn} restarts the
+    ///   section." in every phase from k_gap on (k_gap included, k_done too), else empty.
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks

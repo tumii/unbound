@@ -536,9 +536,10 @@ bool GameServer::setAgentArm(std::uint64_t agent_id, weapon::WeaponType arm_entr
         Loadout loadout{agent.spawn.suit_type, agent.spawn.loadout.weapons};
         loadout.weapons[k_arm_index] = arm_entry;
         if (!validateLoadout(loadout)) return false;
-        agent.spawn.loadout.weapons = loadout.weapons;
         agent.spawn.arm_weapon = armWeapon(loadout);
         ArmItem const item = armItemForWeapon(agent.spawn.arm_weapon);
+        if (item != ArmItem::k_weapon) loadout.weapons[k_arm_index] = weapon::WeaponType::k_none;
+        agent.spawn.loadout.weapons = loadout.weapons;
         agent.live.arm = AgentArm{.item = item,
                                   .charge_ns = 0 * ns,
                                   .cooldown_remaining = 0 * ns,
