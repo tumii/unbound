@@ -17,6 +17,23 @@ cc_library(
     ],
 )
 
+# steps.hpp's table contract: one row per phase, zone names, the unlock fold against the gate and
+# HUD phases ui documents, valid inventories, checklist groups, entry effects and popups.
+cc_test(
+    name = "steps_test",
+    srcs = ["steps_test.cc"],
+    deps = [
+        ":course",
+        ":steps",
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The course's map side: zone names, blocker groups and their deployables, resolveCourseMap,
 # the boss's loadout and the agent ids.
 cc_library(
