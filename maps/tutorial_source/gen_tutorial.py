@@ -89,6 +89,8 @@ NORTH_DOOR_X = (130.0, 134.0)
 ROOF_X = (70.0, 147.0)
 ROOF_HALF_Y = 15.0
 COLUMN_R = 5.0
+KNOLL_TOP_R = COLUMN_R + 2.0
+KNOLL_FALL = 45.0
 CAP_Z = 35.0
 STOPPER_T = 0.5
 STOPPER_SEGMENTS = 6
@@ -249,6 +251,11 @@ def belt_z(x, y):
 
 
 def hill_z(x, y):
+    """B's knoll for y > 0: HILL_Z within KNOLL_TOP_R of B's centre, falling to the lowland over
+    KNOLL_FALL. C's mesa for y <= 0."""
+    if y > 0.0:
+        r = math.hypot(x - X_B, y - Y_N)
+        return lerp(base_z(x, y), HILL_Z, 1.0 - smoothstep((r - KNOLL_TOP_R) / KNOLL_FALL))
     ay = abs(y)
     wx = 1.0 - smoothstep((abs(x - X_B) - HILL_HALF_X) / (HILL_BLEND_X - HILL_HALF_X))
     if ay < HILL_Y[0]:

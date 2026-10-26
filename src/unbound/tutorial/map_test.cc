@@ -2,10 +2,10 @@
 // its profile bands, the valley under the 2D gap that is the bowl between B and C, the volcano's
 // one mountain with a round crater pit and no groove at the valley, the C-D band,
 // the building sites, the East building's rooms and doorways, pillars A-D with their stoppers,
-// the leg B gap, the course and spawn zones, leg A's walls, leg E's orbs and the bowl zone; then
-// the per-suit physics: no suit jets out of the valley, a light
-// suit skis from the valley's north slope to C, a light and a medium disc jump reach B, every
-// leg A wall locks a rider, and the grapple from D hooks the first orb.
+// B's knoll, the leg B gap, the course and spawn zones, leg A's walls, leg E's orbs and the bowl
+// zone; then the per-suit physics: no suit jets out of the valley, a light suit skis from the
+// valley's north slope to C, a light and a medium disc jump reach B, every leg A wall locks a
+// rider, and the grapple from D hooks the first orb.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -307,6 +307,41 @@ TEST(TutorialMapTest, PillarTopsCapsAndStoppers) {
     }
     EXPECT_TRUE(solidAt(k_x_b + k_r_cap - 0.5, k_y_n, k_top_z - 0.5));
     EXPECT_TRUE(solidAt(k_x_b + k_r_cap - 0.5, -k_y_n, k_top_z - 0.5));
+}
+
+constexpr double k_column_r = 5.0;
+
+/// \brief The lowest bottom (metres) among the structures centred on B's axis.
+double bColumnBottom() {
+    double bottom = k_top_z;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (std::hypot(st.center_x_mm - k_x_b * 1000.0, st.center_y_mm - k_y_n * 1000.0) > 100.0) {
+            continue;
+        }
+        bottom = std::min(bottom, (st.center_z_mm - st.half_z_mm) / 1000.0);
+    }
+    return bottom;
+}
+
+TEST(TutorialMapTest, PillarBStandsOnARoundedKnoll) {
+    double const bottom = bColumnBottom();
+    for (int i = 0; i < 8; ++i) {
+        double const a = i * std::numbers::pi / 4.0;
+        double const r = k_column_r + 1.0;
+        double const z = layer0(tutorialMap(), k_x_b + r * std::cos(a), k_y_n + r * std::sin(a));
+        EXPECT_GE(z, k_hill_z - 2.0) << i;
+        EXPECT_LE(z, k_hill_z + 0.5) << i;
+        EXPECT_LT(bottom, z) << i;
+    }
+    for (double deg : {90.0, 45.0, 0.0, 180.0, 135.0}) {
+        double const a = deg * std::numbers::pi / 180.0;
+        auto const z_at = [&](double r) {
+            return layer0(tutorialMap(), k_x_b + r * std::cos(a), k_y_n + r * std::sin(a));
+        };
+        for (double r = 6.0; r + 2.0 <= 50.0; r += 2.0) {
+            EXPECT_GE(z_at(r + 2.0) - z_at(r), -2.0) << deg << " r=" << r;
+        }
+    }
 }
 
 TEST(TutorialMapTest, LegBGapIsTheDesignedGap) {
