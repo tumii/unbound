@@ -300,6 +300,16 @@ TEST(TutorialKeyNamesTest, MeleeTakesBindMeleePrimaryThenSecondary) {
     EXPECT_EQ(tutorialKeyNames(config).melee, "Q");
 }
 
+TEST(TutorialKeyNamesTest, MapTakesBindMapPrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_map = {"M", "Tab"};
+    EXPECT_EQ(tutorialKeyNames(config).map, "M");
+    config.bind_map = {"", "Tab"};
+    EXPECT_EQ(tutorialKeyNames(config).map, "Tab");
+    config.bind_map = {"", ""};
+    EXPECT_TRUE(tutorialKeyNames(config).map.empty());
+}
+
 TEST(BindingKeyLabelTest, NamesThePrimaryKeyFirst) {
     EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"K", "Delete"}), "K");
 }
