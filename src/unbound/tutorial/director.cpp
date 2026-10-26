@@ -374,6 +374,7 @@ void TutorialDirector::advancePhase() {
     m_booth_used = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
+        // ISSUE 26-10-26-23 Armory booths: leftovers from review (anchor-move rule untested)
         if (!m_respawn_tools.has_value() || !m_respawn_tools->keep_on_anchor_move) {
             m_respawn_tools = std::nullopt;
         }

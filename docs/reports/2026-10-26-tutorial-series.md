@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D25, O8
+Next: D27, O8
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -30,6 +30,8 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D22: Redo round 2: the spawn screen's funnel panel still offered team, Auto and spectate buttons in a tutorial; same rule as D20 applied to clicks. The chat route (`/spec`, `/team`) predates the branch and is filed instead.
 - D23: Final batch, six plans in the order their dependencies force: armory-map; then armory with finale-map in parallel (finale-map touches only the generator); then range-bots, loadout-screen, finale one at a time. All six committed to `main` first.
 - D24: Armory-map round 1: the art critic's pipe holes (blocker, to be diagnosed: real holes, render mismatch, or neighbouring gaps seen through) and the hall open to the sky on S and W; decided from the plan's "a closed building" to add S and W walls rather than rely on the map border. Pad and gap legibility filed for the armory plan.
+- D25: No art critic for the armory plan: the scene viewer leaves `course_props` empty, so the booth props cannot be photographed; they are a playtest item. The armory's two review findings were doc-only contract gaps (a non-counting round).
+- D26: Finale-map round 1: the spiral ledges and the tunnel-crater join were hidden by the drawn heightmap pit wall inside the crater void (render issue 26-10-26-16); decided to work around it in map data within this plan (drawn shaft wall made to coincide with the collision wall, e.g. solid polygon sectors, which rendered correctly earlier on this map) rather than ship an unreadable finale or wait for a renderer fix. Mouth sheet, flank seam and walkway z-fighting in the same round.
 
 ## Open points for the developer
 
@@ -109,3 +111,10 @@ The SW building (closed on four sides, roof, four floor slabs over an atrium), t
 
 MERGED d5737f2, 482 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (SW building, booths inert); issues touched: 26-10-26-22 filed with code link; PLAYTEST touched: P-MAP-26; KEYS unchanged; MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-armory-map/`.
+
+### PLAN-tutorial-armory (Pair normal)
+
+After the map step the pipe leads into the SW armory (k_pipe, k_armory, k_booths; 33 phases): every booth equips its weapon into its category slot or swaps the armour in place on entry, the tutor refuses what the suit cannot carry, booth tools survive respawns, rotating 3D props stand over the pads; `GameServer::setAgentSuit`. One doc-only round (two contract gaps, non-counting); tester added booth, suit-swap, server and director tests incl. a booth turning live under the ego. Props unphotographed (scene viewer has none); leftovers filed.
+
+MERGED e4a1593, 483 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (armory booths); issues touched: 26-10-26-23 filed with code link; PLAYTEST touched: P-MOD-17; KEYS unchanged (F for arm items already listed); MAP touched: render `:entity_effects` `course_prop`; plan deleted; worktree and branch removed; no journals.
