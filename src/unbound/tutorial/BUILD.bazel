@@ -91,6 +91,27 @@ cc_test(
     ],
 )
 
+# The generated tutorial map's layout relations and per-suit physics checks (the volcano and the
+# trench cannot be climbed, the light suit reaches B from A only with a disc jump).
+cc_test(
+    name = "next_map_test",
+    size = "large",
+    srcs = ["next_map_test.cc"],
+    data = [
+        "//maps:tutorial_fpsmap",
+        "//maps:tutorial_next_fpsmap",
+    ],
+    deps = [
+        "//src/unbound/world",
+        "//src/unbound/world:structure_contains",
+        "//tools/course_dims:maneuvers",
+        "//unbound/common:angle",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The tutorial boss's scripted input: pure over (boss state, target, now, script) --
 # launch/fall/volley state machine, header-only.
 cc_library(
