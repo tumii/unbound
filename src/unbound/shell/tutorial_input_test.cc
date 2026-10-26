@@ -160,6 +160,16 @@ TEST(ApplyTutorialGatesTest, MeleeAttackFollowsMeleeAndAttachFollowsItsOwnGate) 
     EXPECT_FALSE(at(attach_open, InputAction::k_melee_attack));
 }
 
+// gates.melee alone decides k_melee_attack before completion; completion opens it regardless.
+TEST(ApplyTutorialGatesTest, MeleeAttackIgnoresWeaponSelectAndOpensOnCompletion) {
+    ui::TutorialGates gates;
+    gates.weapon_select = true;
+    EXPECT_FALSE(
+        at(applyTutorialGates(allTrue(), gates, /*completed=*/false), InputAction::k_melee_attack));
+    EXPECT_TRUE(at(applyTutorialGates(allTrue(), ui::TutorialGates{}, /*completed=*/true),
+                   InputAction::k_melee_attack));
+}
+
 // throw_grenade (true from k_grenades on) gates
 // k_throw on its own, independent of every other gate.
 TEST(ApplyTutorialGatesTest, ThrowGrenadeGateControlsThrow) {

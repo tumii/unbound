@@ -961,6 +961,7 @@ cc_test(
         "//src/unbound/replay:status",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:death_zoom",
+        "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//src/unbound/world:color_palette",
         "//unbound/common:interp",

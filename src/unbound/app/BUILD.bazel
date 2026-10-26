@@ -226,6 +226,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/sync:serialization",
+        "//src/unbound/tutorial:course",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
         "//src/unbound/world:chat",
