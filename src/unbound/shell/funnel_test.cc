@@ -224,6 +224,45 @@ TEST_F(FunnelTest, TutorialFramePutsTheScreenInPlay) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
+TEST_F(FunnelTest, TutorialFrameKeepsASpawnScreenTheMapKeyOpened) {
+    m_session.tutorial_active = true;
+    m_screen.spawn_screen_by_map_key = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *m_in.view, m_session);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    m_screen.spawn_screen_by_map_key = false;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *m_in.view, m_session);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+}
+
+// In a tutorial session a pick only reserves: the director, not a RespawnRequest, moves the body.
+TEST_F(FunnelTest, TutorialPublishIsReserveOnlyAndPublishesNoSpawn) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    ASSERT_FALSE(m_funnel.map_edit_mode);
+    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, false, k_in_one,
+                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    EXPECT_FALSE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
+    EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
+}
+
+TEST_F(FunnelTest, TutorialMapEditPublishIsReserveOnlyAndEndsMapEdit) {
+    m_session.tutorial_active = true;
+    walkToSpawnStep();
+    m_screen.app_mode = AppMode::k_playing;
+    setLiveBody();
+    command(MapKey{});
+    bool const published = publishRespawn(m_funnel, m_screen, m_in, m_context, true, k_in_one,
+                                          Vec3d{1.0, 0.0, 0.0}, m_ids, m_requests);
+    EXPECT_FALSE(published);
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    EXPECT_FALSE(m_funnel.map_edit_mode);
+    EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
+}
+
 // --- session values ---
 
 TEST_F(FunnelTest, JoinedClientUsesTheServersAnnouncedRespawnDelayAndReservation) {
