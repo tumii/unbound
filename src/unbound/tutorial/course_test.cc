@@ -59,8 +59,8 @@ TEST(TaskGroupTest, GroupsAreNonDecreasingAcrossTheEnum) {
     }
 }
 
-TEST(TaskGroupTest, KDoneSharesKKeysGroup) {
-    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_keys));
+TEST(TaskGroupTest, KDoneSharesTheLastLegsGroup) {
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_leg_e));
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -119,7 +119,8 @@ TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
     }
     EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_grenades), 1);
-    EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_keys), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 2);
 }
 
 TEST(WeaponsForPhaseTest, KKeysEqualsKViewFirst) {
@@ -170,12 +171,15 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
     EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_keys sits right after k_view_first, and k_done right after k_keys.
-TEST(PhaseOrderTest, KKeysThenKDone) {
+// k_keys sits right after k_view_first, k_balcony right after k_keys, and k_done right after
+// k_leg_e.
+TEST(PhaseOrderTest, KKeysThenTheLegsThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_balcony),
               static_cast<std::uint8_t>(Phase::k_keys) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_leg_e) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------
@@ -196,10 +200,12 @@ TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
 // -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
 // -------------------------
 
-TEST(CourseZoneNamesTest, ExactlyTheMovementAndArenaPhasesHaveATargetZone) {
+TEST(CourseZoneNamesTest, ExactlyTheMovementArenaAndLegPhasesHaveATargetZone) {
     std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
                                          Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
-                                         Phase::k_arena};
+                                         Phase::k_arena,     Phase::k_balcony,    Phase::k_roof,
+                                         Phase::k_leg_a,     Phase::k_leg_b,      Phase::k_leg_c,
+                                         Phase::k_leg_d,     Phase::k_leg_e};
     std::vector<Phase> with_zone;
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         if (targetZoneName(static_cast<Phase>(i)).has_value()) {

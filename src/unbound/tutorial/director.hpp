@@ -48,11 +48,16 @@ class TutorialDirector {
     ///   GameServer::addDeployable, and the k_name line is queued. Every call: first removes
     ///   (GameServer::removeDeployable) and marks destroyed every block the last afterTick found
     ///   reached by an ego melee swing during a k_group_meleed step, then applies a pending
-    ///   phase-entry effect (k_fire grants the pistol, k_disc the disc launcher in slot 2, k_boss
-    ///   assigns the boss k_core_team and spawns it at the anchor of the spawn zone linked to
-    ///   "boss"; blocks stay team 0; k_open_group removes the row's blocker group's live blocks),
-    ///   respawns a dead ego at the current respawn anchor once the delay has elapsed, and feeds a
-    ///   live boss its scripted input aimed at the ego.
+    ///   phase-entry effect (k_grant_weapons is setAgentWeapons(0, row.weapons, row.spawn_slot),
+    ///   then setAgentArm(0, row.weapons[k_arm]): k_fire grants the pistol, k_disc the disc
+    ///   launcher in slot 2, k_leg_b the disc launcher in hand, k_leg_d the rubber grenade arm,
+    ///   k_leg_e the grapple arm, each arm with a full pouch; k_boss assigns the boss k_core_team
+    ///   and spawns it at the anchor of the spawn zone linked to "boss"; blocks stay team 0;
+    ///   k_open_group removes the row's blocker group's live blocks), respawns a dead ego at the
+    ///   current respawn anchor once the delay has elapsed, and feeds a live boss its scripted
+    ///   input aimed at the ego. Every (re)spawn of the ego, the first included, is followed by
+    ///   setAgentArm(0, step(phase).weapons[k_arm]), so the pouch is full, and clears the
+    ///   technique latch.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -73,8 +78,19 @@ class TutorialDirector {
     ///   or as soon as every block of group 2 is destroyed (so a group cleared early never stalls
     ///   the run; the next phase's entry effects -- grant and popup -- follow as on a hit); k_boss
     ///   on the boss's death; the view phases on app_state.view (k_view_3d on any view other than
-    ///   k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured. Entering
-    ///   k_done completes the course (view().completed).
+    ///   k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured;
+    ///   k_balcony, k_roof and k_leg_c in their target zones; k_leg_a, k_leg_b, k_leg_d and
+    ///   k_leg_e (the technique rules) in their target zones with the technique latch set, where
+    ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
+    ///   techniqueUsed(rule, previous ego state, ego, events.damage, state.rubber_patches,
+    ///   state.tick), ego grounded and outside the target zone). Entering k_done (after
+    ///   k_leg_e) completes the course (view().completed).
+    ///   Row hints: during a technique row, the first tick the ego is grounded inside the target
+    ///   zone with the latch clear (after this tick's update) latches the row hint; during
+    ///   k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at or
+    ///   below k_bowl_hint_energy_fraction of describe(its suit).energy latches it. While
+    ///   latched, view().hint is the row's `hint` (placeholders left for the shell); it takes
+    ///   precedence over the valley line and the "Stuck?" line and clears on phase entry.
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
@@ -126,6 +142,9 @@ class TutorialDirector {
     ///   makeSpawnState with `loadout` and `spawn_hold`.
     [[nodiscard]] PlayerState spawnBodyAtAnchor(Loadout const& loadout,
                                                 NanosecondI64 spawn_hold) const;
+    /// \brief resetAgent(0, spawn), then setAgentArm(0, step(m_phase).weapons[k_arm]) (a full
+    ///   pouch), and clears the technique latch.
+    void spawnEgo(GameServer& server, PlayerState const& spawn);
     /// \brief Recomputes m_view from the phase, counters and map (see ui::TutorialView).
     void rebuildView();
     /// \brief Whether the active phase's completion rule (afterTick's \detail) holds for `ego`
@@ -182,6 +201,9 @@ class TutorialDirector {
     /// \brief The technique latch of the active technique row (see CompletionRule), false on
     ///   every phase entry.
     bool m_technique_latch = false;
+    /// \brief Set once the active row's hint condition was met (see afterTick), false on every
+    ///   phase entry.
+    bool m_row_hint_shown = false;
 
     ui::TutorialView m_view;
 };

@@ -21,8 +21,8 @@ namespace unbound::ui {
 ///   - move >= k_move_left; jump >= k_jump; ski >= k_ski; jet >= k_building;
 ///   - melee >= k_melee; fire and weapon_slot_1 >= k_fire; weapon_select >= k_disc;
 ///     throw_grenade >= k_grenades;
-///   - view_toggle >= k_view_3d;
-///   - side_view and attach: never before completion;
+///   - view_toggle >= k_view_3d; attach >= k_leg_a;
+///   - side_view: never before completion;
 ///   - everything once completed.
 struct TutorialGates {
     /// \brief Lets k_melee_attack through: from k_melee on.
@@ -51,7 +51,7 @@ struct TutorialGates {
     /// \brief Lets the side-view key (bind_toggle_slice_view) through: only once `completed`.
     ///   Once the player has left the side view for 3D it never comes back during the course.
     bool side_view = false;
-    /// \brief Lets k_attach through: only once `completed`.
+    /// \brief Lets k_attach through: from k_leg_a on.
     bool attach = false;
 };
 
