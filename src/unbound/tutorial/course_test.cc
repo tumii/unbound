@@ -866,7 +866,7 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRoofNeverReachesTheGapZone) {
 
 // (b) Ski down from the house roof, hold jet from x >= 6 m on: grounded on the East building's
 // west balcony or beyond (x in [58 m, 168 m), z >= 6 m) within 15 s (1500 ticks).
-TEST(TutorialCourseSimTest, SkiPlusJetFromTheStripClearsTheTrenchWithinFifteenSeconds) {
+TEST(TutorialCourseSimTest, SkiPlusJetFromTheStripClearsTheValleyWithinFifteenSeconds) {
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool landed_far_side = false;
     for (int t = 0; t < 1500 && !landed_far_side; ++t) {

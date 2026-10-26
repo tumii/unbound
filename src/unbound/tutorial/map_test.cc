@@ -489,19 +489,24 @@ std::vector<course_dims::Sample> skiAcrossTheValley(LegCSteer const& steer) {
         });
 }
 
+// Leg C is a technique, not one lucky input: several steering choices over the grid land on C,
+// so the ski line is robust to a player's timing. Skiing alone (no jet) never reaches the cap:
+// the jet is part of the lesson.
 TEST(TutorialMapPhysicsTest, ALightSuitSkisFromTheValleysNorthSlopeToC) {
-    bool landed = false;
+    int landings = 0;
     for (double jet_start : {10.0, 20.0, 30.0, 40.0, 50.0}) {
-        for (double distance : {12.0, 16.0, 20.0, 25.0, 30.0}) {
-            for (double speed : {8.0, 12.0, 16.0, 1000.0}) {
-                for (double margin : {0.5, 2.0, 4.0, 8.0}) {
-                    if (landed) break;
-                    landed = landsOnC(skiAcrossTheValley({jet_start, distance, speed, margin}));
+        for (double distance : {12.0, 20.0, 30.0}) {
+            for (double speed : {8.0, 16.0, 1000.0}) {
+                for (double margin : {0.5, 2.0, 4.0}) {
+                    if (landsOnC(skiAcrossTheValley({jet_start, distance, speed, margin}))) {
+                        ++landings;
+                    }
                 }
             }
         }
     }
-    EXPECT_TRUE(landed);
+    EXPECT_GE(landings, 3);
+    EXPECT_FALSE(landsOnC(skiAcrossTheValley({1.0e9, 0.0, 1000.0, 0.0})));
 }
 
 /// \brief A light-suit manoeuvre from 2 m inside A's west edge, heading -x, flying `plan`.

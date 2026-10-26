@@ -156,7 +156,7 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The tutorial map: terrain, volcano, trench, bowl, the East building and pillars A-D, all
+# The tutorial map: terrain, volcano, the valley that is the bowl, the East building and pillars A-D, all
 # from named constants, with the course zones the tutorial director reads
 # (tutorial/course.hpp names them). See maps/tutorial_source/gen_tutorial.py.
 genrule(
