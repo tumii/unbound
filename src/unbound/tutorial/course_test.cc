@@ -174,15 +174,17 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
     EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_keys sits right after k_view_first, k_balcony right after k_keys, and k_done right after
-// k_leg_e.
-TEST(PhaseOrderTest, KKeysThenTheLegsThenKDone) {
+// k_keys sits right after k_view_first, k_balcony right after k_keys, k_map right after k_leg_e
+// and k_done right after k_map.
+TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_balcony),
               static_cast<std::uint8_t>(Phase::k_keys) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_map),
               static_cast<std::uint8_t>(Phase::k_leg_e) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_map) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------

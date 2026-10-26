@@ -235,4 +235,28 @@ CourseMap resolveCourseMap(GameMap const& map) {
     return course;
 }
 
+std::vector<std::uint8_t> pickableZoneOwners(GameMap const& map,
+                                             std::span<std::size_t const> pickable_spawn_zones) {
+    std::vector<std::uint8_t> owners;
+    owners.reserve(map.zones.size());
+    for (MapZone const& zone : map.zones) owners.push_back(zone.owner_team);
+    std::vector<bool> anchored(map.zones.size(), false);
+    std::vector<bool> open(map.zones.size(), false);
+    for (std::size_t s = 0; s < map.spawn_zones.size(); ++s) {
+        std::int32_t const linked = map.spawn_zones[s].zone_index;
+        if (linked < 0 || static_cast<std::size_t>(linked) >= map.zones.size()) continue;
+        auto const zone = static_cast<std::size_t>(linked);
+        anchored[zone] = true;
+        if (std::ranges::find(pickable_spawn_zones, s) != pickable_spawn_zones.end()) {
+            open[zone] = true;
+        }
+    }
+    for (std::size_t z = 0; z < map.zones.size(); ++z) {
+        if (map.zones[z].kind == MapZoneKind::k_course && anchored[z] && !open[z]) {
+            owners[z] = k_zone_closed;
+        }
+    }
+    return owners;
+}
+
 }  // namespace unbound::tutorial
