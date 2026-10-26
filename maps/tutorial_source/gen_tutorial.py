@@ -315,6 +315,7 @@ def strip_z(x):
     return STRIP_PROFILE_M[int(round((x + (NX - 1) / 2 * CELL_M) / CELL_M))]
 
 
+# ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique (steps along y = -60)
 def valley_blend(x, y, z):
     """The valley over the surroundings `z` (metres) for |y| <= HILL_Y[0]: valley_z inside
     VALLEY_X; its west end eases outward and its east end inward over valley_end_blend(y), so
