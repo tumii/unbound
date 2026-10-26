@@ -174,6 +174,34 @@ cc_library(
     ],
 )
 
+# tutorial/bots.hpp's roster and scripts on hand-built states, and the heavy's and the mediums'
+# cycles through a flat-floor GameServer.
+cc_test(
+    name = "bots_test",
+    srcs = ["bots_test.cc"],
+    deps = [
+        ":bots",
+        ":course",
+        "//src/unbound/rules:spawn_state",
+        "//src/unbound/server:game_server",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:events",
+        "//unbound/state:rules",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # What the shell tells the director every frame: view kind, the player's name, key names, the
 # key walkthrough's completion.
 cc_library(

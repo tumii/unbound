@@ -253,5 +253,17 @@ TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
     EXPECT_EQ(targetZoneName(Phase::k_map), std::nullopt);
 }
 
+TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
+    EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1, static_cast<std::size_t>(Phase::k_done));
+    EXPECT_EQ(step(Phase::k_bots).rule, CompletionRule::k_bots_destroyed);
+    EXPECT_EQ(step(Phase::k_booths).entry, EntryEffect::k_spawn_bots);
+    EXPECT_EQ(targetZoneName(Phase::k_bots), std::nullopt);
+    EXPECT_EQ(taskGroup(Phase::k_bots), taskGroup(Phase::k_booths));
+    EXPECT_EQ(weaponsForPhase(Phase::k_bots), weaponsForPhase(Phase::k_booths));
+    EXPECT_FALSE(step(Phase::k_bots).task.empty());
+    EXPECT_FALSE(step(Phase::k_bots).message.empty());
+    EXPECT_FALSE(isTechniqueRule(CompletionRule::k_bots_destroyed));
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
