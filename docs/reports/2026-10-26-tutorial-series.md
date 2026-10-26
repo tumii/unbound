@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D11, O6
+Next: D13, O7
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -16,6 +16,8 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D8: The jump-with-jet writeback left the old kernel identity hash in STATUS; corrected on `main`.
 - D9: Map-east art critic blockers (40 m phantom wall over the trench, crater drawn under the summit's cap, summit past the map edge) and the reviewer's overclaiming leg B comments went to the coder as round 2; the terrain banks, the trench's west funnel and the rim slivers were filed instead (26-10-26-17, 26-08-03-00).
 - D10: Ran the round-2 reviewer and the art critic in parallel rather than one after the other; both judged the same commit.
+- D11: No art-critic pass on 2d-rooms: the scene viewer has no tutorial mode and the blocks are spawned by the director at runtime, so none of the visible changes (melee row, prompts, doorway boxes, grenade targets, team colours, one-table scoreboard) can be photographed; all of them are in P-MOD-14 instead. The map geometry only changed its name.
+- D12: The 2d-rooms coder's half-staged step-4 commit (25117bb does not build alone; 6516284 completes it) stays in history; it tried an amend, which the permission classifier refused, as the orchestration rules require.
 
 ## Open points for the developer
 
@@ -23,6 +25,7 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
 - O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table) and P-MOV-12 (jump and jet on one frame).
 - O4: Map-east leg B: the developer first chose a gap derived from no-disc landings; the coder showed none fits (a light suit holding jet pulses on and lands without a disc anywhere from ~103 to ~221 m; best disc flights light 214.6, medium 125.9, heavy 100.0 m), so the developer chose to merge at 103 m and defer. Decision open in issue 26-10-26-15.
+- O6: Playtest P-MOD-14 is now the whole new tutorial (rooms, melee, teams); P-MAP-25 is the map geometry under its new name `tutorial`.
 - O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
 
 ## Plans
@@ -58,3 +61,10 @@ The generated map `tutorial_next` (strip with the old course profile and cliff, 
 
 MERGED d6916d5, 483 tests + 2 smoke.
 Checklist: STATUS touched: maps bullet (and trimmed the tutorial bullet to stay under 45 KB); issues touched: 26-10-26-13 closed by the coder, 26-10-26-15, 26-10-26-16, 26-10-26-17 filed with code links, 26-08-03-00 cross-referenced; PLAYTEST touched: P-MAP-25; KEYS unchanged; MAP touched: tutorial section names the generated map and `next_map_test`; plan deleted; worktree and branch removed; no journals. Screenshots and scene scripts in `generated/sv/tutorial-map-east/`.
+
+### PLAN-tutorial-2d-rooms (Pair normal)
+
+The tutorial now plays on the generated map (renamed `tutorial`, old map gone): 22 phases with a melee lesson and four doorway rooms (five blocker groups, melee-reached blocks, the last door opening on the arena), DEEP ego against a CORE boss on roam with two teams, teams and side view revealed only on completion; issue 26-10-26-14 closed. One contract-gap-only round (the scoreboard team-0 rule into `assembleFrame`'s doc, plus comment and test-name cleanups; does not count against the budget); tester added melee-reach, team, scoreboard, `{melee}` and tutor-row tests, no defects.
+
+MERGED dfb13c9, 482 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet and maps bullet (trimmed to stay under 45 KB); issues touched: 26-10-26-14 closed by the coder, 26-10-26-18 filed with code link, 26-10-26-15/16/17 and 26-08-03-00 paths renamed to the `tutorial` map (26-10-26-17 file and link retitled); PLAYTEST touched: P-MOD-14 rewritten for the new tutorial, P-MAP-25 renamed; KEYS touched: Tutorial section (melee step, Z at the 3D step, X only after completion, grenade at room 3); MAP touched: tutorial section (generated map, `:tutorial_map_test`); plan deleted; worktree and branch removed; no journals.

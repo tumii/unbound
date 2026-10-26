@@ -93,7 +93,7 @@ CAP_Z = 35.0
 STOPPER_T = 0.5
 STOPPER_SEGMENTS = 6
 STOPPER_SWEEP_DEG = 90.0
-# ISSUE 26-10-26-17 tutorial_next map: leftovers from review and art critique
+# ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique
 STOPPER_OVERLAP = 0.15
 SUMMIT_SECTOR_DEG = 10.0
 TRENCH_CUT_CLEARANCE = 0.5

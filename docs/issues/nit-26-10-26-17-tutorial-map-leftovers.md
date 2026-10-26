@@ -1,7 +1,7 @@
-# tutorial_next map: leftovers from review and art critique
+# Tutorial map: leftovers from review and art critique
 
 Area: maps/tutorial
-Where: `maps/tutorial_next_source/gen_tutorial.py`, `src/unbound/tutorial/next_map_test.cc`
+Where: `maps/tutorial_source/gen_tutorial.py`, `src/unbound/tutorial/map_test.cc`
 
 - (a) Near-vertical terrain banks the plan's numbers produce, which read as smeared grid streaks: the start belt's south bank (~19 m over 4 m, x -270..-26) and the east and west flanks of the hills under B and C (~25 m over 8 m). Developer's call: clean region/structure walls, or softer skiable banks.
 - (b) The trench's west end (the old cliff from x 16 to 24, ~12 m wide terrain) reads as a sloped funnel into the 6 m slot, i.e. like a way out of an inescapable trench.
