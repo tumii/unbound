@@ -505,6 +505,7 @@ struct HandTarget {
 ///   `weaponBoxPoses`' switch from the snap pose's gun to `heldWeaponPose` at `t = 1` is seamless.
 /// \pre `arm`'s hand axes unit and orthogonal; `weapon::describe(w).category == k_side_arm`;
 ///   `suit` valid.
+/// \todo ISSUE 26-10-26-11 sidearmInHandBox held-pose equality tested loosely
 [[nodiscard]] inline WeaponBoxPose sidearmInHandBox(suit::SuitType suit, weapon::WeaponType w,
                                                     HumanArmPose const& arm) {
     WeaponBoxPose box{.center = palmCenter(suit, arm),
@@ -546,6 +547,7 @@ struct HandTarget {
 ///   `P0` on the ridge line; for every suit and every side-arm weapon `dot(v, d) > 0` and `0 <=
 ///   dot(P0 - H.elbow, H.axis) <= H.front_along` (the pin lies between the elbow and the hull's
 ///   front edge). Pure.
+/// \todo ISSUE 26-10-26-07 Side-arm holding position and mechanism rework
 [[nodiscard]] inline Vec3<Length> sidearmPivot(suit::SuitType suit, weapon::WeaponType w,
                                                BoneFrame const& right_forearm) {
     ForearmHull const hull = forearmHull(suit, BodySide::k_right);
@@ -607,6 +609,7 @@ struct SidearmSnapPose {
 ///   attach point moves in one plane through the pin); when `|r0| == |r1|` it moves on a circle
 ///   about the pin; one rigid motion applied to both `right_forearm` and `right_arm` moves `gun`,
 ///   `strap` and `pivot` by it. Pure, deterministic.
+/// \todo ISSUE 26-10-26-08 Side-arm and melee snap clearance unmeasured
 [[nodiscard]] inline SidearmSnapPose sidearmSnapPose(suit::SuitType suit, weapon::WeaponType w,
                                                      BoneFrame const& right_forearm,
                                                      HumanArmPose const& right_arm,
