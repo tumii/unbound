@@ -2702,3 +2702,19 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "course_prop_test",
+    srcs = ["course_prop_test.cc"],
+    deps = [
+        ":api",
+        ":entity_effects",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:weapon",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
