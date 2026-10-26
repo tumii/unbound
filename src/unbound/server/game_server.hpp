@@ -357,6 +357,15 @@ class GameServer {
         return m_match.zone_owners;
     }
 
+    /// \brief Replaces the live per-zone owners (zoneOwners(), what spawn picks and k_match_state
+    ///   read) between ticks. The tutor's way to open and close spawn spots.
+    /// \pre Between ticks. `owners.size() == map().zones.size()` and every entry is in
+    ///   [0, k_max_teams] or k_zone_closed; the active mode is not slice wars (whose front owns the
+    ///   zones). A violation returns false and changes nothing.
+    /// \detail Lasts until the next setModeRules or resetWorld, which restore the authored owners.
+    ///   Returns true on success; matchStateData() carries the new owners from then on.
+    [[nodiscard]] bool setZoneOwners(std::vector<std::uint8_t> owners);
+
     /// \brief The slice-wars front, or std::nullopt outside slice wars (or on an invalid layout).
     [[nodiscard]] std::optional<std::uint8_t> sliceWarsFront() const;
 
