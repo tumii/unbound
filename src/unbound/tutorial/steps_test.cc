@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -183,6 +184,39 @@ TEST(StepsTest, GroupRulesNameAnExistingBlockerGroup) {
             EXPECT_LT(s.blocker_group, k_blocker_group_count) << i;
         }
     }
+}
+
+// isTechniqueRule's own doc: exactly the four k_in_zone_after_* rules.
+TEST(StepsTest, IsTechniqueRuleHoldsForExactlyTheFourTechniqueRules) {
+    for (std::uint8_t r = 0; r <= static_cast<std::uint8_t>(CompletionRule::k_group_meleed); ++r) {
+        auto const rule = static_cast<CompletionRule>(r);
+        bool const expected = rule == CompletionRule::k_in_zone_after_wall_ride ||
+                              rule == CompletionRule::k_in_zone_after_blast_jump ||
+                              rule == CompletionRule::k_in_zone_after_rubber_bounce ||
+                              rule == CompletionRule::k_in_zone_after_grapple;
+        EXPECT_EQ(isTechniqueRule(rule), expected) << +r;
+    }
+}
+
+// A technique rule completes in the row's target zone and shows the row's hint on a landing
+// without the technique, so both must be there.
+TEST(StepsTest, EveryTechniqueRowHasATargetZoneAndAHint) {
+    std::size_t technique_rows = 0;
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Step const& s = step(phaseAt(i));
+        if (!isTechniqueRule(s.rule)) continue;
+        ++technique_rows;
+        EXPECT_FALSE(s.target_zone.empty()) << i;
+        EXPECT_FALSE(s.hint.empty()) << i;
+    }
+    EXPECT_EQ(technique_rows, 4U);
+}
+
+TEST(StepsTest, LegCHasTheBowlHint) { EXPECT_FALSE(step(Phase::k_leg_c).hint.empty()); }
+
+TEST(StepsTest, AttachIsUnlockedFromLegAButNotOnTheRoof) {
+    EXPECT_NE(unlocksAt(Phase::k_leg_a) & unlockBit(Unlock::k_attach), 0U);
+    EXPECT_EQ(unlocksAt(Phase::k_roof) & unlockBit(Unlock::k_attach), 0U);
 }
 
 }  // namespace
