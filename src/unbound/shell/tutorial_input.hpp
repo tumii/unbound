@@ -16,7 +16,7 @@ namespace unbound::app {
 ///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last; melee gates
 ///   k_melee_attack (true from k_melee on); throw_grenade gates k_throw (true from k_grenades on,
 ///   so the arm is only throwable once that phase has taught it); `gates.attach` gates k_attach
-///   (true from k_p_grind on); k_reload is masked unconditionally -- the tutorial never grants a
+///   (never before completion); k_reload is masked unconditionally -- the tutorial never grants a
 ///   magazine weapon, so it is never taught and never needed. The k_fov_* levels and the shell
 ///   preview keys k_trajectory_preview and k_marker_laser pass through untouched.
 ///   `completed == true` returns `levels` unchanged. Pure.

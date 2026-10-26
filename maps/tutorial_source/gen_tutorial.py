@@ -5,9 +5,9 @@ pillars A-D.
 
 Frame: x east, y north, origin at the map centre; metres unless a name ends in _MM.
 
-Deterministic (no RNG). Outputs (next to this script): tutorial_next.json and
-tutorial_next_layer0.png. Run from anywhere:
-python3 maps/tutorial_next_source/gen_tutorial.py [--check]
+Deterministic (no RNG). Outputs (next to this script): tutorial.json and
+tutorial_layer0.png. Run from anywhere:
+python3 maps/tutorial_source/gen_tutorial.py [--check]
 --check regenerates into memory and exits 1 naming the first output that differs from the file
 on disk.
 """
@@ -577,11 +577,14 @@ def spawn_zones(zone_list):
     return out
 
 
+MAP_NAME = "tutorial"
+
+
 def build():
     """The outputs as {file name: bytes}."""
-    png_name = "tutorial_next_layer0.png"
+    png_name = MAP_NAME + "_layer0.png"
     manifest = {
-        "name": "tutorial_next",
+        "name": MAP_NAME,
         "cell_size_mm": mm(CELL_M),
         "mirror": "none",
         "layers": [{"heightmap": png_name, "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM}],
@@ -592,7 +595,7 @@ def build():
         "objectives": [],
     }
     text = json.dumps(manifest, indent=2) + "\n"
-    return {"tutorial_next.json": text.encode(), png_name: png16_bytes(terrain_grid())}
+    return {MAP_NAME + ".json": text.encode(), png_name: png16_bytes(terrain_grid())}
 
 
 def main():

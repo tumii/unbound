@@ -61,26 +61,28 @@ class TutorialDirector {
     /// \brief Runs AFTER `server.tick()`: evaluates the active phase's completion rule against
     ///   `server.state()` and `events`, advances at most one phase per tick (queuing that phase's
     ///   chat lines), and refreshes view().
-    /// \detail Completion rules: k_name on `app_state.name_answered`; every phase with a
-    ///   target zone when the ego's position lies in that zone (world/spawn_zone.hpp's
-    ///   mapZoneContains, footprint and z span), plus k_p_dash needing a dash this phase,
-    ///   k_p_grind a ski lock (`body.ski_locked`) this phase and k_p_speed a speed >=
-    ///   k_speed_gate_min_mm_s; k_jump on a grounded->airborne transition with vz >= 3000
-    ///   mm/s; k_ski after k_ski_ticks_to_advance skiing ticks; k_fire once the ego
-    ///   fired; k_blocks / k_disc / k_grenades once every block of blocker group 0 / 1 / 2 is
-    ///   destroyed; k_shielded / k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while
-    ///   that phase is active, or as soon as every block of group 1 / 2 is destroyed (so a group
-    ///   cleared early never stalls the run; the next phase's entry effects -- grant and popup --
-    ///   follow as on a hit); k_boss on the boss's death; the view phases on app_state.view
-    ///   (k_view_3d on any view other than k_side_2d: k_side_3d, k_third or k_first); k_keys on
-    ///   app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
+    /// \detail Completion rules (steps.hpp's CompletionRule): k_name on
+    ///   `app_state.name_answered`; every phase with a target zone (k_arena: room_4) when the
+    ///   ego's position lies in that zone (world/spawn_zone.hpp's mapZoneContains, footprint and z
+    ///   span); k_jump on a grounded->airborne transition with vz >= 3000 mm/s; k_ski after
+    ///   k_ski_ticks_to_advance skiing ticks; k_melee once every block of blocker group 0 is
+    ///   destroyed, where an ego MeleeSwingEvent this tick that meleeReachesBlock reports for a
+    ///   live block of that group marks it for removal by the next beforeTick (swings of other
+    ///   agents and swings that do not reach leave it); k_fire once the ego fired; k_shoot_box /
+    ///   k_disc / k_grenades once every block of blocker group 1 / 2 / 3 is destroyed;
+    ///   k_shielded on a DeployableDamageEvent on a block of group 2 while that phase is active,
+    ///   or as soon as every block of group 2 is destroyed (so a group cleared early never stalls
+    ///   the run; the next phase's entry effects -- grant and popup -- follow as on a hit); k_boss
+    ///   on the boss's death; the view phases on app_state.view (k_view_3d on any view other than
+    ///   k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured. Entering
+    ///   k_done completes the course (view().completed).
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
     ///   shows the valley hint.
-    ///   Every phase entry queues that phase's message as a tutor line; entering k_move_left
-    ///   first queues a greeting naming the player (app_state.player_name, or "friend" when
-    ///   empty).
+    ///   Every phase entry queues that phase's message as a tutor line; entering the step after
+    ///   the k_name_answered row first queues "Nice to meet you, <name>!" (name, or "friend"
+    ///   when empty).
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 
@@ -178,9 +180,10 @@ class TutorialDirector {
     BossScript m_boss_script;
 
     /// \brief Set whenever `dashFlashActive(presentationOf(server.presentation(), 0), tick)` while
-    ///   k_p_dash is active, cleared on every phase entry.
+    ///   a k_in_zone_after_dash step is active, cleared on every phase entry.
     bool m_dashed_this_phase = false;
-    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while k_p_grind is active,
+    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while a
+    ///   k_in_zone_after_wall_ride step is active,
     ///   cleared on every phase entry.
     bool m_wall_ridden_this_phase = false;
 

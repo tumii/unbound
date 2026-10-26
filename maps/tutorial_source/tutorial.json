@@ -1,10 +1,10 @@
 {
-  "name": "tutorial_next",
+  "name": "tutorial",
   "cell_size_mm": 2000,
   "mirror": "none",
   "layers": [
     {
-      "heightmap": "tutorial_next_layer0.png",
+      "heightmap": "tutorial_layer0.png",
       "z_zero_mm": -60000,
       "z_step_mm": 2
     }

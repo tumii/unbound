@@ -52,9 +52,8 @@ TEST(TaskGroupTest, GroupsAreNonDecreasingAcrossTheEnum) {
     }
 }
 
-TEST(TaskGroupTest, KDoneSharesKPExitsGroup) {
-    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_p_exit));
-    EXPECT_EQ(taskGroupStart(Phase::k_done), Phase::k_p_exit);
+TEST(TaskGroupTest, KDoneSharesKKeysGroup) {
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_keys));
 }
 
 // -- energyBarVisibleForPhase / healthBarsVisibleForPhase: threshold booleans -------------------
@@ -87,7 +86,7 @@ TEST(WeaponsForPhaseTest, MeleeOnlyBeforeFireValidatesAndSelectsSlotZero) {
 }
 
 TEST(WeaponsForPhaseTest, PistolFromFireThroughShieldedSelectsSidearmSlot) {
-    for (Phase const p : {Phase::k_fire, Phase::k_blocks, Phase::k_shielded}) {
+    for (Phase const p : {Phase::k_fire, Phase::k_shoot_box, Phase::k_shielded}) {
         std::array<weapon::WeaponType, k_inventory_slot_count> const weapons = weaponsForPhase(p);
         EXPECT_EQ(weapons[0], weapon::WeaponType::k_melee) << static_cast<int>(p);
         EXPECT_EQ(weapons[1], weapon::WeaponType::k_pistol) << static_cast<int>(p);
@@ -122,10 +121,10 @@ TEST(WeaponsForPhaseTest, KKeysEqualsKViewFirst) {
 
 // -- meleeVisibleForPhase / armVisibleForPhase ---------------------------------------------------
 
-TEST(MeleeVisibleForPhaseTest, FalseBeforeView3dTrueFromView3dOn) {
+TEST(MeleeVisibleForPhaseTest, FalseBeforeMeleeTrueFromMeleeOn) {
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         EXPECT_EQ(meleeVisibleForPhase(static_cast<Phase>(i)),
-                  i >= static_cast<std::uint8_t>(Phase::k_view_3d))
+                  i >= static_cast<std::uint8_t>(Phase::k_melee))
             << +i;
     }
 }
@@ -164,19 +163,12 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
     EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_keys sits right after k_view_first, and the eight parcours stations sit between k_keys and
-// k_done, in order.
-TEST(PhaseOrderTest, KKeysThenTheEightParcoursStationsThenKDone) {
+// k_keys sits right after k_view_first, and k_done right after k_keys.
+TEST(PhaseOrderTest, KKeysThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
-    std::array<Phase, 10> const in_order = {
-        Phase::k_keys,   Phase::k_p_leave, Phase::k_p_ski,    Phase::k_p_dash, Phase::k_p_grind,
-        Phase::k_p_pipe, Phase::k_p_speed, Phase::k_p_height, Phase::k_p_exit, Phase::k_done};
-    for (std::size_t i = 1; i < in_order.size(); ++i) {
-        EXPECT_EQ(static_cast<std::uint8_t>(in_order[i]),
-                  static_cast<std::uint8_t>(in_order[i - 1]) + 1)
-            << i;
-    }
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_keys) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------
@@ -197,12 +189,10 @@ TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
 // -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
 // -------------------------
 
-TEST(CourseZoneNamesTest, ExactlyTheMovementArenaAndParcoursPhasesHaveATargetZone) {
+TEST(CourseZoneNamesTest, ExactlyTheMovementAndArenaPhasesHaveATargetZone) {
     std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
                                          Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
-                                         Phase::k_arena,     Phase::k_p_leave,    Phase::k_p_ski,
-                                         Phase::k_p_dash,    Phase::k_p_grind,    Phase::k_p_pipe,
-                                         Phase::k_p_speed,   Phase::k_p_height,   Phase::k_p_exit};
+                                         Phase::k_arena};
     std::vector<Phase> with_zone;
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         if (targetZoneName(static_cast<Phase>(i)).has_value()) {
@@ -231,20 +221,25 @@ std::size_t countKind(std::span<BlockKind const> set, BlockKind kind) {
     return static_cast<std::size_t>(std::count(set.begin(), set.end(), kind));
 }
 
-TEST(BlockerSetTest, GroupZeroIsThreePlainBlocks) {
-    std::span<BlockKind const> const set = blockerSet(0);
-    EXPECT_EQ(set.size(), 3u);
-    EXPECT_EQ(countKind(set, BlockKind::k_plain), set.size());
+TEST(BlockerSetTest, GroupsZeroOneAndFourAreOnePlainBlock) {
+    for (std::size_t const g : {0U, 1U, 4U}) {
+        std::span<BlockKind const> const set = blockerSet(g);
+        EXPECT_EQ(set.size(), 1u) << g;
+        EXPECT_EQ(countKind(set, BlockKind::k_plain), set.size()) << g;
+    }
 }
 
-TEST(BlockerSetTest, GroupOneHasExactlyOneShieldedBlock) {
-    EXPECT_EQ(countKind(blockerSet(1), BlockKind::k_shielded), 1u);
-}
-
-TEST(BlockerSetTest, GroupTwoMixesBothKinds) {
+TEST(BlockerSetTest, GroupTwoIsOneShieldedBlock) {
     std::span<BlockKind const> const set = blockerSet(2);
-    EXPECT_GE(countKind(set, BlockKind::k_plain), 1u);
-    EXPECT_GE(countKind(set, BlockKind::k_shielded), 1u);
+    EXPECT_EQ(set.size(), 1u);
+    EXPECT_EQ(countKind(set, BlockKind::k_shielded), 1u);
+}
+
+TEST(BlockerSetTest, GroupThreeIsPlainThenShielded) {
+    std::span<BlockKind const> const set = blockerSet(3);
+    ASSERT_EQ(set.size(), 2u);
+    EXPECT_EQ(set[0], BlockKind::k_plain);
+    EXPECT_EQ(set[1], BlockKind::k_shielded);
 }
 
 // -- blockerDeployables: blocks laid out inside a box and span
@@ -396,9 +391,9 @@ TEST(ResolveCourseMapTest, ACaptureKindZoneIsReported) {
 
 TEST(ResolveCourseMapTest, ATargetWithoutASpanIsReported) {
     GameMap map = tutorialMap();
-    map.zones[zoneIndexNamed(map, "arena")].z_span.reset();
+    map.zones[zoneIndexNamed(map, "room_4")].z_span.reset();
     EXPECT_EQ(resolveCourseMap(map).problems,
-              std::vector<std::string>{"course zone " + quoted("arena") + " needs a z span"});
+              std::vector<std::string>{"course zone " + quoted("room_4") + " needs a z span"});
 }
 
 TEST(ResolveCourseMapTest, ABlockerZoneTooNarrowForItsBlocksIsReported) {
@@ -513,34 +508,6 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
     return step(s, input, k_step_now, tutorialMap()).state;
 }
 
-// Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
-// off the y = 0 course line, and step()'s default MovementConstraint clamps to that slice (would
-// otherwise silently pin y back to 0 every tick, exactly the 2D-course mode the 3D
-// parcours's stations move away from).
-PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
-    return step(s, input, k_step_now, tutorialMap(), freeHeading()).state;
-}
-
-// Full 3D variant of makeEgo, for the parcours' own invariants (e)/(f) below (the beacon sits off
-// the y = 0 course line).
-PlayerState makeEgo3d(double x_mm, double y_mm, double z_mm) {
-    PlayerState state = freshAgent();
-    state.spawn.suit_type = suit::SuitType::k_light;
-    state.live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
-                                                      exactLengthFromMm(std::llround(y_mm)),
-                                                      exactLengthFromMm(std::llround(z_mm))};
-    state.live.body.prev_position = state.live.body.position;
-    state.live.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    return state;
-}
-
-bool insideZone(MapZone const& zone, PlayerState const& s) {
-    return mapZoneContains(tutorialMap(), zone,
-                           static_cast<double>(toMillimeters(s.live.body.position.x)),
-                           static_cast<double>(toMillimeters(s.live.body.position.y)),
-                           static_cast<double>(toMillimeters(s.live.body.position.z)));
-}
-
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
 // z 24.1 m) reaches the kicker's lip (x >= 16 m), and at least once lands grounded below the
 // shore/ledge height (x >= 18 m, z < 6 m -- the open valley floor, more than 50 m deep, is what
@@ -595,40 +562,16 @@ TEST(TutorialCourseSimTest, SkiPlusJetFromTheKickerClearsTheGapWithinFifteenSeco
                                  << " grounded=" << state.live.body.grounded;
 }
 
-// (c) Jetting continuously straight up from the valley floor (x 30 m, on the real terrain
-// surface there) never gets anywhere near the ledge's 3 m underside: the ground-effect-boosted
-// straight-up peak (jetGroundEffectGain, kinematics/jet_ground_effect.hpp, gives up to 2x thrust
-// within 3 m of a surface) rises well under this ceiling with room to spare -- the shore bank
-// alone (more than 50 m from the valley floor to the ledge) is what stops the straight-up jet.
-TEST(TutorialCourseSimTest, JettingFromTheValleyFloorNeverClearsTheLedgesUnderside) {
-    double const start_z_mm =
-        layerSurfaceAt(tutorialMap(), 0, 30000.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm) +
-        100.0;
-    PlayerState state = makeEgo(30000.0, start_z_mm);
-    double max_z_mm = zMm(state);
-    for (int t = 0; t < 400; ++t) {
-        PlayerInputState input;
-        input.controls.jet_held = true;
-        input.controls.thrust_z = 1;
-        state = stepEgo(state, input);
-        max_z_mm = std::max(max_z_mm, zMm(state));
-    }
-    EXPECT_LT(max_z_mm, 2000.0)
-        << "jetting continuously from the valley floor came within reach of the ledge's "
-        << "3 m underside (max z=" << max_z_mm << " mm)";
-}
-
 // (d) With every course block in the world, walking right along the shore from x 60 m never
-// passes the first blocker group's near face, and stays well under room 1's own ceiling (bottom
-// z 9.2 m over x 78..106 m); with the first group removed, the same walk never passes the second
-// group's near face.
+// passes the first blocker group's near face; with the first group removed, the same walk never
+// passes the second group's near face.
 std::vector<DeployableState> deployablesWithIds(std::vector<DeployableState> chosen) {
     std::uint64_t next_id = 1;
     for (DeployableState& d : chosen) d.spawn.id = next_id++;
     return chosen;
 }
 
-TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorridorRoof) {
+TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlock) {
     std::vector<DeployableState> course;
     for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
         std::vector<DeployableState> const group = blockerGroup(g);
@@ -646,21 +589,17 @@ TEST(TutorialCourseSimTest, WalkingRightStopsAtTheFirstBlockAndStaysUnderTheCorr
         input.agent_inputs = {ego_input};
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
-        double const x_mm = xMm(world.agents[0]);
-        EXPECT_LE(x_mm, near_face_mm) << "walked past the first block's near face at tick " << t;
-        if (x_mm >= 78000.0 && x_mm <= 106000.0) {
-            EXPECT_LE(zMm(world.agents[0]), 9200.0)
-                << "rose above room 1's own ceiling at tick " << t;
-        }
+        EXPECT_LE(xMm(world.agents[0]), near_face_mm)
+            << "walked past the first block's near face at tick " << t;
     }
 }
 
-TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheShieldedBlock) {
-    std::vector<DeployableState> only_shielded = blockerGroup(1);
-    double const near_face_mm = nearFaceMm(only_shielded);
+TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheSecondBlock) {
+    std::vector<DeployableState> const only_second = blockerGroup(1);
+    double const near_face_mm = nearFaceMm(only_second);
     WorldState world;
     world.agents = {makeEgo(60000.0, 7000.0)};
-    world.deployables = deployablesWithIds(only_shielded);
+    world.deployables = deployablesWithIds(only_second);
 
     for (int t = 0; t < 500; ++t) {
         WorldInput input;
@@ -670,48 +609,7 @@ TEST(TutorialCourseSimTest, WithoutTheFirstGroupWalkingRightStopsAtTheShieldedBl
         world = stepWorld(world, input, tutorialMap());
         ASSERT_FALSE(world.agents.empty()) << "ego died/despawned unexpectedly at tick " << t;
         EXPECT_LE(xMm(world.agents[0]), near_face_mm)
-            << "walked past the first shielded block's near face at tick " << t;
-    }
-}
-
-// (e) A light suit standing at rest on the ground directly under the beacon and jetting straight
-// up enters the p_height zone within 3 s (300 ticks) -- the ground-effect-boosted
-// straight-up peak comfortably reaches
-// the beacon's lower face (6 m up) with room to spare.
-TEST(TutorialCourseSimTest,
-     JettingStraightUpFromRestUnderTheBeaconEntersItsCheckpointWithinThreeSeconds) {
-    MapZone const& beacon = targetZone(Phase::k_p_height);
-    RegionPoint const anchor = planShapeAnchorMm(beacon.footprint, tutorialMap().region_points);
-    double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
-                                 .height_mm.numerical_value_in(mm);
-    PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 100.0);
-    bool entered = false;
-    for (int t = 0; t < 300 && !entered; ++t) {
-        PlayerInputState input;
-        input.controls.jet_held = true;
-        input.controls.thrust_z = 1;
-        state = stepEgoFreeHeading(state, input);
-        entered = insideZone(beacon, state);
-    }
-    EXPECT_TRUE(entered)
-        << "jetting straight up from rest under the beacon never entered its checkpoint";
-}
-
-// (f) The same suit jumping (no jet) from the same spot never enters the beacon's checkpoint --
-// the lower face is 6 m up, well past a light suit's ~1 m jump.
-TEST(TutorialCourseSimTest, JumpingWithoutJetUnderTheBeaconNeverEntersItsCheckpoint) {
-    MapZone const& beacon = targetZone(Phase::k_p_height);
-    RegionPoint const anchor = planShapeAnchorMm(beacon.footprint, tutorialMap().region_points);
-    double const ground_mm = layerSurfaceAt(tutorialMap(), 0, anchor.x_mm * mm, anchor.y_mm * mm)
-                                 .height_mm.numerical_value_in(mm);
-    PlayerState state = makeEgo3d(anchor.x_mm, anchor.y_mm, ground_mm + 50.0);
-    state.live.body.grounded = true;
-    for (int t = 0; t < 300; ++t) {
-        PlayerInputState input;
-        input.intents.jump_pressed = (t == 0);
-        state = stepEgoFreeHeading(state, input);
-        ASSERT_FALSE(insideZone(beacon, state))
-            << "a jump alone entered the beacon's checkpoint at tick " << t;
+            << "walked past the second block's near face at tick " << t;
     }
 }
 

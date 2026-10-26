@@ -14,11 +14,10 @@ namespace unbound::tutorial {
 
 namespace {
 
-constexpr std::array<BlockKind, 3> k_blockers_1 = {BlockKind::k_plain, BlockKind::k_plain,
-                                                   BlockKind::k_plain};
-constexpr std::array<BlockKind, 1> k_blockers_2 = {BlockKind::k_shielded};
-constexpr std::array<BlockKind, 4> k_blockers_3 = {BlockKind::k_plain, BlockKind::k_shielded,
-                                                   BlockKind::k_plain, BlockKind::k_shielded};
+constexpr std::array<BlockKind, 1> k_plain_one = {BlockKind::k_plain};
+constexpr std::array<BlockKind, 1> k_shielded_one = {BlockKind::k_shielded};
+constexpr std::array<BlockKind, 2> k_plain_and_shielded = {BlockKind::k_plain,
+                                                           BlockKind::k_shielded};
 
 /// \brief `value_mm` rounded to the nearest whole millimetre as an ExactLength.
 ExactLength roundedMm(double value_mm) { return exactLengthFromMm(std::llround(value_mm)); }
@@ -67,12 +66,12 @@ std::vector<RequiredZone> requiredZones() {
 
 std::span<BlockKind const> blockerSet(std::size_t group) {
     switch (group) {
-        case 0:
-            return k_blockers_1;
-        case 1:
-            return k_blockers_2;
+        case 2:
+            return k_shielded_one;
+        case 3:
+            return k_plain_and_shielded;
         default:
-            return k_blockers_3;
+            return k_plain_one;
     }
 }
 
