@@ -4449,5 +4449,37 @@ TEST(GameServerPouchTest, ACtfMatchEndIsNoBoundaryButItsIntermissionToWarmupIs) 
     ASSERT_NE(liveAgent(server, m.red), nullptr) << "test setup: red keeps its body into warmup";
     expectFullPouch(server, m.red);
 }
+TEST(GameServerTest, AJumpPressedWithTheJetHeldLiftsASettledAgentOffTheFloor) {
+    GameServer server(flatFloor(), Slice{}, 128);
+    std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
+    int t = 1;
+    for (; t <= 100; ++t) {
+        PlayerInputState idle;
+        idle.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+        server.setInput(id, idle);
+        server.tick();
+    }
+    PlayerState const* settled = nullptr;
+    for (PlayerState const& a : server.state().agents)
+        if (a.spawn.agent_id == id) settled = &a;
+    ASSERT_NE(settled, nullptr);
+    ASSERT_TRUE(settled->live.body.grounded);
+    ASSERT_LE(settled->live.body.jump_cooldown_remaining, 0 * ns);
+
+    PlayerInputState in;
+    in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
+    in.intents.jump_pressed = true;
+    in.controls.jet_held = true;
+    in.controls.thrust_z = 1;
+    server.setInput(id, in);
+    server.tick();
+    PlayerState const* after = nullptr;
+    for (PlayerState const& a : server.state().agents)
+        if (a.spawn.agent_id == id) after = &a;
+    ASSERT_NE(after, nullptr);
+    EXPECT_FALSE(after->live.body.grounded);
+    EXPECT_EQ(after->live.body.jump_cooldown_remaining, k_jump_min_interval);
+}
+
 }  // namespace
 }  // namespace unbound

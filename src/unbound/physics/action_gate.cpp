@@ -185,8 +185,8 @@ bool dashGate(PlayerState const& prev, std::array<std::int8_t, 3> const& thrust)
            prev.live.vitals.energy >= suit::describe(prev.spawn.suit_type).dash_energy_cost;
 }
 
-bool jumpGate(bool grounded_not_jetting, NanosecondI64 decayed_jump_cooldown) {
-    return grounded_not_jetting && decayed_jump_cooldown <= 0 * ns;
+bool jumpGate(bool grounded, NanosecondI64 decayed_jump_cooldown) {
+    return grounded && decayed_jump_cooldown <= 0 * ns;
 }
 
 bool slotSwitchGate(PlayerState const& prev, std::uint8_t slot) {
