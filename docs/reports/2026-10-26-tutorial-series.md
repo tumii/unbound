@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D9, O5
+Next: D11, O6
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -14,13 +14,16 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D6: Second batch: `PLAN-tutorial-map-east.md` (Pair normal) and `PLAN-jump-with-jet.md` (Pair low) run in parallel; `PLAN-tutorial-2d-rooms.md` waits for map-east, as its plan requires. The three plans were committed to `main` first.
 - D7: Map-east review F2: the strip ended at x = 18 and left a notch and a 1 m lip before the trench at x = 24; decided from AC3 ("cliff and valley at the old x") that the old cliff runs continuously down to the trench floor at x = 24.
 - D8: The jump-with-jet writeback left the old kernel identity hash in STATUS; corrected on `main`.
+- D9: Map-east art critic blockers (40 m phantom wall over the trench, crater drawn under the summit's cap, summit past the map edge) and the reviewer's overclaiming leg B comments went to the coder as round 2; the terrain banks, the trench's west funnel and the rim slivers were filed instead (26-10-26-17, 26-08-03-00).
+- D10: Ran the round-2 reviewer and the art critic in parallel rather than one after the other; both judged the same commit.
 
 ## Open points for the developer
 
 - O1: Issue 26-10-26-12 (jump dropped when jet held): decided by the developer, "the jump should fire"; `PLAN-jump-with-jet.md` implements it.
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
 - O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table) and P-MOV-12 (jump and jet on one frame).
-- O4: Map-east `LEG_B_GAP`: decided in session by the developer to derive it from a sweep of no-disc landings (jet release times) instead of the jet-held reach; the new value and whether medium and heavy still disc-jump it follow in the plan's entry.
+- O4: Map-east leg B: the developer first chose a gap derived from no-disc landings; the coder showed none fits (a light suit holding jet pulses on and lands without a disc anywhere from ~103 to ~221 m; best disc flights light 214.6, medium 125.9, heavy 100.0 m), so the developer chose to merge at 103 m and defer. Decision open in issue 26-10-26-15.
+- O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
 
 ## Plans
 
@@ -48,3 +51,10 @@ A grounded jump now fires even when the jet is held that tick (thrust, then impu
 
 MERGED fb2e270, 480 tests + 2 smoke.
 Checklist: STATUS touched: movement "Jump" bullet (and trimmed the tutorial bullet to stay under 45 KB); issues: 26-10-26-12 closed by the coder, no dangling link; PLAYTEST touched: P-MOV-12; KEYS unchanged; MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals.
+
+### PLAN-tutorial-map-east (Pair normal)
+
+The generated map `tutorial_next` (strip with the old course profile and cliff, volcano with open crater and 80 m summit cliff, trench, bowl, pillars A-D, East building) with geometry and per-suit physics tests on the baked map; `FlightPlan::jet_ticks` in course_dims. Two rounds: round 1 carried the cliff to the trench and found leg B cannot be disc-only by distance (developer: merge at 103 m, issue 26-10-26-15); round 2 fixed the phantom trench wall, the closed crater and the summit overhang but left the trench drawing covered, merged on the developer's word with issue 26-10-26-16. course_dims numbers unchanged after the jump-with-jet merge.
+
+MERGED d6916d5, 483 tests + 2 smoke.
+Checklist: STATUS touched: maps bullet (and trimmed the tutorial bullet to stay under 45 KB); issues touched: 26-10-26-13 closed by the coder, 26-10-26-15, 26-10-26-16, 26-10-26-17 filed with code links, 26-08-03-00 cross-referenced; PLAYTEST touched: P-MAP-25; KEYS unchanged; MAP touched: tutorial section names the generated map and `next_map_test`; plan deleted; worktree and branch removed; no journals. Screenshots and scene scripts in `generated/sv/tutorial-map-east/`.
