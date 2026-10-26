@@ -16,7 +16,9 @@
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -110,6 +112,15 @@ struct CourseMarker {
     Vec3d center_mm;
     Vec3d half_extents_mm;
     RenderColor color;
+};
+
+/// \brief A booth item turning in the world (3D only): `weapon` drawn from its held parts, or,
+///   when `suit` is set, that suit's capsule standing with its centre at `center_mm`. World
+///   millimetres. Never solid and never in the sim.
+struct CourseProp {
+    Vec3d center_mm;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    std::optional<suit::SuitType> suit;
 };
 
 /// \brief One flag's status for the `score` HUD element's side columns (render/hud.cpp's
@@ -397,6 +408,9 @@ struct FrameScene {
     // buildFrameScene leaves this empty. Usually zero or one entry (one target on screen at a
     // time); tools/scene_viewer leaves it empty too.
     std::vector<CourseMarker> course_markers;
+    // The tutorial's booth items, main.cpp-owned like course_markers -- buildFrameScene and
+    // tools/scene_viewer leave it empty. Only the 3D backend draws them.
+    std::vector<CourseProp> course_props;
 
     // The trajectory preview's tubes and the marker beams: the ego's V laser first when on, then
     // one per live marker turret. main.cpp- and scene-viewer-owned like course_markers --

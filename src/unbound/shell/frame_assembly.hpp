@@ -149,6 +149,7 @@ struct SceneOverlays {
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;
+    std::vector<CourseProp> course_props;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
     MatchHudView match;
@@ -277,7 +278,10 @@ void endHudDrags(AssemblyState& state);
 ///   refusal blinks off); the view's spawn markers (roster colours and name, else grey "player"; an
 ///   exclusion ring of reservation_distance_mm on the picking team's side) plus, in local play off
 ///   play, the remembered spawn in the player's colours; the tutorial's checkpoint marker in its
-///   own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable; the
+///   own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable;
+///   course_props, one per context.tutorial->props entry in order (empty without a tutorial): the
+///   centre copied, `suit` = the TutorialProp's suit when is_suit (weapon left k_none), else
+///   `weapon` = its weapon (suit empty); the
 ///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump, where,
 ///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0
 ///   (one table); and

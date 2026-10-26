@@ -25,7 +25,9 @@ namespace unbound::tutorial {
 ///   phases, k_keys (the key walkthrough), k_balcony (out of room 4 onto the north balcony),
 ///   k_roof (the marker over the roof edge), k_leg_a..k_leg_e (the five 3D movement legs: wall
 ///   ride to A, blast jump to B, ski to C, rubber bounce to D, grapple back to the roof), k_map
-///   (pick a restart spot and a suit on the map screen), then k_done.
+///   (pick a restart spot and a suit on the map screen), k_pipe (the pipe's mouth on the roof),
+///   k_armory (ride the pipe down to the armory's top floor), k_booths (take a weapon or an armour
+///   from a booth), then k_done.
 enum class Phase : std::uint8_t {
     k_name,
     k_move_left,
@@ -56,11 +58,14 @@ enum class Phase : std::uint8_t {
     k_leg_d,
     k_leg_e,
     k_map,
+    k_pipe,
+    k_armory,
+    k_booths,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 30;
+inline constexpr std::size_t k_phase_count = 33;
 
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
@@ -81,7 +86,8 @@ inline constexpr std::size_t k_phase_count = 30;
 ///   block of that group marks it, and the next beforeTick removes it
 ///   (GameServer::removeDeployable) and marks it destroyed -- the tutor acting outside the rules,
 ///   the sim never damages a block by melee. k_spawn_picked: the director accepted a pick
-///   (TutorialDirector::notePick) since this step's entry.
+///   (TutorialDirector::notePick) since this step's entry. k_booth_used: the director applied a
+///   booth (weapon or armour) since this step's entry.
 enum class CompletionRule : std::uint8_t {
     k_never,
     k_name_answered,
@@ -105,6 +111,8 @@ enum class CompletionRule : std::uint8_t {
     k_group_meleed,
     /// The director accepted a pick (TutorialDirector::notePick) since this step's entry.
     k_spawn_picked,
+    /// The director applied a booth (weapon or armour) since this step's entry.
+    k_booth_used,
 };
 
 /// \brief Whether `rule` is one of the four technique rules (k_in_zone_after_wall_ride,
@@ -511,12 +519,41 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .opens = unlockBit(Unlock::k_map_screen),
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2},
+    {.phase = Phase::k_pipe,
+     .task = "Find the pipe",
+     .message = "From the roof's south-west corner a leaky pipe runs down into the big building in "
+                "the south-west: the armory. Go to its mouth.",
+     .target_zone = "pipe_mouth",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 8,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
+    {.phase = Phase::k_armory,
+     .task = "Ride the pipe to the armory",
+     .message = "Ride the pipe down. Its open quarter turns every few metres -- jump the holes or "
+                "ride the walls. If you fall out, {respawn} takes you back to the roof.",
+     .target_zone = "top_floor",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 8,
+     .pickable = true,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
+    {.phase = Phase::k_booths,
+     .task = "Take a weapon from a booth",
+     .message = "This is the armory. Step onto a booth to take its weapon: side arms on this "
+                "floor, small, medium and large weapons on the floors below, melee and throwables "
+                "on the ground. Bigger weapons need heavier armour -- the armour booths are on the "
+                "medium and large floors. Each floor is open to the hall; jet in from there.",
+     .rule = CompletionRule::k_booth_used,
+     .task_group = 8,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
     {.phase = Phase::k_done,
      .task = "",
      .message = "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
                 "the menu.",
      .rule = CompletionRule::k_never,
-     .task_group = 7,
+     .task_group = 8,
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2},
 }};
@@ -573,7 +610,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \detail step(phase).target_zone when non-empty: k_move_left "move_left", k_move_right
 ///   "move_right", k_step "step", k_bowl_exit "bowl_exit", k_building "building", k_gap "gap",
 ///   k_arena "room_4", k_balcony "balcony_north", k_roof "roof_edge", k_leg_a..k_leg_d
-///   "pillar_a".."pillar_d", k_leg_e "roof". Every other phase (k_map among them): nullopt.
+///   "pillar_a".."pillar_d", k_leg_e "roof", k_pipe "pipe_mouth", k_armory "top_floor". Every
+///   other phase (k_map and k_booths among them): nullopt.
 ///   Pure.
 [[nodiscard]] constexpr std::optional<std::string_view> targetZoneName(Phase phase) {
     std::string_view const zone = step(phase).target_zone;
@@ -583,7 +621,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
 ///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; 6 =
-///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; k_done shares 7.
+///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths; k_done
+///   shares 8.
 ///   Pure.
 [[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) { return step(phase).task_group; }
 
@@ -600,8 +639,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \detail k_name..k_melee: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
 ///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
-///   k_grenade_impact_rubber in the arm; k_leg_e, k_map and k_done: the same with k_grapple in the
-///   arm.
+///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths and k_done: the
+///   same with k_grapple in the arm.
 ///   Melee always fills slot 0 (validateLoadout never allows an empty melee slot); k_melee teaches
 ///   it on entry_1's box. Every set passes validateLoadout for the light, medium and heavy suits.
 ///   Pure.
