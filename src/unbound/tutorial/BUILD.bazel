@@ -184,8 +184,8 @@ cc_library(
 
 # The course's phase machine on the step table: reads its course from the map's course zones,
 # spawns the ego and the blocker groups, grants weapons, respawns a dead ego at its anchor, spawns
-# and drives the boss, publishes the checklist view and popups and the tutor and boss roster tags.
-# Run from the local physics thread between ticks.
+# and drives the boss and the target bots, publishes the checklist view and popups and the tutor,
+# boss and bot roster tags. Run from the local physics thread between ticks.
 cc_library(
     name = "director",
     srcs = ["director.cpp"],
@@ -193,6 +193,7 @@ cc_library(
     deps = [
         ":app_state",
         ":boss",
+        ":bots",
         ":course",
         ":steps",
         "//src/unbound/rules:spawn_state",
@@ -219,6 +220,7 @@ cc_test(
     srcs = ["director_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        ":bots",
         ":course",
         ":director",
         "//src/unbound/server:game_server",

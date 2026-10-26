@@ -27,7 +27,7 @@ namespace unbound::tutorial {
 ///   ride to A, blast jump to B, ski to C, rubber bounce to D, grapple back to the roof), k_map
 ///   (pick a restart spot and a suit on the map screen), k_pipe (the pipe's mouth on the roof),
 ///   k_armory (ride the pipe down to the armory's top floor), k_booths (take a weapon or an armour
-///   from a booth), then k_done.
+///   from a booth), k_bots (destroy each target bot in the hall once), then k_done.
 enum class Phase : std::uint8_t {
     k_name,
     k_move_left,
@@ -61,11 +61,12 @@ enum class Phase : std::uint8_t {
     k_pipe,
     k_armory,
     k_booths,
+    k_bots,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 33;
+inline constexpr std::size_t k_phase_count = 34;
 
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
@@ -87,7 +88,9 @@ inline constexpr std::size_t k_phase_count = 33;
 ///   (GameServer::removeDeployable) and marks it destroyed -- the tutor acting outside the rules,
 ///   the sim never damages a block by melee. k_spawn_picked: the director accepted a pick
 ///   (TutorialDirector::notePick) since this step's entry. k_booth_used: the director applied a
-///   booth (weapon or armour) since this step's entry.
+///   booth (weapon or armour) since this step's entry. k_bots_destroyed: every bot of
+///   k_scripted_agents with RespawnPolicy::k_after_delay (tutorial/bots.hpp) died at least once
+///   since the bots spawned (EntryEffect::k_spawn_bots).
 enum class CompletionRule : std::uint8_t {
     k_never,
     k_name_answered,
@@ -113,6 +116,8 @@ enum class CompletionRule : std::uint8_t {
     k_spawn_picked,
     /// The director applied a booth (weapon or armour) since this step's entry.
     k_booth_used,
+    /// Every k_after_delay bot of k_scripted_agents died at least once since the bots spawned.
+    k_bots_destroyed,
 };
 
 /// \brief Whether `rule` is one of the four technique rules (k_in_zone_after_wall_ride,
@@ -129,13 +134,16 @@ enum class CompletionRule : std::uint8_t {
 ///   equipped (GameServer::setAgentWeapons). k_spawn_boss: the boss spawns at the anchor of the
 ///   spawn zone linked to "boss" with bossLoadout() and a fresh BossScript. k_open_group: every
 ///   live block of the row's `blocker_group` is removed (GameServer::removeDeployable) and marked
-///   destroyed.
+///   destroyed. k_spawn_bots: every k_after_delay bot of k_scripted_agents is assigned k_core_team
+///   and spawned at its anchor with the tutorial spawn hold.
 enum class EntryEffect : std::uint8_t {
     k_none,
     k_grant_weapons,
     k_spawn_boss,
     /// Removes every live block of the row's `blocker_group` and marks it destroyed.
     k_open_group,
+    /// Every target bot is assigned k_core_team and spawned at its anchor with the spawn hold.
+    k_spawn_bots,
 };
 
 /// \brief A capability or HUD row the course reveals; one bit each in an UnlockSet.
@@ -545,6 +553,16 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
                 "on the ground. Bigger weapons need heavier armour -- the armour booths are on the "
                 "medium and large floors. Each floor is open to the hall; jet in from there.",
      .rule = CompletionRule::k_booth_used,
+     .entry = EntryEffect::k_spawn_bots,
+     .task_group = 8,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
+    {.phase = Phase::k_bots,
+     .task = "Destroy each target bot once",
+     .message = "Six target bots fly in the hall: a heavy that hovers, two mediums taking turns, "
+                "three lights that dash. Destroy each of them once -- try different weapons. They "
+                "come back after a few seconds.",
+     .rule = CompletionRule::k_bots_destroyed,
      .task_group = 8,
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2},
@@ -611,7 +629,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 ///   "move_right", k_step "step", k_bowl_exit "bowl_exit", k_building "building", k_gap "gap",
 ///   k_arena "room_4", k_balcony "balcony_north", k_roof "roof_edge", k_leg_a..k_leg_d
 ///   "pillar_a".."pillar_d", k_leg_e "roof", k_pipe "pipe_mouth", k_armory "top_floor". Every
-///   other phase (k_map and k_booths among them): nullopt.
+///   other phase (k_map, k_booths and k_bots among them): nullopt.
 ///   Pure.
 [[nodiscard]] constexpr std::optional<std::string_view> targetZoneName(Phase phase) {
     std::string_view const zone = step(phase).target_zone;
@@ -621,7 +639,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
 ///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; 6 =
-///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths; k_done
+///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths, k_bots; k_done
 ///   shares 8.
 ///   Pure.
 [[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) { return step(phase).task_group; }
@@ -639,11 +657,10 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \detail k_name..k_melee: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
 ///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
-///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths and k_done: the
-///   same with k_grapple in the arm.
-///   Melee always fills slot 0 (validateLoadout never allows an empty melee slot); k_melee teaches
-///   it on entry_1's box. Every set passes validateLoadout for the light, medium and heavy suits.
-///   Pure.
+///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots and
+///   k_done: the same with k_grapple in the arm. Melee always fills slot 0 (validateLoadout never
+///   allows an empty melee slot); k_melee teaches it on entry_1's box. Every set passes
+///   validateLoadout for the light, medium and heavy suits. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     return step(phase).weapons;

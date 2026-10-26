@@ -157,9 +157,10 @@ TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaBossAndTheGrantingLegs) {
             (p == Phase::k_fire || p == Phase::k_disc || p == Phase::k_leg_b ||
              p == Phase::k_leg_d || p == Phase::k_leg_e)
                 ? EntryEffect::k_grant_weapons
-            : p == Phase::k_boss  ? EntryEffect::k_spawn_boss
-            : p == Phase::k_arena ? EntryEffect::k_open_group
-                                  : EntryEffect::k_none;
+            : p == Phase::k_boss   ? EntryEffect::k_spawn_boss
+            : p == Phase::k_arena  ? EntryEffect::k_open_group
+            : p == Phase::k_booths ? EntryEffect::k_spawn_bots
+                                   : EntryEffect::k_none;
         EXPECT_EQ(step(p).entry, expected) << i;
     }
     EXPECT_EQ(step(Phase::k_arena).blocker_group, 4);

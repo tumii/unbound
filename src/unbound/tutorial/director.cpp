@@ -84,6 +84,33 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
                              ui::substituteKeyNames(body, key_names)};
 }
 
+/// \brief How far from the heavy bot's anchor toward +x it places its protector, mm.
+constexpr std::int64_t k_protector_offset_mm = 3000;
+
+/// \brief The tutorial spawn hold as a duration.
+NanosecondI64 tutorialSpawnHold() {
+    constexpr double k_ns_per_second = 1e9;
+    return std::llround(k_tutorial_spawn_hold_s * k_ns_per_second) * ns;
+}
+
+/// \brief The point of `map`'s top terrain layer at (x_mm, y_mm), rounded to whole mm: the floor
+///   under a roof, where makeSpawnState would stand a body on the roof.
+Vec3Point<ExactLength> surfacePoint(GameMap const& map, double x_mm, double y_mm) {
+    double const z_mm = layerSurfaceAt(map, map.layers.size() - 1, x_mm * mm, y_mm * mm)
+                            .height_mm.numerical_value_in(mm);
+    return Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                  exactLengthFromMm(std::llround(y_mm)),
+                                  exactLengthFromMm(std::llround(z_mm))};
+}
+
+/// \brief The agent with id `id` in `state`, or null.
+PlayerState const* agentById(WorldState const& state, std::uint64_t id) {
+    for (PlayerState const& a : state.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
 /// \brief An opaque roster colour from 0-255 channels.
 constexpr Color rosterColor(std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
     return Color{red, green, blue, 255};
@@ -134,6 +161,9 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
                 removeBlock(server, row.blocker_group, i);
             }
             break;
+        case EntryEffect::k_spawn_bots:
+            spawnBots(server);
+            break;
         case EntryEffect::k_spawn_boss: {
             RegionPoint const anchor = planShapeAnchorMm(
                 m_map->spawn_zones[m_course.boss_spawn].footprint, m_map->region_points);
@@ -146,6 +176,81 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
             m_boss_script = BossScript{};
             break;
         }
+    }
+}
+
+void TutorialDirector::spawnBot(GameServer& server, std::size_t bot) {
+    ScriptedAgent const& agent = k_scripted_agents[bot + 1];
+    BotRecord& record = m_bots[bot];
+    PlayerState const spawn = makeSpawnStateOnSurface(
+        static_cast<double>(toMillimeters(record.anchor.x)),
+        static_cast<double>(toMillimeters(record.anchor.y)),
+        static_cast<double>(toMillimeters(record.anchor.z)) - k_spawn_height_above_ground_mm,
+        agent.loadout, tutorialSpawnHold());
+    server.resetAgent(agent.id, spawn);
+    record.alive = true;
+    record.respawn_ticks_remaining = 0;
+    if (agent.loadout.suit == suit::SuitType::k_heavy) m_hover_script = HoverScript{};
+    if (agent.loadout.suit == suit::SuitType::k_light) {
+        std::size_t const light = bot - 3;
+        m_ring_script.targets[light] = static_cast<std::uint8_t>(2 * light);
+    }
+}
+
+void TutorialDirector::spawnBots(GameServer& server) {
+    auto const anchor_of = [&](std::size_t zone) {
+        RegionPoint const c = planShapeAnchorMm(m_map->zones[zone].footprint, m_map->region_points);
+        return surfacePoint(*m_map, c.x_mm, c.y_mm);
+    };
+    m_bots[0].anchor = anchor_of(m_course.bot_heavy);
+    m_bots[1].anchor = anchor_of(m_course.bot_medium_a);
+    m_bots[2].anchor = anchor_of(m_course.bot_medium_b);
+    m_ring_centre = anchor_of(m_course.bot_ring);
+    for (std::size_t light = 0; light < 3; ++light) {
+        Vec3Point<ExactLength> const p =
+            ringPoint(m_ring_centre, static_cast<std::uint8_t>(2 * light));
+        m_bots[3 + light].anchor = surfacePoint(*m_map, static_cast<double>(toMillimeters(p.x)),
+                                                static_cast<double>(toMillimeters(p.y)));
+    }
+    m_pair_script = PairScript{};
+    m_ring_script = makeRingScript();
+    for (std::size_t bot = 0; bot < k_bot_count; ++bot) {
+        (void)server.assignTeam(k_scripted_agents[bot + 1].id, k_core_team);
+        m_bots[bot].destroyed_once = false;
+        spawnBot(server, bot);
+    }
+    m_bots_spawned = true;
+}
+
+void TutorialDirector::driveBots(GameServer& server) {
+    if (!m_bots_spawned) return;
+    for (std::size_t bot = 0; bot < k_bot_count; ++bot) {
+        BotRecord& record = m_bots[bot];
+        if (record.alive) continue;
+        if (record.respawn_ticks_remaining > 0) --record.respawn_ticks_remaining;
+        if (record.respawn_ticks_remaining <= 0) spawnBot(server, bot);
+    }
+    WorldState const& state = server.state();
+    std::array<PlayerState const*, k_bot_count> live{};
+    for (std::size_t bot = 0; bot < k_bot_count; ++bot) {
+        if (m_bots[bot].alive) live[bot] = agentById(state, k_scripted_agents[bot + 1].id);
+    }
+    if (live[0] != nullptr) {
+        Vec3Point<ExactLength> const target =
+            m_bots[0].anchor + Vec3<ExactLength>{exactLengthFromMm(k_protector_offset_mm),
+                                                 exactLengthFromMm(0), exactLengthFromMm(0)};
+        server.setInput(k_scripted_agents[1].id, hoverInput(*live[0], m_bots[0].anchor, target,
+                                                            state.tick, &m_hover_script));
+    }
+    std::array<PlayerInputState, 2> const pair = pairInputs(
+        live[1], live[2], m_bots[1].anchor, m_bots[2].anchor, state.tick, &m_pair_script);
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (live[1 + i] != nullptr) server.setInput(k_scripted_agents[2 + i].id, pair[i]);
+    }
+    std::array<PlayerInputState, 3> const ring =
+        ringInputs({live[3], live[4], live[5]}, m_ring_centre, state.tick, &m_ring_script);
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (live[3 + i] != nullptr) server.setInput(k_scripted_agents[4 + i].id, ring[i]);
     }
 }
 
@@ -303,6 +408,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         }
     }
     applyBooths(server);
+    driveBots(server);
     if (m_boss_spawned && !m_boss_dead) {
         WorldState const& state = server.state();
         PlayerState const* boss = nullptr;
@@ -362,6 +468,9 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_spawn_picked;
         case CompletionRule::k_booth_used:
             return m_booth_used;
+        case CompletionRule::k_bots_destroyed:
+            return m_bots_spawned &&
+                   std::ranges::all_of(m_bots, [](BotRecord const& b) { return b.destroyed_once; });
     }
     return false;
 }
@@ -409,6 +518,18 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     for (DeathEvent const& d : events.deaths) {
         if (d.victim == 0) ego_died_this_tick = true;
         if (d.victim == k_boss_agent_id) m_boss_dead = true;
+    }
+    if (m_bots_spawned) {
+        for (std::size_t bot = 0; bot < k_bot_count; ++bot) {
+            BotRecord& record = m_bots[bot];
+            std::uint64_t const id = k_scripted_agents[bot + 1].id;
+            bool const died = std::ranges::any_of(
+                events.deaths, [id](DeathEvent const& d) { return d.victim == id; });
+            if (!record.alive || (!died && agentById(state, id) != nullptr)) continue;
+            record.alive = false;
+            record.destroyed_once = true;
+            record.respawn_ticks_remaining = std::llround(k_bot_respawn_s * k_ticks_per_second);
+        }
     }
     if (!ego.has_value() && m_prev_ego.has_value()) ego_died_this_tick = true;
     if (ego_died_this_tick && !m_ego_dead) {
@@ -492,7 +613,13 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         for (std::size_t b = 0; b < booths().size(); ++b) {
             bool const inside =
                 boothLive(b, ego->spawn.suit_type) && egoInZone(*ego, m_course.booth_zone[b]);
-            if (inside && !m_booth_inside[b]) m_booth_queue.push_back(b);
+            if (inside && !m_booth_inside[b]) {
+                m_booth_queue.push_back(b);
+                if (booths()[b].kind == BoothKind::k_weapon &&
+                    booths()[b].weapon == weapon::WeaponType::k_protector && m_bots[0].alive) {
+                    m_hover_script.protector_pending = true;
+                }
+            }
             m_booth_inside[b] = inside;
         }
     }
@@ -510,16 +637,19 @@ std::vector<std::string> TutorialDirector::takeTutorLines() {
 }
 
 std::vector<AgentIdentity> TutorialDirector::rosterIdentities() const {
-    return {
+    std::vector<AgentIdentity> out = {
         AgentIdentity{.agent_id = k_tutor_agent_id,
                       .name = "unbound-tutor",
                       .body_color = rosterColor(200, 200, 200),
                       .effect_color = rosterColor(200, 200, 200)},
-        AgentIdentity{.agent_id = k_boss_agent_id,
-                      .name = std::string(k_boss_name),
-                      .body_color = rosterColor(200, 40, 40),
-                      .effect_color = rosterColor(255, 90, 60)},
     };
+    for (ScriptedAgent const& agent : k_scripted_agents) {
+        out.push_back(AgentIdentity{.agent_id = agent.id,
+                                    .name = std::string(agent.name),
+                                    .body_color = rosterColor(200, 40, 40),
+                                    .effect_color = rosterColor(255, 90, 60)});
+    }
+    return out;
 }
 
 void TutorialDirector::rebuildView() {
