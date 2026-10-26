@@ -16,19 +16,23 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/forearm_mount.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/tube_switch.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/deployable.hpp"
@@ -1271,6 +1275,192 @@ TEST(SidearmHarnessDrawTest, IsNulloptWithoutASideArm) {
                 .has_value())
             << suit::name(suit);
     }
+}
+
+// --- meleeRailDraw ---
+
+TEST(MeleeRailDrawTest, IsTheRailOnTheDrawnLeftForearm) {
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        PlayerState state = meshAgent(suit);
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+            state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = w;
+            for (InventorySlot const current :
+                 {InventorySlot::k_melee, InventorySlot::k_weapon_1}) {
+                state.live.slots.current = static_cast<std::uint8_t>(current);
+                AgentPresentation presentation;
+                presentation.previous_slot = state.live.slots.current;
+                WeaponAim const aim = egoAim(state);
+                for (BodyMotion const& motion : meshMotions()) {
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " current " +
+                                 std::to_string(static_cast<int>(current)));
+                    std::optional<MeleeRailDraw> const draw =
+                        meleeRailDraw(state, presentation, aim, now, motion);
+                    ASSERT_TRUE(draw.has_value());
+                    HumanArmPose const left =
+                        humanArmPoses(state, aim, now, motion, presentation).left;
+                    BoneFrame const bone = forearmBone(torsoSkeletonPose(state, aim.frame, motion),
+                                                       left, BodySide::k_left);
+                    expectSameBox(meleeRailBox(suit, bone), draw->rail);
+                    EXPECT_EQ(draw->color.r, k_forearm_mount_color.r);
+                    EXPECT_EQ(draw->color.g, k_forearm_mount_color.g);
+                    EXPECT_EQ(draw->color.b, k_forearm_mount_color.b);
+                    EXPECT_EQ(draw->color.a, k_forearm_mount_color.a);
+                }
+            }
+        }
+    }
+}
+
+TEST(MeleeRailDrawTest, IsNulloptWithAnEmptyMeleeSlot) {
+    TickPoint const now = tickFromNanos(k_pose_ns);
+    for (suit::SuitType const suit : k_mesh_suits) {
+        PlayerState state = meshAgent(suit);
+        state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+            weapon::WeaponType::k_none;
+        EXPECT_FALSE(
+            meleeRailDraw(state, AgentPresentation{}, egoAim(state), now, BodyMotion{}).has_value())
+            << suit::name(suit);
+    }
+}
+
+// --- smoke: the forearm mounts through the app's draw entry points ---
+
+void expectNearMm(Vec3<Length> const& want, Vec3<Length> const& got, double tol_mm) {
+    EXPECT_NEAR(want.x.numerical_value_in(mm), got.x.numerical_value_in(mm), tol_mm);
+    EXPECT_NEAR(want.y.numerical_value_in(mm), got.y.numerical_value_in(mm), tol_mm);
+    EXPECT_NEAR(want.z.numerical_value_in(mm), got.z.numerical_value_in(mm), tol_mm);
+}
+
+bool sameBox(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    return magnitude(a.center - b.center) < 1e-6 * mm && dot(a.forward, b.forward) > 1.0 - 1e-9 &&
+           dot(a.up, b.up) > 1.0 - 1e-9 && magnitude(a.half_extents - b.half_extents) < 1e-6 * mm;
+}
+
+// Medium suit, loadout melee, pistol, chaingun S, settled on the chaingun: (1) the pistol rests on
+// the posed right forearm and the rail rides the left; (2) the pistol's draw, sampled every 1 ms,
+// starts at the rest, ends at the held pose, and the strap always joins the pin to the gun's
+// attach point; (3) settled on the pistol, a committed melee swing and its put-back, sampled every
+// 1 ms, take the melee box rest -> grip in hand -> blade -> grip in hand -> rest and end with the
+// left arm back on its hold.
+TEST(ForearmMountsSmokeTest, MediumPistolDrawAndMeleeSwingRideTheForearms) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    PlayerState state = meshAgent(suit);
+    state.live.look.laser_on = false;
+    state.spawn.loadout.weapons = {};
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_melee;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
+        weapon::WeaponType::k_pistol;
+    state.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        weapon::WeaponType::k_chaingun_s;
+    ASSERT_EQ(sidearmSlot(state), InventorySlot::k_weapon_1);
+    auto const pistol = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    auto const melee = static_cast<std::size_t>(InventorySlot::k_melee);
+    TickPoint const t0 = tickFromNanos(k_pose_ns);
+    BodyMotion const motion{};
+
+    // (1) Settled on the chaingun.
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    AgentPresentation presentation;
+    presentation.previous_slot = state.live.slots.current;
+    WeaponAim const aim = egoAim(state);
+    {
+        SkeletonPose const posed = posedSkeleton(state, aim, t0, motion, presentation);
+        std::optional<WeaponBoxPose> const box =
+            weaponBoxPoses(state, aim, t0, motion, presentation)[pistol];
+        ASSERT_TRUE(box.has_value());
+        expectSameBox(sidearmRestBox(suit, weapon::WeaponType::k_pistol,
+                                     posed.bones[toUnderlying(Bone::k_right_forearm)]),
+                      *box);
+        std::optional<MeleeRailDraw> const rail =
+            meleeRailDraw(state, presentation, aim, t0, motion);
+        ASSERT_TRUE(rail.has_value());
+        expectSameBox(meleeRailBox(suit, posed.bones[toUnderlying(Bone::k_left_forearm)]),
+                      rail->rail);
+    }
+
+    // (2) The draw of the pistol from the chaingun.
+    state.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.live.slots.switched_at = t0;
+    NanosecondI64 const draw_ns =
+        slotSwitchDuration(suit, state.spawn.loadout.weapons, InventorySlot::k_weapon_1);
+    int samples = 0;
+    for (std::int64_t k = 0; k * 1'000'000 <= toNanos(draw_ns); ++k) {
+        TickPoint const now = t0 + (k * 1'000'000) * ns;
+        SCOPED_TRACE("draw " + std::to_string(k) + " ms");
+        std::optional<WeaponBoxPose> const box =
+            weaponBoxPoses(state, aim, now, motion, presentation)[pistol];
+        ASSERT_TRUE(box.has_value());
+        if (k == 0) {
+            HumanArmPose const right = humanArmPoses(state, aim, now, motion, presentation).right;
+            expectSameBox(sidearmRestBox(suit, weapon::WeaponType::k_pistol,
+                                         forearmBone(torsoSkeletonPose(state, aim.frame, motion),
+                                                     right, BodySide::k_right)),
+                          *box);
+        }
+        if (slotSwitchProgress(state, now) >= 1.0) expectSameBox(heldWeaponPose(state, aim), *box);
+        std::optional<SidearmHarnessDraw> const link =
+            sidearmHarnessDraw(state, presentation, aim, now, motion);
+        ASSERT_TRUE(link.has_value());
+        expectNearMm(link->hinge,
+                     link->strap.center - link->strap.forward * link->strap.half_extents.z, 1e-6);
+        expectNearMm(sidearmAttachPoint(*box, weapon::WeaponType::k_pistol),
+                     link->strap.center + link->strap.forward * link->strap.half_extents.z, 1e-4);
+        ++samples;
+    }
+    EXPECT_GE(samples, 2);
+    EXPECT_EQ(slotSwitchProgress(state, t0 + draw_ns), 1.0);
+
+    // (3) Settled on the pistol, a melee swing and its put-back.
+    state.live.slots.switched_at.reset();
+    presentation.previous_slot = state.live.slots.current;
+    PlayerState rest_state = state;
+    rest_state.live.melee.cooldown_remaining = 0 * ns;
+    HumanArmPose const hold = humanArmPoses(rest_state, aim, t0, motion, presentation).left;
+    NanosecondI64 const cooldown = meleeCooldown(weapon::WeaponType::k_melee);
+    std::int64_t const end =
+        toNanos(meleeOf(weapon::WeaponType::k_melee).swing) + toNanos(k_melee_stow_duration);
+    std::vector<std::string> phases;
+    for (std::int64_t e = 0; e <= end + 5'000'000; e += 1'000'000) {
+        PlayerState s = state;
+        s.live.melee.cooldown_remaining = cooldown - e * ns;
+        ASSERT_GT(s.live.melee.cooldown_remaining, 0 * ns);
+        std::optional<WeaponBoxPose> const box =
+            weaponBoxPoses(s, aim, t0, motion, presentation)[melee];
+        ASSERT_TRUE(box.has_value());
+        HumanArmPose const left = humanArmPoses(s, aim, t0, motion, presentation).left;
+        WeaponBoxPose const rest = meleeRestBox(suit, weapon::WeaponType::k_melee,
+                                                posedSkeleton(s, aim, t0, motion, presentation)
+                                                    .bones[toUnderlying(Bone::k_left_forearm)]);
+        std::optional<double> const q = meleeSwingProgress(s);
+        std::string phase = "between";
+        if (sameBox(rest, *box)) {
+            phase = "rest";
+        } else if (sameBox(meleeGripInHandBox(suit, weapon::WeaponType::k_melee, left), *box)) {
+            phase = "grip";
+        } else if (q.has_value() && *q < 1.0 && *q >= k_melee_grab_end &&
+                   sameBox(meleeBladePose(s, meleeArcProgress(*q)), *box)) {
+            phase = "blade";
+        }
+        if (phase != "between" && (phases.empty() || phases.back() != phase)) {
+            phases.push_back(phase);
+        }
+        if (e == end + 5'000'000) {
+            SCOPED_TRACE("after the put-back");
+            EXPECT_EQ(hold.hold, left.hold);
+            EXPECT_EQ(hold.grip, left.grip);
+            EXPECT_EQ(hold.open_share, left.open_share);
+            EXPECT_EQ(hold.shoulder.x.numerical_value_in(mm),
+                      left.shoulder.x.numerical_value_in(mm));
+            EXPECT_EQ(hold.elbow.y.numerical_value_in(mm), left.elbow.y.numerical_value_in(mm));
+            EXPECT_EQ(hold.wrist.z.numerical_value_in(mm), left.wrist.z.numerical_value_in(mm));
+            EXPECT_EQ(hold.hand_forward.x, left.hand_forward.x);
+            EXPECT_EQ(hold.hand_up.y, left.hand_up.y);
+        }
+    }
+    EXPECT_EQ(phases, (std::vector<std::string>{"rest", "grip", "blade", "grip", "rest"}));
 }
 
 }  // namespace
