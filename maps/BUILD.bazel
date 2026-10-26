@@ -219,6 +219,18 @@ py_test(
     main = "tutorial_next_source/gen_tutorial.py",
 )
 
+# gen_tutorial.py against its docstring: write, --check, build(), read_png16.
+py_test(
+    name = "tutorial_next_gen_contract_test",
+    srcs = [
+        "tutorial_next_source/gen_tutorial.py",
+        "tutorial_next_source/gen_tutorial_test.py",
+    ],
+    data = glob(["tutorial_next_source/tutorial_next*"]),
+    legacy_create_init = False,
+    main = "tutorial_next_source/gen_tutorial_test.py",
+)
+
 # The slice-wars valley: five slice zones north to south, each with a linked
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
 # maps/slice_valley_source/gen_slice_valley.py.
