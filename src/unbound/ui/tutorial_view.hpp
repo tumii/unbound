@@ -54,7 +54,8 @@ struct TutorialGates {
     /// \brief Lets k_attach through: from k_leg_a on.
     bool attach = false;
     /// \brief Lets the map key (bind_map) and the spawn screen's loadout digits 1-9 through: from
-    ///   k_map on. The team (F1-F5) and spectate (F8) keys never open in the tutorial.
+    ///   k_map on. The team (F1-F5) and spectate (F8) keys and the
+    ///   funnel panel's team, Auto and spectate buttons never act in the tutorial.
     bool map_screen = false;
 };
 
