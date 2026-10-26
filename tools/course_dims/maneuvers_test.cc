@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 #include "src/unbound/world/map_data.hpp"
@@ -102,6 +103,30 @@ TEST(MeasureSuitTest, BestDiscPlanReproducesAndBeatsTheCorners) {
             }
         }
     }
+}
+
+TEST(MeasureSuitTest, JumpJetIsThePlainPlatformFlight) {
+    FlightPlan plan;
+    plan.disc = false;
+    plan.jump_tick = 0;
+    EXPECT_EQ(measureSuit(map(), suit::SuitType::k_medium).jump_jet,
+              flyFromPlatform(map(), suit::SuitType::k_medium, plan));
+}
+
+TEST(MeasureAllTest, SmokeYieldsThreeNamedSuitsWithNonNegativeNumbers) {
+    std::vector<SuitDims> const all = measureAll(probeMap());
+    ASSERT_EQ(all.size(), 3U);
+    for (std::size_t i = 0; i < all.size(); ++i) EXPECT_EQ(all[i].suit, k_suits[i]);
+    std::string const json = dimsJson(all);
+    std::size_t const light = json.find("\"suit\":\"light\"");
+    std::size_t const medium = json.find("\"suit\":\"medium\"");
+    std::size_t const heavy = json.find("\"suit\":\"heavy\"");
+    ASSERT_NE(light, std::string::npos);
+    ASSERT_NE(medium, std::string::npos);
+    ASSERT_NE(heavy, std::string::npos);
+    EXPECT_LT(light, medium);
+    EXPECT_LT(medium, heavy);
+    EXPECT_EQ(json.find('-'), std::string::npos) << json;
 }
 
 TEST(DimsJsonTest, DocumentedShapeAndKeyOrder) {
