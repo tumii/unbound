@@ -165,9 +165,10 @@ TEST(RunScriptedTest, AControllerReproducingADiscPlanGivesRunManeuversSamples) {
         runScripted(map(), m, [&](std::int32_t t, Sample const& last) {
             if (t == 0) first = last;
             PlayerInputState in = planInput(m, t);
-            in.controls.aim_target = Vec3Point<ExactLength>{
-                exactLengthFromMm(first->x_mm - m.plan.aim_behind_mm),
-                exactLengthFromMm(first->y_mm), exactLengthFromMm(first->z_mm)};
+            if (t == m.plan.fire_tick)
+                in.controls.aim_target = Vec3Point<ExactLength>{
+                    exactLengthFromMm(first->x_mm - m.plan.aim_behind_mm),
+                    exactLengthFromMm(first->y_mm), exactLengthFromMm(first->z_mm)};
             in.intents.fire_pressed = t == m.plan.fire_tick;
             in.controls.fire_held = t == m.plan.fire_tick;
             return in;

@@ -2554,7 +2554,8 @@ TEST(SetAgentArmTest, GrantsTheGrappleWithAFullPouchAndLeavesBodyEnergyAndSlotUn
 
     PlayerState const* agent = agentById(server, id);
     ASSERT_NE(agent, nullptr);
-    EXPECT_EQ(agent->spawn.loadout.weapons[k_arm_index], weapon::WeaponType::k_grapple);
+    EXPECT_EQ(agent->spawn.loadout.weapons[k_arm_index], weapon::WeaponType::k_none)
+        << "a grapple arm leaves the arm slot empty (fresh-spawn rule)";
     EXPECT_EQ(agent->spawn.arm_weapon, weapon::WeaponType::k_grapple);
     EXPECT_EQ(agent->live.arm.item, ArmItem::k_grapple);
     EXPECT_EQ(agent->live.arm.items_ready,
@@ -2585,7 +2586,23 @@ TEST(SetAgentArmTest, TheNextTickReportsTheLoadoutChange) {
     auto const row = std::ranges::find_if(
         changes, [id](AgentLoadoutEntryData const& e) { return e.agent_id == id; });
     ASSERT_NE(row, changes.end());
-    EXPECT_EQ(row->loadout.weapons[k_arm_index], weapon::WeaponType::k_grapple);
+    EXPECT_EQ(row->loadout.weapons, agentById(server, id)->spawn.loadout.weapons);
+}
+
+TEST(SetAgentArmTest, AGrappleOrGrenadeArmLeavesTheArmSlotUnselectable) {
+    for (weapon::WeaponType const arm :
+         {weapon::WeaponType::k_grapple, weapon::WeaponType::k_grenade_impact_rubber}) {
+        GameServer server(flatFloor(), Slice{}, 16);
+        std::uint64_t const id = server.addAgent(armAgent());
+        ASSERT_TRUE(server.setAgentArm(id, arm));
+        EXPECT_EQ(agentById(server, id)->spawn.loadout.weapons[k_arm_index],
+                  weapon::WeaponType::k_none);
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        server.setInput(id, in);
+        server.tick();
+        EXPECT_EQ(agentById(server, id)->live.slots.current, 1) << static_cast<int>(arm);
+    }
 }
 
 TEST(SetAgentArmTest, RubberGrenadesAreAThrownGrenadeArm) {
