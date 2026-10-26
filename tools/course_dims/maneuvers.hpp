@@ -49,8 +49,10 @@ inline constexpr std::array<weapon::WeaponType, k_inventory_slot_count> k_probe_
 ///   `thrust_z` (the jet starts on the tick after `jump_tick`, the probe's convention; a jump on
 ///   a jet-held tick fires too). `jet_ticks`: the jet is held from the tick after `jump_tick` for
 ///   `jet_ticks` ticks (0: never held), or to the end of the run when -1 (default). `forward`:
-///   move_forward on every tick. `disc`: fire once at `fire_tick` at the point `aim_behind_mm`
-///   behind tick 0's feet along the heading, at tick 0's feet z.
+///   move_forward on every tick. `disc`: on `fire_tick` only, fire_pressed and fire_held are
+///   set and aim_target is the point `aim_behind_mm` behind sample 0's feet along the heading,
+///   at sample 0's feet z (no aim_target on any other tick). Every tick: view_yaw = the
+///   manoeuvre's yaw, view_pitch 0.
 struct FlightPlan {
     bool disc = false;
     std::int32_t jump_tick = 0;
