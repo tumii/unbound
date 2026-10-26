@@ -641,7 +641,7 @@ cc_library(
     hdrs = ["tutorial_director.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":tutorial_boss",
+        "//src/unbound/tutorial:boss",
         ":tutorial_channels",
         "//src/unbound/tutorial:course",
         "//src/unbound/server:game_server",
@@ -765,44 +765,6 @@ cc_test(
         "//unbound/state:events",
         "//unbound/state:projectile",
         "//unbound/test_support:quantity_matchers",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The tutorial boss's scripted input: pure over (boss state, target, now,
-# script) -- launch/fall/volley state machine, header-only.
-cc_library(
-    name = "tutorial_boss",
-    hdrs = ["tutorial_boss.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//unbound/common:angle",
-        "//unbound/common:units",
-        "//unbound/common:vec3",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/game:loadout",
-        "//unbound/kinematics:tuning",
-        "//unbound/state:agent",
-        "//unbound/state:controls",
-    ],
-)
-
-cc_test(
-    name = "tutorial_boss_test",
-    srcs = ["tutorial_boss_test.cc"],
-    deps = [
-        ":tutorial_boss",
-        "//src/unbound/physics:sim",
-        "//src/unbound/tutorial:course",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//unbound/common:suit",
-        "//unbound/common:weapon",
-        "//unbound/game:arm",
-        "//unbound/kinematics:projectile",
-        "//unbound/kinematics:tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

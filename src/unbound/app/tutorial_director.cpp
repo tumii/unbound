@@ -245,7 +245,7 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
         server.resetAgent(tutorial::k_boss_agent_id, boss);
         m_boss_spawned = true;
         m_boss_dead = false;
-        m_boss_script = BossScript{};
+        m_boss_script = tutorial::BossScript{};
     }
 }
 
