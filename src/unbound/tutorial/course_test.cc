@@ -1079,5 +1079,262 @@ TEST(PickableRowsTest, EveryPickableRowHasATargetZoneWithALinkedSpawnZone) {
     EXPECT_GT(pickable_rows, 0U);
 }
 
+// -- booths / boothZoneName / boothEquip / suitSwapWeapons ----------------------------------------
+
+using Set = std::array<weapon::WeaponType, k_inventory_slot_count>;
+using W = weapon::WeaponType;
+
+constexpr auto slotIndex(InventorySlot s) { return static_cast<std::uint8_t>(s); }
+
+// boothEquip's documented slot per weapon::category.
+std::uint8_t boothSlotFor(W w) {
+    switch (weapon::category(w)) {
+        case weapon::WeaponCategoryType::k_side_arm:
+            return slotIndex(InventorySlot::k_weapon_1);
+        case weapon::WeaponCategoryType::k_small:
+            return slotIndex(InventorySlot::k_weapon_2);
+        case weapon::WeaponCategoryType::k_medium:
+            return slotIndex(InventorySlot::k_weapon_3);
+        case weapon::WeaponCategoryType::k_large:
+            return slotIndex(InventorySlot::k_weapon_4);
+        case weapon::WeaponCategoryType::k_melee:
+            return slotIndex(InventorySlot::k_melee);
+        default:
+            return slotIndex(InventorySlot::k_arm);
+    }
+}
+
+constexpr std::array<suit::SuitType, 3> k_suits_lmh = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+// Melee and a pistol in hand: valid on every suit.
+constexpr Set k_base_set = {W::k_melee, W::k_pistol, W::k_none, W::k_none, W::k_none, W::k_none};
+constexpr std::uint8_t k_base_slot = 1;
+
+Booth weaponBooth(W w) { return Booth{.kind = BoothKind::k_weapon, .weapon = w}; }
+Booth suitBooth(suit::SuitType s) { return Booth{.kind = BoothKind::k_suit, .suit = s}; }
+
+TEST(BoothsTest, OnePerWeaponExceptNoneAndFlagInWeaponOrderThenLightMediumHeavyArmour) {
+    std::vector<std::pair<BoothKind, int>> expected;
+    for (std::size_t i = 0; i < toUnderlying(W::k_count); ++i) {
+        auto const w = static_cast<W>(i);
+        if (w == W::k_none || w == W::k_flag_throw) continue;
+        expected.emplace_back(BoothKind::k_weapon, static_cast<int>(i));
+    }
+    for (suit::SuitType const s : k_suits_lmh) {
+        expected.emplace_back(BoothKind::k_suit, static_cast<int>(s));
+    }
+    std::vector<std::pair<BoothKind, int>> actual;
+    for (Booth const& b : booths()) {
+        actual.emplace_back(b.kind, b.kind == BoothKind::k_weapon ? static_cast<int>(b.weapon)
+                                                                  : static_cast<int>(b.suit));
+    }
+    EXPECT_EQ(actual, expected);
+}
+
+TEST(BoothZoneNameTest, NamesThePistolAndTheMediumArmourAsDocumented) {
+    EXPECT_EQ(boothZoneName(weaponBooth(W::k_pistol)), "booth_pistol");
+    EXPECT_EQ(boothZoneName(suitBooth(suit::SuitType::k_medium)), "booth_suit_medium");
+}
+
+TEST(BoothZoneNameTest, EveryBoothFollowsThePrefixRuleAndNamesAreUnique) {
+    std::vector<std::string> names;
+    for (Booth const& b : booths()) {
+        std::string const expected = b.kind == BoothKind::k_weapon
+                                         ? "booth_" + std::string(weapon::name(b.weapon))
+                                         : "booth_suit_" + std::string(suit::name(b.suit));
+        EXPECT_EQ(boothZoneName(b), expected);
+        names.push_back(boothZoneName(b));
+    }
+    std::sort(names.begin(), names.end());
+    EXPECT_EQ(std::adjacent_find(names.begin(), names.end()), names.end());
+}
+
+TEST(BoothEquipTest, AWeaponInASuitThatCarriesItGoesToItsCategorySlotAndIsEquipped) {
+    std::size_t applied = 0;
+    for (Booth const& b : booths()) {
+        if (b.kind != BoothKind::k_weapon) continue;
+        std::uint8_t const slot = boothSlotFor(b.weapon);
+        for (suit::SuitType const s : k_suits_lmh) {
+            Set expected = k_base_set;
+            expected[slot] = b.weapon;
+            if (!validateLoadout(Loadout{s, expected})) continue;
+            BoothResult const r = boothEquip(b, s, k_base_set, k_base_slot);
+            ++applied;
+            EXPECT_EQ(r.refusal, BoothRefusal::k_none) << boothZoneName(b) << " " << +slot;
+            EXPECT_EQ(r.weapons, expected) << boothZoneName(b);
+            EXPECT_EQ(r.current_slot, slot == slotIndex(InventorySlot::k_arm) ? k_base_slot : slot)
+                << boothZoneName(b);
+            EXPECT_TRUE(validateLoadout(Loadout{s, r.weapons})) << boothZoneName(b);
+        }
+    }
+    EXPECT_GT(applied, 0U);
+}
+
+TEST(BoothEquipTest, EveryBoothWeaponIsTakenBySomeSuitAndValidatesThere) {
+    for (Booth const& b : booths()) {
+        if (b.kind != BoothKind::k_weapon) continue;
+        bool taken = false;
+        for (suit::SuitType const s : k_suits_lmh) {
+            BoothResult const r = boothEquip(b, s, k_base_set, k_base_slot);
+            if (r.refusal != BoothRefusal::k_none) continue;
+            taken = true;
+            EXPECT_TRUE(validateLoadout(Loadout{s, r.weapons})) << boothZoneName(b);
+        }
+        EXPECT_TRUE(taken) << boothZoneName(b) << " is refused by every suit";
+    }
+}
+
+TEST(BoothEquipTest, AMediumWeaponOnLightNeedsMediumAndLeavesTheSetUnchanged) {
+    BoothResult const r =
+        boothEquip(weaponBooth(W::k_chaingun_m), suit::SuitType::k_light, k_base_set, k_base_slot);
+    EXPECT_EQ(r.refusal, BoothRefusal::k_needs_medium);
+    EXPECT_EQ(r.weapons, k_base_set);
+    EXPECT_EQ(r.current_slot, k_base_slot);
+}
+
+TEST(BoothEquipTest, ALargeWeaponOnLightOrMediumNeedsHeavy) {
+    for (suit::SuitType const s : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        BoothResult const r = boothEquip(weaponBooth(W::k_mortar), s, k_base_set, k_base_slot);
+        EXPECT_EQ(r.refusal, BoothRefusal::k_needs_heavy) << static_cast<int>(s);
+        EXPECT_EQ(r.weapons, k_base_set) << static_cast<int>(s);
+        EXPECT_EQ(r.current_slot, k_base_slot) << static_cast<int>(s);
+    }
+}
+
+TEST(BoothEquipTest, TheProtectorNeedsHeavyOnLightAndMediumAndGoesToTheArmOnHeavy) {
+    for (suit::SuitType const s : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        BoothResult const r = boothEquip(weaponBooth(W::k_protector), s, k_base_set, k_base_slot);
+        EXPECT_EQ(r.refusal, BoothRefusal::k_needs_heavy) << static_cast<int>(s);
+        EXPECT_EQ(r.weapons, k_base_set) << static_cast<int>(s);
+    }
+    BoothResult const heavy =
+        boothEquip(weaponBooth(W::k_protector), suit::SuitType::k_heavy, k_base_set, k_base_slot);
+    EXPECT_EQ(heavy.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(heavy.weapons[slotIndex(InventorySlot::k_arm)], W::k_protector);
+    EXPECT_EQ(heavy.current_slot, k_base_slot);
+}
+
+TEST(BoothEquipTest, TakingTheWeaponAlreadyInItsSlotIsAppliedWithTheSetUnchanged) {
+    BoothResult const r =
+        boothEquip(weaponBooth(W::k_pistol), suit::SuitType::k_light, k_base_set, 0);
+    EXPECT_EQ(r.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(r.weapons, k_base_set);
+    EXPECT_EQ(r.current_slot, slotIndex(InventorySlot::k_weapon_1));
+}
+
+TEST(BoothEquipTest, MeleeBoothsFillTheMeleeSlot) {
+    std::size_t melee_booths = 0;
+    for (Booth const& b : booths()) {
+        if (b.kind != BoothKind::k_weapon ||
+            weapon::category(b.weapon) != weapon::WeaponCategoryType::k_melee) {
+            continue;
+        }
+        ++melee_booths;
+        BoothResult const r = boothEquip(b, suit::SuitType::k_light, k_base_set, k_base_slot);
+        EXPECT_EQ(r.refusal, BoothRefusal::k_none) << boothZoneName(b);
+        EXPECT_EQ(r.weapons[slotIndex(InventorySlot::k_melee)], b.weapon) << boothZoneName(b);
+        EXPECT_EQ(r.current_slot, slotIndex(InventorySlot::k_melee)) << boothZoneName(b);
+    }
+    EXPECT_GT(melee_booths, 0U);
+}
+
+// A heavy set every suit can keep a prefix of: pistol, light disc, medium chaingun, mortar.
+constexpr Set k_heavy_set = {W::k_melee,      W::k_pistol, W::k_disc_launcher_s,
+                             W::k_chaingun_m, W::k_mortar, W::k_grenade_bouncy_shock};
+
+TEST(SuitSwapWeaponsTest, HeavyToMediumEmptiesPositionFourAndKeepsTheRest) {
+    ASSERT_TRUE(validateLoadout(Loadout{suit::SuitType::k_heavy, k_heavy_set}));
+    BoothResult const r = suitSwapWeapons(k_heavy_set, suit::SuitType::k_medium, 2);
+    Set expected = k_heavy_set;
+    expected[slotIndex(InventorySlot::k_weapon_4)] = W::k_none;
+    EXPECT_EQ(r.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(r.weapons, expected);
+    EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_medium, r.weapons}));
+}
+
+TEST(SuitSwapWeaponsTest, HeavyToLightEmptiesPositionsThreeAndFour) {
+    BoothResult const r = suitSwapWeapons(k_heavy_set, suit::SuitType::k_light, 2);
+    Set expected = k_heavy_set;
+    expected[slotIndex(InventorySlot::k_weapon_3)] = W::k_none;
+    expected[slotIndex(InventorySlot::k_weapon_4)] = W::k_none;
+    EXPECT_EQ(r.weapons, expected);
+    EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, r.weapons}));
+}
+
+TEST(SuitSwapWeaponsTest, HeavyWithTheProtectorToMediumEmptiesTheArm) {
+    Set with_protector = k_heavy_set;
+    with_protector[slotIndex(InventorySlot::k_arm)] = W::k_protector;
+    ASSERT_TRUE(validateLoadout(Loadout{suit::SuitType::k_heavy, with_protector}));
+    BoothResult const r = suitSwapWeapons(with_protector, suit::SuitType::k_medium, 1);
+    EXPECT_EQ(r.weapons[slotIndex(InventorySlot::k_arm)], W::k_none);
+    EXPECT_EQ(r.weapons[slotIndex(InventorySlot::k_weapon_3)], W::k_chaingun_m);
+    EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_medium, r.weapons}));
+}
+
+TEST(SuitSwapWeaponsTest, ACurrentSlotThatWasEmptiedFallsBackToTheDefaultSpawnSlot) {
+    BoothResult const r =
+        suitSwapWeapons(k_heavy_set, suit::SuitType::k_light, slotIndex(InventorySlot::k_weapon_4));
+    EXPECT_EQ(r.current_slot, defaultSpawnSlot(r.weapons));
+    EXPECT_NE(r.weapons[r.current_slot], W::k_none);
+}
+
+TEST(SuitSwapWeaponsTest, TheArmSlotAsCurrentSlotFallsBackToTheDefaultSpawnSlot) {
+    BoothResult const r =
+        suitSwapWeapons(k_heavy_set, suit::SuitType::k_heavy, slotIndex(InventorySlot::k_arm));
+    EXPECT_EQ(r.current_slot, defaultSpawnSlot(r.weapons));
+}
+
+TEST(SuitSwapWeaponsTest, ACurrentSlotStillOccupiedIsKept) {
+    BoothResult const r = suitSwapWeapons(k_heavy_set, suit::SuitType::k_medium,
+                                          slotIndex(InventorySlot::k_weapon_3));
+    EXPECT_EQ(r.current_slot, slotIndex(InventorySlot::k_weapon_3));
+}
+
+TEST(SuitSwapWeaponsTest, LightToHeavyLeavesTheSetUnchanged) {
+    BoothResult const r = suitSwapWeapons(k_base_set, suit::SuitType::k_heavy, k_base_slot);
+    EXPECT_EQ(r.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(r.weapons, k_base_set);
+    EXPECT_EQ(r.current_slot, k_base_slot);
+    EXPECT_TRUE(validateLoadout(Loadout{suit::SuitType::k_heavy, r.weapons}));
+}
+
+TEST(SuitSwapWeaponsTest, EverySuitDefaultSwappedToEverySuitValidates) {
+    for (suit::SuitType const from : k_suits_lmh) {
+        Set const set = defaultLoadout(from).weapons;
+        for (suit::SuitType const to : k_suits_lmh) {
+            BoothResult const r = suitSwapWeapons(set, to, defaultSpawnSlot(set));
+            EXPECT_TRUE(validateLoadout(Loadout{to, r.weapons}))
+                << static_cast<int>(from) << "->" << static_cast<int>(to);
+        }
+    }
+}
+
+// -- resolveCourseMap: booth zones ------------------------------------------------------------
+
+TEST(ResolveCourseMapTest, EveryBoothResolvesToTheZoneOfItsName) {
+    CourseMap const& course = tutorialCourse();
+    ASSERT_EQ(course.booth_zone.size(), booths().size());
+    for (std::size_t b = 0; b < booths().size(); ++b) {
+        EXPECT_EQ(tutorialMap().zones[course.booth_zone[b]].name, boothZoneName(booths()[b]));
+    }
+}
+
+TEST(ResolveCourseMapTest, AMissingBoothZoneReportsThatBoothsMissingLine) {
+    GameMap map = tutorialMap();
+    std::string const name = boothZoneName(weaponBooth(W::k_pistol));
+    map.zones[zoneIndexNamed(map, name)].name = "renamed_away";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(name) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ABoothZoneWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    std::string const name = boothZoneName(suitBooth(suit::SuitType::k_heavy));
+    map.zones[zoneIndexNamed(map, name)].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(name) + " needs a z span"});
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
