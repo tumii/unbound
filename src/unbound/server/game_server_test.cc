@@ -2758,6 +2758,148 @@ TEST(SetAgentArmTest, AnEntryTheSuitsLoadoutRejectsIsRejected) {
     expectArmUnchanged(server, id, before);
 }
 
+// --- setAgentSuit (the tutor's armour booths) ---------------------------------------------------
+
+// A heavy set: melee, pistol, light disc, medium chaingun, mortar, shock grenades in the arm.
+std::array<weapon::WeaponType, k_inventory_slot_count> const k_heavy_suit_set = {
+    weapon::WeaponType::k_melee,           weapon::WeaponType::k_pistol,
+    weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_chaingun_m,
+    weapon::WeaponType::k_mortar,          weapon::WeaponType::k_grenade_bouncy_shock};
+
+// The suit-dependent fields setAgentSuit writes, plus the inventory.
+void expectSuitUnchanged(GameServer const& server, std::uint64_t id, PlayerState const& before) {
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.suit_type, before.spawn.suit_type);
+    EXPECT_EQ(agent->spawn.loadout.weapons, before.spawn.loadout.weapons);
+    EXPECT_EQ(agent->spawn.arm_weapon, before.spawn.arm_weapon);
+    EXPECT_EQ(agent->live.slots.current, before.live.slots.current);
+    EXPECT_EQ(agent->live.vitals.armor, before.live.vitals.armor);
+    EXPECT_EQ(agent->live.vitals.energy, before.live.vitals.energy);
+    EXPECT_EQ(agent->live.arm.items_ready, before.live.arm.items_ready);
+}
+
+TEST(SetAgentSuitTest, LightToHeavySwapsSuitInventoryArmAndVitalsAndLeavesTheBody) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    PlayerState p = armAgent();
+    p.live.vitals.armor = 1;
+    p.live.vitals.shield = 111;
+    std::uint64_t const id = server.addAgent(p);
+    PlayerState const before = *agentById(server, id);
+    ASSERT_TRUE(validateLoadout(Loadout{suit::SuitType::k_heavy, k_heavy_suit_set}));
+
+    EXPECT_TRUE(server.setAgentSuit(id, suit::SuitType::k_heavy, k_heavy_suit_set, 4));
+
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.suit_type, suit::SuitType::k_heavy);
+    EXPECT_EQ(agent->live.slots.current, 4);
+    Loadout const loadout{suit::SuitType::k_heavy, k_heavy_suit_set};
+    EXPECT_EQ(agent->spawn.arm_weapon, armWeapon(loadout));
+    EXPECT_EQ(agent->live.arm.item, armItem(loadout));
+    EXPECT_EQ(agent->live.arm.items_ready, armCapacity(suit::SuitType::k_heavy, armItem(loadout)));
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        if (i == k_arm_index) continue;
+        EXPECT_EQ(agent->spawn.loadout.weapons[i], k_heavy_suit_set[i]) << i;
+    }
+    for (NanosecondI64 const remaining : agent->live.slots.cooldown_remaining) {
+        EXPECT_EQ(remaining, 0 * ns);
+    }
+    EXPECT_EQ(agent->live.vitals.armor, suit::describe(suit::SuitType::k_heavy).armor);
+    EXPECT_EQ(agent->live.vitals.energy, suit::describe(suit::SuitType::k_heavy).energy);
+    EXPECT_EQ(agent->live.vitals.shield, before.live.vitals.shield);
+    EXPECT_EQ(toMillimeters(agent->live.body.position.x),
+              toMillimeters(before.live.body.position.x));
+    EXPECT_EQ(toMillimeters(agent->live.body.position.z),
+              toMillimeters(before.live.body.position.z));
+    EXPECT_EQ(agent->live.body.velocity.x.numerical_value_in(mm / s),
+              before.live.body.velocity.x.numerical_value_in(mm / s));
+}
+
+TEST(SetAgentSuitTest, TheNextTickReportsOneLoadoutChangeRow) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    server.tick();
+    server.tick();
+    ASSERT_TRUE(server.setAgentSuit(id, suit::SuitType::k_heavy, k_heavy_suit_set, 4));
+    server.tick();
+    auto const& changes = server.loadoutChanges();
+    EXPECT_EQ(std::ranges::count_if(
+                  changes, [id](AgentLoadoutEntryData const& e) { return e.agent_id == id; }),
+              1);
+    auto const row = std::ranges::find_if(
+        changes, [id](AgentLoadoutEntryData const& e) { return e.agent_id == id; });
+    ASSERT_NE(row, changes.end());
+    EXPECT_EQ(row->loadout.weapons, agentById(server, id)->spawn.loadout.weapons);
+}
+
+TEST(SetAgentSuitTest, HeavyToLightWithALightValidSetIsAccepted) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    ASSERT_TRUE(server.setAgentSuit(id, suit::SuitType::k_heavy, k_heavy_suit_set, 4));
+    ASSERT_TRUE(validateLoadout(Loadout{suit::SuitType::k_light, k_valid_light_loadout}));
+    EXPECT_TRUE(server.setAgentSuit(id, suit::SuitType::k_light, k_valid_light_loadout, 1));
+    PlayerState const* agent = agentById(server, id);
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(agent->spawn.loadout.weapons, k_valid_light_loadout);
+    EXPECT_EQ(agent->live.slots.current, 1);
+    EXPECT_EQ(agent->live.vitals.armor, suit::describe(suit::SuitType::k_light).armor);
+}
+
+TEST(SetAgentSuitTest, ASetInvalidForTheSuitIsRejectedAndChangesNothing) {
+    ASSERT_FALSE(validateLoadout(Loadout{suit::SuitType::k_light, k_heavy_suit_set}))
+        << "test premise";
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    PlayerState const before = *agentById(server, id);
+    EXPECT_FALSE(server.setAgentSuit(id, suit::SuitType::k_light, k_heavy_suit_set, 1));
+    expectSuitUnchanged(server, id, before);
+}
+
+TEST(SetAgentSuitTest, AnEmptyOrArmCurrentSlotIsRejectedAndChangesNothing) {
+    std::array<weapon::WeaponType, k_inventory_slot_count> with_railgun = k_heavy_suit_set;
+    with_railgun[k_arm_index] = weapon::WeaponType::k_railgun;
+    std::array<weapon::WeaponType, k_inventory_slot_count> with_gap = k_heavy_suit_set;
+    with_gap[4] = weapon::WeaponType::k_none;
+    struct Case {
+        std::array<weapon::WeaponType, k_inventory_slot_count> weapons;
+        std::uint8_t slot;
+    };
+    for (Case const& c :
+         {Case{with_gap, 4}, Case{with_railgun, static_cast<std::uint8_t>(InventorySlot::k_arm)}}) {
+        ASSERT_TRUE(validateLoadout(Loadout{suit::SuitType::k_heavy, c.weapons})) << "premise";
+        GameServer server(flatFloor(), Slice{}, 16);
+        std::uint64_t const id = server.addAgent(armAgent());
+        PlayerState const before = *agentById(server, id);
+        EXPECT_FALSE(server.setAgentSuit(id, suit::SuitType::k_heavy, c.weapons, c.slot))
+            << +c.slot;
+        expectSuitUnchanged(server, id, before);
+    }
+}
+
+TEST(SetAgentSuitTest, NoBodyIsRejected) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    EXPECT_FALSE(server.setAgentSuit(999, suit::SuitType::k_heavy, k_heavy_suit_set, 4));
+    std::uint64_t const id = server.addAgent(armAgent());
+    server.assignSpectator(id);
+    EXPECT_FALSE(server.setAgentSuit(id, suit::SuitType::k_heavy, k_heavy_suit_set, 4));
+}
+
+TEST(SetAgentSuitTest, AnArmHoldingTheFlagIsRejectedAndChangesNothing) {
+    GameServer server(flatFloor(), Slice{}, 16);
+    std::uint64_t const id = server.addAgent(armAgent());
+    PlayerState carrier = armAgent();
+    carrier.spawn.agent_id = id;
+    carrier.live.arm.item = ArmItem::k_flag;
+    server.resetAgent(id, carrier);
+    ASSERT_EQ(agentById(server, id)->live.arm.item, ArmItem::k_flag) << "test setup";
+    PlayerState const before = *agentById(server, id);
+    EXPECT_FALSE(server.setAgentSuit(id, suit::SuitType::k_heavy, k_heavy_suit_set, 4));
+    expectSuitUnchanged(server, id, before);
+    EXPECT_EQ(agentById(server, id)->live.arm.item, ArmItem::k_flag);
+}
+
 // -- Seeding, flag_return_s, capture scoring ----------------------
 
 TEST(GameServerTest, ConstructedOnAMapWithTwoStandsSeedsTwoHomeFlagsInObjectiveOrder) {
