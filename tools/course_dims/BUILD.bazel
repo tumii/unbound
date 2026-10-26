@@ -45,6 +45,8 @@ cc_test(
         "//src/unbound/world",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/state:controls",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
