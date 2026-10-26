@@ -1838,3 +1838,27 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# forearm_mount.hpp: the carried point, the ridge box's face relations, the rested side arm, melee
+# grip and rail, the grab hand's axes, on the rest bone and on rigid motions of it.
+cc_test(
+    name = "forearm_mount_test",
+    srcs = ["forearm_mount_test.cc"],
+    deps = [
+        ":forearm_mount",
+        ":skeleton_frame",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/common:weapon",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/modelling:forearm_hull",
+        "//unbound/modelling:forearm_mounts",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
