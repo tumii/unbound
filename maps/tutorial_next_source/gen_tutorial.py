@@ -93,6 +93,47 @@ CAP_Z = 35.0
 STOPPER_T = 0.5
 STOPPER_SEGMENTS = 6
 STOPPER_SWEEP_DEG = 90.0
+PILLARS = [
+    {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 12, "to_clock": 3,
+     "stopper_h": 5.0},
+    {"name": "pillar_b", "center": (X_B, Y_N), "cap": True, "from_clock": 9, "to_clock": 12,
+     "stopper_h": 10.0},
+    {"name": "pillar_c", "center": (X_B, -Y_N), "cap": True, "from_clock": 6, "to_clock": 9,
+     "stopper_h": 10.0},
+    {"name": "pillar_d", "center": (X_A, -Y_N), "cap": False, "from_clock": 3, "to_clock": 6,
+     "stopper_h": 5.0},
+]
+PILLAR_SEAT_DEPTH = 1.0
+OLD_STEP = {"center": (-164.0, 0.0, 18.65), "half": (1.0, 8.0, 1.0)}
+OLD_HOUSE = {"center": (-40.0, 0.0, 19.25), "half": (10.0, 8.0, 4.75)}
+OLD_ZONE_HALF_Y = 8.0
+OLD_ZONES = [
+    ("start", None, (15.0, 50.0)),
+    ("move_left", (-205.0, -195.0), (15.0, 50.0)),
+    ("move_right", (-185.0, -175.0), (12.0, 47.0)),
+    ("step", (-150.0, -140.0), (16.47, 51.47)),
+    ("bowl_exit", (-70.0, -60.0), (15.808, 50.808)),
+    ("building", (-40.0, -30.0), (19.0, 54.0)),
+]
+START_CENTER = (-190.0, 0.0)
+START_RADIUS = 6.0
+ZONE_H = 4.0
+ROOM_ZONE_H = 3.0
+GAP_ZONE_X = (58.0, 70.0)
+GAP_ZONE_HALF_Y = 6.0
+VALLEY_ZONE_Z = (-50.0, -40.0)
+GRENADE_TARGETS_X = (109.0, 116.0)
+GRENADE_TARGETS_HALF_Y = 4.0
+GRENADE_TARGETS_H = 1.5
+BOSS_X = (136.0, 144.0)
+BOSS_HALF_Y = 6.0
+BOSS_H = 3.0
+BALCONY_NORTH_X = (128.0, 136.0)
+BALCONY_NORTH_Y = (15.0, 18.0)
+ROOF_EDGE_X = (128.0, 136.0)
+ROOF_EDGE_Y = (12.0, 19.0)
+SPAWN_RADIUS = 2.0
+SPAWN_HALF_SPAN = 1.0
 
 # The 2D course profile along y = 0 (x = -270 + 2 * i for i in 0..144), metres.
 STRIP_PROFILE_M = [
@@ -309,6 +350,183 @@ def regions():
     ]
 
 
+def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
+    record = {"kind": "box",
+              "center_mm": [mm((x0 + x1) / 2), mm((y0 + y1) / 2), mm((z0 + z1) / 2)],
+              "half_mm": [mm((x1 - x0) / 2), mm((y1 - y0) / 2), mm((z1 - z0) / 2)]}
+    if yaw_deg is not None:
+        record["yaw_deg"] = yaw_deg
+    return record
+
+
+def frustum(cx, cy, r_bottom, r_top, z0, z1):
+    return {"kind": "frustum", "center_mm": [mm(cx), mm(cy), mm((z0 + z1) / 2)],
+            "bottom_radius_mm": mm(r_bottom), "top_radius_mm": mm(r_top),
+            "half_height_mm": mm((z1 - z0) / 2)}
+
+
+def old_box(spec):
+    (cx, cy, cz), (hx, hy, hz) = spec["center"], spec["half"]
+    return box(cx - hx, cx + hx, cy - hy, cy + hy, cz - hz, cz + hz)
+
+
+def cross_wall(x0, half_y, top):
+    """A cross wall at x0..x0 + WALL_T spanning |y| <= half_y, z FLOOR_Z..top, with a doorway."""
+    return [
+        box(x0, x0 + WALL_T, DOOR_HALF_Y, half_y, FLOOR_Z, top),
+        box(x0, x0 + WALL_T, -half_y, -DOOR_HALF_Y, FLOOR_Z, top),
+        box(x0, x0 + WALL_T, -DOOR_HALF_Y, DOOR_HALF_Y, FLOOR_Z + DOOR_H, top),
+    ]
+
+
+def east_building():
+    out = [box(SLAB_X[0], SLAB_X[1], -SLAB_HALF_Y, SLAB_HALF_Y, FLOOR_Z - 1, FLOOR_Z)]
+    for sx in SUPPORT_XS:
+        for sy in SUPPORT_YS:
+            out.append(box(sx - SUPPORT_HALF, sx + SUPPORT_HALF, sy - SUPPORT_HALF,
+                           sy + SUPPORT_HALF, 0.0, FLOOR_Z - 1))
+    previous = None
+    for room in ROOMS:
+        x0, x1 = room["x"]
+        h, top = room["half_y"], room["top"]
+        larger = room if previous is None or room["half_y"] >= previous["half_y"] else previous
+        out += cross_wall(x0 - WALL_T, larger["half_y"] + WALL_T, larger["top"])
+        out.append(box(x0, x1, -h - WALL_T, -h, FLOOR_Z, top))
+        if room is ROOMS[-1]:
+            out.append(box(x0, NORTH_DOOR_X[0], h, h + WALL_T, FLOOR_Z, top))
+            out.append(box(NORTH_DOOR_X[1], x1, h, h + WALL_T, FLOOR_Z, top))
+            out.append(box(NORTH_DOOR_X[0], NORTH_DOOR_X[1], h, h + WALL_T, FLOOR_Z + DOOR_H,
+                           top))
+            out.append(box(x1, x1 + WALL_T, -h - WALL_T, h + WALL_T, FLOOR_Z, top))
+        else:
+            out.append(box(x0, x1, h, h + WALL_T, FLOOR_Z, top))
+            out.append(box(x0, x1, -h - WALL_T, h + WALL_T, top, top + 1))
+        previous = room
+    out.append(box(LOW_WALL_X[0], LOW_WALL_X[1], -ROOMS[2]["half_y"], ROOMS[2]["half_y"],
+                   FLOOR_Z, FLOOR_Z + LOW_WALL_H))
+    out.append(box(ROOF_X[0], ROOF_X[1], -ROOF_HALF_Y, ROOF_HALF_Y, TOP_Z - 1, TOP_Z))
+    return out
+
+
+def clock_deg(hour):
+    return 90.0 - 30.0 * hour
+
+
+def top_radius(pillar):
+    return R_CAP if pillar["cap"] else R_A
+
+
+def pillar_ground(cx, cy):
+    """The lowest terrain under a column of radius COLUMN_R at (cx, cy)."""
+    return min(terrain_m(cx + dx, cy + dy) for dx in (-COLUMN_R, 0.0, COLUMN_R)
+               for dy in (-COLUMN_R, 0.0, COLUMN_R))
+
+
+def pillars():
+    out = []
+    for p in PILLARS:
+        cx, cy = p["center"]
+        bottom = pillar_ground(cx, cy) - PILLAR_SEAT_DEPTH
+        if p["cap"]:
+            out.append(frustum(cx, cy, COLUMN_R, COLUMN_R, bottom, CAP_Z))
+            out.append(frustum(cx, cy, R_CAP, R_CAP, CAP_Z, TOP_Z))
+        else:
+            out.append(frustum(cx, cy, R_A, R_A, bottom, TOP_Z))
+        radius = top_radius(p) - STOPPER_T / 2
+        start = clock_deg(p["from_clock"])
+        step = -STOPPER_SWEEP_DEG / STOPPER_SEGMENTS
+        half_len = radius * math.tan(math.radians(abs(step) / 2))
+        for i in range(STOPPER_SEGMENTS):
+            theta = start + (i + 0.5) * step
+            px = cx + radius * math.cos(math.radians(theta))
+            py = cy + radius * math.sin(math.radians(theta))
+            record = box(px - half_len, px + half_len, py - STOPPER_T / 2, py + STOPPER_T / 2,
+                         TOP_Z, TOP_Z + p["stopper_h"], yaw_deg=round(theta + 90.0, 6))
+            out.append(record)
+    return out
+
+
+def structures():
+    return [old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars()
+
+
+def rect(x0, x1, y0, y1):
+    return [[mm(x0), mm(y0)], [mm(x1), mm(y0)], [mm(x1), mm(y1)], [mm(x0), mm(y1)]]
+
+
+def course(name, footprint, z0, z1):
+    zone = {"kind": "course", "name": name, "z_span_mm": [mm(z0), mm(z1)]}
+    zone.update(footprint)
+    return zone
+
+
+def poly(x0, x1, y0, y1):
+    return {"shape": "polygon", "points_mm": rect(x0, x1, y0, y1)}
+
+
+def circle(cx, cy, r):
+    return {"shape": "circle", "center_mm": [mm(cx), mm(cy)], "radius_mm": mm(r)}
+
+
+def zones():
+    out = []
+    for name, xs, (z0, z1) in OLD_ZONES:
+        if xs is None:
+            out.append(course(name, circle(START_CENTER[0], START_CENTER[1], START_RADIUS), z0, z1))
+        else:
+            out.append(course(name, poly(xs[0], xs[1], -OLD_ZONE_HALF_Y, OLD_ZONE_HALF_Y), z0, z1))
+    out.append(course("gap", poly(GAP_ZONE_X[0], GAP_ZONE_X[1], -GAP_ZONE_HALF_Y, GAP_ZONE_HALF_Y),
+                      FLOOR_Z, FLOOR_Z + ZONE_H))
+    out.append(course("valley", poly(TRENCH_X[0], TRENCH_X[1], -TRENCH_HALF_Y, TRENCH_HALF_Y),
+                      VALLEY_ZONE_Z[0], VALLEY_ZONE_Z[1]))
+    for i, room in enumerate(ROOMS):
+        wall = room["x"][0] - WALL_T
+        out.append(course("entry_%d" % (i + 1), poly(wall - 1, wall + 2, -DOOR_HALF_Y, DOOR_HALF_Y),
+                          FLOOR_Z, FLOOR_Z + DOOR_H))
+    for room in ROOMS:
+        out.append(course(room["name"], poly(room["x"][0], room["x"][1], -room["half_y"],
+                                             room["half_y"]), FLOOR_Z, FLOOR_Z + ROOM_ZONE_H))
+    out.append(course("grenade_targets",
+                      poly(GRENADE_TARGETS_X[0], GRENADE_TARGETS_X[1], -GRENADE_TARGETS_HALF_Y,
+                           GRENADE_TARGETS_HALF_Y), FLOOR_Z, FLOOR_Z + GRENADE_TARGETS_H))
+    out.append(course("boss", poly(BOSS_X[0], BOSS_X[1], -BOSS_HALF_Y, BOSS_HALF_Y), FLOOR_Z,
+                      FLOOR_Z + BOSS_H))
+    out.append(course("balcony_north", poly(BALCONY_NORTH_X[0], BALCONY_NORTH_X[1],
+                                            BALCONY_NORTH_Y[0], BALCONY_NORTH_Y[1]),
+                      FLOOR_Z, FLOOR_Z + ZONE_H))
+    out.append(course("roof", poly(ROOF_X[0], ROOF_X[1], -ROOF_HALF_Y, ROOF_HALF_Y), TOP_Z,
+                      TOP_Z + ZONE_H))
+    out.append(course("roof_edge", poly(ROOF_EDGE_X[0], ROOF_EDGE_X[1], ROOF_EDGE_Y[0],
+                                        ROOF_EDGE_Y[1]), TOP_Z, TOP_Z + ZONE_H))
+    for p in PILLARS:
+        out.append(course(p["name"], circle(p["center"][0], p["center"][1], top_radius(p)), TOP_Z,
+                          TOP_Z + ZONE_H))
+    return out
+
+
+def spawn_zones(zone_list):
+    index = {z["name"]: i for i, z in enumerate(zone_list)}
+    house_top = OLD_HOUSE["center"][2] + OLD_HOUSE["half"][2]
+    room_4 = ROOMS[3]["x"]
+    anchors = [
+        ("start", START_CENTER, strip_z(START_CENTER[0])),
+        ("step", (-150.0, 0.0), strip_z(-150.0)),
+        ("bowl_exit", (-70.0, 0.0), strip_z(-70.0)),
+        ("building", (-40.0, 0.0), house_top),
+        ("gap", (62.0, 0.0), FLOOR_Z),
+        ("boss", ((BOSS_X[0] + BOSS_X[1]) / 2, 0.0), FLOOR_Z),
+        ("room_4", ((3 * room_4[0] + room_4[1]) / 4, 0.0), FLOOR_Z),
+        ("roof", (100.0, 0.0), TOP_Z),
+    ] + [(p["name"], p["center"], TOP_Z) for p in PILLARS]
+    out = []
+    for name, (cx, cy), surface in anchors:
+        zone = circle(cx, cy, SPAWN_RADIUS)
+        zone.update({"zone": index[name], "team": 0,
+                     "z_span_mm": [mm(surface - SPAWN_HALF_SPAN), mm(surface + SPAWN_HALF_SPAN)]})
+        out.append(zone)
+    return out
+
+
 def build():
     """The outputs as {file name: bytes}."""
     png_name = "tutorial_next_layer0.png"
@@ -318,9 +536,9 @@ def build():
         "mirror": "none",
         "layers": [{"heightmap": png_name, "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM}],
         "regions": regions(),
-        "structures": [],
-        "zones": [],
-        "spawn_zones": [],
+        "structures": structures(),
+        "zones": zones(),
+        "spawn_zones": spawn_zones(zones()),
         "objectives": [],
     }
     text = json.dumps(manifest, indent=2) + "\n"
