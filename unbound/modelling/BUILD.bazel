@@ -341,7 +341,6 @@ cc_test(
     srcs = ["suit/forearm_hull_test.cc"],
     deps = [
         ":forearm_hull",
-        ":frame_offset",
         ":suit",
         "//unbound/common:suit",
         "//unbound/common:units",
