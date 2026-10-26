@@ -1263,7 +1263,7 @@ TEST(TutorialDirectorLegsTest, LegCCompletesInItsZoneWithoutATechnique) {
 }
 
 // The ego grounded on the bowl's north slope (halfway from the zone's anchor to its footprint's
-// north edge, clear of the trench at the bottom) with `energy`, one real tick later.
+// north edge, clear of the valley floor at the bottom) with `energy`, one real tick later.
 void standInTheBowl(Harness& h, std::int32_t energy) {
     MapZone const& bowl = tutorialMap().zones[tutorialCourse().bowl_zone];
     RegionPoint const anchor = planShapeAnchorMm(bowl.footprint, tutorialMap().region_points);
