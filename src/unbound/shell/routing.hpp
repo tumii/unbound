@@ -283,7 +283,8 @@ struct RouteContext {
     bool map_pan_active = false;
     /// The tutorial lets the map key (MapKey, SpawnScreenExit) and the spawn screen's loadout
     /// digits 1-9 (ChooseLoadout) through: its map gate is open or it is completed; false outside
-    /// a tutorial. F1-F5 (team, auto-team) and F8 (spectate) never open in a tutorial.
+    /// a tutorial. F1-F5 (team, auto-team) and F8 (spectate) never open in a tutorial, and the
+    /// funnel panel's team, Auto and spectate clicks are neither drawn nor applied there.
     bool tutorial_map_screen = false;
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels

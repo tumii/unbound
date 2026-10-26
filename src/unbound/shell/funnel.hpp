@@ -105,11 +105,12 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
 ///   drawn.
 /// \pre As applyFunnelCommand.
 /// \detail loadout_screen_select is chooseLoadout with its row; pick_team, auto_team and spectate
-///   act as PickTeam, AutoTeam and Spectate; funnel_loadout is chooseSavedLoadout at in.now_ns;
-///   confirm_remembered_spawn is ConfirmRememberedSpawn. Frame order (shell::stepShell): this
-///   runs before the frame's events and before this frame's syncFunnelFromView, so it reads
-///   has_body, server_team and local_agent_id as last frame's sync left them against this frame's
-///   view.
+///   act as PickTeam, AutoTeam and Spectate, except in a tutorial session
+///   (in.session->tutorial_active), where they are dropped (no TeamRequest); funnel_loadout is
+///   chooseSavedLoadout at in.now_ns; confirm_remembered_spawn is ConfirmRememberedSpawn. Frame
+///   order (shell::stepShell): this runs before the frame's events and before this frame's
+///   syncFunnelFromView, so it reads has_body, server_team and local_agent_id as last frame's sync
+///   left them against this frame's view.
 void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState& death,
                              FrameInputs const& in, FunnelContext const& context, RequestState& ids,
                              ShellRequests& requests);

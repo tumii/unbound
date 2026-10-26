@@ -191,9 +191,11 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
         static_cast<void>(chooseLoadout(state, death, view, actions.loadout_screen_select->index,
                                         actions.loadout_screen_select->loadout));
     }
-    if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
-    if (actions.auto_team) requestAutoTeam(state, ids, requests);
-    if (actions.spectate) requestSpectate(state, ids, requests);
+    if (!in.session->tutorial_active) {
+        if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
+        if (actions.auto_team) requestAutoTeam(state, ids, requests);
+        if (actions.spectate) requestSpectate(state, ids, requests);
+    }
     if (actions.funnel_loadout.has_value()) {
         chooseSavedLoadout(state, death, view, actions.funnel_loadout->index,
                            actions.funnel_loadout->loadout, actions.funnel_loadout->name,

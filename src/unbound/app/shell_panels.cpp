@@ -100,68 +100,70 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
     ui::JoinPrompt const panel_prompt =
         ui::joinPromptFor(ui::joinStage(funnel), funnel.team_count > 0);
     ImGui::TextUnformatted(panel_prompt.show ? panel_prompt.title : "NEXT SPAWN");
-    std::string const team_heading =
-        std::string("Team (") +
-        (funnel.team_count > 0 ? ui::k_team_keys_hint : ui::k_play_key_hint) + " / " +
-        ui::k_spectate_key_hint + "):";
-    ImGui::TextUnformatted(team_heading.c_str());
+    if (actions.team_choice) {
+        std::string const team_heading =
+            std::string("Team (") +
+            (funnel.team_count > 0 ? ui::k_team_keys_hint : ui::k_play_key_hint) + " / " +
+            ui::k_spectate_key_hint + "):";
+        ImGui::TextUnformatted(team_heading.c_str());
 
-    // Auto spans both columns, above the team/spectate table -- only meaningful with real teams.
-    if (funnel.team_count > 0) {
-        bool const auto_selected = funnel.auto_pending;
-        if (auto_selected) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
-        }
-        if (ImGui::Button("Auto (F5)", ImVec2(k_funnel_auto_button_w_px, 0.0f)) &&
-            actions.request_auto_team) {
-            actions.request_auto_team();
-        }
-        if (auto_selected) ImGui::PopStyleColor();
-    }
-
-    // Column 1: one team button per row (or the single teamless "F1: play"). Column 2: spectate
-    // in row 1, nothing below.
-    int const team_rows = funnel.team_count > 0 ? funnel.team_count : 1;
-    if (ImGui::BeginTable("funnel_teams", 2)) {
-        for (int row = 0; row < team_rows; ++row) {
-            ImGui::TableNextRow();
-
-            ImGui::TableSetColumnIndex(0);
-            std::uint8_t const team =
-                funnel.team_count > 0 ? static_cast<std::uint8_t>(row + 1) : std::uint8_t{0};
-            bool const team_selected = !funnel.watching && funnel.team == team;
-            if (team_selected) {
+        // Auto spans both columns, above the team/spectate table -- only meaningful with real
+        // teams.
+        if (funnel.team_count > 0) {
+            bool const auto_selected = funnel.auto_pending;
+            if (auto_selected) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
             }
-            std::string const label =
-                team == 0 ? std::string("F1: play")
-                          : "F" + std::to_string(team) + ": " + std::string(k_team_names[team]);
-            ImGui::PushID(0x100 + team);
-            if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
-                actions.request_team(team);
+            if (ImGui::Button("Auto (F5)", ImVec2(k_funnel_auto_button_w_px, 0.0f)) &&
+                actions.request_auto_team) {
+                actions.request_auto_team();
             }
-            ImGui::PopID();
-            if (team_selected) ImGui::PopStyleColor();
+            if (auto_selected) ImGui::PopStyleColor();
+        }
 
-            ImGui::TableSetColumnIndex(1);
-            if (row == 0) {
-                bool const spectate_selected = funnel.watching;
-                if (spectate_selected) {
+        // Column 1: one team button per row (or the single teamless "F1: play"). Column 2: spectate
+        // in row 1, nothing below.
+        int const team_rows = funnel.team_count > 0 ? funnel.team_count : 1;
+        if (ImGui::BeginTable("funnel_teams", 2)) {
+            for (int row = 0; row < team_rows; ++row) {
+                ImGui::TableNextRow();
+
+                ImGui::TableSetColumnIndex(0);
+                std::uint8_t const team =
+                    funnel.team_count > 0 ? static_cast<std::uint8_t>(row + 1) : std::uint8_t{0};
+                bool const team_selected = !funnel.watching && funnel.team == team;
+                if (team_selected) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
                 }
-                std::string const spectate_label =
-                    std::string(ui::k_spectate_key_hint) + ": spectate";
-                if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) &&
-                    actions.request_spectate) {
-                    actions.request_spectate();
+                std::string const label =
+                    team == 0 ? std::string("F1: play")
+                              : "F" + std::to_string(team) + ": " + std::string(k_team_names[team]);
+                ImGui::PushID(0x100 + team);
+                if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
+                    actions.request_team(team);
                 }
-                if (spectate_selected) ImGui::PopStyleColor();
-            }
-        }
-        ImGui::EndTable();
-    }
+                ImGui::PopID();
+                if (team_selected) ImGui::PopStyleColor();
 
-    ImGui::Separator();
+                ImGui::TableSetColumnIndex(1);
+                if (row == 0) {
+                    bool const spectate_selected = funnel.watching;
+                    if (spectate_selected) {
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
+                    }
+                    std::string const spectate_label =
+                        std::string(ui::k_spectate_key_hint) + ": spectate";
+                    if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) &&
+                        actions.request_spectate) {
+                        actions.request_spectate();
+                    }
+                    if (spectate_selected) ImGui::PopStyleColor();
+                }
+            }
+            ImGui::EndTable();
+        }
+        ImGui::Separator();
+    }
     std::string const loadout_heading = std::string("Loadout (") + ui::k_loadout_keys_hint + ", " +
                                         ui::k_loadout_screen_key_hint + " to edit):";
     ImGui::TextUnformatted(loadout_heading.c_str());
