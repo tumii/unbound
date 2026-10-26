@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D23, O8
+Next: D25, O8
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -28,6 +28,8 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D20: Redo round 1: the tutorial's map-screen gate opened the whole funnel-keys stage, so F1-F5 and F8 could move the ego to CORE or spectator; decided from the plan's Goal ("M and the spawn screen's loadout keys") that only M and the loadout digits open in a tutorial.
 - D21: Terrain round 1 fixed the east-end cliff, the volcano crease, the north seam and the strip spur but moved and created smaller steps (C's north face at x 48..62 up to ~20 m, the East site's north edge ~7.7 m, the belt edge ~4 m); filed them in issue 26-10-26-17 (a) instead of a geometry round 2, which the art critic allowed; only a docstring fix went back. Accepted the round's departures from the plan's Design text (valley east end eases inward, blend order after the strip, smoothed volcano foot, north seam constant `VALLEY_SEAM_Y`), all answering review findings.
 - D22: Redo round 2: the spawn screen's funnel panel still offered team, Auto and spectate buttons in a tutorial; same rule as D20 applied to clicks. The chat route (`/spec`, `/team`) predates the branch and is filed instead.
+- D23: Final batch, six plans in the order their dependencies force: armory-map; then armory with finale-map in parallel (finale-map touches only the generator); then range-bots, loadout-screen, finale one at a time. All six committed to `main` first.
+- D24: Armory-map round 1: the art critic's pipe holes (blocker, to be diagnosed: real holes, render mismatch, or neighbouring gaps seen through) and the hall open to the sky on S and W; decided from the plan's "a closed building" to add S and W walls rather than rely on the map border. Pad and gap legibility filed for the armory plan.
 
 ## Open points for the developer
 
@@ -100,3 +102,10 @@ After leg E a map step lets the player open the spawn screen (M), pick a suit (1
 
 MERGED 6e3fbbd, 482 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (map step); issues touched: 26-10-26-21 filed with code link; PLAYTEST touched: P-MOD-16 (map step); KEYS touched: Tutorial section (M and 1-9 from the map step, team and spectate never); MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals.
+
+### PLAN-tutorial-armory-map (Pair normal)
+
+The SW building (closed on four sides, roof, four floor slabs over an atrium), the leaky three-quarter pipe from the East roof into its top floor, booth pads and zones for every weapon and suit, `pipe_mouth` and `top_floor` zones. One round: S and W walls added (orchestrator decision), docstrings; the art critic's pipe "holes" proved to be neighbouring segments' open quarters (joints overlap 0.4 mm). Legibility and joint-step leftovers filed.
+
+MERGED d5737f2, 482 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (SW building, booths inert); issues touched: 26-10-26-22 filed with code link; PLAYTEST touched: P-MAP-26; KEYS unchanged; MAP unchanged (no module change); plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-armory-map/`.
