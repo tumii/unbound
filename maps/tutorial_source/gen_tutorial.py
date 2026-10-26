@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates the tutorial map: one terrain layer around a 2D course strip, a volcano in the NW
-corner, a trench below the 2D gap, a bowl between pillars B and C, the East building and
+corner, the 2D gap's valley widened into the bowl between pillars B and C, the East building and
 pillars A-D.
 
 Frame: x east, y north, origin at the map centre; metres unless a name ends in _MM.
@@ -33,9 +33,9 @@ RIM_Z = 130.0
 BELT_Z = 20.0
 STRIP_HALF = 6.0
 STRIP_BLEND = 14.0
-TRENCH_X = (24.0, 58.0)
-TRENCH_HALF_Y = 3.0
-TRENCH_FLOOR_Z = -49.0
+VALLEY_X = (18.0, 56.0)
+VALLEY_FLAT_Y = 3.0
+VALLEY_FLOOR_Z = -49.0
 LOWLAND_Z = 1.0
 X_B = 40.0
 LEG_B_GAP = 103.0
@@ -57,10 +57,8 @@ HILL_HALF_X = 12.0
 HILL_BLEND_X = 20.0
 HILL_Y = (60.0, 80.0)
 HILL_FALL_Y = 100.0
-# ISSUE 26-10-26-19 Leg C: skiing from the bowl's north slope never reaches C
-BOWL_FLAT_Y = 6.0
 BOWL_RIPPLE = 0.5
-STRIP_X_MAX = 24.0
+STRIP_X_MAX = 16.0
 BAND_X = (60.0, 138.0)
 BAND_HALF_Y = 10.0
 BAND_RIPPLE = 0.5
@@ -96,7 +94,6 @@ STOPPER_SWEEP_DEG = 90.0
 # ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique
 STOPPER_OVERLAP = 0.15
 SUMMIT_SECTOR_DEG = 10.0
-TRENCH_CUT_CLEARANCE = 0.5
 PILLARS = [
     {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 12, "to_clock": 3,
      "stopper_h": 5.0},
@@ -146,12 +143,12 @@ WALL_Z = (TOP_Z + 5.0, TOP_Z + 11.0)
 ORB_R = 1.5
 ORBS = [(155.25, -56.25, TOP_Z + 16.0), (152.5, -42.5, TOP_Z + 14.0),
         (149.75, -28.75, TOP_Z + 12.0)]
-BOWL_ZONE = {"x": (24.0, 56.0), "y": (-56.0, 56.0), "z": (-40.0, 30.0)}
+BOWL_ZONE = {"x": (24.0, 56.0), "y": (-56.0, 56.0), "z": (-52.0, 30.0)}
 ROOF_EDGE_SPAWN = (143.0, 11.0)
 SPAWN_HALF_SPAN = 1.0
 
-# The 2D course profile along y = 0 (x = -270 + 2 * i for i in 0..147, the cliff down to the
-# trench floor included), metres.
+# The 2D course profile along y = 0 (x = -270 + 2 * i for i in 0..143, ending at the kicker lip
+# above the valley), metres.
 STRIP_PROFILE_M = [
     17.878, 17.572, 17.326, 17.146, 17.036, 17.0, 17.036, 17.146, 17.326, 17.572, 17.878,
     18.236, 18.638, 19.072, 19.53, 20.0, 20.47, 20.928, 21.362, 21.764, 22.122, 22.428, 22.674,
@@ -165,7 +162,7 @@ STRIP_PROFILE_M = [
     21.0, 20.964, 20.854, 20.674, 20.428, 20.122, 19.764, 19.362, 18.928, 18.47, 18.0, 17.53,
     17.072, 16.754, 16.704, 16.93, 17.554, 17.75, 16.946, 15.75, 14.684, 13.5, 12.184, 10.75,
     9.25, 7.75, 6.316, 5.0, 3.816, 2.75, 1.75, 0.624, -0.802, -1.5, -1.052, 0.124, 1.0, 1.75,
-    2.566, -10.5, -23.434, -36.25, -49.0,
+    2.566,
 ]
 
 
@@ -251,9 +248,20 @@ def hill_z(x, y):
     return lerp(base_z(x, y), HILL_Z, wx * wy)
 
 
-def bowl_z(x, y):
-    return (HILL_Z * smoothstep((abs(y) - BOWL_FLAT_Y) / (HILL_Y[0] - BOWL_FLAT_Y))
-            + BOWL_RIPPLE * math.sin(2 * math.pi * x / 24) * math.cos(2 * math.pi * y / 24))
+def valley_z(x, y):
+    """The valley's cross-section: flat at VALLEY_FLOOR_Z for |y| <= VALLEY_FLAT_Y, rising to
+    HILL_Z at |y| = HILL_Y[0], with a ripple that fades in off the flat floor."""
+    ay = abs(y)
+    rise = smoothstep((ay - VALLEY_FLAT_Y) / (HILL_Y[0] - VALLEY_FLAT_Y))
+    ripple = math.sin(2 * math.pi * x / 24) * math.cos(2 * math.pi * y / 24)
+    return (VALLEY_FLOOR_Z + (HILL_Z - VALLEY_FLOOR_Z) * rise
+            + BOWL_RIPPLE * ripple * smoothstep((ay - VALLEY_FLAT_Y) / 10.0))
+
+
+def valley_end_blend(y):
+    """How far (metres) the valley's x ends ease into the surroundings at y: 0 (sheer) for
+    |y| <= 4, 12 beyond |y| = 12."""
+    return 12.0 * smoothstep((abs(y) - 4.0) / 8.0)
 
 
 def strip_z(x):
@@ -265,9 +273,13 @@ def terrain_m(x, y):
     z = max(z, volcano_z(x, y))
     z = max(z, belt_z(x, y))
     z = max(z, hill_z(x, y))
-    if abs(y) <= HILL_Y[0] and abs(x - X_B) <= HILL_BLEND_X:
-        z = lerp(bowl_z(x, y), z,
-                 smoothstep((abs(x - X_B) - HILL_HALF_X) / (HILL_BLEND_X - HILL_HALF_X)))
+    if abs(y) <= HILL_Y[0]:
+        outside = max(VALLEY_X[0] - x, x - VALLEY_X[1], 0.0)
+        w = valley_end_blend(y)
+        if outside == 0.0:
+            z = valley_z(x, y)
+        elif outside < w:
+            z = lerp(valley_z(x, y), z, smoothstep(outside / w))
     if x <= STRIP_X_MAX and abs(y) <= STRIP_BLEND:
         z = lerp(strip_z(x), z, smoothstep((abs(y) - STRIP_HALF) / (STRIP_BLEND - STRIP_HALF)))
     if BAND_X[0] <= x <= BAND_X[1] and abs(y + Y_N) <= BAND_HALF_Y:
@@ -387,28 +399,15 @@ def summit_sectors():
     return out
 
 
-def trench_cut_top():
-    """Just above the highest terrain over the trench footprint, metres."""
-    top = max(terrain_m(x, y)
-              for x in range(int(TRENCH_X[0]), int(TRENCH_X[1]) + 1)
-              for y in range(-int(TRENCH_HALF_Y), int(TRENCH_HALF_Y) + 1))
-    return top + TRENCH_CUT_CLEARANCE
-
-
 def regions():
     cx, cy = mm(CRATER_C[0]), mm(CRATER_C[1])
-    tx0, tx1 = mm(TRENCH_X[0]), mm(TRENCH_X[1])
-    ty = mm(TRENCH_HALF_Y)
     summit = [{"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
                "points_mm": points, "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(RIM_Z)}
               for points in summit_sectors()]
     return summit + [
         {"shape": "circle", "sign": "void", "extent": "z_span", "base_layer": 0,
          "center_mm": [cx, cy], "radius_mm": mm(CRATER_R),
-         "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(TERRACE_Z + TRENCH_CUT_CLEARANCE)},
-        {"shape": "polygon", "sign": "void", "extent": "z_span", "base_layer": 0,
-         "points_mm": [[tx0, -ty], [tx1, -ty], [tx1, ty], [tx0, ty]],
-         "z_min_mm": mm(TRENCH_FLOOR_Z), "z_max_mm": mm(trench_cut_top())},
+         "z_min_mm": mm(TERRACE_Z - 2), "z_max_mm": mm(TERRACE_Z + 0.5)},
     ]
 
 def box(x0, x1, y0, y1, z0, z1, yaw_deg=None):
@@ -551,7 +550,7 @@ def zones():
             out.append(course(name, poly(xs[0], xs[1], -OLD_ZONE_HALF_Y, OLD_ZONE_HALF_Y), z0, z1))
     out.append(course("gap", poly(GAP_ZONE_X[0], GAP_ZONE_X[1], -GAP_ZONE_HALF_Y, GAP_ZONE_HALF_Y),
                       FLOOR_Z, FLOOR_Z + ZONE_H))
-    out.append(course("valley", poly(TRENCH_X[0], TRENCH_X[1], -TRENCH_HALF_Y, TRENCH_HALF_Y),
+    out.append(course("valley", poly(VALLEY_X[0], VALLEY_X[1], -VALLEY_FLAT_Y, VALLEY_FLAT_Y),
                       VALLEY_ZONE_Z[0], VALLEY_ZONE_Z[1]))
     for i, room in enumerate(ROOMS):
         wall = room["x"][0] - WALL_T
