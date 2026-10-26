@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -31,6 +32,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -600,6 +602,39 @@ TEST_F(FrameAssemblyTest, ScoreboardShowsWhileTabIsHeldAtThePump) {
     FrameAssembly const held = assemble();
     EXPECT_TRUE(held.overlays.show_scoreboard);
     EXPECT_TRUE(buildAssembledScene(held, ColorPalette{}).show_scoreboard);
+}
+
+// ui::TutorialView::show_teams: while false in a tutorial the scoreboard is one table (every row
+// team 0); once true, and outside a tutorial, rows keep their teams.
+TEST_F(FrameAssemblyTest, TutorialScoreboardIsOneTableUntilTeamsShow) {
+    PlayerScore ego_row;
+    ego_row.agent_id = 1;
+    ego_row.team_id = 2;
+    PlayerScore boss_row;
+    boss_row.agent_id = 2;
+    boss_row.team_id = 1;
+    m_view->stats = std::make_shared<std::vector<PlayerScore> const>(
+        std::vector<PlayerScore>{ego_row, boss_row});
+    m_view->local.has_body = true;
+    m_in.held_keys[k_key_tab] = true;
+    begin();
+
+    auto const teams = [](FrameAssembly const& a) {
+        std::vector<int> out;
+        for (ScoreRow const& row : a.overlays.scoreboard) out.push_back(row.team_id);
+        std::ranges::sort(out);
+        return out;
+    };
+    EXPECT_EQ(teams(assemble()), (std::vector<int>{1, 2})) << "outside a tutorial";
+
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    tutorial.show_teams = false;
+    m_context.tutorial = &tutorial;
+    EXPECT_EQ(teams(assemble()), (std::vector<int>{0, 0}));
+
+    tutorial.show_teams = true;
+    EXPECT_EQ(teams(assemble()), (std::vector<int>{1, 2}));
 }
 
 TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
