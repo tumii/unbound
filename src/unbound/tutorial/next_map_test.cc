@@ -41,16 +41,20 @@ constexpr double k_quantum = 0.002;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
+/// \brief The baked generated tutorial map, loaded once.
 GameMap const& nextMap() {
     static GameMap const k_map = loadMap("maps/tutorial_next.fpsmap");
     return k_map;
 }
 
+/// \brief The baked old tutorial map, loaded once.
 GameMap const& oldMap() {
     static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
     return k_map;
 }
 
+/// \brief Whether (x, y, z) in metres is inside the column's solid intervals or any
+///   structure of `map`.
 bool solidAt(GameMap const& map, double x_m, double y_m, double z_m) {
     if (pointInSolidColumn(map, x_m * 1000.0 * mm, y_m * 1000.0 * mm, z_m * 1000.0 * mm)) {
         return true;
@@ -60,9 +64,11 @@ bool solidAt(GameMap const& map, double x_m, double y_m, double z_m) {
                        [&](StructurePrimitive const& s) { return structureContainsPoint(s, p); });
 }
 
+/// \brief solidAt on the generated map.
 bool solidAt(double x_m, double y_m, double z_m) { return solidAt(nextMap(), x_m, y_m, z_m); }
 
-// The highest solid surface at (x, y) at or below `from_z_m`, metres, to 1 mm.
+/// \brief The highest solid surface at (x, y) at or below `from_z_m`, metres, to 1 mm.
+/// \pre Some z at or below `from_z_m` is solid.
 double surfaceBelow(GameMap const& map, double x_m, double y_m, double from_z_m) {
     double z = from_z_m;
     while (!solidAt(map, x_m, y_m, z)) z -= 0.25;
@@ -75,10 +81,13 @@ double surfaceBelow(GameMap const& map, double x_m, double y_m, double from_z_m)
     return lo;
 }
 
+/// \brief surfaceBelow on the generated map.
 double surface(double x_m, double y_m, double from_z_m = 200.0) {
     return surfaceBelow(nextMap(), x_m, y_m, from_z_m);
 }
 
+/// \brief Layer 0's terrain height at (x, y) of `map`, metres (regions and structures
+///   ignored).
 double layer0(GameMap const& map, double x_m, double y_m) {
     return layerSurfaceAt(map, 0, x_m * 1000.0 * mm, y_m * 1000.0 * mm)
                .height_mm.numerical_value_in(mm) /
@@ -108,13 +117,17 @@ TEST(TutorialNextMapTest, ProfileKnotsSampleWithinTheirBands) {
         double tol;
     };
     std::vector<Knot> const knots = {
-        {-164.0, 20.0, 3.1}, {-150.0, 20.0, 3.1}, {-120.0, 12.0, 3.1}, {-90.0, 12.0, 3.1},
-        {-70.0, 18.0, 3.1},  {-26.0, 18.0, 0.6},  {6.0, -2.0, 0.6},    {16.0, 3.0, 0.6},
+        {-164.0, 20.0, 3.1}, {-150.0, 20.0, 3.1}, {-120.0, 12.0, 3.1},
+        {-90.0, 12.0, 3.1},  {-70.0, 18.0, 3.1},  {-26.0, 18.0, 0.6},
+        {6.0, -2.0, 0.6},    {16.0, 3.0, 0.6},    {24.0, -49.0, 0.6},
     };
     for (Knot const& k : knots) {
         EXPECT_NEAR(layer0(nextMap(), k.x, 0.0), k.z, k.tol) << "x=" << k.x;
     }
     EXPECT_GT(layer0(nextMap(), 16.0, 0.0) - surface(40.0, 0.0), 50.0);
+    for (double x = 16.0; x < 24.0; x += 2.0) {
+        EXPECT_GT(surface(x, 0.0, 10.0), surface(x + 2.0, 0.0, 10.0)) << "x=" << x;
+    }
 }
 
 // -- Trench ----------------------------------------------------------------------------------
@@ -299,8 +312,10 @@ TEST(TutorialNextMapTest, SpawnZoneSpansContainTheirSurface) {
 
 // -- Physics ---------------------------------------------------------------------------------
 
+/// \brief Metres to whole millimetres, rounded.
 std::int64_t toMm(double m) { return std::llround(m * 1000.0); }
 
+/// \brief The highest feet z among `samples`, metres. \pre `samples` is not empty.
 double highestZ(std::vector<course_dims::Sample> const& samples) {
     std::int64_t top = samples.front().z_mm;
     for (course_dims::Sample const& s : samples) top = std::max(top, s.z_mm);
@@ -349,6 +364,8 @@ TEST(TutorialNextMapPhysicsTest, NoSuitClimbsOutOfTheTrench) {
     }
 }
 
+/// \brief Whether any sample after the settled one is grounded on B's cap (within R_CAP of
+///   its centre, at most 1 m below TOP_Z).
 bool landsOnB(std::vector<course_dims::Sample> const& samples) {
     return std::any_of(samples.begin() + 1, samples.end(), [](course_dims::Sample const& s) {
         double const x = static_cast<double>(s.x_mm) / 1000.0;
@@ -358,6 +375,7 @@ bool landsOnB(std::vector<course_dims::Sample> const& samples) {
     });
 }
 
+/// \brief A light-suit manoeuvre from 2 m inside A's west edge, heading -x, flying `plan`.
 course_dims::Maneuver fromA(course_dims::FlightPlan const& plan) {
     course_dims::Maneuver m;
     m.suit = suit::SuitType::k_light;
@@ -395,21 +413,6 @@ TEST(TutorialNextMapPhysicsTest, LightDiscJumpReachesB) {
         if (landed) break;
     }
     EXPECT_TRUE(landed);
-}
-
-TEST(TutorialNextMapPhysicsTest, JetTicksDefaultsToTheWholeRunAndZeroHoldsNoJet) {
-    EXPECT_EQ(course_dims::FlightPlan{}.jet_ticks, -1);
-    GameMap const probe = course_dims::probeMap();
-    course_dims::Maneuver m;
-    m.feet_x_mm = course_dims::k_climb_spot_x_mm;
-    m.plan.forward = false;
-    m.max_ticks = 400;
-    m.plan.jet_ticks = 0;
-    double const no_jet = highestZ(course_dims::runManeuver(probe, m));
-    m.plan.jet_ticks = -1;
-    m.plan.thrust_z = 0;
-    double const jump_only = highestZ(course_dims::runManeuver(probe, m));
-    EXPECT_LE(no_jet, jump_only);
 }
 
 }  // namespace

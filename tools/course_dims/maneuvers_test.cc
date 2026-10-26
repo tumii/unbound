@@ -101,7 +101,6 @@ TEST(RunManeuverTest, BoundedJetHoldMatchesTheWholeRunUntilItsRelease) {
     std::vector<Sample> const held = runManeuver(map(), jetHold(-1));
     std::vector<Sample> const bounded = runManeuver(map(), jetHold(k_hold));
     ASSERT_EQ(held.size(), bounded.size());
-    // Ticks 0..jump_tick+hold run the same inputs: the state before the release tick agrees.
     std::size_t const same = 4 + k_hold + 1;
     for (std::size_t i = 0; i < same; ++i) EXPECT_EQ(held[i], bounded[i]) << "sample " << i;
     EXPECT_NE(held, bounded);
