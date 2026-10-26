@@ -157,7 +157,7 @@ opens at the first 3D view step, X (slice/side view) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
 pistol; the disc launcher after the first hit on the shielded box, slots 2/3
-with it; the grenade throw at the grenade step in room 3). The first phase asks your name in a WELCOME dialog: Enter
+with it; the grenade throw at the grenade step in room 3; attach (ski + side key) from leg A, after the key setup; leg D puts the rubber grenade and leg E the grapple on the arm, refilled on every respawn). The first phase asks your name in a WELCOME dialog: Enter
 confirms it (same as "Start", only with a non-blank name). The SHIELDS and
 GRENADES popups close with Enter or "Got it", not during their first second.
 While a dialog or popup is open the game gets no input, Escape included.

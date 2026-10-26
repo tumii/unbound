@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D13, O7
+Next: D17, O8
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -18,6 +18,10 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D10: Ran the round-2 reviewer and the art critic in parallel rather than one after the other; both judged the same commit.
 - D11: No art-critic pass on 2d-rooms: the scene viewer has no tutorial mode and the blocks are spawned by the director at runtime, so none of the visible changes (melee row, prompts, doorway boxes, grenade targets, team colours, one-table scoreboard) can be photographed; all of them are in P-MOD-14 instead. The map geometry only changed its name.
 - D12: The 2d-rooms coder's half-staged step-4 commit (25117bb does not build alone; 6516284 completes it) stays in history; it tried an amend, which the permission classifier refused, as the orchestration rules require.
+- D13: Third batch: `PLAN-tutorial-legs.md` (Pair normal) alone; it resolves issue 26-10-26-15 by the developer's decision recorded in the plan (technique gate, gap stays 103 m). Committed to `main` first.
+- D14: Legs review must-fix: `setAgentArm` wrote the grapple or rubber grenade into `weapons[k_arm]`, as the plan's API sketch said, which made the arm slot selectable as a weapon during legs D and E; decided to keep the spawn-state invariant instead (the arm slot holds an entry only for a weapon arm) and sent it as round 1 with three header contract gaps.
+- D15: Ski to C (the plan's map test never lands on C: every run ends on the trench floor) filed as issue 26-10-26-19 under the plan's own fail-stop (no map reshaping), not a fix round.
+- D16: Legs reviewer and art critic ran in parallel on the same commit; the critic's second batch (eye-height views) settled both its should-fix items.
 
 ## Open points for the developer
 
@@ -25,6 +29,7 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
 - O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table) and P-MOV-12 (jump and jet on one frame).
 - O4: Map-east leg B: the developer first chose a gap derived from no-disc landings; the coder showed none fits (a light suit holding jet pulses on and lands without a disc anywhere from ~103 to ~221 m; best disc flights light 214.6, medium 125.9, heavy 100.0 m), so the developer chose to merge at 103 m and defer. Decision open in issue 26-10-26-15.
+- O7: Legs: leg C as built probably cannot be done by skiing (issue 26-10-26-19); playtest P-MOD-15 and decide the bowl/trench or the lesson.
 - O6: Playtest P-MOD-14 is now the whole new tutorial (rooms, melee, teams); P-MAP-25 is the map geometry under its new name `tutorial`.
 - O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
 
@@ -68,3 +73,10 @@ The tutorial now plays on the generated map (renamed `tutorial`, old map gone): 
 
 MERGED dfb13c9, 482 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet and maps bullet (trimmed to stay under 45 KB); issues touched: 26-10-26-14 closed by the coder, 26-10-26-18 filed with code link, 26-10-26-15/16/17 and 26-08-03-00 paths renamed to the `tutorial` map (26-10-26-17 file and link retitled); PLAYTEST touched: P-MOD-14 rewritten for the new tutorial, P-MAP-25 renamed; KEYS touched: Tutorial section (melee step, Z at the 3D step, X only after completion, grenade at room 3); MAP touched: tutorial section (generated map, `:tutorial_map_test`); plan deleted; worktree and branch removed; no journals.
+
+### PLAN-tutorial-legs (Pair normal)
+
+After the boss the tutorial goes balcony, roof, then legs A-E (wall ride over three floating walls, blast jump A to B, ski across the bowl to C, rubber bounce to D, grapple over three orbs to the roof), with a technique latch, row hints, arm grants and a full pouch on every respawn; `GameServer::setAgentArm`; `runScripted` in course_dims; issue 26-10-26-15 closed (technique gate, gap 103 m). One round (arm-slot invariant plus three contract gaps); tester added a real disc-jump leg B test end to end; art critic mergeable (taste only). Ski to C is red and deferred (issue 26-10-26-19).
+
+MERGED 5f108fe, 482 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (trimmed to stay under 45 KB); issues touched: 26-10-26-15 closed by the coder, 26-10-26-18 item (a) closed by the coder and its Where line updated, 26-10-26-19 and 26-10-26-20 filed with code links; PLAYTEST touched: P-MOD-15 (legs), P-MAP-25 no longer names the closed issue; KEYS touched: Tutorial section (attach from leg A, arm grants); MAP touched: course_dims `runScripted`; plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-legs/`.
