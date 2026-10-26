@@ -1405,5 +1405,21 @@ TEST(TutorialMapPhysicsTest, EverySuitWalksFromTheCraterFloorIntoTheTunnel) {
     }
 }
 
+// The hole cells at both tunnel ends have no ceiling layers and a pocket under them: the end boxes
+// must close their footprint, so beside the tunnel the first surface down is never the pocket.
+TEST(TutorialMapTunnelTest, TheEndBoxesCloseTheHoleCellsBesideTheTunnel) {
+    for (auto const [y0, y1] : {std::pair{-19.9, -18.1}, std::pair{208.1, 209.9}}) {
+        for (double y = y0; y <= y1; y += 0.25) {
+            for (double side : {-1.0, 1.0}) {
+                for (double u = k_tunnel_half_w; u <= k_tunnel_half_w + 3.0; u += 0.25) {
+                    double const x = k_tunnel_x + side * u;
+                    EXPECT_GE(surface(x, y, k_ceiling_z - 0.5), k_tunnel_floor_z - 0.01)
+                        << x << "," << y;
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
