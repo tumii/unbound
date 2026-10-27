@@ -1027,6 +1027,52 @@ TEST(TutorialDirectorTest, MarkerIsTheActiveTargetZonesBoxAndAbsentOtherwise) {
     EXPECT_FALSE(h.director.view().marker.has_value());
 }
 
+// ui::TutorialView::lit_sign is CourseMap::lit_sign of the active row; nullopt once completed.
+TEST(TutorialDirectorTest, LitSignIsTheActiveRowsCourseSignAndNoneOnceCompleted) {
+    Harness h;
+    h.tick();
+    std::vector<tutorial::Phase> lit_phases;
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        EXPECT_EQ(h.director.view().lit_sign,
+                  tutorialCourse().lit_sign[static_cast<std::size_t>(phase)])
+            << "phase " << static_cast<int>(phase);
+        if (h.director.view().lit_sign.has_value()) lit_phases.push_back(phase);
+        if (phase == tutorial::Phase::k_roof || phase == tutorial::Phase::k_map) {
+            EXPECT_FALSE(h.director.view().lit_sign.has_value()) << static_cast<int>(phase);
+        }
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    EXPECT_FALSE(h.director.view().lit_sign.has_value());
+    EXPECT_EQ(lit_phases,
+              (std::vector<tutorial::Phase>{tutorial::Phase::k_leg_a, tutorial::Phase::k_leg_b,
+                                            tutorial::Phase::k_leg_c, tutorial::Phase::k_leg_d,
+                                            tutorial::Phase::k_leg_e, tutorial::Phase::k_pipe,
+                                            tutorial::Phase::k_armory}));
+}
+
+// Smoke: an idle ego on the roof sees no lit sign; once the roof row completes the letter "A"
+// glows.
+TEST(TutorialDirectorTest, SmokeIdleEgoFromTheRoofIntoLegALightsTheLetterA) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_roof);
+    for (int i = 0; i < 10; ++i) {
+        h.tick();
+        ASSERT_EQ(h.director.phase(), tutorial::Phase::k_roof);
+        EXPECT_FALSE(h.director.view().lit_sign.has_value());
+    }
+    completeActivePhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_leg_a);
+    for (int i = 0; i < 10; ++i) {
+        h.tick();
+        ASSERT_TRUE(h.director.view().lit_sign.has_value());
+        MapSign const& sign = tutorialMap().signs[*h.director.view().lit_sign];
+        EXPECT_EQ(sign.content.source, SignSource::k_text);
+        EXPECT_EQ(sign.content.text, "A");
+    }
+}
+
 TEST(TutorialDirectorTest, TasksRunFromTheGroupStartToTheActivePhase) {
     Harness h;
     h.tick();
