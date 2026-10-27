@@ -14,6 +14,7 @@ cc_library(
     hdrs = [
         "box_section.hpp",
         "map_data.hpp",
+        "map_sign.hpp",
         "pipe_bend.hpp",
         "play_bounds.hpp",
         "region.hpp",
@@ -24,6 +25,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:game_mode",
+        "//unbound/common:sign_content",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/structure:layer_style",
@@ -460,6 +462,9 @@ cc_library(
         ":world",
         "//third_party/json",
         "//third_party/stb:stb_image",
+        "//unbound/common:sign_content",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/structure:structure_primitive",
     ],
 )

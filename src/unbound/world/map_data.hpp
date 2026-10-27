@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -95,6 +96,9 @@ struct GameMap {
     std::vector<MapZone> zones;
     std::vector<MapObjective> objectives;
 
+    // Text signs the 3D view draws, in manifest order; render-only, never in the sim.
+    std::vector<MapSign> signs;
+
     // Per-cell region index (a bake product, not hand-populated): the ascending
     // ids of regions overlapping grid cell c's square live at
     // region_index_ids[region_index_offsets[c] .. region_index_offsets[c+1]).
@@ -159,7 +163,8 @@ GameMap loadMap(std::string const& path);
 /// \brief Writes a GameMap to disk in the .fpsmap binary format.
 /// \detail Used by map generation tools, not by the running game. Every StructurePrimitive field,
 ///   including the render-only grid_offset_x/y/z_mm, start_joined and end_joined, and the pipe
-///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap.
+///   fields slope, bend_radius_mm and bend_rad, round-trips through saveMap/loadMap; so does every
+///   MapSign field (signs follow the objectives in the file), `yaw_rad` absent or present.
 void saveMap(GameMap const& map, std::string const& path);
 
 /// \brief Samples layer 0's height and normal at world (x, y), given in

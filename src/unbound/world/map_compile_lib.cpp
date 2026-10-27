@@ -22,6 +22,8 @@
 #include "src/unbound/world/structure_reflect.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "stb_image.h"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 
 namespace unbound {
@@ -457,6 +459,87 @@ MapObjective parseObjective(json const& o, ObjectivePlacement* placement) {
     out.y_mm = pos[1];
     out.z_mm = pos[2];
     placement->ground_relative = optBool(o, "ground_relative", false, "objective.ground_relative");
+    return out;
+}
+
+// A sign's failure, "manifest.signs[<index>]: <reason>".
+[[noreturn]] void failSign(std::size_t index, std::string const& reason) {
+    fail("manifest.signs[" + std::to_string(index) + "]: " + reason);
+}
+
+// A literal sign text: non-empty, printable ASCII and '\n' only.
+void validateSignText(std::size_t index, std::string const& text) {
+    if (text.empty()) failSign(index, "text is empty");
+    for (char const c : text) {
+        auto const byte = static_cast<unsigned char>(c);
+        if (c != '\n' && (byte < 0x20U || byte > 0x7EU)) {
+            failSign(index, "text holds a character outside printable ASCII");
+        }
+    }
+}
+
+// One "signs" entry: exactly one of text/weapon/suit (weapon and suit with "show"), the text
+// block's centre, cap height and the optional yaw, colour and draw distance.
+MapSign parseSign(json const& j, std::size_t index) {
+    if (!j.is_object()) failSign(index, "expected an object");
+    bool const has_text = j.contains("text");
+    bool const has_weapon = j.contains("weapon");
+    bool const has_suit = j.contains("suit");
+    if (static_cast<int>(has_text) + static_cast<int>(has_weapon) + static_cast<int>(has_suit) !=
+        1) {
+        failSign(index, "needs exactly one of text, weapon, suit");
+    }
+    for (auto const& [key, value] : j.items()) {
+        bool const known = key == "text" || key == "weapon" || key == "suit" ||
+                           (key == "show" && !has_text) || key == "position_mm" ||
+                           key == "height_mm" || key == "yaw_deg" || key == "color" ||
+                           key == "max_distance_mm";
+        if (!known) failSign(index, "unknown field \"" + key + "\"");
+    }
+    std::string const ctx = "manifest.signs[" + std::to_string(index) + "]";
+    MapSign out;
+    if (has_text) {
+        out.content.source = SignSource::k_text;
+        out.content.text = readString(j.at("text"), (ctx + ".text").c_str());
+        validateSignText(index, out.content.text);
+    } else {
+        bool stats = false;
+        std::string const show = j.contains("show") && j.at("show").is_string()
+                                     ? j.at("show").get<std::string>()
+                                     : std::string();
+        if (show == "stats") {
+            stats = true;
+        } else if (show != "name") {
+            failSign(index, "show must be name or stats");
+        }
+        if (has_weapon) {
+            std::string const token = readString(j.at("weapon"), (ctx + ".weapon").c_str());
+            std::optional<weapon::WeaponType> const w = weapon::weaponFromName(token);
+            if (!w.has_value() || *w == weapon::WeaponType::k_none) {
+                failSign(index, "unknown weapon \"" + token + "\"");
+            }
+            out.content.source = stats ? SignSource::k_weapon_stats : SignSource::k_weapon_name;
+            out.content.weapon = *w;
+        } else {
+            std::string const token = readString(j.at("suit"), (ctx + ".suit").c_str());
+            std::optional<suit::SuitType> const t = suit::suitFromName(token);
+            if (!t.has_value()) failSign(index, "unknown suit \"" + token + "\"");
+            out.content.source = stats ? SignSource::k_suit_stats : SignSource::k_suit_name;
+            out.content.suit = *t;
+        }
+    }
+    double pos[3];
+    readVec3Mm(requireMember(j, "position_mm", ctx.c_str()), (ctx + ".position_mm").c_str(), pos);
+    out.x_mm = pos[0];
+    out.y_mm = pos[1];
+    out.z_mm = pos[2];
+    out.height_mm =
+        readNumber(requireMember(j, "height_mm", ctx.c_str()), (ctx + ".height_mm").c_str());
+    if (j.contains("yaw_deg")) {
+        out.yaw_rad = readNumber(j.at("yaw_deg"), (ctx + ".yaw_deg").c_str()) * k_deg_to_rad;
+    }
+    if (j.contains("color")) out.color = parseLayerRgba(j.at("color"), ctx + ".color");
+    out.max_distance_mm = optNumber(j, "max_distance_mm", 0.0, (ctx + ".max_distance_mm").c_str());
     return out;
 }
 
@@ -1541,6 +1624,41 @@ void validateSpawnZones(GameMap const& map) {
     }
 }
 
+// Signs: content as parseSign accepts it, a positive cap height, a non-negative draw distance and
+// a centre inside the map extent (x, y).
+void validateSigns(GameMap const& map) {
+    double const half_w_mm = map.width_m * 1000.0 / 2.0;
+    double const half_h_mm = map.depth_m * 1000.0 / 2.0;
+    for (std::size_t i = 0; i < map.signs.size(); ++i) {
+        MapSign const& sign = map.signs[i];
+        switch (sign.content.source) {
+            case SignSource::k_text:
+                validateSignText(i, sign.content.text);
+                break;
+            case SignSource::k_weapon_name:
+            case SignSource::k_weapon_stats:
+                if (sign.content.weapon == weapon::WeaponType::k_none ||
+                    sign.content.weapon >= weapon::WeaponType::k_count) {
+                    failSign(i, "unknown weapon \"" +
+                                    std::to_string(static_cast<int>(sign.content.weapon)) + "\"");
+                }
+                break;
+            case SignSource::k_suit_name:
+            case SignSource::k_suit_stats:
+                if (sign.content.suit >= suit::SuitType::k_count) {
+                    failSign(i, "unknown suit \"" +
+                                    std::to_string(static_cast<int>(sign.content.suit)) + "\"");
+                }
+                break;
+        }
+        if (!(sign.height_mm > 0.0)) failSign(i, "height_mm must be > 0");
+        if (!(sign.max_distance_mm >= 0.0)) failSign(i, "max_distance_mm must be >= 0");
+        if (std::abs(sign.x_mm) > half_w_mm || std::abs(sign.y_mm) > half_h_mm) {
+            failSign(i, "position outside the map");
+        }
+    }
+}
+
 // The play area (optional): its bounding rectangle must lie within the (mirror-expanded) map
 // extent, and every spawn-zone anchor and objective must lie inside the area itself, so a
 // placement never sits somewhere a suit cannot reach. Runs in the authored (pre-flip/rotate)
@@ -1831,6 +1949,31 @@ json zoneToJson(MapZone const& z, std::vector<RegionPoint> const& points) {
     return j;
 }
 
+json signToJson(MapSign const& sign) {
+    json j;
+    switch (sign.content.source) {
+        case SignSource::k_text:
+            j["text"] = sign.content.text;
+            break;
+        case SignSource::k_weapon_name:
+        case SignSource::k_weapon_stats:
+            j["weapon"] = std::string(weapon::name(sign.content.weapon));
+            j["show"] = sign.content.source == SignSource::k_weapon_stats ? "stats" : "name";
+            break;
+        case SignSource::k_suit_name:
+        case SignSource::k_suit_stats:
+            j["suit"] = std::string(suit::name(sign.content.suit));
+            j["show"] = sign.content.source == SignSource::k_suit_stats ? "stats" : "name";
+            break;
+    }
+    j["position_mm"] = {sign.x_mm, sign.y_mm, sign.z_mm};
+    j["height_mm"] = sign.height_mm;
+    if (sign.yaw_rad.has_value()) j["yaw_deg"] = *sign.yaw_rad / k_deg_to_rad;
+    j["color"] = layerRgbaToJson(sign.color);
+    j["max_distance_mm"] = sign.max_distance_mm;
+    return j;
+}
+
 json objectiveToJson(MapObjective const& o) {
     json j;
     switch (o.kind) {
@@ -2014,6 +2157,12 @@ ManifestSpec parseManifest(std::string const& json_text) {
             spec.objectives.push_back(parseObjective(o, &placement));
             spec.objective_placements.push_back(placement);
         }
+    }
+
+    if (doc.contains("signs")) {
+        json const& signs = doc.at("signs");
+        if (!signs.is_array()) fail("manifest.signs must be an array");
+        for (std::size_t i = 0; i < signs.size(); ++i) spec.signs.push_back(parseSign(signs[i], i));
     }
 
     spec.skybox = parseSkybox(doc);
@@ -2375,6 +2524,18 @@ GameMap transformMapOrientation(GameMap map, bool flip_x, int quarter_turns) {
         o.x_mm = p.x_mm;
         o.y_mm = p.y_mm;
     }
+    for (MapSign& sign : map.signs) {
+        RegionPoint p{sign.x_mm, sign.y_mm};
+        if (flip_x) p.x_mm = -p.x_mm;
+        p = rotatePointQuarterTurns(p, quarter_turns);
+        sign.x_mm = p.x_mm;
+        sign.y_mm = p.y_mm;
+        if (sign.yaw_rad.has_value()) {
+            double yaw = flip_x ? k_pi - *sign.yaw_rad : *sign.yaw_rad;
+            yaw += k_pi / 2.0 * quarter_turns;
+            sign.yaw_rad = std::remainder(yaw, 2.0 * k_pi);
+        }
+    }
 
     if (map.play_bounds.has_value() && map.play_bounds->shape == PlayBoundsShape::k_circle) {
         PlayBoundsMm const& b = *map.play_bounds;
@@ -2592,6 +2753,8 @@ GameMap bakeMap(ManifestSpec const& spec, std::vector<LayerImage> const& images,
     }
     validateZones(map);
     validateSpawnZones(map);
+    map.signs = spec.signs;
+    validateSigns(map);
     map.play_bounds = spec.play_bounds;
     map.bounds_style = spec.bounds_style;
     map.structure_style = spec.structure_style;
@@ -2773,6 +2936,12 @@ std::string serializeManifest(ManifestSpec const& spec) {
         doc["objectives"] = objectives;
     }
 
+    if (!spec.signs.empty()) {
+        json signs = json::array();
+        for (MapSign const& sign : spec.signs) signs.push_back(signToJson(sign));
+        doc["signs"] = signs;
+    }
+
     if (spec.skybox.has_value()) {
         json sb;
         sb["equirect"] = spec.skybox->equirect_path;
@@ -2841,6 +3010,7 @@ void exportMap(GameMap const& map, std::string const& out_dir, std::string const
     spec.spawn_zones = map.spawn_zones;
     spec.zone_placements.assign(map.spawn_zones.size(), ZonePlacement{});
     spec.objectives = map.objectives;
+    spec.signs = map.signs;
     spec.region_points = map.region_points;
     spec.play_bounds = map.play_bounds;
     spec.bounds_style = map.bounds_style;
