@@ -283,6 +283,66 @@ TEST(TutorialMapTest, SlabRoomsAndDoorways) {
     EXPECT_NEAR(surface(132.0, 0.0), k_top_z, 0.001);
 }
 
+// The roof's footprint (ROOF_X, |y| <= ROOF_HALF_Y in the generator), which the outer shell
+// closes from the slab up to the roof.
+constexpr double k_roof_x0 = 70.0;
+constexpr double k_roof_x1 = 156.5;
+constexpr double k_roof_half_y = 15.0;
+constexpr double k_door_h = 4.0;
+
+TEST(TutorialMapTest, TheEastBlocksOuterShellIsClosedAboveTheDoors) {
+    auto const expect_shell = [](double out_x, double out_y, double in_x, double in_y) {
+        for (double z = k_floor_z + k_door_h + 1.0; z <= k_top_z - 2.0; z += 1.0) {
+            EXPECT_TRUE(solidAt(out_x + 0.6 * in_x, out_y + 0.6 * in_y, z))
+                << out_x << "," << out_y << "," << z;
+        }
+    };
+    for (double x = k_roof_x0 + 1.0; x <= k_roof_x1 - 1.0; x += 1.0) {
+        expect_shell(x, k_roof_half_y + 0.5, 0.0, -1.0);
+        expect_shell(x, -k_roof_half_y - 0.5, 0.0, 1.0);
+    }
+    for (double y = -k_roof_half_y + 1.0; y <= k_roof_half_y - 1.0; y += 1.0) {
+        expect_shell(k_roof_x0 - 0.5, y, 1.0, 0.0);
+        expect_shell(k_roof_x1 + 0.5, y, -1.0, 0.0);
+    }
+    EXPECT_FALSE(solidAt(132.0, k_roof_half_y - 0.5, k_floor_z + 2.0)) << "north door";
+    EXPECT_FALSE(solidAt(k_roof_x0 + 0.5, 0.0, k_floor_z + 2.0)) << "west entry";
+}
+
+TEST(TutorialMapTest, TheRoofReachesTheEastMostLegAWall) {
+    for (double y : {-k_roof_half_y + 1.0, 0.0, k_roof_half_y - 1.0}) {
+        EXPECT_NEAR(
+            spawnSurfaceHeight(tutorialMap(), (k_roof_x1 - 0.5) * 1000.0 * mm, y * 1000.0 * mm)
+                .numerical_value_in(mm),
+            k_top_z * 1000.0, 1.0)
+            << y;
+    }
+}
+
+// Each pad is a flat raised top in the C-D band; one cell (2 m) outside it the band lies lower by
+// at least half the pad's rise.
+TEST(TutorialMapTest, TheCdBandPadsAreFlatRaisedSteps) {
+    constexpr double k_pad_half_x = 3.0;
+    constexpr double k_pad_half_y = 2.0;
+    for (double px : {79.0, 119.0}) {
+        double const top = topLayer(tutorialMap(), px, -k_y_n);
+        EXPECT_GT(top, k_lowland_z + k_quantum) << px;
+        for (double dx = -k_pad_half_x; dx <= k_pad_half_x; dx += 1.0) {
+            for (double dy = -k_pad_half_y; dy <= k_pad_half_y; dy += 1.0) {
+                EXPECT_NEAR(topLayer(tutorialMap(), px + dx, -k_y_n + dy), top, k_quantum)
+                    << px + dx << "," << dy;
+            }
+        }
+        double const rise = top - k_lowland_z;
+        for (auto [dx, dy] :
+             {std::pair{k_pad_half_x + 2.0, 0.0}, std::pair{-k_pad_half_x - 2.0, 0.0},
+              std::pair{0.0, k_pad_half_y + 2.0}, std::pair{0.0, -k_pad_half_y - 2.0}}) {
+            EXPECT_LE(topLayer(tutorialMap(), px + dx, -k_y_n + dy), top - rise / 2.0)
+                << px + dx << "," << dy;
+        }
+    }
+}
+
 // -- Pillars ---------------------------------------------------------------------------------
 
 struct Pillar {
@@ -695,6 +755,72 @@ TEST(TutorialMapLegsTest, ASpawnZoneIsLinkedToTheRoofEdge) {
         static_cast<std::int32_t>(&zoneNamed("roof_edge") - tutorialMap().zones.data());
     EXPECT_TRUE(std::any_of(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
                             [&](SpawnZone const& s) { return s.zone_index == index; }));
+}
+
+TEST(TutorialMapLegsTest, TheRoofZoneEndsAtTheEastMostLegAWall) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_FALSE(walls.empty());
+    double east = walls.front().center_x_mm + walls.front().half_x_mm;
+    for (StructurePrimitive const& w : walls) east = std::max(east, w.center_x_mm + w.half_x_mm);
+    EXPECT_NEAR(zoneBox("roof").max_x_mm, east, 1.0);
+}
+
+/// \brief The spawn zone linked to the course zone `name`, or null.
+SpawnZone const* spawnZoneFor(std::string_view name) {
+    auto const index = static_cast<std::int32_t>(&zoneNamed(name) - tutorialMap().zones.data());
+    auto const it = std::find_if(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
+                                 [&](SpawnZone const& s) { return s.zone_index == index; });
+    return it == tutorialMap().spawn_zones.end() ? nullptr : &*it;
+}
+
+bool spawnHolds(SpawnZone const& s, double x_m, double y_m) {
+    return pointInOrOnPlanShape(tutorialMap(), s.footprint, x_m * 1000.0, y_m * 1000.0);
+}
+
+/// \brief Expects `s` to hold (cx, cy) and eight points `r` metres from it.
+void expectSpawnHoldsDisc(SpawnZone const& s, double cx, double cy, double r, char const* what) {
+    EXPECT_TRUE(spawnHolds(s, cx, cy)) << what;
+    for (int i = 0; i < 8; ++i) {
+        double const a = i * std::numbers::pi / 4.0;
+        EXPECT_TRUE(spawnHolds(s, cx + r * std::cos(a), cy + r * std::sin(a))) << what << " " << i;
+    }
+}
+
+TEST(TutorialMapLegsTest, PillarTopSpawnZonesCoverTheTopToWithinOneAndAHalfMetresOfItsRim) {
+    for (Pillar const& p : k_pillars) {
+        SpawnZone const* s = spawnZoneFor(p.zone);
+        ASSERT_NE(s, nullptr) << p.zone;
+        RegionPoint const c = zoneCentre(p.zone);
+        EXPECT_TRUE(spawnHolds(*s, c.x_mm / 1000.0, c.y_mm / 1000.0)) << p.zone;
+        expectSpawnHoldsDisc(*s, p.x, p.y, p.top_r - 1.5, p.zone);
+    }
+}
+
+TEST(TutorialMapLegsTest, TheRoofSpawnZoneCoversTheRoofToWithinOneAndAHalfMetresOfItsEdge) {
+    SpawnZone const* s = spawnZoneFor("roof");
+    ASSERT_NE(s, nullptr);
+    RegionPoint const c = zoneCentre("roof");
+    EXPECT_TRUE(spawnHolds(*s, c.x_mm / 1000.0, c.y_mm / 1000.0));
+    double const x0 = k_roof_x0 + 1.5;
+    double const x1 = k_roof_x1 - 1.5;
+    double const y1 = k_roof_half_y - 1.5;
+    for (int i = 0; i <= 8; ++i) {
+        double const x = x0 + (x1 - x0) * i / 8.0;
+        double const y = -y1 + 2.0 * y1 * i / 8.0;
+        EXPECT_TRUE(spawnHolds(*s, x, y1)) << x;
+        EXPECT_TRUE(spawnHolds(*s, x, -y1)) << x;
+        EXPECT_TRUE(spawnHolds(*s, x0, y)) << y;
+        EXPECT_TRUE(spawnHolds(*s, x1, y)) << y;
+    }
+}
+
+TEST(TutorialMapLegsTest, TheVolcanoBottomSpawnZoneCoversTheBottomToWithinOneAndAHalfMetres) {
+    constexpr double k_volcano_bottom_r = 8.0;
+    SpawnZone const* s = spawnZoneFor("volcano_bottom");
+    ASSERT_NE(s, nullptr);
+    RegionPoint const c = zoneCentre("volcano_bottom");
+    EXPECT_TRUE(spawnHolds(*s, c.x_mm / 1000.0, c.y_mm / 1000.0));
+    expectSpawnHoldsDisc(*s, k_crater_x, k_crater_y, k_volcano_bottom_r - 1.5, "volcano_bottom");
 }
 
 // -- Legs A, C and E: physics --------------------------------------------------------------
