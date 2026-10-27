@@ -760,7 +760,7 @@ TEST(GameConfigTest, FirstPersonTiltPercentOutOfRangeOrNonIntegerWarnsAndKeepsTh
     }
 }
 
-TEST(GameConfigTest, FirstPersonTiltPercentRoundTripsAndIsAGraphicsKey) {
+TEST(GameConfigTest, FirstPersonTiltPercentRoundTripsAndIsAGameKey) {
     for (int const value : {0, 57, 100}) {
         GameConfig custom;
         custom.first_person_tilt_percent = value;
@@ -769,7 +769,7 @@ TEST(GameConfigTest, FirstPersonTiltPercentRoundTripsAndIsAGraphicsKey) {
         EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
         EXPECT_EQ(round.first_person_tilt_percent, value);
     }
-    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, "first_person_tilt_percent = 7\n")
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_game, "first_person_tilt_percent = 7\n")
                   .config.first_person_tilt_percent,
               7);
 }
@@ -2162,16 +2162,15 @@ TEST(GameConfigTest, SpeedUnitSerializesInThePlayerDomainOnly) {
     GameConfig custom;
     custom.speed_unit = "mph";
 
-    std::string const player_text = serializeGameConfigDomain(ConfigSection::k_player, custom);
-    EXPECT_NE(player_text.find("speed_unit = mph"), std::string::npos) << player_text;
-    DomainParseResult const player_round =
-        parseGameConfigDomain(ConfigSection::k_player, player_text);
-    EXPECT_TRUE(player_round.ok());
-    EXPECT_TRUE(player_round.warnings.empty());
-    EXPECT_EQ(player_round.config.speed_unit, "mph");
+    std::string const game_text = serializeGameConfigDomain(ConfigSection::k_game, custom);
+    EXPECT_NE(game_text.find("speed_unit = mph"), std::string::npos) << game_text;
+    DomainParseResult const game_round = parseGameConfigDomain(ConfigSection::k_game, game_text);
+    EXPECT_TRUE(game_round.ok());
+    EXPECT_TRUE(game_round.warnings.empty());
+    EXPECT_EQ(game_round.config.speed_unit, "mph");
 
     for (ConfigSection const domain : allConfigSections()) {
-        if (domain == ConfigSection::k_player) continue;
+        if (domain == ConfigSection::k_game) continue;
         std::string const text = serializeGameConfigDomain(domain, custom);
         EXPECT_EQ(text.find("speed_unit"), std::string::npos)
             << configSectionName(domain) << ": " << text;
@@ -2381,7 +2380,7 @@ TEST(GameConfigTest, ModeRulesFromConfigWithEachNameGivesThatPreset) {
 
 // -- Third-person port keys and direct view bindings ----------------------
 
-TEST(GameConfigTest, ThirdPersonPortKeysRoundTripThroughTheGraphicsDomain) {
+TEST(GameConfigTest, ThirdPersonPortKeysRoundTripThroughTheGameDomain) {
     GameConfig custom;
     custom.third_1_enabled = false;
     custom.third_1_distance_m = GameConfig{}.third_1_distance_m + 0.5;
@@ -2389,14 +2388,14 @@ TEST(GameConfigTest, ThirdPersonPortKeysRoundTripThroughTheGraphicsDomain) {
     custom.third_2_enabled = false;
     custom.third_3_side_m = GameConfig{}.third_3_side_m - 0.5;
     custom.third_3_distance_m = GameConfig{}.third_3_distance_m + 0.75;
-    std::string const text = serializeGameConfigDomain(ConfigSection::k_graphics, custom);
+    std::string const text = serializeGameConfigDomain(ConfigSection::k_game, custom);
     for (int port = 1; port <= 3; ++port) {
         for (std::string const suffix : {"enabled", "distance_m", "height_m", "side_m"}) {
             std::string const key = "third_" + std::to_string(port) + "_" + suffix;
             EXPECT_NE(text.find(key + " ="), std::string::npos) << key;
         }
     }
-    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_graphics, text);
+    DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_game, text);
     ASSERT_TRUE(result.ok());
     EXPECT_TRUE(result.warnings.empty());
     EXPECT_FALSE(result.config.third_1_enabled);
@@ -2416,7 +2415,7 @@ TEST(GameConfigTest, ThirdPersonPortDoublesOutOfRangeWarnAndKeepTheDefault) {
         if (field.key.rfind("third_", 0) != 0) continue;
         auto const* spec = std::get_if<DoubleField>(&field.spec);
         if (spec == nullptr) continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
+        EXPECT_EQ(field.section, ConfigSection::k_game) << field.key;
         for (double const bad : {spec->max + 1.0, spec->min - 1.0}) {
             std::vector<std::string> warnings;
             GameConfig const c = parseGameConfig(

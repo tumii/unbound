@@ -94,16 +94,13 @@ TEST(ConfigMenuSaveAsNameTest, TypedTextWins) {
 
 TEST(ConfigMenuSaveAsNameTest, BothEmptyStaysEmpty) { EXPECT_EQ(resolveSaveAsName("", ""), ""); }
 
-// master_volume_percent must apply live despite living in the otherwise
-// restart-only `graphics` domain (most other graphics fields -- window size,
-// render backend, view mode -- still need a relaunch; window_mode and the
-// fov_* fields are the domain's other live exceptions, see below). It is an
+// master_volume_percent applies live with the rest of the sound domain. It is an
 // INT slider in whole percent: a [0,1] float made the menu's drag widget snap
 // between silent and full.
-TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
+TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveInTheSoundSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "master_volume_percent") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_EQ(field.section, ConfigSection::k_sound);
         EXPECT_TRUE(fieldAppliesLive(field));
         EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_slider_int);
         return;
@@ -111,12 +108,12 @@ TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
     FAIL() << "master_volume_percent missing from the descriptor table";
 }
 
-// All five fov_* fields apply live, despite living in the otherwise restart-only
-// `graphics` domain.
+// All five fov_* fields apply live, despite living in the partly restart-only
+// `game` domain.
 TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     int found = 0;
     for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_graphics || !field.key.starts_with("fov_")) continue;
+        if (field.section != ConfigSection::k_game || !field.key.starts_with("fov_")) continue;
         ++found;
         EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
     }
@@ -185,11 +182,11 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
 }
 
 // first_person_tilt_percent is read off `config` into every frame's
-// scene: a live graphics field, shown without the advanced tick.
-TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGraphicsField) {
+// scene: a live game field, shown without the advanced tick.
+TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGameField) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "first_person_tilt_percent") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_EQ(field.section, ConfigSection::k_game);
         EXPECT_TRUE(fieldAppliesLive(field));
         EXPECT_TRUE(fieldShownInMenu(field, false));
         return;

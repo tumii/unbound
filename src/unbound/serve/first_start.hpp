@@ -65,7 +65,7 @@ inline constexpr char const* k_setup_display_range_text =
 
 /// \brief `config` with the display step's answers applied (graphics and hud domains only).
 /// \detail Sets window_width = `width`, window_height = `height` and window_mode =
-///   windowModeToken(`mode`); for every level render_mode = "3d" and view_mode = "first".
+///   windowModeToken(`mode`); for every level render_mode = "3d"; view_mode is left as it was.
 ///   Per level:
 ///   - k_low: glow_percent 0, suit_model "capsule", death_debris "off";
 ///   - k_medium: glow_percent = GameConfig{}.glow_percent, suit_model "body", death_debris "on";
