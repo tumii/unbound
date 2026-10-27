@@ -462,7 +462,6 @@ cc_library(
         ":world",
         "//third_party/json",
         "//third_party/stb:stb_image",
-        "//unbound/common:sign_content",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/structure:structure_primitive",
