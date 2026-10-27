@@ -130,11 +130,11 @@ struct HoverScript {
 ///   launch's first; else no keys. Launch: jump_pressed on its first tick, jet_held with thrust_z
 ///   +1 for k_hover_climb_ticks ticks, then hover. Hover: while energy > k_bot_empty_fraction *
 ///   max, no keys on ticks with vz > 0 (the climb coasts out) and jet_held with thrust_z 0 on the
-///   others (the jet cancels gravity, so the heavy holds the height where its climb peaked); at or
-///   below it the stage turns to fall and the tick has no keys.
-///   Fall: no keys; the first grounded tick turns to rest (and acts as rest). Outside a walk or a
-///   placement view_yaw keeps the bot's current look. Never fire_pressed, fire_held or
-///   melee_pressed. Deterministic. Pure but for *script.
+///   others (the jet cancels gravity, so the heavy holds the height where its climb peaked, from
+///   rest on flat ground about 4.7 m and always below 6 m above its feet at launch); at or below it
+///   the stage turns to fall and the tick has no keys. Fall: no keys; the first grounded tick turns
+///   to rest (and acts as rest). Outside a walk or a placement view_yaw keeps the bot's current
+///   look. Never fire_pressed, fire_held or melee_pressed. Deterministic. Pure but for *script.
 /// \pre `script` non-null; `bot` is a living heavy.
 [[nodiscard]] PlayerInputState hoverInput(PlayerState const& bot, Vec3Point<ExactLength> anchor,
                                           Vec3Point<ExactLength> protector_target, TickPoint now,

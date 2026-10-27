@@ -10,11 +10,14 @@
 namespace unbound::tutorial {
 namespace {
 
-static_assert(validateLoadout(k_scripted_agents[0].loadout) &&
-                  validateLoadout(k_scripted_agents[1].loadout) &&
-                  validateLoadout(k_scripted_agents[2].loadout) &&
-                  validateLoadout(k_scripted_agents[4].loadout),
-              "every scripted agent's loadout is valid");
+/// \brief Whether every roster loadout passes validateLoadout.
+consteval bool everyRosterLoadoutValid() {
+    for (ScriptedAgent const& agent : k_scripted_agents) {
+        if (!validateLoadout(agent.loadout)) return false;
+    }
+    return true;
+}
+static_assert(everyRosterLoadoutValid(), "every scripted agent's loadout is valid");
 
 /// \brief The horizontal distance from `from` to `to`, mm.
 double horizontalMm(Vec3Point<ExactLength> from, Vec3Point<ExactLength> to) {
