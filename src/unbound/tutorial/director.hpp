@@ -76,7 +76,8 @@ class TutorialDirector {
     ///   (a flying start). Booths: every booth the last afterTick queued is applied in queue order
     ///   (nothing while the ego has no body; the queue then empties). With `set` = the ego's
     ///   spawn.loadout.weapons whose k_arm entry is spawn.arm_weapon (k_none for
-    ///   weapon::k_default_arm_throw) and its current slot: a weapon booth runs boothEquip(booth,
+    ///   weapon::k_default_arm_throw) and its current slot: a weapon booth (k_weapon or
+    ///   k_arm_weapon; a k_arm_weapon booth always goes to the arm) runs boothEquip(booth,
     ///   ego suit, set, slot); refused, nothing changes and one tutor line names the reason
     ///   (k_needs_medium: "The <suit::name, lowercase> suit has no place for a medium weapon. Take
     ///   the medium armour on this floor first."; k_needs_heavy for the protector: "Only the heavy
@@ -89,7 +90,9 @@ class TutorialDirector {
     ///   setAgentSuit(0, booth.suit, result, result slot) (in place, full armor, energy and
     ///   pouch). Each applied booth satisfies k_booth_used and makes the respawn suit the ego's
     ///   suit and the respawn tools the ego's resulting set (loadout form) and slot; those tools
-    ///   survive later anchor moves until the next booth or accepted pick.
+    ///   survive later anchor moves until the next booth or accepted pick. Each applied booth
+    ///   also raises boothPopup(booth) when set (afterTick's popup queue); a refused one raises
+    ///   nothing.
     ///   Target bots: k_booths' entry (EntryEffect::k_spawn_bots) assigns every k_after_delay bot
     ///   of k_scripted_agents k_core_team and spawns it with its roster loadout through
     ///   makeSpawnStateOnSurface and a spawn hold of k_tutorial_spawn_hold_s: the heavy and the
@@ -193,10 +196,10 @@ class TutorialDirector {
     ///   consecutive ticks shows the valley hint. Every phase entry queues that phase's message as
     ///   a tutor line; entering the step after the k_name_answered row first queues "Nice to meet
     ///   you, <name>!" (name, or "friend" when empty). Popups: entering a row with `Step::popup`
-    ///   raises that kind; raising a kind not raised before this run appends it to the popup queue,
+    ///   raises that kind; applying a booth (not refused, beforeTick) raises boothPopup(booth)
+    ///   when set; raising a kind not raised before this run appends it to the popup queue,
     ///   raising it again does nothing; view().popup is the popup of the queue's front (title and
-    ///   body key-substituted, free of
-    ///   `{`), nullopt when the queue is empty.
+    ///   body key-substituted, free of `{`), nullopt when the queue is empty.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 
