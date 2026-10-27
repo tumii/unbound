@@ -166,6 +166,7 @@ TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaBossAndTheGrantingLegs) {
             : p == Phase::k_boss   ? EntryEffect::k_spawn_boss
             : p == Phase::k_arena  ? EntryEffect::k_open_group
             : p == Phase::k_booths ? EntryEffect::k_spawn_bots
+            : p == Phase::k_grab   ? EntryEffect::k_flag_arm
                                    : EntryEffect::k_none;
         EXPECT_EQ(step(p).entry, expected) << i;
     }
@@ -305,7 +306,10 @@ TEST(StepsTest, TheFinaleRowsHaveTheirRulesTargetsAndOneGroupWithKDone) {
         EXPECT_EQ(taskGroup(p), taskGroup(Phase::k_tunnel)) << static_cast<int>(p);
         EXPECT_FALSE(step(p).task.empty()) << static_cast<int>(p);
         EXPECT_FALSE(step(p).message.empty()) << static_cast<int>(p);
-        EXPECT_EQ(weaponsForPhase(p), weaponsForPhase(Phase::k_loadout)) << static_cast<int>(p);
+        auto expected_weapons = weaponsForPhase(Phase::k_loadout);
+        expected_weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_none;
+        EXPECT_EQ(weaponsForPhase(p), expected_weapons) << static_cast<int>(p);
         EXPECT_FALSE(isTechniqueRule(step(p).rule)) << static_cast<int>(p);
     }
     EXPECT_NE(taskGroup(Phase::k_tunnel), taskGroup(Phase::k_loadout));

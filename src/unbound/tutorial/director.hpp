@@ -142,8 +142,13 @@ class TutorialDirector {
     ///   bottom the respawn anchor and pickable); k_grab (k_flag_grabbed) on an events.flags entry
     ///   of kind k_grabbed with agent 0 and flag_team k_core_team, in any tick since its entry
     ///   (the entering tick's events excluded); k_capture (k_flag_captured) on an events.flags
-    ///   entry of kind k_captured with agent 0 since its entry (any flag_team; a timed
-    ///   k_returned has agent 0 too and never counts). Entering k_done (after k_capture)
+    ///   entry of kind k_captured with agent 0 since its entry (the entering tick's events
+    ///   excluded likewise; any flag_team; a timed k_returned has agent 0 too and never counts).
+    ///   k_grab's entry (EntryEffect::k_flag_arm, applied by the next beforeTick) swaps an ego arm
+    ///   that cannot handle a flag to the default throw and queues a tutor line; every director
+    ///   respawn while the k_flags unlock is in force (k_grab on, or completed) does the same
+    ///   after giving the respawn tools, so a booth or loadout pick with the grapple cannot block
+    ///   the grab. Entering k_done (after k_capture)
     ///   completes the course (view().completed). A carrier's death follows the game's flag
     ///   rules; the director does nothing special. Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
@@ -204,6 +209,12 @@ class TutorialDirector {
 
     /// \brief The checklist/prompt/gates/marker/popup for the shell, as of the last afterTick
     ///   (or the initial k_name view before any tick). See ui::TutorialView for the contract.
+    /// \detail `show_flags` is true exactly while the active phase is k_grab or later (the
+    ///   k_flags unlock), or once completed. `glows` holds one disc, the crater glow (the
+    ///   "crater_glow" zone, ui::TutorialView::glows), in every view from the initial one on, at
+    ///   every phase and once completed. `completed` turns true on entering k_done (after
+    ///   k_capture); the shell's completion write (TutorialShell::update's `write_completion`,
+    ///   tutorial/shell_state.hpp) then sets `tutorial_completed = 1`.
     [[nodiscard]] ui::TutorialView const& view() const { return m_view; }
     /// \brief The active phase.
     [[nodiscard]] Phase phase() const { return m_phase; }
@@ -258,6 +269,11 @@ class TutorialDirector {
     ///   pouch); clears the technique latch and the booth presence, so a booth under the fresh
     ///   body counts as entered on the next afterTick.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
+
+    /// \brief When the ego has a body and game::armCanHandleFlag(its arm item) is false: its arm
+    ///   becomes the default throw (setAgentArm(0, k_none)) and k_flag_arm's tutor line is
+    ///   queued. Otherwise, or when setAgentArm refuses, nothing.
+    void ensureFlagArm(GameServer& server);
     /// \brief The weapons and spawn_slot the next (re)spawn uses: the stored tools (an accepted
     ///   pick's row, or the last booth's result), else the active row's.
     [[nodiscard]] RespawnTools respawnTools() const;
