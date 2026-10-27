@@ -1,6 +1,7 @@
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <stdexcept>
@@ -31,6 +32,33 @@ constexpr float k_identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f
 
 constexpr float k_veil_margin_mm = 1'000'000.0f;
 constexpr float k_veil_lift_mm = 1'000.0f;
+
+constexpr float k_tied_channel_ratio = 0.999f;
+
+/// \brief The lit brightness factor the entity shader gives an upward-facing flat sheet under
+///   k_flat_entity_lighting: ambient_sky plus diffuse times the key light's z share (the shader's
+///   k_light_dir (0.4, 0.5, 0.75), normalised).
+float flatTopLight() {
+    float const light_z = 0.75f / std::sqrt(0.4f * 0.4f + 0.5f * 0.5f + 0.75f * 0.75f);
+    return k_flat_entity_lighting.ambient_sky + k_flat_entity_lighting.diffuse * light_z;
+}
+
+/// \brief The emissive peak for a usable zone of fill colour `c`: the lit brightest channel is
+///   raised to min(glowForAlpha(k_faint, 1), 1 / r), r the largest channel ratio to the brightest
+///   that is not tied with it, so every lower channel stays at or below 1 and the hue survives the
+///   clip. 0 for a black fill.
+/// \detail The entity shader adds `c / max(c) * glow` to `c * light`, so every channel scales
+///   with the brightest; only channels tied with the brightest may clip together.
+float usableZoneGlow(SDL_FColor c) {
+    float const peak = std::max({c.r, c.g, c.b});
+    if (peak <= 0.0f) return 0.0f;
+    float target = render::glowForAlpha(render::GlowLevel::k_faint, 1.0f);
+    for (float const channel : {c.r, c.g, c.b}) {
+        float const ratio = channel / peak;
+        if (ratio > 0.0f && ratio < k_tied_channel_ratio) target = std::min(target, 1.0f / ratio);
+    }
+    return std::max(0.0f, target - peak * flatTopLight());
+}
 
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
@@ -270,8 +298,6 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
     SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-    float const usable_glow[4] = {render::glowForAlpha(render::GlowLevel::k_faint, 1.0f), 0.0f,
-                                  0.0f, 0.0f};
 
     for (ZoneDraw const& zone : m_zones) {
         std::uint8_t const dim_team =
@@ -280,6 +306,7 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         SDL_FColor const color =
             spawnZoneColor(opaqueSdlColor(paletteTeam(palette, dim_team).effect), serves_viewer);
         float const zone_color[4] = {color.r, color.g, color.b, color.a};
+        float const usable_glow[4] = {usableZoneGlow(color), 0.0f, 0.0f, 0.0f};
         EntityFragUniforms const frag_uniforms = uniformColorFragUniforms(
             zone_color, glow && serves_viewer ? usable_glow : k_no_zone_glow);
 
