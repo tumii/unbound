@@ -1054,7 +1054,7 @@ constexpr std::array<double, 3> k_pipe_a = {70.0, -12.0, 39.0};
 constexpr std::array<double, 3> k_pipe_b = {-5.0, -22.5, 32.0};
 constexpr double k_pipe_r = 3.0;
 constexpr std::size_t k_pipe_segments = 15;
-/// \brief The pipe segment just past the hole that starts below the axis to catch a sinking rider.
+/// \brief The pipe segment just past the hole, whose start the catch ramp meets.
 constexpr std::size_t k_pipe_catch_segment = 9;
 
 /// \brief The arcs whose axis midpoint lies within 1 m (plan) of the A-B segment, ordered from A.
@@ -1094,17 +1094,7 @@ TEST(TutorialMapArmoryTest, FifteenPipeSegmentsLieInOrderOnTheLineWithEqualSpaci
     double const plan_len = std::hypot(k_pipe_b[0] - k_pipe_a[0], k_pipe_b[1] - k_pipe_a[1]);
     for (std::size_t i = 0; i < arcs.size(); ++i) {
         double const t = (static_cast<double>(i) + 0.5) / static_cast<double>(k_pipe_segments);
-        if (i == k_pipe_catch_segment) {
-            double const end_t =
-                (static_cast<double>(i) + 1.0) / static_cast<double>(k_pipe_segments);
-            double const half_plan = 0.5 * arcs[i].length_mm;
-            EXPECT_LT(arcs[i].center_z_mm / 1000.0,
-                      k_pipe_a[2] + t * (k_pipe_b[2] - k_pipe_a[2]) - 0.1);
-            EXPECT_NEAR((arcs[i].center_z_mm + arcs[i].slope * half_plan) / 1000.0,
-                        k_pipe_a[2] + end_t * (k_pipe_b[2] - k_pipe_a[2]), 0.01);
-        }
         for (std::size_t c = 0; c < 3; ++c) {
-            if (c == 2 && i == k_pipe_catch_segment) continue;
             double const want = k_pipe_a[c] + t * (k_pipe_b[c] - k_pipe_a[c]);
             double const got = c == 0   ? arcs[i].center_x_mm
                                : c == 1 ? arcs[i].center_y_mm
