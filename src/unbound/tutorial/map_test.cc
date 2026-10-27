@@ -663,16 +663,18 @@ bool westOfLegAMidline(StructurePrimitive const& w) {
     return w.center_x_mm < sum / static_cast<double>(walls.size());
 }
 
-TEST(TutorialMapLegsTest, ThreeFlyingWallsAlternateAboutTheirMidline) {
+TEST(TutorialMapLegsTest, TwoFlyingWallsFirstEastThenWestOverlapOneMetre) {
     std::vector<StructurePrimitive> const walls = legAWalls();
-    ASSERT_EQ(walls.size(), 3U);
+    ASSERT_EQ(walls.size(), 2U);
     for (StructurePrimitive const& w : walls) {
         EXPECT_GT(w.half_z_mm, 0.0) << "the top lies above the lower edge";
         EXPECT_GE(w.center_z_mm - w.half_z_mm, k_top_z_mm + 5000.0);
     }
-    EXPECT_TRUE(westOfLegAMidline(walls[0]));
-    EXPECT_FALSE(westOfLegAMidline(walls[1]));
-    EXPECT_TRUE(westOfLegAMidline(walls[2]));
+    EXPECT_FALSE(westOfLegAMidline(walls[0]));
+    EXPECT_TRUE(westOfLegAMidline(walls[1]));
+    double const south_north_end = walls[0].center_y_mm + walls[0].half_y_mm;
+    double const north_south_end = walls[1].center_y_mm - walls[1].half_y_mm;
+    EXPECT_NEAR(south_north_end - north_south_end, 1000.0, 1.0);
 }
 
 /// \brief The leg E orbs: spheres centred above TOP_Z.
@@ -841,7 +843,7 @@ TEST(TutorialMapLegsTest, TheRoofEdgeSpawnZoneComesBeforeTheRoofsThatHoldsIt) {
 // Every suit locks, so the legs can be redone in any suit.
 TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAndTowardIt) {
     std::vector<StructurePrimitive> const walls = legAWalls();
-    ASSERT_EQ(walls.size(), 3U);
+    ASSERT_EQ(walls.size(), 2U);
     for (suit::SuitType const suit : k_suits) {
         for (std::size_t i = 0; i < walls.size(); ++i) {
             StructurePrimitive const& w = walls[i];
