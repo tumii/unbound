@@ -781,6 +781,8 @@ void TutorialDirector::rebuildView() {
     m_view.show_health_bars = has(Unlock::k_health_bars);
     m_view.show_teams = has(Unlock::k_teams);
     m_view.show_flags = has(Unlock::k_flags);
+    m_view.lit_sign =
+        m_completed ? std::nullopt : m_course.lit_sign[static_cast<std::size_t>(m_phase)];
     m_view.marker = std::nullopt;
     if (auto const zone_index = m_course.target_zone[static_cast<std::size_t>(m_phase)];
         zone_index.has_value() && !m_completed) {

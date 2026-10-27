@@ -265,6 +265,9 @@ struct CourseMap {
     std::size_t glow_zone = 0;
     /// Index into map.zones of the zone named k_pipe_hole_zone_name.
     std::size_t pipe_hole_zone = 0;
+    /// Per phase: index into map.signs of the first k_text sign whose text is step(p).sign;
+    /// nullopt for rows without a sign (or when the map lacks it).
+    std::array<std::optional<std::size_t>, k_phase_count> lit_sign{};
     /// Empty iff the map carries a complete course; the indices above mean nothing otherwise.
     std::vector<std::string> problems;
 };
@@ -294,7 +297,11 @@ struct CourseMap {
 ///   k_block_half_thickness_mm (n = blockerSet size)
 ///   -> "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to
 ///   start / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\""
-///   (skipped for a zone that is missing). A missing zone produces only its pass-1 line. Pure.
+///   (skipped for a zone that is missing); (6) per row with a non-empty Step::sign (phase order,
+///   each text once) without a k_text map sign of that text -> "sign \"<text>\" missing".
+///   lit_sign[p] = the index of the first k_text sign in map.signs whose text equals
+///   step(p).sign, nullopt for rows without a sign or when none matches. A missing zone produces
+///   only its pass-1 line. Pure.
 [[nodiscard]] CourseMap resolveCourseMap(GameMap const& map);
 
 /// \brief The zone owners that make exactly `pickable_spawn_zones` pickable among the course's

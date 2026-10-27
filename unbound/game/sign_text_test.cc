@@ -106,18 +106,35 @@ std::string joined(std::vector<std::string> const& lines) {
     return out;
 }
 
+// The first wrap unit of `line`: its first word, with the one-character word after it bound to it.
+std::string firstUnit(std::string const& line) {
+    std::size_t const space = line.find(' ');
+    if (space == std::string::npos) {
+        return line;
+    }
+    std::size_t const next_space = line.find(' ', space + 1);
+    std::size_t const next_size =
+        (next_space == std::string::npos ? line.size() : next_space) - space - 1;
+    return next_size == 1 ? line.substr(0, space + 2) : line.substr(0, space);
+}
+
 // The documented greedy wrap: the lines rejoin to the name, each fits the wrap width unless it is
-// a single word, and no line could have taken the next line's first word.
+// a single unit (a word, or a word with its bound one-character word), no line after the first
+// starts with a one-character word, and no line could have taken the next line's first unit.
 void expectGreedyWrap(std::string_view name, std::vector<std::string> const& lines) {
     ASSERT_FALSE(lines.empty()) << name;
     EXPECT_EQ(joined(lines), sanitized(name));
     for (std::size_t i = 0; i < lines.size(); ++i) {
-        bool const single_word = lines[i].find(' ') == std::string::npos;
-        EXPECT_TRUE(lines[i].size() <= k_sign_wrap_columns || single_word)
+        bool const single_unit = firstUnit(lines[i]) == lines[i];
+        EXPECT_TRUE(lines[i].size() <= k_sign_wrap_columns || single_unit)
             << name << ": " << lines[i];
+        if (i > 0) {
+            EXPECT_GT(lines[i].substr(0, lines[i].find(' ')).size(), 1U)
+                << name << ": line " << i << " starts with a stranded suffix";
+        }
         if (i + 1 < lines.size()) {
-            std::string const next_word = lines[i + 1].substr(0, lines[i + 1].find(' '));
-            EXPECT_GT(lines[i].size() + 1 + next_word.size(), k_sign_wrap_columns)
+            std::string const next_unit = firstUnit(lines[i + 1]);
+            EXPECT_GT(lines[i].size() + 1 + next_unit.size(), k_sign_wrap_columns)
                 << name << ": line " << i << " could hold the next word";
         }
     }
@@ -158,6 +175,25 @@ TEST(SignLines, EveryWeaponAndSuitNameWrapsGreedily) {
     for (suit::SuitType s : allSuits()) {
         expectGreedyWrap(suit::displayName(s), signLines(suitSign(SignSource::k_suit_name, s)));
     }
+}
+
+// A one-character word after another word is bound to it: the line holding it also holds the
+// word before it, whatever the name's length.
+TEST(SignLines, AOneCharacterSuffixStaysWithTheWordBeforeIt) {
+    std::size_t wrapped_with_suffix = 0;
+    for (WeaponType w : allWeapons()) {
+        std::string const name = sanitized(weapon::displayName(w));
+        std::size_t const last_space = name.rfind(' ');
+        if (last_space == std::string::npos || name.size() - last_space - 1 != 1) continue;
+        std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_name, w));
+        ASSERT_FALSE(lines.empty()) << name;
+        std::string const& last = lines.back();
+        EXPECT_GE(last.size(), 3U) << name << ": the suffix stands alone";
+        EXPECT_EQ(last.back(), name.back()) << name;
+        EXPECT_EQ(last[last.size() - 2], ' ') << name;
+        if (lines.size() > 1) ++wrapped_with_suffix;
+    }
+    EXPECT_GT(wrapped_with_suffix, 0U) << "test premise: some suffixed name wraps";
 }
 
 // No word is ever split: each word of a name is a whole word of exactly one line, so a word

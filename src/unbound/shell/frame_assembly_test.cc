@@ -707,6 +707,26 @@ TEST_F(FrameAssemblyTest, FlagMarkersHideOnlyInATutorialWithShowFlagsFalse) {
     EXPECT_TRUE(buildAssembledScene(shown, ColorPalette{}).show_flag_markers);
 }
 
+// ui::TutorialView::lit_sign becomes the scene's lit_signs: one element while set, none while
+// unset and none outside a tutorial.
+TEST_F(FrameAssemblyTest, TutorialLitSignBecomesLitSignsAndNoneOtherwise) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_TRUE(assemble().overlays.lit_signs.empty()) << "outside a tutorial";
+
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    m_context.tutorial = &tutorial;
+    FrameAssembly const unlit = assemble();
+    EXPECT_TRUE(unlit.overlays.lit_signs.empty());
+    EXPECT_TRUE(buildAssembledScene(unlit, ColorPalette{}).lit_signs.empty());
+
+    tutorial.lit_sign = 7;
+    FrameAssembly const lit = assemble();
+    EXPECT_EQ(lit.overlays.lit_signs, (std::vector<std::size_t>{7}));
+    EXPECT_EQ(buildAssembledScene(lit, ColorPalette{}).lit_signs, (std::vector<std::size_t>{7}));
+}
+
 // ui::TutorialView::glows become the scene's course glows in order: centre, radius and colour
 // copied, alpha 1; none outside a tutorial.
 TEST_F(FrameAssemblyTest, TutorialGlowsBecomeCourseGlowsAndNoneOutsideATutorial) {

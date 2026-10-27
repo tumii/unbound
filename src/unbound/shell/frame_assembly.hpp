@@ -154,6 +154,8 @@ struct SceneOverlays {
     std::vector<CourseMarker> course_markers;
     std::vector<CourseProp> course_props;
     std::vector<CourseGlow> course_glows;
+    /// The map signs that glow: {tutorial lit_sign} when the tutorial view sets one, else empty.
+    std::vector<std::size_t> lit_signs;
     bool show_flag_markers = true;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;

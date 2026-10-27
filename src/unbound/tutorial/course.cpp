@@ -344,6 +344,25 @@ CourseMap resolveCourseMap(GameMap const& map) {
             course.boss_spawn = *spawn;
         }
     }
+
+    std::vector<std::string_view> reported;
+    for (std::size_t p = 0; p < k_phase_count; ++p) {
+        std::string_view const text = step(static_cast<Phase>(p)).sign;
+        if (text.empty()) continue;
+        for (std::size_t i = 0; i < map.signs.size(); ++i) {
+            SignContent const& content = map.signs[i].content;
+            if (content.source == SignSource::k_text && content.text == text) {
+                course.lit_sign[p] = i;
+                break;
+            }
+        }
+        if (course.lit_sign[p].has_value() ||
+            std::find(reported.begin(), reported.end(), text) != reported.end()) {
+            continue;
+        }
+        reported.push_back(text);
+        course.problems.push_back("sign \"" + std::string(text) + "\" missing");
+    }
     return course;
 }
 
