@@ -45,18 +45,24 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
 
 std::string_view configSectionName(ConfigSection section) {
     switch (section) {
-        case ConfigSection::k_graphics:
-            return "graphics";
-        case ConfigSection::k_input:
-            return "input";
         case ConfigSection::k_player:
             return "player";
-        case ConfigSection::k_server:
-            return "server";
+        case ConfigSection::k_game:
+            return "game";
+        case ConfigSection::k_graphics:
+            return "graphics";
+        case ConfigSection::k_sound:
+            return "sound";
         case ConfigSection::k_hud:
             return "hud";
+        case ConfigSection::k_input:
+            return "input";
         case ConfigSection::k_loadouts:
             return "loadouts";
+        case ConfigSection::k_recording:
+            return "recording";
+        case ConfigSection::k_server:
+            return "server";
     }
     return "";
 }
@@ -70,8 +76,9 @@ std::optional<ConfigSection> configSectionFromName(std::string_view name) {
 
 std::vector<ConfigSection> const& allConfigSections() {
     static std::vector<ConfigSection> const k_sections = {
-        ConfigSection::k_graphics, ConfigSection::k_input, ConfigSection::k_player,
-        ConfigSection::k_server,   ConfigSection::k_hud,   ConfigSection::k_loadouts,
+        ConfigSection::k_player,   ConfigSection::k_game,      ConfigSection::k_graphics,
+        ConfigSection::k_sound,    ConfigSection::k_hud,       ConfigSection::k_input,
+        ConfigSection::k_loadouts, ConfigSection::k_recording, ConfigSection::k_server,
     };
     return k_sections;
 }
@@ -260,6 +267,12 @@ char const* sectionComment(ConfigSection section) {
             return "-- HUD --";
         case ConfigSection::k_loadouts:
             return "-- Loadouts --";
+        case ConfigSection::k_game:
+            return "-- Game --";
+        case ConfigSection::k_sound:
+            return "-- Sound --";
+        case ConfigSection::k_recording:
+            return "-- Recording --";
     }
     return "";
 }

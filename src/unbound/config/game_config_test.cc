@@ -2494,9 +2494,9 @@ TEST(DomainDiffersTest, CommentsAndSpacingOfTheSourceTextNeverCount) {
     EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, parsed.config, base));
 }
 
-TEST(EnsureNamedConfigFilesTest, WritesAllSixWhenNoneExistAndDiscoveryListsTheName) {
+TEST(EnsureNamedConfigFilesTest, WritesEveryDomainWhenNoneExistAndDiscoveryListsTheName) {
     std::string const dir = freshNamedSetDir("ensure_named_all_six");
-    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))
             << configSectionName(domain);
@@ -2509,7 +2509,7 @@ TEST(EnsureNamedConfigFilesTest, WritesAllSixWhenNoneExistAndDiscoveryListsTheNa
 TEST(EnsureNamedConfigFilesTest, CreatesAMissingDirectory) {
     std::string const dir = tempPath("ensure_named_missing_dir");
     removeAllIfExists(dir);
-    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));
     EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", ConfigSection::k_hud)));
 }
 
@@ -2519,7 +2519,7 @@ TEST(EnsureNamedConfigFilesTest, CopiesDefaultsContentForEveryDomainButTheUid) {
     custom.window_width = 1600;
     custom.player_name = "Default Holder";
     writeNamedSet(dir, "default", custom);
-    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));
     GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
     GameConfig const def = loadGameConfigNamedSet(dir, "default");
     for (ConfigSection const domain : allConfigSections()) {
@@ -2530,12 +2530,12 @@ TEST(EnsureNamedConfigFilesTest, CopiesDefaultsContentForEveryDomainButTheUid) {
     EXPECT_EQ(foo.player_name, "Default Holder");
 }
 
-TEST(EnsureNamedConfigFilesTest, LeavesAnExistingFileUntouchedAndWritesTheOtherFive) {
+TEST(EnsureNamedConfigFilesTest, LeavesAnExistingFileUntouchedAndWritesTheOthers) {
     std::string const dir = freshNamedSetDir("ensure_named_one_exists");
     std::string const hud_path = dir + "/" + domainFileName("foo", ConfigSection::k_hud);
     std::string const custom_text = "# hand-made\nhud_element_4 = type=fps anchor=top-left\n";
     writeText(hud_path, custom_text);
-    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 5);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()) - 1);
     EXPECT_EQ(snapshotDir(dir)[domainFileName("foo", ConfigSection::k_hud)], custom_text);
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))
@@ -2545,7 +2545,7 @@ TEST(EnsureNamedConfigFilesTest, LeavesAnExistingFileUntouchedAndWritesTheOtherF
 
 TEST(EnsureNamedConfigFilesTest, ASecondCallWritesNothing) {
     std::string const dir = freshNamedSetDir("ensure_named_twice");
-    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));
     auto const before = snapshotDir(dir);
     EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 0);
     EXPECT_EQ(snapshotDir(dir), before);
@@ -2565,7 +2565,7 @@ TEST(EnsureNamedConfigFilesTest, PlayerFileGetsItsOwnFreshUid) {
     custom.player_uid = generatePlayerUid();
     ASSERT_FALSE(custom.player_uid.empty());
     writeNamedSet(dir, "default", custom);
-    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));
     GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
     EXPECT_FALSE(foo.player_uid.empty());
     EXPECT_NE(foo.player_uid, custom.player_uid);
