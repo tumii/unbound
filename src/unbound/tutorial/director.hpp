@@ -98,6 +98,15 @@ class TutorialDirector {
     ///   session respawn delay the constructor takes) and then respawns at its
     ///   anchor the same way, its own script part reset (the heavy's HoverScript, a light's ring
     ///   target back to its start point; the mediums' shared script is kept).
+    ///   Loadout picks: every call compares `app_state.loadout_picks` with the value the previous
+    ///   call saw (0 before the first call) and remembers it. When it differs while the loadout
+    ///   gate is open (unlocksAt(active phase) holds Unlock::k_loadout_screen, or completed), the
+    ///   respawn suit becomes `app_state.pending_loadout.suit` and the respawn tools
+    ///   `app_state.pending_loadout.weapons` with slot defaultSpawnSlot of those weapons, kept on
+    ///   anchor moves like a booth's; this is checked before this call's respawn, so a respawn
+    ///   due in the same call already uses them. A change seen while the gate is closed has no
+    ///   effect, then or later. Nothing moves now: the next director respawn (death or K) uses
+    ///   them, until the next booth, accepted pick or changed loadout_picks.
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -127,8 +136,9 @@ class TutorialDirector {
     ///   notePick accepted a pick since its entry; k_pipe and k_armory in their target zones
     ///   ("pipe_mouth", "top_floor"); k_booths (k_booth_used) once a booth was applied since its
     ///   entry; k_bots (k_bots_destroyed) once every target bot died at least once since they
-    ///   spawned (any DeathEvent with that victim, or the body gone). Entering k_done (after
-    ///   k_bots) completes the course (view().completed). Each tick the ego enters the
+    ///   spawned (any DeathEvent with that victim, or the body gone); k_loadout
+    ///   (k_loadout_visited) on app_state.loadout_screen_visited. Entering k_done (after
+    ///   k_loadout) completes the course (view().completed). Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
     ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
     ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
@@ -166,14 +176,18 @@ class TutorialDirector {
 
     /// \brief A spawn pick from the map screen, handed over by the physics thread between ticks.
     /// \detail Ignored unless (x_mm, y_mm) lies inside (boundary included) the footprint of a
-    ///   spawn zone in pickableSpawnZones(). Accepted: that spawn zone becomes the respawn anchor;
-    ///   `suit` becomes the respawn suit until the next accepted pick; the respawn tools become
-    ///   the row after the phase whose completion unlocked that zone (its weapons and
-    ///   spawn_slot); a k_spawn_picked step completes on the next afterTick. Nothing moves now:
-    ///   the next director respawn (death or K) uses them. A later phase completion that moves
-    ///   the anchor returns the tools to the active row's; the suit stays.
-    /// \pre Between ticks; `suit` is a valid suit.
-    void notePick(double x_mm, double y_mm, suit::SuitType suit);
+    ///   spawn zone in pickableSpawnZones(). Accepted: that spawn zone becomes the respawn anchor
+    ///   and `loadout.suit` the respawn suit; a k_spawn_picked step completes on the next
+    ///   afterTick. While the Unlock::k_loadout_screen unlock is not in force (unlocksAt(active
+    ///   phase), not completed), the respawn tools become the row after the phase whose
+    ///   completion unlocked that zone (its weapons and spawn_slot), and a later phase completion
+    ///   that moves the anchor returns them to the active row's (the suit stays). Once it is in
+    ///   force (or completed), the respawn tools become `loadout.weapons` with slot
+    ///   defaultSpawnSlot(loadout.weapons), kept on later anchor moves. Nothing moves now: the
+    ///   next director respawn (death or K) uses them, until the next booth, accepted pick or
+    ///   loadout pick (beforeTick).
+    /// \pre Between ticks; validateLoadout(loadout).
+    void notePick(double x_mm, double y_mm, Loadout const& loadout);
 
     /// \brief The spawn zones pickable on the map screen, ascending: each completed row with
     ///   `pickable` adds its respawn_after spawn zone. Empty until k_roof completes.
@@ -243,6 +257,9 @@ class TutorialDirector {
     /// \brief Whether booth `booth_index` is live for an ego wearing `suit` (see afterTick).
     /// \pre booth_index < booths().size().
     [[nodiscard]] bool boothLive(std::size_t booth_index, suit::SuitType suit) const;
+    /// \brief Whether the loadout gate is open: completed, or unlocksAt(active phase) holds
+    ///   Unlock::k_loadout_screen.
+    [[nodiscard]] bool loadoutGateOpen() const;
     /// \brief Applies the queued booths (see beforeTick).
     void applyBooths(GameServer& server);
     /// \brief Recomputes m_view from the phase, counters and map (see ui::TutorialView).
@@ -285,6 +302,8 @@ class TutorialDirector {
     bool m_owners_dirty = true;
     /// \brief notePick accepted a pick since the active step's entry.
     bool m_spawn_picked = false;
+    /// \brief app_state.loadout_picks as of the last beforeTick.
+    std::uint32_t m_loadout_picks_seen = 0;
 
     bool m_started = false;
     Phase m_phase = Phase::k_name;

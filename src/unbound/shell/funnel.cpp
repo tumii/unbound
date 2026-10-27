@@ -85,6 +85,7 @@ bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& vie
     if (!ui::suitAllowedForTeam(loadout.suit, state.join_funnel.team.value_or(0))) return false;
     state.pending_loadout = loadout;
     state.pending_loadout_index = index;
+    ++state.loadout_picks;
     ui::confirmLoadout(&state.join_funnel);
     if (heldForRelease(view.local)) death.loadout_repick_pending = true;
     return true;

@@ -286,6 +286,10 @@ struct RouteContext {
     /// a tutorial. F1-F5 (team, auto-team) and F8 (spectate) never open in a tutorial, and the
     /// funnel panel's team, Auto and spectate clicks are neither drawn nor applied there.
     bool tutorial_map_screen = false;
+    /// The tutorial lets the loadout screen key (ToggleLoadoutScreen) and the keypad loadout keys
+    /// (ChooseLoadout) through: its loadout_screen gate is open or it is completed; false outside
+    /// a tutorial.
+    bool tutorial_loadout_screen = false;
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels
     int window_height = 0;        ///< the window's applied drawable height in pixels
@@ -425,10 +429,9 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_open_menu: the menu key down, not a repeat, no walkthrough open, loadout screen closed:
 ///   CloseSettings or
 ///     OpenSettings.
-///   - k_loadout_screen: the loadout key down outside a replay and the tutorial, no walkthrough
-///   open,
-///     settings closed:
-///     ToggleLoadoutScreen; a repeat gives nothing.
+///   - k_loadout_screen: the loadout key down outside a replay, outside the tutorial or with
+///     tutorial_loadout_screen, no walkthrough open, settings closed: ToggleLoadoutScreen; a
+///     repeat gives nothing.
 ///   - k_loadout_rows: keys 1-9 down on the open loadout screen, no walkthrough open, settings
 ///     closed: SelectLoadoutRow.
 ///   - k_screenshot: the screenshot key down: Screenshot.
@@ -467,7 +470,8 @@ void beginRouteFrame(RoutingState& state);
 ///     for keys 1-9; PickTeam{0} for F1 when team_count is 0, else PickTeam{1..4} for F1..F4 and
 ///     AutoTeam for F5; Spectate for F8. In a tutorial only ChooseLoadout fires: the team,
 ///     auto-team and spectate keys stay inert at every phase, completed included.
-///   - k_keypad_loadout: a non-repeat down outside a replay, the tutorial and any playback, not
+///   - k_keypad_loadout: a non-repeat down outside a replay and any playback, outside the
+///     tutorial or with tutorial_loadout_screen, not
 ///     spectating, not in debug spectate, no kill-cam shown, no panel or chat field open, not
 ///     connecting: ChooseLoadout {i} for each ShellBindings::loadout[i - 1] (i = 1..9) the key
 ///     matches.

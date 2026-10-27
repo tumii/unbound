@@ -66,6 +66,7 @@ ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
     names.throw_grenade = bindingKeyLabel(config.bind_throw);
     names.melee = bindingKeyLabel(config.bind_melee);
     names.map = bindingKeyLabel(config.bind_map);
+    names.loadout = bindingKeyLabel(config.bind_loadout_screen);
     return names;
 }
 

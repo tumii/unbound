@@ -48,7 +48,8 @@ namespace unbound::app {
 ///   `hudKeyLabels`'s `jump`/`ski`; `slot1`/`slot2` take `bind_weapon_slot_1/2`; `respawn` takes
 ///   `bind_respawn`; `side_view` takes `bind_toggle_slice_view`; `toggle_view` takes
 ///   `bind_toggle_view`; `chat` takes `bind_chat`; `throw_grenade` takes `bind_throw`; `melee`
-///   takes `bind_melee`; `map` takes `bind_map`. Pure.
+///   takes `bind_melee`; `map` takes `bind_map`; `loadout` takes
+///   `bind_loadout_screen`. Pure.
 [[nodiscard]] ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config);
 
 }  // namespace unbound::app

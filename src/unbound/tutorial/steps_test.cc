@@ -89,6 +89,7 @@ TEST(StepsTest, GatesOpenAtTheirDocumentedPhases) {
         EXPECT_EQ(g.view_toggle, atLeast(p, Phase::k_view_3d)) << i;
         EXPECT_EQ(g.attach, atLeast(p, Phase::k_leg_a)) << i;
         EXPECT_EQ(g.map_screen, atLeast(p, Phase::k_map)) << i;
+        EXPECT_EQ(g.loadout_screen, atLeast(p, Phase::k_loadout)) << i;
         EXPECT_FALSE(g.side_view) << i;
     }
 }
@@ -107,6 +108,7 @@ void expectAllGates(ui::TutorialGates const& g, bool open) {
     EXPECT_EQ(g.attach, open);
     EXPECT_EQ(g.melee, open);
     EXPECT_EQ(g.map_screen, open);
+    EXPECT_EQ(g.loadout_screen, open);
 }
 
 TEST(StepsTest, AllUnlocksOpenEveryGate) { expectAllGates(gatesFor(k_all_unlocks), true); }
@@ -253,8 +255,20 @@ TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
     EXPECT_EQ(targetZoneName(Phase::k_map), std::nullopt);
 }
 
+TEST(StepsTest, TheLoadoutStepFollowsTheBotsInTheirGroupAndCompletesOnTheVisit) {
+    EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1,
+              static_cast<std::size_t>(Phase::k_loadout));
+    EXPECT_EQ(static_cast<std::size_t>(Phase::k_loadout) + 1,
+              static_cast<std::size_t>(Phase::k_done));
+    EXPECT_EQ(step(Phase::k_loadout).rule, CompletionRule::k_loadout_visited);
+    EXPECT_EQ(targetZoneName(Phase::k_loadout), std::nullopt);
+    EXPECT_EQ(taskGroup(Phase::k_loadout), taskGroup(Phase::k_bots));
+    EXPECT_NE(unlocksAt(Phase::k_loadout) & unlockBit(Unlock::k_loadout_screen), 0U);
+    EXPECT_EQ(unlocksAt(Phase::k_bots) & unlockBit(Unlock::k_loadout_screen), 0U);
+}
+
 TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
-    EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1, static_cast<std::size_t>(Phase::k_done));
+    EXPECT_LT(static_cast<std::size_t>(Phase::k_bots), static_cast<std::size_t>(Phase::k_done));
     EXPECT_EQ(step(Phase::k_bots).rule, CompletionRule::k_bots_destroyed);
     EXPECT_EQ(step(Phase::k_booths).entry, EntryEffect::k_spawn_bots);
     EXPECT_EQ(targetZoneName(Phase::k_bots), std::nullopt);

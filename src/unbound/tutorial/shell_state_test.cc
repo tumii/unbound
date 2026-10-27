@@ -10,6 +10,8 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/loadout.hpp"
 
 // shell_state.hpp's own Doxygen: TutorialShell::update's four independent, monotonic one-shot
 // latches (name dialog confirm, key-picker open, key-walkthrough-finished save, completion
@@ -316,6 +318,110 @@ TEST(TutorialShellAppStateTest, MirrorsTheLastUpdateCallsViewKindAndKeyNames) {
 
     EXPECT_EQ(shell.appState().view, TutorialViewKind::k_first);
     EXPECT_EQ(shell.appState().key_names.left, "Q");
+}
+
+// -- the loadout screen's visit latch and the loadout mirrors ------------------------------------
+
+// A tutorial view with the loadout gate open.
+SessionView loadoutGateView() {
+    SessionView view = activeTutorialView();
+    view.tutorial->gates.loadout_screen = true;
+    return view;
+}
+
+ShellEvents loadoutScreen(bool open) {
+    ShellEvents events;
+    events.loadout_screen_open = open;
+    return events;
+}
+
+TEST(TutorialShellLoadoutTest, NotVisitedBeforeAnyOpen) {
+    TutorialShell shell;
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AnOpenAloneDoesNotLatchTheVisit) {
+    TutorialShell shell;
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, TheFirstCloseAfterAnOpenLatchesTheVisitAndItStays) {
+    TutorialShell shell;
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+    shell.update(SessionView{}, loadoutScreen(false));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AnOpenOutsideTheTutorialDoesNotLatchTheVisit) {
+    TutorialShell shell;
+    shell.update(SessionView{}, loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AnOpenThenCloseWithTheGateClosedDoesNotLatch) {
+    TutorialShell shell;
+    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(activeTutorialView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AnOpenSeenWhileTheGateWasClosedNeverCountsForALaterClose) {
+    TutorialShell shell;
+    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AGateClosedCallForgetsAnEarlierOpen) {
+    TutorialShell shell;
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, ACompletedTutorialCountsAsTheGateOpen) {
+    TutorialShell shell;
+    SessionView view = activeTutorialView();
+    view.tutorial->awaiting_name = false;
+    view.tutorial->completed = true;
+    view.tutorial->gates.loadout_screen = false;
+    shell.update(view, loadoutScreen(true));
+    shell.update(view, loadoutScreen(false));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, MirrorsTheLastUpdatesPickCountAndPendingLoadout) {
+    TutorialShell shell;
+    ShellEvents events;
+    events.loadout_picks = 3;
+    events.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
+    shell.update(activeTutorialView(), events);
+    EXPECT_EQ(shell.appState().loadout_picks, 3u);
+    EXPECT_EQ(shell.appState().pending_loadout.suit, suit::SuitType::k_heavy);
+    EXPECT_EQ(shell.appState().pending_loadout.weapons,
+              defaultLoadout(suit::SuitType::k_heavy).weapons);
+
+    ShellEvents later;
+    later.loadout_picks = 4;
+    later.pending_loadout = defaultLoadout(suit::SuitType::k_medium);
+    shell.update(SessionView{}, later);  // outside the tutorial too
+    EXPECT_EQ(shell.appState().loadout_picks, 4u);
+    EXPECT_EQ(shell.appState().pending_loadout.suit, suit::SuitType::k_medium);
 }
 
 // -- adoptPlayer ------------------------------------------------------------------------------
