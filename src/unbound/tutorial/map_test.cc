@@ -593,47 +593,34 @@ std::vector<StructurePrimitive> legAWalls() {
     return walls;
 }
 
-/// \brief The x of the plan line from the roof's NE corner to A's centre at `y_mm`.
-double legALineX(double y_mm) {
-    RegionAabbMm const roof = zoneBox("roof");
-    RegionPoint const a = zoneCentre("pillar_a");
-    double const t = (y_mm - roof.max_y_mm) / (a.y_mm - roof.max_y_mm);
-    return roof.max_x_mm + t * (a.x_mm - roof.max_x_mm);
+/// \brief Whether wall `w` lies west of the leg A walls' mean x (its rider face is then its east
+///   face).
+bool westOfLegAMidline(StructurePrimitive const& w) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    double sum = 0.0;
+    for (StructurePrimitive const& v : walls) sum += v.center_x_mm;
+    return w.center_x_mm < sum / static_cast<double>(walls.size());
 }
 
-/// \brief Whether wall `w` lies west of the leg A line (its rider face is then its east face).
-bool westOfLegALine(StructurePrimitive const& w) {
-    return w.center_x_mm < legALineX(w.center_y_mm);
-}
-
-TEST(TutorialMapLegsTest, ThreeFlyingWallsAlternateAboutTheLineFromTheRoofToA) {
+TEST(TutorialMapLegsTest, ThreeFlyingWallsAlternateAboutTheirMidline) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 3U);
     for (StructurePrimitive const& w : walls) {
         EXPECT_GT(w.half_z_mm, 0.0) << "the top lies above the lower edge";
         EXPECT_GE(w.center_z_mm - w.half_z_mm, k_top_z_mm + 5000.0);
     }
-    EXPECT_TRUE(westOfLegALine(walls[0]));
-    EXPECT_FALSE(westOfLegALine(walls[1]));
-    EXPECT_TRUE(westOfLegALine(walls[2]));
+    EXPECT_TRUE(westOfLegAMidline(walls[0]));
+    EXPECT_FALSE(westOfLegAMidline(walls[1]));
+    EXPECT_TRUE(westOfLegAMidline(walls[2]));
 }
 
-/// \brief The leg E orbs: spheres whose centres lie within 0.5 m (plan) of the segment from D's
-///   centre to the roof's SE corner, ordered from D toward the roof.
+/// \brief The leg E orbs: spheres centred above TOP_Z, ordered by plan distance from D's centre.
 std::vector<StructurePrimitive> legEOrbs() {
     RegionPoint const d = zoneCentre("pillar_d");
-    RegionAabbMm const roof = zoneBox("roof");
-    double const ex = roof.max_x_mm - d.x_mm;
-    double const ey = roof.min_y_mm - d.y_mm;
-    double const len2 = ex * ex + ey * ey;
     std::vector<std::pair<double, StructurePrimitive>> found;
     for (StructurePrimitive const& st : tutorialMap().structures) {
-        if (st.kind != StructureKind::k_sphere) continue;
-        double const t = std::clamp(
-            ((st.center_x_mm - d.x_mm) * ex + (st.center_y_mm - d.y_mm) * ey) / len2, 0.0, 1.0);
-        double const off =
-            std::hypot(st.center_x_mm - (d.x_mm + t * ex), st.center_y_mm - (d.y_mm + t * ey));
-        if (off <= 500.0) found.emplace_back(t, st);
+        if (st.kind != StructureKind::k_sphere || st.center_z_mm <= k_top_z_mm) continue;
+        found.emplace_back(std::hypot(st.center_x_mm - d.x_mm, st.center_y_mm - d.y_mm), st);
     }
     std::sort(found.begin(), found.end(),
               [](auto const& a, auto const& b) { return a.first < b.first; });
@@ -693,7 +680,7 @@ TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAnd
     for (suit::SuitType const suit : k_suits) {
         for (std::size_t i = 0; i < walls.size(); ++i) {
             StructurePrimitive const& w = walls[i];
-            bool const west = westOfLegALine(w);
+            bool const west = westOfLegAMidline(w);
             double const face_x = west ? w.center_x_mm + w.half_x_mm : w.center_x_mm - w.half_x_mm;
             course_dims::Maneuver m;
             m.suit = suit;

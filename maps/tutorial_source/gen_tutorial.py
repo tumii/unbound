@@ -185,7 +185,7 @@ ROOMS = [
 LOW_WALL_X = (106.5, 107.5)
 LOW_WALL_H = 3.0
 NORTH_DOOR_X = (130.0, 134.0)
-ROOF_X = (70.0, 147.0)
+ROOF_X = (70.0, 156.5)
 ROOF_HALF_Y = 15.0
 COLUMN_R = 5.0
 KNOLL_TOP_R = COLUMN_R + 4.0
@@ -741,6 +741,28 @@ def cross_wall(x0, half_y, top):
     ]
 
 
+def east_shell():
+    """The East building's outer walls, WALL_T thick from FLOOR_Z to TOP_Z - 1 around the roof's
+    footprint (ROOF_X, |y| <= ROOF_HALF_Y): north and south at |y| = ROOF_HALF_Y - WALL_T ..
+    ROOF_HALF_Y from ROOF_X[0] to room 4's west end and from room 4's east wall to ROOF_X[1]; west
+    at ROOF_X[0] .. + WALL_T beside and above room 1's cross wall (its doorway kept); east at
+    ROOF_X[1] - WALL_T .. ROOF_X[1]. With room 4's own walls they close the block."""
+    x0, x1 = ROOF_X
+    hy, z1 = ROOF_HALF_Y, TOP_Z - 1
+    room_1, room_4 = ROOMS[0], ROOMS[-1]
+    east_of_4 = room_4["x"][1] + WALL_T
+    cross = room_1["half_y"] + WALL_T
+    out = []
+    for y0, y1 in ((hy - WALL_T, hy), (-hy, -hy + WALL_T)):
+        out.append(box(x0, room_4["x"][0], y0, y1, FLOOR_Z, z1))
+        out.append(box(east_of_4, x1, y0, y1, FLOOR_Z, z1))
+    out.append(box(x0, x0 + WALL_T, -hy, -cross, FLOOR_Z, z1))
+    out.append(box(x0, x0 + WALL_T, cross, hy, FLOOR_Z, z1))
+    out.append(box(x0, x0 + WALL_T, -cross, cross, room_1["top"], z1))
+    out.append(box(x1 - WALL_T, x1, -hy, hy, FLOOR_Z, z1))
+    return out
+
+
 def east_building():
     out = [box(SLAB_X[0], SLAB_X[1], -SLAB_HALF_Y, SLAB_HALF_Y, FLOOR_Z - 1, FLOOR_Z)]
     for sx in SUPPORT_XS:
@@ -766,6 +788,7 @@ def east_building():
         previous = room
     out.append(box(LOW_WALL_X[0], LOW_WALL_X[1], -ROOMS[2]["half_y"], ROOMS[2]["half_y"],
                    FLOOR_Z, FLOOR_Z + LOW_WALL_H))
+    out += east_shell()
     out.append(box(ROOF_X[0], ROOF_X[1], -ROOF_HALF_Y, ROOF_HALF_Y, TOP_Z - 1, TOP_Z))
     return out
 
