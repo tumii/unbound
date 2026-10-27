@@ -563,6 +563,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - At each pillar press K: after the respawn you look at the next target (B from A, C from B, D from C, the orbs or roof from D) (Wrong: you keep looking where you died; Over: the view snaps while you are alive).
   - In the armory press K: you face west along the floors; during the bots step, the hall.
   - Leg A text reads "hold <ski key> and <forward key>".
+- P-MOD-23 Tutorial course geometry (tutorial at leg A, or M once the legs are open; 3D, 720p):
+  - Walk round the East building on the balcony: a closed block; the roof's east end is under leg A's walls.
+  - Leg A in light: jet up from the roof's north-east corner and ride the walls to A (Wrong: you cannot get onto the first wall from the roof).
+  - Overshoot each pillar a little: the stopper catches you on the arrival side and wraps past it.
+  - Leg D: the two blue pads (1.15 m standing height, styled boxes) are visible from C's east rim; a rubber grenade on a pad bounces you to D.
+  - Leg E: try the large orb alone, and the two small orbs.
+  - The tunnel and the crater: orange grid lines on dark surfaces, like the skatepark's canyons; the sill at the tunnel mouth is plain grey.
+  - M after leg E: the roof and the pillars show large discs; clicking anywhere on them is taken, and the roof_edge disc picks roof_edge, not the roof.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
