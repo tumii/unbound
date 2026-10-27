@@ -164,6 +164,23 @@ BOOTH_X0 = -16.0
 BOOTH_FLOOR_INSET = 13.0
 BOOTH_DX = 6.0
 BOOTH_ROWS_Y = (-30.0, -38.0, -46.0)
+STAND_W = 1.4
+STAND_DEPTH = 0.6
+STAND_H = 1.1
+STAND_GAP = 0.1
+TAG_H = 0.4
+TAG_BACK = 1.2
+TAG_Z = 3.0
+TAG_RANGE = 60.0
+STATS_H = 0.06
+STATS_Z = 0.75
+STATS_FACE_GAP = 0.03
+STATS_RANGE = 6.0
+STATS_COLOR = [1.0, 1.0, 1.0, 1.0]
+SIGN_YAW_SOUTH = -90.0
+LETTER_H = 6.0
+LETTER_COLOR = [0.9, 0.9, 0.95, 1.0]
+LETTER_E_INSET = (8.0, 4.0)
 ARM_KINDS = ("explosive", "impulse", "shock", "rubber")
 SIZED_WEAPONS = ("chaingun", "disc_launcher", "shuriken_launcher", "impaler", "impaler_ex",
                  "grenade_launcher")
@@ -1068,6 +1085,62 @@ def booth_pads():
     return out
 
 
+def stand_y(cy):
+    """The centre y of a booth's stand: north of the pad by STAND_GAP."""
+    return cy + BOOTH_PAD / 2 + STAND_GAP + STAND_DEPTH / 2
+
+
+def booth_stands():
+    """A STAND_W x STAND_DEPTH lectern STAND_H tall on its floor's top behind (north of) each
+    booth's pad."""
+    return [box(cx - STAND_W / 2, cx + STAND_W / 2, stand_y(cy) - STAND_DEPTH / 2,
+                stand_y(cy) + STAND_DEPTH / 2, top, top + STAND_H) for _, cx, cy, top in booths()]
+
+
+def sign(content, x, y, z, height, color, yaw_deg=None, max_distance=None):
+    """One manifest sign record: content plus position, cap height, colour, optional yaw and
+    draw distance."""
+    record = dict(content)
+    record["position_mm"] = [mm(x), mm(y), mm(z)]
+    record["height_mm"] = mm(height)
+    if yaw_deg is not None:
+        record["yaw_deg"] = yaw_deg
+    record["color"] = color
+    if max_distance is not None:
+        record["max_distance_mm"] = mm(max_distance)
+    return record
+
+
+def booth_content(name, show):
+    """A booth's sign content: its suit (suit_<x> booths) or weapon, with show name or stats."""
+    if name.startswith("suit_"):
+        return {"suit": name[len("suit_"):], "show": show}
+    return {"weapon": name, "show": show}
+
+
+def signs():
+    """The map's signs: the course letters A-D over their pillars above the stoppers, E over the
+    roof's south-east part, F over the leaky pipe's middle (LETTER_H, turning to the camera); per
+    booth a name tag on the wall behind it and a stats block on its stand's south face, both
+    facing south."""
+    out = []
+    for letter, p in zip("ABCD", PILLARS):
+        cx, cy = p["center"]
+        out.append(sign({"text": letter}, cx, cy, TOP_Z + p["stopper_h"] + LETTER_H, LETTER_H,
+                        LETTER_COLOR))
+    out.append(sign({"text": "E"}, ROOF_X[1] - LETTER_E_INSET[0], -ROOF_HALF_Y + LETTER_E_INSET[1],
+                    TOP_Z + LETTER_H, LETTER_H, LETTER_COLOR))
+    fx, fy, fz = (lerp(a, b, 0.5) for a, b in zip(PIPE_A, PIPE_B))
+    out.append(sign({"text": "F"}, fx, fy, fz + PIPE_R + LETTER_H, LETTER_H, LETTER_COLOR))
+    for name, cx, cy, top in booths():
+        out.append(sign(booth_content(name, "name"), cx, cy + BOOTH_PAD / 2 + TAG_BACK,
+                        top + TAG_Z, TAG_H, BOOTH_COLOR, SIGN_YAW_SOUTH, TAG_RANGE))
+        out.append(sign(booth_content(name, "stats"), cx,
+                        stand_y(cy) - STAND_DEPTH / 2 - STATS_FACE_GAP, top + STATS_Z, STATS_H,
+                        STATS_COLOR, SIGN_YAW_SOUTH, STATS_RANGE))
+    return out
+
+
 # ISSUE 26-10-27-11 Tutorial course geometry leftovers: docstrings, weak tests, taste
 def clock_deg(hour):
     return 90.0 - 30.0 * hour
@@ -1109,11 +1182,11 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe and its catch ramp, the booth pads, the
+    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe and its catch ramp, the booth pads and stands, the
     tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() +
-            leaky_pipe() + [pipe_catch_ramp()] + booth_pads() + tunnel_walls() + [mouth_lintel()] + half_pipe()
+            leaky_pipe() + [pipe_catch_ramp()] + booth_pads() + booth_stands() + tunnel_walls() + [mouth_lintel()] + half_pipe()
             + tunnel_floor())
 
 
@@ -1312,6 +1385,7 @@ def build():
         "zones": zones(),
         "spawn_zones": spawn_zones(zones()),
         "objectives": objectives(),
+        "signs": signs(),
     }
     text = json.dumps(manifest, indent=2) + "\n"
     outputs = {MAP_NAME + ".json": text.encode(), mask_name: png8_bytes(hole_mask())}
