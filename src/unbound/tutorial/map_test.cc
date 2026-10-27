@@ -20,6 +20,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
+#include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/structure_contains.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "tools/course_dims/maneuvers.hpp"
@@ -1447,6 +1448,206 @@ TEST(TutorialMapTunnelTest, TheEndBoxesCloseTheHoleCellsBesideTheTunnel) {
             }
         }
     }
+}
+
+// -- Flag stands -------------------------------------------------------------------------------
+
+constexpr double k_slice_half_y = 14.0;
+constexpr double k_deep_stand_x = -190.0;
+constexpr double k_deep_stand_y = 24.0;
+
+/// \brief The tutorial map's flag stand of `team`, or nullopt.
+std::optional<MapObjective> standOf(std::uint8_t team) {
+    for (MapObjective const& o : tutorialMap().objectives) {
+        if (o.kind == ObjectiveKind::k_flag_stand && o.team_id == team) return o;
+    }
+    return std::nullopt;
+}
+
+/// \brief The rim's middle at the crater's NW (135 degrees), metres.
+std::pair<double, double> rimNorthWest() {
+    double const a = 135.0 * std::numbers::pi / 180.0;
+    double const r = k_crater_r + k_rim_w / 2.0;
+    return {k_crater_x + r * std::cos(a), k_crater_y + r * std::sin(a)};
+}
+
+TEST(TutorialMapFlagTest, TwoFlagStandsOneForEachTeamOutsideTheTwoDSlice) {
+    ASSERT_EQ(tutorialMap().objectives.size(), 2U);
+    for (MapObjective const& o : tutorialMap().objectives) {
+        EXPECT_EQ(o.kind, ObjectiveKind::k_flag_stand);
+        EXPECT_GT(std::abs(o.y_mm / 1000.0), k_slice_half_y) << static_cast<int>(o.team_id);
+    }
+    EXPECT_TRUE(standOf(1).has_value());
+    EXPECT_TRUE(standOf(2).has_value());
+}
+
+TEST(TutorialMapFlagTest, TheCoreStandIsOnTheRimAtItsNorthWest) {
+    std::optional<MapObjective> const core = standOf(1);
+    ASSERT_TRUE(core.has_value());
+    auto const [nx, ny] = rimNorthWest();
+    double const x = core->x_mm / 1000.0;
+    double const y = core->y_mm / 1000.0;
+    EXPECT_LE(std::hypot(x - nx, y - ny), 3.0);
+    double const d = std::hypot(x - k_crater_x, y - k_crater_y);
+    EXPECT_GT(d, k_crater_r);
+    EXPECT_LT(d, k_crater_r + k_rim_w);
+    EXPECT_GE(core->z_mm / 1000.0, k_rim_z - 1.0);
+}
+
+TEST(TutorialMapFlagTest, TheDeepStandIsNorthOfTheStart) {
+    std::optional<MapObjective> const deep = standOf(2);
+    ASSERT_TRUE(deep.has_value());
+    EXPECT_LE(
+        std::hypot(deep->x_mm / 1000.0 - k_deep_stand_x, deep->y_mm / 1000.0 - k_deep_stand_y),
+        10.0);
+}
+
+// Each pole base rests on the ground: the first solid surface below a point 3 m over the stand is
+// the stand's own height to within 0.1 m, and the base itself is not inside rock.
+TEST(TutorialMapFlagTest, BothStandsRestOnSolidFootingNeitherFloatingNorBuried) {
+    for (std::uint8_t team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        std::optional<MapObjective> const o = standOf(team);
+        ASSERT_TRUE(o.has_value()) << static_cast<int>(team);
+        double const x = o->x_mm / 1000.0;
+        double const y = o->y_mm / 1000.0;
+        double const z = o->z_mm / 1000.0;
+        EXPECT_NEAR(surface(x, y, z + 3.0), z, 0.1) << static_cast<int>(team);
+        EXPECT_FALSE(solidAt(x, y, z + 0.05)) << static_cast<int>(team);
+        EXPECT_FALSE(solidAt(x, y, z + 1.5)) << static_cast<int>(team);
+    }
+}
+
+/// \brief Whether `s` is grounded within `tol_m` of `top_m` and within `r_m` (plan) of (x, y).
+bool groundedNear(course_dims::Sample const& s, double x_m, double y_m, double top_m, double r_m,
+                  double tol_m = 0.1) {
+    double const sx = static_cast<double>(s.x_mm) / 1000.0;
+    double const sy = static_cast<double>(s.y_mm) / 1000.0;
+    return s.grounded && std::abs(static_cast<double>(s.z_mm) / 1000.0 - top_m) < tol_m &&
+           std::hypot(sx - x_m, sy - y_m) <= r_m;
+}
+
+/// \brief A hop from the feet at (x0, y0, top0) to the ledge whose top is `top1`, aimed at
+///   (x1, y1): jump, jet while the ballistic apex stays below 2 m over top1, steer the plan speed
+///   toward (x1, y1) once above top1 (the controller of the platform hop test). Returns the first
+///   sample grounded on top1 within `land_r_m` of (x1, y1), or nullopt.
+std::optional<course_dims::Sample> hop(suit::SuitType suit, double x0, double y0, double top0,
+                                       double x1, double y1, double top1, double land_r_m) {
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = toMm(x0);
+    m.feet_y_mm = toMm(y0);
+    m.feet_z_mm = toMm(top0 + 0.5);
+    m.yaw = yawToQuantum(std::atan2(y1 - y0, x1 - x0));
+    m.max_ticks = 600;
+    std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+        tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+            double const x = static_cast<double>(last.x_mm) / 1000.0;
+            double const y = static_cast<double>(last.y_mm) / 1000.0;
+            double const z = static_cast<double>(last.z_mm) / 1000.0;
+            double const vz = std::max(static_cast<double>(last.vz_mm_s) / 1000.0, 0.0);
+            double const dist = std::hypot(x1 - x, y1 - y);
+            PlayerInputState in;
+            in.controls.view_yaw = yawToQuantum(std::atan2(y1 - y, x1 - x));
+            in.intents.jump_pressed = t == 0;
+            bool const jet = t > 0 && dist > 0.7 && z + vz * vz / 19.6 < top1 + 2.0;
+            in.controls.jet_held = jet;
+            in.controls.thrust_z = jet ? std::int8_t{1} : std::int8_t{0};
+            double const ux = (x1 - x) / std::max(dist, 1e-6);
+            double const uy = (y1 - y) / std::max(dist, 1e-6);
+            double const toward =
+                (static_cast<double>(last.vx_mm_s) * ux + static_cast<double>(last.vy_mm_s) * uy) /
+                1000.0;
+            double const want = std::min(4.0, dist);
+            in.controls.move_forward = z > top1 + 0.5 && toward < want - 0.3;
+            in.controls.move_back = z > top1 + 0.5 && toward > want + 0.3;
+            return in;
+        });
+    auto const it = std::find_if(samples.begin() + 1, samples.end(), [&](auto const& s) {
+        return groundedNear(s, x1, y1, top1, land_r_m);
+    });
+    if (it == samples.end()) return std::nullopt;
+    return *it;
+}
+
+/// \brief The point on the rim's middle circle at `deg` about the crater centre, metres.
+std::pair<double, double> rimAt(double deg) {
+    double const a = deg * std::numbers::pi / 180.0;
+    double const r = k_crater_r + k_rim_w / 2.0;
+    return {k_crater_x + r * std::cos(a), k_crater_y + r * std::sin(a)};
+}
+
+// The CORE flag is reachable on foot and jet: a light suit hops up the spiral platform by platform
+// (each hop from the previous landing), jets from the top platform over the wall onto the rim,
+// then walks counter-clockwise along the rim to the CORE stand. Each leg starts with a fresh energy
+// pool.
+TEST(TutorialMapPhysicsTest, ALightSuitClimbsTheSpiralOntoTheRimAndWalksToTheCoreStand) {
+    std::optional<MapObjective> const core = standOf(1);
+    ASSERT_TRUE(core.has_value());
+    suit::SuitType const suit = suit::SuitType::k_light;
+    auto [x, y] = platformMid(0);
+    double top = k_tunnel_floor_z + k_platform_rise;
+    for (int k = 1; k < static_cast<int>(k_platforms); ++k) {
+        auto const [x1, y1] = platformMid(k);
+        double const top1 = top + k_platform_rise;
+        std::optional<course_dims::Sample> const land = hop(suit, x, y, top, x1, y1, top1, 2.0);
+        ASSERT_TRUE(land.has_value()) << "platform " << k;
+        x = static_cast<double>(land->x_mm) / 1000.0;
+        y = static_cast<double>(land->y_mm) / 1000.0;
+        top = top1;
+    }
+    double const last_deg = k_spiral_start_deg +
+                            k_platform_step_deg * static_cast<double>(k_platforms - 1) +
+                            k_platform_span_deg / 2.0;
+    auto const [rx, ry] = rimAt(last_deg);
+    double const rim_top = surface(rx, ry);
+    EXPECT_GE(rim_top, k_rim_z - 1.0);
+    std::optional<course_dims::Sample> const on_rim =
+        hop(suit, x, y, top, rx, ry, rim_top, k_rim_w / 2.0);
+    ASSERT_TRUE(on_rim.has_value()) << "onto the rim";
+
+    // Walk the rim counter-clockwise to the stand through waypoints on it. Where the north arc
+    // meets the map's edge the waypoints move inward, onto the strip the edge leaves.
+    auto const rim_path_at = [](double deg) {
+        double const a = deg * std::numbers::pi / 180.0;
+        double r = k_crater_r + k_rim_w / 2.0;
+        if (std::sin(a) > 0.0) r = std::min(r, (k_map_half_y - 0.5 - k_crater_y) / std::sin(a));
+        r = std::max(r, k_crater_r + 0.4);
+        return std::pair{k_crater_x + r * std::cos(a), k_crater_y + r * std::sin(a)};
+    };
+    std::vector<std::pair<double, double>> waypoints;
+    for (double deg = std::fmod(last_deg, 360.0) + 10.0; deg < 135.0; deg += 5.0) {
+        waypoints.push_back(rim_path_at(deg));
+    }
+    double const sx = core->x_mm / 1000.0;
+    double const sy = core->y_mm / 1000.0;
+    waypoints.emplace_back(sx, sy);
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = on_rim->x_mm;
+    m.feet_y_mm = on_rim->y_mm;
+    m.feet_z_mm = on_rim->z_mm + 500;
+    m.max_ticks = 4000;
+    std::size_t next = 0;
+    std::vector<course_dims::Sample> const walk = course_dims::runScripted(
+        tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& last) {
+            double const px = static_cast<double>(last.x_mm) / 1000.0;
+            double const py = static_cast<double>(last.y_mm) / 1000.0;
+            while (next + 1 < waypoints.size() &&
+                   std::hypot(waypoints[next].first - px, waypoints[next].second - py) < 0.8) {
+                ++next;
+            }
+            auto const [wx, wy] = waypoints[next];
+            PlayerInputState in;
+            in.controls.view_yaw = yawToQuantum(std::atan2(wy - py, wx - px));
+            in.controls.move_forward = std::hypot(wx - px, wy - py) > 0.3;
+            return in;
+        });
+    EXPECT_TRUE(std::any_of(walk.begin(), walk.end(),
+                            [&](course_dims::Sample const& s) {
+                                return groundedNear(s, sx, sy, core->z_mm / 1000.0, 1.0, 0.2);
+                            }))
+        << "end " << walk.back().x_mm << "," << walk.back().y_mm << "," << walk.back().z_mm
+        << " waypoint " << next << "/" << waypoints.size();
 }
 
 }  // namespace

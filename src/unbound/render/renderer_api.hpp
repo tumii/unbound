@@ -123,6 +123,15 @@ struct CourseProp {
     std::optional<suit::SuitType> suit;
 };
 
+/// \brief A glowing disc in the world (3D only): a flat cylinder 0.1 m high centred on
+///   `center_mm` with `radius_mm`, drawn in `color` at GlowLevel::k_bright full alpha, so it
+///   blooms. World millimetres. Never solid and never in the sim.
+struct CourseGlow {
+    Vec3d center_mm;
+    double radius_mm = 0.0;
+    RenderColor color;
+};
+
 /// \brief One flag's status for the `score` HUD element's side columns (render/hud.cpp's
 ///   drawScoreElement), one per `FrameScene::flags` entry, same order.
 struct FlagStatusView {
@@ -411,6 +420,12 @@ struct FrameScene {
     // The tutorial's booth items, main.cpp-owned like course_markers -- buildFrameScene and
     // tools/scene_viewer leave it empty. Only the 3D backend draws them.
     std::vector<CourseProp> course_props;
+    // The tutorial's glowing discs (the crater floor), main.cpp-owned like course_props --
+    // buildFrameScene and tools/scene_viewer leave it empty. Only the 3D backend draws them.
+    std::vector<CourseGlow> course_glows;
+    // False: the 3D backend skips the flag highlights (the flags themselves still draw). The
+    // shell clears it while a tutorial hides flags; true everywhere else.
+    bool show_flag_markers = true;
 
     // The trajectory preview's tubes and the marker beams: the ego's V laser first when on, then
     // one per live marker turret. main.cpp- and scene-viewer-owned like course_markers --

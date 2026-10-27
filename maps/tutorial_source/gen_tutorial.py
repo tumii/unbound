@@ -1108,6 +1108,33 @@ def spawn_zones(zone_list):
     return out
 
 
+CORE_STAND_DEG = 135.0
+CORE_STAND_R = CRATER_R + 2.0
+# The flattest belt spot within 10 m of (-190, 24): the surface varies by under 0.1 m over the
+# stand's disc there.
+DEEP_STAND = (-182.0, 22.0)
+STAND_RADIUS = 1.5
+
+
+def objectives():
+    """The two flag stands, absolute z (layer 0 lies under the surface, so ground_relative would
+    sink them): CORE (team 1) on the crater wall's top at CORE_STAND_R about CRATER_C toward
+    CORE_STAND_DEG (the rim's NW, in the map's corner), stood at RIM_Z; DEEP (team 2) at
+    DEEP_STAND, north of the start and outside the 2D slice, stood on the highest quantised
+    surface sample of the grid cells under its STAND_RADIUS disc, so the whole disc rests on or
+    just above the ground."""
+    a = math.radians(CORE_STAND_DEG)
+    core = [mm(CRATER_C[0] + CORE_STAND_R * math.cos(a)),
+            mm(CRATER_C[1] + CORE_STAND_R * math.sin(a)), mm(RIM_Z)]
+    deep_z = max(Z_ZERO_MM + quantise(layer_m(2, sample_x(ix), sample_y(iy))) * Z_STEP_MM
+                 for ix in range(NX) for iy in range(NY)
+                 if abs(sample_x(ix) - DEEP_STAND[0]) < STAND_RADIUS + CELL_M
+                 and abs(sample_y(iy) - DEEP_STAND[1]) < STAND_RADIUS + CELL_M)
+    deep = [mm(DEEP_STAND[0]), mm(DEEP_STAND[1]), deep_z]
+    return [{"kind": "flag_stand", "team": 1, "position_mm": core},
+            {"kind": "flag_stand", "team": 2, "position_mm": deep}]
+
+
 MAP_NAME = "tutorial"
 
 
@@ -1127,7 +1154,7 @@ def build():
         "structures": structures(),
         "zones": zones(),
         "spawn_zones": spawn_zones(zones()),
-        "objectives": [],
+        "objectives": objectives(),
     }
     text = json.dumps(manifest, indent=2) + "\n"
     outputs = {MAP_NAME + ".json": text.encode(), mask_name: png8_bytes(hole_mask())}

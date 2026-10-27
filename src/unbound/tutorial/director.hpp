@@ -137,8 +137,19 @@ class TutorialDirector {
     ///   ("pipe_mouth", "top_floor"); k_booths (k_booth_used) once a booth was applied since its
     ///   entry; k_bots (k_bots_destroyed) once every target bot died at least once since they
     ///   spawned (any DeathEvent with that victim, or the body gone); k_loadout
-    ///   (k_loadout_visited) on app_state.loadout_screen_visited. Entering k_done (after
-    ///   k_loadout) completes the course (view().completed). Each tick the ego enters the
+    ///   (k_loadout_visited) on app_state.loadout_screen_visited; k_tunnel and k_volcano in their
+    ///   target zones ("tunnel_entrance", "volcano_bottom"; completing k_volcano makes the volcano
+    ///   bottom the respawn anchor and pickable); k_grab (k_flag_grabbed) on an events.flags entry
+    ///   of kind k_grabbed with agent 0 and flag_team k_core_team, in any tick since its entry
+    ///   (the entering tick's events excluded); k_capture (k_flag_captured) on an events.flags
+    ///   entry of kind k_captured with agent 0 since its entry (the entering tick's events
+    ///   excluded likewise; any flag_team; a timed k_returned has agent 0 too and never counts).
+    ///   While k_grab or k_capture is active, every beforeTick (after respawns and booths)
+    ///   swaps an ego arm that cannot handle a flag to the default throw (ensureFlagArm), so a
+    ///   booth or loadout pick with the grapple cannot block the grab; the tutor line saying so
+    ///   is queued at most once per phase. Never after completion. Entering k_done (after
+    ///   k_capture) completes the course (view().completed). A carrier's death follows the game's
+    ///   flag rules; the director does nothing special. Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
     ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
     ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
@@ -197,6 +208,12 @@ class TutorialDirector {
 
     /// \brief The checklist/prompt/gates/marker/popup for the shell, as of the last afterTick
     ///   (or the initial k_name view before any tick). See ui::TutorialView for the contract.
+    /// \detail `show_flags` is true exactly while the active phase is k_grab or later (the
+    ///   k_flags unlock), or once completed. `glows` holds one disc, the crater glow (the
+    ///   "crater_glow" zone, ui::TutorialView::glows), in every view from the initial one on, at
+    ///   every phase and once completed. `completed` turns true on entering k_done (after
+    ///   k_capture); the shell's completion write (TutorialShell::update's `write_completion`,
+    ///   tutorial/shell_state.hpp) then sets `tutorial_completed = 1`.
     [[nodiscard]] ui::TutorialView const& view() const { return m_view; }
     /// \brief The active phase.
     [[nodiscard]] Phase phase() const { return m_phase; }
@@ -251,6 +268,13 @@ class TutorialDirector {
     ///   pouch); clears the technique latch and the booth presence, so a booth under the fresh
     ///   body counts as entered on the next afterTick.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
+
+    /// \brief While k_grab or k_capture is active (not completed) and the ego has a body whose
+    ///   arm cannot handle a flag (game::armCanHandleFlag false): when its current slot is the arm
+    ///   slot, setAgentWeapons(0, its weapons, defaultSpawnSlot(them)) first; then setAgentArm(0,
+    ///   k_none) (the default throw). On the first successful swap of the phase the flag-arm tutor
+    ///   line is queued. Otherwise nothing.
+    void ensureFlagArm(GameServer& server);
     /// \brief The weapons and spawn_slot the next (re)spawn uses: the stored tools (an accepted
     ///   pick's row, or the last booth's result), else the active row's.
     [[nodiscard]] RespawnTools respawnTools() const;
@@ -294,6 +318,13 @@ class TutorialDirector {
     std::vector<std::size_t> m_booth_queue;
     /// \brief A booth was applied since the active step's entry.
     bool m_booth_used = false;
+    /// \brief An ego k_grabbed FlagEvent on a k_core_team flag was seen since the active step's
+    ///   entry.
+    bool m_flag_grabbed = false;
+    /// \brief An ego k_captured FlagEvent was seen since the active step's entry.
+    bool m_flag_captured = false;
+    /// \brief The flag-arm tutor line was queued during the active step.
+    bool m_flag_arm_line_shown = false;
     /// \brief pickableSpawnZones(), ascending, unique.
     std::vector<std::size_t> m_pickable_spawn_zones;
     /// \brief Per entry of m_pickable_spawn_zones: the phase whose completion unlocked it.

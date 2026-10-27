@@ -177,7 +177,7 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
 
 // k_keys sits right after k_view_first, k_balcony right after k_keys, k_map right after k_leg_e,
 // then k_pipe, k_armory, k_booths, k_bots, k_loadout and k_done.
-TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenTheArmoryThenKDone) {
+TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenTheArmoryThenTheFinaleThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
               static_cast<std::uint8_t>(Phase::k_view_first) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_balcony),
@@ -194,8 +194,16 @@ TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenTheArmoryThenKDone) {
               static_cast<std::uint8_t>(Phase::k_booths) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_loadout),
               static_cast<std::uint8_t>(Phase::k_bots) + 1);
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_tunnel),
               static_cast<std::uint8_t>(Phase::k_loadout) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_volcano),
+              static_cast<std::uint8_t>(Phase::k_tunnel) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_grab),
+              static_cast<std::uint8_t>(Phase::k_volcano) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_capture),
+              static_cast<std::uint8_t>(Phase::k_grab) + 1);
+    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_done),
+              static_cast<std::uint8_t>(Phase::k_capture) + 1);
 }
 
 // -- taskGroupStart: the first phase of a group ---------------------------------------------------
@@ -216,12 +224,13 @@ TEST(TaskGroupTest, TaskGroupStartIsTheEarliestPhaseOfTheSameGroup) {
 // -- targetZoneName / blockerZoneName / blockerSet: names and group shapes
 // -------------------------
 
-TEST(CourseZoneNamesTest, ExactlyTheMovementArenaLegAndPipePhasesHaveATargetZone) {
-    std::vector<Phase> const expected = {
-        Phase::k_move_left, Phase::k_move_right, Phase::k_step,  Phase::k_bowl_exit,
-        Phase::k_building,  Phase::k_gap,        Phase::k_arena, Phase::k_balcony,
-        Phase::k_roof,      Phase::k_leg_a,      Phase::k_leg_b, Phase::k_leg_c,
-        Phase::k_leg_d,     Phase::k_leg_e,      Phase::k_pipe,  Phase::k_armory};
+TEST(CourseZoneNamesTest, ExactlyTheMovementArenaLegPipeAndTunnelPhasesHaveATargetZone) {
+    std::vector<Phase> const expected = {Phase::k_move_left, Phase::k_move_right, Phase::k_step,
+                                         Phase::k_bowl_exit, Phase::k_building,   Phase::k_gap,
+                                         Phase::k_arena,     Phase::k_balcony,    Phase::k_roof,
+                                         Phase::k_leg_a,     Phase::k_leg_b,      Phase::k_leg_c,
+                                         Phase::k_leg_d,     Phase::k_leg_e,      Phase::k_pipe,
+                                         Phase::k_armory,    Phase::k_tunnel,     Phase::k_volcano};
     std::vector<Phase> with_zone;
     for (std::uint8_t i = 0; i < k_phase_count; ++i) {
         if (targetZoneName(static_cast<Phase>(i)).has_value()) {
@@ -628,6 +637,47 @@ TEST(ResolveCourseMapTest, ABowlWithoutASpanIsReported) {
     EXPECT_EQ(
         resolveCourseMap(map).problems,
         std::vector<std::string>{"course zone " + quoted(k_bowl_zone_name) + " needs a z span"});
+}
+
+// -- resolveCourseMap: the finale zones -------------------------------------------------------
+
+TEST(ResolveCourseMapTest, TheBakedMapsGlowZoneIsNamedCraterGlow) {
+    EXPECT_EQ(tutorialMap().zones[tutorialCourse().glow_zone].name, k_crater_glow_zone_name);
+}
+
+TEST(ResolveCourseMapTest, AMissingCraterGlowZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ACraterGlowWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) +
+                                       " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, TheBotRingIsReportedBeforeTheCraterGlow) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away_2";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        (std::vector<std::string>{"course zone " + quoted(k_bot_ring_zone_name) + " missing",
+                                  "course zone " + quoted(k_crater_glow_zone_name) + " missing"}));
+}
+
+TEST(ResolveCourseMapTest, MissingTunnelAndVolcanoTargetsAreReportedInPhaseOrder) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "volcano_bottom")].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, "tunnel_entrance")].name = "renamed_away_2";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{"course zone " + quoted("tunnel_entrance") + " missing",
+                                        "course zone " + quoted("volcano_bottom") + " missing"}));
 }
 
 TEST(ResolveCourseMapTest, ValleyIsReportedBeforeBowl) {

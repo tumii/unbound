@@ -114,6 +114,16 @@ struct TutorialProp {
     bool is_suit = false;
 };
 
+/// \brief A glowing disc the 3D view draws for the course (render/renderer_api.hpp's
+///   FrameScene::course_glows): the crater floor.
+/// \detail Plain doubles and floats, so this header stays dependency-free. Millimetres, world
+///   frame: the disc's centre and radius; colour channels in [0, 1].
+struct TutorialGlow {
+    double center_x_mm = 0.0, center_y_mm = 0.0, center_z_mm = 0.0;
+    double radius_mm = 0.0;
+    float red = 0.0F, green = 0.0F, blue = 0.0F;
+};
+
 /// \brief Everything the shell shows for the tutorial this frame. Published by the director,
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
@@ -171,6 +181,17 @@ struct TutorialView {
     ///   completed). While false in a tutorial session the shell hides the score element and
     ///   draws the scoreboard as one table.
     bool show_teams = false;
+    /// \brief Whether HUD flag markers show: the k_flags unlock (from k_grab on; true once
+    ///   completed). While false in a tutorial session the shell sets
+    ///   FrameScene::show_flag_markers false, so the 3D view skips the flag highlights; the flags
+    ///   still draw as world objects.
+    bool show_flags = false;
+    /// \brief The course's glowing discs, from the first view on at every phase and once
+    ///   completed: one per glow zone (tutorial/course.hpp's crater_glow), centre = the zone
+    ///   footprint's AABB centre in x/y and its z_span min + 50 mm, radius = half the footprint
+    ///   AABB's larger extent, colour tutorial/course.hpp's k_crater_glow_rgb. Empty outside a
+    ///   tutorial.
+    std::vector<TutorialGlow> glows;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name
