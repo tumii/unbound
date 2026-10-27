@@ -1,5 +1,6 @@
 #include "unbound/game/sign_text.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
@@ -156,6 +157,44 @@ TEST(SignLines, EveryWeaponAndSuitNameWrapsGreedily) {
     }
     for (suit::SuitType s : allSuits()) {
         expectGreedyWrap(suit::displayName(s), signLines(suitSign(SignSource::k_suit_name, s)));
+    }
+}
+
+// No word is ever split: each word of a name is a whole word of exactly one line, so a word
+// longer than k_sign_wrap_columns stands alone and unbroken. (No table name holds such a word
+// today; this checks the no-split property over every name.)
+TEST(SignLines, WordsStayWhole) {
+    auto words = [](std::string const& s) {
+        std::vector<std::string> out;
+        std::size_t start = 0;
+        while (start <= s.size()) {
+            std::size_t const end = std::min(s.find(' ', start), s.size());
+            if (end > start) {
+                out.push_back(s.substr(start, end - start));
+            }
+            start = end + 1;
+        }
+        return out;
+    };
+    auto check = [&](std::string_view name, std::vector<std::string> const& lines) {
+        std::vector<std::string> from_lines;
+        for (std::string const& line : lines) {
+            for (std::string const& w : words(line)) {
+                from_lines.push_back(w);
+            }
+        }
+        EXPECT_EQ(from_lines, words(sanitized(name))) << name;
+        for (std::string const& line : lines) {
+            if (line.size() > k_sign_wrap_columns) {
+                EXPECT_EQ(words(line).size(), 1U) << name << ": " << line;
+            }
+        }
+    };
+    for (WeaponType w : allWeapons()) {
+        check(weapon::displayName(w), signLines(weaponSign(SignSource::k_weapon_name, w)));
+    }
+    for (suit::SuitType s : allSuits()) {
+        check(suit::displayName(s), signLines(suitSign(SignSource::k_suit_name, s)));
     }
 }
 
