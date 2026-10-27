@@ -61,9 +61,10 @@ class SpawnZoneRenderer {
     ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
     ///   zone's authored team via `render3d::teamOfFill`, one entry per `map.spawn_zones` -- a
     ///   mode's live per-zone ownership. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the
-    ///   zones `viewer_team` may use dimmed like the rest. A fill `viewer_team` may use
-    ///   (zoneTeamServes of teamOfFill, and `own_dimmed` false) carries the emissive
-    ///   glowForAlpha(GlowLevel::k_faint, 1), the others none. The veil
+    ///   zones `viewer_team` may use dimmed like the rest. With `glow` true
+    ///   (FrameScene::glow_percent > 0), a fill `viewer_team` may use (zoneTeamServes of
+    ///   teamOfFill, and `own_dimmed` false) carries the emissive glowForAlpha(GlowLevel::k_faint,
+    ///   1), the others none; with `glow` false no fill carries any emissive. The veil
     ///   (FrameScene::spawn_zone_veil) is one quad over the map extent grown by 1 km on every side,
     ///   at 1 m above the highest terrain sample or structure top, in k_spawn_veil_rgb at
     ///   `veil_alpha`, alpha-blended, no depth test, no emissive, drawn first; `veil_alpha` 0 draws
@@ -72,7 +73,7 @@ class SpawnZoneRenderer {
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 ColorPalette const& palette, std::uint8_t viewer_team,
                 std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false,
-                float veil_alpha = 0.0F);
+                float veil_alpha = 0.0F, bool glow = false);
 
    private:
     // One zone's index range within the shared buffers, drawn with a base
