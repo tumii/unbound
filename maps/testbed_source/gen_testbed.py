@@ -184,6 +184,9 @@ def main():
         "spawn_zones": spawn_zones(team1_centers_mm, 1, team1_radius_mm)
         + spawn_zones(team2_centers_mm, 2, team2_radius_mm),
         "objectives": [],
+        # A demo sign above the map centre, between the floor (about 1.5 m there) and the
+        # ceiling layer (about 6 m): 2 m letters turning to face the camera.
+        "signs": [{"text": "TESTBED", "position_mm": [0.0, 0.0, 4000.0], "height_mm": 2000.0}],
     }
 
     with open(os.path.join(out_dir, "testbed.json"), "w") as f:
