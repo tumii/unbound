@@ -21,7 +21,12 @@ inline constexpr double k_sign_stroke_ratio = 0.12;
 /// \brief The width of the dark edge around a drawn stroke, per cap height (engineering choice:
 ///   about 1 px at 25 px cap height, enough to stand a white stroke off a light backdrop).
 inline constexpr double k_sign_edge_ratio = 0.04;
-/// \brief The depth of a drawn stroke box, perpendicular to the sign's face (mm).
+/// \brief How far a drawn stroke stands proud of its dark edge, perpendicular to the face (mm).
+/// \detail Engineering choice: thin enough that a stroke's side faces stay inside its dark rim at
+///   grazing angles, thick enough that the stroke and the rim behind it do not depth-fight.
+inline constexpr double k_sign_relief_mm = 3.0;
+/// \brief The total depth of a drawn sign, stroke relief plus dark edge, perpendicular to the
+///   face (mm).
 inline constexpr double k_sign_depth_mm = 20.0;
 
 /// \brief One stroke of a laid-out sign, in the sign's plane (u right, v up), mm.
