@@ -1317,6 +1317,108 @@ TEST(TutorialDirectorLegsTest, ARespawnAfterTheTechniqueClearsIt) {
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_leg_b);
 }
 
+// -- The armory row: a dash over the pipe hole -------------------------------------------------
+
+MapZone const& pipeHole() { return tutorialMap().zones[tutorialCourse().pipe_hole_zone]; }
+
+bool feetIn(MapZone const& zone, PlayerState const& s) {
+    return mapZoneContains(tutorialMap(), zone, xMm(s), yMm(s),
+                           static_cast<double>(s.live.body.position.z.numerical_value_in(mm)));
+}
+
+// Places the ego at `start` and holds forward + jet with the dash intent until its overcharge
+// rises (a real dash through the server's input); returns the ego on that tick.
+std::optional<PlayerState> dashFrom(Harness& h, PlayerState const& start) {
+    h.server.resetAgent(k_ego_agent_id, start);
+    h.tick();
+    for (int t = 0; t < 20; ++t) {
+        std::optional<PlayerState> const before = h.ego();
+        PlayerInputState in;
+        in.controls.move_forward = true;
+        in.controls.jet_held = true;
+        in.intents.dash_pressed = true;
+        h.tick(in);
+        std::optional<PlayerState> const ego = h.ego();
+        if (before.has_value() && ego.has_value() &&
+            ego->live.vitals.overcharge_remaining_ns >
+                before->live.vitals.overcharge_remaining_ns) {
+            return ego;
+        }
+    }
+    return std::nullopt;
+}
+
+// Dashes with the feet inside pipe_hole; fails the test when the setup does not hold.
+void dashInTheHole(Harness& h) {
+    std::optional<PlayerState> const ego = dashFrom(h, egoInZone(pipeHole(), Phase::k_armory));
+    ASSERT_TRUE(ego.has_value()) << "test setup: the dash never fired";
+    ASSERT_TRUE(feetIn(pipeHole(), *ego)) << "test setup: the dash left pipe_hole";
+}
+
+TEST(TutorialDirectorArmoryTest, ADashInThePipeHoleThenTheTopFloorCompletesTheArmory) {
+    Harness h;
+    advanceTo(h, Phase::k_armory);
+    if (HasFatalFailure()) return;
+    dashInTheHole(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.phase(), Phase::k_armory) << "the dash alone does not complete";
+    landIn(h, targetZone(Phase::k_armory), Phase::k_armory);
+    EXPECT_EQ(h.director.phase(), Phase::k_booths);
+}
+
+TEST(TutorialDirectorArmoryTest, ADashOutsideThePipeHoleThenTheTopFloorShowsTheHint) {
+    Harness h;
+    advanceTo(h, Phase::k_armory);
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego =
+        dashFrom(h, egoInZone(targetZone(Phase::k_armory), Phase::k_armory));
+    ASSERT_TRUE(ego.has_value()) << "test setup: the dash never fired";
+    ASSERT_FALSE(feetIn(pipeHole(), *ego)) << "test setup: the dash must be outside pipe_hole";
+    landIn(h, targetZone(Phase::k_armory), Phase::k_armory);
+    EXPECT_EQ(h.director.phase(), Phase::k_armory);
+    EXPECT_EQ(h.director.view().hint, std::string(step(Phase::k_armory).hint));
+}
+
+TEST(TutorialDirectorArmoryTest, NoDashThenTheTopFloorStaysAndShowsTheHint) {
+    Harness h;
+    advanceTo(h, Phase::k_armory);
+    if (HasFatalFailure()) return;
+    landIn(h, targetZone(Phase::k_armory), Phase::k_armory);
+    EXPECT_EQ(h.director.phase(), Phase::k_armory);
+    EXPECT_EQ(h.director.view().hint, std::string(step(Phase::k_armory).hint));
+}
+
+TEST(TutorialDirectorArmoryTest, GroundingOutsideTheTargetKeepsTheDashLatch) {
+    Harness h;
+    advanceTo(h, Phase::k_armory);
+    if (HasFatalFailure()) return;
+    dashInTheHole(h);
+    if (HasFatalFailure()) return;
+    MapZone const& elsewhere = targetZone(Phase::k_tunnel);
+    landIn(h, elsewhere, Phase::k_armory);
+    ASSERT_TRUE(h.ego().has_value());
+    ASSERT_TRUE(h.ego()->live.body.grounded) << "test setup: grounded outside the target";
+    ASSERT_FALSE(feetIn(targetZone(Phase::k_armory), *h.ego()));
+    for (int t = 0; t < 5; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), Phase::k_armory);
+    landIn(h, targetZone(Phase::k_armory), Phase::k_armory);
+    EXPECT_EQ(h.director.phase(), Phase::k_booths);
+}
+
+TEST(TutorialDirectorArmoryTest, ARespawnAfterTheDashClearsTheLatch) {
+    Harness h;
+    advanceTo(h, Phase::k_armory);
+    if (HasFatalFailure()) return;
+    dashInTheHole(h);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(h.server.killAgent(k_ego_agent_id));
+    h.tick();
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value()) << "test setup: the director must respawn the ego";
+    landIn(h, targetZone(Phase::k_armory), Phase::k_armory);
+    EXPECT_EQ(h.director.phase(), Phase::k_armory);
+}
+
 TEST(TutorialDirectorLegsTest, LegCCompletesInItsZoneWithoutATechnique) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_leg_c);
