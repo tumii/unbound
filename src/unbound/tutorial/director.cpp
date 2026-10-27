@@ -41,6 +41,10 @@ constexpr auto k_arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
 ///   (engineering choice: chest height).
 constexpr double k_booth_prop_height_mm = 1200.0;
 
+/// \brief How high above its glow zone's floor (z span min) a course glow disc's centre sits, mm
+///   (engineering choice: clear of the floor so it does not z-fight).
+constexpr double k_glow_disc_lift_mm = 50.0;
+
 /// \brief Simulation ticks per second the respawn delay is converted with.
 constexpr double k_ticks_per_second = 100.0;
 
@@ -491,6 +495,10 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         case CompletionRule::k_bots_destroyed:
             return m_bots_spawned &&
                    std::ranges::all_of(m_bots, [](BotRecord const& b) { return b.destroyed_once; });
+        case CompletionRule::k_flag_grabbed:
+            return m_flag_grabbed;
+        case CompletionRule::k_flag_captured:
+            return m_flag_captured;
     }
     return false;
 }
@@ -501,6 +509,8 @@ void TutorialDirector::advancePhase() {
     m_group_hit_this_phase = false;
     m_spawn_picked = false;
     m_booth_used = false;
+    m_flag_grabbed = false;
+    m_flag_captured = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
         // ISSUE 26-10-26-23 Armory booths: leftovers from review (anchor-move rule untested)
@@ -595,6 +605,16 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
 
     for (FireEvent const& f : events.fires) {
         if (f.owner == 0) m_fired = true;
+    }
+    for (FlagEvent const& f : events.flags) {
+        if (f.agent != 0) continue;
+        if (row.rule == CompletionRule::k_flag_grabbed && f.kind == FlagEventKind::k_grabbed &&
+            f.flag_team == k_core_team) {
+            m_flag_grabbed = true;
+        }
+        if (row.rule == CompletionRule::k_flag_captured && f.kind == FlagEventKind::k_captured) {
+            m_flag_captured = true;
+        }
     }
     for (DeployableDestroyedEvent const& d : events.deployable_destroyed) {
         for (std::size_t g = 0; g < k_blocker_group_count; ++g) {
@@ -709,6 +729,7 @@ void TutorialDirector::rebuildView() {
     m_view.show_energy_bar = has(Unlock::k_energy_bar);
     m_view.show_health_bars = has(Unlock::k_health_bars);
     m_view.show_teams = has(Unlock::k_teams);
+    m_view.show_flags = has(Unlock::k_flags);
     m_view.marker = std::nullopt;
     if (auto const zone_index = m_course.target_zone[static_cast<std::size_t>(m_phase)];
         zone_index.has_value() && !m_completed) {
@@ -737,6 +758,21 @@ void TutorialDirector::rebuildView() {
         prop.weapon = static_cast<std::uint8_t>(booth.weapon);
         prop.suit = static_cast<std::uint8_t>(booth.suit);
         m_view.props.push_back(prop);
+    }
+    m_view.glows.clear();
+    {
+        MapZone const& zone = m_map->zones[m_course.glow_zone];
+        RegionAabbMm const box = planShapeAabbMm(zone.footprint, m_map->region_points);
+        ZSpanMm const span = zone.z_span.value_or(ZSpanMm{});
+        ui::TutorialGlow glow;
+        glow.center_x_mm = 0.5 * (box.min_x_mm + box.max_x_mm);
+        glow.center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
+        glow.center_z_mm = span.min_mm + k_glow_disc_lift_mm;
+        glow.radius_mm = 0.5 * std::max(box.max_x_mm - box.min_x_mm, box.max_y_mm - box.min_y_mm);
+        glow.red = k_crater_glow_rgb[0];
+        glow.green = k_crater_glow_rgb[1];
+        glow.blue = k_crater_glow_rgb[2];
+        m_view.glows.push_back(glow);
     }
     m_view.popup = std::nullopt;
     if (row.popup.has_value()) m_view.popup = popupFor(*row.popup, m_last_app_state.key_names);

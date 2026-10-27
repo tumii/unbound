@@ -156,6 +156,7 @@ struct Harness {
         events.melee_swings.insert(events.melee_swings.end(), extra.melee_swings.begin(),
                                    extra.melee_swings.end());
         events.damage.insert(events.damage.end(), extra.damage.begin(), extra.damage.end());
+        events.flags.insert(events.flags.end(), extra.flags.begin(), extra.flags.end());
         director.afterTick(server, events);
         record();
     }
@@ -475,6 +476,14 @@ void completeActivePhase(Harness& h) {
         case Phase::k_loadout:
             h.app_state.loadout_screen_visited = true;
             h.tick();
+            return;
+        case Phase::k_grab:
+            h.tickWithEvents(WorldStepEvents{
+                .flags = {FlagEvent{FlagEventKind::k_grabbed, 0, tutorial::k_core_team, 0}}});
+            return;
+        case Phase::k_capture:
+            h.tickWithEvents(
+                WorldStepEvents{.flags = {FlagEvent{FlagEventKind::k_captured, 0, 0, 0}}});
             return;
         default:
             return;
@@ -1441,7 +1450,7 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
     advanceTo(h, tutorial::Phase::k_keys);
     if (HasFatalFailure()) return;
     std::size_t const keys_index = h.visited.size() - 1;
-    for (int guard = 0; guard < 16 && !h.director.view().completed; ++guard) {
+    for (int guard = 0; guard < 32 && !h.director.view().completed; ++guard) {
         tutorial::Phase const phase = h.director.phase();
         if (phase >= tutorial::Phase::k_leg_a && phase <= tutorial::Phase::k_leg_e) {
             h.tick();
@@ -2282,7 +2291,7 @@ TEST(TutorialDirectorLoadoutTest, TheLoadoutGateIsClosedAtTheBotsAndOpenFromTheL
     EXPECT_TRUE(h.director.view().gates.loadout_screen);
 }
 
-TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheCourseIsDone) {
+TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheTunnelStepIsActive) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_loadout);
     if (HasFatalFailure()) return;
@@ -2291,8 +2300,8 @@ TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheCourse
     EXPECT_FALSE(h.director.view().completed);
     h.app_state.loadout_screen_visited = true;
     for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_loadout; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
+    EXPECT_FALSE(h.director.view().completed);
 }
 
 TEST(TutorialDirectorLoadoutTest, APickWhileTheGateIsClosedHasNoEffectThenOrLater) {
@@ -2442,7 +2451,7 @@ TEST(TutorialDirectorLoadoutTest, SmokeBotsThenVisitThenPickThenDieRespawnsWithI
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
     h.app_state.loadout_screen_visited = true;
     for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_loadout; ++t) h.tick();
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     screenPick(h, heavy);
     h.tick();

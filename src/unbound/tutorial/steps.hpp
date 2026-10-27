@@ -28,7 +28,9 @@ namespace unbound::tutorial {
 ///   (pick a restart spot and a suit on the map screen), k_pipe (the pipe's mouth on the roof),
 ///   k_armory (ride the pipe down to the armory's top floor), k_booths (take a weapon or an armour
 ///   from a booth), k_bots (destroy each target bot in the hall once), k_loadout (open and close
-///   the loadout screen), then k_done.
+///   the loadout screen), k_tunnel (the tunnel's mouth on the armory's ground floor), k_volcano
+///   (through the tunnel to the crater floor), k_grab (take the CORE flag on the crater's rim),
+///   k_capture (carry it to the own stand and capture), then k_done.
 enum class Phase : std::uint8_t {
     k_name,
     k_move_left,
@@ -64,11 +66,15 @@ enum class Phase : std::uint8_t {
     k_booths,
     k_bots,
     k_loadout,
+    k_tunnel,
+    k_volcano,
+    k_grab,
+    k_capture,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 35;
+inline constexpr std::size_t k_phase_count = 39;
 
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
@@ -93,7 +99,9 @@ inline constexpr std::size_t k_phase_count = 35;
 ///   booth (weapon or armour) since this step's entry. k_bots_destroyed: every bot of
 ///   k_scripted_agents with RespawnPolicy::k_after_delay (tutorial/bots.hpp) died at least once
 ///   since the bots spawned (EntryEffect::k_spawn_bots). k_loadout_visited:
-///   TutorialAppState::loadout_screen_visited.
+///   TutorialAppState::loadout_screen_visited. k_flag_grabbed: a FlagEvent of kind k_grabbed with
+///   agent 0 (the ego) on a k_core_team flag since this step's entry. k_flag_captured: a FlagEvent
+///   of kind k_captured with agent 0 since this step's entry.
 enum class CompletionRule : std::uint8_t {
     k_never,
     k_name_answered,
@@ -123,6 +131,10 @@ enum class CompletionRule : std::uint8_t {
     k_bots_destroyed,
     /// TutorialAppState::loadout_screen_visited.
     k_loadout_visited,
+    /// An ego (agent 0) k_grabbed FlagEvent on a k_core_team flag since this step's entry.
+    k_flag_grabbed,
+    /// An ego (agent 0) k_captured FlagEvent since this step's entry.
+    k_flag_captured,
 };
 
 /// \brief Whether `rule` is one of the four technique rules (k_in_zone_after_wall_ride,
@@ -172,6 +184,8 @@ enum class Unlock : std::uint8_t {
     k_teams,
     k_map_screen,
     k_loadout_screen,
+    /// HUD flag markers (TutorialView::show_flags): from k_grab on.
+    k_flags,
     k_count,
 };
 
@@ -582,12 +596,48 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .opens = unlockBit(Unlock::k_loadout_screen),
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2},
+    {.phase = Phase::k_tunnel,
+     .task = "Find the tunnel",
+     .message = "On the armory's ground floor a tunnel leads north under the hills. Find its "
+                "entrance.",
+     .target_zone = "tunnel_entrance",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 9,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
+    {.phase = Phase::k_volcano,
+     .task = "Reach the volcano",
+     .message = "Follow the tunnel to its end -- ski the half pipe if you like. It opens at the "
+                "bottom of the volcano.",
+     .target_zone = "volcano_bottom",
+     .rule = CompletionRule::k_in_zone,
+     .task_group = 9,
+     .pickable = true,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
+    {.phase = Phase::k_grab,
+     .task = "Take the CORE flag",
+     .message = "The enemy flag stands on the crater's rim, high above. Climb the ledges and grab "
+                "it.",
+     .rule = CompletionRule::k_flag_grabbed,
+     .task_group = 9,
+     .opens = unlockBit(Unlock::k_flags),
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
+    {.phase = Phase::k_capture,
+     .task = "Capture it",
+     .message = "Carry it home to your own flag, just north of where you started. If you die, the "
+                "flag drops -- go back and get it.",
+     .rule = CompletionRule::k_flag_captured,
+     .task_group = 9,
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
     {.phase = Phase::k_done,
      .task = "",
-     .message = "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
-                "the menu.",
+     .message = "Flag captured -- the tutorial is complete! Free play is unlocked. Explore, or "
+                "press Escape for the menu.",
      .rule = CompletionRule::k_never,
-     .task_group = 8,
+     .task_group = 9,
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2},
 }};
@@ -645,8 +695,9 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \detail step(phase).target_zone when non-empty: k_move_left "move_left", k_move_right
 ///   "move_right", k_step "step", k_bowl_exit "bowl_exit", k_building "building", k_gap "gap",
 ///   k_arena "room_4", k_balcony "balcony_north", k_roof "roof_edge", k_leg_a..k_leg_d
-///   "pillar_a".."pillar_d", k_leg_e "roof", k_pipe "pipe_mouth", k_armory "top_floor". Every
-///   other phase (k_map, k_booths, k_bots and k_loadout among them): nullopt.
+///   "pillar_a".."pillar_d", k_leg_e "roof", k_pipe "pipe_mouth", k_armory "top_floor", k_tunnel
+///   "tunnel_entrance", k_volcano "volcano_bottom". Every other phase (k_map, k_booths, k_bots,
+///   k_loadout, k_grab and k_capture among them): nullopt.
 ///   Pure.
 [[nodiscard]] constexpr std::optional<std::string_view> targetZoneName(Phase phase) {
     std::string_view const zone = step(phase).target_zone;
@@ -657,7 +708,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
 ///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; 6 =
 ///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths, k_bots,
-///   k_loadout; k_done shares 8. Pure.
+///   k_loadout; 9 = k_tunnel, k_volcano, k_grab, k_capture; k_done shares 9. Pure.
 [[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) { return step(phase).task_group; }
 
 /// \brief The earliest phase with `phase`'s taskGroup. Pure.
@@ -674,9 +725,10 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 ///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
 ///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots,
-///   k_loadout and k_done: the same with k_grapple in the arm. Melee always fills slot 0
-///   (validateLoadout never allows an empty melee slot); k_melee teaches it on entry_1's box. Every
-///   set passes validateLoadout for the light, medium and heavy suits. Pure.
+///   k_loadout, k_tunnel, k_volcano, k_grab, k_capture and k_done: the same with k_grapple in the
+///   arm. Melee always fills slot 0 (validateLoadout never allows an empty melee slot); k_melee
+///   teaches it on entry_1's box. Every set passes validateLoadout for the light, medium and heavy
+///   suits. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     return step(phase).weapons;

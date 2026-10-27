@@ -64,6 +64,10 @@ TEST(StepsTest, TargetZoneNameIsSetExactlyForTheDocumentedPhases) {
                 return "pipe_mouth";
             case Phase::k_armory:
                 return "top_floor";
+            case Phase::k_tunnel:
+                return "tunnel_entrance";
+            case Phase::k_volcano:
+                return "volcano_bottom";
             default:
                 return std::nullopt;
         }
@@ -240,12 +244,12 @@ TEST(StepsTest, TheMapScreenIsUnlockedFromTheMapStepButNotOnLegE) {
                      .map_screen);
 }
 
-TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsAndTheArmory) {
+TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsTheArmoryAndTheVolcano) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
         bool const expected = p == Phase::k_roof ||
                               (atLeast(p, Phase::k_leg_a) && !atLeast(p, Phase::k_map)) ||
-                              p == Phase::k_armory;
+                              p == Phase::k_armory || p == Phase::k_volcano;
         EXPECT_EQ(step(p).pickable, expected) << i;
     }
 }
@@ -258,8 +262,7 @@ TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
 TEST(StepsTest, TheLoadoutStepFollowsTheBotsInTheirGroupAndCompletesOnTheVisit) {
     EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1,
               static_cast<std::size_t>(Phase::k_loadout));
-    EXPECT_EQ(static_cast<std::size_t>(Phase::k_loadout) + 1,
-              static_cast<std::size_t>(Phase::k_done));
+    EXPECT_LT(static_cast<std::size_t>(Phase::k_loadout), static_cast<std::size_t>(Phase::k_done));
     EXPECT_EQ(step(Phase::k_loadout).rule, CompletionRule::k_loadout_visited);
     EXPECT_EQ(targetZoneName(Phase::k_loadout), std::nullopt);
     EXPECT_EQ(taskGroup(Phase::k_loadout), taskGroup(Phase::k_bots));

@@ -73,6 +73,11 @@ inline constexpr std::string_view k_bot_medium_a_zone_name = "bot_medium_a";
 inline constexpr std::string_view k_bot_medium_b_zone_name = "bot_medium_b";
 /// \brief The course zone whose centre is the centre of the light target bots' ring.
 inline constexpr std::string_view k_bot_ring_zone_name = "bot_ring";
+/// \brief The course zone whose footprint is the crater floor's glowing disc.
+inline constexpr std::string_view k_crater_glow_zone_name = "crater_glow";
+/// \brief The crater glow's colour, red, green, blue in [0, 1] (engineering choice: a lava
+///   orange).
+inline constexpr std::array<float, 3> k_crater_glow_rgb = {1.0F, 0.45F, 0.1F};
 /// \brief The energy share at or below which k_leg_c's bowl hint counts the pool as empty.
 inline constexpr double k_bowl_hint_energy_fraction = 0.05;
 /// \brief How far past a rubber patch's radius the ego's feet may be on the tick its fall turns
@@ -240,6 +245,8 @@ struct CourseMap {
     std::size_t bot_medium_b = 0;
     /// Index into map.zones of the zone named k_bot_ring_zone_name.
     std::size_t bot_ring = 0;
+    /// Index into map.zones of the zone named k_crater_glow_zone_name.
+    std::size_t glow_zone = 0;
     /// Empty iff the map carries a complete course; the indices above mean nothing otherwise.
     std::vector<std::string> problems;
 };
@@ -253,15 +260,15 @@ struct CourseMap {
 ///   occurrence: "roof_edge", "pillar_a".."pillar_d" and "roof" among them), then "start", "boss",
 ///   "valley", "bowl", then blockerZoneName(0..4) ("entry_1", "entry_2", "entry_3",
 ///   "grenade_targets", "entry_4"), then boothZoneName of every booths() entry in that order, then
-///   "bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring". booth_zone[b] = the zone named
-///   boothZoneName(booths()[b]) (0 when missing); bot_heavy, bot_medium_a, bot_medium_b and
-///   bot_ring = the zone of that name (0 when missing). One `problems`
+///   "bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring", then "crater_glow". booth_zone[b] =
+///   the zone named boothZoneName(booths()[b]) (0 when missing); bot_heavy, bot_medium_a,
+///   bot_medium_b, bot_ring and glow_zone = the zone of that name (0 when missing). One `problems`
 ///   line per defect;
 ///   the checks run as passes in this order, each over the required names in that order:
 ///   (1) no zone with that name -> "course zone \"<name>\" missing"; (2) present but not
 ///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley, bowl or blocker
-///   zone, a booth zone or a bot zone without z_span -> "course zone \"<name>\" needs a z span";
-///   (4) a blocker zone whose footprint AABB is narrower in x than n * 2 *
+///   zone, a booth zone, a bot zone or the glow zone without z_span -> "course zone \"<name>\"
+///   needs a z span"; (4) a blocker zone whose footprint AABB is narrower in x than n * 2 *
 ///   k_block_half_thickness_mm (n = blockerSet size)
 ///   -> "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to
 ///   start / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\""
