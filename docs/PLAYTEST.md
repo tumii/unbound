@@ -576,6 +576,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Drop west onto the small floor: its light armour booth is at its west end; the medium and large floors likewise.
   - The bots fly south of the floors: you can hit them from every floor; nothing blocks the view.
   - The tunnel entrance is under the large floor at the west end.
+- P-MOD-25 Tutorial pipe dash (tutorial from k_pipe, 3D, light suit, then redo with M in medium and heavy):
+  - Ride the pipe: halfway down its floor is open over 10 m. Ski around the hole on the left wall to the top floor (steer back toward the middle after the hole): the tutor says to retry with a dash; the step stays open.
+  - K, ride again, hold W and double-tap jet over the hole: you clear it and land on the ramp or the next segment; the step completes on the top floor (Wrong: completing without a dash, or a dash over the hole not counting; Over: the hole impossible for the heavy).
+  - Can you see the hole coming from 20 m, and tell it from the pipe's turning gaps (issue 26-10-27-12)?
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
