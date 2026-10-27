@@ -82,6 +82,8 @@ PLATFORM_RISE = 10.0
 PLATFORM_POINT_DEG = 5.0
 SPIRAL_START_DEG = 280.0
 SPIRAL_COLOR = [0.95, 0.45, 0.12, 1.0]
+TUNNEL_STYLE = {"fill_color": [0.08, 0.08, 0.09, 1.0], "grid_color": [1.0, 0.45, 0.1, 0.6],
+                "outline_color": [1.0, 0.45, 0.05, 1.0]}
 VOLCANO_BOTTOM_R = 8.0
 CRATER_GLOW_INSET = 3.0
 CRATER_GLOW_H = 0.2
@@ -611,15 +613,23 @@ def read_png16(path):
     return [rows[height - 1 - r] for r in range(height)]
 
 
+def tunnel_styled(records):
+    """`records`, each updated with TUNNEL_STYLE (the tunnel's and crater's dark fill, orange grid
+    and outline)."""
+    for record in records:
+        record.update(TUNNEL_STYLE)
+    return records
+
+
 def tunnel_walls():
     """The tunnel's side walls: one box per side from TUNNEL_X +- TUNNEL_HALF_W outward by
     TUNNEL_WALL_T, y TUNNEL_Y0 to TUNNEL_Y1, z TUNNEL_FLOOR_Z - PIPE_DEPTH to the ceiling
     TUNNEL_FLOOR_Z + TUNNEL_H (buried under the terrain, so the volcano's outside is
-    unchanged)."""
+    unchanged), styled TUNNEL_STYLE."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z + TUNNEL_H
     hw, w = TUNNEL_HALF_W, TUNNEL_HALF_W + TUNNEL_WALL_T
-    return [box(TUNNEL_X - w, TUNNEL_X - hw, TUNNEL_Y0, TUNNEL_Y1, lo, hi),
-            box(TUNNEL_X + hw, TUNNEL_X + w, TUNNEL_Y0, TUNNEL_Y1, lo, hi)]
+    return tunnel_styled([box(TUNNEL_X - w, TUNNEL_X - hw, TUNNEL_Y0, TUNNEL_Y1, lo, hi),
+            box(TUNNEL_X + hw, TUNNEL_X + w, TUNNEL_Y0, TUNNEL_Y1, lo, hi)])
 
 
 def mouth_lintel():
@@ -628,12 +638,13 @@ def mouth_lintel():
     ceiling TUNNEL_FLOOR_Z + TUNNEL_H up to the highest terrain_m sample on its north edge (the
     sample row y = TUNNEL_Y0 + CELL_M, every CELL_M from its west to its east end), so
     its top meets the hillside there and its south face stands against the SW building's north
-    wall."""
+    wall. Styled TUNNEL_STYLE."""
     w = TUNNEL_HALF_W + TUNNEL_WALL_T
     y1 = TUNNEL_Y0 + CELL_M
     n = int(round(2 * w / CELL_M))
     top = max(terrain_m(TUNNEL_X - w + i * CELL_M, y1) for i in range(n + 1))
-    return box(TUNNEL_X - w, TUNNEL_X + w, TUNNEL_Y0, y1, TUNNEL_FLOOR_Z + TUNNEL_H, top)
+    return tunnel_styled([box(TUNNEL_X - w, TUNNEL_X + w, TUNNEL_Y0, y1, TUNNEL_FLOOR_Z + TUNNEL_H,
+                              top)])[0]
 
 
 def ring_point(r, deg):
@@ -659,15 +670,15 @@ def crater_wall():
     the mouth piece between the lines x = TUNNEL_X +- (TUNNEL_HALF_W + MOUTH_JAMB_GAP) south of
     the centre from the tunnel's ceiling TUNNEL_FLOOR_Z + TUNNEL_H up, and the rest of the ring
     in CRATER_WALL_SECTORS pieces from CRATER_FLOOR_Z up, each joining its neighbours along a
-    straight edge."""
+    straight edge. Every piece is styled TUNNEL_STYLE."""
     w = TUNNEL_HALF_W + MOUTH_JAMB_GAP
     di = math.degrees(math.asin(w / CRATER_R))
     do = math.degrees(math.asin(w / R_TOP))
     top = mm(RIM_Z - CRATER_WALL_TOP_DROP)
 
     def region(pts, z0):
-        return {"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
-                "points_mm": pts, "z_min_mm": mm(z0), "z_max_mm": top}
+        return dict({"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
+                     "points_mm": pts, "z_min_mm": mm(z0), "z_max_mm": top}, **TUNNEL_STYLE)
 
     out = [region(ring_piece(270.0 - di, 270.0 + di, 270.0 - do, 270.0 + do),
                   TUNNEL_FLOOR_Z + TUNNEL_H)]
@@ -684,7 +695,7 @@ def spiral_platforms():
     CRATER_R about CRATER_C: platform k covers PLATFORM_SPAN_DEG counter-clockwise from
     SPIRAL_START_DEG + PLATFORM_STEP_DEG * k (degrees from +x), its top at TUNNEL_FLOOR_Z +
     PLATFORM_RISE * (k + 1) and PLATFORM_T thick, its polygon a point every PLATFORM_POINT_DEG
-    on both arcs, filled SPIRAL_COLOR."""
+    on both arcs, filled SPIRAL_COLOR with TUNNEL_STYLE's grid and outline colours."""
     cx, cy = CRATER_C
     n = int(round(PLATFORM_SPAN_DEG / PLATFORM_POINT_DEG))
     out = []
@@ -699,7 +710,8 @@ def spiral_platforms():
         top = TUNNEL_FLOOR_Z + PLATFORM_RISE * (k + 1)
         out.append({"shape": "polygon", "sign": "solid", "extent": "z_span", "base_layer": 0,
                     "points_mm": pts, "z_min_mm": mm(top - PLATFORM_T), "z_max_mm": mm(top),
-                    "fill_color": SPIRAL_COLOR})
+                    "fill_color": SPIRAL_COLOR, "grid_color": TUNNEL_STYLE["grid_color"],
+                    "outline_color": TUNNEL_STYLE["outline_color"]})
     return out
 
 
@@ -871,8 +883,9 @@ def half_pipe():
     bend about (TUNNEL_X, Y_MID + BEND_R) turning back north (authored as its reverse, south then
     east, since bends sweep counter-clockwise); x = TUNNEL_X - HALF_PIPE_LANE_DX from
     Y_MID + BEND_R to TUNNEL_Y1.
+    Every record is styled TUNNEL_STYLE.
     Requires HALF_PIPE_LANE_DX == BEND_R, so the S joins both lanes."""
-    return (groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0, Y_MID - BEND_R)
+    return tunnel_styled(groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0, Y_MID - BEND_R)
             + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
                groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)]
             + groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, TUNNEL_Y1))
@@ -902,7 +915,7 @@ def tunnel_floor():
     TUNNEL_Y0 up to the S and east of the north lane from the S to the cavity's last sample row,
     both reaching HALF_PIPE_T / 2 into the shell,
     where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside the bends
-    and the strips (bend_strip_edges) outside them."""
+    and the strips (bend_strip_edges) outside them. Every box is styled TUNNEL_STYLE."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
     x, hw, lane = TUNNEL_X, TUNNEL_HALF_W, HALF_PIPE_LANE_DX
     y_end = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
@@ -922,7 +935,7 @@ def tunnel_floor():
         rise = math.sqrt(outer ** 2 - b ** 2)
         out.append(box(x - b, x - a, ys, yn - rise, lo, hi))
         out.append(box(x + a, x + b, ys + rise, yn, lo, hi))
-    return out
+    return tunnel_styled(out)
 
 
 def pipe_gap_clocks():
@@ -1179,7 +1192,8 @@ MAP_NAME = "tutorial"
 
 def build():
     """The outputs as {file name: bytes}: the manifest, the three layer heightmaps and the hole
-    mask layers 1 and 2 share."""
+    mask layers 1 and 2 share. Layers 0 and 1 (the tunnel's floor seam and ceiling) carry
+    TUNNEL_STYLE's fill and grid colours."""
     png_names = [MAP_NAME + "_layer%d.png" % i for i in range(3)]
     mask_name = MAP_NAME + "_holes.png"
     manifest = {
@@ -1187,7 +1201,9 @@ def build():
         "cell_size_mm": mm(CELL_M),
         "mirror": "none",
         "layers": [dict({"heightmap": n, "z_zero_mm": Z_ZERO_MM, "z_step_mm": Z_STEP_MM},
-                        **({"kind_mask": mask_name} if i else {}))
+                        **({"kind_mask": mask_name} if i else {}),
+                        **({"fill_color": TUNNEL_STYLE["fill_color"],
+                            "grid_color": TUNNEL_STYLE["grid_color"]} if i < 2 else {}))
                    for i, n in enumerate(png_names)],
         "regions": regions(),
         "structures": structures(),
