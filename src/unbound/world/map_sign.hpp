@@ -11,7 +11,9 @@ namespace unbound {
 /// \detail Millimetres, world frame: `x_mm`/`y_mm`/`z_mm` is the text block's centre, `height_mm`
 ///   one line's cap height (> 0). `yaw_rad`, when set, is the world yaw (CCW from +x) the readable
 ///   face looks toward; unset, the sign turns about z to face the camera. `max_distance_mm` 0 =
-///   drawn at any distance. `color` straight RGBA in [0, 1]. Equality compares every field.
+///   drawn at any distance. `color` straight RGBA in [0, 1]; the 3D view draws signs
+///   opaque, so its alpha is stored and round-tripped but has no visible effect. Equality compares
+///   every field.
 struct MapSign {
     SignContent content;
     double x_mm = 0.0;

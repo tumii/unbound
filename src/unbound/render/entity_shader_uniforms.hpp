@@ -38,6 +38,10 @@ struct EntityLighting {
 ///   output equals `colour * (0.65 + 0.35 * lambert) + emissive` for every colour within [0, 1].
 inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f, {0, 0, 0, 0}};
 
+/// \brief The unlit lighting: full ambient from every side, no diffuse, no highlight. With it the
+///   shader's output equals `colour + emissive` for every colour within [0, 1], whatever the face.
+inline constexpr EntityLighting k_unlit_entity_lighting{1.0f, 1.0f, 0.0f, 1.0f, {0, 0, 0, 0}};
+
 /// \brief The lighting of suit-owned draws in the mesh suit model.
 /// \detail Relations: `ambient_ground < ambient_sky < k_flat_entity_lighting.ambient_sky`;
 ///   `ambient_sky + diffuse <= 1`; the primary and secondary highlights are positive and at most

@@ -80,9 +80,9 @@ constexpr std::array<std::string_view, 69> k_glyph_codes{{
     "aAbGl",       // ?
     "aAbGidDef",   // @
     "aAbcefgG",    // A
-    "aAbcdDGil",   // B
+    "aAbcdDefG",   // B
     "aAdDef",      // C
-    "aAbcdDil",    // D
+    "adefbc",      // D
     "aAdDefg",     // E
     "aAefg",       // F
     "aAcdDefG",    // G

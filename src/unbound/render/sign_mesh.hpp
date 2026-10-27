@@ -10,11 +10,17 @@ namespace unbound::render {
 ///   conventional 16-segment proportions).
 inline constexpr double k_sign_glyph_aspect = 0.6;
 /// \brief The horizontal distance from one glyph cell's left edge to the next, per cap height.
-inline constexpr double k_sign_advance_ratio = 0.8;
+/// \detail Engineering choice: the clear gap between two letters (advance - cell width - stroke
+///   width, 0.28 h) is wider than the gap between a glyph's centre upright and its side (0.18 h),
+///   so a letter with a centre upright never reads as two.
+inline constexpr double k_sign_advance_ratio = 1.0;
 /// \brief The vertical distance between two lines' baselines, per cap height.
 inline constexpr double k_sign_line_pitch_ratio = 1.5;
 /// \brief A stroke's width as a fraction of the cap height (legible at about 25 px cap height).
 inline constexpr double k_sign_stroke_ratio = 0.12;
+/// \brief The width of the dark edge around a drawn stroke, per cap height (engineering choice:
+///   about 1 px at 25 px cap height, enough to stand a white stroke off a light backdrop).
+inline constexpr double k_sign_edge_ratio = 0.04;
 /// \brief The depth of a drawn stroke box, perpendicular to the sign's face (mm).
 inline constexpr double k_sign_depth_mm = 20.0;
 

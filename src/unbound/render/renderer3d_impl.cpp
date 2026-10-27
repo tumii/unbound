@@ -270,7 +270,6 @@ class Renderer3d final : public Renderer {
         // The play-area boundary is static map data too: built + uploaded once, here.
         m_bounds_grid.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
-        // Sign content is static map data: worded and laid out once, here.
         m_sign_strokes.reserve(map.signs.size());
         for (MapSign const& sign : map.signs) {
             std::vector<std::string> const lines = signLines(sign.content);
@@ -1803,30 +1802,25 @@ class Renderer3d final : public Renderer {
         }
     }
 
-    /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
-    ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
-    ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
-    ///   radius raised to `projectileTrailFloorRadiusMm` at that distance; a hover-mine head keeps
-    ///   the settled mine's size. A disc body (its colour's RGB scaled by
-    ///   `k_disc_body_shade`) glows at `k_glow_disc_body` and gets a translucent
-    ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
-    ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
-    ///   `k_glow_projectile_head`. A shockwave part is one ghost shell (`addGhostShell`: visible
-    ///   from inside, where a camera inside a growing part ends up) of `projectileRadius` at the
-    ///   interpolated head, alpha `k_shockwave_part_alpha * shockwaveFade * outOfMapFade`, no
-    ///   tracer.
-    /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
-    /// \brief Draws the map's signs as stroke text: each stroke one opaque oriented box, lit
-    ///   (GlowLevel::k_bright) when the sign's index is in `s.lit_signs`.
+    /// \brief Draws the map's signs as stroke text: each stroke one opaque oriented box in the
+    ///   sign's colour on a black edge box behind it, lit (GlowLevel::k_bright) when the sign's
+    ///   index is in `s.lit_signs`.
     /// \detail A sign is skipped when its max_distance_mm > 0 and `camera_pos_mm` is farther than
     ///   that from its centre, or when it has a yaw and the camera lies behind its face
     ///   (`dot(camera - centre, facing) <= 0`). A sign without a yaw faces the camera's
     ///   horizontal direction from its centre (world +x when the camera is straight above). The
-    ///   face's right is `(-facing.y, facing.x, 0)`, its up world +z. Each stroke box spans the
-    ///   stroke's length plus its width along the stroke, its width across, k_sign_depth_mm
-    ///   along the facing, centred on the sign's plane.
+    ///   face's right is `(-facing.y, facing.x, 0)`, its up world +z. A horizontal or vertical
+    ///   stroke's box spans the stroke's length plus its width along the stroke (square caps that
+    ///   close the corners); a diagonal or zero-length stroke's spans its length only (zero length:
+    ///   its width), so a diagonal ends inside the bars it meets. Each box is its width across and
+    ///   k_sign_depth_mm along the facing, centred on the sign's plane. The edge box is the same
+    ///   box grown by k_sign_edge_ratio * height on every in-plane side and set one depth behind.
+    ///   Signs draw with `k_unlit_entity_lighting`: the face shows the sign's RGB exactly, every
+    ///   side face the same, and the colour's alpha is ignored (opaque draw). The lighting is
+    ///   reset to `k_flat_entity_lighting` afterwards.
     void drawSigns(FrameScene const& s, Vec3 const& camera_pos_mm) {
         std::vector<MapSign> const& signs = m_map->signs;
+        m_entity->setLighting(render3d::k_unlit_entity_lighting);
         for (std::size_t i = 0; i < signs.size() && i < m_sign_strokes.size(); ++i) {
             MapSign const& sign = signs[i];
             Vec3 const centre{sign.x_mm, sign.y_mm, sign.z_mm};
@@ -1849,7 +1843,9 @@ class Renderer3d final : public Renderer {
             bool const lit =
                 std::find(s.lit_signs.begin(), s.lit_signs.end(), i) != s.lit_signs.end();
             float const glow = lit ? render::glowForAlpha(render::GlowLevel::k_bright, 1.0F) : 0.0F;
-            SDL_FColor const color{sign.color.r, sign.color.g, sign.color.b, sign.color.a};
+            SDL_FColor const color{sign.color.r, sign.color.g, sign.color.b, 1.0F};
+            SDL_FColor const edge_color{0.0F, 0.0F, 0.0F, 1.0F};
+            double const edge = render::k_sign_edge_ratio * sign.height_mm;
             for (render::SignStroke const& stroke : m_sign_strokes[i]) {
                 double const du = stroke.u1 - stroke.u0;
                 double const dv = stroke.v1 - stroke.v0;
@@ -1860,15 +1856,37 @@ class Renderer3d final : public Renderer {
                     along = face_right * (du / stroke_length) + face_up * (dv / stroke_length);
                     across = face_right * (-dv / stroke_length) + face_up * (du / stroke_length);
                 }
+                bool const diagonal = du != 0.0 && dv != 0.0;
+                double const box_length = diagonal || stroke_length == 0.0
+                                              ? std::max(stroke_length, stroke.width)
+                                              : stroke_length + stroke.width;
                 Vec3 const mid = centre + face_right * ((stroke.u0 + stroke.u1) / 2.0) +
                                  face_up * ((stroke.v0 + stroke.v1) / 2.0);
-                Vec3 const half_extents{(stroke_length + stroke.width) / 2.0, stroke.width / 2.0,
+                Vec3 const half_extents{box_length / 2.0, stroke.width / 2.0,
                                         render::k_sign_depth_mm / 2.0};
                 m_entity->addOrientedBox(mid, half_extents, facing, along, across, color, glow);
+                Vec3 const edge_half_extents{box_length / 2.0 + edge, stroke.width / 2.0 + edge,
+                                             render::k_sign_depth_mm / 2.0};
+                m_entity->addOrientedBox(mid - facing * render::k_sign_depth_mm, edge_half_extents,
+                                         facing, along, across, edge_color);
             }
         }
+        m_entity->setLighting(render3d::k_flat_entity_lighting);
     }
 
+    /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
+    ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
+    ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
+    ///   radius raised to `projectileTrailFloorRadiusMm` at that distance; a hover-mine head keeps
+    ///   the settled mine's size. A disc body (its colour's RGB scaled by
+    ///   `k_disc_body_shade`) glows at `k_glow_disc_body` and gets a translucent
+    ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
+    ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
+    ///   `k_glow_projectile_head`. A shockwave part is one ghost shell (`addGhostShell`: visible
+    ///   from inside, where a camera inside a growing part ends up) of `projectileRadius` at the
+    ///   interpolated head, alpha `k_shockwave_part_alpha * shockwaveFade * outOfMapFade`, no
+    ///   tracer.
+    /// \todo ISSUE 26-09-29-00 Feed grapple and projectile heads through sub-tick hold
     void drawProjectiles(FrameScene const& s, ColorPalette const& palette,
                          Vec3 const& camera_pos_mm, double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
@@ -2075,7 +2093,8 @@ class Renderer3d final : public Renderer {
     std::optional<render3d::SkyboxRenderer> m_skybox;
     std::optional<render3d::SpawnZoneRenderer> m_spawn_zones;
     std::optional<render3d::BoundsGridRenderer> m_bounds_grid;
-    std::vector<std::vector<render::SignStroke>> m_sign_strokes;  // per map sign, built once
+    /// \brief Per map sign, its stroke layout, worded and laid out once at construction.
+    std::vector<std::vector<render::SignStroke>> m_sign_strokes;
 
     Camera3D m_chase;
     Camera3D m_third;
