@@ -1,5 +1,6 @@
 #include "src/unbound/render/slice_ground.hpp"
 
+#include <cmath>
 #include <cstddef>
 
 #include "gtest/gtest.h"
@@ -51,6 +52,43 @@ TEST(SliceGroundColumns, SlabColumnsMatchSolidIntervalsAndShaftDropsTheSlab) {
     }
     EXPECT_EQ(columns.front().spans.size(), 2U);
     EXPECT_EQ(columns[7].spans.size(), 1U);
+}
+
+void expectColumnMatchesSolidIntervals(GameMap const& map, SliceColumn const& column, double x_mm,
+                                       double y_mm) {
+    auto const expected = solidIntervals(map, x_mm * mm, y_mm * mm);
+    ASSERT_EQ(column.spans.size(), expected.size()) << "s=" << column.s_mm;
+    for (std::size_t k = 0; k < expected.size(); ++k) {
+        ASSERT_EQ(column.spans[k].bottom_mm.has_value(), expected[k].lower.has_value());
+        ASSERT_EQ(column.spans[k].top_mm.has_value(), expected[k].upper.has_value());
+        if (expected[k].lower) {
+            EXPECT_NEAR(*column.spans[k].bottom_mm,
+                        expected[k].lower->height_mm.numerical_value_in(mm), 1e-6);
+        }
+        if (expected[k].upper) {
+            EXPECT_NEAR(*column.spans[k].top_mm,
+                        expected[k].upper->height_mm.numerical_value_in(mm), 1e-6);
+        }
+    }
+}
+
+TEST(SliceGroundColumns, SpanHeightsEqualSolidIntervalBounds) {
+    GameMap const map = flatSlabWithShaft();
+    for (SliceColumn const& column : sliceGroundColumns(map, xSlice(), -7000.0, 7000.0, 14)) {
+        expectColumnMatchesSolidIntervals(map, column, column.s_mm, 0.0);
+    }
+}
+
+TEST(SliceGroundColumns, ColumnsSampleAlongOffsetDiagonalSlice) {
+    GameMap const map = flatSlabWithShaft();
+    double const d = 1.0 / std::sqrt(2.0);
+    Slice const slice{{-1500.0, 800.0, 0.0}, {d, -d, 0.0}};
+    auto const columns = sliceGroundColumns(map, slice, -6000.0, 6000.0, 12);
+    ASSERT_EQ(columns.size(), 13U);
+    for (SliceColumn const& column : columns) {
+        expectColumnMatchesSolidIntervals(map, column, -1500.0 + d * column.s_mm,
+                                          800.0 - d * column.s_mm);
+    }
 }
 
 TEST(SliceGroundColumns, TutorialStartColumnTopsAtTheSpawnSurfaceNotLayerZero) {
