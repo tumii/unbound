@@ -345,6 +345,7 @@ cc_test(
 cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
