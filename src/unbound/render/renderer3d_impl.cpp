@@ -1803,21 +1803,23 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Draws the map's signs as stroke text: each stroke one opaque oriented box in the
-    ///   sign's colour on a black edge box behind it, lit (GlowLevel::k_bright) when the sign's
+    ///   sign's colour standing on a black edge box, lit (GlowLevel::k_bright) when the sign's
     ///   index is in `s.lit_signs`.
     /// \detail A sign is skipped when its max_distance_mm > 0 and `camera_pos_mm` is farther than
     ///   that from its centre, or when it has a yaw and the camera lies behind its face
     ///   (`dot(camera - centre, facing) <= 0`). A sign without a yaw faces the camera's
     ///   horizontal direction from its centre (world +x when the camera is straight above). The
-    ///   face's right is `(-facing.y, facing.x, 0)`, its up world +z. A horizontal or vertical
-    ///   stroke's box spans the stroke's length plus its width along the stroke (square caps that
-    ///   close the corners); a diagonal or zero-length stroke's spans its length only (zero length:
-    ///   its width), so a diagonal ends inside the bars it meets. Each box is its width across and
-    ///   k_sign_depth_mm along the facing, centred on the sign's plane. The edge box is the same
-    ///   box grown by k_sign_edge_ratio * height on every in-plane side and set one depth behind.
-    ///   Signs draw with `k_unlit_entity_lighting`: the face shows the sign's RGB exactly, every
-    ///   side face the same, and the colour's alpha is ignored (opaque draw). The lighting is
-    ///   reset to `k_flat_entity_lighting` afterwards.
+    ///   face's right is `(-facing.y, facing.x, 0)`, its up world +z. Along the stroke, a
+    ///   horizontal or vertical stroke's box spans its length plus its width (square caps that
+    ///   close the corners); a diagonal or zero-length stroke's spans max(length, width), so a
+    ///   diagonal ends inside the bars it meets and a dot is a square. Across, each box is the
+    ///   stroke's width. Along the facing the coloured box spans [-k_sign_relief_mm, 0] from the
+    ///   sign's plane; the edge box is the same box grown by k_sign_edge_ratio * height on every
+    ///   in-plane side and spans [-k_sign_depth_mm, -k_sign_relief_mm], so the rim is even on all
+    ///   sides and only the relief's thin side faces can show beside a stroke at a grazing angle.
+    ///   Signs draw with `k_unlit_entity_lighting`: every face shows the sign's RGB exactly, and
+    ///   the colour's alpha is ignored (opaque draw). The lighting is reset to
+    ///   `k_flat_entity_lighting` afterwards.
     void drawSigns(FrameScene const& s, Vec3 const& camera_pos_mm) {
         std::vector<MapSign> const& signs = m_map->signs;
         m_entity->setLighting(render3d::k_unlit_entity_lighting);
@@ -1863,12 +1865,15 @@ class Renderer3d final : public Renderer {
                 Vec3 const mid = centre + face_right * ((stroke.u0 + stroke.u1) / 2.0) +
                                  face_up * ((stroke.v0 + stroke.v1) / 2.0);
                 Vec3 const half_extents{box_length / 2.0, stroke.width / 2.0,
-                                        render::k_sign_depth_mm / 2.0};
-                m_entity->addOrientedBox(mid, half_extents, facing, along, across, color, glow);
+                                        render::k_sign_relief_mm / 2.0};
+                m_entity->addOrientedBox(mid - facing * (render::k_sign_relief_mm / 2.0),
+                                         half_extents, facing, along, across, color, glow);
+                double const edge_depth = render::k_sign_depth_mm - render::k_sign_relief_mm;
                 Vec3 const edge_half_extents{box_length / 2.0 + edge, stroke.width / 2.0 + edge,
-                                             render::k_sign_depth_mm / 2.0};
-                m_entity->addOrientedBox(mid - facing * render::k_sign_depth_mm, edge_half_extents,
-                                         facing, along, across, edge_color);
+                                             edge_depth / 2.0};
+                m_entity->addOrientedBox(
+                    mid - facing * (render::k_sign_relief_mm + edge_depth / 2.0), edge_half_extents,
+                    facing, along, across, edge_color);
             }
         }
         m_entity->setLighting(render3d::k_flat_entity_lighting);

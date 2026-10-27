@@ -9,29 +9,23 @@ namespace {
 
 /// \brief Each segment's stroke in the unit cell, indexed by GlyphSegment.
 constexpr std::array<GlyphStroke, static_cast<std::size_t>(GlyphSegment::k_count)> k_segments{{
-    {.x0 = 0.0, .y0 = 1.0, .x1 = 0.5, .y1 = 1.0},
-    {.x0 = 0.5, .y0 = 1.0, .x1 = 1.0, .y1 = 1.0},
-    {.x0 = 1.0, .y0 = 1.0, .x1 = 1.0, .y1 = 0.5},
-    {.x0 = 1.0, .y0 = 0.5, .x1 = 1.0, .y1 = 0.0},
-    {.x0 = 0.0, .y0 = 0.0, .x1 = 0.5, .y1 = 0.0},
-    {.x0 = 0.5, .y0 = 0.0, .x1 = 1.0, .y1 = 0.0},
-    {.x0 = 0.0, .y0 = 0.5, .x1 = 0.0, .y1 = 0.0},
-    {.x0 = 0.0, .y0 = 1.0, .x1 = 0.0, .y1 = 0.5},
-    {.x0 = 0.0, .y0 = 0.5, .x1 = 0.5, .y1 = 0.5},
-    {.x0 = 0.5, .y0 = 0.5, .x1 = 1.0, .y1 = 0.5},
-    {.x0 = 0.0, .y0 = 1.0, .x1 = 0.5, .y1 = 0.5},
-    {.x0 = 0.5, .y0 = 1.0, .x1 = 0.5, .y1 = 0.5},
-    {.x0 = 1.0, .y0 = 1.0, .x1 = 0.5, .y1 = 0.5},
-    {.x0 = 0.0, .y0 = 0.0, .x1 = 0.5, .y1 = 0.5},
-    {.x0 = 0.5, .y0 = 0.5, .x1 = 0.5, .y1 = 0.0},
-    {.x0 = 1.0, .y0 = 0.0, .x1 = 0.5, .y1 = 0.5},
-    {.x0 = 1.0, .y0 = 0.0, .x1 = 1.0, .y1 = 0.0},
+    {.x0 = 0.0, .y0 = 1.0, .x1 = 0.5, .y1 = 1.0}, {.x0 = 0.5, .y0 = 1.0, .x1 = 1.0, .y1 = 1.0},
+    {.x0 = 1.0, .y0 = 1.0, .x1 = 1.0, .y1 = 0.5}, {.x0 = 1.0, .y0 = 0.5, .x1 = 1.0, .y1 = 0.0},
+    {.x0 = 0.0, .y0 = 0.0, .x1 = 0.5, .y1 = 0.0}, {.x0 = 0.5, .y0 = 0.0, .x1 = 1.0, .y1 = 0.0},
+    {.x0 = 0.0, .y0 = 0.5, .x1 = 0.0, .y1 = 0.0}, {.x0 = 0.0, .y0 = 1.0, .x1 = 0.0, .y1 = 0.5},
+    {.x0 = 0.0, .y0 = 0.5, .x1 = 0.5, .y1 = 0.5}, {.x0 = 0.5, .y0 = 0.5, .x1 = 1.0, .y1 = 0.5},
+    {.x0 = 0.0, .y0 = 1.0, .x1 = 0.5, .y1 = 0.5}, {.x0 = 0.5, .y0 = 1.0, .x1 = 0.5, .y1 = 0.5},
+    {.x0 = 1.0, .y0 = 1.0, .x1 = 0.5, .y1 = 0.5}, {.x0 = 0.0, .y0 = 0.0, .x1 = 0.5, .y1 = 0.5},
+    {.x0 = 0.5, .y0 = 0.5, .x1 = 0.5, .y1 = 0.0}, {.x0 = 1.0, .y0 = 0.0, .x1 = 0.5, .y1 = 0.5},
+    {.x0 = 1.0, .y0 = 0.0, .x1 = 1.0, .y1 = 0.0}, {.x0 = 0.5, .y0 = 1.0, .x1 = 1.0, .y1 = 0.6},
+    {.x0 = 1.0, .y0 = 0.6, .x1 = 1.0, .y1 = 0.4}, {.x0 = 1.0, .y0 = 0.4, .x1 = 0.5, .y1 = 0.0},
 }};
 
 /// \brief The segment a glyph-code character names: a/A = a1/a2, b, c, d/D = d1/d2, e, f,
-///   g/G = g1/g2, h, i, j, k, l, m, '.' = dp.
+///   g/G = g1/g2, h, i, j, k, l, m, '.' = dp, n = bevel_upper, o = right_mid,
+///   p = bevel_lower.
 constexpr std::uint32_t segmentBit(char code) {
-    constexpr std::string_view k_codes = "aAbcdDefgGhijklm.";
+    constexpr std::string_view k_codes = "aAbcdDefgGhijklm.nop";
     std::size_t const at = k_codes.find(code);
     return at == std::string_view::npos ? 0U : (1U << at);
 }
@@ -80,9 +74,9 @@ constexpr std::array<std::string_view, 69> k_glyph_codes{{
     "aAbGl",       // ?
     "aAbGidDef",   // @
     "aAbcefgG",    // A
-    "aAbcdDefG",   // B
+    "adefgGnop",   // B
     "aAdDef",      // C
-    "adefbc",      // D
+    "adefnop",     // D
     "aAdDefg",     // E
     "aAefg",       // F
     "aAcdDefG",    // G
