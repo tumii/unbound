@@ -611,14 +611,14 @@ TEST(KeyMapperAttachSideTest, TheSideKeyFollowsTheViewYaw) {
                     .controls.attach_held);
 }
 
-TEST(KeyMapperAttachSideTest, NeedsSkiHeldAndARisingKey) {
+TEST(KeyMapperAttachSideTest, NeedsSkiHeldAndAHeldTowardKey) {
     KeyMapper mapper;
     EgoContext const ego = egoBeside(k_left_wall_normal);
     // The toward key without ski does nothing.
     EXPECT_FALSE(sideAttach(mapper, {InputAction::k_move_left}, ego, 0));
-    // Still held (not rising) when ski comes on: no latch.
-    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
-    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 20));
+    // Already held when ski comes on: the held level latches.
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 20));
 }
 
 TEST(KeyMapperAttachSideTest, ClearingWinsOverSettingOnTheSameFrame) {
@@ -651,6 +651,288 @@ TEST(KeyMapperAttachSideTest, ResetClearsTheLatch) {
     ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
     mapper.reset();
     EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
+}
+
+// --------------------------------------------------------------------------
+// k_side with forward, the held rule's boundaries, clears and the re-arm block. The face's outward
+// normal is +x throughout; forward is (cos yaw, sin yaw), the left key (-sin yaw, cos yaw).
+// --------------------------------------------------------------------------
+
+Vec3d const k_plus_x_normal{1.0, 0.0, 0.0};
+constexpr double k_along_yaw = k_pi / 2.0;  // forward along the face, left key into it
+constexpr double k_tiny = 1e-9;
+
+bool sideAt(KeyMapper& mapper, std::initializer_list<InputAction> actions, EgoContext const& ego,
+            double yaw, std::int64_t ms, KeymapSettings const& settings = KeymapSettings{}) {
+    return mapper.map(with(actions), ego, settings, atMs(ms), Vec3d{}, MouseLookAngles{yaw, 0.0})
+        .controls.attach_held;
+}
+
+EgoContext attachedBeside(std::optional<Vec3d> normal) {
+    EgoContext ego = egoBeside(normal);
+    ego.attached = true;
+    return ego;
+}
+
+TEST(KeyMapperAttachSideForwardTest, SkiAndForwardAlongTheFaceLatch) {
+    KeyMapper mapper;
+    EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       egoBeside(k_plus_x_normal), k_along_yaw, 0));
+}
+
+TEST(KeyMapperAttachSideForwardTest, SkiAndForwardAtTheFaceLatch) {
+    KeyMapper mapper;
+    EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       egoBeside(k_plus_x_normal), k_pi, 0));
+}
+
+TEST(KeyMapperAttachSideForwardTest, ForwardLeadingAwayFromTheFaceDoesNotLatch) {
+    KeyMapper mapper;
+    EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                        egoBeside(k_plus_x_normal), 0.0, 0));
+}
+
+TEST(KeyMapperAttachSideForwardTest, ForwardAtTheAwayCosineDoesNotLatchAndJustBelowDoes) {
+    {
+        KeyMapper mapper;
+        EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                            egoBeside(k_plus_x_normal), std::acos(k_side_attach_min_cos + k_tiny),
+                            0));
+    }
+    {
+        KeyMapper mapper;
+        EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                           egoBeside(k_plus_x_normal), std::acos(k_side_attach_min_cos - k_tiny),
+                           0));
+    }
+}
+
+TEST(KeyMapperAttachSideForwardTest, ForwardWithoutSkiDoesNotLatch) {
+    KeyMapper mapper;
+    EXPECT_FALSE(
+        sideAt(mapper, {InputAction::k_move_forward}, egoBeside(k_plus_x_normal), k_along_yaw, 0));
+}
+
+TEST(KeyMapperAttachSideForwardTest, ForwardWithNoFaceDoesNotLatch) {
+    KeyMapper mapper;
+    EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                        egoBeside(std::nullopt), k_along_yaw, 0));
+}
+
+TEST(KeyMapperAttachSideForwardTest, ForwardWithTheAwayKeyHeldDoesNotLatch) {
+    KeyMapper mapper;
+    EXPECT_FALSE(
+        sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_right},
+               egoBeside(k_plus_x_normal), k_along_yaw, 0));
+}
+
+TEST(KeyMapperAttachSideForwardTest, TowardKeyAtTheCosineLatchesAndJustBelowDoesNot) {
+    {
+        KeyMapper mapper;
+        EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_left},
+                           egoBeside(k_plus_x_normal), std::asin(k_side_attach_min_cos + k_tiny),
+                           0));
+    }
+    {
+        KeyMapper mapper;
+        EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_left},
+                            egoBeside(k_plus_x_normal), std::asin(k_side_attach_min_cos - k_tiny),
+                            0));
+    }
+}
+
+TEST(KeyMapperAttachSideForwardTest, AwayKeyAtTheCosineBlocksForwardAndJustBelowDoesNot) {
+    // Yaw past a quarter turn: forward leans into the face, the right key out of it by sin(yaw).
+    {
+        KeyMapper mapper;
+        double const yaw = k_pi - std::asin(k_side_attach_min_cos + k_tiny);
+        EXPECT_FALSE(sideAt(
+            mapper, {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_right},
+            egoBeside(k_plus_x_normal), yaw, 0));
+    }
+    {
+        KeyMapper mapper;
+        double const yaw = k_pi - std::asin(k_side_attach_min_cos - k_tiny);
+        EXPECT_TRUE(sideAt(
+            mapper, {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_right},
+            egoBeside(k_plus_x_normal), yaw, 0));
+    }
+}
+
+TEST(KeyMapperAttachSideForwardTest, KeysHeldBeforeTheFaceComesInReachLatchOnItsFirstFrame) {
+    KeyMapper mapper;
+    for (std::int64_t ms = 0; ms < 50; ms += 10) {
+        EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                            egoBeside(std::nullopt), k_along_yaw, ms));
+    }
+    EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       egoBeside(k_plus_x_normal), k_along_yaw, 50));
+}
+
+TEST(KeyMapperAttachSideForwardTest, LosingTheLockWithTheKeysStillHeldClearsTheLatch) {
+    KeyMapper mapper;
+    std::initializer_list<InputAction> const keys = {InputAction::k_ski,
+                                                     InputAction::k_move_forward};
+    ASSERT_TRUE(sideAt(mapper, keys, egoBeside(k_plus_x_normal), k_along_yaw, 0));
+    ASSERT_TRUE(sideAt(mapper, keys, attachedBeside(k_plus_x_normal), k_along_yaw, 10));
+    EXPECT_FALSE(sideAt(mapper, keys, egoBeside(k_plus_x_normal), k_along_yaw, 20));
+}
+
+TEST(KeyMapperAttachSideForwardTest, AJumpWhileAttachedClearsTheLatchWithTheKeysStillHeld) {
+    KeyMapper mapper;
+    ASSERT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       attachedBeside(k_plus_x_normal), k_along_yaw, 0));
+    EXPECT_FALSE(sideAt(mapper,
+                        {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_jump},
+                        attachedBeside(k_plus_x_normal), k_along_yaw, 10));
+}
+
+// Locks with ski + forward, jumps off with them held, and leaves the frame after the jump with the
+// ego no longer attached and the same face in reach. Returns whether that frame was blocked.
+bool jumpOffSide(KeyMapper& mapper) {
+    std::initializer_list<InputAction> const keys = {InputAction::k_ski,
+                                                     InputAction::k_move_forward};
+    sideAt(mapper, keys, egoBeside(k_plus_x_normal), k_along_yaw, 0);
+    sideAt(mapper, keys, attachedBeside(k_plus_x_normal), k_along_yaw, 10);
+    sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_jump},
+           attachedBeside(k_plus_x_normal), k_along_yaw, 20);
+    return !sideAt(mapper, keys, egoBeside(k_plus_x_normal), k_along_yaw, 30);
+}
+
+TEST(KeyMapperAttachRearmTest, AfterAJumpOffHeldKeysStayBlockedAtTheSameFace) {
+    KeyMapper mapper;
+    ASSERT_TRUE(jumpOffSide(mapper));
+    for (std::int64_t ms = 40; ms < 100; ms += 10) {
+        EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                            egoBeside(k_plus_x_normal), k_along_yaw, ms));
+    }
+}
+
+TEST(KeyMapperAttachRearmTest, AFrameWithNoFaceLiftsTheBlock) {
+    KeyMapper mapper;
+    ASSERT_TRUE(jumpOffSide(mapper));
+    std::initializer_list<InputAction> const keys = {InputAction::k_ski,
+                                                     InputAction::k_move_forward};
+    EXPECT_FALSE(sideAt(mapper, keys, egoBeside(std::nullopt), k_along_yaw, 40));
+    EXPECT_TRUE(sideAt(mapper, keys, egoBeside(k_plus_x_normal), k_along_yaw, 50));
+}
+
+TEST(KeyMapperAttachRearmTest, AnOpposedFaceLiftsTheBlock) {
+    KeyMapper mapper;
+    ASSERT_TRUE(jumpOffSide(mapper));
+    EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       egoBeside(Vec3d{-1.0, 0.0, 0.0}), k_along_yaw, 40));
+}
+
+TEST(KeyMapperAttachRearmTest, ASkiRiseLiftsTheBlock) {
+    KeyMapper mapper;
+    ASSERT_TRUE(jumpOffSide(mapper));
+    EXPECT_FALSE(
+        sideAt(mapper, {InputAction::k_move_forward}, egoBeside(k_plus_x_normal), k_along_yaw, 40));
+    EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       egoBeside(k_plus_x_normal), k_along_yaw, 50));
+}
+
+TEST(KeyMapperAttachRearmTest, AForwardRiseLiftsTheBlock) {
+    KeyMapper mapper;
+    ASSERT_TRUE(jumpOffSide(mapper));
+    EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski}, egoBeside(k_plus_x_normal), k_along_yaw, 40));
+    EXPECT_TRUE(sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward},
+                       egoBeside(k_plus_x_normal), k_along_yaw, 50));
+}
+
+TEST(KeyMapperAttachRearmTest, AnAwayKeyRiseBlocksUntilARise) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_plus_x_normal);
+    ASSERT_TRUE(
+        sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward}, ego, k_along_yaw, 0));
+    EXPECT_FALSE(
+        sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward, InputAction::k_move_right},
+               ego, k_along_yaw, 10));
+    EXPECT_FALSE(
+        sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward}, ego, k_along_yaw, 20));
+    EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski}, ego, k_along_yaw, 30));
+    EXPECT_TRUE(
+        sideAt(mapper, {InputAction::k_ski, InputAction::k_move_forward}, ego, k_along_yaw, 40));
+}
+
+TEST(KeyMapperAttachRearmTest, ResetClearsTheBlock) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
+    std::initializer_list<InputAction> const ski = {InputAction::k_ski};
+    ASSERT_TRUE(sideAt(mapper, ski, attachedBeside(k_plus_x_normal), 0.0, 0, settings));
+    ASSERT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_jump},
+                        attachedBeside(k_plus_x_normal), 0.0, 10, settings));
+    ASSERT_FALSE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 20, settings));
+    mapper.reset();
+    EXPECT_TRUE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 30, settings));
+}
+
+// --------------------------------------------------------------------------
+// The re-arm block in k_hold and k_toggle (engage by ski).
+// --------------------------------------------------------------------------
+
+KeymapSettings modeWithSki(AttachMode mode) {
+    KeymapSettings settings;
+    settings.attach_mode = mode;
+    settings.attach_with_ski = true;
+    return settings;
+}
+
+TEST(KeyMapperAttachRearmTest, HoldJumpOffBlocksTheHeldEngageUntilItRisesAgain) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_hold);
+    std::initializer_list<InputAction> const ski = {InputAction::k_ski};
+    ASSERT_TRUE(sideAt(mapper, ski, attachedBeside(k_plus_x_normal), 0.0, 0, settings));
+    EXPECT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_jump},
+                        attachedBeside(k_plus_x_normal), 0.0, 10, settings));
+    EXPECT_FALSE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 20, settings));
+    EXPECT_FALSE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 30, settings));
+    EXPECT_FALSE(sideAt(mapper, {}, egoBeside(k_plus_x_normal), 0.0, 40, settings));
+    EXPECT_TRUE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 50, settings));
+}
+
+TEST(KeyMapperAttachRearmTest, HoldBlockLiftsOnAFrameWithNoFace) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_hold);
+    std::initializer_list<InputAction> const ski = {InputAction::k_ski};
+    ASSERT_TRUE(sideAt(mapper, ski, attachedBeside(k_plus_x_normal), 0.0, 0, settings));
+    ASSERT_FALSE(sideAt(mapper, {InputAction::k_ski, InputAction::k_jump},
+                        attachedBeside(k_plus_x_normal), 0.0, 10, settings));
+    // The ego leaves the lock here (itself a lost-lock clear), then the face drops out of reach.
+    ASSERT_FALSE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 20, settings));
+    sideAt(mapper, ski, egoBeside(std::nullopt), 0.0, 30, settings);
+    EXPECT_TRUE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 40, settings));
+}
+
+TEST(KeyMapperAttachRearmTest, HoldLostLockBlocksTheHeldEngage) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_hold);
+    std::initializer_list<InputAction> const ski = {InputAction::k_ski};
+    ASSERT_TRUE(sideAt(mapper, ski, attachedBeside(k_plus_x_normal), 0.0, 0, settings));
+    EXPECT_FALSE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 10, settings));
+    EXPECT_FALSE(sideAt(mapper, ski, egoBeside(k_plus_x_normal), 0.0, 20, settings));
+}
+
+TEST(KeyMapperAttachRearmTest, ToggleJumpOffClearsTheToggleAndOnePressBothLiftsAndToggles) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_toggle);
+    ASSERT_TRUE(sideAt(mapper, {InputAction::k_ski}, egoBeside(k_plus_x_normal), 0.0, 0, settings));
+    ASSERT_TRUE(sideAt(mapper, {}, attachedBeside(k_plus_x_normal), 0.0, 10, settings));
+    EXPECT_FALSE(
+        sideAt(mapper, {InputAction::k_jump}, attachedBeside(k_plus_x_normal), 0.0, 20, settings));
+    EXPECT_FALSE(sideAt(mapper, {}, egoBeside(k_plus_x_normal), 0.0, 30, settings));
+    EXPECT_TRUE(
+        sideAt(mapper, {InputAction::k_ski}, egoBeside(k_plus_x_normal), 0.0, 40, settings));
+}
+
+TEST(KeyMapperAttachRearmTest, ResetClearsTheToggle) {
+    KeyMapper mapper;
+    KeymapSettings const settings = modeWithSki(AttachMode::k_toggle);
+    ASSERT_TRUE(sideAt(mapper, {InputAction::k_ski}, egoBeside(k_plus_x_normal), 0.0, 0, settings));
+    mapper.reset();
+    EXPECT_FALSE(sideAt(mapper, {}, egoBeside(k_plus_x_normal), 0.0, 10, settings));
 }
 
 // --------------------------------------------------------------------------
