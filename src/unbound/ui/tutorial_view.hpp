@@ -22,6 +22,7 @@ namespace unbound::ui {
 ///   - melee >= k_melee; fire and weapon_slot_1 >= k_fire; weapon_select >= k_disc;
 ///     throw_grenade >= k_grenades;
 ///   - view_toggle >= k_view_3d; attach >= k_leg_a; map_screen >= k_map;
+///     loadout_screen >= k_loadout;
 ///   - side_view: never before completion;
 ///   - everything once completed.
 struct TutorialGates {
@@ -57,6 +58,9 @@ struct TutorialGates {
     ///   k_map on. The team (F1-F5) and spectate (F8) keys and the
     ///   funnel panel's team, Auto and spectate buttons never act in the tutorial.
     bool map_screen = false;
+    /// \brief Lets the loadout screen key (bind_loadout_screen) and the keypad loadout keys
+    ///   (bind_loadout_1..9) through: from k_loadout on.
+    bool loadout_screen = false;
 };
 
 /// \brief One checklist row.
@@ -69,10 +73,11 @@ struct TutorialTask {
 /// \brief The bound key names the placeholders resolve to (filled by the app from GameConfig:
 ///   primary, else secondary, else the empty string). `chat` = bind_chat, `slot1` =
 ///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`), `melee` = bind_melee
-///   (placeholder `{melee}`), `map` = bind_map (placeholder `{map}`); the rest as their names say.
+///   (placeholder `{melee}`), `map` = bind_map (placeholder `{map}`), `loadout` =
+///   bind_loadout_screen (placeholder `{loadout}`); the rest as their names say.
 struct TutorialKeyNames {
     std::string left, right, up, down, jet, fire, slot1, slot2, respawn, side_view, toggle_view,
-        chat, throw_grenade, melee, map;
+        chat, throw_grenade, melee, map, loadout;
 };
 
 /// \brief Which teaching popup the tutorial shows.
@@ -113,7 +118,7 @@ struct TutorialProp {
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
 ///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` `{throw}`
-///   `{melee}` `{map}` placeholders for substituteKeyNames.
+///   `{melee}` `{map}` `{loadout}` placeholders for substituteKeyNames.
 ///
 ///   `tasks` is scoped to the active phase's checklist group (tutorial/steps.hpp's
 ///   `taskGroup`/`taskGroupStart`): one row per phase from taskGroupStart(active) up to and
