@@ -423,7 +423,17 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
 
 // ISSUE 26-10-27-05 Tutorial finale: leftovers from review and art critique
 void TutorialDirector::ensureFlagArm(GameServer& server) {
-    if (m_completed || (m_phase != Phase::k_grab && m_phase != Phase::k_capture)) return;
+    if (m_completed ||
+        (m_phase != Phase::k_volcano && m_phase != Phase::k_grab && m_phase != Phase::k_capture)) {
+        return;
+    }
+    if (m_respawn_tools.has_value()) {
+        weapon::WeaponType& stored = m_respawn_tools->weapons[k_arm_slot];
+        if (stored != weapon::WeaponType::k_none &&
+            !game::armCanHandleFlag(game::armItemForWeapon(stored))) {
+            stored = weapon::WeaponType::k_none;
+        }
+    }
     PlayerState const* const ego = agentById(server.state(), 0);
     if (ego == nullptr || game::armCanHandleFlag(ego->live.arm.item)) return;
     if (ego->live.slots.current == k_arm_slot) {
