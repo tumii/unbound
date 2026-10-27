@@ -1820,6 +1820,8 @@ class Renderer3d final : public Renderer {
     ///   Signs draw with `k_unlit_entity_lighting`: every face shows the sign's RGB exactly, and
     ///   the colour's alpha is ignored (opaque draw). The lighting is reset to
     ///   `k_flat_entity_lighting` afterwards.
+    /// \todo ISSUE 26-10-27-10 Map signs: rim at a slant, bevel joins, regression sheet, contract
+    /// gaps
     void drawSigns(FrameScene const& s, Vec3 const& camera_pos_mm) {
         std::vector<MapSign> const& signs = m_map->signs;
         m_entity->setLighting(render3d::k_unlit_entity_lighting);

@@ -770,6 +770,9 @@ Build first: `bazel build //...`.
   - Stand at the start: the feet touch the drawn ground (Wrong: a gap of about half a metre; Over: the body sunk into the ground).
   - Ski the bowl and land on the house: contact everywhere.
   - `./play` on `cave` built with `--//src/unbound/render:backend=2d`: the cave ceiling draws above you.
+- P-MAP-29 Map signs (`./play` on testbed, 3D, 1280x720 and 1920x1080):
+  - Look at the map centre: "TESTBED" in 2 m white stroke letters on a dark rim, turning to face you as you walk around (Wrong: missing, mirrored, drawn through walls or the ceiling; B or D reading as other letters).
+  - Walk far away and come close (3 m): it stays readable; the rim stays even with no white slivers (small notches at the B/D bevel joins are known, issue 26-10-27-10).
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
