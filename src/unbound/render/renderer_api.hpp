@@ -105,6 +105,16 @@ struct SpawnMarker {
     double exclusion_radius_mm = 0.0;
 };
 
+/// \brief A map sign drawn in another colour this frame (3D only).
+struct SignTint {
+    /// Index into the map's signs; an index past the map's signs is ignored.
+    std::size_t sign_index = 0;
+    /// Replaces the sign's own colour for its strokes; alpha ignored (opaque).
+    RenderColor color;
+    /// True: the strokes glow at GlowLevel::k_bright; false: unlit like an untinted sign.
+    bool glow = false;
+};
+
 /// \brief A tutorial checkpoint volume drawn as a see-through box the player passes through.
 /// \detail Never solid and never in the sim: tutorial/course.hpp's own containment test
 ///   is the only truth. Axis-aligned, world millimetres. Drawn in 3D as a translucent box with its
@@ -424,8 +434,10 @@ struct FrameScene {
     // The tutorial's glowing discs (the crater floor), main.cpp-owned like course_props --
     // buildFrameScene and tools/scene_viewer leave it empty. Only the 3D backend draws them.
     std::vector<CourseGlow> course_glows;
-    /// Indices into the map's `signs` that glow this frame (GlowLevel::k_bright); empty = none.
-    std::vector<std::size_t> lit_signs;
+    /// Signs drawn in a tint this frame; a sign not listed draws in its own colour, unlit. When an
+    /// index is listed more than once the last entry wins. main.cpp-owned like course_markers;
+    /// buildFrameScene and tools/scene_viewer leave it empty.
+    std::vector<SignTint> sign_tints;
     // False: the 3D backend skips the flag highlights (the flags themselves still draw). The
     // shell clears it while a tutorial hides flags; true everywhere else.
     bool show_flag_markers = true;

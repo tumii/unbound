@@ -783,6 +783,17 @@ void TutorialDirector::rebuildView() {
     m_view.show_flags = has(Unlock::k_flags);
     m_view.lit_sign =
         m_completed ? std::nullopt : m_course.lit_sign[static_cast<std::size_t>(m_phase)];
+    m_view.done_signs.clear();
+    std::size_t const done_rows =
+        m_completed ? m_course.lit_sign.size() : static_cast<std::size_t>(m_phase);
+    for (std::size_t p = 0; p < done_rows; ++p) {
+        if (m_course.lit_sign[p].has_value() && m_course.lit_sign[p] != m_view.lit_sign) {
+            m_view.done_signs.push_back(*m_course.lit_sign[p]);
+        }
+    }
+    std::ranges::sort(m_view.done_signs);
+    auto const duplicates = std::ranges::unique(m_view.done_signs);
+    m_view.done_signs.erase(duplicates.begin(), duplicates.end());
     m_view.marker = std::nullopt;
     if (auto const zone_index = m_course.target_zone[static_cast<std::size_t>(m_phase)];
         zone_index.has_value() && !m_completed) {

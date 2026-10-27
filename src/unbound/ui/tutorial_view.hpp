@@ -171,6 +171,11 @@ struct TutorialView {
     /// \brief The map sign that glows: index into the map's signs of the active row's letter
     ///   (CourseMap::lit_sign); nullopt for a row without one and once completed.
     std::optional<std::size_t> lit_sign;
+    /// \brief The map signs drawn as done: indices into the map's signs of CourseMap::lit_sign of
+    ///   every row whose phase precedes the active phase, except the active row's own lit_sign;
+    ///   ascending, each index once. Once completed: every row's lit_sign. Empty before the first
+    ///   lettered row is completed, and outside a tutorial. Never contains lit_sign.
+    std::vector<std::size_t> done_signs;
     /// \brief One prop per live booth (tutorial/course.hpp's booths(), in that order; the light
     ///   armour only while the ego is not light), from the first view on once booths are live
     ///   (the active phase is k_booths or later, or `completed`); empty before that and outside a
