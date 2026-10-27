@@ -1268,7 +1268,10 @@ int main(int argc, char** argv) {
                 tutorial_key_names,
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now() - start_time)
-                    .count()};
+                    .count(),
+                loadout_screen.open,
+                shell.funnel.loadout_picks,
+                shell.funnel.pending_loadout};
             if (tutorial_front->update(*view, facts, config_dir, &config, &key_picker)) {
                 apply_bindings();
             }

@@ -40,6 +40,15 @@ struct ShellEvents {
     TutorialViewKind view = TutorialViewKind::k_side_2d;
     /// This frame's bound-key names, mirrored into `appState()`'s `TutorialAppState::key_names`.
     ui::TutorialKeyNames key_names;
+    /// Whether the loadout screen is open this frame; its first close after an open latches
+    /// `TutorialAppState::loadout_screen_visited`.
+    bool loadout_screen_open = false;
+    /// The funnel's accepted-pick count this frame, mirrored into `appState()`'s
+    /// `TutorialAppState::loadout_picks`.
+    std::uint32_t loadout_picks = 0;
+    /// The funnel's pending loadout this frame, mirrored into `appState()`'s
+    /// `TutorialAppState::pending_loadout`.
+    Loadout pending_loadout = defaultLoadout(suit::SuitType::k_light);
     /// Monotonic frame time, ns (any epoch, non-decreasing across calls).
     std::int64_t now_ns = 0;
 };
@@ -79,7 +88,9 @@ class TutorialShell {
     ///   `open_key_picker` fires once, the first call where `view.tutorial->awaiting_keys` is
     ///   true; `save_keys` fires once, the first call where `events.key_walkthrough_finished` is
     ///   true, and latches `keys_configured`; `write_completion` fires once, the first call where
-    ///   `view.tutorial->completed` is true. `popup_dismissed` is handled per the class detail,
+    ///   `view.tutorial->completed` is true. `loadout_screen_visited` latches on the first call
+    ///   with `events.loadout_screen_open` false after a call (inside the tutorial) with it true;
+    ///   it stays set. `popup_dismissed` is handled per the class detail,
     ///   against this call's `now_ns` and the popup this call's view reports.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
@@ -95,7 +106,9 @@ class TutorialShell {
 
     /// \brief TutorialAppState for the director: name_answered/player_name latched from the
     ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
-    ///   view/key_names from the last update.
+    ///   loadout_screen_visited latched from the loadout screen's first open-then-close;
+    ///   view/key_names/loadout_picks/pending_loadout from the last update (inside or outside
+    ///   the tutorial).
     [[nodiscard]] TutorialAppState appState() const;
 
     /// \brief True while the last update's view (inside the tutorial) awaited a name and no
@@ -123,6 +136,10 @@ class TutorialShell {
     bool m_key_picker_opened = false;
     bool m_keys_configured = false;
     bool m_completion_written = false;
+    bool m_loadout_screen_was_open = false;
+    bool m_loadout_screen_visited = false;
+    std::uint32_t m_loadout_picks = 0;
+    Loadout m_pending_loadout = defaultLoadout(suit::SuitType::k_light);
     std::optional<ui::TutorialPopup> m_view_popup;
     std::optional<std::int64_t> m_popup_first_seen_ns;
     std::array<bool, 2> m_popup_dismissed{};

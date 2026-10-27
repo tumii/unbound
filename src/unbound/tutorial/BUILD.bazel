@@ -199,11 +199,15 @@ cc_test(
 )
 
 # What the shell tells the director every frame: view kind, the player's name, key names, the
-# key walkthrough's completion.
+# key walkthrough's completion, the loadout screen's visit and picks.
 cc_library(
     name = "app_state",
     hdrs = ["app_state.hpp"],
-    deps = ["//src/unbound/ui:tutorial_view"],
+    deps = [
+        "//src/unbound/ui:tutorial_view",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+    ],
 )
 
 # The course's phase machine on the step table: reads its course from the map's course zones,
