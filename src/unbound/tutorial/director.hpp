@@ -64,14 +64,17 @@ class TutorialDirector {
     ///   then setAgentWeapons(0, tools' weapons, tools' spawn_slot) and setAgentArm(0, tools'
     ///   weapons[k_arm]), so the pouch is full for that suit, and the technique latch clears --
     ///   in this beforeTick, so before the respawn tick's afterTick; every (re)spawn of the ego
-    ///   increments view().respawn_generation and sets respawn_yaw_rad (TutorialView), both
-    ///   published by that tick's afterTick. On the first call, and on
-    ///   every later call after pickableSpawnZones() changed, the server's zone owners become
-    ///   setZoneOwners(pickableZoneOwners(map, pickableSpawnZones())). The
-    ///   respawned body is not grounded on its respawn tick: makeSpawnState places its feet
-    ///   k_spawn_height_above_ground_mm above the anchor's surface (a flying start).
-    ///   Booths: every booth the last afterTick queued is applied in queue order (nothing while
-    ///   the ego has no body; the queue then empties). With `set` = the ego's
+    ///   increments view().respawn_generation and sets respawn_yaw_rad (TutorialView): from
+    ///   the footprint anchor of the director's current respawn spawn zone (the start
+    ///   spawn zone, then the row's CourseMap::respawn_after zone on each phase advance that has
+    ///   one, then the zone of an accepted map pick), the zone the body is placed at, toward the
+    ///   footprint AABB centre of CourseMap::face_zone[active phase]; both published by that tick's
+    ///   afterTick. On the first call, and on every later call after pickableSpawnZones() changed,
+    ///   the server's zone owners become setZoneOwners(pickableZoneOwners(map,
+    ///   pickableSpawnZones())). The respawned body is not grounded on its respawn tick:
+    ///   makeSpawnState places its feet k_spawn_height_above_ground_mm above the anchor's surface
+    ///   (a flying start). Booths: every booth the last afterTick queued is applied in queue order
+    ///   (nothing while the ego has no body; the queue then empties). With `set` = the ego's
     ///   spawn.loadout.weapons whose k_arm entry is spawn.arm_weapon (k_none for
     ///   weapon::k_default_arm_throw) and its current slot: a weapon booth runs boothEquip(booth,
     ///   ego suit, set, slot); refused, nothing changes and one tutor line names the reason

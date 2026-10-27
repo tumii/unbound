@@ -197,10 +197,12 @@ struct TutorialView {
     ///   exactly when the ego was (re)spawned by the director. 0 before the first.
     std::uint32_t respawn_generation = 0;
     /// \brief The heading (world yaw, radians, atan2 convention) the latest respawn faces: from
-    ///   the respawn anchor toward the footprint AABB centre of the active row's face zone
-    ///   (tutorial/steps.hpp's faceZoneName); nullopt when the row has none, it is missing, the
-    ///   course is completed, or it lies within tutorial/course.hpp's k_respawn_face_min_mm of the
-    ///   anchor.
+    ///   the footprint anchor of the director's current respawn spawn zone (the start
+    ///   spawn zone, then the row's CourseMap::respawn_after zone on each phase advance that has
+    ///   one, then the zone of an accepted map pick), the zone the body is placed at, toward the
+    ///   footprint AABB centre of the active row's face zone (tutorial/steps.hpp's faceZoneName);
+    ///   nullopt when the row has none, it is missing, the course is completed, or it lies within
+    ///   tutorial/course.hpp's k_respawn_face_min_mm of the anchor.
     std::optional<double> respawn_yaw_rad;
 };
 

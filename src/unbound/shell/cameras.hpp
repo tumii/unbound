@@ -41,8 +41,8 @@ struct CameraState {
     int last_mouselook_view = 0;            ///< the mouselook view Z and X return to from side
     int spectate_port = 1;          ///< the port whose rig the spectator's third/freelook use
     double look_heading_yaw = 0.0;  ///< the mouselook heading (radians)
+    double look_view_pitch = 0.0;   ///< the mouselook pitch (radians), clamped per view
     std::uint32_t tutorial_respawns_seen = 0;  ///< the last followed tutorial respawn generation
-    double look_view_pitch = 0.0;              ///< the mouselook pitch (radians), clamped per view
     bool spectating = false;        ///< the spectator cameras apply (watching, kill-cam, zoom)
     bool watching_cameras = false;  ///< the player asked to watch and has no body
     ui::SpectatorCamera spectator_camera{CameraPose{}};  ///< the spectator cameras
