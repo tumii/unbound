@@ -900,15 +900,17 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   reads the same way -- 1 turns it on, 0 leaves the preset alone.
 [[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
 
-/// \brief The domain token ("graphics", "input", "player", "server", "hud", "loadouts") `section`
-///   serializes as in the schema, file suffixes and active.cfg keys.
+/// \brief The domain token `section` serializes as in the schema, file suffixes and active.cfg
+///   keys: "player", "game", "graphics", "sound", "hud", "input", "loadouts", "recording",
+///   "server".
 std::string_view configSectionName(ConfigSection section);
 
 /// \brief The `ConfigSection` whose `configSectionName` is `name`, or `nullopt` if none matches.
 std::optional<ConfigSection> configSectionFromName(std::string_view name);
 
-/// \brief All six sections, in table order (graphics, input, player, server, hud, loadouts).
-/// \detail What a full six-domain load/migration/seed iterates over.
+/// \brief All nine sections in canonical order (player, game, graphics, sound, hud, input,
+///   loadouts, recording, server).
+/// \detail What a full load, seed or migration iterates over; also the order of active.cfg lines.
 std::vector<ConfigSection> const& allConfigSections();
 
 /// \brief The result of parsing one domain's config text: the assembled `config`, plus what went
@@ -921,7 +923,8 @@ struct DomainParseResult {
 };
 
 /// \brief Parses `text` for `section`'s fields only, applied onto `base`.
-/// \detail Fields outside `section` are left untouched, so six of these calls chained together
+/// \detail Fields outside `section` are left untouched, so one of these calls per domain chained
+/// together
 ///   assemble one full `GameConfig`. A key naming a field in a DIFFERENT domain is a hard error
 ///   (not warn-and-default) -- an `.input.cfg` must reject a stray `window_width`. A key naming no
 ///   field at all, or a malformed value, still warns and keeps the default, same as
@@ -975,7 +978,7 @@ std::vector<std::string> discoverConfigNames(std::string const& dir, ConfigSecti
 
 /// \brief One-time setup for `dir`.
 /// \detail If `dir` doesn't exist yet and `legacy_cfg_path` does: parses the legacy single-file
-///   config, re-serializes it through the six domain serializers into `dir`/migrated.<domain>.cfg,
+///   config, re-serializes it through every domain serializer into `dir`/migrated.<domain>.cfg,
 ///   writes `dir`/active.cfg selecting "migrated" for every domain, and renames `legacy_cfg_path`
 ///   to "<legacy_cfg_path>.migrated-backup" (kept, never deleted). If neither `dir` nor the legacy
 ///   file exists: seeds `dir`/default.<domain>.cfg from schema defaults. Either branch also writes
@@ -992,7 +995,7 @@ std::map<ConfigSection, std::string> readActiveSelection(std::string const& dir)
 void writeActiveSelection(std::string const& dir,
                           std::map<ConfigSection, std::string> const& selection);
 
-/// \brief The `--config <name>` CLI flag's write-through: selects `name` for all six domains in
+/// \brief The `--config <name>` CLI flag's write-through: selects `name` for every domain in
 ///   `dir`/active.cfg (`writeActiveSelection`).
 /// \detail So every path that resolves config purely off active.cfg -- the loaded session, the
 ///   in-game settings menu, the browser panel -- agrees on the same selection from then on. An
@@ -1000,7 +1003,7 @@ void writeActiveSelection(std::string const& dir,
 ///   false, so a typo can never clobber the user's prior selection.
 bool writeActiveSelectionForName(std::string const& dir, std::string const& name);
 
-/// \brief Loads all six domains from `dir` into one merged `GameConfig`, each domain resolved via
+/// \brief Loads every domain from `dir` into one merged `GameConfig`, each domain resolved via
 ///   `dir`/active.cfg.
 /// \detail A resolved name whose file is missing falls back to `default.<domain>.cfg`, and if
 ///   that's missing too, to schema defaults; malformed files warn and keep that domain's defaults,
@@ -1013,16 +1016,15 @@ bool writeActiveSelectionForName(std::string const& dir, std::string const& name
 GameConfig loadGameConfigFromDomains(std::string const& dir,
                                      std::vector<std::string>* warnings = nullptr);
 
-/// \brief Loads the six domains of the saved set `name` from `dir` (`<name>.<domain>.cfg`),
+/// \brief Loads every domain of the saved set `name` from `dir` (`<name>.<domain>.cfg`),
 ///   ignoring active.cfg.
 /// \detail Each domain is parsed onto the schema defaults with parseGameConfigDomain. A missing
 ///   domain file yields that domain's schema defaults (no fallback to default.<domain>.cfg) and
-///   warns into `warnings` (when non-null). A
-///   file with a key naming an unknown field or a bad value warns into `warnings` (when non-null)
-///   and keeps that one field's default, as parseGameConfigDomain does; a file carrying a
-///   field of another domain (parseGameConfigDomain's errors) warns and keeps that whole domain's
-///   schema defaults. Writes nothing -- unlike loadGameConfigFromDomains it never mints or
-///   persists a player_uid; `player_uid` is whatever the player file holds (empty when absent).
+///   warns. An unknown key, a bad value or a key of another domain warns (each
+///   parseGameConfigDomain warning and error is appended to `warnings` when non-null) and only
+///   that line is skipped: the rest of the domain's lines apply. Writes nothing -- unlike
+///   loadGameConfigFromDomains it never mints or persists a player_uid; `player_uid` is whatever
+///   the player file holds (empty when absent).
 /// \pre isValidConfigName(name).
 [[nodiscard]] GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                                 std::vector<std::string>* warnings = nullptr);
@@ -1050,7 +1052,7 @@ inline constexpr std::string_view k_protected_config_name = "default";
 ///   defaults alone when that file is missing; loadGameConfigNamedSet(dir, "default")),
 ///   serialized with serializeGameConfigDomain; the player domain's player_uid is a fresh
 ///   generatePlayerUid() instead of default's. Existing files are never touched. Returns the
-///   number of files written (0..6).
+///   number of files written (0..9).
 /// \detail A protected name or one failing isValidConfigName writes nothing and returns 0. `dir`
 ///   is created when missing. After it, discoverConfigNames(dir, d) contains `name` for every
 ///   domain d. A file that cannot be opened for writing is not counted.
