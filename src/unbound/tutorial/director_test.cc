@@ -454,7 +454,7 @@ void completeActivePhase(Harness& h) {
                 spawnZone(*tutorialCourse().respawn_after[static_cast<std::size_t>(Phase::k_leg_e)])
                     .footprint,
                 tutorialMap().region_points);
-            h.director.notePick(roof.x_mm, roof.y_mm, suit::SuitType::k_light);
+            h.director.notePick(roof.x_mm, roof.y_mm, defaultLoadout(suit::SuitType::k_light));
             h.tick();
             return;
         }
@@ -471,6 +471,10 @@ void completeActivePhase(Harness& h) {
                 }
             }
             for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
+            return;
+        case Phase::k_loadout:
+            h.app_state.loadout_screen_visited = true;
+            h.tick();
             return;
         default:
             return;
@@ -1478,7 +1482,7 @@ std::size_t respawnAfter(tutorial::Phase phase) {
 void pickSpawnZone(Harness& h, std::size_t spawn_zone, suit::SuitType suit) {
     RegionPoint const at =
         planShapeAnchorMm(spawnZone(spawn_zone).footprint, tutorialMap().region_points);
-    h.director.notePick(at.x_mm, at.y_mm, suit);
+    h.director.notePick(at.x_mm, at.y_mm, defaultLoadout(suit));
 }
 
 // Kills the ego and ticks until the director respawned it.
@@ -1585,7 +1589,7 @@ TEST(TutorialDirectorMapTest, APickOutsideEverySpawnZoneOrInALockedOneChangesNot
         advanceTo(h, tutorial::Phase::k_map);
         if (HasFatalFailure()) return;
         if (variant == 0) {
-            h.director.notePick(1.0e9, 1.0e9, suit::SuitType::k_heavy);
+            h.director.notePick(1.0e9, 1.0e9, defaultLoadout(suit::SuitType::k_heavy));
         } else {
             pickSpawnZone(h, start, suit::SuitType::k_heavy);
         }
@@ -2054,7 +2058,7 @@ TEST(TutorialDirectorBotsTest, EnteringTheBoothsSpawnsSixCoreBotsAtTheirAnchorsI
     }
 }
 
-TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesTheCourse) {
+TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesIt) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_bots);
     if (HasFatalFailure()) return;
@@ -2066,8 +2070,7 @@ TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesT
     EXPECT_FALSE(h.director.view().completed);
     EXPECT_TRUE(h.server.killAgent(tutorial::k_scripted_agents.back().id));
     for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
 }
 
 TEST(TutorialDirectorBotsTest, AKilledBotIsBackAtItsAnchorAfterTheDelayInSpawnHold) {
@@ -2241,8 +2244,7 @@ TEST(TutorialDirectorBotsTest, SmokeIdleEgoBotsNeverAttackStayNearHomeThenDieOnc
         (void)h.server.killAgent(tutorial::k_scripted_agents[i].id);
     }
     for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
 }
 
 }  // namespace
