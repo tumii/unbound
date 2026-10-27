@@ -2297,7 +2297,7 @@ TEST(LoadGameConfigNamedSetTest, AMissingDomainFileYieldsSchemaDefaultsNotTheDef
     EXPECT_EQ(loaded.mouse_dpi, 1600);
 }
 
-TEST(LoadGameConfigNamedSetTest, ACrossDomainFileWarnsAndKeepsThatWholeDomainsDefaults) {
+TEST(LoadGameConfigNamedSetTest, ACrossDomainLineWarnsAndTheRestOfThatDomainApplies) {
     std::string const dir = freshNamedSetDir("named_set_malformed");
     GameConfig const custom = namedSetCustomConfig();
     writeNamedSet(dir, "ada", custom);
@@ -2306,9 +2306,8 @@ TEST(LoadGameConfigNamedSetTest, ACrossDomainFileWarnsAndKeepsThatWholeDomainsDe
 
     std::vector<std::string> warnings;
     GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
-    GameConfig const schema;
     EXPECT_FALSE(warnings.empty());
-    EXPECT_EQ(loaded.mouse_dpi, schema.mouse_dpi);
+    EXPECT_EQ(loaded.mouse_dpi, 1600);
     EXPECT_EQ(loaded.window_width, 1600);  // the graphics domain is untouched
     EXPECT_EQ(loaded.player_name, "Ada");
 }

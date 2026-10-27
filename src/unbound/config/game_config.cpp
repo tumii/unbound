@@ -913,10 +913,7 @@ GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& nam
         contents << file.rdbuf();
         DomainParseResult result = parseGameConfigDomain(domain, contents.str(), config);
         for (std::string& w : result.warnings) warn(warnings, std::move(w));
-        if (!result.ok()) {
-            for (std::string& e : result.errors) warn(warnings, std::move(e));
-            continue;
-        }
+        for (std::string& e : result.errors) warn(warnings, std::move(e));
         config = std::move(result.config);
     }
     return config;
