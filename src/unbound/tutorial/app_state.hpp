@@ -40,6 +40,9 @@ struct TutorialAppState {
     std::uint8_t third_port = 0;
     /// \brief Which third-person ports the player's config has switched on (third_1..3_enabled).
     std::array<bool, 3> third_ports_enabled{true, true, true};
+    /// \brief Per TutorialPopupKind (index = its value): the shell dismissed that kind's popup
+    ///   this run; stays true. The director drops a dismissed kind from its popup queue.
+    std::array<bool, ui::k_tutorial_popup_kind_count> popups_dismissed{};
 };
 
 }  // namespace unbound::tutorial
