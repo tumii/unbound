@@ -746,6 +746,10 @@ Build first: `bazel build //...`.
   - The tunnel opens onto the crater floor: orange ledges spiral up the round shaft wall; climb them to the rim in each suit. Look at the rim from above: its outer edge may look jagged (issue 26-10-27-01 (a)).
   - In 2D (start of the tutorial), walk left from the start: a cave cross-section shows under the ground near the west edge, out of reach (accepted by the developer; say if it looks wrong).
   - Ski-lock onto the shaft wall or a ledge near the crater floor: does the board sink into the floor (issue 26-10-11-14, layer 0 buried 0.5 m on this map)?
+- P-MAP-28 2D slice ground (`./play` -> the tutorial, 2D phases, default zoom, at 1280x720 and 1920x1080):
+  - Stand at the start: the feet touch the drawn ground (Wrong: a gap of about half a metre; Over: the body sunk into the ground).
+  - Ski the bowl and land on the house: contact everywhere.
+  - `./play` on `cave` built with `--//src/unbound/render:backend=2d`: the cave ceiling draws above you.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).
