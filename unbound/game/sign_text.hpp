@@ -15,11 +15,12 @@ inline constexpr std::size_t k_sign_wrap_columns = 14;
 /// \brief The lines a sign shows, top to bottom, every line printable ASCII (0x20..0x7E).
 /// \detail Per `content.source`:
 ///   - k_text: `text` split at '\n' (an empty segment gives an empty line).
-///   - k_weapon_name / k_suit_name: the table's display name (`weapon::displayName`,
-///     `suit::displayName`), wrapped greedily at spaces to at most k_sign_wrap_columns characters
-///     per line; a one-character word (a size suffix such as "S") is bound to the word before
-///     it, the pair wrapping as one word (so it never starts a line unless it is the name's first
-///     word); a word or bound pair longer than that stands alone on its own line, unbroken.
+///   - k_weapon_name / k_suit_name: a non-empty `text` first, as one line (a prefix), then the
+///     table's display name (`weapon::displayName`, `suit::displayName`), wrapped greedily at
+///     spaces to at most k_sign_wrap_columns characters per line; a one-character word (a size
+///     suffix such as "S") is bound to the word before it, the pair wrapping as one word (so it
+///     never starts a line unless it is the name's first word); a word or bound pair longer than
+///     that stands alone on its own line, unbroken.
 ///   - k_weapon_stats: for a melee-category weapon, `meleeStatLines(weapon)`. Otherwise, when
 ///     `weapon::describe(weapon).firing.pellets > 0`, from `weaponStats(weapon)` in this order,
 ///     each only when its value is > 0: "DPS <round(dps)>", "PER HIT <round(shot_damage)>",
@@ -32,7 +33,8 @@ inline constexpr std::size_t k_sign_wrap_columns = 14;
 ///     "MASS <round(mass_kg)> KG", "WEAPONS <weapon_slot_count>".
 ///   Each non-ASCII UTF-8 sequence of a table string becomes one space; any other byte outside
 ///   0x20..0x7E becomes a space too. Pure.
-/// \pre content.source == k_text implies non-empty text; the weapon sources imply weapon !=
+/// \pre content.source == k_text implies non-empty text; a name source's non-empty `text` is
+///   printable ASCII without '\n'; the weapon sources imply weapon !=
 ///   k_none and a valid weapon; the suit sources imply a valid suit (< k_count).
 [[nodiscard]] std::vector<std::string> signLines(SignContent const& content);
 
