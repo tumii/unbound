@@ -203,16 +203,25 @@ TEST(StepsTest, GroupRulesNameAnExistingBlockerGroup) {
     }
 }
 
-// isTechniqueRule's own doc: exactly the four k_in_zone_after_* rules.
-TEST(StepsTest, IsTechniqueRuleHoldsForExactlyTheFourTechniqueRules) {
-    for (std::uint8_t r = 0; r <= static_cast<std::uint8_t>(CompletionRule::k_group_meleed); ++r) {
+// isTechniqueRule's own doc: exactly the five k_in_zone_after_* rules.
+TEST(StepsTest, IsTechniqueRuleHoldsForExactlyTheFiveTechniqueRules) {
+    for (std::uint8_t r = 0; r <= static_cast<std::uint8_t>(CompletionRule::k_in_zone_after_dash);
+         ++r) {
         auto const rule = static_cast<CompletionRule>(r);
         bool const expected = rule == CompletionRule::k_in_zone_after_wall_ride ||
                               rule == CompletionRule::k_in_zone_after_blast_jump ||
                               rule == CompletionRule::k_in_zone_after_rubber_bounce ||
-                              rule == CompletionRule::k_in_zone_after_grapple;
+                              rule == CompletionRule::k_in_zone_after_grapple ||
+                              rule == CompletionRule::k_in_zone_after_dash;
         EXPECT_EQ(isTechniqueRule(rule), expected) << +r;
     }
+    EXPECT_FALSE(isTechniqueRule(CompletionRule::k_in_zone));
+}
+
+TEST(StepsTest, TheArmoryStepCompletesOnTheTopFloorAfterADashWithAHint) {
+    EXPECT_EQ(step(Phase::k_armory).rule, CompletionRule::k_in_zone_after_dash);
+    EXPECT_EQ(targetZoneName(Phase::k_armory), std::optional<std::string_view>("top_floor"));
+    EXPECT_FALSE(step(Phase::k_armory).hint.empty());
 }
 
 // A technique rule completes in the row's target zone and shows the row's hint on a landing
