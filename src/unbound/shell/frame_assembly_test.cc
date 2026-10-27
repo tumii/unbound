@@ -902,6 +902,15 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     EXPECT_TRUE(scene.show_spawn_zones);
 }
 
+TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheSpawnVeil) {
+    begin();
+    FrameAssembly a = assemble();
+    a.overlays.show_spawn_zones = true;
+    a.overlays.spawn_zone_veil = 0.5F;
+    FrameScene const scene = buildAssembledScene(a, ColorPalette{});
+    EXPECT_FLOAT_EQ(scene.spawn_zone_veil, 0.5F);
+}
+
 TEST_F(FrameAssemblyTest, TheConfigsSelfViewReachesTheScene) {
     m_view->local.has_body = true;
     m_config.self_view = "high";
