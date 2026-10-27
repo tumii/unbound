@@ -348,6 +348,9 @@ cc_test(
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:sign_content",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
