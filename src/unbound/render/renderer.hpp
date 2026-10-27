@@ -390,6 +390,10 @@ inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
 ///   camera still frames the map's own extent, not the (possibly inset) play area. Terrain,
 ///   border, play bounds, zones, structures, symbols and the live pick all go through ONE
 ///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.
+///   Draw order: terrain, border, play bounds, structures, veil, zones, symbols, live pick.
+///   `veil_alpha` > 0 fills the map extent's screen rect in k_spawn_veil_rgb at that alpha after
+///   the terrain, border, play bounds and structures and before the zones, symbols and live pick;
+///   0 draws no veil.
 /// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
@@ -397,7 +401,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
                       std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr,
                       OverviewStructures const* structures = nullptr,
-                      std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false);
+                      std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false,
+                      float veil_alpha = 0.0F);
 
 /// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
 ///   OPAQUE fill in `spawnZoneColor(paletteTeam(palette, team).effect, serves)` (dimmed for a zone
