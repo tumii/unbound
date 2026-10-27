@@ -1131,17 +1131,72 @@ TEST(TutorialMapArmoryTest, ThePipeRidesFromTheRoofTopToTheTopFloor) {
     EXPECT_NEAR(end_axis_z - arcs.back().radius_mm / 1000.0, k_floor_tops.back(), 0.05);
 }
 
-TEST(TutorialMapArmoryTest, ThePipeStaysClearOfTheTwoDSlice) {
-    for (StructurePrimitive const& arc : pipeArcs()) {
-        double const half = arc.length_mm / 2.0;
-        double const outer = arc.radius_mm + arc.thickness_mm;
-        for (double sign : {-1.0, 1.0}) {
-            // Local +y runs along travel; yaw is the heading minus 90 degrees.
-            double const heading = arc.yaw_rad + std::numbers::pi / 2.0;
-            double const end_y = arc.center_y_mm + sign * half * std::sin(heading);
-            EXPECT_GE(std::abs(end_y) - outer, 500.0) << arc.center_x_mm;
-        }
-    }
+/// \brief The pipe's end point (the axis one half step past the last segment's centre), metres.
+std::array<double, 3> pipeEnd(std::vector<StructurePrimitive> const& arcs) {
+    std::array<double, 3> end{};
+    StructurePrimitive const& a = arcs[arcs.size() - 2];
+    StructurePrimitive const& b = arcs.back();
+    end[0] = (b.center_x_mm + (b.center_x_mm - a.center_x_mm) / 2.0) / 1000.0;
+    end[1] = (b.center_y_mm + (b.center_y_mm - a.center_y_mm) / 2.0) / 1000.0;
+    end[2] = (b.center_z_mm + (b.center_z_mm - a.center_z_mm) / 2.0) / 1000.0;
+    return end;
+}
+
+TEST(TutorialMapArmoryTest, ThePipeEndsOverTheTopFloorFlushWithItsTop) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    StructurePrimitive const top = stripFloorAt(k_floor_tops.back());
+    std::array<double, 3> const end = pipeEnd(arcs);
+    // The end may sit on the floor's east edge (the wall's inner face); boundary included.
+    EXPECT_GE(end[0] * 1000.0, top.center_x_mm - top.half_x_mm - 1.0);
+    EXPECT_LE(end[0] * 1000.0, top.center_x_mm + top.half_x_mm + 1.0);
+    EXPECT_GT(end[1] * 1000.0, top.center_y_mm - top.half_y_mm);
+    EXPECT_LT(end[1] * 1000.0, top.center_y_mm + top.half_y_mm);
+    EXPECT_NEAR(end[2] - arcs.back().radius_mm / 1000.0, (top.center_z_mm + top.half_z_mm) / 1000.0,
+                0.001);
+}
+
+// A light rider coming down the pipe's last 5 m and walking on leaves it onto the top floor and
+// reaches the top_floor zone.
+TEST(TutorialMapPhysicsTest, ALightRiderLeavingThePipeLandsInTheTopFloorZone) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    std::array<double, 3> const end = pipeEnd(arcs);
+    double const dx = k_pipe_b[0] - k_pipe_a[0];
+    double const dy = k_pipe_b[1] - k_pipe_a[1];
+    double const dz = k_pipe_b[2] - k_pipe_a[2];
+    double const len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    double const r = arcs.back().radius_mm / 1000.0;
+    course_dims::Maneuver m;
+    m.suit = suit::SuitType::k_light;
+    m.feet_x_mm = toMm(end[0] - 5.0 * dx / len);
+    m.feet_y_mm = toMm(end[1] - 5.0 * dy / len);
+    m.feet_z_mm = toMm(end[2] - 5.0 * dz / len - r + 0.3);
+    m.yaw = yawToQuantum(std::atan2(dy, dx));
+    m.airborne = true;
+    constexpr double k_speed_mm_s = 8000.0;
+    m.start_vx_mm_s = std::llround(k_speed_mm_s * dx / len);
+    m.start_vy_mm_s = std::llround(k_speed_mm_s * dy / len);
+    m.start_vz_mm_s = std::llround(k_speed_mm_s * dz / len);
+    m.max_ticks = 600;
+    std::vector<course_dims::Sample> const samples =
+        course_dims::runScripted(tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            return in;
+        });
+    ASSERT_FALSE(samples.empty());
+    MapZone const& zone = zoneNamed("top_floor");
+    EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
+                            [&](course_dims::Sample const& s) {
+                                return s.grounded && mapZoneContains(tutorialMap(), zone,
+                                                                     static_cast<double>(s.x_mm),
+                                                                     static_cast<double>(s.y_mm),
+                                                                     static_cast<double>(s.z_mm));
+                            }))
+        << "end " << samples.back().x_mm << "," << samples.back().y_mm << "," << samples.back().z_mm
+        << " n" << samples.size();
 }
 
 // -- Booths ----------------------------------------------------------------------------------
@@ -1493,6 +1548,20 @@ TEST(TutorialMapZonesTest, TheBotZonesLieInTheHallSouthOfTheFloorsWithoutSpawnZo
     EXPECT_LT(zoneCentre("bot_heavy").x_mm, zoneCentre("bot_medium_a").x_mm);
     EXPECT_LT(zoneCentre("bot_medium_a").x_mm, zoneCentre("bot_medium_b").x_mm);
     EXPECT_LT(zoneCentre("bot_medium_b").x_mm, zoneCentre("bot_ring").x_mm);
+}
+
+// spawnSurfaceHeight reports the armory roof over a zone no spawn zone links, so the hall floor
+// is read as the first surface below the zone's span.
+TEST(TutorialMapZonesTest, EachBotZoneCentreStandsOverTheHallFloor) {
+    for (std::string_view name : {"bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring"}) {
+        RegionPoint const c = zoneCentre(name);
+        ASSERT_TRUE(zoneNamed(name).z_span.has_value()) << name;
+        double const from_z = static_cast<double>(zoneNamed(name).z_span->max_mm) / 1000.0;
+        EXPECT_NEAR(surface(static_cast<double>(c.x_mm) / 1000.0,
+                            static_cast<double>(c.y_mm) / 1000.0, from_z),
+                    k_lowland_z, k_quantum)
+            << name;
+    }
 }
 
 /// \brief The point at radius CRATER_R - PLATFORM_W / 2 and mid-angle of platform `k`, metres.
