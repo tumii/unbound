@@ -730,9 +730,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         ski_held ? skiSurface(map, solids, start_feet, volume, up) : SkiSurface{};
     Vec3<Speed> const ski_tangential0 = prev_v - ski0.normal * dot(prev_v, ski0.normal);
     Speed const ski_tangential_speed0 = magnitude(ski_tangential0);
+    bool const attach_held =
+        input.controls.attach_held || (prev.live.body.ski_locked && input.intents.jump_pressed);
     bool const lock_wanted =
-        !constraint.clamped() && input.controls.attach_held && ski0.found &&
-        isSkiLockFace(ski0.normal, up) &&
+        !constraint.clamped() && attach_held && ski0.found && isSkiLockFace(ski0.normal, up) &&
         (prev.live.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
          skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
     bool const effective_skiing =
@@ -985,8 +986,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         jumps.push_back(decided_jump);
     }
     for (AgentAction const& jump : jumps) {
-        new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0,
-                                    walk_direction_for(jump.thrust[0], jump.thrust[1]));
+        Vec3<double> jump_direction = walk_direction_for(jump.thrust[0], jump.thrust[1]);
+        Vec3<double> const face_h = normalized(Vec3<double>{normal0.x, normal0.y, 0.0});
+        double const into_face = dot(jump_direction, face_h);
+        if (lock && into_face < 0.0) jump_direction = jump_direction - face_h * into_face;
+        Speed const toward_face = dot(new_v, normal0);
+        if (lock && toward_face < 0.0 * mm / s) new_v = new_v - normal0 * toward_face;
+        new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0, jump_direction);
     }
     for (AgentAction const& dash : dashes) {
         Vec3<double> const dash_walk = walk_direction_for(dash.thrust[0], dash.thrust[1]);
