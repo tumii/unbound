@@ -152,7 +152,7 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = 0`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F1-F10, N and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; Z (view toggle)
+and respawn at the section spawn; F1-F10, N and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; N, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; Z (view toggle)
 opens at the first 3D view step, X (slice/side view) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
