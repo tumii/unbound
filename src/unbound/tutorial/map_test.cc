@@ -28,6 +28,7 @@
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/common/weapon/grapple.hpp"
@@ -2385,6 +2386,107 @@ TEST(TutorialMapSignsTest, StandFootprintsOverlapNoPadAndNoOtherStand) {
                          overlaps(a.center_y_mm - a.half_y_mm, a.center_y_mm + a.half_y_mm,
                                   c.center_y_mm - c.half_y_mm, c.center_y_mm + c.half_y_mm))
                 << stands[i].name << " / " << stands[j].name;
+        }
+    }
+}
+
+// -- Crater wall: no teleport ----------------------------------------------------------------
+
+/// \brief The bearings (degrees in [0, 360)) where two crater wall pieces meet on the inner face:
+///   the inner vertices shared by two solid z_span polygons of the wall's annulus.
+std::vector<double> craterWallJointsDeg() {
+    std::vector<double> inner;
+    for (Region const& r : tutorialMap().regions) {
+        if (r.sign != RegionSign::k_solid || r.extent != RegionExtent::k_z_span ||
+            r.shape != RegionShape::k_polygon) {
+            continue;
+        }
+        bool in_annulus = true;
+        bool reaches_out = false;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& p = tutorialMap().region_points[r.first_point + i];
+            double const d = std::hypot(p.x_mm / 1000.0 - k_crater_x, p.y_mm / 1000.0 - k_crater_y);
+            in_annulus = in_annulus && d >= k_crater_r - 0.1 && d <= k_crater_r + k_rim_w + 0.1;
+            reaches_out = reaches_out || d > k_crater_r + 1.0;
+        }
+        if (!in_annulus || !reaches_out) continue;
+        for (std::uint32_t i = 0; i < r.point_count; ++i) {
+            RegionPoint const& p = tutorialMap().region_points[r.first_point + i];
+            double const d = std::hypot(p.x_mm / 1000.0 - k_crater_x, p.y_mm / 1000.0 - k_crater_y);
+            if (d < k_crater_r + 0.1) inner.push_back(craterAngleDeg(p));
+        }
+    }
+    std::sort(inner.begin(), inner.end());
+    std::vector<double> joints;
+    for (std::size_t i = 0; i + 1 < inner.size(); ++i) {
+        if (std::abs(inner[i + 1] - inner[i]) < 0.01 &&
+            (joints.empty() || std::abs(joints.back() - inner[i]) >= 0.01)) {
+            joints.push_back(inner[i]);
+        }
+    }
+    return joints;
+}
+
+// A rider on the crater's inner wall, airborne 0.05 m off it at 25 m/s along it (rising, level
+// or falling), holding forward, ski, attach, the side key toward the wall and jet, across three
+// joints of the wall's pieces in both directions and at heights level with and between the spiral
+// platforms: no tick moves its feet vertically by more than its own vertical motion that tick plus
+// one capsule height.
+TEST(TutorialMapPhysicsTest, ARiderOnTheCraterWallIsNeverLiftedFurtherThanItMoves) {
+    std::vector<double> const joints = craterWallJointsDeg();
+    ASSERT_GE(joints.size(), 6U);
+    std::array<double, 3> const picked = {joints[joints.size() / 6], joints[joints.size() / 2],
+                                          joints[joints.size() * 5 / 6]};
+    for (suit::SuitType const suit : k_suits) {
+        double const height_mm =
+            static_cast<double>(suit::describe(suit).height.numerical_value_in(mm));
+        double const radius_m =
+            static_cast<double>(suit::describe(suit).radius.numerical_value_in(mm)) / 1000.0;
+        for (double const joint : picked) {
+            for (int const dir : {1, -1}) {
+                for (double const h : {35.0, 60.0, 90.0, 95.0, 120.0}) {
+                    for (std::int64_t const vz : {-10000, 0, 10000}) {
+                        double const start = (joint - dir * 3.0) * std::numbers::pi / 180.0;
+                        double const r = k_crater_r - radius_m - 0.05;
+                        double const tx = -std::sin(start) * dir;
+                        double const ty = std::cos(start) * dir;
+                        course_dims::Maneuver m;
+                        m.suit = suit;
+                        m.airborne = true;
+                        m.feet_x_mm = toMm(k_crater_x + r * std::cos(start));
+                        m.feet_y_mm = toMm(k_crater_y + r * std::sin(start));
+                        m.feet_z_mm = toMm(k_crater_floor_z + h);
+                        m.start_vx_mm_s = std::llround(25000.0 * tx);
+                        m.start_vy_mm_s = std::llround(25000.0 * ty);
+                        m.start_vz_mm_s = vz;
+                        m.max_ticks = 300;
+                        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+                            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& last) {
+                                PlayerInputState in;
+                                in.controls.view_yaw = yawToQuantum(
+                                    std::atan2(static_cast<double>(last.vy_mm_s) + ty,
+                                               static_cast<double>(last.vx_mm_s) + tx));
+                                in.controls.move_forward = true;
+                                in.controls.ski_held = true;
+                                in.controls.attach_held = true;
+                                in.controls.jet_held = true;
+                                in.controls.move_right = dir > 0;
+                                in.controls.move_left = dir < 0;
+                                return in;
+                            });
+                        for (std::size_t i = 1; i < samples.size(); ++i) {
+                            course_dims::Sample const& a = samples[i - 1];
+                            course_dims::Sample const& b = samples[i];
+                            double const max_vz = static_cast<double>(
+                                std::max(std::abs(a.vz_mm_s), std::abs(b.vz_mm_s)));
+                            double const dz = static_cast<double>(std::abs(b.z_mm - a.z_mm));
+                            ASSERT_LE(dz, max_vz * 0.01 + height_mm)
+                                << "suit " << static_cast<int>(suit) << " joint " << joint
+                                << " dir " << dir << " h " << h << " vz " << vz << " tick " << i;
+                        }
+                    }
+                }
+            }
         }
     }
 }
