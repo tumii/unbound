@@ -49,12 +49,22 @@ std::vector<std::string> splitAt(std::string_view s, char sep) {
 }
 
 /// \brief `name` wrapped greedily at spaces to at most k_sign_wrap_columns characters per line; a
-///   longer word stands alone on its line.
+///   one-character word is bound to the word before it; a longer word or pair stands alone on its
+///   line.
 std::vector<std::string> wrapName(std::string_view name) {
-    std::vector<std::string> lines;
-    std::string line;
+    std::vector<std::string> words;
     for (std::string const& word : splitAt(printableAscii(name), ' ')) {
         if (word.empty()) continue;
+        if (word.size() == 1 && !words.empty()) {
+            words.back() += ' ';
+            words.back() += word;
+        } else {
+            words.push_back(word);
+        }
+    }
+    std::vector<std::string> lines;
+    std::string line;
+    for (std::string const& word : words) {
         if (line.empty()) {
             line = word;
         } else if (line.size() + 1 + word.size() <= k_sign_wrap_columns) {
