@@ -987,8 +987,9 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
     for (AgentAction const& jump : jumps) {
         Vec3<double> jump_direction = walk_direction_for(jump.thrust[0], jump.thrust[1]);
-        double const into_face = dot(jump_direction, normal0);
-        if (lock && into_face < 0.0) jump_direction = jump_direction - normal0 * into_face;
+        Vec3<double> const face_h = normalized(Vec3<double>{normal0.x, normal0.y, 0.0});
+        double const into_face = dot(jump_direction, face_h);
+        if (lock && into_face < 0.0) jump_direction = jump_direction - face_h * into_face;
         Speed const toward_face = dot(new_v, normal0);
         if (lock && toward_face < 0.0 * mm / s) new_v = new_v - normal0 * toward_face;
         new_v = new_v + jumpImpulse(prev.spawn.suit_type, new_v, normal0, jump_direction);
