@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D30, O9
+Next: D32, O10
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -35,6 +35,8 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D27: Accepted the finale-map coder's `RIM_W` 4 -> 6 (rim 2 m wider, flank starts at 21 m) so the solid ring of shaft-wall sectors covers every pit triangle of the heightmap.
 - D28: Finale-map after round 2 (both rounds used): merged with the art critic's remaining cosmetic blocker, the jagged rim outer edge, filed rather than run a third round (precedent: map-east, merged on the developer's word with a render defect filed); the plan's player-facing goals read on screen (open tunnel ends, S, crater exit, visible spiral) and the strip renders as on main.
 - D29: Accepted the finale-map coder's burying of layers 0 and 1 0.5 m under the surface outside the tunnel (the fix for the flank crease); it widens issue 26-10-11-14 (layer-0 readers such as the ski-lock clearance read 0.5 m low on the tutorial map) and roughly doubles drawn terrain triangles; both recorded in that issue.
+- D30: Accepted the range-bots coder's script deviations, each needed for an acceptance criterion: bots spawn with feet on the atrium floor (the highest surface there is the SW roof); the heavy's hover coasts before jetting (else it climbed to 73 m); mediums keep half their energy and brake from 9 m (else every landing hurt); the protector turret is placed at the heavy's next grounded rest. No art critic: the bots exist only at runtime (scene viewer has no tutorial mode); playtest covers them.
+- D31: Range-bots round 1: the unused test deps (gate failure) and two contract gaps (heavy hover bound, protector placement window); bots damaging the ego by collision and bot kills in the kill feed and stats are filed for the developer rather than guarded in this plan, whose "pure targets" names only fire, throw and melee.
 
 ## Open points for the developer
 
@@ -44,6 +46,7 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - O4: Map-east leg B: the developer first chose a gap derived from no-disc landings; the coder showed none fits (a light suit holding jet pulses on and lands without a disc anywhere from ~103 to ~221 m; best disc flights light 214.6, medium 125.9, heavy 100.0 m), so the developer chose to merge at 103 m and defer. Decision open in issue 26-10-26-15.
 - O7 (closed by terrain): Legs: leg C as built probably cannot be done by skiing (issue 26-10-26-19); playtest P-MOD-15 and decide the bowl/trench or the lesson.
 - O8: Finale-map: the rim's outer edge draws jagged from above (filed); the lower terrain layers are buried 0.5 m under the tutorial map, so layer-0 readers (ski-lock clearance, overview, spawn drapes) are 0.5 m low there (issue 26-10-11-14); terrain draw cost roughly doubled on that map (not measured).
+- O9: Range-bots: CORE bots can damage the DEEP ego by collision (a dashing light or a falling heavy above 15 m/s), and their deaths show in the kill feed and stats like the boss's; decide whether the tutorial should suppress either.
 - O6: Playtest P-MOD-14 is now the whole new tutorial (rooms, melee, teams); P-MAP-25 is the map geometry under its new name `tutorial`.
 - O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
 
@@ -129,3 +132,10 @@ A tunnel from the armory's ground floor under the 2D strip to the crater floor (
 
 MERGED 292d0a5, 483 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (tunnel and spiral built; trimmed to the 45 KB cap); issues touched: 26-10-27-01 (leftovers) and 26-10-27-02 (`pinchDepth`) filed with code links, 26-10-11-14 extended to the tutorial map with a link at `layer_m`; PLAYTEST touched: P-MAP-27; KEYS unchanged; MAP touched: tutorial section (three layers, hole mask); plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-finale-map/`.
+
+### PLAN-tutorial-range-bots (Pair normal)
+
+After the booths, six scripted CORE target bots in the armory hall (a hovering heavy that plants a protector on request, two mediums taking turns to fly, three lights running and dashing round a ring), killed and respawned until all six are destroyed (34 phases). One round (unused test deps failing the gate, hover bound and protector window documented); coder's script deviations accepted (D30); collision damage and kill-feed questions filed for the developer.
+
+MERGED 3dcdef2, 484 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (34 phases, target bots); issues touched: 26-10-27-03 filed with code link; PLAYTEST touched: P-MOD-18; KEYS unchanged; MAP touched: tutorial `:bots`; plan deleted; worktree and branch removed; no journals.
