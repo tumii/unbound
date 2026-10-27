@@ -721,8 +721,8 @@ TEST_F(FrameAssemblyTest, TutorialGlowsBecomeCourseGlowsAndNoneOutsideATutorial)
     tutorial.glows = {a, b};
     m_context.tutorial = &tutorial;
 
-    FrameAssembly const asm_ = assemble();
-    std::vector<CourseGlow> const& glows = asm_.overlays.course_glows;
+    FrameAssembly const assembled = assemble();
+    std::vector<CourseGlow> const& glows = assembled.overlays.course_glows;
     ASSERT_EQ(glows.size(), 2U);
     EXPECT_DOUBLE_EQ(glows[0].center_mm.x, 1000.0);
     EXPECT_DOUBLE_EQ(glows[0].center_mm.y, -2000.0);
@@ -736,7 +736,7 @@ TEST_F(FrameAssemblyTest, TutorialGlowsBecomeCourseGlowsAndNoneOutsideATutorial)
     EXPECT_DOUBLE_EQ(glows[1].radius_mm, 10.0);
     EXPECT_FLOAT_EQ(glows[1].color.g, 1.0F);
     EXPECT_FLOAT_EQ(glows[1].color.a, 1.0F);
-    EXPECT_EQ(buildAssembledScene(asm_, ColorPalette{}).course_glows.size(), 2U);
+    EXPECT_EQ(buildAssembledScene(assembled, ColorPalette{}).course_glows.size(), 2U);
 }
 
 TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {

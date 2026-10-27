@@ -639,6 +639,47 @@ TEST(ResolveCourseMapTest, ABowlWithoutASpanIsReported) {
         std::vector<std::string>{"course zone " + quoted(k_bowl_zone_name) + " needs a z span"});
 }
 
+// -- resolveCourseMap: the finale zones -------------------------------------------------------
+
+TEST(ResolveCourseMapTest, TheBakedMapsGlowZoneIsNamedCraterGlow) {
+    EXPECT_EQ(tutorialMap().zones[tutorialCourse().glow_zone].name, k_crater_glow_zone_name);
+}
+
+TEST(ResolveCourseMapTest, AMissingCraterGlowZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, ACraterGlowWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) +
+                                       " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, TheBotRingIsReportedBeforeTheCraterGlow) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, k_bot_ring_zone_name)].name = "renamed_away_2";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        (std::vector<std::string>{"course zone " + quoted(k_bot_ring_zone_name) + " missing",
+                                  "course zone " + quoted(k_crater_glow_zone_name) + " missing"}));
+}
+
+TEST(ResolveCourseMapTest, MissingTunnelAndVolcanoTargetsAreReportedInPhaseOrder) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, "volcano_bottom")].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, "tunnel_entrance")].name = "renamed_away_2";
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              (std::vector<std::string>{"course zone " + quoted("tunnel_entrance") + " missing",
+                                        "course zone " + quoted("volcano_bottom") + " missing"}));
+}
+
 TEST(ResolveCourseMapTest, ValleyIsReportedBeforeBowl) {
     GameMap map = tutorialMap();
     map.zones[zoneIndexNamed(map, k_bowl_zone_name)].name = "renamed_away_1";
