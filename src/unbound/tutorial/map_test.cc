@@ -615,19 +615,32 @@ TEST(TutorialMapLegsTest, ThreeFlyingWallsAlternateAboutTheirMidline) {
     EXPECT_TRUE(westOfLegAMidline(walls[2]));
 }
 
-/// \brief The leg E orbs: spheres centred above TOP_Z, ordered by plan distance from D's centre.
+/// \brief The leg E orbs: spheres centred above TOP_Z.
 std::vector<StructurePrimitive> legEOrbs() {
-    RegionPoint const d = zoneCentre("pillar_d");
-    std::vector<std::pair<double, StructurePrimitive>> found;
-    for (StructurePrimitive const& st : tutorialMap().structures) {
-        if (st.kind != StructureKind::k_sphere || st.center_z_mm <= k_top_z_mm) continue;
-        found.emplace_back(std::hypot(st.center_x_mm - d.x_mm, st.center_y_mm - d.y_mm), st);
-    }
-    std::sort(found.begin(), found.end(),
-              [](auto const& a, auto const& b) { return a.first < b.first; });
     std::vector<StructurePrimitive> orbs;
-    for (auto const& f : found) orbs.push_back(f.second);
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind == StructureKind::k_sphere && st.center_z_mm > k_top_z_mm) orbs.push_back(st);
+    }
     return orbs;
+}
+
+/// \brief The leg E swing paths from D, orbs in path order: the large orb (greatest radius)
+///   alone, then the small orbs ordered by plan distance from D's centre.
+std::array<std::vector<StructurePrimitive>, 2> legEPaths() {
+    std::vector<StructurePrimitive> orbs = legEOrbs();
+    auto const large = std::max_element(
+        orbs.begin(), orbs.end(), [](StructurePrimitive const& a, StructurePrimitive const& b) {
+            return a.radius_mm < b.radius_mm;
+        });
+    std::vector<StructurePrimitive> one{*large};
+    orbs.erase(large);
+    RegionPoint const d = zoneCentre("pillar_d");
+    std::sort(orbs.begin(), orbs.end(),
+              [&](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return std::hypot(a.center_x_mm - d.x_mm, a.center_y_mm - d.y_mm) <
+                         std::hypot(b.center_x_mm - d.x_mm, b.center_y_mm - d.y_mm);
+              });
+    return {one, orbs};
 }
 
 double distanceMm(double ax, double ay, double az, StructurePrimitive const& b) {
@@ -640,21 +653,35 @@ double grappleRangeMm() {
     return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
 }
 
-TEST(TutorialMapLegsTest, ThreeOrbsStepDownFromDTowardTheRoofWithinGrappleRange) {
-    std::vector<StructurePrimitive> const orbs = legEOrbs();
-    ASSERT_EQ(orbs.size(), 3U);
-    for (std::size_t i = 0; i < orbs.size(); ++i) {
-        EXPECT_GT(orbs[i].center_z_mm, k_top_z_mm) << i;
-        if (i > 0) {
-            EXPECT_LT(orbs[i].center_z_mm, orbs[i - 1].center_z_mm) << i;
-            EXPECT_LT(distanceMm(orbs[i - 1].center_x_mm, orbs[i - 1].center_y_mm,
-                                 orbs[i - 1].center_z_mm, orbs[i]),
-                      grappleRangeMm())
-                << i;
-        }
-    }
+TEST(TutorialMapLegsTest, OneLargeOrbWestAndTwoSmallOrbsEastLeadFromDToTheRoof) {
+    ASSERT_EQ(legEOrbs().size(), 3U);
+    std::array<std::vector<StructurePrimitive>, 2> const paths = legEPaths();
+    ASSERT_EQ(paths[1].size(), 2U);
     RegionPoint const d = zoneCentre("pillar_d");
-    EXPECT_LT(distanceMm(d.x_mm, d.y_mm, k_top_z_mm, orbs[0]), grappleRangeMm());
+    EXPECT_LT(paths[0][0].center_x_mm, d.x_mm);
+    for (StructurePrimitive const& o : paths[1]) {
+        EXPECT_LT(o.radius_mm, paths[0][0].radius_mm);
+        EXPECT_GE(o.center_x_mm, d.x_mm - 1000.0);
+    }
+    RegionAabbMm const roof = zoneBox("roof");
+    for (std::size_t p = 0; p < paths.size(); ++p) {
+        std::vector<StructurePrimitive> const& orbs = paths[p];
+        EXPECT_LT(distanceMm(d.x_mm, d.y_mm, k_top_z_mm, orbs[0]), grappleRangeMm()) << p;
+        for (std::size_t i = 0; i < orbs.size(); ++i) {
+            EXPECT_GT(orbs[i].center_z_mm, k_top_z_mm) << p << " " << i;
+            if (i > 0) {
+                EXPECT_LE(orbs[i].center_z_mm, orbs[i - 1].center_z_mm) << p << " " << i;
+                EXPECT_LT(distanceMm(orbs[i - 1].center_x_mm, orbs[i - 1].center_y_mm,
+                                     orbs[i - 1].center_z_mm, orbs[i]),
+                          grappleRangeMm())
+                    << p << " " << i;
+            }
+        }
+        StructurePrimitive const& last = orbs.back();
+        double const ex = std::clamp(last.center_x_mm, roof.min_x_mm, roof.max_x_mm);
+        double const ey = std::clamp(last.center_y_mm, roof.min_y_mm, roof.max_y_mm);
+        EXPECT_LT(distanceMm(ex, ey, k_top_z_mm, last), grappleRangeMm()) << p;
+    }
 }
 
 TEST(TutorialMapLegsTest, TheBowlZoneLiesBelowThePillarTops) {
@@ -711,41 +738,45 @@ TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAnd
     }
 }
 
-TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbInEverySuit) {
-    std::vector<StructurePrimitive> const orbs = legEOrbs();
-    ASSERT_FALSE(orbs.empty());
-    StructurePrimitive const& orb = orbs[0];
+TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbOfEitherPathInEverySuit) {
+    std::array<std::vector<StructurePrimitive>, 2> const paths = legEPaths();
+    ASSERT_FALSE(paths[1].empty());
     RegionPoint const d = zoneCentre("pillar_d");
-    for (suit::SuitType const suit : k_suits) {
-        course_dims::Maneuver m;
-        m.suit = suit;
-        m.weapons = course_dims::k_probe_weapons;
-        m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_grapple;
-        m.feet_x_mm = std::llround(d.x_mm);
-        m.feet_y_mm = std::llround(d.y_mm);
-        m.feet_z_mm = toMm(k_top_z + 0.5);
-        m.max_ticks = 301;
-        std::optional<course_dims::Sample> start;
-        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
-            tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
-                if (!start.has_value()) start = last;
-                double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
-                double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
-                double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
-                PlayerInputState in;
-                in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
-                in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
-                in.controls.aim_target =
-                    Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
-                                           exactLengthFromMm(std::llround(orb.center_y_mm)),
-                                           exactLengthFromMm(std::llround(orb.center_z_mm))};
-                in.intents.throw_held = t < 60;
-                return in;
-            });
-        ASSERT_GT(samples.size(), 61U);
-        EXPECT_TRUE(std::any_of(samples.begin() + 61, samples.end(),
-                                [](course_dims::Sample const& s) { return s.grapple_attached; }))
-            << "suit " << static_cast<int>(suit);
+    for (std::size_t p = 0; p < paths.size(); ++p) {
+        StructurePrimitive const& orb = paths[p][0];
+        for (suit::SuitType const suit : k_suits) {
+            course_dims::Maneuver m;
+            m.suit = suit;
+            m.weapons = course_dims::k_probe_weapons;
+            m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+                weapon::WeaponType::k_grapple;
+            m.feet_x_mm = std::llround(d.x_mm);
+            m.feet_y_mm = std::llround(d.y_mm);
+            m.feet_z_mm = toMm(k_top_z + 0.5);
+            m.max_ticks = 301;
+            std::optional<course_dims::Sample> start;
+            std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+                tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+                    if (!start.has_value()) start = last;
+                    double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
+                    double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
+                    double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
+                    PlayerInputState in;
+                    in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+                    in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
+                    in.controls.aim_target =
+                        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
+                                               exactLengthFromMm(std::llround(orb.center_y_mm)),
+                                               exactLengthFromMm(std::llround(orb.center_z_mm))};
+                    in.intents.throw_held = t < 60;
+                    return in;
+                });
+            ASSERT_GT(samples.size(), 61U);
+            EXPECT_TRUE(
+                std::any_of(samples.begin() + 61, samples.end(),
+                            [](course_dims::Sample const& s) { return s.grapple_attached; }))
+                << "path " << p << " suit " << static_cast<int>(suit);
+        }
     }
 }
 

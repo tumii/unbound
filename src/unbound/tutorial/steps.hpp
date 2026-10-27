@@ -534,9 +534,9 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .hint = "You reached D without a rubber bounce. Press {respawn} to try again from pillar C."},
     {.phase = Phase::k_leg_e,
      .task = "Swing back to the roof",
-     .message = "Your arm now holds a grappling hook. Aim at an orb, hold {throw} and release to "
-                "cast, then swing from orb to orb back to the roof. Press {throw} again to let "
-                "go.",
+     .message = "Your arm now holds a grappling hook. Two ways lead back to the roof: one big orb "
+                "to the west, or two small ones to the east. Aim at an orb, hold {throw} and "
+                "release to cast, swing, and press {throw} again to let go over the roof.",
      .target_zone = "roof",
      .rule = CompletionRule::k_in_zone_after_grapple,
      .entry = EntryEffect::k_grant_weapons,
