@@ -2904,21 +2904,17 @@ bool egoCanHandleFlag(Harness const& h) {
     return ego.has_value() && armCanHandleFlag(ego->live.arm.item);
 }
 
-TEST(TutorialDirectorFinaleTest, AGrappleEgoEnteringTheGrabStepGetsAFlagArmWithOneTutorLine) {
+TEST(TutorialDirectorFinaleTest, AGrappleEgoInTheVolcanoStepGetsAFlagArmWithOneTutorLine) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_volcano);
     if (HasFatalFailure()) return;
-    PlayerState body =
-        egoInZone(targetZone(tutorial::Phase::k_volcano), tutorial::Phase::k_volcano);
-    h.server.resetAgent(k_ego_agent_id, withGrappleArm(body, false));
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), false));
     h.tick();
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
-    std::size_t const entry_lines = h.director.takeTutorLines().size();
-    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_volcano);
     EXPECT_TRUE(egoCanHandleFlag(h));
     h.tick();
-    // The swap's line is the only one beyond the entry lines; whichever tick queued it, it is one.
-    EXPECT_EQ(h.director.takeTutorLines().size(), 1U) << "entry lines " << entry_lines;
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
 }
 
 TEST(TutorialDirectorFinaleTest, AnArmSlotSelectedEgoAtTheGrabStepIsMovedOffTheArmAndGetsAFlagArm) {

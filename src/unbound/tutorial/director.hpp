@@ -156,45 +156,46 @@ class TutorialDirector {
     ///   entering tick's events excluded); k_capture (k_flag_captured) on an events.flags entry of
     ///   kind k_captured with agent 0 since its entry (the entering tick's events excluded
     ///   likewise; any flag_team; a timed k_returned has agent 0 too and never counts). While
-    ///   k_grab or k_capture is active, every beforeTick (after respawns and booths) swaps an ego
-    ///   arm that cannot handle a flag to the default throw (ensureFlagArm), so a booth or loadout
-    ///   pick with the grapple cannot block the grab; the tutor line saying so is queued at most
-    ///   once per phase. Never after completion. Entering k_done (after k_capture) completes the
-    ///   course (view().completed). A carrier's death follows the game's flag rules; the director
-    ///   does nothing special. Each tick the ego enters the "booth_protector" zone (queued as a
-    ///   booth entry, any suit, applied or refused) while the heavy bot is alive, the heavy's
-    ///   script gets a pending protector placement: it places its own (CORE) protector turret at
-    ///   its next grounded rest at home: at once when the heavy is resting, else after the rest of
-    ///   its flight, at most about 650 ticks (6.5 s: climb, coast, hover to empty, fall) plus any
-    ///   walk home. A pending request is dropped when the heavy dies before placing (its respawn
-    ///   resets its script). Booths are live from k_booths on and once completed; the light armour
-    ///   booth only while the ego's suit is not light. Each tick with an ego body, every booth's
-    ///   presence becomes (booth live AND the ego's feet in its zone, mapZoneContains); a booth
-    ///   whose presence is true now and was false on the previous tick with an ego body (or which
-    ///   is the first tick after a director (re)spawn) is queued for the next beforeTick, in
-    ///   booths() order. So re-entering queues it again, and a booth that becomes live while the
-    ///   ego already stands in it counts as entered (the first k_booths tick with the ego on a pad;
-    ///   the light armour booth on the tick after a suit change away from light). Row hints: during
-    ///   a technique row, the first tick the ego is grounded inside the target zone with the latch
-    ///   clear (after this tick's update) latches the row hint; during k_leg_c, the first tick the
-    ///   ego is grounded inside the "bowl" zone with energy at or below k_bowl_hint_energy_fraction
-    ///   of describe(its suit).energy latches it. While latched, view().hint is the row's `hint`
-    ///   (placeholders left for the shell); it takes precedence over the valley line and the
-    ///   "Stuck?" line and clears on phase entry. Without a latched row hint, view().hint is the
-    ///   valley line ("You are in the valley...") during k_gap once the valley hint was shown, else
-    ///   "Stuck? {respawn} restarts the section." in every phase from k_gap on (k_gap included,
-    ///   k_done too), else empty. Completing a phase whose target zone has a linked spawn zone
-    ///   (CourseMap::respawn_after) moves the respawn anchor there and returns the respawn tools
-    ///   to the active row's unless a booth set them (the respawn suit stays); when that row is
-    ///   `pickable`, the spawn zone also joins pickableSpawnZones(). During k_gap, standing
-    ///   grounded inside the "valley" zone for k_valley_stuck_ticks consecutive ticks
-    ///   shows the valley hint.
-    ///   Every phase entry queues that phase's message as a tutor line; entering the step after
-    ///   the k_name_answered row first queues "Nice to meet you, <name>!" (name, or "friend"
-    ///   when empty).
-    ///   Popups: entering a row with `Step::popup` raises that kind; raising a kind not raised
-    ///   before this run appends it to the popup queue, raising it again does nothing;
-    ///   view().popup is the popup of the queue's front (title and body key-substituted, free of
+    ///   k_volcano, k_grab or k_capture is active (k_volcano is entered by reaching
+    ///   "tunnel_entrance"), every beforeTick (after respawns and booths) swaps an ego arm that
+    ///   cannot handle a flag to the default throw and clears such an arm entry from the stored
+    ///   respawn tools (ensureFlagArm), so a booth or loadout pick with the railgun, the grapple
+    ///   or an arm gun cannot block the grab and no respawn brings it back; the tutor line saying
+    ///   so is queued at most once per phase. Never after completion. Entering k_done (after
+    ///   k_capture) completes the course (view().completed). A carrier's death follows the game's
+    ///   flag rules; the director does nothing special. Each tick the ego enters the
+    ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
+    ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
+    ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
+    ///   resting, else after the rest of its flight, at most about 650 ticks (6.5 s: climb, coast,
+    ///   hover to empty, fall) plus any walk home. A pending request is dropped when the heavy dies
+    ///   before placing (its respawn resets its script). Booths are live from k_booths on and once
+    ///   completed; the light armour booth only while the ego's suit is not light. Each tick with
+    ///   an ego body, every booth's presence becomes (booth live AND the ego's feet in its zone,
+    ///   mapZoneContains); a booth whose presence is true now and was false on the previous tick
+    ///   with an ego body (or which is the first tick after a director (re)spawn) is queued for the
+    ///   next beforeTick, in booths() order. So re-entering queues it again, and a booth that
+    ///   becomes live while the ego already stands in it counts as entered (the first k_booths tick
+    ///   with the ego on a pad; the light armour booth on the tick after a suit change away from
+    ///   light). Row hints: during a technique row, the first tick the ego is grounded inside the
+    ///   target zone with the latch clear (after this tick's update) latches the row hint; during
+    ///   k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at or below
+    ///   k_bowl_hint_energy_fraction of describe(its suit).energy latches it. While latched,
+    ///   view().hint is the row's `hint` (placeholders left for the shell); it takes precedence
+    ///   over the valley line and the "Stuck?" line and clears on phase entry. Without a latched
+    ///   row hint, view().hint is the valley line ("You are in the valley...") during k_gap once
+    ///   the valley hint was shown, else "Stuck? {respawn} restarts the section." in every phase
+    ///   from k_gap on (k_gap included, k_done too), else empty. Completing a phase whose target
+    ///   zone has a linked spawn zone (CourseMap::respawn_after) moves the respawn anchor there and
+    ///   returns the respawn tools to the active row's unless a booth set them (the respawn suit
+    ///   stays); when that row is `pickable`, the spawn zone also joins pickableSpawnZones().
+    ///   During k_gap, standing grounded inside the "valley" zone for k_valley_stuck_ticks
+    ///   consecutive ticks shows the valley hint. Every phase entry queues that phase's message as
+    ///   a tutor line; entering the step after the k_name_answered row first queues "Nice to meet
+    ///   you, <name>!" (name, or "friend" when empty). Popups: entering a row with `Step::popup`
+    ///   raises that kind; raising a kind not raised before this run appends it to the popup queue,
+    ///   raising it again does nothing; view().popup is the popup of the queue's front (title and
+    ///   body key-substituted, free of
     ///   `{`), nullopt when the queue is empty.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
@@ -287,9 +288,11 @@ class TutorialDirector {
     ///   the course is completed, or the centre lies within k_respawn_face_min_mm of the anchor.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
 
-    /// \brief While k_grab or k_capture is active (not completed) and the ego has a body whose
-    ///   arm cannot handle a flag (game::armCanHandleFlag false): when its current slot is the arm
-    ///   slot, setAgentWeapons(0, its weapons, defaultSpawnSlot(them)) first; then setAgentArm(0,
+    /// \brief While k_volcano, k_grab or k_capture is active (not completed): when the stored
+    ///   respawn tools hold an arm entry whose arm item cannot handle a flag, that entry becomes
+    ///   k_none, so no later respawn brings it back; and when the ego has a body whose arm cannot
+    ///   handle a flag (game::armCanHandleFlag false): when its current slot is the arm slot,
+    ///   setAgentWeapons(0, its weapons, defaultSpawnSlot(them)) first; then setAgentArm(0,
     ///   k_none) (the default throw). On the first successful swap of the phase the flag-arm tutor
     ///   line is queued. Otherwise nothing.
     void ensureFlagArm(GameServer& server);
