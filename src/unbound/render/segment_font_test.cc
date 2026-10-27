@@ -1,6 +1,7 @@
 #include "src/unbound/render/segment_font.hpp"
 
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -67,6 +68,60 @@ TEST(GlyphStrokes, OneStrokePerSetSegmentInsideTheCell) {
                 EXPECT_GE(v, 0.0) << "char " << c;
                 EXPECT_LE(v, 1.0) << "char " << c;
             }
+        }
+    }
+}
+
+TEST(GlyphMask, OnlyDAndBUseTheBevelSegments) {
+    std::uint32_t const bevel = (1U << static_cast<unsigned>(GlyphSegment::k_bevel_upper)) |
+                                (1U << static_cast<unsigned>(GlyphSegment::k_right_mid)) |
+                                (1U << static_cast<unsigned>(GlyphSegment::k_bevel_lower));
+    for (int c = 0; c < 256; ++c) {
+        auto const ch = static_cast<char>(c);
+        bool const d_or_b = ch == 'D' || ch == 'B' || ch == 'd' || ch == 'b';
+        if (!d_or_b) {
+            EXPECT_EQ(glyphMask(ch) & bevel, 0U) << "char " << c;
+        }
+    }
+    EXPECT_NE(glyphMask('D') & bevel, 0U);
+    EXPECT_NE(glyphMask('B') & bevel, 0U);
+}
+
+TEST(GlyphMask, LookalikesDiffer) {
+    EXPECT_NE(glyphMask('D'), glyphMask('O'));
+    EXPECT_NE(glyphMask('D'), glyphMask('0'));
+    EXPECT_NE(glyphMask('D'), glyphMask('Q'));
+    EXPECT_NE(glyphMask('B'), glyphMask('8'));
+}
+
+// The bevel strokes join into the documented right side: (0.5, 1) -> (1, 0.6) -> (1, 0.4) ->
+// (0.5, 0), endpoints in either direction.
+TEST(GlyphStrokes, BevelSegmentsTraceTheDocumentedRightSide) {
+    struct Seg {
+        GlyphSegment seg;
+        double ax, ay, bx, by;
+    };
+    Seg const expected[] = {{GlyphSegment::k_bevel_upper, 0.5, 1.0, 1.0, 0.6},
+                            {GlyphSegment::k_right_mid, 1.0, 0.6, 1.0, 0.4},
+                            {GlyphSegment::k_bevel_lower, 1.0, 0.4, 0.5, 0.0}};
+    for (char ch : {'D', 'B'}) {
+        std::uint32_t const mask = glyphMask(ch);
+        std::vector<GlyphStroke> const strokes = glyphStrokes(ch);
+        for (Seg const& e : expected) {
+            auto const bit = static_cast<unsigned>(e.seg);
+            if ((mask & (1U << bit)) == 0U) {
+                continue;
+            }
+            // Strokes come one per set segment in segment order.
+            std::size_t const index =
+                static_cast<std::size_t>(std::popcount(mask & ((1U << bit) - 1U)));
+            ASSERT_LT(index, strokes.size());
+            GlyphStroke const s = strokes[index];
+            bool const forward = std::abs(s.x0 - e.ax) < 1e-9 && std::abs(s.y0 - e.ay) < 1e-9 &&
+                                 std::abs(s.x1 - e.bx) < 1e-9 && std::abs(s.y1 - e.by) < 1e-9;
+            bool const backward = std::abs(s.x0 - e.bx) < 1e-9 && std::abs(s.y0 - e.by) < 1e-9 &&
+                                  std::abs(s.x1 - e.ax) < 1e-9 && std::abs(s.y1 - e.ay) < 1e-9;
+            EXPECT_TRUE(forward || backward) << ch << " segment " << bit;
         }
     }
 }
