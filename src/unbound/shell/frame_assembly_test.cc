@@ -707,6 +707,9 @@ TEST_F(FrameAssemblyTest, FlagMarkersHideOnlyInATutorialWithShowFlagsFalse) {
     EXPECT_TRUE(buildAssembledScene(shown, ColorPalette{}).show_flag_markers);
 }
 
+// Equal in r, g and b (sign tints ignore alpha).
+bool sameColor(RenderColor a, RenderColor b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+
 // ui::TutorialView::lit_sign becomes the scene's sign tints: one glowing target-coloured entry
 // while set, none while unset and none outside a tutorial.
 TEST_F(FrameAssemblyTest, TutorialLitSignBecomesAGlowingTintAndNoneOtherwise) {
@@ -728,8 +731,52 @@ TEST_F(FrameAssemblyTest, TutorialLitSignBecomesAGlowingTintAndNoneOtherwise) {
         ASSERT_EQ(tints.size(), 1U);
         EXPECT_EQ(tints[0].sign_index, 7U);
         EXPECT_TRUE(tints[0].glow);
-        EXPECT_EQ(tints[0].color.b, k_course_target_color.b);
+        EXPECT_TRUE(sameColor(tints[0].color, k_course_target_color));
     }
+}
+
+// Done signs come first in the view's order, black and unlit, then the lit one.
+TEST_F(FrameAssemblyTest, TutorialDoneSignsPrecedeTheLitSignInTheDoneColour) {
+    m_view->local.has_body = true;
+    begin();
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    tutorial.done_signs = {2, 5};
+    tutorial.lit_sign = 9;
+    m_context.tutorial = &tutorial;
+    FrameAssembly const assembled = assemble();
+    for (std::vector<SignTint> const& tints :
+         {assembled.overlays.sign_tints,
+          buildAssembledScene(assembled, ColorPalette{}).sign_tints}) {
+        ASSERT_EQ(tints.size(), 3U);
+        EXPECT_EQ(tints[0].sign_index, 2U);
+        EXPECT_EQ(tints[1].sign_index, 5U);
+        EXPECT_EQ(tints[2].sign_index, 9U);
+        for (std::size_t i = 0; i < 2; ++i) {
+            EXPECT_TRUE(sameColor(tints[i].color, k_course_done_sign_color)) << i;
+            EXPECT_FALSE(tints[i].glow) << i;
+        }
+        EXPECT_TRUE(sameColor(tints[2].color, k_course_target_color));
+        EXPECT_TRUE(tints[2].glow);
+    }
+
+    tutorial.lit_sign.reset();
+    FrameAssembly const done_only = assemble();
+    ASSERT_EQ(done_only.overlays.sign_tints.size(), 2U);
+    EXPECT_FALSE(done_only.overlays.sign_tints[1].glow);
+}
+
+// The goal box is drawn in the same colour as the active letter.
+TEST_F(FrameAssemblyTest, TheCourseMarkerIsTheTargetColour) {
+    m_view->local.has_body = true;
+    begin();
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    tutorial.marker = ui::TutorialMarker{0.0, 0.0, 1000.0, 500.0, 500.0, 500.0};
+    m_context.tutorial = &tutorial;
+    FrameAssembly const assembled = assemble();
+    ASSERT_EQ(assembled.overlays.course_markers.size(), 1U);
+    EXPECT_TRUE(sameColor(assembled.overlays.course_markers[0].color, k_course_target_color));
 }
 
 // ui::TutorialView::glows become the scene's course glows in order: centre, radius and colour
