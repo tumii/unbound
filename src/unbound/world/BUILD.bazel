@@ -14,6 +14,7 @@ cc_library(
     hdrs = [
         "box_section.hpp",
         "map_data.hpp",
+        "map_sign.hpp",
         "pipe_bend.hpp",
         "play_bounds.hpp",
         "region.hpp",
@@ -24,6 +25,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:game_mode",
+        "//unbound/common:sign_content",
         "//unbound/common:types",
         "//unbound/common:units",
         "//unbound/structure:layer_style",
@@ -343,9 +345,13 @@ cc_test(
 cc_test(
     name = "map_data_test",
     srcs = ["map_data_test.cc"],
+    data = ["//maps:testbed_fpsmap"],
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:sign_content",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/structure:layer_style",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
@@ -460,6 +466,8 @@ cc_library(
         ":world",
         "//third_party/json",
         "//third_party/stb:stb_image",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/structure:structure_primitive",
     ],
 )
@@ -554,8 +562,12 @@ cc_test(
         "//unbound/game:game_mode",
         ":map_compile_lib",
         ":structure_contains",
+        ":world",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:sign_content",
+        "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/common:weapon",
         "//unbound/structure:structure_primitive",
         "//unbound/structure:structure_style",
         "//unbound/test_support:quantity_matchers",

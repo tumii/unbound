@@ -110,5 +110,16 @@
       "team": 2
     }
   ],
-  "objectives": []
+  "objectives": [],
+  "signs": [
+    {
+      "text": "TESTBED",
+      "position_mm": [
+        0.0,
+        0.0,
+        4000.0
+      ],
+      "height_mm": 2000.0
+    }
+  ]
 }

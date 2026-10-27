@@ -51,6 +51,7 @@
 #include "src/unbound/render/rubber_patch_visual.hpp"
 #include "src/unbound/render/self_view.hpp"
 #include "src/unbound/render/shield_flash.hpp"
+#include "src/unbound/render/sign_mesh.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/sky.hpp"
 #include "src/unbound/render/skybox_renderer.hpp"
@@ -73,6 +74,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/knowledge.hpp"
+#include "unbound/game/sign_text.hpp"
 #include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/explosion.hpp"
@@ -268,6 +270,11 @@ class Renderer3d final : public Renderer {
         // The play-area boundary is static map data too: built + uploaded once, here.
         m_bounds_grid.emplace(m_gpu->device(), render3d::k_scene_color_format,
                               render3d::k_depth_format, map);
+        m_sign_strokes.reserve(map.signs.size());
+        for (MapSign const& sign : map.signs) {
+            std::vector<std::string> const lines = signLines(sign.content);
+            m_sign_strokes.push_back(render::signStrokes(lines, sign.height_mm));
+        }
 
         m_override.far_mm = render::k_free_camera_far_mm;
 
@@ -1467,6 +1474,7 @@ class Renderer3d final : public Renderer {
                     glow_center, Vec3{0.0, 0.0, 1.0}, glow.radius_mm, k_course_glow_half_height_mm,
                     glow_color, render::glowForAlpha(render::GlowLevel::k_bright, 1.0F));
             }
+            drawSigns(s, cam.position);
             phase.emplace("render.agents");
             for (RenderAgent const& agent : s.agents) {
                 if (insideFollowCamera(s, agent.state)) continue;
@@ -1794,6 +1802,83 @@ class Renderer3d final : public Renderer {
         }
     }
 
+    /// \brief Draws the map's signs as stroke text: each stroke one opaque oriented box in the
+    ///   sign's colour standing on a black edge box, lit (GlowLevel::k_bright) when the sign's
+    ///   index is in `s.lit_signs`.
+    /// \detail A sign is skipped when its max_distance_mm > 0 and `camera_pos_mm` is farther than
+    ///   that from its centre, or when it has a yaw and the camera lies behind its face
+    ///   (`dot(camera - centre, facing) <= 0`). A sign without a yaw faces the camera's
+    ///   horizontal direction from its centre (world +x when the camera is straight above). The
+    ///   face's right is `(-facing.y, facing.x, 0)`, its up world +z. Along the stroke, a
+    ///   horizontal or vertical stroke's box spans its length plus its width (square caps that
+    ///   close the corners); a diagonal or zero-length stroke's spans max(length, width), so a
+    ///   diagonal ends inside the bars it meets and a dot is a square. Across, each box is the
+    ///   stroke's width. Along the facing the coloured box spans [-k_sign_relief_mm, 0] from the
+    ///   sign's plane; the edge box is the same box grown by k_sign_edge_ratio * height on every
+    ///   in-plane side and spans [-k_sign_depth_mm, -k_sign_relief_mm], so the rim is even on all
+    ///   sides and only the relief's thin side faces can show beside a stroke at a grazing angle.
+    ///   Signs draw with `k_unlit_entity_lighting`: every face shows the sign's RGB exactly, and
+    ///   the colour's alpha is ignored (opaque draw). The lighting is reset to
+    ///   `k_flat_entity_lighting` afterwards.
+    void drawSigns(FrameScene const& s, Vec3 const& camera_pos_mm) {
+        std::vector<MapSign> const& signs = m_map->signs;
+        m_entity->setLighting(render3d::k_unlit_entity_lighting);
+        for (std::size_t i = 0; i < signs.size() && i < m_sign_strokes.size(); ++i) {
+            MapSign const& sign = signs[i];
+            Vec3 const centre{sign.x_mm, sign.y_mm, sign.z_mm};
+            Vec3 const to_camera = camera_pos_mm - centre;
+            if (sign.max_distance_mm > 0.0 && render3d::length(to_camera) > sign.max_distance_mm) {
+                continue;
+            }
+            Vec3 facing{1.0, 0.0, 0.0};
+            if (sign.yaw_rad.has_value()) {
+                facing = Vec3{std::cos(*sign.yaw_rad), std::sin(*sign.yaw_rad), 0.0};
+                if (render3d::dot(to_camera, facing) <= 0.0) continue;
+            } else {
+                double const horizontal = std::hypot(to_camera.x, to_camera.y);
+                if (horizontal > 0.0) {
+                    facing = Vec3{to_camera.x / horizontal, to_camera.y / horizontal, 0.0};
+                }
+            }
+            Vec3 const face_right{-facing.y, facing.x, 0.0};
+            Vec3 const face_up{0.0, 0.0, 1.0};
+            bool const lit =
+                std::find(s.lit_signs.begin(), s.lit_signs.end(), i) != s.lit_signs.end();
+            float const glow = lit ? render::glowForAlpha(render::GlowLevel::k_bright, 1.0F) : 0.0F;
+            SDL_FColor const color{sign.color.r, sign.color.g, sign.color.b, 1.0F};
+            SDL_FColor const edge_color{0.0F, 0.0F, 0.0F, 1.0F};
+            double const edge = render::k_sign_edge_ratio * sign.height_mm;
+            for (render::SignStroke const& stroke : m_sign_strokes[i]) {
+                double const du = stroke.u1 - stroke.u0;
+                double const dv = stroke.v1 - stroke.v0;
+                double const stroke_length = std::hypot(du, dv);
+                Vec3 along = face_right;
+                Vec3 across = face_up;
+                if (stroke_length > 0.0) {
+                    along = face_right * (du / stroke_length) + face_up * (dv / stroke_length);
+                    across = face_right * (-dv / stroke_length) + face_up * (du / stroke_length);
+                }
+                bool const diagonal = du != 0.0 && dv != 0.0;
+                double const box_length = diagonal || stroke_length == 0.0
+                                              ? std::max(stroke_length, stroke.width)
+                                              : stroke_length + stroke.width;
+                Vec3 const mid = centre + face_right * ((stroke.u0 + stroke.u1) / 2.0) +
+                                 face_up * ((stroke.v0 + stroke.v1) / 2.0);
+                Vec3 const half_extents{box_length / 2.0, stroke.width / 2.0,
+                                        render::k_sign_relief_mm / 2.0};
+                m_entity->addOrientedBox(mid - facing * (render::k_sign_relief_mm / 2.0),
+                                         half_extents, facing, along, across, color, glow);
+                double const edge_depth = render::k_sign_depth_mm - render::k_sign_relief_mm;
+                Vec3 const edge_half_extents{box_length / 2.0 + edge, stroke.width / 2.0 + edge,
+                                             edge_depth / 2.0};
+                m_entity->addOrientedBox(
+                    mid - facing * (render::k_sign_relief_mm + edge_depth / 2.0), edge_half_extents,
+                    facing, along, across, edge_color);
+            }
+        }
+        m_entity->setLighting(render3d::k_flat_entity_lighting);
+    }
+
     /// \brief Draws every live round's head and tracer, then the trails of rounds no longer live
     ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
     ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
@@ -2013,6 +2098,8 @@ class Renderer3d final : public Renderer {
     std::optional<render3d::SkyboxRenderer> m_skybox;
     std::optional<render3d::SpawnZoneRenderer> m_spawn_zones;
     std::optional<render3d::BoundsGridRenderer> m_bounds_grid;
+    /// \brief Per map sign, its stroke layout, worded and laid out once at construction.
+    std::vector<std::vector<render::SignStroke>> m_sign_strokes;
 
     Camera3D m_chase;
     Camera3D m_third;

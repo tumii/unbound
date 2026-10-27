@@ -329,3 +329,12 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_library(
+    name = "sign_content",
+    hdrs = ["sign_content.hpp"],
+    deps = [
+        ":suit",
+        ":weapon",
+    ],
+)

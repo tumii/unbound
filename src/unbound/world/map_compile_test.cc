@@ -15,8 +15,12 @@
 #include "src/unbound/world/box_section.hpp"
 #include "src/unbound/world/map_compile_lib.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "unbound/common/sign_content.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
@@ -4221,6 +4225,371 @@ TEST(MapCompileRegionStyle, ExportMapRoundTripsRegionStyle) {
         if (src.regions[i].style.has_value()) {
             EXPECT_EQ(*re.regions[i].style, *src.regions[i].style) << i;
         }
+    }
+}
+
+// --- signs -------------------------------------------------------------------
+
+constexpr char const* k_sign_manifest_head = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "signs": [ )json";
+
+std::string signManifest(std::string const& entries) {
+    return std::string(k_sign_manifest_head) + entries + " ] }";
+}
+
+std::string weaponToken(weapon::WeaponType w) { return std::string(weapon::name(w)); }
+std::string suitToken(suit::SuitType s) { return std::string(suit::name(s)); }
+
+// Expects `fn` to throw a std::runtime_error whose message contains `expected`.
+template <typename Fn>
+void expectThrowContaining(Fn&& fn, std::string const& expected) {
+    try {
+        fn();
+        ADD_FAILURE() << "no throw; expected \"" << expected << "\"";
+    } catch (std::runtime_error const& e) {
+        EXPECT_NE(std::string(e.what()).find(expected), std::string::npos) << e.what();
+    }
+}
+
+void expectParseFails(std::string const& entries, std::string const& reason) {
+    expectThrowContaining([&] { (void)parseManifest(signManifest(entries)); },
+                          "manifest.signs[0]: " + reason);
+}
+
+MapSign textSignAt(double x_mm, double y_mm, std::optional<double> yaw_rad = std::nullopt) {
+    MapSign s;
+    s.content = SignContent{.source = SignSource::k_text, .text = "HI"};
+    s.x_mm = x_mm;
+    s.y_mm = y_mm;
+    s.z_mm = 3000.0;
+    s.height_mm = 1000.0;
+    s.yaw_rad = yaw_rad;
+    return s;
+}
+
+// A 5x5 flat 4 m-cell map (16 m square) holding `signs`.
+GameMap bakeWithSigns(std::vector<MapSign> signs, MirrorMode mirror = MirrorMode::k_none) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.mirror = mirror;
+    spec.signs = std::move(signs);
+    return bakeMap(spec, {makeImage(5, 5, std::vector<std::uint16_t>(25, 0))});
+}
+
+void expectBakeFails(MapSign const& sign, std::string const& reason) {
+    expectThrowContaining([&] { (void)bakeWithSigns({sign}); }, "manifest.signs[0]: " + reason);
+}
+
+TEST(MapCompileSigns, ParsesTextWeaponAndSuitSigns) {
+    std::string const entries =
+        R"({ "text": "HELLO\nWORLD", "position_mm": [1, 2, 3], "height_mm": 500 },)"
+        R"({ "weapon": ")" +
+        weaponToken(weapon::WeaponType::k_pistol) +
+        R"(", "show": "stats", "position_mm": [4, 5, 6], "height_mm": 700, "yaw_deg": 90,)"
+        R"( "color": [0.5, 0.25, 1, 0.75], "max_distance_mm": 30000 },)"
+        R"({ "weapon": ")" +
+        weaponToken(weapon::WeaponType::k_pistol) +
+        R"(", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 },)"
+        R"({ "suit": ")" +
+        suitToken(suit::SuitType::k_heavy) +
+        R"(", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 },)"
+        R"({ "suit": ")" +
+        suitToken(suit::SuitType::k_medium) +
+        R"(", "show": "stats", "position_mm": [0, 0, 0], "height_mm": 1 })";
+    ManifestSpec const spec = parseManifest(signManifest(entries));
+    ASSERT_EQ(spec.signs.size(), 5u);
+
+    MapSign const& text = spec.signs[0];
+    EXPECT_EQ(text.content.source, SignSource::k_text);
+    EXPECT_EQ(text.content.text, "HELLO\nWORLD");
+    EXPECT_DOUBLE_EQ(text.x_mm, 1.0);
+    EXPECT_DOUBLE_EQ(text.y_mm, 2.0);
+    EXPECT_DOUBLE_EQ(text.z_mm, 3.0);
+    EXPECT_DOUBLE_EQ(text.height_mm, 500.0);
+    EXPECT_FALSE(text.yaw_rad.has_value());
+    EXPECT_EQ(text.color, (LayerRgba{.r = 1.0F, .g = 1.0F, .b = 1.0F, .a = 1.0F}));
+    EXPECT_DOUBLE_EQ(text.max_distance_mm, 0.0);
+
+    MapSign const& stats = spec.signs[1];
+    EXPECT_EQ(stats.content.source, SignSource::k_weapon_stats);
+    EXPECT_EQ(stats.content.weapon, weapon::WeaponType::k_pistol);
+    ASSERT_TRUE(stats.yaw_rad.has_value());
+    EXPECT_NEAR(*stats.yaw_rad, k_pi / 2.0, 1e-12);
+    EXPECT_EQ(stats.color, (LayerRgba{.r = 0.5F, .g = 0.25F, .b = 1.0F, .a = 0.75F}));
+    EXPECT_DOUBLE_EQ(stats.max_distance_mm, 30000.0);
+
+    EXPECT_EQ(spec.signs[2].content.source, SignSource::k_weapon_name);
+    EXPECT_EQ(spec.signs[3].content.source, SignSource::k_suit_name);
+    EXPECT_EQ(spec.signs[3].content.suit, suit::SuitType::k_heavy);
+    EXPECT_EQ(spec.signs[4].content.source, SignSource::k_suit_stats);
+    EXPECT_EQ(spec.signs[4].content.suit, suit::SuitType::k_medium);
+}
+
+TEST(MapCompileSigns, AbsentSignsLeaveNone) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ] })json";
+    EXPECT_TRUE(parseManifest(k_text).signs.empty());
+}
+
+TEST(MapCompileSigns, ParseRejectsNonArraySigns) {
+    constexpr char const* k_text = R"json(
+    { "cell_size_mm": 4000,
+      "layers": [ { "heightmap": "l.png", "z_zero_mm": 0, "z_step_mm": 1 } ],
+      "signs": { "text": "A" } })json";
+    expectThrowContaining([&] { (void)parseManifest(k_text); }, "manifest.signs must be an array");
+}
+
+TEST(MapCompileSigns, ParseRejectsNoContentKey) {
+    expectParseFails(R"({ "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "needs exactly one of text, weapon, suit");
+}
+
+TEST(MapCompileSigns, ParseRejectsTwoContentKeys) {
+    expectParseFails(R"({ "text": "A", "suit": ")" + suitToken(suit::SuitType::k_light) +
+                         R"(", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "needs exactly one of text, weapon, suit");
+}
+
+TEST(MapCompileSigns, ParseRejectsEmptyText) {
+    expectParseFails(R"({ "text": "", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "text is empty");
+}
+
+TEST(MapCompileSigns, ParseRejectsNonPrintableText) {
+    expectParseFails(R"({ "text": "A\tB", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "text holds a character outside printable ASCII");
+    expectParseFails(R"({ "text": "café", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "text holds a character outside printable ASCII");
+}
+
+TEST(MapCompileSigns, ParseRejectsUnknownWeapon) {
+    expectParseFails(
+        R"({ "weapon": "blaster9000", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 })",
+        "unknown weapon \"blaster9000\"");
+}
+
+TEST(MapCompileSigns, ParseRejectsWeaponNone) {
+    expectParseFails(
+        R"({ "weapon": "none", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 })",
+        "unknown weapon \"none\"");
+}
+
+TEST(MapCompileSigns, ParseRejectsUnknownSuit) {
+    expectParseFails(
+        R"({ "suit": "titan", "show": "stats", "position_mm": [0, 0, 0], "height_mm": 1 })",
+        "unknown suit \"titan\"");
+}
+
+TEST(MapCompileSigns, ParseRejectsMissingOrBadShow) {
+    std::string const weapon = weaponToken(weapon::WeaponType::k_pistol);
+    expectParseFails(
+        R"({ "weapon": ")" + weapon + R"(", "position_mm": [0, 0, 0], "height_mm": 1 })",
+        "show must be name or stats");
+    expectParseFails(R"({ "weapon": ")" + weapon +
+                         R"(", "show": "both", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "show must be name or stats");
+}
+
+TEST(MapCompileSigns, ParseRejectsUnknownField) {
+    expectParseFails(R"({ "text": "A", "position_mm": [0, 0, 0], "height_mm": 1, "glow": 1 })",
+                     "unknown field \"glow\"");
+}
+
+TEST(MapCompileSigns, ParseRejectsShowOnATextSign) {
+    expectParseFails(R"({ "text": "A", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "unknown field \"show\"");
+}
+
+TEST(MapCompileSigns, ParseRejectsMissingPositionOrHeight) {
+    EXPECT_THROW((void)parseManifest(signManifest(R"({ "text": "A", "height_mm": 1 })")),
+                 std::runtime_error);
+    EXPECT_THROW((void)parseManifest(signManifest(R"({ "text": "A", "position_mm": [0, 0, 0] })")),
+                 std::runtime_error);
+}
+
+TEST(MapCompileSigns, ParseFailureNamesTheEntryIndex) {
+    expectThrowContaining(
+        [] {
+            (void)parseManifest(
+                signManifest(R"({ "text": "A", "position_mm": [0, 0, 0], "height_mm": 1 },)"
+                             R"({ "text": "", "position_mm": [0, 0, 0], "height_mm": 1 })"));
+        },
+        "manifest.signs[1]: text is empty");
+}
+
+TEST(MapCompileSigns, BakeKeepsValidSignsInOrder) {
+    MapSign text = textSignAt(1000.0, -2000.0);
+    MapSign weapon_sign = textSignAt(0.0, 0.0, 0.5);
+    weapon_sign.content = SignContent{.source = SignSource::k_weapon_name,
+                                      .weapon = weapon::WeaponType::k_shuriken_launcher_s};
+    MapSign suit_sign = textSignAt(-3000.0, 4000.0);
+    suit_sign.content =
+        SignContent{.source = SignSource::k_suit_stats, .suit = suit::SuitType::k_light};
+    std::vector<MapSign> const signs = {text, weapon_sign, suit_sign};
+    EXPECT_EQ(bakeWithSigns(signs).signs, signs);
+}
+
+TEST(MapCompileSigns, BakeNeverMirrorExpandsSigns) {
+    std::vector<MapSign> const signs = {textSignAt(1000.0, 0.0)};
+    EXPECT_EQ(bakeWithSigns(signs, MirrorMode::k_e).signs.size(), 1u);
+}
+
+TEST(MapCompileSigns, BakeRejectsEmptyText) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content.text.clear();
+    expectBakeFails(s, "text is empty");
+}
+
+TEST(MapCompileSigns, BakeRejectsNonPrintableText) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content.text = "A\x01";
+    expectBakeFails(s, "text holds a character outside printable ASCII");
+}
+
+TEST(MapCompileSigns, BakeAcceptsNewlineInText) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content.text = "A\nB";
+    EXPECT_EQ(bakeWithSigns({s}).signs.size(), 1u);
+}
+
+TEST(MapCompileSigns, BakeRejectsWeaponNone) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content =
+        SignContent{.source = SignSource::k_weapon_stats, .weapon = weapon::WeaponType::k_none};
+    expectBakeFails(s, "unknown weapon");
+}
+
+TEST(MapCompileSigns, BakeRejectsWeaponOutOfRange) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content = SignContent{.source = SignSource::k_weapon_name,
+                            .weapon = static_cast<weapon::WeaponType>(250)};
+    expectBakeFails(s, "unknown weapon");
+}
+
+TEST(MapCompileSigns, BakeRejectsSuitOutOfRange) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content = SignContent{.source = SignSource::k_suit_name, .suit = suit::SuitType::k_count};
+    expectBakeFails(s, "unknown suit");
+}
+
+TEST(MapCompileSigns, BakeRejectsNonPositiveHeight) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.height_mm = 0.0;
+    expectBakeFails(s, "height_mm must be > 0");
+    s.height_mm = -1.0;
+    expectBakeFails(s, "height_mm must be > 0");
+}
+
+TEST(MapCompileSigns, BakeRejectsNegativeMaxDistance) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.max_distance_mm = -1.0;
+    expectBakeFails(s, "max_distance_mm must be >= 0");
+}
+
+TEST(MapCompileSigns, BakeRejectsPositionOutsideTheMap) {
+    expectBakeFails(textSignAt(20000.0, 0.0), "position outside the map");
+    expectBakeFails(textSignAt(0.0, -20000.0), "position outside the map");
+}
+
+TEST(MapCompileSigns, BakeIgnoresTheUnreadContentFields) {
+    // A suit sign with empty text and weapon k_none bakes: text and weapon are unread for it.
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content = SignContent{.source = SignSource::k_suit_name,
+                            .text = "",
+                            .weapon = weapon::WeaponType::k_none,
+                            .suit = suit::SuitType::k_medium};
+    EXPECT_EQ(bakeWithSigns({s}).signs.size(), 1u);
+}
+
+// A sign transforms like an objective: x, y by the point rule, z untouched.
+TEST(MapCompileSigns, OrientationMovesSignsLikeObjectives) {
+    for (bool const flip : {false, true}) {
+        for (int turns = 0; turns < 4; ++turns) {
+            GameMap map = minimalMapWithLayer();
+            map.objectives.push_back(
+                MapObjective{ObjectiveKind::k_flag_stand, 1, 1500.0, -2500.0, 700.0});
+            map.signs.push_back(textSignAt(1500.0, -2500.0));
+            map.signs.back().z_mm = 700.0;
+            GameMap const r = transformMapOrientation(std::move(map), flip, turns);
+            ASSERT_EQ(r.signs.size(), 1u);
+            EXPECT_DOUBLE_EQ(r.signs[0].x_mm, r.objectives[0].x_mm) << flip << " " << turns;
+            EXPECT_DOUBLE_EQ(r.signs[0].y_mm, r.objectives[0].y_mm) << flip << " " << turns;
+            EXPECT_DOUBLE_EQ(r.signs[0].z_mm, 700.0);
+            EXPECT_FALSE(r.signs[0].yaw_rad.has_value());
+        }
+    }
+}
+
+double wrappedAngle(double a) { return std::remainder(a, 2.0 * k_pi); }
+
+TEST(MapCompileSigns, OrientationTurnsAndFlipsTheYaw) {
+    double const yaw = 0.3;
+    for (bool const flip : {false, true}) {
+        for (int turns = 0; turns < 4; ++turns) {
+            GameMap map = minimalMapWithLayer();
+            map.signs.push_back(textSignAt(0.0, 0.0, yaw));
+            GameMap const r = transformMapOrientation(std::move(map), flip, turns);
+            ASSERT_TRUE(r.signs.at(0).yaw_rad.has_value());
+            double const expected = wrappedAngle((flip ? k_pi - yaw : yaw) + turns * (k_pi / 2.0));
+            EXPECT_NEAR(wrappedAngle(*r.signs[0].yaw_rad - expected), 0.0, 1e-12)
+                << flip << " " << turns;
+            EXPECT_GE(*r.signs[0].yaw_rad, -k_pi);
+            EXPECT_LE(*r.signs[0].yaw_rad, k_pi);
+        }
+    }
+}
+
+TEST(MapCompileSigns, BakeAppliesOrientationToSigns) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.rotate_quarter_turns = 1;
+    spec.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 1000.0, 2000.0, 0.0});
+    spec.objective_placements.push_back(ObjectivePlacement{});
+    spec.signs.push_back(textSignAt(1000.0, 2000.0, 0.0));
+    GameMap const map = bakeMap(spec, {makeImage(5, 5, std::vector<std::uint16_t>(25, 0))});
+    ASSERT_EQ(map.signs.size(), 1u);
+    ASSERT_EQ(map.objectives.size(), 1u);
+    EXPECT_NEAR(map.signs[0].x_mm, map.objectives[0].x_mm, 1e-6);
+    EXPECT_NEAR(map.signs[0].y_mm, map.objectives[0].y_mm, 1e-6);
+    ASSERT_TRUE(map.signs[0].yaw_rad.has_value());
+    EXPECT_NEAR(*map.signs[0].yaw_rad, k_pi / 2.0, 1e-12);
+}
+
+TEST(MapCompileSigns, ExportRebakesToTheSameSigns) {
+    MapSign text = textSignAt(1000.0, -2000.0);
+    text.content.text = "LINE ONE\nLINE 2";
+    text.color = LayerRgba{.r = 0.2F, .g = 0.4F, .b = 0.6F, .a = 0.8F};
+    text.max_distance_mm = 25000.0;
+    MapSign weapon_sign = textSignAt(0.0, 3000.0, 1.0);
+    weapon_sign.content =
+        SignContent{.source = SignSource::k_weapon_stats, .weapon = weapon::WeaponType::k_pistol};
+    MapSign weapon_name = textSignAt(500.0, 500.0, -2.0);
+    weapon_name.content =
+        SignContent{.source = SignSource::k_weapon_name, .weapon = weapon::WeaponType::k_mortar};
+    MapSign suit_name = textSignAt(-4000.0, 0.0);
+    suit_name.content =
+        SignContent{.source = SignSource::k_suit_name, .suit = suit::SuitType::k_heavy};
+    MapSign suit_stats = textSignAt(-1000.0, -1000.0);
+    suit_stats.content =
+        SignContent{.source = SignSource::k_suit_stats, .suit = suit::SuitType::k_medium};
+    GameMap const src = bakeWithSigns({text, weapon_sign, weapon_name, suit_name, suit_stats});
+
+    std::string const dir = tempDir() + "/exp_signs";
+    exportMap(src, dir, "sg");
+    GameMap const re = compileMap(dir + "/sg.json");
+
+    ASSERT_EQ(re.signs.size(), src.signs.size());
+    for (std::size_t i = 0; i < src.signs.size(); ++i) {
+        MapSign a = src.signs[i];
+        MapSign b = re.signs[i];
+        ASSERT_EQ(a.yaw_rad.has_value(), b.yaw_rad.has_value()) << i;
+        if (a.yaw_rad.has_value()) {
+            EXPECT_NEAR(*a.yaw_rad, *b.yaw_rad, 1e-9) << i;
+            a.yaw_rad.reset();
+            b.yaw_rad.reset();
+        }
+        EXPECT_EQ(a, b) << i;
     }
 }
 

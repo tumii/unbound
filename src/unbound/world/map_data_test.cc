@@ -9,8 +9,12 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_sign.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/terrain_square.hpp"
+#include "unbound/common/sign_content.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/structure/layer_style.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
@@ -327,6 +331,56 @@ TEST(MapDataTest, RoundTripPreservesPlayBoundsAndStyle) {
     ASSERT_TRUE(loaded.play_bounds.has_value());
     EXPECT_EQ(*loaded.play_bounds, *map.play_bounds);
     EXPECT_EQ(loaded.bounds_style, map.bounds_style);
+}
+
+TEST(MapDataTest, RoundTripPreservesEverySignField) {
+    GameMap map = makeMap();
+    map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 100.0, 200.0, 300.0});
+    MapSign text;
+    text.content = SignContent{.source = SignSource::k_text, .text = "HELLO\nWORLD"};
+    text.x_mm = -1234.5;
+    text.y_mm = 678.25;
+    text.z_mm = 9000.0;
+    text.height_mm = 1500.0;
+    text.color = LayerRgba{.r = 0.25F, .g = 0.5F, .b = 0.75F, .a = 0.9F};
+    text.max_distance_mm = 40000.0;
+    MapSign weapon_stats = text;
+    weapon_stats.content = SignContent{.source = SignSource::k_weapon_stats,
+                                       .weapon = weapon::WeaponType::k_disc_launcher_m};
+    weapon_stats.yaw_rad = 1.25;
+    MapSign suit_name = text;
+    suit_name.content =
+        SignContent{.source = SignSource::k_suit_name, .suit = suit::SuitType::k_heavy};
+    suit_name.yaw_rad = -2.5;
+    suit_name.max_distance_mm = 0.0;
+    map.signs = {text, weapon_stats, suit_name};
+
+    std::string const path = tempPath("signs.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+
+    EXPECT_EQ(loaded.signs, map.signs);
+    EXPECT_FALSE(loaded.signs.at(0).yaw_rad.has_value());
+    EXPECT_TRUE(loaded.signs.at(1).yaw_rad.has_value());
+    EXPECT_EQ(loaded.objectives.size(), 1u);
+}
+
+// Smoke: the build bakes the testbed map with its demo sign; loading it gives that sign back.
+TEST(MapDataTest, TestbedMapLoadsItsDemoSign) {
+    GameMap const map = loadMap("maps/testbed.fpsmap");
+    ASSERT_EQ(map.signs.size(), 1u);
+    MapSign const& sign = map.signs[0];
+    EXPECT_EQ(sign.content.source, SignSource::k_text);
+    EXPECT_EQ(sign.content.text, "TESTBED");
+    EXPECT_FALSE(sign.yaw_rad.has_value());
+    EXPECT_GT(sign.height_mm, 0.0);
+}
+
+TEST(MapDataTest, RoundTripWithoutSignsLoadsNone) {
+    GameMap const map = makeMap();
+    std::string const path = tempPath("no_signs.fpsmap");
+    saveMap(map, path);
+    EXPECT_TRUE(loadMap(path).signs.empty());
 }
 
 TEST(MapDataTest, RoundTripWithNoStructures) {

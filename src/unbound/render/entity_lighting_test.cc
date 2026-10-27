@@ -69,6 +69,25 @@ TEST(EntityLitColorTest, FlatSetIsColourTimesAmbientPlusDiffuseLambertForEveryNo
     }
 }
 
+TEST(EntityLitColorTest, UnlitSetIsTheColourForEveryNormalViewAndTone) {
+    Dir const light = normalized(0.3f, -0.4f, 0.8f);
+    Dir const normals[] = {light, normalized(0.4f, 0.3f, 0.0f), normalized(-0.3f, 0.4f, -0.8f),
+                           k_up, k_down};
+    Dir const views[] = {k_zero, normalized(1, 1, 1), light, normalized(-0.3f, 0.4f, -0.8f)};
+    Rgb const colors[] = {{0.8f, 0.4f, 0.1f}, {1, 1, 1}, {0, 0, 0}};
+    for (Rgb const& color : colors) {
+        for (Dir const& n : normals) {
+            for (Dir const& v : views) {
+                for (int tone = 0; tone < 4; ++tone) {
+                    SCOPED_TRACE(tone);
+                    expectRgbNear(entityLitColor(k_unlit_entity_lighting, color, tone, n, light, v),
+                                  color);
+                }
+            }
+        }
+    }
+}
+
 TEST(EntityLitColorTest, SuitSetUpwardNormalIsLighterThanDownwardAtEqualLambert) {
     Dir const light{1, 0, 0};
     Rgb const color{0.5f, 0.5f, 0.5f};
