@@ -581,10 +581,14 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - K, ride again, hold W and double-tap jet over the hole: you clear it and land on the ramp or the next segment; the step completes on the top floor (Wrong: completing without a dash, or a dash over the hole not counting; Over: the hole impossible for the heavy).
   - Can you see the hole coming from 20 m, and tell it from the pipe's turning gaps (issue 26-10-27-12)?
 - P-MOD-26 Tutorial signs (tutorial from k_roof, 3D, 720p and 1080p):
-  - On the roof: a big A high above pillar A (look up about 36 degrees), glowing; the target box's edges glow. At pillar A, A stops glowing and B glows (Wrong: letters missing, all glowing; Over: glow hiding the pillar). Do you find the A without being told to look up (issue 26-10-27-10 (g))?
+  - On the roof: a big A high above pillar A (look up about 36 degrees), glowing; the target box's edges glow. At pillar A, A turns black and B glows blue (Wrong: letters missing, all glowing; Over: glow hiding the pillar). Do you find the A without being told to look up (issue 26-10-27-10 (g))?
   - The pipe: an F over its middle glows during the pipe steps.
   - Armory: each booth's name is readable from about 15-20 m (not from the hall entrance; issue 26-10-27-10 (f)); at a booth the stand shows its numbers; they match the loadout screen (N).
   - Medium armour booth: suit numbers (armor, energy, ...). Ground rows: tags at three heights, none overlapping.
+- P-MOD-27 Tutorial course fixes (`./play --tutorial`, 3D, 1280x720 and 1920x1080):
+  - From leg B on, die 10 times (fall, K). After each respawn the HUD weapon rows and the held weapons match what fires (Wrong: melee-only rows and empty hands while rounds fly).
+  - Letters: on the roof the A glows the goal box blue; at pillar A the A turns black, B glows blue, C-F stay white; after the armory every letter is black (Wrong: white glow, done letters still white; Over: black letters invisible against the sky -- say whether they still read as letters at night).
+  - Leg A: two walls, first on the east, second on the west, overlapping; light, then medium and heavy (M): chain them to pillar A (Wrong: a gap you cannot bridge; say whether the overlap feels long enough).
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
@@ -795,6 +799,10 @@ Build first: `bazel build //...`.
 - P-MAP-29 Map signs (`./play` on testbed, 3D, 1280x720 and 1920x1080):
   - Look at the map centre: "TESTBED" in 2 m white stroke letters on a dark rim, turning to face you as you walk around (Wrong: missing, mirrored, drawn through walls or the ceiling; B or D reading as other letters).
   - Walk far away and come close (3 m): it stays readable; the rim stays even with no white slivers (small notches at the B/D bevel joins are known, issue 26-10-27-10).
+- P-MAP-30 Canyon, river, half pipe and crater wall (`/map tutorial`, roam, 3D, light then heavy):
+  - From the volcano rim's south-east edge drop into the river: one channel down the flank and across the belt into the valley's north-west corner, then east along the canyon under the East house between the middle support row and the walls, out to the east edge (Wrong: humps in the bed, a dead end; Over: a cut so deep the flank reads as split). The head is a 6 m drop (issue 26-10-28-01 (a)): say whether it reads as a waterfall or a defect.
+  - Tunnel: ski north along the half pipe into its north end, then south into the south end. Known: the bowl turns you vertical and you land on the end line (issue 26-10-28-00); say how bad it feels (Wrong: a hard stop with no rise at all).
+  - Crater: ride the inner wall all the way round at about 60, 90 and 120 m in both directions, light and heavy: never lifted onto the rim or a ledge without flying there (Wrong: any teleport).
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
   - Correct: a "Profile" window top-right, fully on screen, with "main", "session", "knowledge" and "overlays" headers, four moving plots and indented tables (`main.draw` > `render.world` > `render.gpu` > `render.acquire`; `session.server_tick` > `sim.*`; `knowledge.step`; `overlays.parts` then `overlays.tilts`). Holding V raises `main.previews`. Near enemies, `main.knowledge` stays under 1 ms max, and the knowledge plot adds one frame per 100 ms. The knowledge section appears only once you have a side and a first step landed (not as spectator or in a replay).

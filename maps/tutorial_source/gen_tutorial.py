@@ -583,6 +583,7 @@ def river_nearest(x, y):
     return best
 
 
+# ISSUE 26-10-28-01 River, canyon and region push-out: leftovers from review
 def river_z(x, y, z):
     """z with the river cut in: min(z, lerp(floor, z, smoothstep((d - RIVER_FLAT_HALF) /
     RIVER_WALL))) for d < RIVER_FLAT_HALF + RIVER_WALL from the path and more than R_FLANK +
