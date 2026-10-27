@@ -146,6 +146,7 @@ struct SceneOverlays {
     bool show_spawn_zones = false;
     std::uint8_t spawn_zone_team = 0;
     bool spawn_zone_own_dimmed = false;
+    float spawn_zone_veil = 0.0F;
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;

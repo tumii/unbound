@@ -71,6 +71,10 @@ struct FunnelState {
     /// Why the last spawn pick was refused (k_none when it was not); cleared by an accepted pick
     /// and in play.
     SpawnPickRefusal spawn_pick_refused = SpawnPickRefusal::k_none;
+    /// The wall time (FrameInputs::now_ns) of the last map press refused with
+    /// SpawnPickRefusal::k_outside_zone; cleared by an accepted press and on leaving the picks
+    /// (leaveSpawnPicks, or app_mode leaving the spawn screen). Drives the spawn veil.
+    std::optional<std::int64_t> spawn_veil_at_ns;
     /// This client's own agent id as last seen with a body: its own spawn reservation never
     /// refuses its pick.
     /// \todo ISSUE 26-10-18-00 The funnel's local agent id is 0 on a remote client that has not
@@ -147,7 +151,8 @@ struct FunnelAppEffects {
                                   Vec3d const& point, Vec3d const& direction, RequestState& ids,
                                   ShellRequests& requests);
 
-/// \brief Ends the map screen's live spawn pick, its pan and map-edit mode.
+/// \brief Ends the map screen's live spawn pick, its pan, map-edit mode and the spawn veil
+///   (spawn_veil_at_ns).
 void leaveSpawnPicks(FunnelState& state);
 
 /// \brief The spawn screen opened: leaveSpawnPicks, the spawn-exit nag ends and the map view
