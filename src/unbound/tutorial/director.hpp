@@ -112,6 +112,8 @@ class TutorialDirector {
     ///   due in the same call already uses them. A change seen while the gate is closed has no
     ///   effect, then or later. Nothing moves now: the next director respawn (death or K) uses
     ///   them, until the next booth, accepted pick or changed loadout_picks.
+    ///   Popups: drops from the popup queue every kind `app_state.popups_dismissed` holds (before
+    ///   any other effect of this call).
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
     ///   tick, before afterTick for that tick.
     void beforeTick(GameServer& server, TutorialAppState const& app_state);
@@ -190,6 +192,10 @@ class TutorialDirector {
     ///   Every phase entry queues that phase's message as a tutor line; entering the step after
     ///   the k_name_answered row first queues "Nice to meet you, <name>!" (name, or "friend"
     ///   when empty).
+    ///   Popups: entering a row with `Step::popup` raises that kind; raising a kind not raised
+    ///   before this run appends it to the popup queue, raising it again does nothing;
+    ///   view().popup is the popup of the queue's front (title and body key-substituted, free of
+    ///   `{`), nullopt when the queue is empty.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 
@@ -296,6 +302,8 @@ class TutorialDirector {
     /// \brief Whether the loadout gate is open: completed, or unlocksAt(active phase) holds
     ///   Unlock::k_loadout_screen.
     [[nodiscard]] bool loadoutGateOpen() const;
+    /// \brief Appends `kind` to the popup queue unless it was raised before this run.
+    void raisePopup(ui::TutorialPopupKind kind);
     /// \brief Applies the queued booths (see beforeTick).
     void applyBooths(GameServer& server);
     /// \brief Recomputes m_view from the phase, counters and map (see ui::TutorialView).
@@ -337,6 +345,10 @@ class TutorialDirector {
     bool m_flag_captured = false;
     /// \brief The flag-arm tutor line was queued during the active step.
     bool m_flag_arm_line_shown = false;
+    /// \brief Per TutorialPopupKind: raised at some point this run.
+    std::array<bool, ui::k_tutorial_popup_kind_count> m_popup_raised{};
+    /// \brief Raised popup kinds not yet reported dismissed, in raise order.
+    std::vector<ui::TutorialPopupKind> m_popup_queue;
     /// \brief pickableSpawnZones(), ascending, unique.
     std::vector<std::size_t> m_pickable_spawn_zones;
     /// \brief Per entry of m_pickable_spawn_zones: the phase whose completion unlocked it.

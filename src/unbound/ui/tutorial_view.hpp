@@ -82,7 +82,18 @@ struct TutorialKeyNames {
 };
 
 /// \brief Which teaching popup the tutorial shows.
-enum class TutorialPopupKind : std::uint8_t { k_shield, k_grenades };
+enum class TutorialPopupKind : std::uint8_t {
+    k_shield,
+    k_grenades,
+    k_shock_payload,
+    k_impulse_payload,
+    k_protector,
+    k_marker,
+    k_arm_weapons
+};
+
+/// \brief Number of TutorialPopupKind values.
+inline constexpr std::size_t k_tutorial_popup_kind_count = 7;
 
 /// \brief A teaching popup: shown by the shell until dismissed, once per kind per run.
 struct TutorialPopup {
@@ -153,8 +164,7 @@ struct TutorialGlow {
 ///   z_span (centre and half extents of that box); empty otherwise, and once `completed` -- one
 ///   target on screen at a time, on purpose.
 ///
-///   `popup` is set exactly while the active phase is k_disc (kind k_shield) or k_grenades (kind
-///   k_grenades), its body already key-substituted and free of `{`.
+///   `popup` is described at the member.
 struct TutorialView {
     bool active = false;
     std::vector<TutorialTask> tasks;
@@ -181,6 +191,10 @@ struct TutorialView {
     ///   (the active phase is k_booths or later, or `completed`); empty before that and outside a
     ///   tutorial. Centre: the booth zone's footprint AABB centre in x/y, its z_span min + 1.2 m.
     std::vector<TutorialProp> props;
+    /// \brief The front of the director's popup queue (TutorialDirector::afterTick): the oldest
+    ///   raised kind the shell has not reported dismissed (TutorialAppState::popups_dismissed),
+    ///   its title and body key-substituted and free of `{`; nullopt when none is pending. A kind
+    ///   is raised at most once per run.
     std::optional<TutorialPopup> popup;
     /// \brief True exactly while the active phase is k_keys: the shell opens the key
     ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it

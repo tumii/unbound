@@ -933,22 +933,28 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     EXPECT_EQ(ego->live.slots.current, 2);
 }
 
-TEST(TutorialDirectorTest, PopupIsSetExactlyDuringDiscAndGrenadesWithTheRightKind) {
+TEST(TutorialDirectorTest, DiscAndGrenadesRaiseTheirPopupsUntilDismissed) {
     Harness h;
     h.app_state.key_names.slot2 = "2";
     h.app_state.key_names.throw_grenade = "F";
     h.tick();
+    auto const dismissed = [&](ui::TutorialPopupKind kind) -> bool& {
+        return h.app_state.popups_dismissed[static_cast<std::size_t>(kind)];
+    };
     for (int guard = 0; guard < 64 && h.director.phase() != tutorial::Phase::k_view_3d; ++guard) {
         tutorial::Phase const phase = h.director.phase();
         std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
-        if (phase == tutorial::Phase::k_disc) {
+        if (phase == tutorial::Phase::k_disc && !dismissed(ui::TutorialPopupKind::k_shield)) {
             ASSERT_TRUE(popup.has_value());
             EXPECT_EQ(popup->kind, ui::TutorialPopupKind::k_shield);
             EXPECT_EQ(popup->body.find('{'), std::string::npos);
-        } else if (phase == tutorial::Phase::k_grenades) {
+            dismissed(ui::TutorialPopupKind::k_shield) = true;
+        } else if (phase == tutorial::Phase::k_grenades &&
+                   !dismissed(ui::TutorialPopupKind::k_grenades)) {
             ASSERT_TRUE(popup.has_value());
             EXPECT_EQ(popup->kind, ui::TutorialPopupKind::k_grenades);
             EXPECT_EQ(popup->body.find('{'), std::string::npos);
+            dismissed(ui::TutorialPopupKind::k_grenades) = true;
         } else {
             EXPECT_FALSE(popup.has_value()) << "phase " << static_cast<int>(phase);
         }
