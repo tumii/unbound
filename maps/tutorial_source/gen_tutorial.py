@@ -145,6 +145,14 @@ PIPE_WALL = 0.3
 PIPE_SEGMENTS = 15
 PIPE_SWEEP_DEG = 270.0
 PIPE_GAP_SEED = 2610
+PIPE_HOLE_SEGMENTS = (7, 8)
+PIPE_HOLE_ZONE_SEGMENTS = (6, 9)
+PIPE_CATCH_SEGMENT = 9
+PIPE_CATCH_RAMP_LEN = 3.0
+PIPE_CATCH_RAMP_DEPTH = 1.5
+PIPE_CATCH_RAMP_HALF_W = 1.0
+PIPE_CATCH_RAMP_TOP_LEN = 0.05
+PIPE_HOLE_ZONE_MARGIN = 1.0
 LCG_MUL = 1103515245
 LCG_ADD = 12345
 LCG_MOD = 1 << 31
@@ -975,11 +983,13 @@ def tunnel_floor():
 def pipe_gap_clocks():
     """The clock hour of each pipe segment's open quarter: 12 for segment 0, then
     1 + ((s >> 16) % 12) for segment i >= 1, with s_1 = PIPE_GAP_SEED and
-    s_{i+1} = (LCG_MUL * s_i + LCG_ADD) mod LCG_MOD."""
+    s_{i+1} = (LCG_MUL * s_i + LCG_ADD) mod LCG_MOD; the segments in PIPE_HOLE_SEGMENTS are 6
+    instead (open at the bottom), the sequence still advancing for them so every other segment
+    keeps its hour."""
     out = [12]
     seed = PIPE_GAP_SEED
-    for _ in range(1, PIPE_SEGMENTS):
-        out.append(1 + ((seed >> 16) % 12))
+    for i in range(1, PIPE_SEGMENTS):
+        out.append(6 if i in PIPE_HOLE_SEGMENTS else 1 + ((seed >> 16) % 12))
         seed = (LCG_MUL * seed + LCG_ADD) % LCG_MOD
     return out
 
@@ -1004,6 +1014,29 @@ def leaky_pipe():
                     "thickness_mm": mm(PIPE_WALL), "sweep_start_deg": (open_deg + 45.0) % 360.0,
                     "sweep_deg": PIPE_SWEEP_DEG, "edge": "rounded"})
     return out
+
+
+def pipe_catch_ramp():
+    """A ramp in the hole's downhill end, under the axis: a box yawed with the pipe,
+    PIPE_CATCH_RAMP_HALF_W to either side of the axis, PIPE_CATCH_RAMP_LEN long in plan ending at
+    the start of segment PIPE_CATCH_SEGMENT, its top at that segment's inner floor (axis z - PIPE_R)
+    and PIPE_CATCH_RAMP_DEPTH tall, its top inset from the uphill side down to
+    PIPE_CATCH_RAMP_TOP_LEN, so its face rises downhill to the floor. A rider who sank while
+    dashing over the hole lands on it instead of the segment's front edge; it stays below the
+    pipe's inner surface, so a rider on the walls never meets it."""
+    ax, ay, az = PIPE_A
+    bx, by, bz = PIPE_B
+    plan = math.hypot(bx - ax, by - ay)
+    t_end = PIPE_CATCH_SEGMENT / PIPE_SEGMENTS
+    t_mid = t_end - PIPE_CATCH_RAMP_LEN / 2 / plan
+    cx, cy = lerp(ax, bx, t_mid), lerp(ay, by, t_mid)
+    top = lerp(az, bz, t_end) - PIPE_R
+    yaw = round(math.degrees(math.atan2(by - ay, bx - ax)) - 90.0, 6)
+    h = PIPE_CATCH_RAMP_LEN / 2
+    record = box(cx - PIPE_CATCH_RAMP_HALF_W, cx + PIPE_CATCH_RAMP_HALF_W, cy - h, cy + h,
+                 top - PIPE_CATCH_RAMP_DEPTH, top, yaw)
+    record["top_inset_mm"] = [0, 0, mm(PIPE_CATCH_RAMP_LEN - PIPE_CATCH_RAMP_TOP_LEN), 0]
+    return record
 
 
 def booths():
@@ -1076,11 +1109,11 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe, the booth pads, the
+    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe and its catch ramp, the booth pads, the
     tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() +
-            leaky_pipe() + booth_pads() + tunnel_walls() + [mouth_lintel()] + half_pipe()
+            leaky_pipe() + [pipe_catch_ramp()] + booth_pads() + tunnel_walls() + [mouth_lintel()] + half_pipe()
             + tunnel_floor())
 
 
@@ -1102,6 +1135,28 @@ def circle(cx, cy, r):
     return {"shape": "circle", "center_mm": [mm(cx), mm(cy)], "radius_mm": mm(r)}
 
 
+def pipe_hole_zone():
+    """The pipe_hole course zone: a polygon about the pipe axis from the start of segment
+    PIPE_HOLE_ZONE_SEGMENTS[0] to the end of segment PIPE_HOLE_ZONE_SEGMENTS[1], PIPE_R +
+    PIPE_HOLE_ZONE_MARGIN to either side of the axis, z from the lower end's axis z - PIPE_R -
+    PIPE_HOLE_ZONE_MARGIN to the higher end's axis z + PIPE_R + PIPE_HOLE_ZONE_MARGIN."""
+    ax, ay, az = PIPE_A
+    bx, by, bz = PIPE_B
+    t0 = PIPE_HOLE_ZONE_SEGMENTS[0] / PIPE_SEGMENTS
+    t1 = (PIPE_HOLE_ZONE_SEGMENTS[1] + 1) / PIPE_SEGMENTS
+    plan = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / plan, (by - ay) / plan
+    w = PIPE_R + PIPE_HOLE_ZONE_MARGIN
+    nx, ny = -uy * w, ux * w
+    p0 = (lerp(ax, bx, t0), lerp(ay, by, t0))
+    p1 = (lerp(ax, bx, t1), lerp(ay, by, t1))
+    pts = [(p0[0] - nx, p0[1] - ny), (p1[0] - nx, p1[1] - ny), (p1[0] + nx, p1[1] + ny),
+           (p0[0] + nx, p0[1] + ny)]
+    z0, z1 = sorted((lerp(az, bz, t0), lerp(az, bz, t1)))
+    return course("pipe_hole", {"shape": "polygon", "points_mm": [[mm(x), mm(y)] for x, y in pts]},
+                  z0 - w, z1 + w)
+
+
 def zones():
     """Every course zone: the strip's old zones, gap, valley, the room entries and rooms,
     grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one
@@ -1112,7 +1167,7 @@ def zones():
     span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
     to + CRATER_GLOW_H), core_stand and deep_stand (STAND_RADIUS + 1 m about each flag stand of
     objectives(), the stand's z to + 3 m), then the BOT_ZONES circles on the hall floor at BOT_RANGE_Y (BOT_ZONE_Z), anchors of the
-    target bots without spawn zones."""
+    target bots without spawn zones, and pipe_hole (pipe_hole_zone)."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
         if xs is None:
@@ -1168,6 +1223,7 @@ def zones():
                           z / 1000.0 + 3.0))
     for name, (cx, cy), r in BOT_ZONES:
         out.append(course(name, circle(cx, cy, r), *BOT_ZONE_Z))
+    out.append(pipe_hole_zone())
     return out
 
 

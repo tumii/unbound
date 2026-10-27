@@ -498,6 +498,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         case CompletionRule::k_in_zone_after_blast_jump:
         case CompletionRule::k_in_zone_after_rubber_bounce:
         case CompletionRule::k_in_zone_after_grapple:
+        case CompletionRule::k_in_zone_after_dash:
             return in_target_zone() && m_technique_latch;
         case CompletionRule::k_jumped:
             return m_jumped;
@@ -620,11 +621,12 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             auto const zone = m_course.target_zone[static_cast<std::size_t>(m_phase)];
             bool const in_target = zone.has_value() && egoInZone(*ego, *zone);
             bool const grounded = ego->live.body.grounded;
+            bool const dash_rule = row.rule == CompletionRule::k_in_zone_after_dash;
+            bool const used = techniqueUsed(row.rule, m_prev_ego, *ego, events.damage,
+                                            state.rubber_patches, state.tick) &&
+                              (!dash_rule || egoInZone(*ego, m_course.pipe_hole_zone));
             m_technique_latch =
-                nextTechniqueLatch(m_technique_latch,
-                                   techniqueUsed(row.rule, m_prev_ego, *ego, events.damage,
-                                                 state.rubber_patches, state.tick),
-                                   grounded && !in_target);
+                nextTechniqueLatch(m_technique_latch, used, !dash_rule && grounded && !in_target);
             if (grounded && in_target && !m_technique_latch) m_row_hint_shown = true;
         }
         if (m_phase == Phase::k_leg_c && ego->live.body.grounded &&

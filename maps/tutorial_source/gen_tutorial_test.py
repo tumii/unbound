@@ -289,6 +289,60 @@ class GenTutorialArmoryTest(unittest.TestCase):
             self.assertIn(h, range(1, 13))
         self.assertEqual(g.pipe_gap_clocks(), clocks)
 
+    def test_pipe_gap_clocks_open_the_hole_segments_at_six_and_keep_the_lcg_for_the_rest(self):
+        g = gen_tutorial
+        clocks = g.pipe_gap_clocks()
+        seed = g.PIPE_GAP_SEED
+        for i in range(1, g.PIPE_SEGMENTS):
+            if i in g.PIPE_HOLE_SEGMENTS:
+                self.assertEqual(clocks[i], 6, i)
+            else:
+                self.assertEqual(clocks[i], 1 + ((seed >> 16) % 12), i)
+            seed = (g.LCG_MUL * seed + g.LCG_ADD) % g.LCG_MOD
+
+    def test_pipe_hole_zone_spans_its_segments_about_the_axis(self):
+        g = gen_tutorial
+        zone = g.pipe_hole_zone()
+        self.assertEqual(zone["name"], "pipe_hole")
+        self.assertIn(zone, g.zones())
+        arcs = g.leaky_pipe()
+        first, last = g.PIPE_HOLE_ZONE_SEGMENTS
+        for i in range(first, last + 1):
+            cx, cy, cz = arcs[i]["center_mm"]
+            floor = cz - g.mm(g.PIPE_R) + 500
+            self.assertTrue(point_in_zone(zone, cx, cy, floor), i)
+        for i in (first - 1, last + 1):
+            cx, cy, cz = arcs[i]["center_mm"]
+            self.assertFalse(point_in_zone(zone, cx, cy, cz), i)
+
+    def test_pipe_catch_ramp_ends_at_the_catch_segment_flush_with_its_floor_below_the_pipe(self):
+        g = gen_tutorial
+        ramp = g.pipe_catch_ramp()
+        self.assertIn(ramp, g.structures())
+        ax, ay, az = g.PIPE_A
+        bx, by, bz = g.PIPE_B
+        plan = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / plan, (by - ay) / plan
+        cx, cy, cz = (c / 1000.0 for c in ramp["center_mm"])
+        hw, hl, hz = (h / 1000.0 for h in ramp["half_mm"])
+        top = cz + hz
+
+        def plan_t(x, y):
+            return ((x - ax) * ux + (y - ay) * uy) / plan
+
+        t_end = g.PIPE_CATCH_SEGMENT / g.PIPE_SEGMENTS
+        # Its downhill end lies at the catch segment's start; its top meets that floor.
+        self.assertAlmostEqual(plan_t(cx + hl * ux, cy + hl * uy), t_end, delta=0.002 / plan)
+        self.assertAlmostEqual(top, g.lerp(az, bz, t_end) - g.PIPE_R, delta=0.002)
+        # Every top corner lies below the pipe's inner surface at its lateral offset.
+        inner_drop = math.sqrt(g.PIPE_R ** 2 - hw ** 2)
+        for along in (-hl, hl):
+            for side in (-hw, hw):
+                x = cx + along * ux - side * uy
+                y = cy + along * uy + side * ux
+                axis_z = g.lerp(az, bz, plan_t(x, y))
+                self.assertLessEqual(top, axis_z - inner_drop + 0.002, (along, side))
+
     def test_leaky_pipe_segments_are_three_quarter_arcs_gapped_at_their_clock(self):
         g = gen_tutorial
         arcs = g.leaky_pipe()
@@ -562,6 +616,12 @@ def inside_polygon(pts, x, y):
         if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
             inside = not inside
     return inside
+
+
+def point_in_zone(zone, x, y, z):
+    """Whether (x, y, z) mm lies in a polygon course zone's footprint and z span."""
+    lo, hi = zone["z_span_mm"]
+    return inside_polygon(zone["points_mm"], x, y) and lo <= z <= hi
 
 
 class GenTutorialCraterWallTest(unittest.TestCase):
