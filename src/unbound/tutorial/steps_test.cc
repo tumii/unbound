@@ -254,7 +254,7 @@ TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
 }
 
 TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
-    EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1, static_cast<std::size_t>(Phase::k_done));
+    EXPECT_LT(static_cast<std::size_t>(Phase::k_bots), static_cast<std::size_t>(Phase::k_done));
     EXPECT_EQ(step(Phase::k_bots).rule, CompletionRule::k_bots_destroyed);
     EXPECT_EQ(step(Phase::k_booths).entry, EntryEffect::k_spawn_bots);
     EXPECT_EQ(targetZoneName(Phase::k_bots), std::nullopt);

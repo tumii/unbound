@@ -1524,7 +1524,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             tutorial.director->notePick(
                 static_cast<double>(toMillimeters(respawn.initial_state.live.body.position.x)),
                 static_cast<double>(toMillimeters(respawn.initial_state.live.body.position.y)),
-                respawn.loadout.suit);
+                respawn.loadout);
         } else if (respawn.request_id != last_processed_request_id &&
                    (session_team == k_spectator_team || respawn.reserve_only)) {
             last_processed_request_id = respawn.request_id;
