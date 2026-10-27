@@ -120,6 +120,9 @@ PAD_XS = (79.0, 119.0)
 PAD_HALF_X = 3.0
 PAD_HALF_Y = 2.0
 PAD_H = 1.0
+PAD_DEPTH = 1.0
+PAD_STYLE = {"fill_color": [0.15, 0.55, 0.95, 1.0], "grid_color": [0.9, 0.95, 1.0, 0.7],
+             "outline_color": [1.0, 1.0, 1.0, 1.0]}
 SW_SITE_X_MAX = -4.0
 SW_SITE_Y_MAX = -18.0
 EAST_SITE_X = (60.0, 166.0)
@@ -629,7 +632,7 @@ def tunnel_walls():
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z + TUNNEL_H
     hw, w = TUNNEL_HALF_W, TUNNEL_HALF_W + TUNNEL_WALL_T
     return tunnel_styled([box(TUNNEL_X - w, TUNNEL_X - hw, TUNNEL_Y0, TUNNEL_Y1, lo, hi),
-            box(TUNNEL_X + hw, TUNNEL_X + w, TUNNEL_Y0, TUNNEL_Y1, lo, hi)])
+                          box(TUNNEL_X + hw, TUNNEL_X + w, TUNNEL_Y0, TUNNEL_Y1, lo, hi)])
 
 
 def mouth_lintel():
@@ -741,6 +744,19 @@ def sphere(cx, cy, cz, r):
 
 def leg_a_walls():
     return [box(w["x"][0], w["x"][1], w["y"][0], w["y"][1], WALL_Z[0], WALL_Z[1]) for w in WALLS]
+
+
+def rubber_pads():
+    """One box per PAD_XS entry: PAD_HALF_X by PAD_HALF_Y about (x, -Y_N), from LOWLAND_Z -
+    BAND_RIPPLE - PAD_DEPTH up to the terrain pad's top LOWLAND_Z + PAD_H, styled PAD_STYLE, so
+    each pad reads as a flat block with sharp edges."""
+    out = []
+    for px in PAD_XS:
+        record = box(px - PAD_HALF_X, px + PAD_HALF_X, -Y_N - PAD_HALF_Y, -Y_N + PAD_HALF_Y,
+                     LOWLAND_Z - BAND_RIPPLE - PAD_DEPTH, LOWLAND_Z + PAD_H)
+        record.update(PAD_STYLE)
+        out.append(record)
+    return out
 
 
 def leg_e_orbs():
@@ -886,9 +902,9 @@ def half_pipe():
     Every record is styled TUNNEL_STYLE.
     Requires HALF_PIPE_LANE_DX == BEND_R, so the S joins both lanes."""
     return tunnel_styled(groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0, Y_MID - BEND_R)
-            + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
-               groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)]
-            + groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, TUNNEL_Y1))
+                         + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
+                            groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)]
+                         + groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, TUNNEL_Y1))
 
 
 def bend_strip_edges():
@@ -915,7 +931,8 @@ def tunnel_floor():
     TUNNEL_Y0 up to the S and east of the north lane from the S to the cavity's last sample row,
     both reaching HALF_PIPE_T / 2 into the shell,
     where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside the bends
-    and the strips (bend_strip_edges) outside them. Every box is styled TUNNEL_STYLE."""
+    and the strips (bend_strip_edges) outside them. Every box but the south sill (it reaches past the mouth's jambs onto the SW building's
+    floor) is styled TUNNEL_STYLE."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
     x, hw, lane = TUNNEL_X, TUNNEL_HALF_W, HALF_PIPE_LANE_DX
     y_end = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
@@ -935,7 +952,7 @@ def tunnel_floor():
         rise = math.sqrt(outer ** 2 - b ** 2)
         out.append(box(x - b, x - a, ys, yn - rise, lo, hi))
         out.append(box(x + a, x + b, ys + rise, yn, lo, hi))
-    return tunnel_styled(out)
+    return out[:1] + tunnel_styled(out[1:])
 
 
 def pipe_gap_clocks():
@@ -1035,10 +1052,10 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the SW building, the leaky pipe, the booth pads, the
+    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe, the booth pads, the
     tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
-            leg_a_walls() + leg_e_orbs() + sw_building() +
+            leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() +
             leaky_pipe() + booth_pads() + tunnel_walls() + [mouth_lintel()] + half_pipe()
             + tunnel_floor())
 
@@ -1132,8 +1149,9 @@ def zones():
 
 def spawn_zones(zone_list):
     """A team-0 spawn zone per anchor, linked by index to its course zone in `zone_list` and
-    spanning its surface +- SPAWN_HALF_SPAN: start, step, bowl_exit, building, gap, boss, room_4,
-    roof_edge (at ROOF_EDGE_SPAWN) and top_floor (at TOP_FLOOR_SPAWN on the top floor slab) a
+    spanning its surface +- SPAWN_HALF_SPAN, in this order (roof_edge before roof, whose polygon
+    holds it, so a pick on roof_edge's disc finds roof_edge first): start, step, bowl_exit,
+    building, gap, boss, room_4, roof_edge (at ROOF_EDGE_SPAWN) and top_floor (at TOP_FLOOR_SPAWN on the top floor slab) a
     circle of SPAWN_RADIUS; roof the polygon of the roof inset by 1 m (ROOF_X, ROOF_HALF_Y);
     volcano_bottom a circle of VOLCANO_BOTTOM_R - 1 m about CRATER_C on the crater floor; each
     pillar top a circle of top_radius - 1 m about its centre."""
@@ -1148,8 +1166,8 @@ def spawn_zones(zone_list):
         ("gap", (62.0, 0.0), FLOOR_Z),
         ("boss", ((BOSS_X[0] + BOSS_X[1]) / 2, 0.0), FLOOR_Z),
         ("room_4", ((3 * room_4[0] + room_4[1]) / 4, 0.0), FLOOR_Z),
-        ("roof", poly(ROOF_X[0] + 1, ROOF_X[1] - 1, -ROOF_HALF_Y + 1, ROOF_HALF_Y - 1), TOP_Z),
         ("roof_edge", ROOF_EDGE_SPAWN, TOP_Z),
+        ("roof", poly(ROOF_X[0] + 1, ROOF_X[1] - 1, -ROOF_HALF_Y + 1, ROOF_HALF_Y - 1), TOP_Z),
         ("top_floor", TOP_FLOOR_SPAWN, FLOOR_TOPS[3]),
         ("volcano_bottom", circle(CRATER_C[0], CRATER_C[1], VOLCANO_BOTTOM_R - 1.0),
          TUNNEL_FLOOR_Z),

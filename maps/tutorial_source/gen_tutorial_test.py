@@ -805,7 +805,7 @@ class GenTutorialStyleTest(unittest.TestCase):
 
     def test_tunnel_structures_and_crater_wall_share_one_grid_brighter_than_their_fill(self):
         g = self.g
-        records = (g.tunnel_walls() + [g.mouth_lintel()] + g.half_pipe() + g.tunnel_floor()
+        records = (g.tunnel_walls() + [g.mouth_lintel()] + g.half_pipe() + g.tunnel_floor()[1:]
                    + g.crater_wall())
         grids = {tuple(r["grid_color"]) for r in records}
         fills = {tuple(r["fill_color"]) for r in records}
