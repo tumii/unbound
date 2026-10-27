@@ -1,0 +1,287 @@
+#include "unbound/game/sign_text.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/sign_content.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/game/loadout_stats.hpp"
+
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+SignContent textSign(std::string text) {
+    return SignContent{.source = SignSource::k_text, .text = std::move(text)};
+}
+
+SignContent weaponSign(SignSource source, WeaponType w) {
+    return SignContent{.source = source, .weapon = w};
+}
+
+SignContent suitSign(SignSource source, suit::SuitType s) {
+    return SignContent{.source = source, .suit = s};
+}
+
+bool allPrintable(std::vector<std::string> const& lines) {
+    for (std::string const& line : lines) {
+        for (char c : line) {
+            auto const b = static_cast<unsigned char>(c);
+            if (b < 0x20 || b > 0x7E) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// The documented sanitizing rule: each non-ASCII UTF-8 sequence becomes one space, any other byte
+// outside 0x20..0x7E a space too.
+std::string sanitized(std::string_view s) {
+    std::string out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        auto const b = static_cast<unsigned char>(s[i]);
+        if (b >= 0x80) {
+            while (i + 1 < s.size() && (static_cast<unsigned char>(s[i + 1]) & 0xC0U) == 0x80U) {
+                ++i;
+            }
+            out += ' ';
+        } else if (b < 0x20 || b > 0x7E) {
+            out += ' ';
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
+std::vector<WeaponType> allWeapons() {
+    std::vector<WeaponType> out;
+    for (std::size_t i = 1; i < toUnderlying(WeaponType::k_count); ++i) {
+        out.push_back(static_cast<WeaponType>(i));
+    }
+    return out;
+}
+
+std::vector<suit::SuitType> allSuits() {
+    std::vector<suit::SuitType> out;
+    for (std::size_t i = 0; i < toUnderlying(suit::SuitType::k_count); ++i) {
+        out.push_back(static_cast<suit::SuitType>(i));
+    }
+    return out;
+}
+
+bool isFiringNonMelee(WeaponType w) {
+    return weapon::category(w) != weapon::WeaponCategoryType::k_melee &&
+           weapon::describe(w).firing.pellets > 0;
+}
+
+bool hasLineStartingWith(std::vector<std::string> const& lines, std::string_view prefix) {
+    for (std::string const& line : lines) {
+        if (std::string_view{line}.starts_with(prefix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string joined(std::vector<std::string> const& lines) {
+    std::string out;
+    for (std::string const& line : lines) {
+        if (!out.empty()) {
+            out += ' ';
+        }
+        out += line;
+    }
+    return out;
+}
+
+// The documented greedy wrap: the lines rejoin to the name, each fits the wrap width unless it is
+// a single word, and no line could have taken the next line's first word.
+void expectGreedyWrap(std::string_view name, std::vector<std::string> const& lines) {
+    ASSERT_FALSE(lines.empty()) << name;
+    EXPECT_EQ(joined(lines), sanitized(name));
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        bool const single_word = lines[i].find(' ') == std::string::npos;
+        EXPECT_TRUE(lines[i].size() <= k_sign_wrap_columns || single_word)
+            << name << ": " << lines[i];
+        if (i + 1 < lines.size()) {
+            std::string const next_word = lines[i + 1].substr(0, lines[i + 1].find(' '));
+            EXPECT_GT(lines[i].size() + 1 + next_word.size(), k_sign_wrap_columns)
+                << name << ": line " << i << " could hold the next word";
+        }
+    }
+}
+
+TEST(SignLines, TextWithoutNewlineIsOneLine) {
+    EXPECT_EQ(signLines(textSign("TESTBED")), std::vector<std::string>{"TESTBED"});
+}
+
+TEST(SignLines, TextSplitsAtNewlines) {
+    EXPECT_EQ(signLines(textSign("ONE\nTWO\nTHREE")),
+              (std::vector<std::string>{"ONE", "TWO", "THREE"}));
+}
+
+TEST(SignLines, EmptyTextSegmentGivesEmptyLine) {
+    EXPECT_EQ(signLines(textSign("A\n\nB")), (std::vector<std::string>{"A", "", "B"}));
+}
+
+TEST(SignLines, TextLineIsNotWrapped) {
+    std::string const long_line = "THIS LINE IS FAR LONGER THAN THE WRAP WIDTH";
+    EXPECT_EQ(signLines(textSign(long_line)), std::vector<std::string>{long_line});
+}
+
+TEST(SignLines, LongWeaponNameWrapsAtSpaces) {
+    std::string_view const name = weapon::displayName(WeaponType::k_shuriken_launcher_s);
+    ASSERT_GT(name.size(), k_sign_wrap_columns);
+    std::vector<std::string> const lines =
+        signLines(weaponSign(SignSource::k_weapon_name, WeaponType::k_shuriken_launcher_s));
+    EXPECT_GE(lines.size(), 2U);
+    expectGreedyWrap(name, lines);
+}
+
+TEST(SignLines, EveryWeaponAndSuitNameWrapsGreedily) {
+    for (WeaponType w : allWeapons()) {
+        expectGreedyWrap(weapon::displayName(w),
+                         signLines(weaponSign(SignSource::k_weapon_name, w)));
+    }
+    for (suit::SuitType s : allSuits()) {
+        expectGreedyWrap(suit::displayName(s), signLines(suitSign(SignSource::k_suit_name, s)));
+    }
+}
+
+TEST(SignLines, ShortNameStaysOnOneLine) {
+    for (WeaponType w : allWeapons()) {
+        std::string_view const name = weapon::displayName(w);
+        if (name.size() <= k_sign_wrap_columns) {
+            EXPECT_EQ(signLines(weaponSign(SignSource::k_weapon_name, w)).size(), 1U) << name;
+        }
+    }
+}
+
+TEST(SignLines, MagazineLineIffWeaponHasMagazine) {
+    bool saw_magazine = false;
+    bool saw_plain = false;
+    for (WeaponType w : allWeapons()) {
+        if (!isFiringNonMelee(w)) {
+            continue;
+        }
+        bool const has_mag = weaponStats(w).magazine > 0;
+        (has_mag ? saw_magazine : saw_plain) = true;
+        EXPECT_EQ(
+            hasLineStartingWith(signLines(weaponSign(SignSource::k_weapon_stats, w)), "MAGAZINE "),
+            has_mag)
+            << weapon::name(w);
+    }
+    EXPECT_TRUE(saw_magazine);
+    EXPECT_TRUE(saw_plain);
+}
+
+TEST(SignLines, ZeroValuedStatsAreOmitted) {
+    struct Field {
+        std::string_view prefix;
+        double (*value)(WeaponStats const&);
+    };
+    std::vector<Field> const fields = {
+        {"DPS ", [](WeaponStats const& s) { return s.dps; }},
+        {"PER HIT ", [](WeaponStats const& s) { return s.shot_damage; }},
+        {"SHOTS/S ", [](WeaponStats const& s) { return s.shots_per_second; }},
+        {"SPEED ", [](WeaponStats const& s) { return s.muzzle_speed_kph; }},
+        {"SPLASH ", [](WeaponStats const& s) { return s.splash_radius_m; }},
+    };
+    bool saw_no_splash = false;
+    for (WeaponType w : allWeapons()) {
+        if (!isFiringNonMelee(w)) {
+            continue;
+        }
+        WeaponStats const stats = weaponStats(w);
+        std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_stats, w));
+        for (Field const& f : fields) {
+            EXPECT_EQ(hasLineStartingWith(lines, f.prefix), f.value(stats) > 0.0)
+                << weapon::name(w) << " " << f.prefix;
+        }
+        saw_no_splash = saw_no_splash || stats.splash_radius_m <= 0.0;
+    }
+    EXPECT_TRUE(saw_no_splash);
+}
+
+TEST(SignLines, StatLinesFollowDocumentedOrder) {
+    std::vector<std::string_view> const order = {"DPS ",   "PER HIT ", "SHOTS/S ",
+                                                 "SPEED ", "SPLASH ",  "MAGAZINE "};
+    for (WeaponType w : allWeapons()) {
+        if (!isFiringNonMelee(w)) {
+            continue;
+        }
+        std::size_t next = 0;
+        for (std::string const& line : signLines(weaponSign(SignSource::k_weapon_stats, w))) {
+            while (next < order.size() && !std::string_view{line}.starts_with(order[next])) {
+                ++next;
+            }
+            EXPECT_LT(next, order.size()) << weapon::name(w) << ": " << line;
+            ++next;
+        }
+    }
+}
+
+TEST(SignLines, MeleeWeaponGivesMeleeStatLines) {
+    for (WeaponType w : allWeapons()) {
+        if (weapon::category(w) != weapon::WeaponCategoryType::k_melee) {
+            continue;
+        }
+        std::vector<std::string> const melee = meleeStatLines(w);
+        std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_stats, w));
+        ASSERT_EQ(lines.size(), melee.size()) << weapon::name(w);
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            EXPECT_EQ(lines[i], sanitized(melee[i]));
+        }
+    }
+}
+
+TEST(SignLines, NonAsciiTableTextBecomesPrintable) {
+    // meleeStatLines spells N·s with U+00B7, a multi-byte sequence.
+    bool saw_non_ascii = false;
+    for (std::string const& line : meleeStatLines(WeaponType::k_melee)) {
+        saw_non_ascii = saw_non_ascii || sanitized(line) != line;
+    }
+    ASSERT_TRUE(saw_non_ascii);
+    EXPECT_TRUE(
+        allPrintable(signLines(weaponSign(SignSource::k_weapon_stats, WeaponType::k_melee))));
+}
+
+TEST(SignLines, SuitStatsAreSixLinesFromLoadoutStats) {
+    for (suit::SuitType s : allSuits()) {
+        LoadoutStats const stats = loadoutStats(defaultLoadout(s));
+        std::vector<std::string> const expected = {
+            "ARMOR " + std::to_string(stats.armor_max),
+            "SHIELD " + std::to_string(stats.shield_max),
+            "ENERGY " + std::to_string(stats.energy_max),
+            "REGEN " + std::to_string(stats.energy_regen_per_s) + "/S",
+            "MASS " + std::to_string(std::lround(stats.mass_kg)) + " KG",
+            "WEAPONS " + std::to_string(stats.weapon_slot_count),
+        };
+        EXPECT_EQ(signLines(suitSign(SignSource::k_suit_stats, s)), expected);
+    }
+}
+
+TEST(SignLines, EveryTableOutputIsPrintableAscii) {
+    for (WeaponType w : allWeapons()) {
+        EXPECT_TRUE(allPrintable(signLines(weaponSign(SignSource::k_weapon_name, w))));
+        EXPECT_TRUE(allPrintable(signLines(weaponSign(SignSource::k_weapon_stats, w))));
+    }
+    for (suit::SuitType s : allSuits()) {
+        EXPECT_TRUE(allPrintable(signLines(suitSign(SignSource::k_suit_name, s))));
+        EXPECT_TRUE(allPrintable(signLines(suitSign(SignSource::k_suit_stats, s))));
+    }
+}
+
+}  // namespace
+}  // namespace unbound
