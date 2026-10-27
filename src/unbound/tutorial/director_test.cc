@@ -2461,5 +2461,156 @@ TEST(TutorialDirectorLoadoutTest, SmokeBotsThenVisitThenPickThenDieRespawnsWithI
     EXPECT_TRUE(atTopFloor(h));
 }
 
+// -- The finale: flag rules, flag markers, the crater glow -------------------------------------
+
+WorldStepEvents flagEvent(FlagEventKind kind, std::uint64_t agent, std::uint8_t flag_team) {
+    return WorldStepEvents{.flags = {FlagEvent{kind, agent, flag_team, 0}}};
+}
+
+TEST(TutorialDirectorFinaleTest, TheEgosGrabOfTheCoreFlagCompletesTheGrabStep) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_grab; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_capture);
+    EXPECT_FALSE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorFinaleTest, AGrabOfTheOwnFlagAnotherAgentsGrabOrAnEgoReturnDoNotComplete) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_deep_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, 102, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_returned, k_ego_agent_id, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_dropped, k_ego_agent_id, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_captured, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+}
+
+// The entering tick's events are excluded: a grab seen on the tick k_volcano completes does not
+// also complete k_grab.
+TEST(TutorialDirectorFinaleTest, AGrabOnTheTickTheGrabStepIsEnteredDoesNotCount) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_volcano);
+    if (HasFatalFailure()) return;
+    h.server.resetAgent(k_ego_agent_id, egoInZone(targetZone(tutorial::Phase::k_volcano),
+                                                  tutorial::Phase::k_volcano));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_core_team));
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+}
+
+TEST(TutorialDirectorFinaleTest, TheEgosCaptureCompletesTheCourseAndAnotherAgentsDoesNot) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_capture);
+    if (HasFatalFailure()) return;
+    h.tickWithEvents(flagEvent(FlagEventKind::k_captured, 5, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_returned, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_capture);
+    EXPECT_FALSE(h.director.view().completed);
+    h.tickWithEvents(flagEvent(FlagEventKind::k_captured, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3 && !h.director.view().completed; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorFinaleTest, FlagMarkersShowFromTheGrabStepAndOnceCompleted) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const p = h.director.phase();
+        EXPECT_EQ(h.director.view().show_flags, p >= tutorial::Phase::k_grab)
+            << static_cast<int>(p);
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    EXPECT_TRUE(h.director.view().show_flags);
+}
+
+void expectTheCraterGlow(ui::TutorialView const& view, char const* when) {
+    MapZone const& zone = tutorialMap().zones[tutorialCourse().glow_zone];
+    ASSERT_EQ(zone.name, tutorial::k_crater_glow_zone_name);
+    ASSERT_TRUE(zone.z_span.has_value());
+    RegionAabbMm const box = planShapeAabbMm(zone.footprint, tutorialMap().region_points);
+    ASSERT_EQ(view.glows.size(), 1U) << when;
+    ui::TutorialGlow const& g = view.glows[0];
+    EXPECT_NEAR(g.center_x_mm, 0.5 * (box.min_x_mm + box.max_x_mm), 1.0) << when;
+    EXPECT_NEAR(g.center_y_mm, 0.5 * (box.min_y_mm + box.max_y_mm), 1.0) << when;
+    EXPECT_NEAR(g.center_z_mm, zone.z_span->min_mm + 50.0, 1.0) << when;
+    EXPECT_NEAR(g.radius_mm,
+                0.5 * std::max(box.max_x_mm - box.min_x_mm, box.max_y_mm - box.min_y_mm), 1.0)
+        << when;
+    EXPECT_FLOAT_EQ(g.red, tutorial::k_crater_glow_rgb[0]) << when;
+    EXPECT_FLOAT_EQ(g.green, tutorial::k_crater_glow_rgb[1]) << when;
+    EXPECT_FLOAT_EQ(g.blue, tutorial::k_crater_glow_rgb[2]) << when;
+}
+
+TEST(TutorialDirectorFinaleTest, TheCraterGlowIsInTheViewFromTheFirstViewThroughCompletion) {
+    Harness h;
+    expectTheCraterGlow(h.director.view(), "before any tick");
+    h.tick();
+    expectTheCraterGlow(h.director.view(), "after the first tick");
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    expectTheCraterGlow(h.director.view(), "at k_bots");
+    while (!h.director.view().completed && h.director.phase() != tutorial::Phase::k_done) {
+        completeActivePhase(h);
+    }
+    expectTheCraterGlow(h.director.view(), "once completed");
+}
+
+/// \brief The flag stand of `team` on the tutorial map. \pre It exists.
+MapObjective standOf(std::uint8_t team) {
+    std::vector<MapObjective> const stands = flagStandObjectives(tutorialMap());
+    return *std::ranges::find_if(stands,
+                                 [team](MapObjective const& o) { return o.team_id == team; });
+}
+
+/// \brief Moves the ego's current body (the suit and tools the director gave it) onto the surface
+///   at (x, y), grounded and at rest.
+void moveEgoTo(Harness& h, double x_mm, double y_mm) {
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    double const z_mm =
+        spawnSurfaceHeight(tutorialMap(), x_mm * mm, y_mm * mm).numerical_value_in(mm);
+    ego->live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                     exactLengthFromMm(std::llround(y_mm)),
+                                                     exactLengthFromMm(std::llround(z_mm))};
+    ego->live.body.prev_position = ego->live.body.position;
+    ego->live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    ego->live.body.grounded = true;
+    h.server.resetAgent(k_ego_agent_id, *ego);
+}
+
+// End to end on real physics with the tools the director hands out at k_grab (a respawn there):
+// standing on the CORE stand grabs the CORE flag, standing on the own (DEEP) stand with the own
+// flag at home captures it, and the course completes.
+TEST(TutorialDirectorFinaleTest, SmokeGrabOnTheCoreStandThenCaptureOnTheDeepStandCompletes) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.server.killAgent(k_ego_agent_id);
+    for (int t = 0; t < 50 && !h.ego().has_value(); ++t) h.tick();
+    for (int t = 0; t < 400; ++t) h.tick();
+    MapObjective const core = standOf(tutorial::k_core_team);
+    moveEgoTo(h, core.x_mm, core.y_mm);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_grab; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_capture)
+        << "arm item " << static_cast<int>(h.ego()->live.arm.item);
+    MapObjective const deep = standOf(tutorial::k_deep_team);
+    moveEgoTo(h, deep.x_mm, deep.y_mm);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 200 && !h.director.view().completed; ++t) h.tick();
+    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
