@@ -4494,7 +4494,7 @@ TEST(MapCompileSigns, BakeRejectsPositionOutsideTheMap) {
 }
 
 TEST(MapCompileSigns, BakeIgnoresTheUnreadContentFields) {
-    // A text sign's weapon field stays k_none and is never read; a weapon sign's text is ignored.
+    // A suit sign with empty text and weapon k_none bakes: text and weapon are unread for it.
     MapSign s = textSignAt(0.0, 0.0);
     s.content = SignContent{.source = SignSource::k_suit_name,
                             .text = "",

@@ -100,6 +100,14 @@ TEST(SignStrokes, LineOfSpacesAddsNoStroke) {
     EXPECT_TRUE(layout({"   "}, k_h).empty());
 }
 
+// The documented legibility relation: the clear gap between two letters (advance - cell width -
+// stroke width) is wider than the gap between a glyph's centre upright and its side.
+TEST(SignStrokes, LetterGapIsWiderThanTheInnerGap) {
+    double const letter_gap = k_sign_advance_ratio - k_sign_glyph_aspect - k_sign_stroke_ratio;
+    double const inner_gap = k_sign_glyph_aspect / 2.0 - k_sign_stroke_ratio;
+    EXPECT_GT(letter_gap, inner_gap);
+}
+
 TEST(SignStrokes, NoLinesGiveNoStrokes) { EXPECT_TRUE(layout({}, k_h).empty()); }
 
 TEST(SignStrokes, LongerLineSpansWiderAndStaysCentred) {
