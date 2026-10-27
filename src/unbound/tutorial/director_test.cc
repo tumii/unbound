@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/tutorial/bots.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -25,6 +26,8 @@
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/rubber_patch.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/state/events.hpp"
 #include "unbound/state/world.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -461,6 +464,14 @@ void completeActivePhase(Harness& h) {
             for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
             return;
         }
+        case Phase::k_bots:
+            for (tutorial::ScriptedAgent const& bot : tutorial::k_scripted_agents) {
+                if (bot.respawn == tutorial::RespawnPolicy::k_after_delay) {
+                    (void)h.server.killAgent(bot.id);
+                }
+            }
+            for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
+            return;
         default:
             return;
     }
@@ -493,9 +504,9 @@ TEST(TutorialDirectorTest, BossRosterTagCarriesTheCoursesBossName) {
     EXPECT_EQ(boss->name, tutorial::k_boss_name);
 }
 
-// The two documented roster tags, tutor first, then the boss.
+// The documented roster tags: the tutor first, then the boss, then the six target bots.
 void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
-    ASSERT_EQ(tags.size(), 2u);
+    ASSERT_EQ(tags.size(), 1 + tutorial::k_scripted_agents.size());
     AgentIdentity const& tutor = tags[0];
     EXPECT_EQ(tutor.agent_id, tutorial::k_tutor_agent_id);
     EXPECT_EQ(tutor.name, "unbound-tutor");
@@ -508,6 +519,14 @@ void expectDocumentedRosterTags(std::vector<AgentIdentity> const& tags) {
     EXPECT_TRUE(boss.body_color == (Color{200, 40, 40, 255}));
     EXPECT_TRUE(boss.effect_color == (Color{255, 90, 60, 255}));
     EXPECT_EQ(boss.uid, 0u);
+    for (std::size_t i = 1; i < tutorial::k_scripted_agents.size(); ++i) {
+        AgentIdentity const& bot = tags[1 + i];
+        EXPECT_EQ(bot.agent_id, tutorial::k_scripted_agents[i].id);
+        EXPECT_EQ(bot.name, std::string(tutorial::k_scripted_agents[i].name));
+        EXPECT_TRUE(bot.body_color == (Color{200, 40, 40, 255}));
+        EXPECT_TRUE(bot.effect_color == (Color{255, 90, 60, 255}));
+        EXPECT_EQ(bot.uid, 0u);
+    }
 }
 
 TEST(TutorialDirectorTest, RosterIdentitiesBeforeAnyTickAreTheTutorThenTheBoss) {
@@ -1739,8 +1758,7 @@ TEST(TutorialDirectorArmoryTest, ThePistolBoothEquipsThePistolInSlotOneAndComple
     ASSERT_TRUE(ego.has_value());
     EXPECT_EQ(ego->live.slots.current, k_w1_slot);
     EXPECT_EQ(ego->spawn.loadout.weapons[k_w1_slot], W::k_pistol);
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
 }
 
 TEST(TutorialDirectorArmoryTest, AMediumWeaponAsLightIsRefusedWithOneLineNamingTheMediumArmour) {
@@ -1942,8 +1960,8 @@ TEST(TutorialDirectorArmoryTest, ABoothTurningLiveUnderTheEgoCountsAsEntered) {
                                 static_cast<double>(toMillimeters(on_pad.live.body.position.z))))
         << "test premise: the pistol pad lies inside the top floor zone";
     h.server.resetAgent(k_ego_agent_id, on_pad);
-    for (int t = 0; t < 4 && h.director.phase() != tutorial::Phase::k_done; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    for (int t = 0; t < 4 && h.director.phase() != tutorial::Phase::k_bots; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
     EXPECT_EQ(h.ego()->live.slots.current, k_w1_slot);
 }
 
@@ -1963,7 +1981,268 @@ TEST(TutorialDirectorArmoryTest, TheLightArmourTurningLiveUnderAMediumEgoCountsA
     ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium) << "test premise";
     for (int t = 0; t < 4 && h.ego()->spawn.suit_type != suit::SuitType::k_light; ++t) h.tick();
     EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
+}
+
+// -- The target bots ------------------------------------------------------------------------------
+
+constexpr std::size_t k_first_bot = 1;  // k_scripted_agents index of the heavy
+
+std::optional<PlayerState> agentOf(Harness const& h, std::uint64_t id) {
+    for (PlayerState const& a : h.server.state().agents) {
+        if (a.spawn.agent_id == id) return a;
+    }
+    return std::nullopt;
+}
+
+MapZone const& botZone(std::size_t roster_index) {
+    for (MapZone const& z : tutorialMap().zones) {
+        if (z.name == tutorial::k_scripted_agents[roster_index].anchor_zone) return z;
+    }
+    ADD_FAILURE() << "no zone " << tutorial::k_scripted_agents[roster_index].anchor_zone;
+    return tutorialMap().zones[0];
+}
+
+double horizontalToZoneAnchorMm(PlayerState const& s, MapZone const& zone) {
+    RegionPoint const a = planShapeAnchorMm(zone.footprint, tutorialMap().region_points);
+    return std::hypot(xMm(s) - a.x_mm, yMm(s) - a.y_mm);
+}
+
+bool isBot(std::uint64_t id) {
+    for (std::size_t i = k_first_bot; i < tutorial::k_scripted_agents.size(); ++i) {
+        if (tutorial::k_scripted_agents[i].id == id) return true;
+    }
+    return false;
+}
+
+// The bot sits where the director spawns it: the heavy and the mediums inside their zones'
+// footprints, a light on the ring about the ring zone's anchor.
+void expectAtItsAnchor(PlayerState const& bot, std::size_t roster_index) {
+    MapZone const& zone = botZone(roster_index);
+    if (tutorial::k_scripted_agents[roster_index].anchor_zone == tutorial::k_bot_ring_zone_name) {
+        EXPECT_NEAR(horizontalToZoneAnchorMm(bot, zone),
+                    static_cast<double>(tutorial::k_ring_radius_mm), 500.0)
+            << roster_index;
+    } else {
+        EXPECT_TRUE(insideFootprint(zone.footprint, bot)) << roster_index;
+    }
+}
+
+TEST(TutorialDirectorBotsTest, NoBotExistsBeforeTheBooths) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_armory);
+    if (HasFatalFailure()) return;
+    for (std::size_t i = k_first_bot; i < tutorial::k_scripted_agents.size(); ++i) {
+        EXPECT_FALSE(agentOf(h, tutorial::k_scripted_agents[i].id).has_value()) << i;
+    }
+}
+
+TEST(TutorialDirectorBotsTest, EnteringTheBoothsSpawnsSixCoreBotsAtTheirAnchorsInSpawnHold) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    h.tick();
+    for (std::size_t i = k_first_bot; i < tutorial::k_scripted_agents.size(); ++i) {
+        tutorial::ScriptedAgent const& roster = tutorial::k_scripted_agents[i];
+        std::optional<PlayerState> const bot = agentOf(h, roster.id);
+        ASSERT_TRUE(bot.has_value()) << roster.name;
+        EXPECT_EQ(bot->spawn.team_id, tutorial::k_core_team) << roster.name;
+        EXPECT_EQ(h.server.teamOf(roster.id), tutorial::k_core_team) << roster.name;
+        EXPECT_EQ(bot->spawn.suit_type, roster.loadout.suit) << roster.name;
+        EXPECT_GT(bot->live.vitals.spawn_hold_remaining_ns, 0 * ns) << roster.name;
+        expectAtItsAnchor(*bot, i);
+    }
+}
+
+TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesTheCourse) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    for (std::size_t i = k_first_bot; i + 1 < tutorial::k_scripted_agents.size(); ++i) {
+        EXPECT_TRUE(h.server.killAgent(tutorial::k_scripted_agents[i].id)) << i;
+    }
+    for (int t = 0; t < 5; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_bots);
+    EXPECT_FALSE(h.director.view().completed);
+    EXPECT_TRUE(h.server.killAgent(tutorial::k_scripted_agents.back().id));
+    for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorBotsTest, AKilledBotIsBackAtItsAnchorAfterTheDelayInSpawnHold) {
+    std::int64_t const delay_ticks =
+        std::llround(tutorial::k_bot_respawn_s * 1e9 / static_cast<double>(k_physics_tick_ns));
+    for (std::size_t i : {std::size_t{1}, std::size_t{3}, std::size_t{5}}) {
+        Harness h;
+        advanceTo(h, tutorial::Phase::k_bots);
+        if (HasFatalFailure()) return;
+        std::uint64_t const id = tutorial::k_scripted_agents[i].id;
+        ASSERT_TRUE(h.server.killAgent(id));
+        std::int64_t gone_at = -1;
+        std::int64_t back_at = -1;
+        for (std::int64_t t = 0; t < 2 * delay_ticks && back_at < 0; ++t) {
+            h.tick();
+            bool const present = agentOf(h, id).has_value();
+            if (!present && gone_at < 0) gone_at = t;
+            if (present && gone_at >= 0) back_at = t;
+        }
+        ASSERT_GE(gone_at, 0) << i;
+        ASSERT_GE(back_at, 0) << i << ": never came back";
+        EXPECT_NEAR(static_cast<double>(back_at - gone_at), static_cast<double>(delay_ticks), 3.0)
+            << i;
+        std::optional<PlayerState> const bot = agentOf(h, id);
+        EXPECT_GT(bot->live.vitals.spawn_hold_remaining_ns, 0 * ns) << i;
+        EXPECT_EQ(bot->spawn.team_id, tutorial::k_core_team) << i;
+        expectAtItsAnchor(*bot, i);
+    }
+}
+
+bool heavyTurretExists(Harness const& h) {
+    return std::ranges::any_of(h.server.state().deployables, [](DeployableState const& d) {
+        return d.spawn.owner == tutorial::k_bot_heavy_id &&
+               d.spawn.kind == DeployableKind::k_protector_turret;
+    });
+}
+
+// Ticks until `pred(heavy)` holds for the live heavy (at most `limit` ticks); false if never.
+template <typename Pred>
+bool tickUntilHeavy(Harness& h, int limit, Pred pred) {
+    for (int t = 0; t < limit; ++t) {
+        std::optional<PlayerState> const heavy = agentOf(h, tutorial::k_bot_heavy_id);
+        if (heavy && pred(*heavy)) return true;
+        h.tick();
+    }
+    return false;
+}
+
+// The documented placement bound after a mid-flight request: about 650 ticks of flight, plus a
+// short walk home and the booth's queue ticks.
+constexpr int k_flight_placement_ticks = 650 + 300;
+
+bool restingBelowFull(PlayerState const& heavy) {
+    return heavy.live.body.grounded &&
+           heavy.live.vitals.energy < suit::describe(heavy.spawn.suit_type).energy &&
+           heavy.live.vitals.spawn_hold_remaining_ns == 0 * ns;
+}
+
+TEST(TutorialDirectorBotsTest, NoTurretWithoutAProtectorBoothEntry) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 2000; ++t) h.tick();
+    EXPECT_FALSE(heavyTurretExists(h));
+}
+
+TEST(TutorialDirectorBotsTest, AProtectorRequestWhileTheHeavyRestsIsPlacedPromptly) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    // Resting: grounded for a while after a flight, regaining energy (a full heavy at rest
+    // launches).
+    int grounded_ticks = 0;
+    ASSERT_TRUE(tickUntilHeavy(h, 3000, [&grounded_ticks](PlayerState const& heavy) {
+        grounded_ticks = restingBelowFull(heavy) ? grounded_ticks + 1 : 0;
+        return grounded_ticks >= 10;
+    }));
+    // A light ego is refused at the protector booth; the entry still counts.
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    bool placed = heavyTurretExists(h);
+    // The throw is issued on the next tick; the arm's own throw timing follows it.
+    for (int t = 0; t < 100 && !placed; ++t) {
+        h.tick();
+        placed = heavyTurretExists(h);
+    }
+    ASSERT_TRUE(placed);
+    for (DeployableState const& d : h.server.state().deployables) {
+        if (d.spawn.owner == tutorial::k_bot_heavy_id) {
+            EXPECT_EQ(d.spawn.team_id, tutorial::k_core_team);
+        }
+    }
+}
+
+TEST(TutorialDirectorBotsTest, AProtectorRequestMidFlightIsPlacedAfterTheFlight) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(tickUntilHeavy(h, 3000, [](PlayerState const& heavy) {
+        return !heavy.live.body.grounded && heavy.live.vitals.spawn_hold_remaining_ns == 0 * ns;
+    }));
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    bool placed = heavyTurretExists(h);
+    for (int t = 0; t < k_flight_placement_ticks && !placed; ++t) {
+        h.tick();
+        placed = heavyTurretExists(h);
+    }
+    EXPECT_TRUE(placed);
+}
+
+TEST(TutorialDirectorBotsTest, APendingProtectorRequestIsDroppedWhenTheHeavyDies) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(tickUntilHeavy(h, 3000, [](PlayerState const& heavy) {
+        return !heavy.live.body.grounded && heavy.live.vitals.spawn_hold_remaining_ns == 0 * ns;
+    }));
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(h.server.killAgent(tutorial::k_bot_heavy_id));
+    // Through the respawn delay and a full flight and rest after it.
+    std::int64_t const delay_ticks =
+        std::llround(tutorial::k_bot_respawn_s * 1e9 / static_cast<double>(k_physics_tick_ns));
+    for (std::int64_t t = 0; t < delay_ticks + 2 * k_flight_placement_ticks; ++t) {
+        h.tick();
+        ASSERT_FALSE(heavyTurretExists(h)) << "tick " << t;
+    }
+}
+
+TEST(TutorialDirectorBotsTest, SmokeIdleEgoBotsNeverAttackStayNearHomeThenDieOnceEachToFinish) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    h.tick();
+    double farthest_mm = 0;
+    double heavy_low_mm = 1e12;
+    double heavy_high_mm = -1e12;
+    for (int t = 0; t < 6000; ++t) {
+        h.tick();
+        for (FireEvent const& f : h.server.events().fires) {
+            EXPECT_FALSE(isBot(f.owner)) << "tick " << t << " owner " << f.owner;
+        }
+        for (MeleeSwingEvent const& m : h.server.events().melee_swings) {
+            EXPECT_FALSE(isBot(m.owner)) << "tick " << t << " owner " << m.owner;
+        }
+        for (DeathEvent const& d : h.server.events().deaths) {
+            EXPECT_FALSE(isBot(d.victim)) << "tick " << t << ": bot " << d.victim << " died";
+        }
+        if (std::optional<PlayerState> const heavy = agentOf(h, tutorial::k_bot_heavy_id)) {
+            double const z = static_cast<double>(toMillimeters(heavy->live.body.position.z));
+            heavy_low_mm = std::min(heavy_low_mm, z);
+            heavy_high_mm = std::max(heavy_high_mm, z);
+        }
+        for (std::size_t i = k_first_bot; i < tutorial::k_scripted_agents.size(); ++i) {
+            std::optional<PlayerState> const bot = agentOf(h, tutorial::k_scripted_agents[i].id);
+            if (bot)
+                farthest_mm = std::max(farthest_mm, horizontalToZoneAnchorMm(*bot, botZone(i)));
+        }
+    }
+    EXPECT_LE(farthest_mm, 30000.0);
+    // The heavy launches from rest on the hall floor: its hover stays below 6 m above it.
+    EXPECT_LT(heavy_high_mm - heavy_low_mm, 6000.0);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_booths) << "the bots never die on their own";
+    if (h.director.phase() == tutorial::Phase::k_booths) {
+        stepOntoBooth(h, weaponBooth(W::k_pistol));
+        if (HasFatalFailure()) return;
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_bots);
+    for (std::size_t i = k_first_bot; i < tutorial::k_scripted_agents.size(); ++i) {
+        (void)h.server.killAgent(tutorial::k_scripted_agents[i].id);
+    }
+    for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
 }
 
 }  // namespace

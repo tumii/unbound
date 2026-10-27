@@ -7114,6 +7114,62 @@
         224000
       ],
       "radius_mm": 12000
+    },
+    {
+      "kind": "course",
+      "name": "bot_heavy",
+      "z_span_mm": [
+        0,
+        5000
+      ],
+      "shape": "circle",
+      "center_mm": [
+        -180000,
+        -200000
+      ],
+      "radius_mm": 3000
+    },
+    {
+      "kind": "course",
+      "name": "bot_medium_a",
+      "z_span_mm": [
+        0,
+        5000
+      ],
+      "shape": "circle",
+      "center_mm": [
+        -184000,
+        -130000
+      ],
+      "radius_mm": 2000
+    },
+    {
+      "kind": "course",
+      "name": "bot_medium_b",
+      "z_span_mm": [
+        0,
+        5000
+      ],
+      "shape": "circle",
+      "center_mm": [
+        -176000,
+        -130000
+      ],
+      "radius_mm": 2000
+    },
+    {
+      "kind": "course",
+      "name": "bot_ring",
+      "z_span_mm": [
+        0,
+        5000
+      ],
+      "shape": "circle",
+      "center_mm": [
+        -180000,
+        -60000
+      ],
+      "radius_mm": 5000
     }
   ],
   "spawn_zones": [

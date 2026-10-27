@@ -1251,6 +1251,34 @@ TEST(TutorialMapZonesTest, TheFinaleZonesExistWithSpansAndABottomSpawn) {
                             [&](SpawnZone const& s) { return s.zone_index == index; }));
 }
 
+TEST(TutorialMapZonesTest, TheBotZonesLieInTheAtriumOnItsFloorWithoutSpawnZones) {
+    for (std::string_view name : {"bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring"}) {
+        ASSERT_EQ(zoneCount(name), 1) << name;
+        MapZone const& z = zoneNamed(name);
+        EXPECT_EQ(z.kind, MapZoneKind::k_course) << name;
+        ASSERT_TRUE(z.z_span.has_value()) << name;
+        RegionAabbMm const b = zoneBox(name);
+        EXPECT_LT(b.max_x_mm / 1000.0, k_armory_x0) << name;
+        EXPECT_GT(b.min_x_mm / 1000.0, -k_map_half_x) << name;
+        EXPECT_LT(b.max_y_mm / 1000.0, k_sw_y1) << name;
+        EXPECT_GT(b.min_y_mm / 1000.0, -k_map_half_y) << name;
+        RegionPoint const c = zoneCentre(name);
+        double const floor = topLayer(tutorialMap(), c.x_mm / 1000.0, c.y_mm / 1000.0);
+        EXPECT_LT(z.z_span->min_mm / 1000.0, floor) << name;
+        EXPECT_GT(z.z_span->max_mm / 1000.0, floor + 2.0) << name;
+        auto const index = static_cast<std::int32_t>(&z - tutorialMap().zones.data());
+        EXPECT_TRUE(std::none_of(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
+                                 [&](SpawnZone const& s) { return s.zone_index == index; }))
+            << name;
+    }
+    double const heavy_y = zoneCentre("bot_heavy").y_mm;
+    double const medium_y = zoneCentre("bot_medium_a").y_mm;
+    EXPECT_LT(heavy_y, medium_y);
+    EXPECT_EQ(medium_y, zoneCentre("bot_medium_b").y_mm);
+    EXPECT_LT(medium_y, zoneCentre("bot_ring").y_mm);
+    EXPECT_LT(zoneCentre("bot_medium_a").x_mm, zoneCentre("bot_medium_b").x_mm);
+}
+
 /// \brief The point at radius CRATER_R - PLATFORM_W / 2 and mid-angle of platform `k`, metres.
 std::pair<double, double> platformMid(int k) {
     double const deg = k_spiral_start_deg + k_platform_step_deg * k + k_platform_span_deg / 2.0;

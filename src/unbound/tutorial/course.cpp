@@ -69,6 +69,10 @@ std::vector<RequiredZone> requiredZones() {
     for (Booth const& b : booths()) {
         out.push_back(RequiredZone{boothZoneName(b), true, std::nullopt});
     }
+    for (std::string_view const name : {k_bot_heavy_zone_name, k_bot_medium_a_zone_name,
+                                        k_bot_medium_b_zone_name, k_bot_ring_zone_name}) {
+        out.push_back(RequiredZone{std::string(name), true, std::nullopt});
+    }
     return out;
 }
 
@@ -304,6 +308,10 @@ CourseMap resolveCourseMap(GameMap const& map) {
     course.bowl_zone = findZone(map, k_bowl_zone_name).value_or(0);
     for (Booth const& b : booths())
         course.booth_zone.push_back(findZone(map, boothZoneName(b)).value_or(0));
+    course.bot_heavy = findZone(map, k_bot_heavy_zone_name).value_or(0);
+    course.bot_medium_a = findZone(map, k_bot_medium_a_zone_name).value_or(0);
+    course.bot_medium_b = findZone(map, k_bot_medium_b_zone_name).value_or(0);
+    course.bot_ring = findZone(map, k_bot_ring_zone_name).value_or(0);
 
     for (std::string_view const name : {k_start_zone_name, k_boss_zone_name}) {
         std::optional<std::size_t> const zone = findZone(map, name);

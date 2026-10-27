@@ -164,6 +164,9 @@ TOP_FLOOR_ZONE = (-21.0, -5.0, -32.0, -19.0)
 TOP_FLOOR_ZONE_H = 4.0
 TOP_FLOOR_SPAWN = (-13.0, -26.0)
 EAST_SITE_HALF_Y = 24.0
+BOT_ZONES = [("bot_heavy", (-180.0, -200.0), 3.0), ("bot_medium_a", (-184.0, -130.0), 2.0),
+             ("bot_medium_b", (-176.0, -130.0), 2.0), ("bot_ring", (-180.0, -60.0), 5.0)]
+BOT_ZONE_Z = (0.0, 5.0)
 
 SLAB_X = (58.0, 160.0)
 SLAB_HALF_Y = 18.0
@@ -1019,7 +1022,8 @@ def zones():
     floor slab to + TOP_FLOOR_ZONE_H), tunnel_entrance (inside the SW building at the tunnel
     mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
     span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
-    to + CRATER_GLOW_H)."""
+    to + CRATER_GLOW_H), then the BOT_ZONES circles in the atrium (BOT_ZONE_Z), anchors of the
+    target bots without spawn zones."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
         if xs is None:
@@ -1069,6 +1073,8 @@ def zones():
     out.append(course("crater_glow", circle(CRATER_C[0], CRATER_C[1],
                                             CRATER_R - CRATER_GLOW_INSET),
                       TUNNEL_FLOOR_Z, TUNNEL_FLOOR_Z + CRATER_GLOW_H))
+    for name, (cx, cy), r in BOT_ZONES:
+        out.append(course(name, circle(cx, cy, r), *BOT_ZONE_Z))
     return out
 
 

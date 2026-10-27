@@ -157,9 +157,10 @@ TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaBossAndTheGrantingLegs) {
             (p == Phase::k_fire || p == Phase::k_disc || p == Phase::k_leg_b ||
              p == Phase::k_leg_d || p == Phase::k_leg_e)
                 ? EntryEffect::k_grant_weapons
-            : p == Phase::k_boss  ? EntryEffect::k_spawn_boss
-            : p == Phase::k_arena ? EntryEffect::k_open_group
-                                  : EntryEffect::k_none;
+            : p == Phase::k_boss   ? EntryEffect::k_spawn_boss
+            : p == Phase::k_arena  ? EntryEffect::k_open_group
+            : p == Phase::k_booths ? EntryEffect::k_spawn_bots
+                                   : EntryEffect::k_none;
         EXPECT_EQ(step(p).entry, expected) << i;
     }
     EXPECT_EQ(step(Phase::k_arena).blocker_group, 4);
@@ -250,6 +251,18 @@ TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsAndTheArmory) {
 TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
     EXPECT_EQ(step(Phase::k_map).rule, CompletionRule::k_spawn_picked);
     EXPECT_EQ(targetZoneName(Phase::k_map), std::nullopt);
+}
+
+TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
+    EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1, static_cast<std::size_t>(Phase::k_done));
+    EXPECT_EQ(step(Phase::k_bots).rule, CompletionRule::k_bots_destroyed);
+    EXPECT_EQ(step(Phase::k_booths).entry, EntryEffect::k_spawn_bots);
+    EXPECT_EQ(targetZoneName(Phase::k_bots), std::nullopt);
+    EXPECT_EQ(taskGroup(Phase::k_bots), taskGroup(Phase::k_booths));
+    EXPECT_EQ(weaponsForPhase(Phase::k_bots), weaponsForPhase(Phase::k_booths));
+    EXPECT_FALSE(step(Phase::k_bots).task.empty());
+    EXPECT_FALSE(step(Phase::k_bots).message.empty());
+    EXPECT_FALSE(isTechniqueRule(CompletionRule::k_bots_destroyed));
 }
 
 }  // namespace
