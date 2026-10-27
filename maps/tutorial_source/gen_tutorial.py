@@ -51,6 +51,13 @@ VALLEY_FLOOR_Z = -49.0
 CANYON_FLAT_HALF = 6.0
 CANYON_WALL = 6.0
 CANYON_EASE = 12.0
+RIVER_START_DEG = -30.0
+RIVER_DEPTH = 6.0
+RIVER_FLAT_HALF = 3.0
+RIVER_WALL = 6.0
+RIVER_STEP = 1.0
+RIVER_KNOTS = [(-190.0, 181.0), (-146.0, 151.0), (-100.0, 118.0), (-60.0, 90.0), (0.0, 47.0),
+               (14.0, 40.0), (26.0, 22.0), (30.0, 3.0)]
 LOWLAND_Z = 1.0
 TUNNEL_FLOOR_Z = LOWLAND_Z
 CRATER_FLOOR_Z = TUNNEL_FLOOR_Z
@@ -517,6 +524,77 @@ def pre_river_m(x, y):
     return z
 
 
+def river_path():
+    """The river's centreline knots (x, y), metres, from R0 (R_FLANK + CELL_M from CRATER_C on
+    bearing RIVER_START_DEG) to the valley floor's north-west part."""
+    a = math.radians(RIVER_START_DEG)
+    r = R_FLANK + CELL_M
+    return [(CRATER_C[0] + r * math.cos(a), CRATER_C[1] + r * math.sin(a))] + RIVER_KNOTS
+
+
+@lru_cache(maxsize=None)
+def river_floor_samples():
+    """The river floor every RIVER_STEP along river_path() from R0, the path's end last: the
+    running minimum of pre_river_m - RIVER_DEPTH at the centreline, never below
+    VALLEY_FLOOR_Z, as (arc length, floor) pairs."""
+    knots = river_path()
+    out = []
+    low = math.inf
+    walked = 0.0
+    for (ax, ay), (bx, by) in zip(knots, knots[1:]):
+        seg = math.hypot(bx - ax, by - ay)
+        n = max(1, math.ceil(seg / RIVER_STEP))
+        start = 0 if not out else 1
+        for i in range(start, n + 1):
+            t = i / n
+            low = min(low, pre_river_m(lerp(ax, bx, t), lerp(ay, by, t)) - RIVER_DEPTH)
+            out.append((walked + t * seg, max(VALLEY_FLOOR_Z, low)))
+        walked += seg
+    return tuple(out)
+
+
+def river_floor_m(s):
+    """The river floor at arc length s (metres from R0, clamped to the path): max(VALLEY_FLOOR_Z,
+    running minimum of pre_river_m - RIVER_DEPTH sampled every RIVER_STEP along the path up to
+    s), linear between samples. Never increases with s; equals VALLEY_FLOOR_Z at the last knot."""
+    samples = river_floor_samples()
+    if s <= samples[0][0]:
+        return samples[0][1]
+    for (s0, f0), (s1, f1) in zip(samples, samples[1:]):
+        if s <= s1:
+            return lerp(f0, f1, (s - s0) / (s1 - s0))
+    return samples[-1][1]
+
+
+def river_nearest(x, y):
+    """(d, s): the distance from (x, y) to the river_path() polyline and the arc length from R0
+    of the nearest point on it (the first such point along the path on a tie)."""
+    knots = river_path()
+    best = (math.inf, 0.0)
+    walked = 0.0
+    for (ax, ay), (bx, by) in zip(knots, knots[1:]):
+        dx, dy = bx - ax, by - ay
+        seg = math.hypot(dx, dy)
+        t = min(1.0, max(0.0, ((x - ax) * dx + (y - ay) * dy) / (seg * seg)))
+        d = math.hypot(x - ax - t * dx, y - ay - t * dy)
+        if d < best[0]:
+            best = (d, walked + t * seg)
+        walked += seg
+    return best
+
+
+def river_z(x, y, z):
+    """z with the river cut in: min(z, lerp(floor, z, smoothstep((d - RIVER_FLAT_HALF) /
+    RIVER_WALL))) for d < RIVER_FLAT_HALF + RIVER_WALL from the path and more than R_FLANK +
+    CELL_M from CRATER_C, floor = river_floor_m at the nearest point; z elsewhere. Never raises z."""
+    if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) <= R_FLANK + CELL_M:
+        return z
+    d, along = river_nearest(x, y)
+    if d >= RIVER_FLAT_HALF + RIVER_WALL:
+        return z
+    return min(z, lerp(river_floor_m(along), z, smoothstep((d - RIVER_FLAT_HALF) / RIVER_WALL)))
+
+
 def canyon_z(x, y, z):
     """z with the canyon cut in, for x >= VALLEY_X[0]: c = lerp(VALLEY_FLOOR_Z, z,
     smoothstep((|y| - CANYON_FLAT_HALF) / CANYON_WALL)), eased in over CANYON_EASE from
@@ -530,9 +608,10 @@ def canyon_z(x, y, z):
 
 @lru_cache(maxsize=None)
 def terrain_m(x, y):
-    """The ground surface, metres: pre_river_m, then the canyon (canyon_z), then the crater pit
-    (CRATER_FLOOR_Z inside CRATER_PIT_R of CRATER_C), the later overriding the earlier."""
-    z = canyon_z(x, y, pre_river_m(x, y))
+    """The ground surface, metres: pre_river_m, then the river (river_z), then the canyon
+    (canyon_z), then the crater pit (CRATER_FLOOR_Z inside CRATER_PIT_R of CRATER_C), the later
+    overriding the earlier."""
+    z = canyon_z(x, y, river_z(x, y, pre_river_m(x, y)))
     if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) < CRATER_PIT_R:
         z = CRATER_FLOOR_Z
     return z
