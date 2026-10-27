@@ -173,8 +173,11 @@ TOP_FLOOR_ZONE = (-12.0, -5.0, -24.0, -19.0)
 TOP_FLOOR_ZONE_H = 4.0
 TOP_FLOOR_SPAWN = (-8.5, -21.5)
 EAST_SITE_HALF_Y = 24.0
-BOT_ZONES = [("bot_heavy", (-180.0, -200.0), 3.0), ("bot_medium_a", (-184.0, -130.0), 2.0),
-             ("bot_medium_b", (-176.0, -130.0), 2.0), ("bot_ring", (-180.0, -60.0), 5.0)]
+BOT_RANGE_Y = STRIP_Y[0] - 87.0
+BOT_ZONES = [("bot_heavy", (-236.0, BOT_RANGE_Y), 3.0),
+             ("bot_medium_a", (-141.0, BOT_RANGE_Y), 2.0),
+             ("bot_medium_b", (-133.0, BOT_RANGE_Y), 2.0),
+             ("bot_ring", (-38.0, BOT_RANGE_Y), 5.0)]
 BOT_ZONE_Z = (0.0, 5.0)
 
 SLAB_X = (58.0, 160.0)
@@ -1103,7 +1106,7 @@ def zones():
     mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
     span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
     to + CRATER_GLOW_H), core_stand and deep_stand (STAND_RADIUS + 1 m about each flag stand of
-    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles in the atrium (BOT_ZONE_Z), anchors of the
+    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles on the hall floor at BOT_RANGE_Y (BOT_ZONE_Z), anchors of the
     target bots without spawn zones."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
