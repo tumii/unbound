@@ -22,6 +22,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/rubber_patch.hpp"
@@ -2610,6 +2611,125 @@ TEST(TutorialDirectorFinaleTest, SmokeGrabOnTheCoreStandThenCaptureOnTheDeepStan
     for (int t = 0; t < 200 && !h.director.view().completed; ++t) h.tick();
     EXPECT_TRUE(h.director.view().completed);
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+}
+
+// -- The finale: the flag arm --------------------------------------------------------------------
+
+constexpr auto k_arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
+
+/// \brief The ego's current body with the grapple in its arm (its other weapons kept), the arm
+///   slot selected when `select_arm`.
+PlayerState withGrappleArm(PlayerState body, bool select_arm) {
+    body.spawn.loadout.weapons[k_arm_slot] = weapon::WeaponType::k_grapple;
+    body.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+    body.live.arm.item = armItemForWeapon(weapon::WeaponType::k_grapple);
+    if (select_arm) body.live.slots.current = static_cast<std::uint8_t>(k_arm_slot);
+    return body;
+}
+
+bool egoCanHandleFlag(Harness const& h) {
+    std::optional<PlayerState> const ego = h.ego();
+    return ego.has_value() && armCanHandleFlag(ego->live.arm.item);
+}
+
+TEST(TutorialDirectorFinaleTest, AGrappleEgoEnteringTheGrabStepGetsAFlagArmWithOneTutorLine) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_volcano);
+    if (HasFatalFailure()) return;
+    PlayerState body =
+        egoInZone(targetZone(tutorial::Phase::k_volcano), tutorial::Phase::k_volcano);
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(body, false));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+    std::size_t const entry_lines = h.director.takeTutorLines().size();
+    h.tick();
+    EXPECT_TRUE(egoCanHandleFlag(h));
+    h.tick();
+    // The swap's line is the only one beyond the entry lines; whichever tick queued it, it is one.
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U) << "entry lines " << entry_lines;
+}
+
+TEST(TutorialDirectorFinaleTest, AnArmSlotSelectedEgoAtTheGrabStepIsMovedOffTheArmAndGetsAFlagArm) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), true));
+    h.tick();
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_TRUE(egoCanHandleFlag(h));
+    EXPECT_NE(h.ego()->live.slots.current, static_cast<std::uint8_t>(k_arm_slot));
+}
+
+TEST(TutorialDirectorFinaleTest,
+     AGrappleRegainedDuringTheGrabStepIsSwappedAgainWithoutASecondLine) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), false));
+    h.tick();
+    h.tick();
+    ASSERT_TRUE(egoCanHandleFlag(h));
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), false));
+    h.tick();
+    h.tick();
+    EXPECT_TRUE(egoCanHandleFlag(h));
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
+}
+
+TEST(TutorialDirectorFinaleTest, AFlagCapableArmIsLeftAloneWithNoLine) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.director.takeTutorLines();
+    PlayerState body = *h.ego();
+    body.spawn.loadout.weapons[k_arm_slot] = weapon::WeaponType::k_grenade_impact_rubber;
+    body.spawn.arm_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    body.live.arm.item = armItemForWeapon(weapon::WeaponType::k_grenade_impact_rubber);
+    ASSERT_TRUE(armCanHandleFlag(body.live.arm.item));
+    h.server.resetAgent(k_ego_agent_id, body);
+    for (int t = 0; t < 3; ++t) h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, weapon::WeaponType::k_grenade_impact_rubber);
+    EXPECT_EQ(h.ego()->spawn.loadout.weapons, body.spawn.loadout.weapons);
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
+}
+
+// Never after completion: a grapple arm in free play stays the grapple.
+TEST(TutorialDirectorFinaleTest, AfterCompletionAGrappleArmIsLeftAlone) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) completeActivePhase(h);
+    ASSERT_TRUE(h.director.view().completed);
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), true));
+    for (int t = 0; t < 3; ++t) h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, weapon::WeaponType::k_grapple);
+    EXPECT_FALSE(egoCanHandleFlag(h));
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
+}
+
+TEST(TutorialDirectorFinaleTest, ADeathAtTheGrabOrCaptureStepRespawnsAtTheVolcanoBottom) {
+    for (tutorial::Phase const phase : {tutorial::Phase::k_grab, tutorial::Phase::k_capture}) {
+        Harness h;
+        advanceTo(h, phase);
+        if (HasFatalFailure()) return;
+        (void)h.server.killAgent(k_ego_agent_id);
+        for (int t = 0; t < 50 && !h.ego().has_value(); ++t) h.tick();
+        ASSERT_TRUE(h.ego().has_value()) << static_cast<int>(phase);
+        EXPECT_TRUE(insideFootprint(spawnZone(respawnAfter(tutorial::Phase::k_volcano)).footprint,
+                                    *h.ego()))
+            << static_cast<int>(phase);
+        EXPECT_EQ(tutorialMap()
+                      .zones[static_cast<std::size_t>(
+                          spawnZone(respawnAfter(tutorial::Phase::k_volcano)).zone_index)]
+                      .name,
+                  "volcano_bottom");
+    }
 }
 
 }  // namespace
