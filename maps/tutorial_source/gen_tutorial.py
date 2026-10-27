@@ -48,6 +48,16 @@ STRIP_BLEND = 14.0
 VALLEY_X = (18.0, 56.0)
 VALLEY_FLAT_Y = 3.0
 VALLEY_FLOOR_Z = -49.0
+CANYON_FLAT_HALF = 6.0
+CANYON_WALL = 6.0
+CANYON_EASE = 12.0
+RIVER_START_DEG = -30.0
+RIVER_DEPTH = 6.0
+RIVER_FLAT_HALF = 3.0
+RIVER_WALL = 6.0
+RIVER_STEP = 1.0
+RIVER_KNOTS = [(-190.0, 181.0), (-146.0, 151.0), (-100.0, 118.0), (-60.0, 90.0), (0.0, 47.0),
+               (14.0, 40.0), (26.0, 22.0), (30.0, 3.0)]
 LOWLAND_Z = 1.0
 TUNNEL_FLOOR_Z = LOWLAND_Z
 CRATER_FLOOR_Z = TUNNEL_FLOOR_Z
@@ -62,6 +72,7 @@ TUNNEL_WALL_T = CELL_M + 1.0
 Y_MID = (TUNNEL_Y0 + TUNNEL_Y1) / 2
 HALF_PIPE_R = 2.0
 HALF_PIPE_T = 0.3
+R_OUT = HALF_PIPE_R + HALF_PIPE_T
 HALF_PIPE_LANE_DX = 3.0
 HALF_PIPE_SEGMENT_MAX = 20.0
 BEND_R = 3.0
@@ -280,9 +291,8 @@ ROOF_EDGE_X = (128.0, 136.0)
 ROOF_EDGE_Y = (12.0, 19.0)
 SPAWN_RADIUS = 2.0
 WALLS = [
-    {"x": (147.5, 148.0), "y": (21.0, 33.0)},
-    {"x": (156.0, 156.5), "y": (37.0, 49.0)},
-    {"x": (149.5, 150.0), "y": (53.0, 63.0)},
+    {"x": (156.0, 156.5), "y": (21.0, 42.5)},
+    {"x": (147.5, 148.0), "y": (41.5, 63.0)},
 ]
 WALL_Z = (TOP_Z + 5.0, TOP_Z + 11.0)
 ORB_LARGE = (146.0, -46.0, TOP_Z + 18.0)
@@ -333,6 +343,7 @@ def sample_y(iy):
     return (iy - (NY - 1) / 2) * CELL_M
 
 
+Y_END = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
 HALL_X = (sample_x(0) + WALL_T, SW_X1 - WALL_T)
 FLOOR_LEN = (HALL_X[1] - HALL_X[0]) / 4
 
@@ -487,11 +498,11 @@ def valley_blend(x, y, z):
 
 
 @lru_cache(maxsize=None)
-def terrain_m(x, y):
-    """The ground surface, metres: the lowland, volcano, belt and hills by maximum, the strip, the
-    valley, the C-D band (flat at LOWLAND_Z + PAD_H within PAD_HALF_X of each of PAD_XS and
-    PAD_HALF_Y of y = -Y_N), the building sites and the crater pit (CRATER_FLOOR_Z inside
-    CRATER_PIT_R of CRATER_C), the later overriding the earlier."""
+def pre_river_m(x, y):
+    """The ground surface before the river, canyon and crater pit are cut in, metres: the
+    lowland, volcano, belt and hills by maximum, the strip, the valley, the C-D band (flat at
+    LOWLAND_Z + PAD_H within PAD_HALF_X of each of PAD_XS and PAD_HALF_Y of y = -Y_N) and the
+    building sites, the later overriding the earlier."""
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
     z = max(z, belt_z(x, y))
@@ -510,6 +521,97 @@ def terrain_m(x, y):
             z = LOWLAND_Z
         elif VALLEY_X[1] < x < EAST_SITE_X[0]:
             z = lerp(z, LOWLAND_Z, smoothstep((x - VALLEY_X[1]) / (EAST_SITE_X[0] - VALLEY_X[1])))
+    return z
+
+
+def river_path():
+    """The river's centreline knots (x, y), metres, from R0 (R_FLANK + CELL_M from CRATER_C on
+    bearing RIVER_START_DEG) to the valley floor's north-west part."""
+    a = math.radians(RIVER_START_DEG)
+    r = R_FLANK + CELL_M
+    return [(CRATER_C[0] + r * math.cos(a), CRATER_C[1] + r * math.sin(a))] + RIVER_KNOTS
+
+
+@lru_cache(maxsize=None)
+def river_floor_samples():
+    """The river floor every RIVER_STEP along river_path() from R0, the path's end last: the
+    running minimum of pre_river_m - RIVER_DEPTH at the centreline, never below
+    VALLEY_FLOOR_Z, as (arc length, floor) pairs."""
+    knots = river_path()
+    out = []
+    low = math.inf
+    walked = 0.0
+    for (ax, ay), (bx, by) in zip(knots, knots[1:]):
+        seg = math.hypot(bx - ax, by - ay)
+        n = max(1, math.ceil(seg / RIVER_STEP))
+        start = 0 if not out else 1
+        for i in range(start, n + 1):
+            t = i / n
+            low = min(low, pre_river_m(lerp(ax, bx, t), lerp(ay, by, t)) - RIVER_DEPTH)
+            out.append((walked + t * seg, max(VALLEY_FLOOR_Z, low)))
+        walked += seg
+    return tuple(out)
+
+
+def river_floor_m(s):
+    """The river floor at arc length s (metres from R0, clamped to the path): max(VALLEY_FLOOR_Z,
+    running minimum of pre_river_m - RIVER_DEPTH sampled every RIVER_STEP along the path up to
+    s), linear between samples. Never increases with s; equals VALLEY_FLOOR_Z at the last knot."""
+    samples = river_floor_samples()
+    if s <= samples[0][0]:
+        return samples[0][1]
+    for (s0, f0), (s1, f1) in zip(samples, samples[1:]):
+        if s <= s1:
+            return lerp(f0, f1, (s - s0) / (s1 - s0))
+    return samples[-1][1]
+
+
+def river_nearest(x, y):
+    """(d, s): the distance from (x, y) to the river_path() polyline and the arc length from R0
+    of the nearest point on it (the first such point along the path on a tie)."""
+    knots = river_path()
+    best = (math.inf, 0.0)
+    walked = 0.0
+    for (ax, ay), (bx, by) in zip(knots, knots[1:]):
+        dx, dy = bx - ax, by - ay
+        seg = math.hypot(dx, dy)
+        t = min(1.0, max(0.0, ((x - ax) * dx + (y - ay) * dy) / (seg * seg)))
+        d = math.hypot(x - ax - t * dx, y - ay - t * dy)
+        if d < best[0]:
+            best = (d, walked + t * seg)
+        walked += seg
+    return best
+
+
+def river_z(x, y, z):
+    """z with the river cut in: min(z, lerp(floor, z, smoothstep((d - RIVER_FLAT_HALF) /
+    RIVER_WALL))) for d < RIVER_FLAT_HALF + RIVER_WALL from the path and more than R_FLANK +
+    CELL_M from CRATER_C, floor = river_floor_m at the nearest point; z elsewhere. Never raises z."""
+    if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) <= R_FLANK + CELL_M:
+        return z
+    d, along = river_nearest(x, y)
+    if d >= RIVER_FLAT_HALF + RIVER_WALL:
+        return z
+    return min(z, lerp(river_floor_m(along), z, smoothstep((d - RIVER_FLAT_HALF) / RIVER_WALL)))
+
+
+def canyon_z(x, y, z):
+    """z with the canyon cut in, for x >= VALLEY_X[0]: c = lerp(VALLEY_FLOOR_Z, z,
+    smoothstep((|y| - CANYON_FLAT_HALF) / CANYON_WALL)), eased in over CANYON_EASE from
+    VALLEY_X[0]: min(z, lerp(z, c, smoothstep((x - VALLEY_X[0]) / CANYON_EASE))). z for x <
+    VALLEY_X[0]. Never raises z."""
+    if x < VALLEY_X[0]:
+        return z
+    c = lerp(VALLEY_FLOOR_Z, z, smoothstep((abs(y) - CANYON_FLAT_HALF) / CANYON_WALL))
+    return min(z, lerp(z, c, smoothstep((x - VALLEY_X[0]) / CANYON_EASE)))
+
+
+@lru_cache(maxsize=None)
+def terrain_m(x, y):
+    """The ground surface, metres: pre_river_m, then the river (river_z), then the canyon
+    (canyon_z), then the crater pit (CRATER_FLOOR_Z inside CRATER_PIT_R of CRATER_C), the later
+    overriding the earlier."""
+    z = canyon_z(x, y, river_z(x, y, pre_river_m(x, y)))
     if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) < CRATER_PIT_R:
         z = CRATER_FLOOR_Z
     return z
@@ -845,8 +947,10 @@ def east_building():
     out = [box(SLAB_X[0], SLAB_X[1], -SLAB_HALF_Y, SLAB_HALF_Y, FLOOR_Z - 1, FLOOR_Z)]
     for sx in SUPPORT_XS:
         for sy in SUPPORT_YS:
+            bottom = min(terrain_m(sx + i * SUPPORT_HALF, sy + j * SUPPORT_HALF)
+                         for i in (-1, 0, 1) for j in (-1, 0, 1)) - PILLAR_SEAT_DEPTH
             out.append(box(sx - SUPPORT_HALF, sx + SUPPORT_HALF, sy - SUPPORT_HALF,
-                           sy + SUPPORT_HALF, 0.0, FLOOR_Z - 1))
+                           sy + SUPPORT_HALF, bottom, FLOOR_Z - 1))
     previous = None
     for room in ROOMS:
         x0, x1 = room["x"]
@@ -941,49 +1045,77 @@ def groove_bend(cx, cy, yaw_deg):
 
 
 def half_pipe():
-    """The tunnel's half pipe, its centre line: x = TUNNEL_X + HALF_PIPE_LANE_DX from TUNNEL_Y0 to
-    Y_MID - BEND_R; a bend about (TUNNEL_X, Y_MID - BEND_R) turning west to (TUNNEL_X, Y_MID); a
-    bend about (TUNNEL_X, Y_MID + BEND_R) turning back north (authored as its reverse, south then
-    east, since bends sweep counter-clockwise); x = TUNNEL_X - HALF_PIPE_LANE_DX from
-    Y_MID + BEND_R to TUNNEL_Y1.
+    """The tunnel's half pipe, its centre line: x = TUNNEL_X + HALF_PIPE_LANE_DX from
+    TUNNEL_Y0 + R_OUT to Y_MID - BEND_R; a bend about (TUNNEL_X, Y_MID - BEND_R) turning west to
+    (TUNNEL_X, Y_MID); a bend about (TUNNEL_X, Y_MID + BEND_R) turning back north (authored as
+    its reverse, south then east, since bends sweep counter-clockwise); x = TUNNEL_X -
+    HALF_PIPE_LANE_DX from Y_MID + BEND_R to Y_END - R_OUT (Y_END the cavity's last sample row).
+    The south lane's first arc carries "bowl_ends": "start" and the north lane's last arc
+    "bowl_ends": "end" (both with the section's sweep written as starting at -90 degrees, the
+    form bowl ends require), so each lane ends in a bowl whose outer surface reaches TUNNEL_Y0 (the
+    sill's north face) resp. Y_END (the cap's south face).
     Every record is styled TUNNEL_STYLE.
     Requires HALF_PIPE_LANE_DX == BEND_R, so the S joins both lanes."""
-    return tunnel_styled(groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0, Y_MID - BEND_R)
-                         + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
-                            groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)]
-                         + groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, TUNNEL_Y1))
+    south = groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0 + R_OUT, Y_MID - BEND_R)
+    north = groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, Y_END - R_OUT)
+    # ISSUE 26-10-28-00 Half-pipe bowl exit goes vertical
+    south[0].update({"bowl_ends": "start", "sweep_start_deg": -90.0})
+    north[-1].update({"bowl_ends": "end", "sweep_start_deg": -90.0})
+    return tunnel_styled(south + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
+                                  groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)] + north)
 
 
-def bend_strip_edges():
-    """The u (distance from TUNNEL_X) edges of the walkway strips beside a bend's outer side:
-    0, then each next edge b after a with b^2 - a^2 = (BEND_R + r_out)^2 - (BEND_R +
-    HALF_PIPE_R)^2 (r_out = HALF_PIPE_R + HALF_PIPE_T), capped at TUNNEL_HALF_W. A strip [a, b]
-    whose top meets the shell's outer face at u = b then stays outside the groove's inner face
-    at u = a: it ends inside the shell."""
-    r_out = BEND_R + HALF_PIPE_R + HALF_PIPE_T
-    slack = r_out ** 2 - (BEND_R + HALF_PIPE_R) ** 2
+def strip_edges(bend_r, cap):
+    """u edges of the floor strips beside a groove curve of centre radius bend_r: 0, then each
+    next edge b after a with b^2 - a^2 = (bend_r + R_OUT)^2 - (bend_r + HALF_PIPE_R)^2, the last
+    capped at cap. A strip [a, b] whose top meets the shell's outer face at u = b stays outside
+    the groove's inner face at u = a."""
+    slack = (bend_r + R_OUT) ** 2 - (bend_r + HALF_PIPE_R) ** 2
     edges = [0.0]
-    while edges[-1] < TUNNEL_HALF_W:
-        edges.append(min(TUNNEL_HALF_W, math.sqrt(edges[-1] ** 2 + slack)))
+    while edges[-1] < cap:
+        edges.append(min(cap, math.sqrt(edges[-1] ** 2 + slack)))
     return edges
+
+
+def bowl_floor(lane_x, end_y, centre_y):
+    """The floor boxes around the bowl centred at (lane_x, centre_y) that closes a lane at the
+    tunnel end end_y: per side of the lane and per strip [a, b] of strip_edges(0, R_OUT) (u =
+    |x - lane_x|), x lane_x +- [a, b] clipped to the tunnel's inner faces TUNNEL_X +-
+    TUNNEL_HALF_W (dropped when empty), y from end_y to the bowl's outer surface at u = b
+    (centre_y -+ sqrt(R_OUT^2 - b^2), toward end_y), z TUNNEL_FLOOR_Z - PIPE_DEPTH to
+    TUNNEL_FLOOR_Z."""
+    lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
+    x_min, x_max = TUNNEL_X - TUNNEL_HALF_W, TUNNEL_X + TUNNEL_HALF_W
+    toward = 1.0 if end_y > centre_y else -1.0
+    edges = strip_edges(0.0, R_OUT)
+    out = []
+    for a, b in zip(edges, edges[1:]):
+        surface = centre_y + toward * math.sqrt(max(0.0, R_OUT ** 2 - b ** 2))
+        y0, y1 = min(end_y, surface), max(end_y, surface)
+        for x0, x1 in ((lane_x - b, lane_x - a), (lane_x + a, lane_x + b)):
+            x0, x1 = max(x0, x_min), min(x1, x_max)
+            if x1 > x0:
+                out.append(box(x0, x1, y0, y1, lo, hi))
+    return out
 
 
 def tunnel_floor():
     """The tunnel's floor, every box from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z: a sill
     and a cap TUNNEL_HALF_W + TUNNEL_WALL_T to either side of TUNNEL_X over the hole rows'
-    triangles beyond the tunnel's ends (y TUNNEL_Y0 - CELL_M to TUNNEL_Y0, and the cavity's last
-    sample row to one cell past it), where layers 1 and 2 are holes; then the walkways,
-    covering the tunnel's width outside the half pipe (more than HALF_PIPE_R + HALF_PIPE_T from
-    its centre line) and never reaching inside HALF_PIPE_R of it: west of the south lane from
-    TUNNEL_Y0 up to the S and east of the north lane from the S to the cavity's last sample row,
-    both reaching HALF_PIPE_T / 2 into the shell,
-    where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside the bends
-    and the strips (bend_strip_edges) outside them. Every box but the south sill (it reaches past the mouth's jambs onto the SW building's
-    floor) is styled TUNNEL_STYLE."""
+    triangles beyond the tunnel's ends (y TUNNEL_Y0 - CELL_M to TUNNEL_Y0, and Y_END to one cell
+    past it), where layers 1 and 2 are holes; then the walkways,
+    covering the tunnel's width outside the half pipe (more than R_OUT from its centre line)
+    and never reaching inside HALF_PIPE_R of it: west of the south lane from TUNNEL_Y0 up to
+    the S and east of the north lane from the S to Y_END, both reaching HALF_PIPE_T / 2 into
+    the shell, where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside
+    the bends and the strips (strip_edges(BEND_R, TUNNEL_HALF_W)) outside them; then
+    bowl_floor around each lane's end bowl (the south one between TUNNEL_Y0 and the bowl, the
+    north one between the bowl and Y_END). Every box but the south sill (it reaches past the
+    mouth's jambs onto the SW building's floor) is styled TUNNEL_STYLE."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
     x, hw, lane = TUNNEL_X, TUNNEL_HALF_W, HALF_PIPE_LANE_DX
-    y_end = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
-    r_out = HALF_PIPE_R + HALF_PIPE_T
+    y_end = Y_END
+    r_out = R_OUT
     inner = BEND_R - r_out
     outer = BEND_R + r_out
     ys, yn = Y_MID - BEND_R, Y_MID + BEND_R
@@ -994,11 +1126,13 @@ def tunnel_floor():
            box(x - lane + r_out - HALF_PIPE_T / 2, x + hw, yn, y_end, lo, hi),
            box(x, x + inner, ys, ys + inner, lo, hi),
            box(x - inner, x, yn - inner, yn, lo, hi)]
-    edges = bend_strip_edges()
+    edges = strip_edges(BEND_R, TUNNEL_HALF_W)
     for a, b in zip(edges, edges[1:]):
         rise = math.sqrt(outer ** 2 - b ** 2)
         out.append(box(x - b, x - a, ys, yn - rise, lo, hi))
         out.append(box(x + a, x + b, ys + rise, yn, lo, hi))
+    out += bowl_floor(x + lane, TUNNEL_Y0, TUNNEL_Y0 + R_OUT)
+    out += bowl_floor(x - lane, y_end, y_end - R_OUT)
     return out[:1] + tunnel_styled(out[1:])
 
 

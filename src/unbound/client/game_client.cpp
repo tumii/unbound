@@ -158,13 +158,6 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         saved_explosions = std::move(prior.explosions);
     }
     m_world = authoritative;
-    if (full) {
-        std::erase_if(m_loadouts, [&](auto const& entry) {
-            return std::ranges::none_of(authoritative.agents, [&](PlayerState const& agent) {
-                return agent.spawn.agent_id == entry.first;
-            });
-        });
-    }
     applyLoadouts();
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not

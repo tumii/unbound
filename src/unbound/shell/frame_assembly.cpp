@@ -447,11 +447,17 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
                                  tutorial.marker->center_z_mm};
         marker.half_extents_mm = Vec3d{tutorial.marker->half_x_mm, tutorial.marker->half_y_mm,
                                        tutorial.marker->half_z_mm};
-        marker.color = RenderColor{0.35F, 0.85F, 1.0F, 1.0F};
+        marker.color = k_course_target_color;
         overlays.course_markers.push_back(marker);
     }
+    if (context.tutorial != nullptr) {
+        for (std::size_t const done : context.tutorial->done_signs) {
+            overlays.sign_tints.push_back(SignTint{done, k_course_done_sign_color, false});
+        }
+    }
     if (context.tutorial != nullptr && context.tutorial->lit_sign.has_value()) {
-        overlays.lit_signs.push_back(*context.tutorial->lit_sign);
+        overlays.sign_tints.push_back(
+            SignTint{*context.tutorial->lit_sign, k_course_target_color, true});
     }
     if (context.tutorial != nullptr) {
         for (ui::TutorialProp const& prop : context.tutorial->props) {
@@ -505,7 +511,7 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.course_markers = overlays.course_markers;
     scene.course_props = overlays.course_props;
     scene.course_glows = overlays.course_glows;
-    scene.lit_signs = overlays.lit_signs;
+    scene.sign_tints = overlays.sign_tints;
     scene.show_flag_markers = overlays.show_flag_markers;
     scene.show_scoreboard = overlays.show_scoreboard;
     scene.scoreboard = overlays.scoreboard;

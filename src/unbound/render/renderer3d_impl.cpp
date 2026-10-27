@@ -1826,8 +1826,9 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Draws the map's signs as stroke text: each stroke one opaque oriented box in the
-    ///   sign's colour standing on a black edge box, lit (GlowLevel::k_bright) when the sign's
-    ///   index is in `s.lit_signs`.
+    ///   sign's colour standing on a black edge box. A sign whose index is in `s.sign_tints` (last
+    ///   entry wins) is drawn in SignTint::color, glowing (GlowLevel::k_bright) when
+    ///   SignTint::glow; any other sign in its own colour, unlit. The rim stays black either way.
     /// \detail A sign is skipped when its max_distance_mm > 0 and `camera_pos_mm` is farther than
     ///   that from its centre, or when it has a yaw and the camera lies behind its face
     ///   (`dot(camera - centre, facing) <= 0`). A sign without a yaw faces the camera's
@@ -1867,10 +1868,16 @@ class Renderer3d final : public Renderer {
             }
             Vec3 const face_right{-facing.y, facing.x, 0.0};
             Vec3 const face_up{0.0, 0.0, 1.0};
-            bool const lit =
-                std::find(s.lit_signs.begin(), s.lit_signs.end(), i) != s.lit_signs.end();
+            RenderColor tint{sign.color.r, sign.color.g, sign.color.b, 1.0F};
+            bool lit = false;
+            for (SignTint const& entry : s.sign_tints) {
+                if (entry.sign_index == i) {
+                    tint = entry.color;
+                    lit = entry.glow;
+                }
+            }
             float const glow = lit ? render::glowForAlpha(render::GlowLevel::k_bright, 1.0F) : 0.0F;
-            SDL_FColor const color{sign.color.r, sign.color.g, sign.color.b, 1.0F};
+            SDL_FColor const color{tint.r, tint.g, tint.b, 1.0F};
             SDL_FColor const edge_color{0.0F, 0.0F, 0.0F, 1.0F};
             double const edge = render::k_sign_edge_ratio * sign.height_mm;
             double const relief = render::signReliefMm(sign.height_mm);

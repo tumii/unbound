@@ -59,8 +59,10 @@ class GameClient {
     /// \brief Remembers `loadout` for `agent_id` and writes it into that agent now, if present.
     /// \detail Every later applySnapshot (full or lean) writes the remembered loadout into the
     ///   agent with that id before replaying (a snapshot never carries loadouts); an agent with no
-    ///   remembered loadout keeps the snapshot's own value-initialised one. A full snapshot
-    ///   without that id forgets it.
+    ///   remembered loadout keeps the snapshot's own value-initialised one. A remembered loadout is
+    ///   kept for this client's lifetime until the next setAgentLoadout for that id: a full
+    ///   snapshot without the agent (dead, departed, or older than this call) does not forget it,
+    ///   so the agent's next appearance in any snapshot carries it.
     void setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout);
 
     /// \brief Predicts one tick: the local agent DECIDES from `local_input` (its intents), every

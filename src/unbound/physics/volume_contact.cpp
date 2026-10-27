@@ -121,6 +121,20 @@ bool topIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm, 
     return false;
 }
 
+// True iff `bottom_mm` is the underside of the solid at (x_mm, y_mm) -- an interval lower bound
+// there, i.e. open below rather than resting on more rock.
+bool bottomIsExposedAt(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm,
+                       double bottom_mm) {
+    for (SolidInterval const& interval : solidIntervals(map, x_mm, y_mm)) {
+        if (!interval.lower.has_value()) continue;
+        if (std::abs(interval.lower->height_mm.numerical_value_in(mm) - bottom_mm) <=
+            k_ground_epsilon_mm) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder) {
@@ -137,12 +151,26 @@ std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder
         // top is the shorter move -- the interval clamp makes it, so ejecting
         // sideways here would be the larger resolution AND would deny the top as
         // a standable surface. A buried top is never a landing, so it keeps
-        // resolving laterally.
-        double const lift_mm = contact.z_top_mm.numerical_value_in(mm) - feet_mm;
-        if (map.regions[contact.face.index].sign == RegionSign::k_solid && lift_mm >= 0.0 &&
-            lift_mm < penetration_mm &&
-            topIsExposedAt(map, contact.point_x_mm, contact.point_y_mm,
-                           contact.z_top_mm.numerical_value_in(mm))) {
+        // resolving laterally. Exposed is read at the boundary point and at the
+        // body's own axis: a boundary shared with abutting rock is buried at the
+        // point even where the top under the body is open, and ejecting sideways
+        // through that boundary would bury the body in the abutting rock.
+        bool const solid = map.regions[contact.face.index].sign == RegionSign::k_solid;
+        double const top_mm = contact.z_top_mm.numerical_value_in(mm);
+        double const lift_mm = top_mm - feet_mm;
+        if (solid && lift_mm >= 0.0 && lift_mm < penetration_mm &&
+            (topIsExposedAt(map, contact.point_x_mm, contact.point_y_mm, top_mm) ||
+             topIsExposedAt(map, cylinder.x_mm, cylinder.y_mm, top_mm))) {
+            continue;
+        }
+        // The same rule from below: a head poked into a solid region's EXPOSED
+        // underside is bumping it, and the ceiling clamp lowering it is the
+        // shorter move.
+        double const bottom_mm = contact.z_bottom_mm.numerical_value_in(mm);
+        double const drop_mm = cylinder.z_top_mm.numerical_value_in(mm) - bottom_mm;
+        if (solid && drop_mm >= 0.0 && drop_mm < penetration_mm &&
+            (bottomIsExposedAt(map, contact.point_x_mm, contact.point_y_mm, bottom_mm) ||
+             bottomIsExposedAt(map, cylinder.x_mm, cylinder.y_mm, bottom_mm))) {
             continue;
         }
         pushes.push_back(BoundaryPush{Vec3<double>{contact.normal_x, contact.normal_y, 0.0},
