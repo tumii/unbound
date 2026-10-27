@@ -257,6 +257,44 @@ TEST_F(FunnelTest, TutorialFrameWithAnUnplayableServerTeamLeavesTheFunnelAlone) 
     EXPECT_FALSE(m_requests.team.has_value());
 }
 
+TEST_F(FunnelTest, TutorialFrameAdoptsEveryPlayableTeamUpToTheTeamCount) {
+    m_session.tutorial_active = true;
+    for (std::uint8_t server_team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        m_funnel.join_funnel.team.reset();
+        m_funnel.join_funnel.loadout_confirmed = false;
+        auto view = freshView();
+        view->local.server_team = server_team;
+        beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+        EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{server_team});
+        EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+    }
+    EXPECT_FALSE(m_requests.team.has_value());
+}
+
+TEST_F(FunnelTest, TutorialFrameIgnoresAServerTeamBeyondTheTeamCount) {
+    m_session.tutorial_active = true;
+    auto view = freshView();
+    view->local.server_team = static_cast<std::uint8_t>(view->team_count + 1);
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+}
+
+TEST_F(FunnelTest, TutorialFrameReadoptsTheServerTeamEveryFrame) {
+    m_session.tutorial_active = true;
+    auto view = freshView();
+    view->local.server_team = 2;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    m_funnel.join_funnel.team = std::uint8_t{1};
+    m_funnel.join_funnel.loadout_confirmed = false;
+    m_funnel.join_funnel.watching = true;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_FALSE(m_funnel.join_funnel.watching);
+    EXPECT_FALSE(m_requests.team.has_value());
+}
+
 TEST_F(FunnelTest, NonTutorialFrameNeverAdoptsTheServerTeam) {
     for (std::uint8_t server_team : {std::uint8_t{0}, std::uint8_t{2}}) {
         auto view = freshView();
