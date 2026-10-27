@@ -36,6 +36,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -260,6 +261,73 @@ TEST(TutorialMapTest, BuildingSitesAreFlatLowland) {
             }
         }
     }
+}
+
+// -- Canyon ----------------------------------------------------------------------------------
+
+constexpr double k_canyon_flat_half = 6.0;
+constexpr double k_canyon_wall = 6.0;
+
+TEST(TutorialMapTest, TheCanyonFloorRunsFromTheValleyToTheEastEdge) {
+    for (double x = k_valley_x0; x <= k_map_half_x; x += 2.0) {
+        EXPECT_NEAR(topLayer(tutorialMap(), x, 0.0), k_valley_floor_z, k_quantum) << "x=" << x;
+    }
+}
+
+TEST(TutorialMapTest, TheCanyonIsFlatAcrossItsFloorAndRisesOutward) {
+    for (double x : {70.0, 110.0, 200.0, 260.0}) {
+        for (double y = -k_canyon_flat_half; y <= k_canyon_flat_half; y += 1.0) {
+            EXPECT_NEAR(topLayer(tutorialMap(), x, y), k_valley_floor_z, k_quantum)
+                << x << "," << y;
+        }
+        for (double sign : {1.0, -1.0}) {
+            double prev = topLayer(tutorialMap(), x, sign * k_canyon_flat_half);
+            for (double ay = k_canyon_flat_half + 0.5; ay <= k_canyon_flat_half + k_canyon_wall;
+                 ay += 0.5) {
+                double const z = topLayer(tutorialMap(), x, sign * ay);
+                EXPECT_GE(z, prev - k_quantum) << x << "," << sign * ay;
+                prev = z;
+            }
+        }
+    }
+}
+
+/// \brief The East slab: the widest box over the canyon at the East site's middle.
+StructurePrimitive eastSlab() {
+    StructurePrimitive best;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box) continue;
+        Vec3<double> const p{110'000.0, 0.0, st.center_z_mm};
+        if (!structureContainsPoint(st, p)) continue;
+        if (st.center_z_mm - st.half_z_mm < k_valley_floor_z * 1000.0) continue;
+        if (st.half_x_mm > best.half_x_mm) best = st;
+    }
+    return best;
+}
+
+TEST(TutorialMapTest, EverySupportUnderTheEastSlabReachesItAndStandsOnTheGround) {
+    StructurePrimitive const slab = eastSlab();
+    ASSERT_GT(slab.half_x_mm, 0.0);
+    double const underside = slab.center_z_mm - slab.half_z_mm;
+    int supports = 0;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box || st.center_z_mm >= underside) continue;
+        if (std::abs(st.center_x_mm - slab.center_x_mm) + st.half_x_mm > slab.half_x_mm) continue;
+        if (std::abs(st.center_y_mm - slab.center_y_mm) + st.half_y_mm > slab.half_y_mm) continue;
+        ++supports;
+        EXPECT_NEAR(st.center_z_mm + st.half_z_mm, underside, 1.0)
+            << st.center_x_mm << "," << st.center_y_mm;
+        double const bottom_m = (st.center_z_mm - st.half_z_mm) / 1000.0;
+        for (double fx : {-1.0, 0.0, 1.0}) {
+            for (double fy : {-1.0, 0.0, 1.0}) {
+                double const x = (st.center_x_mm + fx * st.half_x_mm) / 1000.0;
+                double const y = (st.center_y_mm + fy * st.half_y_mm) / 1000.0;
+                EXPECT_LE(bottom_m, topLayer(tutorialMap(), x, y) + k_quantum)
+                    << st.center_x_mm << "," << st.center_y_mm << " at " << x << "," << y;
+            }
+        }
+    }
+    EXPECT_GT(supports, 0);
 }
 
 // -- East building ---------------------------------------------------------------------------
@@ -1614,6 +1682,121 @@ TEST(TutorialMapTunnelTest, TwoQuarterBendsFormTheSAtTheMiddle) {
         ++bends;
     }
     EXPECT_EQ(bends, 2);
+}
+
+/// \brief The bowls (bends of centreline radius 0) inside the tunnel, south to north.
+std::vector<StructurePrimitive> tunnelBowls() {
+    std::vector<StructurePrimitive> bowls;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_bend || st.bend_radius_mm != 0.0) continue;
+        if (std::abs(st.center_x_mm / 1000.0 - k_tunnel_x) > k_tunnel_half_w) continue;
+        double const y = st.center_y_mm / 1000.0;
+        if (y < k_tunnel_y0 || y > k_tunnel_y1) continue;
+        bowls.push_back(st);
+    }
+    std::sort(bowls.begin(), bowls.end(),
+              [](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return a.center_y_mm < b.center_y_mm;
+              });
+    return bowls;
+}
+
+TEST(TutorialMapTunnelTest, EachHalfPipeLaneEndsInABowlAtItsTunnelEnd) {
+    std::vector<StructurePrimitive> const bowls = tunnelBowls();
+    ASSERT_EQ(bowls.size(), 2U);
+    // The south lane runs east of the axis, the north lane west of it.
+    EXPECT_GT(bowls[0].center_x_mm / 1000.0, k_tunnel_x);
+    EXPECT_LT(bowls[1].center_x_mm / 1000.0, k_tunnel_x);
+    EXPECT_LT(bowls[0].center_y_mm / 1000.0, k_y_mid);
+    EXPECT_GT(bowls[1].center_y_mm / 1000.0, k_y_mid);
+    // Each bowl's outer surface stays inside the tunnel's length.
+    for (StructurePrimitive const& b : bowls) {
+        double const r_out = (b.radius_mm + b.thickness_mm) / 1000.0;
+        EXPECT_GE(b.center_y_mm / 1000.0 - r_out, k_tunnel_y0 - 0.01);
+        EXPECT_LE(b.center_y_mm / 1000.0 + r_out, k_tunnel_y1 + 0.01);
+    }
+}
+
+TEST(TutorialMapTunnelTest, TheFloorIsClosedAroundTheBowlsAndOpenAboveThem) {
+    std::vector<StructurePrimitive> const bowls = tunnelBowls();
+    ASSERT_EQ(bowls.size(), 2U);
+    std::array<std::pair<double, double>, 2> const ends = {
+        std::pair{k_tunnel_y0 + 0.05, bowls[0].center_y_mm / 1000.0 + 3.0},
+        std::pair{bowls[1].center_y_mm / 1000.0 - 3.0, k_tunnel_y1 - 0.5}};
+    for (std::size_t i = 0; i < 2; ++i) {
+        StructurePrimitive const& b = bowls[i];
+        double const bx = b.center_x_mm / 1000.0;
+        double const by = b.center_y_mm / 1000.0;
+        double const bz = b.center_z_mm / 1000.0;
+        double const r = b.radius_mm / 1000.0;
+        for (double y = ends[i].first; y <= ends[i].second; y += 0.25) {
+            if (surface(k_tunnel_x, y) <= k_ceiling_z + 2.0) continue;  // past the cavity's end
+            for (double x = k_tunnel_x - 4.9; x <= k_tunnel_x + 4.9; x += 0.25) {
+                EXPECT_GE(surface(x, y, k_ceiling_z - 0.5), k_tunnel_floor_z - k_half_pipe_r - 0.4)
+                    << "bowl " << i << " at " << x << "," << y;
+                double const d = std::hypot(x - bx, y - by);
+                if (d >= r - 0.05) continue;
+                double const bowl_surface = bz - std::sqrt(r * r - d * d);
+                for (double z = bowl_surface + 0.1; z < k_ceiling_z - 0.5; z += 0.5) {
+                    EXPECT_FALSE(solidAt(x, y, z))
+                        << "bowl " << i << " at " << x << "," << y << "," << z;
+                }
+            }
+        }
+    }
+}
+
+/// \brief Skis a rider of `suit` along a lane's axis into its end bowl from 20 m before the
+///   bowl's centre at 15 m/s with ski held, 3 s.
+std::vector<course_dims::Sample> skiIntoBowl(suit::SuitType suit, StructurePrimitive const& bowl,
+                                             double dir) {
+    double const r = bowl.radius_mm / 1000.0;
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = toMm(bowl.center_x_mm / 1000.0);
+    m.feet_y_mm = toMm(bowl.center_y_mm / 1000.0 - dir * 20.0);
+    m.feet_z_mm = toMm(bowl.center_z_mm / 1000.0 - r + 0.05);
+    m.yaw = yawToQuantum(dir * std::numbers::pi / 2);
+    m.airborne = true;
+    m.start_vy_mm_s = std::llround(dir * 15000.0);
+    m.max_ticks = static_cast<std::int32_t>(3'000'000'000LL / k_physics_tick_ns);
+    return course_dims::runScripted(tutorialMap(), m,
+                                    [&](std::int32_t, course_dims::Sample const&) {
+                                        PlayerInputState in;
+                                        in.controls.view_yaw = m.yaw;
+                                        in.controls.move_forward = true;
+                                        in.controls.ski_held = true;
+                                        return in;
+                                    });
+}
+
+/// \brief The sample's speed, mm/s.
+double speedMmS(course_dims::Sample const& s) {
+    return std::hypot(static_cast<double>(s.vx_mm_s), static_cast<double>(s.vy_mm_s),
+                      static_cast<double>(s.vz_mm_s));
+}
+
+// The bowl turns the ride upward: until the feet first rise above the tunnel floor no tick
+// loses two thirds of the rider's speed.
+TEST(TutorialMapPhysicsTest, EverySuitSkisUpEachLaneEndBowlWithoutAHardStop) {
+    std::vector<StructurePrimitive> const bowls = tunnelBowls();
+    ASSERT_EQ(bowls.size(), 2U);
+    std::array<std::pair<StructurePrimitive, double>, 2> const runs = {std::pair{bowls[1], 1.0},
+                                                                       std::pair{bowls[0], -1.0}};
+    for (auto const& [bowl, dir] : runs) {
+        for (suit::SuitType suit : k_suits) {
+            std::vector<course_dims::Sample> const samples = skiIntoBowl(suit, bowl, dir);
+            ASSERT_GT(samples.size(), 2U);
+            bool rose = false;
+            for (std::size_t i = 1; i < samples.size() && !rose; ++i) {
+                rose = static_cast<double>(samples[i].z_mm) / 1000.0 > k_tunnel_floor_z;
+                EXPECT_GE(speedMmS(samples[i]), speedMmS(samples[i - 1]) / 3.0)
+                    << "dir " << dir << " suit " << static_cast<int>(suit) << " tick " << i
+                    << " y=" << samples[i].y_mm;
+            }
+            EXPECT_TRUE(rose) << "dir " << dir << " suit " << static_cast<int>(suit);
+        }
+    }
 }
 
 TEST(TutorialMapTunnelTest, TheTunnelPassesBelowTheTwoDStrip) {
