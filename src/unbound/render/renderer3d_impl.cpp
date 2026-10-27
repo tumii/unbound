@@ -123,6 +123,8 @@ static_assert(
 // A tutorial checkpoint's own translucent alpha: never solid, so it never reads as a spawn zone
 // (opaque) or a deployable's own hitpoint tint.
 constexpr float k_course_marker_alpha = 0.28f;
+// The square cross-section of a tutorial checkpoint's glowing edges.
+constexpr double k_course_marker_edge_mm = 60.0;
 // A course glow disc's half height: a 0.1 m flat cylinder.
 constexpr double k_course_glow_half_height_mm = 50.0;
 
@@ -1462,6 +1464,27 @@ class Renderer3d final : public Renderer {
                 m_entity->addTranslucentOrientedBox(marker_center, marker_half_extents,
                                                     world_forward, world_right, world_up,
                                                     marker_color);
+                double const half[3] = {marker.half_extents_mm.x, marker.half_extents_mm.y,
+                                        marker.half_extents_mm.z};
+                double const center[3] = {marker.center_mm.x, marker.center_mm.y,
+                                          marker.center_mm.z};
+                double const edge_half = 0.5 * k_course_marker_edge_mm;
+                SDL_FColor const edge_color{marker.color.r, marker.color.g, marker.color.b, 1.0F};
+                float const edge_glow = render::glowForAlpha(render::GlowLevel::k_bright, 1.0F);
+                for (int axis = 0; axis < 3; ++axis) {
+                    int const u = (axis + 1) % 3;
+                    int const v = (axis + 2) % 3;
+                    for (int corner = 0; corner < 4; ++corner) {
+                        double c[3] = {center[0], center[1], center[2]};
+                        c[u] += (corner & 1) != 0 ? half[u] : -half[u];
+                        c[v] += (corner & 2) != 0 ? half[v] : -half[v];
+                        double h[3] = {edge_half, edge_half, edge_half};
+                        h[axis] = half[axis] + edge_half;
+                        m_entity->addOrientedBox(Vec3{c[0], c[1], c[2]}, Vec3{h[1], h[2], h[0]},
+                                                 world_forward, world_right, world_up, edge_color,
+                                                 edge_glow);
+                    }
+                }
             }
             for (CourseProp const& prop : s.course_props) {
                 render::addCourseProp(*m_entity, prop, std::max<std::int64_t>(s.now_ns, 0),

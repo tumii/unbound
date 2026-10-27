@@ -107,7 +107,8 @@ struct SpawnMarker {
 
 /// \brief A tutorial checkpoint volume drawn as a see-through box the player passes through.
 /// \detail Never solid and never in the sim: tutorial/course.hpp's own containment test
-///   is the only truth. Axis-aligned, world millimetres.
+///   is the only truth. Axis-aligned, world millimetres. Drawn in 3D as a translucent box with its
+///   twelve edges glowing in `color` (GlowLevel::k_bright, k_course_marker_edge_mm thick).
 struct CourseMarker {
     Vec3d center_mm;
     Vec3d half_extents_mm;
