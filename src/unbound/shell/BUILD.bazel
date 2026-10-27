@@ -1154,6 +1154,7 @@ cc_test(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/render:api",
         "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:spawn_screen_exit",
         "//src/unbound/world",
         "//unbound/common:types",
         "//unbound/common:units",

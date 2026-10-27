@@ -18,6 +18,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/shell.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -156,6 +157,28 @@ TEST_F(ShellSmokeTest, JoinSpawnDieAndRelease) {
         spawn_now = spawn_now || std::holds_alternative<SpawnNow>(command);
     }
     EXPECT_TRUE(spawn_now);
+}
+
+// A press outside every zone of the picked team veils the map at full strength; the veil is gone
+// once its hold and fade have run.
+TEST_F(ShellSmokeTest, PressOutsideTheZonesVeilsTheMapUntilTheFadeEnds) {
+    ASSERT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    (void)frame(view(false), {keyDown(k_key_f1)});
+    (void)frame(view(false), {keyDown(k_key_1)});
+    ShellOutputs const before = frame(view(false));
+    ASSERT_TRUE(before.frame.overlays.show_spawn_zones);
+    EXPECT_FLOAT_EQ(before.frame.overlays.spawn_zone_veil, 0.0F);
+
+    Vec3d const outside{1000.0, 500.0, 0.0};
+    MouseButtonEvent press{k_button_left, true, 600.0F, 300.0F, 1, outside, std::nullopt};
+    ShellOutputs const refused = frame(view(false), {press});
+    ASSERT_EQ(m_state.funnel.spawn_pick_refused, SpawnPickRefusal::k_outside_zone);
+    EXPECT_FLOAT_EQ(refused.frame.overlays.spawn_zone_veil, ui::k_spawn_veil_max_alpha);
+
+    m_now_ns += ui::k_spawn_veil_hold_ns + ui::k_spawn_veil_fade_ns;
+    ShellOutputs const faded = frame(view(false));
+    EXPECT_EQ(m_state.screen.app_mode, AppMode::k_birds_eye_select_spawn);
+    EXPECT_FLOAT_EQ(faded.frame.overlays.spawn_zone_veil, 0.0F);
 }
 
 // V, G, S through stepShell in play, with the default voice-menu key (V) and move-back key (S):
