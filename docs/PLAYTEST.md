@@ -531,6 +531,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Shoot each down: each reappears about 5 s later at its spot, untouchable for a moment; the task completes after the sixth. Disc a medium off its spot: it walks back before flying again.
   - Step onto the protector booth (any suit): the heavy plants a turret next to itself (after landing if it is in the air), and the turret shoots at you.
   - Bots never shoot at you. Does a dashing light or a landing bot hurt you by collision (issue 26-10-27-03 (a))? Do their kills in the kill feed bother you (b)?
+- P-MOD-19 Tutorial loadout step (after the sixth bot):
+  - Before it: Escape, Loadouts, "Open loadout screen" does nothing in the tutorial; N and the keypad loadout keys do nothing.
+  - The loadout step appears; N opens the loadout screen, which owns the keyboard (dps numbers, better/worse arrows when changing a weapon). Close it: the step completes.
+  - Pick your own loadout (keypad or screen), press K: you respawn on the top floor with it. Step on a booth, press K: the booth's weapon is kept.
+  - M, pick pillar A, K: you are at A with your loadout (not the leg's tools).
+  - 720p and 1080p: the step's message fits.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.

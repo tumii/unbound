@@ -1,6 +1,6 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D32, O10
+Next: D33, O10
 
 Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
 
@@ -37,6 +37,7 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D29: Accepted the finale-map coder's burying of layers 0 and 1 0.5 m under the surface outside the tunnel (the fix for the flank crease); it widens issue 26-10-11-14 (layer-0 readers such as the ski-lock clearance read 0.5 m low on the tutorial map) and roughly doubles drawn terrain triangles; both recorded in that issue.
 - D30: Accepted the range-bots coder's script deviations, each needed for an acceptance criterion: bots spawn with feet on the atrium floor (the highest surface there is the SW roof); the heavy's hover coasts before jetting (else it climbed to 73 m); mediums keep half their energy and brake from 9 m (else every landing hurt); the protector turret is placed at the heavy's next grounded rest. No art critic: the bots exist only at runtime (scene viewer has no tutorial mode); playtest covers them.
 - D31: Range-bots round 1: the unused test deps (gate failure) and two contract gaps (heavy hover bound, protector placement window); bots damaging the ego by collision and bot kills in the kill feed and stats are filed for the developer rather than guarded in this plan, whose "pure targets" names only fire, throw and melee.
+- D32: Loadout-screen round 1: the settings menu's "Open loadout screen" button let the player open the screen before the loadout step, and the phase-blind visit latch then completed the step on entry; decided to close both sides (the button obeys the tutorial loadout gate, the latch counts only while the gate is open).
 
 ## Open points for the developer
 
@@ -139,3 +140,10 @@ After the booths, six scripted CORE target bots in the armory hall (a hovering h
 
 MERGED 3dcdef2, 484 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (34 phases, target bots); issues touched: 26-10-27-03 filed with code link; PLAYTEST touched: P-MOD-18; KEYS unchanged; MAP touched: tutorial `:bots`; plan deleted; worktree and branch removed; no journals.
+
+### PLAN-tutorial-loadout-screen (Pair normal)
+
+After the bots, a loadout step opens the real loadout screen in the tutorial (N, keypad loadouts); picks there set the respawn suit and tools, and map picks afterwards carry the whole loadout (35 phases). One round: the settings menu's loadout button opened the screen before the step and the phase-blind visit latch then completed it; both sides closed (D32); tester added the `tutorial_front` app-state test the plan asked for.
+
+MERGED 72943dc, 484 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (35 phases, loadout step); issues touched: 26-10-27-04 filed with code link; PLAYTEST touched: P-MOD-19; KEYS touched: Tutorial section (N, keypad, menu button from the loadout step); MAP unchanged (no new target); plan deleted; worktree and branch removed; no journals.
