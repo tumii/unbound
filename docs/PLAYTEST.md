@@ -558,6 +558,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - M: the loadout rows are clickable; click row 2: it tints; K: you respawn in the medium suit (Wrong: rows greyed until you press 2).
   - Fall off a pillar; while dead press M and click the roof's spawn disc: the respawn lands on the roof.
   - After the tunnel, M and click the volcano bottom's disc: K respawns there.
+- P-MOD-22 Tutorial views and respawn facing (first-start tutorial, fresh config dir, 1280x720 and 1920x1080):
+  - View steps: the checklist reads "Press <your key>: ..."; three presses walk third 1 -> 2 -> 3, the fourth returns to first person; the text mentions the config menu.
+  - At each pillar press K: after the respawn you look at the next target (B from A, C from B, D from C, the orbs or roof from D) (Wrong: you keep looking where you died; Over: the view snaps while you are alive).
+  - In the armory press K: you face west along the floors; during the bots step, the hall.
+  - Leg A text reads "hold <ski key> and <forward key>".
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
