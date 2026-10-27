@@ -2116,6 +2116,21 @@ cc_test(
     ],
 )
 
+# The tutorial map's booth name tags laid out as the 3D view draws them: no two overlap.
+cc_test(
+    name = "tutorial_sign_layout_test",
+    srcs = ["tutorial_sign_layout_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        "//src/unbound/render:sign_mesh",
+        "//src/unbound/world",
+        "//unbound/common:sign_content",
+        "//unbound/game:sign_text",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The attach flow end to end: KeyMapper -> step() with the app's lock-face lookup, every attach
 # mode on a two-wall corridor, plus the tutorial's first leg-A wall.
 cc_test(

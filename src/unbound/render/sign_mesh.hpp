@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <span>
 #include <string>
 #include <vector>
@@ -21,16 +22,38 @@ inline constexpr double k_sign_stroke_ratio = 0.12;
 /// \brief The width of the dark edge around a drawn stroke, per cap height (engineering choice:
 ///   about 1 px at 25 px cap height, enough to stand a white stroke off a light backdrop).
 inline constexpr double k_sign_edge_ratio = 0.04;
-/// \brief How far a drawn stroke stands proud of its dark edge, perpendicular to the face (mm).
-/// \detail Engineering choice: thin enough that a stroke's side faces stay inside its dark rim at
-///   grazing angles, thick enough that the stroke and the rim behind it do not depth-fight.
-inline constexpr double k_sign_relief_mm = 3.0;
-/// \brief The total depth of a drawn sign, stroke relief plus dark edge, perpendicular to the
+/// \brief The least distance a drawn stroke stands proud of its dark edge, perpendicular to the
 ///   face (mm).
+/// \detail Engineering choice: thin enough that a stroke's side faces stay inside its dark rim at
+///   grazing angles, thick enough that the stroke and the rim behind it do not depth-fight up
+///   close.
+inline constexpr double k_sign_relief_mm = 3.0;
+/// \brief The least total depth of a drawn sign, stroke relief plus dark edge, perpendicular to
+///   the face (mm).
 inline constexpr double k_sign_depth_mm = 20.0;
-/// \brief The drawing relies on 0 < k_sign_relief_mm < k_sign_depth_mm: the dark edge behind a
-///   stroke is k_sign_depth_mm - k_sign_relief_mm deep, so it must be positive.
+/// \brief The stroke relief per cap height (engineering choice: a large sign is read from far
+///   away, where the depth buffer resolves coarser, so its relief grows with it; a quarter of
+///   k_sign_edge_ratio, so the side faces stay inside the rim).
+inline constexpr double k_sign_relief_ratio = 0.01;
+/// \brief The total sign depth per cap height (engineering choice: five times the relief).
+inline constexpr double k_sign_depth_ratio = 0.05;
+/// \brief The drawing relies on 0 < relief < depth for every cap height: the dark edge behind a
+///   stroke is depth - relief deep, so it must be positive.
 static_assert(0.0 < k_sign_relief_mm && k_sign_relief_mm < k_sign_depth_mm);
+static_assert(0.0 < k_sign_relief_ratio && k_sign_relief_ratio < k_sign_depth_ratio);
+
+/// \brief How far a sign of cap height `height_mm` has its strokes stand proud of its dark edge
+///   (mm): max(k_sign_relief_mm, k_sign_relief_ratio * height_mm). Always below
+///   signDepthMm(height_mm). Pure.
+[[nodiscard]] constexpr double signReliefMm(double height_mm) {
+    return std::max(k_sign_relief_mm, k_sign_relief_ratio * height_mm);
+}
+
+/// \brief The total depth, stroke relief plus dark edge, of a sign of cap height `height_mm`
+///   (mm): max(k_sign_depth_mm, k_sign_depth_ratio * height_mm). Pure.
+[[nodiscard]] constexpr double signDepthMm(double height_mm) {
+    return std::max(k_sign_depth_mm, k_sign_depth_ratio * height_mm);
+}
 
 /// \brief One stroke of a laid-out sign, in the sign's plane (u right, v up), mm.
 struct SignStroke {

@@ -450,6 +450,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
         marker.color = RenderColor{0.35F, 0.85F, 1.0F, 1.0F};
         overlays.course_markers.push_back(marker);
     }
+    if (context.tutorial != nullptr && context.tutorial->lit_sign.has_value()) {
+        overlays.lit_signs.push_back(*context.tutorial->lit_sign);
+    }
     if (context.tutorial != nullptr) {
         for (ui::TutorialProp const& prop : context.tutorial->props) {
             CourseProp out_prop;
@@ -502,6 +505,7 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.course_markers = overlays.course_markers;
     scene.course_props = overlays.course_props;
     scene.course_glows = overlays.course_glows;
+    scene.lit_signs = overlays.lit_signs;
     scene.show_flag_markers = overlays.show_flag_markers;
     scene.show_scoreboard = overlays.show_scoreboard;
     scene.scoreboard = overlays.scoreboard;

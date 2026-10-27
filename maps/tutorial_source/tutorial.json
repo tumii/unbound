@@ -5602,6 +5602,695 @@
     {
       "kind": "box",
       "center_mm": [
+        -18000,
+        -19850,
+        29550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -24000,
+        -19850,
+        29550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -30000,
+        -19850,
+        29550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -36000,
+        -19850,
+        29550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -84000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -90000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -96000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -102000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -108000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -114000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -120000,
+        -19850,
+        22550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -150000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -156000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -162000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -168000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -174000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -180000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -186000,
+        -19850,
+        15550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -216000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -222000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -228000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -234000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -240000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -246000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -252000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -258000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -264000,
+        -19850,
+        8550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -16000,
+        -28350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -22000,
+        -28350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -28000,
+        -28350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -34000,
+        -28350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -40000,
+        -28350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -46000,
+        -28350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -16000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -22000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -28000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -34000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -40000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -46000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -52000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -58000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -64000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -70000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -76000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -82000,
+        -36350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -16000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -22000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -28000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -34000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -40000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -46000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -52000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        -58000,
+        -44350,
+        1550
+      ],
+      "half_mm": [
+        700,
+        300,
+        550
+      ]
+    },
+    {
+      "kind": "box",
+      "center_mm": [
         -260500,
         95500,
         2250
@@ -9402,6 +10091,2006 @@
         22000,
         21163
       ]
+    }
+  ],
+  "signs": [
+    {
+      "text": "A",
+      "position_mm": [
+        158000,
+        70000,
+        79000
+      ],
+      "height_mm": 6000,
+      "color": [
+        0.9,
+        0.9,
+        0.95,
+        1.0
+      ]
+    },
+    {
+      "text": "B",
+      "position_mm": [
+        40000,
+        70000,
+        52000
+      ],
+      "height_mm": 6000,
+      "color": [
+        0.9,
+        0.9,
+        0.95,
+        1.0
+      ]
+    },
+    {
+      "text": "C",
+      "position_mm": [
+        40000,
+        -70000,
+        52000
+      ],
+      "height_mm": 6000,
+      "color": [
+        0.9,
+        0.9,
+        0.95,
+        1.0
+      ]
+    },
+    {
+      "text": "D",
+      "position_mm": [
+        158000,
+        -70000,
+        47000
+      ],
+      "height_mm": 6000,
+      "color": [
+        0.9,
+        0.9,
+        0.95,
+        1.0
+      ]
+    },
+    {
+      "text": "E",
+      "position_mm": [
+        148500,
+        -11000,
+        42000
+      ],
+      "height_mm": 6000,
+      "color": [
+        0.9,
+        0.9,
+        0.95,
+        1.0
+      ]
+    },
+    {
+      "text": "F",
+      "position_mm": [
+        32500,
+        -17250,
+        44500
+      ],
+      "height_mm": 6000,
+      "color": [
+        0.9,
+        0.9,
+        0.95,
+        1.0
+      ]
+    },
+    {
+      "weapon": "pistol",
+      "show": "name",
+      "position_mm": [
+        -18000,
+        -19050,
+        32000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "pistol",
+      "show": "stats",
+      "position_mm": [
+        -18000,
+        -20180,
+        29750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "shotgun",
+      "show": "name",
+      "position_mm": [
+        -24000,
+        -19050,
+        32000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "shotgun",
+      "show": "stats",
+      "position_mm": [
+        -24000,
+        -20180,
+        29750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "thumper",
+      "show": "name",
+      "position_mm": [
+        -30000,
+        -19050,
+        32000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "thumper",
+      "show": "stats",
+      "position_mm": [
+        -30000,
+        -20180,
+        29750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "ball_launcher",
+      "show": "name",
+      "position_mm": [
+        -36000,
+        -19050,
+        32000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "ball_launcher",
+      "show": "stats",
+      "position_mm": [
+        -36000,
+        -20180,
+        29750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "chaingun_s",
+      "show": "name",
+      "position_mm": [
+        -84000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "chaingun_s",
+      "show": "stats",
+      "position_mm": [
+        -84000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "disc_launcher_s",
+      "show": "name",
+      "position_mm": [
+        -90000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "disc_launcher_s",
+      "show": "stats",
+      "position_mm": [
+        -90000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "shuriken_launcher_s",
+      "show": "name",
+      "position_mm": [
+        -96000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "shuriken_launcher_s",
+      "show": "stats",
+      "position_mm": [
+        -96000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "impaler_s",
+      "show": "name",
+      "position_mm": [
+        -102000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "impaler_s",
+      "show": "stats",
+      "position_mm": [
+        -102000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "impaler_ex_s",
+      "show": "name",
+      "position_mm": [
+        -108000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "impaler_ex_s",
+      "show": "stats",
+      "position_mm": [
+        -108000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_launcher_s",
+      "show": "name",
+      "position_mm": [
+        -114000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_launcher_s",
+      "show": "stats",
+      "position_mm": [
+        -114000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "suit": "light",
+      "show": "name",
+      "position_mm": [
+        -120000,
+        -19050,
+        25000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "suit": "light",
+      "show": "stats",
+      "position_mm": [
+        -120000,
+        -20180,
+        22750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "chaingun_m",
+      "show": "name",
+      "position_mm": [
+        -150000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "chaingun_m",
+      "show": "stats",
+      "position_mm": [
+        -150000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "disc_launcher_m",
+      "show": "name",
+      "position_mm": [
+        -156000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "disc_launcher_m",
+      "show": "stats",
+      "position_mm": [
+        -156000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "shuriken_launcher_m",
+      "show": "name",
+      "position_mm": [
+        -162000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "shuriken_launcher_m",
+      "show": "stats",
+      "position_mm": [
+        -162000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "impaler_m",
+      "show": "name",
+      "position_mm": [
+        -168000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "impaler_m",
+      "show": "stats",
+      "position_mm": [
+        -168000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "impaler_ex_m",
+      "show": "name",
+      "position_mm": [
+        -174000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "impaler_ex_m",
+      "show": "stats",
+      "position_mm": [
+        -174000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_launcher_m",
+      "show": "name",
+      "position_mm": [
+        -180000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_launcher_m",
+      "show": "stats",
+      "position_mm": [
+        -180000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "suit": "medium",
+      "show": "name",
+      "position_mm": [
+        -186000,
+        -19050,
+        18000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "suit": "medium",
+      "show": "stats",
+      "position_mm": [
+        -186000,
+        -20180,
+        15750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "chaingun_l",
+      "show": "name",
+      "position_mm": [
+        -216000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "chaingun_l",
+      "show": "stats",
+      "position_mm": [
+        -216000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "disc_launcher_l",
+      "show": "name",
+      "position_mm": [
+        -222000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "disc_launcher_l",
+      "show": "stats",
+      "position_mm": [
+        -222000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "shuriken_launcher_l",
+      "show": "name",
+      "position_mm": [
+        -228000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "shuriken_launcher_l",
+      "show": "stats",
+      "position_mm": [
+        -228000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "impaler_l",
+      "show": "name",
+      "position_mm": [
+        -234000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "impaler_l",
+      "show": "stats",
+      "position_mm": [
+        -234000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "impaler_ex_l",
+      "show": "name",
+      "position_mm": [
+        -240000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "impaler_ex_l",
+      "show": "stats",
+      "position_mm": [
+        -240000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_launcher_l",
+      "show": "name",
+      "position_mm": [
+        -246000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_launcher_l",
+      "show": "stats",
+      "position_mm": [
+        -246000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "mortar",
+      "show": "name",
+      "position_mm": [
+        -252000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "mortar",
+      "show": "stats",
+      "position_mm": [
+        -252000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "boom_blaster",
+      "show": "name",
+      "position_mm": [
+        -258000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "boom_blaster",
+      "show": "stats",
+      "position_mm": [
+        -258000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "suit": "heavy",
+      "show": "name",
+      "position_mm": [
+        -264000,
+        -19050,
+        11000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "suit": "heavy",
+      "show": "stats",
+      "position_mm": [
+        -264000,
+        -20180,
+        8750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "melee",
+      "show": "name",
+      "position_mm": [
+        -16000,
+        -27550,
+        10063
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "melee",
+      "show": "stats",
+      "position_mm": [
+        -16000,
+        -28680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "shock_lance",
+      "show": "name",
+      "position_mm": [
+        -22000,
+        -27550,
+        10063
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "shock_lance",
+      "show": "stats",
+      "position_mm": [
+        -22000,
+        -28680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "railgun",
+      "show": "name",
+      "position_mm": [
+        -28000,
+        -27550,
+        10063
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "railgun",
+      "show": "stats",
+      "position_mm": [
+        -28000,
+        -28680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grapple",
+      "show": "name",
+      "position_mm": [
+        -34000,
+        -27550,
+        10063
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grapple",
+      "show": "stats",
+      "position_mm": [
+        -34000,
+        -28680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "protector",
+      "show": "name",
+      "position_mm": [
+        -40000,
+        -27550,
+        10063
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "protector",
+      "show": "stats",
+      "position_mm": [
+        -40000,
+        -28680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "marker",
+      "show": "name",
+      "position_mm": [
+        -46000,
+        -27550,
+        10063
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "marker",
+      "show": "stats",
+      "position_mm": [
+        -46000,
+        -28680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_impact_explosive",
+      "show": "name",
+      "position_mm": [
+        -16000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_impact_explosive",
+      "show": "stats",
+      "position_mm": [
+        -16000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_impact_impulse",
+      "show": "name",
+      "position_mm": [
+        -22000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_impact_impulse",
+      "show": "stats",
+      "position_mm": [
+        -22000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_impact_shock",
+      "show": "name",
+      "position_mm": [
+        -28000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_impact_shock",
+      "show": "stats",
+      "position_mm": [
+        -28000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_impact_rubber",
+      "show": "name",
+      "position_mm": [
+        -34000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_impact_rubber",
+      "show": "stats",
+      "position_mm": [
+        -34000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_bouncy_explosive",
+      "show": "name",
+      "position_mm": [
+        -40000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_bouncy_explosive",
+      "show": "stats",
+      "position_mm": [
+        -40000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_bouncy_impulse",
+      "show": "name",
+      "position_mm": [
+        -46000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_bouncy_impulse",
+      "show": "stats",
+      "position_mm": [
+        -46000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_bouncy_shock",
+      "show": "name",
+      "position_mm": [
+        -52000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_bouncy_shock",
+      "show": "stats",
+      "position_mm": [
+        -52000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_bouncy_rubber",
+      "show": "name",
+      "position_mm": [
+        -58000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_bouncy_rubber",
+      "show": "stats",
+      "position_mm": [
+        -58000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_sticky_explosive",
+      "show": "name",
+      "position_mm": [
+        -64000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_sticky_explosive",
+      "show": "stats",
+      "position_mm": [
+        -64000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_sticky_impulse",
+      "show": "name",
+      "position_mm": [
+        -70000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_sticky_impulse",
+      "show": "stats",
+      "position_mm": [
+        -70000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_sticky_shock",
+      "show": "name",
+      "position_mm": [
+        -76000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_sticky_shock",
+      "show": "stats",
+      "position_mm": [
+        -76000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "grenade_sticky_rubber",
+      "show": "name",
+      "position_mm": [
+        -82000,
+        -35550,
+        6760
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "grenade_sticky_rubber",
+      "show": "stats",
+      "position_mm": [
+        -82000,
+        -36680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "mine_explosive",
+      "show": "name",
+      "position_mm": [
+        -16000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "mine_explosive",
+      "show": "stats",
+      "position_mm": [
+        -16000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "mine_impulse",
+      "show": "name",
+      "position_mm": [
+        -22000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "mine_impulse",
+      "show": "stats",
+      "position_mm": [
+        -22000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "mine_shock",
+      "show": "name",
+      "position_mm": [
+        -28000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "mine_shock",
+      "show": "stats",
+      "position_mm": [
+        -28000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "mine_rubber",
+      "show": "name",
+      "position_mm": [
+        -34000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "mine_rubber",
+      "show": "stats",
+      "position_mm": [
+        -34000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "ground_mine_explosive",
+      "show": "name",
+      "position_mm": [
+        -40000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "ground_mine_explosive",
+      "show": "stats",
+      "position_mm": [
+        -40000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "ground_mine_impulse",
+      "show": "name",
+      "position_mm": [
+        -46000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "ground_mine_impulse",
+      "show": "stats",
+      "position_mm": [
+        -46000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "ground_mine_shock",
+      "show": "name",
+      "position_mm": [
+        -52000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "ground_mine_shock",
+      "show": "stats",
+      "position_mm": [
+        -52000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
+    },
+    {
+      "weapon": "ground_mine_rubber",
+      "show": "name",
+      "position_mm": [
+        -58000,
+        -43550,
+        4000
+      ],
+      "height_mm": 320,
+      "yaw_deg": -90.0,
+      "color": [
+        0.85,
+        0.65,
+        0.2,
+        1.0
+      ],
+      "max_distance_mm": 60000
+    },
+    {
+      "weapon": "ground_mine_rubber",
+      "show": "stats",
+      "position_mm": [
+        -58000,
+        -44680,
+        1750
+      ],
+      "height_mm": 60,
+      "yaw_deg": -90.0,
+      "color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "max_distance_mm": 6000
     }
   ]
 }

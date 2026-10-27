@@ -118,5 +118,31 @@ TEST(SignStrokes, LongerLineSpansWiderAndStaysCentred) {
     EXPECT_NEAR(three.u_min, -three.u_max, 1e-9 * k_h);
 }
 
+TEST(SignDepth, ReliefStaysBelowDepthForEveryHeight) {
+    for (double h = 1.0; h <= 1e6; h *= 1.5) {
+        EXPECT_GT(signReliefMm(h), 0.0) << h;
+        EXPECT_LT(signReliefMm(h), signDepthMm(h)) << h;
+    }
+}
+
+TEST(SignDepth, SmallSignsGetTheMinimums) {
+    EXPECT_EQ(signReliefMm(1.0), k_sign_relief_mm);
+    EXPECT_EQ(signDepthMm(1.0), k_sign_depth_mm);
+}
+
+TEST(SignDepth, ReliefAndDepthNeverShrinkAndGrowPastTheMinimumsWithHeight) {
+    for (double h = 1.0; h <= 1e6; h *= 1.5) {
+        EXPECT_LE(signReliefMm(h), signReliefMm(h * 1.5)) << h;
+        EXPECT_LE(signDepthMm(h), signDepthMm(h * 1.5)) << h;
+        EXPECT_GE(signReliefMm(h), k_sign_relief_mm) << h;
+        EXPECT_GE(signDepthMm(h), k_sign_depth_mm) << h;
+    }
+    double const big = 1e6;
+    EXPECT_GT(signReliefMm(big), k_sign_relief_mm);
+    EXPECT_GT(signDepthMm(big), k_sign_depth_mm);
+    EXPECT_DOUBLE_EQ(signReliefMm(2.0 * big), 2.0 * signReliefMm(big));
+    EXPECT_DOUBLE_EQ(signDepthMm(2.0 * big), 2.0 * signDepthMm(big));
+}
+
 }  // namespace
 }  // namespace unbound::render

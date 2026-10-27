@@ -2179,5 +2179,206 @@ TEST(TutorialMapTest, EachStandZoneContainsItsTeamsFlagStand) {
     }
 }
 
+// -- Signs -----------------------------------------------------------------------------------
+
+/// \brief Every k_text sign of the map whose text is `text`.
+std::vector<MapSign const*> textSigns(std::string_view text) {
+    std::vector<MapSign const*> out;
+    for (MapSign const& s : tutorialMap().signs) {
+        if (s.content.source == SignSource::k_text && s.content.text == text) out.push_back(&s);
+    }
+    return out;
+}
+
+/// \brief The highest solid z, metres, of the column at (x, y) between `from_z` and 30 m above
+///   it (found by stepping 5 cm up from a solid start).
+double solidTopAbove(double x, double y, double from_z) {
+    double z = from_z;
+    while (z < from_z + 30.0 && solidAt(x, y, z + 0.05)) z += 0.05;
+    return z;
+}
+
+TEST(TutorialMapSignsTest, EachPillarCarriesItsLetterOverItsTopAboveTheStopper) {
+    std::array<char const*, 4> const letters = {"A", "B", "C", "D"};
+    for (std::size_t i = 0; i < k_pillars.size(); ++i) {
+        Pillar const& p = k_pillars[i];
+        std::vector<MapSign const*> const signs = textSigns(letters[i]);
+        ASSERT_EQ(signs.size(), 1U) << letters[i];
+        MapSign const& s = *signs[0];
+        EXPECT_LE(std::hypot(s.x_mm / 1000.0 - p.x, s.y_mm / 1000.0 - p.y), p.top_r) << letters[i];
+        double const mid = (p.from_deg + p.to_deg) / 2.0 * std::numbers::pi / 180.0;
+        double const rim = p.top_r - 0.25;
+        double const stopper_top =
+            solidTopAbove(p.x + rim * std::cos(mid), p.y + rim * std::sin(mid), k_top_z + 0.5);
+        EXPECT_GT(stopper_top, k_top_z) << "test premise: " << letters[i] << " has a stopper";
+        EXPECT_GT(s.z_mm / 1000.0, stopper_top) << letters[i];
+    }
+}
+
+TEST(TutorialMapSignsTest, TheLetterEStandsOverTheRoofAboveItsTop) {
+    std::vector<MapSign const*> const signs = textSigns("E");
+    ASSERT_EQ(signs.size(), 1U);
+    RegionAabbMm const roof = zoneBox("roof");
+    EXPECT_GE(signs[0]->x_mm, roof.min_x_mm);
+    EXPECT_LE(signs[0]->x_mm, roof.max_x_mm);
+    EXPECT_GE(signs[0]->y_mm, roof.min_y_mm);
+    EXPECT_LE(signs[0]->y_mm, roof.max_y_mm);
+    EXPECT_GT(signs[0]->z_mm / 1000.0, k_top_z);
+}
+
+TEST(TutorialMapSignsTest, TheLetterFHangsOverThePipesMiddle) {
+    std::vector<MapSign const*> const signs = textSigns("F");
+    ASSERT_EQ(signs.size(), 1U);
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    double const mid_x = (arcs.front().center_x_mm + arcs.back().center_x_mm) / 2.0;
+    double const mid_y = (arcs.front().center_y_mm + arcs.back().center_y_mm) / 2.0;
+    double const mid_z = (arcs.front().center_z_mm + arcs.back().center_z_mm) / 2.0;
+    EXPECT_LE(std::hypot(signs[0]->x_mm - mid_x, signs[0]->y_mm - mid_y), 2000.0);
+    EXPECT_GT(signs[0]->z_mm, mid_z + arcs.front().radius_mm);
+}
+
+/// \brief Whether `s` faces -y (its readable face looks south).
+bool facesSouth(MapSign const& s) {
+    if (!s.yaw_rad.has_value()) return false;
+    return std::abs(std::remainder(*s.yaw_rad + std::numbers::pi / 2.0, 2.0 * std::numbers::pi)) <
+           1e-3;
+}
+
+struct BoothSigns {
+    std::vector<MapSign const*> names;
+    std::vector<MapSign const*> stats;
+};
+
+/// \brief The name and stats signs that carry booth `b`'s weapon or suit.
+BoothSigns signsOf(tutorial::Booth const& b) {
+    BoothSigns out;
+    for (MapSign const& s : tutorialMap().signs) {
+        SignContent const& c = s.content;
+        if (b.kind == tutorial::BoothKind::k_weapon && c.weapon == b.weapon) {
+            if (c.source == SignSource::k_weapon_name) out.names.push_back(&s);
+            if (c.source == SignSource::k_weapon_stats) out.stats.push_back(&s);
+        }
+        if (b.kind == tutorial::BoothKind::k_suit && c.suit == b.suit) {
+            if (c.source == SignSource::k_suit_name) out.names.push_back(&s);
+            if (c.source == SignSource::k_suit_stats) out.stats.push_back(&s);
+        }
+    }
+    return out;
+}
+
+TEST(TutorialMapSignsTest, EveryBoothHasOneNameSignAboveAndNorthOfItsPadFacingSouth) {
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        std::string const name = tutorial::boothZoneName(b);
+        BoothSigns const signs = signsOf(b);
+        ASSERT_EQ(signs.names.size(), 1U) << name;
+        MapSign const& s = *signs.names[0];
+        EXPECT_TRUE(facesSouth(s)) << name;
+        ASSERT_TRUE(zoneNamed(name).z_span.has_value()) << name;
+        EXPECT_GT(s.z_mm, zoneNamed(name).z_span->min_mm) << name;
+        EXPECT_GT(s.y_mm, zoneBox(name).max_y_mm) << name;
+    }
+}
+
+/// \brief The box structure whose south face carries `s`: `s` within 0.3 m south of (or on) its
+///   min-y face and inside its x and z extents; nullptr without one.
+StructurePrimitive const* standUnder(MapSign const& s) {
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box) continue;
+        double const south = st.center_y_mm - st.half_y_mm;
+        if (s.y_mm > south + 10.0 || s.y_mm < south - 300.0) continue;
+        if (std::abs(s.x_mm - st.center_x_mm) > st.half_x_mm) continue;
+        if (std::abs(s.z_mm - st.center_z_mm) > st.half_z_mm) continue;
+        return &st;
+    }
+    return nullptr;
+}
+
+// The ground booths stand in rows one behind the other; each row's name tags stand higher than
+// the nearer (more southern) row's, so they clear it seen from the hall.
+TEST(TutorialMapSignsTest, GroundRowNameTagsRiseRowByRowNorthward) {
+    std::vector<std::pair<double, double>> ground_tags;  // (y, z) mm
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        MapZone const& zone = zoneNamed(tutorial::boothZoneName(b));
+        ASSERT_TRUE(zone.z_span.has_value());
+        if (zone.z_span->min_mm / 1000.0 > k_floor_tops[0] - 1.0) continue;
+        BoothSigns const signs = signsOf(b);
+        ASSERT_EQ(signs.names.size(), 1U) << zone.name;
+        ground_tags.emplace_back(signs.names[0]->y_mm, signs.names[0]->z_mm);
+    }
+    std::sort(ground_tags.begin(), ground_tags.end());
+    std::size_t rows = 1;
+    for (std::size_t i = 1; i < ground_tags.size(); ++i) {
+        auto const& [y0, z0] = ground_tags[i - 1];
+        auto const& [y1, z1] = ground_tags[i];
+        if (y1 - y0 < 1000.0) {
+            EXPECT_DOUBLE_EQ(z1, z0) << "one row at y " << y0;
+        } else {
+            ++rows;
+            EXPECT_GT(z1, z0) << "row at y " << y1 << " over the row at y " << y0;
+        }
+    }
+    EXPECT_GE(rows, 2U) << "test premise: the ground booths stand in several rows";
+}
+
+TEST(TutorialMapSignsTest, EveryBoothHasOneStatsSignOnTheSouthFaceOfAStandBehindItsPad) {
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        std::string const name = tutorial::boothZoneName(b);
+        BoothSigns const signs = signsOf(b);
+        ASSERT_EQ(signs.stats.size(), 1U) << name;
+        MapSign const& s = *signs.stats[0];
+        EXPECT_TRUE(facesSouth(s)) << name;
+        StructurePrimitive const* stand = standUnder(s);
+        ASSERT_NE(stand, nullptr) << name;
+        EXPECT_GE(stand->center_y_mm - stand->half_y_mm, zoneBox(name).max_y_mm - 1.0) << name;
+    }
+}
+
+TEST(TutorialMapSignsTest, StandFootprintsOverlapNoPadAndNoOtherStand) {
+    struct Placed {
+        std::string name;
+        StructurePrimitive const* stand;
+    };
+    std::vector<Placed> stands;
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        BoothSigns const signs = signsOf(b);
+        ASSERT_EQ(signs.stats.size(), 1U) << tutorial::boothZoneName(b);
+        StructurePrimitive const* stand = standUnder(*signs.stats[0]);
+        ASSERT_NE(stand, nullptr) << tutorial::boothZoneName(b);
+        stands.push_back({tutorial::boothZoneName(b), stand});
+    }
+    auto overlaps = [](double a0, double a1, double b0, double b1) { return a0 < b1 && b0 < a1; };
+    for (std::size_t i = 0; i < stands.size(); ++i) {
+        StructurePrimitive const& a = *stands[i].stand;
+        double const a_bottom = a.center_z_mm - a.half_z_mm;
+        double const a_top = a.center_z_mm + a.half_z_mm;
+        for (tutorial::Booth const& b : tutorial::booths()) {
+            std::string const pad = tutorial::boothZoneName(b);
+            MapZone const& zone = zoneNamed(pad);
+            if (!overlaps(a_bottom, a_top, zone.z_span->min_mm, zone.z_span->max_mm)) continue;
+            RegionAabbMm const box = zoneBox(pad);
+            EXPECT_FALSE(overlaps(a.center_x_mm - a.half_x_mm, a.center_x_mm + a.half_x_mm,
+                                  box.min_x_mm, box.max_x_mm) &&
+                         overlaps(a.center_y_mm - a.half_y_mm, a.center_y_mm + a.half_y_mm,
+                                  box.min_y_mm, box.max_y_mm))
+                << stands[i].name << " stand / " << pad << " pad";
+        }
+        for (std::size_t j = i + 1; j < stands.size(); ++j) {
+            StructurePrimitive const& c = *stands[j].stand;
+            if (&a == &c) {
+                ADD_FAILURE() << stands[i].name << " and " << stands[j].name << " share a stand";
+                continue;
+            }
+            EXPECT_FALSE(overlaps(a_bottom, a_top, c.center_z_mm - c.half_z_mm,
+                                  c.center_z_mm + c.half_z_mm) &&
+                         overlaps(a.center_x_mm - a.half_x_mm, a.center_x_mm + a.half_x_mm,
+                                  c.center_x_mm - c.half_x_mm, c.center_x_mm + c.half_x_mm) &&
+                         overlaps(a.center_y_mm - a.half_y_mm, a.center_y_mm + a.half_y_mm,
+                                  c.center_y_mm - c.half_y_mm, c.center_y_mm + c.half_y_mm))
+                << stands[i].name << " / " << stands[j].name;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
