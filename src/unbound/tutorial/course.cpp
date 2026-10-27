@@ -73,6 +73,7 @@ std::vector<RequiredZone> requiredZones() {
                                         k_bot_medium_b_zone_name, k_bot_ring_zone_name}) {
         out.push_back(RequiredZone{std::string(name), true, std::nullopt});
     }
+    out.push_back(RequiredZone{std::string(k_crater_glow_zone_name), true, std::nullopt});
     return out;
 }
 
@@ -312,6 +313,7 @@ CourseMap resolveCourseMap(GameMap const& map) {
     course.bot_medium_a = findZone(map, k_bot_medium_a_zone_name).value_or(0);
     course.bot_medium_b = findZone(map, k_bot_medium_b_zone_name).value_or(0);
     course.bot_ring = findZone(map, k_bot_ring_zone_name).value_or(0);
+    course.glow_zone = findZone(map, k_crater_glow_zone_name).value_or(0);
 
     for (std::string_view const name : {k_start_zone_name, k_boss_zone_name}) {
         std::optional<std::size_t> const zone = findZone(map, name);

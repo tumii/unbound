@@ -137,8 +137,15 @@ class TutorialDirector {
     ///   ("pipe_mouth", "top_floor"); k_booths (k_booth_used) once a booth was applied since its
     ///   entry; k_bots (k_bots_destroyed) once every target bot died at least once since they
     ///   spawned (any DeathEvent with that victim, or the body gone); k_loadout
-    ///   (k_loadout_visited) on app_state.loadout_screen_visited. Entering k_done (after
-    ///   k_loadout) completes the course (view().completed). Each tick the ego enters the
+    ///   (k_loadout_visited) on app_state.loadout_screen_visited; k_tunnel and k_volcano in their
+    ///   target zones ("tunnel_entrance", "volcano_bottom"; completing k_volcano makes the volcano
+    ///   bottom the respawn anchor and pickable); k_grab (k_flag_grabbed) on an events.flags entry
+    ///   of kind k_grabbed with agent 0 and flag_team k_core_team, in any tick since its entry
+    ///   (the entering tick's events excluded); k_capture (k_flag_captured) on an events.flags
+    ///   entry of kind k_captured with agent 0 since its entry (any flag_team; a timed
+    ///   k_returned has agent 0 too and never counts). Entering k_done (after k_capture)
+    ///   completes the course (view().completed). A carrier's death follows the game's flag
+    ///   rules; the director does nothing special. Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
     ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
     ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
@@ -294,6 +301,11 @@ class TutorialDirector {
     std::vector<std::size_t> m_booth_queue;
     /// \brief A booth was applied since the active step's entry.
     bool m_booth_used = false;
+    /// \brief An ego k_grabbed FlagEvent on a k_core_team flag was seen since the active step's
+    ///   entry.
+    bool m_flag_grabbed = false;
+    /// \brief An ego k_captured FlagEvent was seen since the active step's entry.
+    bool m_flag_captured = false;
     /// \brief pickableSpawnZones(), ascending, unique.
     std::vector<std::size_t> m_pickable_spawn_zones;
     /// \brief Per entry of m_pickable_spawn_zones: the phase whose completion unlocked it.
