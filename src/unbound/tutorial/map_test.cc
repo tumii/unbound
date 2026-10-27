@@ -236,6 +236,7 @@ TEST(TutorialMapTest, NoGrooveWhereTheVolcanoMeetsTheValley) {
 
 TEST(TutorialMapTest, CdBandIsNearlyFlat) {
     for (double x = 60.0; x <= 138.0; x += 2.0) {
+        if (std::abs(x - 79.0) <= 5.0 || std::abs(x - 119.0) <= 5.0) continue;
         EXPECT_NEAR(surface(x, -k_y_n), k_lowland_z, 0.6) << "x=" << x;
     }
 }
@@ -282,6 +283,66 @@ TEST(TutorialMapTest, SlabRoomsAndDoorways) {
     EXPECT_NEAR(surface(132.0, 0.0), k_top_z, 0.001);
 }
 
+// The roof's footprint (ROOF_X, |y| <= ROOF_HALF_Y in the generator), which the outer shell
+// closes from the slab up to the roof.
+constexpr double k_roof_x0 = 70.0;
+constexpr double k_roof_x1 = 156.5;
+constexpr double k_roof_half_y = 15.0;
+constexpr double k_door_h = 4.0;
+
+TEST(TutorialMapTest, TheEastBlocksOuterShellIsClosedAboveTheDoors) {
+    auto const expect_shell = [](double out_x, double out_y, double in_x, double in_y) {
+        for (double z = k_floor_z + k_door_h + 1.0; z <= k_top_z - 2.0; z += 1.0) {
+            EXPECT_TRUE(solidAt(out_x + 0.6 * in_x, out_y + 0.6 * in_y, z))
+                << out_x << "," << out_y << "," << z;
+        }
+    };
+    for (double x = k_roof_x0 + 1.0; x <= k_roof_x1 - 1.0; x += 1.0) {
+        expect_shell(x, k_roof_half_y + 0.5, 0.0, -1.0);
+        expect_shell(x, -k_roof_half_y - 0.5, 0.0, 1.0);
+    }
+    for (double y = -k_roof_half_y + 1.0; y <= k_roof_half_y - 1.0; y += 1.0) {
+        expect_shell(k_roof_x0 - 0.5, y, 1.0, 0.0);
+        expect_shell(k_roof_x1 + 0.5, y, -1.0, 0.0);
+    }
+    EXPECT_FALSE(solidAt(132.0, k_roof_half_y - 0.5, k_floor_z + 2.0)) << "north door";
+    EXPECT_FALSE(solidAt(k_roof_x0 + 0.5, 0.0, k_floor_z + 2.0)) << "west entry";
+}
+
+TEST(TutorialMapTest, TheRoofReachesTheEastMostLegAWall) {
+    for (double y : {-k_roof_half_y + 1.0, 0.0, k_roof_half_y - 1.0}) {
+        EXPECT_NEAR(
+            spawnSurfaceHeight(tutorialMap(), (k_roof_x1 - 0.5) * 1000.0 * mm, y * 1000.0 * mm)
+                .numerical_value_in(mm),
+            k_top_z * 1000.0, 1.0)
+            << y;
+    }
+}
+
+// Each pad is a flat raised top in the C-D band; one cell (2 m) outside it the band lies lower by
+// at least half the pad's rise.
+TEST(TutorialMapTest, TheCdBandPadsAreFlatRaisedSteps) {
+    constexpr double k_pad_half_x = 3.0;
+    constexpr double k_pad_half_y = 2.0;
+    for (double px : {79.0, 119.0}) {
+        double const top = topLayer(tutorialMap(), px, -k_y_n);
+        EXPECT_GT(top, k_lowland_z + k_quantum) << px;
+        for (double dx = -k_pad_half_x; dx <= k_pad_half_x; dx += 1.0) {
+            for (double dy = -k_pad_half_y; dy <= k_pad_half_y; dy += 1.0) {
+                EXPECT_NEAR(topLayer(tutorialMap(), px + dx, -k_y_n + dy), top, k_quantum)
+                    << px + dx << "," << dy;
+            }
+        }
+        double const rise = top - k_lowland_z;
+        for (auto [dx, dy] :
+             {std::pair{k_pad_half_x + 2.0, 0.0}, std::pair{-k_pad_half_x - 2.0, 0.0},
+              std::pair{0.0, k_pad_half_y + 2.0}, std::pair{0.0, -k_pad_half_y - 2.0}}) {
+            EXPECT_LE(topLayer(tutorialMap(), px + dx, -k_y_n + dy), top - rise / 2.0)
+                << px + dx << "," << dy;
+        }
+    }
+}
+
 // -- Pillars ---------------------------------------------------------------------------------
 
 struct Pillar {
@@ -290,10 +351,10 @@ struct Pillar {
     double from_deg, to_deg;
 };
 std::array<Pillar, 4> const k_pillars = {
-    Pillar{"pillar_a", k_x_a, k_y_n, k_r_a, 90.0, 0.0},
-    Pillar{"pillar_b", k_x_b, k_y_n, k_r_cap, 180.0, 90.0},
-    Pillar{"pillar_c", k_x_b, -k_y_n, k_r_cap, 270.0, 180.0},
-    Pillar{"pillar_d", k_x_a, -k_y_n, k_r_a, 0.0, -90.0},
+    Pillar{"pillar_a", k_x_a, k_y_n, k_r_a, 150.0, -30.0},
+    Pillar{"pillar_b", k_x_b, k_y_n, k_r_cap, 240.0, 60.0},
+    Pillar{"pillar_c", k_x_b, -k_y_n, k_r_cap, -30.0, -210.0},
+    Pillar{"pillar_d", k_x_a, -k_y_n, k_r_a, 60.0, -120.0},
 };
 
 TEST(TutorialMapTest, PillarTopsCapsAndStoppers) {
@@ -593,53 +654,53 @@ std::vector<StructurePrimitive> legAWalls() {
     return walls;
 }
 
-/// \brief The x of the plan line from the roof's NE corner to A's centre at `y_mm`.
-double legALineX(double y_mm) {
-    RegionAabbMm const roof = zoneBox("roof");
-    RegionPoint const a = zoneCentre("pillar_a");
-    double const t = (y_mm - roof.max_y_mm) / (a.y_mm - roof.max_y_mm);
-    return roof.max_x_mm + t * (a.x_mm - roof.max_x_mm);
+/// \brief Whether wall `w` lies west of the leg A walls' mean x (its rider face is then its east
+///   face).
+bool westOfLegAMidline(StructurePrimitive const& w) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    double sum = 0.0;
+    for (StructurePrimitive const& v : walls) sum += v.center_x_mm;
+    return w.center_x_mm < sum / static_cast<double>(walls.size());
 }
 
-/// \brief Whether wall `w` lies west of the leg A line (its rider face is then its east face).
-bool westOfLegALine(StructurePrimitive const& w) {
-    return w.center_x_mm < legALineX(w.center_y_mm);
-}
-
-TEST(TutorialMapLegsTest, ThreeFlyingWallsAlternateAboutTheLineFromTheRoofToA) {
+TEST(TutorialMapLegsTest, ThreeFlyingWallsAlternateAboutTheirMidline) {
     std::vector<StructurePrimitive> const walls = legAWalls();
     ASSERT_EQ(walls.size(), 3U);
     for (StructurePrimitive const& w : walls) {
         EXPECT_GT(w.half_z_mm, 0.0) << "the top lies above the lower edge";
         EXPECT_GE(w.center_z_mm - w.half_z_mm, k_top_z_mm + 5000.0);
     }
-    EXPECT_TRUE(westOfLegALine(walls[0]));
-    EXPECT_FALSE(westOfLegALine(walls[1]));
-    EXPECT_TRUE(westOfLegALine(walls[2]));
+    EXPECT_TRUE(westOfLegAMidline(walls[0]));
+    EXPECT_FALSE(westOfLegAMidline(walls[1]));
+    EXPECT_TRUE(westOfLegAMidline(walls[2]));
 }
 
-/// \brief The leg E orbs: spheres whose centres lie within 0.5 m (plan) of the segment from D's
-///   centre to the roof's SE corner, ordered from D toward the roof.
+/// \brief The leg E orbs: spheres centred above TOP_Z.
 std::vector<StructurePrimitive> legEOrbs() {
-    RegionPoint const d = zoneCentre("pillar_d");
-    RegionAabbMm const roof = zoneBox("roof");
-    double const ex = roof.max_x_mm - d.x_mm;
-    double const ey = roof.min_y_mm - d.y_mm;
-    double const len2 = ex * ex + ey * ey;
-    std::vector<std::pair<double, StructurePrimitive>> found;
-    for (StructurePrimitive const& st : tutorialMap().structures) {
-        if (st.kind != StructureKind::k_sphere) continue;
-        double const t = std::clamp(
-            ((st.center_x_mm - d.x_mm) * ex + (st.center_y_mm - d.y_mm) * ey) / len2, 0.0, 1.0);
-        double const off =
-            std::hypot(st.center_x_mm - (d.x_mm + t * ex), st.center_y_mm - (d.y_mm + t * ey));
-        if (off <= 500.0) found.emplace_back(t, st);
-    }
-    std::sort(found.begin(), found.end(),
-              [](auto const& a, auto const& b) { return a.first < b.first; });
     std::vector<StructurePrimitive> orbs;
-    for (auto const& f : found) orbs.push_back(f.second);
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind == StructureKind::k_sphere && st.center_z_mm > k_top_z_mm) orbs.push_back(st);
+    }
     return orbs;
+}
+
+/// \brief The leg E swing paths from D, orbs in path order: the large orb (greatest radius)
+///   alone, then the small orbs ordered by plan distance from D's centre.
+std::array<std::vector<StructurePrimitive>, 2> legEPaths() {
+    std::vector<StructurePrimitive> orbs = legEOrbs();
+    auto const large = std::max_element(
+        orbs.begin(), orbs.end(), [](StructurePrimitive const& a, StructurePrimitive const& b) {
+            return a.radius_mm < b.radius_mm;
+        });
+    std::vector<StructurePrimitive> one{*large};
+    orbs.erase(large);
+    RegionPoint const d = zoneCentre("pillar_d");
+    std::sort(orbs.begin(), orbs.end(),
+              [&](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return std::hypot(a.center_x_mm - d.x_mm, a.center_y_mm - d.y_mm) <
+                         std::hypot(b.center_x_mm - d.x_mm, b.center_y_mm - d.y_mm);
+              });
+    return {one, orbs};
 }
 
 double distanceMm(double ax, double ay, double az, StructurePrimitive const& b) {
@@ -652,21 +713,35 @@ double grappleRangeMm() {
     return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->range.numerical_value_in(mm);
 }
 
-TEST(TutorialMapLegsTest, ThreeOrbsStepDownFromDTowardTheRoofWithinGrappleRange) {
-    std::vector<StructurePrimitive> const orbs = legEOrbs();
-    ASSERT_EQ(orbs.size(), 3U);
-    for (std::size_t i = 0; i < orbs.size(); ++i) {
-        EXPECT_GT(orbs[i].center_z_mm, k_top_z_mm) << i;
-        if (i > 0) {
-            EXPECT_LT(orbs[i].center_z_mm, orbs[i - 1].center_z_mm) << i;
-            EXPECT_LT(distanceMm(orbs[i - 1].center_x_mm, orbs[i - 1].center_y_mm,
-                                 orbs[i - 1].center_z_mm, orbs[i]),
-                      grappleRangeMm())
-                << i;
-        }
-    }
+TEST(TutorialMapLegsTest, OneLargeOrbWestAndTwoSmallOrbsEastLeadFromDToTheRoof) {
+    ASSERT_EQ(legEOrbs().size(), 3U);
+    std::array<std::vector<StructurePrimitive>, 2> const paths = legEPaths();
+    ASSERT_EQ(paths[1].size(), 2U);
     RegionPoint const d = zoneCentre("pillar_d");
-    EXPECT_LT(distanceMm(d.x_mm, d.y_mm, k_top_z_mm, orbs[0]), grappleRangeMm());
+    EXPECT_LT(paths[0][0].center_x_mm, d.x_mm);
+    for (StructurePrimitive const& o : paths[1]) {
+        EXPECT_LT(o.radius_mm, paths[0][0].radius_mm);
+        EXPECT_GE(o.center_x_mm, d.x_mm - 1000.0);
+    }
+    RegionAabbMm const roof = zoneBox("roof");
+    for (std::size_t p = 0; p < paths.size(); ++p) {
+        std::vector<StructurePrimitive> const& orbs = paths[p];
+        EXPECT_LT(distanceMm(d.x_mm, d.y_mm, k_top_z_mm, orbs[0]), grappleRangeMm()) << p;
+        for (std::size_t i = 0; i < orbs.size(); ++i) {
+            EXPECT_GT(orbs[i].center_z_mm, k_top_z_mm) << p << " " << i;
+            if (i > 0) {
+                EXPECT_LE(orbs[i].center_z_mm, orbs[i - 1].center_z_mm) << p << " " << i;
+                EXPECT_LT(distanceMm(orbs[i - 1].center_x_mm, orbs[i - 1].center_y_mm,
+                                     orbs[i - 1].center_z_mm, orbs[i]),
+                          grappleRangeMm())
+                    << p << " " << i;
+            }
+        }
+        StructurePrimitive const& last = orbs.back();
+        double const ex = std::clamp(last.center_x_mm, roof.min_x_mm, roof.max_x_mm);
+        double const ey = std::clamp(last.center_y_mm, roof.min_y_mm, roof.max_y_mm);
+        EXPECT_LT(distanceMm(ex, ey, k_top_z_mm, last), grappleRangeMm()) << p;
+    }
 }
 
 TEST(TutorialMapLegsTest, TheBowlZoneLiesBelowThePillarTops) {
@@ -682,6 +757,83 @@ TEST(TutorialMapLegsTest, ASpawnZoneIsLinkedToTheRoofEdge) {
                             [&](SpawnZone const& s) { return s.zone_index == index; }));
 }
 
+TEST(TutorialMapLegsTest, TheRoofZoneEndsAtTheEastMostLegAWall) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_FALSE(walls.empty());
+    double east = walls.front().center_x_mm + walls.front().half_x_mm;
+    for (StructurePrimitive const& w : walls) east = std::max(east, w.center_x_mm + w.half_x_mm);
+    EXPECT_NEAR(zoneBox("roof").max_x_mm, east, 1.0);
+}
+
+/// \brief The spawn zone linked to the course zone `name`, or null.
+SpawnZone const* spawnZoneFor(std::string_view name) {
+    auto const index = static_cast<std::int32_t>(&zoneNamed(name) - tutorialMap().zones.data());
+    auto const it = std::find_if(tutorialMap().spawn_zones.begin(), tutorialMap().spawn_zones.end(),
+                                 [&](SpawnZone const& s) { return s.zone_index == index; });
+    return it == tutorialMap().spawn_zones.end() ? nullptr : &*it;
+}
+
+bool spawnHolds(SpawnZone const& s, double x_m, double y_m) {
+    return pointInOrOnPlanShape(tutorialMap(), s.footprint, x_m * 1000.0, y_m * 1000.0);
+}
+
+/// \brief Expects `s` to hold (cx, cy) and eight points `r` metres from it.
+void expectSpawnHoldsDisc(SpawnZone const& s, double cx, double cy, double r, char const* what) {
+    EXPECT_TRUE(spawnHolds(s, cx, cy)) << what;
+    for (int i = 0; i < 8; ++i) {
+        double const a = i * std::numbers::pi / 4.0;
+        EXPECT_TRUE(spawnHolds(s, cx + r * std::cos(a), cy + r * std::sin(a))) << what << " " << i;
+    }
+}
+
+TEST(TutorialMapLegsTest, PillarTopSpawnZonesCoverTheTopToWithinOneAndAHalfMetresOfItsRim) {
+    for (Pillar const& p : k_pillars) {
+        SpawnZone const* s = spawnZoneFor(p.zone);
+        ASSERT_NE(s, nullptr) << p.zone;
+        RegionPoint const c = zoneCentre(p.zone);
+        EXPECT_TRUE(spawnHolds(*s, c.x_mm / 1000.0, c.y_mm / 1000.0)) << p.zone;
+        expectSpawnHoldsDisc(*s, p.x, p.y, p.top_r - 1.5, p.zone);
+    }
+}
+
+TEST(TutorialMapLegsTest, TheRoofSpawnZoneCoversTheRoofToWithinOneAndAHalfMetresOfItsEdge) {
+    SpawnZone const* s = spawnZoneFor("roof");
+    ASSERT_NE(s, nullptr);
+    RegionPoint const c = zoneCentre("roof");
+    EXPECT_TRUE(spawnHolds(*s, c.x_mm / 1000.0, c.y_mm / 1000.0));
+    double const x0 = k_roof_x0 + 1.5;
+    double const x1 = k_roof_x1 - 1.5;
+    double const y1 = k_roof_half_y - 1.5;
+    for (int i = 0; i <= 8; ++i) {
+        double const x = x0 + (x1 - x0) * i / 8.0;
+        double const y = -y1 + 2.0 * y1 * i / 8.0;
+        EXPECT_TRUE(spawnHolds(*s, x, y1)) << x;
+        EXPECT_TRUE(spawnHolds(*s, x, -y1)) << x;
+        EXPECT_TRUE(spawnHolds(*s, x0, y)) << y;
+        EXPECT_TRUE(spawnHolds(*s, x1, y)) << y;
+    }
+}
+
+TEST(TutorialMapLegsTest, TheVolcanoBottomSpawnZoneCoversTheBottomToWithinOneAndAHalfMetres) {
+    constexpr double k_volcano_bottom_r = 8.0;
+    SpawnZone const* s = spawnZoneFor("volcano_bottom");
+    ASSERT_NE(s, nullptr);
+    RegionPoint const c = zoneCentre("volcano_bottom");
+    EXPECT_TRUE(spawnHolds(*s, c.x_mm / 1000.0, c.y_mm / 1000.0));
+    expectSpawnHoldsDisc(*s, k_crater_x, k_crater_y, k_volcano_bottom_r - 1.5, "volcano_bottom");
+}
+
+// A pick on roof_edge's disc, which the roof's spawn zone also holds, meets roof_edge first.
+TEST(TutorialMapLegsTest, TheRoofEdgeSpawnZoneComesBeforeTheRoofsThatHoldsIt) {
+    SpawnZone const* edge = spawnZoneFor("roof_edge");
+    SpawnZone const* roof = spawnZoneFor("roof");
+    ASSERT_NE(edge, nullptr);
+    ASSERT_NE(roof, nullptr);
+    EXPECT_LT(edge, roof);
+    RegionPoint const a = planShapeAnchorMm(edge->footprint, tutorialMap().region_points);
+    EXPECT_TRUE(spawnHolds(*roof, a.x_mm / 1000.0, a.y_mm / 1000.0));
+}
+
 // -- Legs A, C and E: physics --------------------------------------------------------------
 
 // The rider starts 1 m off the rider face drifting north along it and 2 m/s toward it: the side
@@ -693,7 +845,7 @@ TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAnd
     for (suit::SuitType const suit : k_suits) {
         for (std::size_t i = 0; i < walls.size(); ++i) {
             StructurePrimitive const& w = walls[i];
-            bool const west = westOfLegALine(w);
+            bool const west = westOfLegAMidline(w);
             double const face_x = west ? w.center_x_mm + w.half_x_mm : w.center_x_mm - w.half_x_mm;
             course_dims::Maneuver m;
             m.suit = suit;
@@ -723,41 +875,45 @@ TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAnd
     }
 }
 
-TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbInEverySuit) {
-    std::vector<StructurePrimitive> const orbs = legEOrbs();
-    ASSERT_FALSE(orbs.empty());
-    StructurePrimitive const& orb = orbs[0];
+TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbOfEitherPathInEverySuit) {
+    std::array<std::vector<StructurePrimitive>, 2> const paths = legEPaths();
+    ASSERT_FALSE(paths[1].empty());
     RegionPoint const d = zoneCentre("pillar_d");
-    for (suit::SuitType const suit : k_suits) {
-        course_dims::Maneuver m;
-        m.suit = suit;
-        m.weapons = course_dims::k_probe_weapons;
-        m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_grapple;
-        m.feet_x_mm = std::llround(d.x_mm);
-        m.feet_y_mm = std::llround(d.y_mm);
-        m.feet_z_mm = toMm(k_top_z + 0.5);
-        m.max_ticks = 301;
-        std::optional<course_dims::Sample> start;
-        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
-            tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
-                if (!start.has_value()) start = last;
-                double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
-                double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
-                double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
-                PlayerInputState in;
-                in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
-                in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
-                in.controls.aim_target =
-                    Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
-                                           exactLengthFromMm(std::llround(orb.center_y_mm)),
-                                           exactLengthFromMm(std::llround(orb.center_z_mm))};
-                in.intents.throw_held = t < 60;
-                return in;
-            });
-        ASSERT_GT(samples.size(), 61U);
-        EXPECT_TRUE(std::any_of(samples.begin() + 61, samples.end(),
-                                [](course_dims::Sample const& s) { return s.grapple_attached; }))
-            << "suit " << static_cast<int>(suit);
+    for (std::size_t p = 0; p < paths.size(); ++p) {
+        StructurePrimitive const& orb = paths[p][0];
+        for (suit::SuitType const suit : k_suits) {
+            course_dims::Maneuver m;
+            m.suit = suit;
+            m.weapons = course_dims::k_probe_weapons;
+            m.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+                weapon::WeaponType::k_grapple;
+            m.feet_x_mm = std::llround(d.x_mm);
+            m.feet_y_mm = std::llround(d.y_mm);
+            m.feet_z_mm = toMm(k_top_z + 0.5);
+            m.max_ticks = 301;
+            std::optional<course_dims::Sample> start;
+            std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+                tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+                    if (!start.has_value()) start = last;
+                    double const dx = orb.center_x_mm - static_cast<double>(start->x_mm);
+                    double const dy = orb.center_y_mm - static_cast<double>(start->y_mm);
+                    double const dz = orb.center_z_mm - (static_cast<double>(start->z_mm) + 1500.0);
+                    PlayerInputState in;
+                    in.controls.view_yaw = yawToQuantum(std::atan2(dy, dx));
+                    in.controls.view_pitch = pitchToQuantum(std::atan2(dz, std::hypot(dx, dy)));
+                    in.controls.aim_target =
+                        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(orb.center_x_mm)),
+                                               exactLengthFromMm(std::llround(orb.center_y_mm)),
+                                               exactLengthFromMm(std::llround(orb.center_z_mm))};
+                    in.intents.throw_held = t < 60;
+                    return in;
+                });
+            ASSERT_GT(samples.size(), 61U);
+            EXPECT_TRUE(
+                std::any_of(samples.begin() + 61, samples.end(),
+                            [](course_dims::Sample const& s) { return s.grapple_attached; }))
+                << "path " << p << " suit " << static_cast<int>(suit);
+        }
     }
 }
 

@@ -1610,6 +1610,39 @@ TEST(TutorialDirectorMapTest, APickAtTheRoofAnchorIsAcceptedAndTheNextRespawnLan
     expectRespawn(h, suit::SuitType::k_heavy, roof, tutorial::Phase::k_leg_e);
 }
 
+// roof_edge's disc lies inside the roof's spawn zone too; the lowest spawn-zone index wins, and the
+// respawn lands at roof_edge's anchor, not the roof's.
+TEST(TutorialDirectorMapTest, APickAtTheRoofEdgeAnchorResolvesToTheRoofEdge) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    std::optional<std::size_t> edge;
+    for (std::size_t s = 0; s < tutorialMap().spawn_zones.size(); ++s) {
+        std::int32_t const z = spawnZone(s).zone_index;
+        if (z >= 0 && tutorialMap().zones[static_cast<std::size_t>(z)].name == "roof_edge")
+            edge = s;
+    }
+    ASSERT_TRUE(edge.has_value());
+    std::size_t const roof = respawnAfter(tutorial::Phase::k_leg_e);
+    ASSERT_NE(*edge, roof);
+    ASSERT_NE(std::ranges::find(h.director.pickableSpawnZones(), *edge),
+              h.director.pickableSpawnZones().end());
+    ASSERT_NE(std::ranges::find(h.director.pickableSpawnZones(), roof),
+              h.director.pickableSpawnZones().end());
+    pickSpawnZone(h, *edge, suit::SuitType::k_light);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    RegionPoint const at =
+        planShapeAnchorMm(spawnZone(*edge).footprint, tutorialMap().region_points);
+    RegionPoint const roof_at =
+        planShapeAnchorMm(spawnZone(roof).footprint, tutorialMap().region_points);
+    double const to_edge = std::hypot(xMm(*h.ego()) - at.x_mm, yMm(*h.ego()) - at.y_mm);
+    double const to_roof = std::hypot(xMm(*h.ego()) - roof_at.x_mm, yMm(*h.ego()) - roof_at.y_mm);
+    EXPECT_LT(to_edge, to_roof);
+    EXPECT_TRUE(insideFootprint(spawnZone(*edge).footprint, *h.ego()));
+}
+
 TEST(TutorialDirectorMapTest, APickAtTheVolcanoBottomAnchorIsAcceptedAfterTheTunnel) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_grab);
@@ -2843,10 +2876,16 @@ TEST(TutorialDirectorViewTest, APortNumberOutsideThirdViewCountsForNothing) {
 
 // -- respawn generation and heading --------------------------------------------------------------
 
-// The first spawn zone (map order) whose footprint holds the ego.
-std::optional<std::size_t> spawnZoneHoldingEgo(Harness const& h) {
-    for (std::size_t s = 0; s < tutorialMap().spawn_zones.size(); ++s) {
-        if (insideFootprint(spawnZone(s).footprint, *h.ego())) return s;
+// The director's respawn spawn zone while `phase` is active (director.hpp): the respawn_after zone
+// of the latest earlier row that has one (each phase advance moves the anchor there); the ego,
+// just respawned, stands in it.
+std::optional<std::size_t> respawnZoneDuring(Harness const& h, tutorial::Phase phase) {
+    for (int p = static_cast<int>(phase) - 1; p >= 0; --p) {
+        std::optional<std::size_t> const zone =
+            tutorialCourse().respawn_after[static_cast<std::size_t>(p)];
+        if (!zone.has_value()) continue;
+        EXPECT_TRUE(insideFootprint(spawnZone(*zone).footprint, *h.ego())) << p;
+        return zone;
     }
     return std::nullopt;
 }
@@ -2854,7 +2893,7 @@ std::optional<std::size_t> spawnZoneHoldingEgo(Harness const& h) {
 // The heading from the ego's respawn zone anchor to the centre of `phase`'s face zone, computed
 // from the map's own coordinates.
 double expectedRespawnYaw(Harness const& h, tutorial::Phase phase) {
-    std::optional<std::size_t> const spawn = spawnZoneHoldingEgo(h);
+    std::optional<std::size_t> const spawn = respawnZoneDuring(h, phase);
     EXPECT_TRUE(spawn.has_value());
     RegionPoint const anchor =
         planShapeAnchorMm(spawnZone(spawn.value_or(0)).footprint, tutorialMap().region_points);
