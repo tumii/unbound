@@ -62,6 +62,7 @@ TUNNEL_WALL_T = CELL_M + 1.0
 Y_MID = (TUNNEL_Y0 + TUNNEL_Y1) / 2
 HALF_PIPE_R = 2.0
 HALF_PIPE_T = 0.3
+R_OUT = HALF_PIPE_R + HALF_PIPE_T
 HALF_PIPE_LANE_DX = 3.0
 HALF_PIPE_SEGMENT_MAX = 20.0
 BEND_R = 3.0
@@ -332,6 +333,7 @@ def sample_y(iy):
     return (iy - (NY - 1) / 2) * CELL_M
 
 
+Y_END = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
 HALL_X = (sample_x(0) + WALL_T, SW_X1 - WALL_T)
 FLOOR_LEN = (HALL_X[1] - HALL_X[0]) / 4
 
@@ -940,49 +942,76 @@ def groove_bend(cx, cy, yaw_deg):
 
 
 def half_pipe():
-    """The tunnel's half pipe, its centre line: x = TUNNEL_X + HALF_PIPE_LANE_DX from TUNNEL_Y0 to
-    Y_MID - BEND_R; a bend about (TUNNEL_X, Y_MID - BEND_R) turning west to (TUNNEL_X, Y_MID); a
-    bend about (TUNNEL_X, Y_MID + BEND_R) turning back north (authored as its reverse, south then
-    east, since bends sweep counter-clockwise); x = TUNNEL_X - HALF_PIPE_LANE_DX from
-    Y_MID + BEND_R to TUNNEL_Y1.
+    """The tunnel's half pipe, its centre line: x = TUNNEL_X + HALF_PIPE_LANE_DX from
+    TUNNEL_Y0 + R_OUT to Y_MID - BEND_R; a bend about (TUNNEL_X, Y_MID - BEND_R) turning west to
+    (TUNNEL_X, Y_MID); a bend about (TUNNEL_X, Y_MID + BEND_R) turning back north (authored as
+    its reverse, south then east, since bends sweep counter-clockwise); x = TUNNEL_X -
+    HALF_PIPE_LANE_DX from Y_MID + BEND_R to Y_END - R_OUT (Y_END the cavity's last sample row).
+    The south lane's first arc carries "bowl_ends": "start" and the north lane's last arc
+    "bowl_ends": "end" (both with the section's sweep written as starting at -90 degrees, the
+    form bowl ends require), so each lane ends in a bowl whose outer surface reaches TUNNEL_Y0 (the
+    sill's north face) resp. Y_END (the cap's south face).
     Every record is styled TUNNEL_STYLE.
     Requires HALF_PIPE_LANE_DX == BEND_R, so the S joins both lanes."""
-    return tunnel_styled(groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0, Y_MID - BEND_R)
-                         + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
-                            groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)]
-                         + groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, TUNNEL_Y1))
+    south = groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0 + R_OUT, Y_MID - BEND_R)
+    north = groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, Y_END - R_OUT)
+    south[0].update({"bowl_ends": "start", "sweep_start_deg": -90.0})
+    north[-1].update({"bowl_ends": "end", "sweep_start_deg": -90.0})
+    return tunnel_styled(south + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),
+                                  groove_bend(TUNNEL_X, Y_MID + BEND_R, 180.0)] + north)
 
 
-def bend_strip_edges():
-    """The u (distance from TUNNEL_X) edges of the walkway strips beside a bend's outer side:
-    0, then each next edge b after a with b^2 - a^2 = (BEND_R + r_out)^2 - (BEND_R +
-    HALF_PIPE_R)^2 (r_out = HALF_PIPE_R + HALF_PIPE_T), capped at TUNNEL_HALF_W. A strip [a, b]
-    whose top meets the shell's outer face at u = b then stays outside the groove's inner face
-    at u = a: it ends inside the shell."""
-    r_out = BEND_R + HALF_PIPE_R + HALF_PIPE_T
-    slack = r_out ** 2 - (BEND_R + HALF_PIPE_R) ** 2
+def strip_edges(bend_r, cap):
+    """u edges of the floor strips beside a groove curve of centre radius bend_r: 0, then each
+    next edge b after a with b^2 - a^2 = (bend_r + R_OUT)^2 - (bend_r + HALF_PIPE_R)^2, the last
+    capped at cap. A strip [a, b] whose top meets the shell's outer face at u = b stays outside
+    the groove's inner face at u = a."""
+    slack = (bend_r + R_OUT) ** 2 - (bend_r + HALF_PIPE_R) ** 2
     edges = [0.0]
-    while edges[-1] < TUNNEL_HALF_W:
-        edges.append(min(TUNNEL_HALF_W, math.sqrt(edges[-1] ** 2 + slack)))
+    while edges[-1] < cap:
+        edges.append(min(cap, math.sqrt(edges[-1] ** 2 + slack)))
     return edges
+
+
+def bowl_floor(lane_x, end_y, centre_y):
+    """The floor boxes around the bowl centred at (lane_x, centre_y) that closes a lane at the
+    tunnel end end_y: per side of the lane and per strip [a, b] of strip_edges(0, R_OUT) (u =
+    |x - lane_x|), x lane_x +- [a, b] clipped to the tunnel's inner faces TUNNEL_X +-
+    TUNNEL_HALF_W (dropped when empty), y from end_y to the bowl's outer surface at u = b
+    (centre_y -+ sqrt(R_OUT^2 - b^2), toward end_y), z TUNNEL_FLOOR_Z - PIPE_DEPTH to
+    TUNNEL_FLOOR_Z."""
+    lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
+    x_min, x_max = TUNNEL_X - TUNNEL_HALF_W, TUNNEL_X + TUNNEL_HALF_W
+    toward = 1.0 if end_y > centre_y else -1.0
+    edges = strip_edges(0.0, R_OUT)
+    out = []
+    for a, b in zip(edges, edges[1:]):
+        surface = centre_y + toward * math.sqrt(max(0.0, R_OUT ** 2 - b ** 2))
+        y0, y1 = min(end_y, surface), max(end_y, surface)
+        for x0, x1 in ((lane_x - b, lane_x - a), (lane_x + a, lane_x + b)):
+            x0, x1 = max(x0, x_min), min(x1, x_max)
+            if x1 > x0:
+                out.append(box(x0, x1, y0, y1, lo, hi))
+    return out
 
 
 def tunnel_floor():
     """The tunnel's floor, every box from TUNNEL_FLOOR_Z - PIPE_DEPTH up to TUNNEL_FLOOR_Z: a sill
     and a cap TUNNEL_HALF_W + TUNNEL_WALL_T to either side of TUNNEL_X over the hole rows'
-    triangles beyond the tunnel's ends (y TUNNEL_Y0 - CELL_M to TUNNEL_Y0, and the cavity's last
-    sample row to one cell past it), where layers 1 and 2 are holes; then the walkways,
-    covering the tunnel's width outside the half pipe (more than HALF_PIPE_R + HALF_PIPE_T from
-    its centre line) and never reaching inside HALF_PIPE_R of it: west of the south lane from
-    TUNNEL_Y0 up to the S and east of the north lane from the S to the cavity's last sample row,
-    both reaching HALF_PIPE_T / 2 into the shell,
-    where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside the bends
-    and the strips (bend_strip_edges) outside them. Every box but the south sill (it reaches past the mouth's jambs onto the SW building's
-    floor) is styled TUNNEL_STYLE."""
+    triangles beyond the tunnel's ends (y TUNNEL_Y0 - CELL_M to TUNNEL_Y0, and Y_END to one cell
+    past it), where layers 1 and 2 are holes; then the walkways,
+    covering the tunnel's width outside the half pipe (more than R_OUT from its centre line)
+    and never reaching inside HALF_PIPE_R of it: west of the south lane from TUNNEL_Y0 up to
+    the S and east of the north lane from the S to Y_END, both reaching HALF_PIPE_T / 2 into
+    the shell, where the heightmap floor takes over at TUNNEL_FLOOR_Z; the two squares inside
+    the bends and the strips (strip_edges(BEND_R, TUNNEL_HALF_W)) outside them; then
+    bowl_floor around each lane's end bowl (the south one between TUNNEL_Y0 and the bowl, the
+    north one between the bowl and Y_END). Every box but the south sill (it reaches past the
+    mouth's jambs onto the SW building's floor) is styled TUNNEL_STYLE."""
     lo, hi = TUNNEL_FLOOR_Z - PIPE_DEPTH, TUNNEL_FLOOR_Z
     x, hw, lane = TUNNEL_X, TUNNEL_HALF_W, HALF_PIPE_LANE_DX
-    y_end = sample_y(int((TUNNEL_Y1 - sample_y(0)) // CELL_M))
-    r_out = HALF_PIPE_R + HALF_PIPE_T
+    y_end = Y_END
+    r_out = R_OUT
     inner = BEND_R - r_out
     outer = BEND_R + r_out
     ys, yn = Y_MID - BEND_R, Y_MID + BEND_R
@@ -993,11 +1022,13 @@ def tunnel_floor():
            box(x - lane + r_out - HALF_PIPE_T / 2, x + hw, yn, y_end, lo, hi),
            box(x, x + inner, ys, ys + inner, lo, hi),
            box(x - inner, x, yn - inner, yn, lo, hi)]
-    edges = bend_strip_edges()
+    edges = strip_edges(BEND_R, TUNNEL_HALF_W)
     for a, b in zip(edges, edges[1:]):
         rise = math.sqrt(outer ** 2 - b ** 2)
         out.append(box(x - b, x - a, ys, yn - rise, lo, hi))
         out.append(box(x + a, x + b, ys + rise, yn, lo, hi))
+    out += bowl_floor(x + lane, TUNNEL_Y0, TUNNEL_Y0 + R_OUT)
+    out += bowl_floor(x - lane, y_end, y_end - R_OUT)
     return out[:1] + tunnel_styled(out[1:])
 
 
