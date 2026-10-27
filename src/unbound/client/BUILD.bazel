@@ -156,6 +156,27 @@ cc_test(
     ],
 )
 
+# Smoke test: a respawn's loadout delivered ahead of older full snapshots that ride a
+# latency-bearing LoopbackLink.
+cc_test(
+    name = "loadout_race_smoke_test",
+    srcs = ["loadout_race_smoke_test.cc"],
+    deps = [
+        ":game_client",
+        "//src/unbound/net",
+        "//src/unbound/server:game_server",
+        "//src/unbound/sync:serialization",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:weapon",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "remote_explosion_feed",
     srcs = ["remote_explosion_feed.cpp"],
