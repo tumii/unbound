@@ -2122,6 +2122,7 @@ cc_test(
     name = "attach_flow_test",
     size = "medium",
     srcs = ["attach_flow_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
     deps = [
         "//src/unbound/input:keymap",
         "//src/unbound/physics:sim",
