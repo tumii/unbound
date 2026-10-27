@@ -809,6 +809,87 @@ TEST(SkiStepTest, AJumpFromALockLeavesAwayFromTheWallAndEndsTheLock) {
     }
 }
 
+// A body locked on the wall (ten ticks of ski + attach), every suit.
+PlayerState lockedOnWall(Stepper* stepper, suit::SuitType suit) {
+    return stepper->run(besideWall(suit, layerMm(), 5.0), 10, skiAttach(k_yaw_py));
+}
+
+TEST(SkiStepTest, AJumpFromALockActsAsAttachHeldThatTick) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper lock_stepper{map};
+        PlayerState const locked = lockedOnWall(&lock_stepper, suit);
+        ASSERT_TRUE(locked.live.body.ski_locked) << suit::name(suit);
+        PlayerInputState held = skiAttach(k_yaw_py);
+        held.intents.jump_pressed = true;
+        PlayerInputState released = ski(k_yaw_py);
+        released.intents.jump_pressed = true;
+        Stepper a{map};
+        Stepper b{map};
+        a.tick = b.tick = lock_stepper.tick;
+        PlayerState const with_attach = a.once(locked, held).state;
+        PlayerState const without = b.once(locked, released).state;
+        auto const& va = with_attach.live.body.velocity;
+        auto const& vb = without.live.body.velocity;
+        EXPECT_QUANTITY_EQ(va.x, vb.x) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(va.y, vb.y) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(va.z, vb.z) << suit::name(suit);
+        auto const& pa = with_attach.live.body.position;
+        auto const& pb = without.live.body.position;
+        EXPECT_QUANTITY_EQ(pa.x, pb.x) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(pa.y, pb.y) << suit::name(suit);
+        EXPECT_QUANTITY_EQ(pa.z, pb.z) << suit::name(suit);
+        EXPECT_FALSE(without.live.body.ski_locked) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, ALockedJumpDropsTheVelocityIntoTheFace) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper lock_stepper{map};
+        PlayerState const locked = lockedOnWall(&lock_stepper, suit);
+        ASSERT_TRUE(locked.live.body.ski_locked) << suit::name(suit);
+        Vec3<double> const n = locked.live.body.ski_normal;  // outward, about -x
+        PlayerState pressing = locked;
+        pressing.live.body.velocity.x = pressing.live.body.velocity.x + 2000 * mm / s;  // into it
+        PlayerInputState jump = skiAttach(k_yaw_py);
+        jump.intents.jump_pressed = true;
+        Stepper a{map};
+        Stepper b{map};
+        a.tick = b.tick = lock_stepper.tick;
+        PlayerState const from_rest = a.once(locked, jump).state;
+        PlayerState const from_pressing = b.once(pressing, jump).state;
+        double const away_rest = dot(velocityMms(from_rest), n);
+        double const away_pressing = dot(velocityMms(from_pressing), n);
+        EXPECT_GT(away_pressing, 0.0) << suit::name(suit);
+        EXPECT_NEAR(away_pressing, away_rest, 2.0) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, ALockedJumpWithAKeyIntoTheFacePushesOffLikeOneWithout) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper lock_stepper{map};
+        PlayerState const locked = lockedOnWall(&lock_stepper, suit);
+        ASSERT_TRUE(locked.live.body.ski_locked) << suit::name(suit);
+        Vec3<double> const n = locked.live.body.ski_normal;
+        PlayerInputState plain = skiAttach(k_yaw_py);
+        plain.intents.jump_pressed = true;
+        PlayerInputState toward = plain;
+        toward.controls.move_right = true;  // view along +y: right is +x, into the wall
+        Stepper a{map};
+        Stepper b{map};
+        a.tick = b.tick = lock_stepper.tick;
+        PlayerState const off_plain = a.once(locked, plain).state;
+        PlayerState const off_toward = b.once(locked, toward).state;
+        double const away_plain = dot(velocityMms(off_plain), n);
+        double const away_toward = dot(velocityMms(off_toward), n);
+        EXPECT_GT(away_toward, 0.0) << suit::name(suit);
+        EXPECT_NEAR(away_toward, away_plain, 2.0) << suit::name(suit);
+        EXPECT_NEAR(velocityMms(off_toward).z, velocityMms(off_plain).z, 2.0) << suit::name(suit);
+    }
+}
+
 // --- No leg drive while skiing ---
 
 TEST(SkiStepTest, SkiAndADirectionBelowTheSpeedGateStillRuns) {
