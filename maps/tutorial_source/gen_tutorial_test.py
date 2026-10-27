@@ -798,6 +798,57 @@ class GenTutorialStopperTest(unittest.TestCase):
             self.assertGreater(off, g.STOPPER_SWEEP_DEG, (name, target))
 
 
+class GenTutorialPadTest(unittest.TestCase):
+    """rubber_pads() against its docstring."""
+    g = gen_tutorial
+
+    def test_one_styled_box_per_pad_topped_at_the_terrain_pads_top(self):
+        g = self.g
+        pads = g.rubber_pads()
+        self.assertEqual(len(pads), len(g.PAD_XS))
+        top_mm = g.mm(g.LOWLAND_Z + g.PAD_H)
+        for px, rec in zip(g.PAD_XS, pads):
+            self.assertEqual(rec["kind"], "box")
+            cx, cy, cz = rec["center_mm"]
+            hx, hy, hz = rec["half_mm"]
+            self.assertAlmostEqual(cx, g.mm(px), delta=1)
+            self.assertAlmostEqual(cy, g.mm(-g.Y_N), delta=1)
+            self.assertAlmostEqual(hx, g.mm(g.PAD_HALF_X), delta=1)
+            self.assertAlmostEqual(hy, g.mm(g.PAD_HALF_Y), delta=1)
+            self.assertAlmostEqual(cz + hz, top_mm, delta=1)
+            self.assertLess(cz - hz, g.mm(g.LOWLAND_Z - g.BAND_RIPPLE))
+            self.assertEqual(rec["fill_color"], g.PAD_STYLE["fill_color"])
+            self.assertEqual(rec["grid_color"], g.PAD_STYLE["grid_color"])
+            self.assertIn(rec, g.structures())
+
+    def test_the_terrain_pad_top_matches_the_box_top(self):
+        g = self.g
+        for px in g.PAD_XS:
+            self.assertAlmostEqual(g.terrain_m(px, -g.Y_N), g.LOWLAND_Z + g.PAD_H)
+
+    def test_the_pad_style_differs_from_the_tunnel_style(self):
+        self.assertNotEqual(self.g.PAD_STYLE["fill_color"], self.g.TUNNEL_STYLE["fill_color"])
+
+
+class GenTutorialSpawnOrderTest(unittest.TestCase):
+    """spawn_zones() lists roof_edge before roof, whose polygon holds roof_edge's disc."""
+    g = gen_tutorial
+
+    def test_roof_edge_comes_before_the_roof_that_holds_it(self):
+        g = self.g
+        zones = g.zones()
+        names = [z["name"] for z in zones]
+        spawns = g.spawn_zones(zones)
+        order = [names[s["zone"]] for s in spawns]
+        self.assertLess(order.index("roof_edge"), order.index("roof"))
+        roof = spawns[order.index("roof")]
+        pts = [(p[0], p[1]) for p in roof["points_mm"]]
+        ex, ey = g.ROOF_EDGE_SPAWN
+        for dx, dy in ((0, 0), (g.SPAWN_RADIUS, 0), (-g.SPAWN_RADIUS, 0), (0, g.SPAWN_RADIUS),
+                       (0, -g.SPAWN_RADIUS)):
+            self.assertTrue(inside_polygon(pts, g.mm(ex + dx), g.mm(ey + dy)), (dx, dy))
+
+
 class GenTutorialStyleTest(unittest.TestCase):
     """The tunnel's structures, the crater wall and the spiral platforms share one grid colour,
     brighter than the tunnel's fill."""

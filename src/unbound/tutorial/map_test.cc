@@ -823,6 +823,17 @@ TEST(TutorialMapLegsTest, TheVolcanoBottomSpawnZoneCoversTheBottomToWithinOneAnd
     expectSpawnHoldsDisc(*s, k_crater_x, k_crater_y, k_volcano_bottom_r - 1.5, "volcano_bottom");
 }
 
+// A pick on roof_edge's disc, which the roof's spawn zone also holds, meets roof_edge first.
+TEST(TutorialMapLegsTest, TheRoofEdgeSpawnZoneComesBeforeTheRoofsThatHoldsIt) {
+    SpawnZone const* edge = spawnZoneFor("roof_edge");
+    SpawnZone const* roof = spawnZoneFor("roof");
+    ASSERT_NE(edge, nullptr);
+    ASSERT_NE(roof, nullptr);
+    EXPECT_LT(edge, roof);
+    RegionPoint const a = planShapeAnchorMm(edge->footprint, tutorialMap().region_points);
+    EXPECT_TRUE(spawnHolds(*roof, a.x_mm / 1000.0, a.y_mm / 1000.0));
+}
+
 // -- Legs A, C and E: physics --------------------------------------------------------------
 
 // The rider starts 1 m off the rider face drifting north along it and 2 m/s toward it: the side
