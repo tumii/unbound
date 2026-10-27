@@ -94,7 +94,10 @@ void applyZoom(Camera* camera, double wheel_y, double min_pixels_per_mm);
 void followCamera(Camera* camera, double target_slice_coord, double target_world_z,
                   GameMap const& map, Slice const& slice, int window_width, int window_height);
 
-/// \brief Draws the map's terrain curtain along `slice` as seen by `camera`.
+/// \brief Draws the map's solid volume along `slice` as seen by `camera`: every run of
+///   sliceGroundColumns over the window's slice range at 160 samples as a vertical fill line (an
+///   unbounded end reaching the window edge), and each matching run face of neighbouring samples
+///   (same run count) joined in the outline colour.
 /// \todo ISSUE 26-07-31-01 2D backend: layer volume and StructureStyle in slices/overview
 void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map,
                 Slice const& slice, int window_width, int window_height);
