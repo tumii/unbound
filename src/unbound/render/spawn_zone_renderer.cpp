@@ -49,6 +49,7 @@ float flatTopLight() {
 ///   clip. 0 for a black fill.
 /// \detail The entity shader adds `c / max(c) * glow` to `c * light`, so every channel scales
 ///   with the brightest; only channels tied with the brightest may clip together.
+// ISSUE 26-10-27-06 Spawn zone glow: a brighter fill, not a halo
 float usableZoneGlow(SDL_FColor c) {
     float const peak = std::max({c.r, c.g, c.b});
     if (peak <= 0.0f) return 0.0f;

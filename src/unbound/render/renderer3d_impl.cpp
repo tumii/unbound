@@ -461,6 +461,7 @@ class Renderer3d final : public Renderer {
         }
         m_override.vertical_fov = vertical_fov;
 
+        // ISSUE 26-10-27-07 Map-select view: frame and overhang differ by map
         bool const map_select = !playing;
         // A follow camera outranks the view mode: a spectator's own view_mode has no body to
         // frame. There is no separate spawn-preview camera: confirming a pick spawns
