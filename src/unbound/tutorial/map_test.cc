@@ -249,7 +249,12 @@ TEST(TutorialMapTest, BuildingSitesAreFlatLowland) {
     }
     for (double x = 60.0; x <= 166.0; x += 2.0) {
         for (double y = -24.0; y <= 24.0; y += 8.0) {
-            EXPECT_NEAR(topLayer(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
+            if (std::abs(y) >= 16.0) {
+                EXPECT_NEAR(topLayer(tutorialMap(), x, y), k_lowland_z, k_quantum) << x << "," << y;
+            } else {
+                EXPECT_LE(topLayer(tutorialMap(), x, y), k_lowland_z + k_quantum)
+                    << "the canyon only cuts below the site " << x << "," << y;
+            }
         }
     }
 }

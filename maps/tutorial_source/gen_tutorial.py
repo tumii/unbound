@@ -48,6 +48,9 @@ STRIP_BLEND = 14.0
 VALLEY_X = (18.0, 56.0)
 VALLEY_FLAT_Y = 3.0
 VALLEY_FLOOR_Z = -49.0
+CANYON_FLAT_HALF = 6.0
+CANYON_WALL = 6.0
+CANYON_EASE = 12.0
 LOWLAND_Z = 1.0
 TUNNEL_FLOOR_Z = LOWLAND_Z
 CRATER_FLOOR_Z = TUNNEL_FLOOR_Z
@@ -488,11 +491,11 @@ def valley_blend(x, y, z):
 
 
 @lru_cache(maxsize=None)
-def terrain_m(x, y):
-    """The ground surface, metres: the lowland, volcano, belt and hills by maximum, the strip, the
-    valley, the C-D band (flat at LOWLAND_Z + PAD_H within PAD_HALF_X of each of PAD_XS and
-    PAD_HALF_Y of y = -Y_N), the building sites and the crater pit (CRATER_FLOOR_Z inside
-    CRATER_PIT_R of CRATER_C), the later overriding the earlier."""
+def pre_river_m(x, y):
+    """The ground surface before the river, canyon and crater pit are cut in, metres: the
+    lowland, volcano, belt and hills by maximum, the strip, the valley, the C-D band (flat at
+    LOWLAND_Z + PAD_H within PAD_HALF_X of each of PAD_XS and PAD_HALF_Y of y = -Y_N) and the
+    building sites, the later overriding the earlier."""
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
     z = max(z, belt_z(x, y))
@@ -511,6 +514,25 @@ def terrain_m(x, y):
             z = LOWLAND_Z
         elif VALLEY_X[1] < x < EAST_SITE_X[0]:
             z = lerp(z, LOWLAND_Z, smoothstep((x - VALLEY_X[1]) / (EAST_SITE_X[0] - VALLEY_X[1])))
+    return z
+
+
+def canyon_z(x, y, z):
+    """z with the canyon cut in, for x >= VALLEY_X[0]: c = lerp(VALLEY_FLOOR_Z, z,
+    smoothstep((|y| - CANYON_FLAT_HALF) / CANYON_WALL)), eased in over CANYON_EASE from
+    VALLEY_X[0]: min(z, lerp(z, c, smoothstep((x - VALLEY_X[0]) / CANYON_EASE))). z for x <
+    VALLEY_X[0]. Never raises z."""
+    if x < VALLEY_X[0]:
+        return z
+    c = lerp(VALLEY_FLOOR_Z, z, smoothstep((abs(y) - CANYON_FLAT_HALF) / CANYON_WALL))
+    return min(z, lerp(z, c, smoothstep((x - VALLEY_X[0]) / CANYON_EASE)))
+
+
+@lru_cache(maxsize=None)
+def terrain_m(x, y):
+    """The ground surface, metres: pre_river_m, then the canyon (canyon_z), then the crater pit
+    (CRATER_FLOOR_Z inside CRATER_PIT_R of CRATER_C), the later overriding the earlier."""
+    z = canyon_z(x, y, pre_river_m(x, y))
     if math.hypot(x - CRATER_C[0], y - CRATER_C[1]) < CRATER_PIT_R:
         z = CRATER_FLOOR_Z
     return z
@@ -846,8 +868,10 @@ def east_building():
     out = [box(SLAB_X[0], SLAB_X[1], -SLAB_HALF_Y, SLAB_HALF_Y, FLOOR_Z - 1, FLOOR_Z)]
     for sx in SUPPORT_XS:
         for sy in SUPPORT_YS:
+            bottom = min(terrain_m(sx + i * SUPPORT_HALF, sy + j * SUPPORT_HALF)
+                         for i in (-1, 0, 1) for j in (-1, 0, 1)) - PILLAR_SEAT_DEPTH
             out.append(box(sx - SUPPORT_HALF, sx + SUPPORT_HALF, sy - SUPPORT_HALF,
-                           sy + SUPPORT_HALF, 0.0, FLOOR_Z - 1))
+                           sy + SUPPORT_HALF, bottom, FLOOR_Z - 1))
     previous = None
     for room in ROOMS:
         x0, x1 = room["x"]
