@@ -55,7 +55,8 @@ ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
     names.right = bindingKeyLabel(config.bind_move_right);
     names.up = keyLabelWithFallback(config.bind_up_jump, config.bind_jump);
     names.down = keyLabelWithFallback(config.bind_ski_down, config.bind_ski);
-    names.jet = bindingKeyLabel(config.bind_jet);
+    std::string const jet_label = bindingKeyLabel(config.bind_jet);
+    names.jet = !jet_label.empty() ? jet_label : bindingKeyLabel(config.bind_up_jump_jet);
     names.fire = bindingKeyLabel(config.bind_fire);
     names.slot1 = bindingKeyLabel(config.bind_weapon_slot_1);
     names.slot2 = bindingKeyLabel(config.bind_weapon_slot_2);
@@ -67,6 +68,7 @@ ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config) {
     names.melee = bindingKeyLabel(config.bind_melee);
     names.map = bindingKeyLabel(config.bind_map);
     names.loadout = bindingKeyLabel(config.bind_loadout_screen);
+    names.forward = bindingKeyLabel(config.bind_move_forward);
     return names;
 }
 

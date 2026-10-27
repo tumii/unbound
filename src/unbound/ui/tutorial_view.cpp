@@ -22,6 +22,7 @@ std::optional<std::string_view> placeholderValue(std::string_view token,
     if (token == "melee") return names.melee;
     if (token == "map") return names.map;
     if (token == "loadout") return names.loadout;
+    if (token == "forward") return names.forward;
     return std::nullopt;
 }
 

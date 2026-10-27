@@ -74,10 +74,11 @@ struct TutorialTask {
 ///   primary, else secondary, else the empty string). `chat` = bind_chat, `slot1` =
 ///   bind_weapon_slot_1, `throw_grenade` = bind_throw (placeholder `{throw}`), `melee` = bind_melee
 ///   (placeholder `{melee}`), `map` = bind_map (placeholder `{map}`), `loadout` =
-///   bind_loadout_screen (placeholder `{loadout}`); the rest as their names say.
+///   bind_loadout_screen (placeholder `{loadout}`), `forward` = bind_move_forward (placeholder
+///   `{forward}`); the rest as their names say.
 struct TutorialKeyNames {
     std::string left, right, up, down, jet, fire, slot1, slot2, respawn, side_view, toggle_view,
-        chat, throw_grenade, melee, map, loadout;
+        chat, throw_grenade, melee, map, loadout, forward;
 };
 
 /// \brief Which teaching popup the tutorial shows.
@@ -128,7 +129,7 @@ struct TutorialGlow {
 ///   read by main.cpp.
 /// \detail `message`/`hint`/`tasks[].text` may contain `{left}` `{right}` `{up}` `{down}` `{jet}`
 ///   `{fire}` `{slot1}` `{slot2}` `{respawn}` `{side_view}` `{toggle_view}` `{chat}` `{throw}`
-///   `{melee}` `{map}` `{loadout}` placeholders for substituteKeyNames.
+///   `{melee}` `{map}` `{loadout}` `{forward}` placeholders for substituteKeyNames.
 ///
 ///   `tasks` is scoped to the active phase's checklist group (tutorial/steps.hpp's
 ///   `taskGroup`/`taskGroupStart`): one row per phase from taskGroupStart(active) up to and
@@ -192,6 +193,15 @@ struct TutorialView {
     ///   AABB's larger extent, colour tutorial/course.hpp's k_crater_glow_rgb. Empty outside a
     ///   tutorial.
     std::vector<TutorialGlow> glows;
+    /// \brief How many director (re)spawns of the ego happened, the first included; changes
+    ///   exactly when the ego was (re)spawned by the director. 0 before the first.
+    std::uint32_t respawn_generation = 0;
+    /// \brief The heading (world yaw, radians, atan2 convention) the latest respawn faces: from
+    ///   the respawn anchor toward the footprint AABB centre of the active row's face zone
+    ///   (tutorial/steps.hpp's faceZoneName); nullopt when the row has none, it is missing, the
+    ///   course is completed, or it lies within tutorial/course.hpp's k_respawn_face_min_mm of the
+    ///   anchor.
+    std::optional<double> respawn_yaw_rad;
 };
 
 /// \brief `text` with every `{placeholder}` replaced by its name from `names`; an unbound name
