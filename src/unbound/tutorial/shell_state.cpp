@@ -70,7 +70,10 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
         actions.save_keys = true;
     }
 
-    if (events.loadout_screen_open) {
+    bool const loadout_gate_open = tutorial_view.gates.loadout_screen || tutorial_view.completed;
+    if (!loadout_gate_open) {
+        m_loadout_screen_was_open = false;
+    } else if (events.loadout_screen_open) {
         m_loadout_screen_was_open = true;
     } else if (m_loadout_screen_was_open) {
         m_loadout_screen_visited = true;

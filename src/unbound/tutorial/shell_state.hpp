@@ -8,6 +8,8 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/tutorial/app_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/loadout.hpp"
 
 // The tutorial's shell half: a pure state machine over the published SessionView and the shell's
 // own one-shot events. The director (physics thread, tutorial/director.hpp) changes the world; this
@@ -40,8 +42,8 @@ struct ShellEvents {
     TutorialViewKind view = TutorialViewKind::k_side_2d;
     /// This frame's bound-key names, mirrored into `appState()`'s `TutorialAppState::key_names`.
     ui::TutorialKeyNames key_names;
-    /// Whether the loadout screen is open this frame; its first close after an open latches
-    /// `TutorialAppState::loadout_screen_visited`.
+    /// Whether the loadout screen is open this frame; its first close after an open, both with
+    /// the tutorial's loadout gate open, latches `TutorialAppState::loadout_screen_visited`.
     bool loadout_screen_open = false;
     /// The funnel's accepted-pick count this frame, mirrored into `appState()`'s
     /// `TutorialAppState::loadout_picks`.
@@ -89,9 +91,12 @@ class TutorialShell {
     ///   true; `save_keys` fires once, the first call where `events.key_walkthrough_finished` is
     ///   true, and latches `keys_configured`; `write_completion` fires once, the first call where
     ///   `view.tutorial->completed` is true. `loadout_screen_visited` latches on the first call
-    ///   with `events.loadout_screen_open` false after a call (inside the tutorial) with it true;
-    ///   it stays set. `popup_dismissed` is handled per the class detail,
-    ///   against this call's `now_ns` and the popup this call's view reports.
+    ///   with `events.loadout_screen_open` false after a call with it true, both inside the
+    ///   tutorial with the loadout gate open (`view.tutorial->gates.loadout_screen` or
+    ///   `view.tutorial->completed`); an open seen while the gate is closed never counts, and a
+    ///   call with the gate closed forgets an earlier open. Once set it stays set.
+    ///   `popup_dismissed` is handled per the class detail, against this call's `now_ns` and the
+    ///   popup this call's view reports.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
     /// \brief Takes an existing player set's name as the tutorial's answered name, so the name
@@ -106,7 +111,8 @@ class TutorialShell {
 
     /// \brief TutorialAppState for the director: name_answered/player_name latched from the
     ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
-    ///   loadout_screen_visited latched from the loadout screen's first open-then-close;
+    ///   loadout_screen_visited latched from the loadout screen's first open-then-close with the
+    ///   loadout gate open;
     ///   view/key_names/loadout_picks/pending_loadout from the last update (inside or outside
     ///   the tutorial).
     [[nodiscard]] TutorialAppState appState() const;
