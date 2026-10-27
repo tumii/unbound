@@ -58,6 +58,11 @@ void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death
         death.had_real_spawn = false;
     }
     ui::syncTeamCount(&state.join_funnel, view.team_count);
+    if (session.tutorial_active && ui::teamPlayable(view.local.server_team, view.team_count)) {
+        state.join_funnel.team = view.local.server_team;
+        state.join_funnel.loadout_confirmed = true;
+        state.join_funnel.watching = false;
+    }
 }
 
 void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const& view,

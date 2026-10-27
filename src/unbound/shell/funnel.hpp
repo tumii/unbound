@@ -37,6 +37,12 @@ namespace unbound::shell {
 ///   them field by field).
 ///   Frame order (shell::stepShell): this runs before the frame's map change and followSessionMap
 ///   (a mode change resets the funnel before a new map is followed onto the spawn screen).
+///   In a tutorial session (`session.tutorial_active`) whose view names a playable server team
+///   (ui::teamPlayable(view.local.server_team, view.team_count)), the funnel takes that team as
+///   its own (`join_funnel.team`), counts the loadout step as done (`loadout_confirmed`) and is
+///   not watching -- every frame, without issuing a TeamRequest: the tutorial director owns the
+///   ego's team, so the funnel never walks team -> loadout there, and canRequestSpawn holds
+///   whether or not the ego has a body. An unplayable server team leaves the funnel as it is.
 void beginFunnelFrame(FunnelState& state, ScreenState& screen, DeathState& death,
                       SessionView const& view, ShellSession const& session);
 
