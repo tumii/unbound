@@ -946,7 +946,6 @@ class GenTutorialStyleTest(unittest.TestCase):
             self.assertEqual(tuple(r["grid_color"]), grid)
 
 
-
 class GenTutorialRiverCanyonTest(unittest.TestCase):
     """strip_edges in general, river_path, river_floor_m, river_z, canyon_z and the baked river
     against their docstrings."""
