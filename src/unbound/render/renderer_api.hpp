@@ -464,6 +464,11 @@ struct FrameScene {
     // Draw the picking team's own zones dimmed like every other zone at both dimming sites (the off
     // phase of the refused-exit blink); nothing else changes.
     bool spawn_zone_own_dimmed = false;
+    // The refused-pick veil over the map view, 0 = none: its alpha in [0,
+    // ui::k_spawn_veil_max_alpha]. Both backends draw it over everything of the map view except
+    // the spawn-zone fills, the symbols and the live pick, which draw on top. Read only while
+    // show_spawn_zones.
+    float spawn_zone_veil = 0.0F;
 
     // Hit-confirmation marker this frame (placed at the aim point).
     bool show_hit_marker = false;

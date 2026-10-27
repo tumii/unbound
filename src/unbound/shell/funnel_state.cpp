@@ -81,6 +81,7 @@ void leaveSpawnPicks(FunnelState& state) {
     state.have_live_pick = false;
     state.map_pan_active = false;
     state.map_edit_mode = false;
+    state.spawn_veil_at_ns.reset();
 }
 
 void noteSpawnScreenOpened(FunnelState& state) {
