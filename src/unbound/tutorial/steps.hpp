@@ -138,15 +138,22 @@ enum class CompletionRule : std::uint8_t {
     k_flag_grabbed,
     /// An ego (agent 0) k_captured FlagEvent since this step's entry.
     k_flag_captured,
+    /// The ego's feet lie in the step's target zone AND the dash latch is set: a tick on which the
+    /// ego dashed (techniqueUsed) with its feet inside the "pipe_hole" course zone, since the
+    /// step's entry or the last director (re)spawn. Unlike the other technique rules, grounding
+    /// outside the target does not clear the latch.
+    k_in_zone_after_dash,
 };
 
-/// \brief Whether `rule` is one of the four technique rules (k_in_zone_after_wall_ride,
-///   k_in_zone_after_blast_jump, k_in_zone_after_rubber_bounce, k_in_zone_after_grapple). Pure.
+/// \brief Whether `rule` is one of the five technique rules (k_in_zone_after_wall_ride,
+///   k_in_zone_after_blast_jump, k_in_zone_after_rubber_bounce, k_in_zone_after_grapple,
+///   k_in_zone_after_dash). Pure.
 [[nodiscard]] constexpr bool isTechniqueRule(CompletionRule rule) {
     return rule == CompletionRule::k_in_zone_after_wall_ride ||
            rule == CompletionRule::k_in_zone_after_blast_jump ||
            rule == CompletionRule::k_in_zone_after_rubber_bounce ||
-           rule == CompletionRule::k_in_zone_after_grapple;
+           rule == CompletionRule::k_in_zone_after_grapple ||
+           rule == CompletionRule::k_in_zone_after_dash;
 }
 
 /// \brief What entering a step does to the world, applied by the next beforeTick.
@@ -568,14 +575,17 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 2},
     {.phase = Phase::k_armory,
      .task = "Ride the pipe to the armory",
-     .message = "Ride the pipe down. Its open quarter turns every few metres -- jump the holes or "
-                "ride the walls. If you fall out, {respawn} takes you back to the roof.",
+     .message = "Ride the pipe down. Its open quarter turns every few metres, and halfway down "
+                "its floor is open: dash across that hole. Hold {forward} and double-tap {jet}. "
+                "If you fall out, {respawn} takes you back to the roof.",
      .target_zone = "top_floor",
-     .rule = CompletionRule::k_in_zone,
+     .rule = CompletionRule::k_in_zone_after_dash,
      .task_group = 8,
      .pickable = true,
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .hint = "You crossed the pipe without a dash over the hole. Press {respawn} to try again "
+             "from the roof."},
     {.phase = Phase::k_booths,
      .task = "Take a weapon from a booth",
      .message = "This is the armory. Step onto a booth to take its weapon: side arms on this "

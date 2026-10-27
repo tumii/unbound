@@ -76,6 +76,7 @@ std::vector<RequiredZone> requiredZones() {
     out.push_back(RequiredZone{std::string(k_crater_glow_zone_name), true, std::nullopt});
     out.push_back(RequiredZone{std::string(k_core_stand_zone_name), false, std::nullopt});
     out.push_back(RequiredZone{std::string(k_deep_stand_zone_name), false, std::nullopt});
+    out.push_back(RequiredZone{std::string(k_pipe_hole_zone_name), true, std::nullopt});
     return out;
 }
 
@@ -258,6 +259,13 @@ bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
         }
         case CompletionRule::k_in_zone_after_grapple:
             return ego.live.grapple.phase == GrapplePhase::k_attached;
+        case CompletionRule::k_in_zone_after_dash:
+            return prev.has_value() &&
+                   ego.live.vitals.overcharge_remaining_ns >
+                       prev->live.vitals.overcharge_remaining_ns &&
+                   std::ranges::none_of(damage, [&](DamageEvent const& d) {
+                       return d.target_agent == ego.spawn.agent_id;
+                   });
         default:
             return false;
     }
@@ -319,6 +327,7 @@ CourseMap resolveCourseMap(GameMap const& map) {
     course.bot_medium_b = findZone(map, k_bot_medium_b_zone_name).value_or(0);
     course.bot_ring = findZone(map, k_bot_ring_zone_name).value_or(0);
     course.glow_zone = findZone(map, k_crater_glow_zone_name).value_or(0);
+    course.pipe_hole_zone = findZone(map, k_pipe_hole_zone_name).value_or(0);
 
     for (std::string_view const name : {k_start_zone_name, k_boss_zone_name}) {
         std::optional<std::size_t> const zone = findZone(map, name);

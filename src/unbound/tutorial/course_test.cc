@@ -689,6 +689,36 @@ TEST(ResolveCourseMapTest, ValleyIsReportedBeforeBowl) {
                                         "course zone " + quoted(k_bowl_zone_name) + " missing"}));
 }
 
+TEST(ResolveCourseMapTest, TheBakedMapsPipeHoleZoneIsNamedPipeHole) {
+    EXPECT_EQ(tutorialMap().zones[tutorialCourse().pipe_hole_zone].name, k_pipe_hole_zone_name);
+}
+
+TEST(ResolveCourseMapTest, AMissingPipeHoleZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_pipe_hole_zone_name)].name = "renamed_away";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        std::vector<std::string>{"course zone " + quoted(k_pipe_hole_zone_name) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, APipeHoleWithoutASpanIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_pipe_hole_zone_name)].z_span.reset();
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"course zone " + quoted(k_pipe_hole_zone_name) +
+                                       " needs a z span"});
+}
+
+TEST(ResolveCourseMapTest, ThePipeHoleIsTheLastRequiredName) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_pipe_hole_zone_name)].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, k_deep_stand_zone_name)].name = "renamed_away_2";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        (std::vector<std::string>{"course zone " + quoted(k_deep_stand_zone_name) + " missing",
+                                  "course zone " + quoted(k_pipe_hole_zone_name) + " missing"}));
+}
+
 // -- techniqueUsed: one rule per technique, on hand-built states ------------------------------
 
 constexpr std::uint64_t k_ego_id = 0;
@@ -828,6 +858,45 @@ TEST(TechniqueUsedTest, AGrappleCountsOnlyWhileAttached) {
                   phase == GrapplePhase::k_attached)
             << static_cast<int>(phase);
     }
+}
+
+// The ego with `overcharge_ms` of overcharge left.
+PlayerState egoWithOvercharge(std::int64_t overcharge_ms) {
+    PlayerState ego = techniqueEgo();
+    ego.live.vitals.overcharge_remaining_ns = overcharge_ms * 1'000'000 * ns;
+    return ego;
+}
+
+bool dashed(std::optional<PlayerState> const& prev, PlayerState const& ego,
+            std::span<DamageEvent const> damage = {}) {
+    return techniqueUsed(CompletionRule::k_in_zone_after_dash, prev, ego, damage, {}, k_step_now);
+}
+
+TEST(TechniqueUsedTest, ARiseInOverchargeWithoutDamageOnTheEgoIsADash) {
+    EXPECT_TRUE(dashed(egoWithOvercharge(0), egoWithOvercharge(500)));
+    EXPECT_TRUE(dashed(egoWithOvercharge(100), egoWithOvercharge(500)));
+}
+
+TEST(TechniqueUsedTest, NoPreviousStateIsNoDash) {
+    EXPECT_FALSE(dashed(std::nullopt, egoWithOvercharge(500)));
+}
+
+TEST(TechniqueUsedTest, OverchargeEqualOrLowerIsNoDash) {
+    EXPECT_FALSE(dashed(egoWithOvercharge(500), egoWithOvercharge(500)));
+    EXPECT_FALSE(dashed(egoWithOvercharge(0), egoWithOvercharge(0)));
+    EXPECT_FALSE(dashed(egoWithOvercharge(500), egoWithOvercharge(400)));
+}
+
+TEST(TechniqueUsedTest, ARiseWithDamageOnTheEgoIsNoDash) {
+    std::array<DamageEvent, 1> const damage = {
+        blastEvent(k_other_id, k_ego_id, DamageSource::k_projectile)};
+    EXPECT_FALSE(dashed(egoWithOvercharge(0), egoWithOvercharge(500), damage));
+}
+
+TEST(TechniqueUsedTest, ARiseWithDamageOnlyOnAnotherAgentIsADash) {
+    std::array<DamageEvent, 1> const damage = {
+        blastEvent(k_ego_id, k_other_id, DamageSource::k_projectile)};
+    EXPECT_TRUE(dashed(egoWithOvercharge(0), egoWithOvercharge(500), damage));
 }
 
 TEST(TechniqueUsedTest, ANonTechniqueRuleIsNeverUsedWhateverTheInputs) {

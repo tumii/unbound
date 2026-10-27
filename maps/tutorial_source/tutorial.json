@@ -4456,7 +4456,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 75.0,
+      "sweep_start_deg": 45.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
@@ -4472,7 +4472,7 @@
       "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
-      "sweep_start_deg": 165.0,
+      "sweep_start_deg": 45.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
     },
@@ -4571,6 +4571,26 @@
       "sweep_start_deg": 255.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        26486,
+        -18092,
+        31050
+      ],
+      "half_mm": [
+        1000,
+        1500,
+        750
+      ],
+      "yaw_deg": -262.03039,
+      "top_inset_mm": [
+        0,
+        0,
+        2950,
+        0
+      ]
     },
     {
       "kind": "box",
@@ -9110,6 +9130,33 @@
         -111000
       ],
       "radius_mm": 5000
+    },
+    {
+      "kind": "course",
+      "name": "pipe_hole",
+      "z_span_mm": [
+        30333,
+        40200
+      ],
+      "shape": "polygon",
+      "points_mm": [
+        [
+          39445,
+          -12239
+        ],
+        [
+          19445,
+          -15039
+        ],
+        [
+          20555,
+          -22961
+        ],
+        [
+          40555,
+          -20161
+        ]
+      ]
     }
   ],
   "spawn_zones": [

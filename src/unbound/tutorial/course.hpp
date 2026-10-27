@@ -78,6 +78,8 @@ inline constexpr std::string_view k_crater_glow_zone_name = "crater_glow";
 /// \brief The crater glow's colour, red, green, blue in [0, 1] (engineering choice: a lava
 ///   orange).
 inline constexpr std::array<float, 3> k_crater_glow_rgb = {1.0F, 0.45F, 0.1F};
+/// \brief The course zone a dash must happen in for k_in_zone_after_dash: the leaky pipe's hole.
+inline constexpr std::string_view k_pipe_hole_zone_name = "pipe_hole";
 /// \brief The course zone about the CORE flag stand (a respawn facing target).
 inline constexpr std::string_view k_core_stand_zone_name = "core_stand";
 /// \brief The course zone about the DEEP flag stand (a respawn facing target).
@@ -157,7 +159,11 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
 ///   vz > 0, and for some patch p of `patches` with rubberPatchActive(p, now) the distance from
 ///   ego's feet (body.position) to p.center is <= rubberPatchRadius(p) +
 ///   k_rubber_touch_margin_mm. k_in_zone_after_grapple: ego.live.grapple.phase ==
-///   GrapplePhase::k_attached (any target). Every other rule: false. Pure.
+///   GrapplePhase::k_attached (any target). k_in_zone_after_dash: `prev` is set, the ego's
+///   live.vitals.overcharge_remaining_ns rose from prev's (a dash raises it, see state/agent.hpp),
+///   and `damage` holds no event with target_agent == ego.spawn.agent_id (a shock hit raises it
+///   too); the zone condition is the director's (see TutorialDirector::afterTick). Every other
+///   rule: false. Pure.
 /// \pre `prev`, when set, is the same agent's state one tick earlier.
 [[nodiscard]] bool techniqueUsed(CompletionRule rule, std::optional<PlayerState> const& prev,
                                  PlayerState const& ego, std::span<DamageEvent const> damage,
@@ -257,6 +263,8 @@ struct CourseMap {
     std::size_t bot_ring = 0;
     /// Index into map.zones of the zone named k_crater_glow_zone_name.
     std::size_t glow_zone = 0;
+    /// Index into map.zones of the zone named k_pipe_hole_zone_name.
+    std::size_t pipe_hole_zone = 0;
     /// Empty iff the map carries a complete course; the indices above mean nothing otherwise.
     std::vector<std::string> problems;
 };
@@ -272,15 +280,17 @@ struct CourseMap {
 ///   them), then "start", "boss", "valley", "bowl", then blockerZoneName(0..4) ("entry_1",
 ///   "entry_2", "entry_3", "grenade_targets", "entry_4"), then boothZoneName of every booths()
 ///   entry in that order, then "bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring", then
-///   "crater_glow", then "core_stand", "deep_stand" (checked by passes 1 and 2 only). booth_zone[b]
-///   = the zone named boothZoneName(booths()[b]) (0 when missing); bot_heavy, bot_medium_a,
-///   bot_medium_b, bot_ring and glow_zone = the zone of that name (0 when missing). One `problems`
+///   "crater_glow", then "core_stand", "deep_stand" (checked by passes 1 and 2 only), then
+///   "pipe_hole". booth_zone[b] = the zone named boothZoneName(booths()[b]) (0 when missing);
+///   bot_heavy, bot_medium_a, bot_medium_b, bot_ring, glow_zone and pipe_hole_zone = the zone of
+///   that name (0 when missing). One `problems`
 ///   line per defect;
 ///   the checks run as passes in this order, each over the required names in that order:
 ///   (1) no zone with that name -> "course zone \"<name>\" missing"; (2) present but not
 ///   k_course -> "zone \"<name>\" is not a course zone"; (3) a target, valley, bowl or blocker
-///   zone, a booth zone, a bot zone or the glow zone without z_span -> "course zone \"<name>\"
-///   needs a z span"; (4) a blocker zone whose footprint AABB is narrower in x than n * 2 *
+///   zone, a booth zone, a bot zone, the glow zone or pipe_hole without z_span ->
+///   "course zone \"<name>\" needs a z span"; (4) a blocker zone whose footprint AABB is
+///   narrower in x than n * 2 *
 ///   k_block_half_thickness_mm (n = blockerSet size)
 ///   -> "course zone \"<name>\" is too narrow for its <n> blocks"; (5) no spawn zone linked to
 ///   start / boss -> "no spawn zone linked to \"start\"" / "no spawn zone linked to \"boss\""

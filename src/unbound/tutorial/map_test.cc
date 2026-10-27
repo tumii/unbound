@@ -1054,6 +1054,8 @@ constexpr std::array<double, 3> k_pipe_a = {70.0, -12.0, 39.0};
 constexpr std::array<double, 3> k_pipe_b = {-5.0, -22.5, 32.0};
 constexpr double k_pipe_r = 3.0;
 constexpr std::size_t k_pipe_segments = 15;
+/// \brief The pipe segment just past the hole, whose start the catch ramp meets.
+constexpr std::size_t k_pipe_catch_segment = 9;
 
 /// \brief The arcs whose axis midpoint lies within 1 m (plan) of the A-B segment, ordered from A.
 std::vector<StructurePrimitive> pipeArcs() {
@@ -1197,6 +1199,219 @@ TEST(TutorialMapPhysicsTest, ALightRiderLeavingThePipeLandsInTheTopFloorZone) {
                             }))
         << "end " << samples.back().x_mm << "," << samples.back().y_mm << "," << samples.back().z_mm
         << " n" << samples.size();
+}
+
+/// \brief The fraction of the pipe's plan length from A at which (x_mm, y_mm) projects.
+double pipeT(std::int64_t x_mm, std::int64_t y_mm) {
+    double const ex = k_pipe_b[0] - k_pipe_a[0];
+    double const ey = k_pipe_b[1] - k_pipe_a[1];
+    return ((static_cast<double>(x_mm) / 1000.0 - k_pipe_a[0]) * ex +
+            (static_cast<double>(y_mm) / 1000.0 - k_pipe_a[1]) * ey) /
+           (ex * ex + ey * ey);
+}
+
+/// \brief The pipe axis z at plan fraction t, metres.
+double pipeAxisZ(double t) { return k_pipe_a[2] + t * (k_pipe_b[2] - k_pipe_a[2]); }
+
+TEST(TutorialMapArmoryTest, SegmentsSevenAndEightAreOpenAtTheBottom) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    for (std::size_t i : {7U, 8U}) {
+        double const centre = openCentreDeg(arcs[i]);
+        // 0 degrees is straight below the axis: 6 o'clock.
+        EXPECT_LT(std::min(centre, 360.0 - centre), 1e-3)
+            << "segment " << i << " gap at " << centre;
+    }
+}
+
+TEST(TutorialMapArmoryTest, ThePipeHoleZoneHoldsTheFloorOfTheOpenSegments) {
+    std::vector<StructurePrimitive> const arcs = pipeArcs();
+    ASSERT_EQ(arcs.size(), k_pipe_segments);
+    ASSERT_EQ(std::count_if(tutorialMap().zones.begin(), tutorialMap().zones.end(),
+                            [](MapZone const& z) { return z.name == "pipe_hole"; }),
+              1);
+    MapZone const& zone = zoneNamed("pipe_hole");
+    EXPECT_EQ(zone.kind, MapZoneKind::k_course);
+    EXPECT_TRUE(zone.z_span.has_value());
+    for (std::size_t i : {7U, 8U}) {
+        double const floor_z = arcs[i].center_z_mm / 1000.0 - k_pipe_r + 0.5;
+        EXPECT_TRUE(mapZoneContains(tutorialMap(), zone, static_cast<double>(arcs[i].center_x_mm),
+                                    static_cast<double>(arcs[i].center_y_mm), floor_z * 1000.0))
+            << "segment " << i;
+    }
+}
+
+/// \brief A rider of `suit` placed on the pipe floor at plan fraction `t0`, moving along the axis
+///   at `speed_mm_s`, holding forward and ski; when `dash_at` is set, it dashes (forward + jet +
+///   the dash intent, no ski) on the first tick its feet reach plan fraction *dash_at.
+std::vector<course_dims::Sample> ridePipe(suit::SuitType suit, double t0, double speed_mm_s,
+                                          std::optional<double> dash_at) {
+    double const dx = k_pipe_b[0] - k_pipe_a[0];
+    double const dy = k_pipe_b[1] - k_pipe_a[1];
+    double const dz = k_pipe_b[2] - k_pipe_a[2];
+    double const len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    course_dims::Maneuver m;
+    m.suit = suit;
+    m.feet_x_mm = toMm(k_pipe_a[0] + t0 * dx);
+    m.feet_y_mm = toMm(k_pipe_a[1] + t0 * dy);
+    m.feet_z_mm = toMm(pipeAxisZ(t0) - k_pipe_r + 0.3);
+    m.yaw = yawToQuantum(std::atan2(dy, dx));
+    m.airborne = true;
+    m.start_vx_mm_s = std::llround(speed_mm_s * dx / len);
+    m.start_vy_mm_s = std::llround(speed_mm_s * dy / len);
+    m.start_vz_mm_s = std::llround(speed_mm_s * dz / len);
+    m.max_ticks = 1000;
+    bool dashed = false;
+    return course_dims::runScripted(
+        tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& last) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            in.controls.ski_held = true;
+            if (dash_at.has_value() && !dashed && pipeT(last.x_mm, last.y_mm) >= *dash_at) {
+                dashed = true;
+                in.controls.ski_held = false;
+                in.controls.jet_held = true;
+                in.intents.dash_pressed = true;
+            }
+            return in;
+        });
+}
+
+// A rider of every suit dashes (forward + jet + the dash intent) as its feet enter segment 7 and
+// lands on the pipe floor past segment 8 (the hole spans segments 7 and 8). The rider starts at
+// segment 5 with the speed the same suit reaches entering segment 4 when it starts at the mouth
+// with a push and holds forward and ski (segment 4's quarter at 7 o'clock can drop a slow rider).
+TEST(TutorialMapPhysicsTest, EverySuitDashesAcrossThePipeHole) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::vector<course_dims::Sample> const lead = ridePipe(s, 0.5 * seg, 3000.0, std::nullopt);
+        auto const at4 = std::find_if(lead.begin(), lead.end(), [&](course_dims::Sample const& x) {
+            return pipeT(x.x_mm, x.y_mm) >= 4.0 * seg;
+        });
+        ASSERT_NE(at4, lead.end()) << "suit " << static_cast<int>(s) << " never reached segment 4";
+        double const speed = std::hypot(at4->vx_mm_s, at4->vy_mm_s, at4->vz_mm_s);
+        std::vector<course_dims::Sample> const samples = ridePipe(s, 5.0 * seg, speed, 7.0 * seg);
+        ASSERT_FALSE(samples.empty());
+        bool const crossed =
+            std::any_of(samples.begin(), samples.end(), [&](course_dims::Sample const& x) {
+                double const t = pipeT(x.x_mm, x.y_mm);
+                return x.grounded && t >= 9.0 * seg && t <= 1.0 &&
+                       static_cast<double>(x.z_mm) / 1000.0 > pipeAxisZ(t) - k_pipe_r - 0.5;
+            });
+        course_dims::Sample const& end = samples.back();
+        EXPECT_TRUE(crossed) << "suit " << static_cast<int>(s) << " start speed " << speed
+                             << " mm/s; end t=" << pipeT(end.x_mm, end.y_mm) << " z=" << end.z_mm
+                             << " axis z=" << pipeAxisZ(pipeT(end.x_mm, end.y_mm)) * 1000.0;
+    }
+}
+
+/// \brief The speed `suit` has entering segment 4 when it starts at the mouth with a push and
+///   holds forward and ski (as EverySuitDashesAcrossThePipeHole measures it), mm/s; 0 if never.
+double pipeEntrySpeed(suit::SuitType suit) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    std::vector<course_dims::Sample> const lead = ridePipe(suit, 0.5 * seg, 3000.0, std::nullopt);
+    auto const at4 = std::find_if(lead.begin(), lead.end(), [&](course_dims::Sample const& x) {
+        return pipeT(x.x_mm, x.y_mm) >= 4.0 * seg;
+    });
+    return at4 == lead.end() ? 0.0 : std::hypot(at4->vx_mm_s, at4->vy_mm_s, at4->vz_mm_s);
+}
+
+/// \brief Whether some sample stands on the pipe floor (grounded, not below it) at plan fraction
+///   >= t_min.
+bool groundedInPipeFrom(std::vector<course_dims::Sample> const& samples, double t_min) {
+    return std::any_of(samples.begin(), samples.end(), [&](course_dims::Sample const& x) {
+        double const t = pipeT(x.x_mm, x.y_mm);
+        return x.grounded && t >= t_min && t <= 1.0 &&
+               static_cast<double>(x.z_mm) / 1000.0 > pipeAxisZ(t) - k_pipe_r - 0.5;
+    });
+}
+
+// The lesson needs the dash: a light rider at the same entry speed that only holds forward and ski
+// drops into the hole and never stands on segment 10's floor.
+TEST(TutorialMapPhysicsTest, ALightRiderWithoutADashFallsIntoThePipeHole) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    double const speed = pipeEntrySpeed(suit::SuitType::k_light);
+    ASSERT_GT(speed, 0.0) << "test setup: the light rider never reached segment 4";
+    std::vector<course_dims::Sample> const samples =
+        ridePipe(suit::SuitType::k_light, 5.0 * seg, speed, std::nullopt);
+    ASSERT_TRUE(std::any_of(samples.begin(), samples.end(), [&](course_dims::Sample const& x) {
+        return pipeT(x.x_mm, x.y_mm) >= 7.0 * seg;
+    })) << "test setup: the rider must reach the hole";
+    EXPECT_FALSE(groundedInPipeFrom(samples, 10.0 * seg));
+}
+
+// The ski-around route: a light rider entering segment 7 high on the left wall (9 o'clock, looking
+// along travel) with the pipe's entry speed, holding forward and ski, passes the 8/9 joint;
+// steering back toward the axis from segment 10 on (left-side gaps follow), it stands in the
+// top_floor zone.
+TEST(TutorialMapPhysicsTest, ALightRiderSkiingAroundTheHoleOnTheLeftWallReachesTheTopFloor) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    double const speed = pipeEntrySpeed(suit::SuitType::k_light);
+    ASSERT_GT(speed, 0.0);
+    double const dx = k_pipe_b[0] - k_pipe_a[0];
+    double const dy = k_pipe_b[1] - k_pipe_a[1];
+    double const dz = k_pipe_b[2] - k_pipe_a[2];
+    double const plan = std::hypot(dx, dy);
+    double const len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    double const lx = -dy / plan;  // left of travel
+    double const ly = dx / plan;
+    double const t0 = 7.0 * seg + 0.01;
+    double const off = k_pipe_r - 0.6;
+    course_dims::Maneuver m;
+    m.suit = suit::SuitType::k_light;
+    m.feet_x_mm = toMm(k_pipe_a[0] + t0 * dx + off * lx);
+    m.feet_y_mm = toMm(k_pipe_a[1] + t0 * dy + off * ly);
+    m.feet_z_mm = toMm(pipeAxisZ(t0) - 0.5);
+    m.yaw = yawToQuantum(std::atan2(dy, dx));
+    m.airborne = true;
+    m.start_vx_mm_s = std::llround(speed * dx / len);
+    m.start_vy_mm_s = std::llround(speed * dy / len);
+    m.start_vz_mm_s = std::llround(speed * dz / len);
+    m.max_ticks = 1000;
+    std::vector<course_dims::Sample> const samples =
+        course_dims::runScripted(tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& x) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            in.controls.ski_held = true;
+            double const t = pipeT(x.x_mm, x.y_mm);
+            double const lat =
+                (static_cast<double>(x.x_mm) / 1000.0 - (k_pipe_a[0] + t * dx)) * lx +
+                (static_cast<double>(x.y_mm) / 1000.0 - (k_pipe_a[1] + t * dy)) * ly;
+            // Past the catch segment the rider steers back toward the axis (right of travel).
+            in.controls.move_right = t >= 10.0 * seg && lat > 0.3;
+            return in;
+        });
+    ASSERT_FALSE(samples.empty());
+    EXPECT_TRUE(groundedInPipeFrom(samples, 10.0 * seg)) << "stopped at the 8/9 joint";
+    MapZone const& zone = zoneNamed("top_floor");
+    course_dims::Sample const& end = samples.back();
+    EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
+                            [&](course_dims::Sample const& s) {
+                                return s.grounded && mapZoneContains(tutorialMap(), zone,
+                                                                     static_cast<double>(s.x_mm),
+                                                                     static_cast<double>(s.y_mm),
+                                                                     static_cast<double>(s.z_mm));
+                            }))
+        << "end t=" << pipeT(end.x_mm, end.y_mm) << " z=" << end.z_mm
+        << " axis z=" << pipeAxisZ(pipeT(end.x_mm, end.y_mm)) * 1000.0;
+}
+
+// The catch segment past the hole does not stop a rider: from its start, every suit holding
+// forward and ski reaches segment 10's floor.
+TEST(TutorialMapPhysicsTest, EverySuitRidesFromTheCatchSegmentIntoSegmentTen) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const speed = pipeEntrySpeed(s);
+        ASSERT_GT(speed, 0.0) << "suit " << static_cast<int>(s);
+        std::vector<course_dims::Sample> const samples = ridePipe(
+            s, (static_cast<double>(k_pipe_catch_segment) + 0.05) * seg, speed, std::nullopt);
+        ASSERT_FALSE(samples.empty());
+        EXPECT_TRUE(groundedInPipeFrom(samples, 10.0 * seg)) << "suit " << static_cast<int>(s);
+    }
 }
 
 TEST(TutorialMapArmoryTest, ThePipeStaysClearOfTheTwoDSlice) {
