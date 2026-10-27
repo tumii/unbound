@@ -121,6 +121,8 @@ static_assert(
 // A tutorial checkpoint's own translucent alpha: never solid, so it never reads as a spawn zone
 // (opaque) or a deployable's own hitpoint tint.
 constexpr float k_course_marker_alpha = 0.28f;
+// A course glow disc's half height: a 0.1 m flat cylinder.
+constexpr double k_course_glow_half_height_mm = 50.0;
 
 // unbound::Vec3<double> (the flag pose layer's own untyped vector) -> render3d::Vec3.
 Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
@@ -527,8 +529,11 @@ class Renderer3d final : public Renderer {
             std::uint64_t const flag_viewer_agent_id = s.ego_has_body ? s.ego.spawn.agent_id : 0;
             std::uint8_t const flag_viewer_team =
                 s.ego_has_body ? s.ego.spawn.team_id : k_spectator_team;
-            for (ui::FlagHighlight const& highlight :
-                 ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)) {
+            std::vector<ui::FlagHighlight> const flag_highlights =
+                s.show_flag_markers
+                    ? ui::flagHighlights(s.flags, flag_viewer_agent_id, flag_viewer_team)
+                    : std::vector<ui::FlagHighlight>{};
+            for (ui::FlagHighlight const& highlight : flag_highlights) {
                 FlagState const& flag = s.flags[highlight.flag_index];
                 FlagPresentation const flag_presentation =
                     sceneFlagPresentationOf(s, highlight.flag_index);
@@ -1453,6 +1458,13 @@ class Renderer3d final : public Renderer {
             for (CourseProp const& prop : s.course_props) {
                 render::addCourseProp(*m_entity, prop, std::max<std::int64_t>(s.now_ns, 0),
                                       weaponColor);
+            }
+            for (CourseGlow const& glow : s.course_glows) {
+                Vec3 const glow_center{glow.center_mm.x, glow.center_mm.y, glow.center_mm.z};
+                SDL_FColor const glow_color{glow.color.r, glow.color.g, glow.color.b, 1.0F};
+                m_entity->addOrientedCylinder(
+                    glow_center, Vec3{0.0, 0.0, 1.0}, glow.radius_mm, k_course_glow_half_height_mm,
+                    glow_color, render::glowForAlpha(render::GlowLevel::k_bright, 1.0F));
             }
             phase.emplace("render.agents");
             for (RenderAgent const& agent : s.agents) {

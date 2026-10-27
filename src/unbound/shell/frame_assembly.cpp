@@ -457,6 +457,14 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             }
             overlays.course_props.push_back(out_prop);
         }
+        for (ui::TutorialGlow const& glow : context.tutorial->glows) {
+            CourseGlow out_glow;
+            out_glow.center_mm = Vec3d{glow.center_x_mm, glow.center_y_mm, glow.center_z_mm};
+            out_glow.radius_mm = glow.radius_mm;
+            out_glow.color = RenderColor{glow.red, glow.green, glow.blue, 1.0F};
+            overlays.course_glows.push_back(out_glow);
+        }
+        overlays.show_flag_markers = context.tutorial->show_flags;
     }
     overlays.show_scoreboard = k_key_tab < in.held_keys.size() && in.held_keys[k_key_tab];
     if (overlays.show_scoreboard) {
@@ -488,6 +496,8 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.spawn_markers = overlays.spawn_markers;
     scene.course_markers = overlays.course_markers;
     scene.course_props = overlays.course_props;
+    scene.course_glows = overlays.course_glows;
+    scene.show_flag_markers = overlays.show_flag_markers;
     scene.show_scoreboard = overlays.show_scoreboard;
     scene.scoreboard = overlays.scoreboard;
     scene.match = overlays.match;
