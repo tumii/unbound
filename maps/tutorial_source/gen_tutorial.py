@@ -1016,6 +1016,7 @@ def leaky_pipe():
     return out
 
 
+# ISSUE 26-10-27-12 Pipe dash leftovers: hole legibility, the pipe's gaps, dash detection
 def pipe_catch_ramp():
     """A ramp in the hole's downhill end, under the axis: a box yawed with the pipe,
     PIPE_CATCH_RAMP_HALF_W to either side of the axis, PIPE_CATCH_RAMP_LEN long in plan ending at
