@@ -235,6 +235,9 @@ struct Step {
     std::uint8_t spawn_slot = 0;
     std::optional<ui::TutorialPopupKind> popup;
     std::string_view hint;
+    /// The course zone a director (re)spawn of the ego faces while this step is active; empty =
+    /// the row's target_zone (see faceZoneName).
+    std::string_view face_zone;
 };
 
 namespace steps_detail {
@@ -552,7 +555,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .task_group = 7,
      .opens = unlockBit(Unlock::k_map_screen),
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .face_zone = "pipe_mouth"},
     {.phase = Phase::k_pipe,
      .task = "Find the pipe",
      .message = "From the roof's south-west corner a leaky pipe runs down into the big building in "
@@ -582,7 +586,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .entry = EntryEffect::k_spawn_bots,
      .task_group = 8,
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .face_zone = "tunnel_entrance"},
     {.phase = Phase::k_bots,
      .task = "Destroy each target bot once",
      .message = "Six target bots fly in the hall: a heavy that hovers, two mediums taking turns, "
@@ -591,7 +596,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .rule = CompletionRule::k_bots_destroyed,
      .task_group = 8,
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .face_zone = "bot_ring"},
     {.phase = Phase::k_loadout,
      .task = "Look at the loadout screen",
      .message = "All six down. Press {loadout} for the loadout screen: every weapon's damage per "
@@ -601,7 +607,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .task_group = 8,
      .opens = unlockBit(Unlock::k_loadout_screen),
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .face_zone = "tunnel_entrance"},
     {.phase = Phase::k_tunnel,
      .task = "Find the tunnel",
      .message = "On the armory's ground floor a tunnel leads north under the hills. Find its "
@@ -629,7 +636,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .task_group = 9,
      .opens = unlockBit(Unlock::k_flags),
      .weapons = steps_detail::k_w2,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .face_zone = "core_stand"},
     {.phase = Phase::k_capture,
      .task = "Capture it",
      .message = "Carry it home to your own flag, just north of where you started. If you die, the "
@@ -637,7 +645,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .rule = CompletionRule::k_flag_captured,
      .task_group = 9,
      .weapons = steps_detail::k_w2,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .face_zone = "deep_stand"},
     {.phase = Phase::k_done,
      .task = "",
      .message = "Flag captured -- the tutorial is complete! Free play is unlocked. Explore, or "
@@ -709,6 +718,16 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
     std::string_view const zone = step(phase).target_zone;
     if (zone.empty()) return std::nullopt;
     return zone;
+}
+
+/// \brief The zone a respawn faces while `phase` is active: step(phase).face_zone when
+///   non-empty, else targetZoneName(phase) (nullopt when that is empty too). k_map "pipe_mouth",
+///   k_booths and k_loadout "tunnel_entrance", k_bots "bot_ring", k_grab "core_stand", k_capture
+///   "deep_stand"; k_done nullopt. Pure.
+[[nodiscard]] constexpr std::optional<std::string_view> faceZoneName(Phase phase) {
+    std::string_view const zone = step(phase).face_zone;
+    if (!zone.empty()) return zone;
+    return targetZoneName(phase);
 }
 
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
