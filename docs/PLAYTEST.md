@@ -580,6 +580,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Ride the pipe: halfway down its floor is open over 10 m. Ski around the hole on the left wall to the top floor (steer back toward the middle after the hole): the tutor says to retry with a dash; the step stays open.
   - K, ride again, hold W and double-tap jet over the hole: you clear it and land on the ramp or the next segment; the step completes on the top floor (Wrong: completing without a dash, or a dash over the hole not counting; Over: the hole impossible for the heavy).
   - Can you see the hole coming from 20 m, and tell it from the pipe's turning gaps (issue 26-10-27-12)?
+- P-MOD-26 Tutorial signs (tutorial from k_roof, 3D, 720p and 1080p):
+  - On the roof: a big A high above pillar A (look up about 36 degrees), glowing; the target box's edges glow. At pillar A, A stops glowing and B glows (Wrong: letters missing, all glowing; Over: glow hiding the pillar). Do you find the A without being told to look up (issue 26-10-27-10 (g))?
+  - The pipe: an F over its middle glows during the pipe steps.
+  - Armory: each booth's name is readable from about 15-20 m (not from the hall entrance; issue 26-10-27-10 (f)); at a booth the stand shows its numbers; they match the loadout screen (N).
+  - Medium armour booth: suit numbers (armor, energy, ...). Ground rows: tags at three heights, none overlapping.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
