@@ -94,7 +94,8 @@ class TutorialDirector {
     ///   roof above it); a bot spawns with its feet on its anchor (no flying start). From then on
     ///   every call drives the live bots (setInput): the heavy with hoverInput (protector_target 3
     ///   m from its anchor toward +x), the mediums with pairInputs, the lights with ringInputs, a
-    ///   dead bot passed as null. A dead bot counts down k_bot_respawn_s and then respawns at its
+    ///   dead bot passed as null. A dead bot counts down k_bot_respawn_s (independent of the
+    ///   session respawn delay the constructor takes) and then respawns at its
     ///   anchor the same way, its own script part reset (the heavy's HoverScript, a light's ring
     ///   target back to its start point; the mediums' shared script is kept).
     /// \pre Called between ticks (GameServer::setConstraint's discipline), exactly once per
@@ -130,7 +131,10 @@ class TutorialDirector {
     ///   k_bots) completes the course (view().completed). Each tick the ego enters the
     ///   "booth_protector" zone (queued as a booth entry, any suit, applied or refused) while the
     ///   heavy bot is alive, the heavy's script gets a pending protector placement: it places its
-    ///   own (CORE) protector turret at its next rest.
+    ///   own (CORE) protector turret at its next grounded rest at home: at once when the heavy is
+    ///   resting, else after the rest of its flight, at most about 650 ticks (6.5 s: climb, coast,
+    ///   hover to empty, fall) plus any walk home. A pending request is dropped when the heavy dies
+    ///   before placing (its respawn resets its script).
     ///   Booths are live from k_booths on and once completed; the light armour booth only while
     ///   the ego's suit is not light. Each tick with an ego body, every booth's presence becomes
     ///   (booth live AND the ego's feet in its zone, mapZoneContains); a booth whose presence is
