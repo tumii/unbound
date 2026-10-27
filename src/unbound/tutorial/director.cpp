@@ -13,6 +13,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -44,6 +45,10 @@ constexpr double k_booth_prop_height_mm = 1200.0;
 /// \brief How high above its glow zone's floor (z span min) a course glow disc's centre sits, mm
 ///   (engineering choice: clear of the floor so it does not z-fight).
 constexpr double k_glow_disc_lift_mm = 50.0;
+
+/// \brief The tutor line EntryEffect::k_flag_arm queues when it swaps the ego's arm.
+constexpr std::string_view k_flag_arm_line =
+    "Your arm can't hold a flag with that in it -- it is back to its default throw.";
 
 /// \brief Simulation ticks per second the respawn delay is converted with.
 constexpr double k_ticks_per_second = 100.0;
@@ -167,6 +172,9 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
             break;
         case EntryEffect::k_spawn_bots:
             spawnBots(server);
+            break;
+        case EntryEffect::k_flag_arm:
+            ensureFlagArm(server);
             break;
         case EntryEffect::k_spawn_boss: {
             RegionPoint const anchor = planShapeAnchorMm(
@@ -361,11 +369,22 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
     }
 }
 
+void TutorialDirector::ensureFlagArm(GameServer& server) {
+    PlayerState const* const ego = agentById(server.state(), 0);
+    if (ego != nullptr && !game::armCanHandleFlag(ego->live.arm.item) &&
+        server.setAgentArm(0, weapon::WeaponType::k_none)) {
+        m_tutor_lines.emplace_back(k_flag_arm_line);
+    }
+}
+
 void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     RespawnTools const tools = respawnTools();
     server.resetAgent(0, spawn);
     (void)server.setAgentWeapons(0, tools.weapons, tools.spawn_slot);
     (void)server.setAgentArm(0, tools.weapons[k_arm_slot]);
+    if (m_completed || (unlocksAt(m_phase) & unlockBit(Unlock::k_flags)) != 0) {
+        ensureFlagArm(server);
+    }
     m_technique_latch = false;
     m_booth_inside.assign(booths().size(), false);
 }

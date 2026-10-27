@@ -152,7 +152,10 @@ enum class CompletionRule : std::uint8_t {
 ///   spawn zone linked to "boss" with bossLoadout() and a fresh BossScript. k_open_group: every
 ///   live block of the row's `blocker_group` is removed (GameServer::removeDeployable) and marked
 ///   destroyed. k_spawn_bots: every k_after_delay bot of k_scripted_agents is assigned k_core_team
-///   and spawned at its anchor with the tutorial spawn hold.
+///   and spawned at its anchor with the tutorial spawn hold. k_flag_arm: when the ego has a body
+///   and its arm cannot handle a flag (game::armCanHandleFlag false, e.g. the grapple from a
+///   booth or loadout pick), its arm becomes the default throw (GameServer::setAgentArm with
+///   k_none) and a tutor line says so; otherwise nothing.
 enum class EntryEffect : std::uint8_t {
     k_none,
     k_grant_weapons,
@@ -161,6 +164,8 @@ enum class EntryEffect : std::uint8_t {
     k_open_group,
     /// Every target bot is assigned k_core_team and spawned at its anchor with the spawn hold.
     k_spawn_bots,
+    /// A flag-incapable ego arm becomes the default throw, with a tutor line.
+    k_flag_arm,
 };
 
 /// \brief A capability or HUD row the course reveals; one bit each in an UnlockSet.
@@ -603,7 +608,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .target_zone = "tunnel_entrance",
      .rule = CompletionRule::k_in_zone,
      .task_group = 9,
-     .weapons = steps_detail::k_w4,
+     .weapons = steps_detail::k_w2,
      .spawn_slot = 2},
     {.phase = Phase::k_volcano,
      .task = "Reach the volcano",
@@ -613,16 +618,17 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .rule = CompletionRule::k_in_zone,
      .task_group = 9,
      .pickable = true,
-     .weapons = steps_detail::k_w4,
+     .weapons = steps_detail::k_w2,
      .spawn_slot = 2},
     {.phase = Phase::k_grab,
      .task = "Take the CORE flag",
      .message = "The enemy flag stands on the crater's rim, high above. Climb the ledges and grab "
                 "it.",
      .rule = CompletionRule::k_flag_grabbed,
+     .entry = EntryEffect::k_flag_arm,
      .task_group = 9,
      .opens = unlockBit(Unlock::k_flags),
-     .weapons = steps_detail::k_w4,
+     .weapons = steps_detail::k_w2,
      .spawn_slot = 2},
     {.phase = Phase::k_capture,
      .task = "Capture it",
@@ -630,7 +636,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
                 "flag drops -- go back and get it.",
      .rule = CompletionRule::k_flag_captured,
      .task_group = 9,
-     .weapons = steps_detail::k_w4,
+     .weapons = steps_detail::k_w2,
      .spawn_slot = 2},
     {.phase = Phase::k_done,
      .task = "",
@@ -638,7 +644,7 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
                 "press Escape for the menu.",
      .rule = CompletionRule::k_never,
      .task_group = 9,
-     .weapons = steps_detail::k_w4,
+     .weapons = steps_detail::k_w2,
      .spawn_slot = 2},
 }};
 
@@ -724,11 +730,12 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \detail k_name..k_melee: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
 ///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
-///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots,
-///   k_loadout, k_tunnel, k_volcano, k_grab, k_capture and k_done: the same with k_grapple in the
-///   arm. Melee always fills slot 0 (validateLoadout never allows an empty melee slot); k_melee
-///   teaches it on entry_1's box. Every set passes validateLoadout for the light, medium and heavy
-///   suits. Pure.
+///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots
+///   and k_loadout: the same with k_grapple in the arm; k_tunnel, k_volcano, k_grab, k_capture
+///   and k_done: the disc launcher set with the arm k_none (the default throw, which
+///   game::armCanHandleFlag accepts, so the ego can grab and capture). Melee always fills slot 0
+///   (validateLoadout never allows an empty melee slot); k_melee teaches it on entry_1's box. Every
+///   set passes validateLoadout for the light, medium and heavy suits. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     return step(phase).weapons;
