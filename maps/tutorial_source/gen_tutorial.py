@@ -192,18 +192,18 @@ KNOLL_TOP_R = COLUMN_R + 4.0
 KNOLL_FALL = 60.0
 CAP_Z = 35.0
 STOPPER_T = 0.5
-STOPPER_SEGMENTS = 6
-STOPPER_SWEEP_DEG = 90.0
+STOPPER_SEGMENTS = 12
+STOPPER_SWEEP_DEG = 180.0
 # ISSUE 26-10-26-17 Tutorial map: leftovers from review and art critique
 STOPPER_OVERLAP = 0.15
 PILLARS = [
-    {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 12, "to_clock": 3,
+    {"name": "pillar_a", "center": (X_A, Y_N), "cap": False, "from_clock": 10, "to_clock": 4,
      "stopper_h": 5.0},
-    {"name": "pillar_b", "center": (X_B, Y_N), "cap": True, "from_clock": 9, "to_clock": 12,
+    {"name": "pillar_b", "center": (X_B, Y_N), "cap": True, "from_clock": 7, "to_clock": 1,
      "stopper_h": 10.0},
-    {"name": "pillar_c", "center": (X_B, -Y_N), "cap": True, "from_clock": 6, "to_clock": 9,
+    {"name": "pillar_c", "center": (X_B, -Y_N), "cap": True, "from_clock": 4, "to_clock": 10,
      "stopper_h": 10.0},
-    {"name": "pillar_d", "center": (X_A, -Y_N), "cap": False, "from_clock": 3, "to_clock": 6,
+    {"name": "pillar_d", "center": (X_A, -Y_N), "cap": False, "from_clock": 1, "to_clock": 7,
      "stopper_h": 5.0},
 ]
 PILLAR_SEAT_DEPTH = 1.0
