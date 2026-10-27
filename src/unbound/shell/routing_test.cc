@@ -650,6 +650,50 @@ TEST_F(RoutingTest, OutsideATutorialTheMapScreenFlagChangesNothing) {
     }
 }
 
+TEST_F(RoutingTest, TutorialWithoutTheLoadoutGateGivesNoLoadoutScreenAndNoKeypadChoice) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_loadout_screen = false;
+    m_bindings.loadout[1] = key(k_key_kp_2);
+    EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n)).commands), 0u);
+    EXPECT_EQ(countOf<ChooseLoadout>(route(down(k_key_kp_2)).commands), 0u);
+}
+
+TEST_F(RoutingTest, TutorialWithTheLoadoutGateRoutesTheLoadoutScreenAndKeypadKeys) {
+    m_session.tutorial_active = true;
+    m_context.tutorial_loadout_screen = true;
+    m_bindings.loadout[1] = key(k_key_kp_2);
+    EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n)).commands), 1u);
+    EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n, true)).commands), 0u)
+        << "repeats stay ignored";
+    EventRoute const r = route(down(k_key_kp_2));
+    ASSERT_EQ(countOf<ChooseLoadout>(r.commands), 1u);
+    EXPECT_EQ(std::get<ChooseLoadout>(r.commands[*indexOf<ChooseLoadout>(r.commands)]).index, 2);
+    EXPECT_EQ(countOf<ChooseLoadout>(route(down(k_key_kp_2, true)).commands), 0u);
+}
+
+// The loadout gate and the map gate are independent: the map screen's digits follow only
+// tutorial_map_screen.
+TEST_F(RoutingTest, TheLoadoutGateLeavesTheMapScreenDigitsToTheMapGate) {
+    m_session.tutorial_active = true;
+    m_context.funnel_input_live = true;
+    m_context.app_mode = AppMode::k_birds_eye_select_spawn;
+    m_context.tutorial_loadout_screen = true;
+    m_context.tutorial_map_screen = false;
+    EXPECT_EQ(countOf<ChooseLoadout>(route(down(KeyCode{k_key_1 + 2})).commands), 0u);
+    m_context.tutorial_map_screen = true;
+    m_context.tutorial_loadout_screen = false;
+    EXPECT_EQ(countOf<ChooseLoadout>(route(down(KeyCode{k_key_1 + 2})).commands), 1u);
+}
+
+TEST_F(RoutingTest, OutsideATutorialTheLoadoutGateFlagChangesNothing) {
+    m_bindings.loadout[1] = key(k_key_kp_2);
+    for (bool const flag : {false, true}) {
+        m_context.tutorial_loadout_screen = flag;
+        EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n)).commands), 1u) << flag;
+        EXPECT_EQ(countOf<ChooseLoadout>(route(down(k_key_kp_2)).commands), 1u) << flag;
+    }
+}
+
 TEST_F(RoutingTest, PixelSizeChangeResizesOnlyWhenDifferent) {
     m_context.window_width = 800;
     m_context.window_height = 600;

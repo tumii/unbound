@@ -1268,7 +1268,10 @@ int main(int argc, char** argv) {
                 tutorial_key_names,
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     std::chrono::steady_clock::now() - start_time)
-                    .count()};
+                    .count(),
+                loadout_screen.open,
+                shell.funnel.loadout_picks,
+                shell.funnel.pending_loadout};
             if (tutorial_front->update(*view, facts, config_dir, &config, &key_picker)) {
                 apply_bindings();
             }
@@ -1471,8 +1474,13 @@ int main(int argc, char** argv) {
             time_scale_buffer.publish(time_scale);
         }
         // The loadouts section's "Open loadout screen" button: close this menu and open the
-        // loadout screen the same way bind_loadout_screen (N) does. Inert while a replay plays.
+        // loadout screen the same way bind_loadout_screen (N) does. Inert while a replay plays, and
+        // in a tutorial until its loadout gate is open or it is completed (the same rule as N).
         if (replay_mode) open_loadout_screen_from_menu = false;
+        if (tutorial_front.has_value() &&
+            !(tutorial_view.gates.loadout_screen || tutorial_view.completed)) {
+            open_loadout_screen_from_menu = false;
+        }
         if (open_loadout_screen_from_menu) config_menu.open = false;
         if (open_loadout_screen_from_menu) {
             unbound::app::openLoadoutScreen(&loadout_screen, config);

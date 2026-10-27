@@ -454,7 +454,7 @@ void completeActivePhase(Harness& h) {
                 spawnZone(*tutorialCourse().respawn_after[static_cast<std::size_t>(Phase::k_leg_e)])
                     .footprint,
                 tutorialMap().region_points);
-            h.director.notePick(roof.x_mm, roof.y_mm, suit::SuitType::k_light);
+            h.director.notePick(roof.x_mm, roof.y_mm, defaultLoadout(suit::SuitType::k_light));
             h.tick();
             return;
         }
@@ -471,6 +471,10 @@ void completeActivePhase(Harness& h) {
                 }
             }
             for (int t = 0; t < 3 && h.director.phase() == phase; ++t) h.tick();
+            return;
+        case Phase::k_loadout:
+            h.app_state.loadout_screen_visited = true;
+            h.tick();
             return;
         default:
             return;
@@ -1478,7 +1482,7 @@ std::size_t respawnAfter(tutorial::Phase phase) {
 void pickSpawnZone(Harness& h, std::size_t spawn_zone, suit::SuitType suit) {
     RegionPoint const at =
         planShapeAnchorMm(spawnZone(spawn_zone).footprint, tutorialMap().region_points);
-    h.director.notePick(at.x_mm, at.y_mm, suit);
+    h.director.notePick(at.x_mm, at.y_mm, defaultLoadout(suit));
 }
 
 // Kills the ego and ticks until the director respawned it.
@@ -1585,7 +1589,7 @@ TEST(TutorialDirectorMapTest, APickOutsideEverySpawnZoneOrInALockedOneChangesNot
         advanceTo(h, tutorial::Phase::k_map);
         if (HasFatalFailure()) return;
         if (variant == 0) {
-            h.director.notePick(1.0e9, 1.0e9, suit::SuitType::k_heavy);
+            h.director.notePick(1.0e9, 1.0e9, defaultLoadout(suit::SuitType::k_heavy));
         } else {
             pickSpawnZone(h, start, suit::SuitType::k_heavy);
         }
@@ -2054,7 +2058,7 @@ TEST(TutorialDirectorBotsTest, EnteringTheBoothsSpawnsSixCoreBotsAtTheirAnchorsI
     }
 }
 
-TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesTheCourse) {
+TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesIt) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_bots);
     if (HasFatalFailure()) return;
@@ -2066,8 +2070,7 @@ TEST(TutorialDirectorBotsTest, KillingFiveBotsLeavesTheStepAndTheSixthCompletesT
     EXPECT_FALSE(h.director.view().completed);
     EXPECT_TRUE(h.server.killAgent(tutorial::k_scripted_agents.back().id));
     for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
 }
 
 TEST(TutorialDirectorBotsTest, AKilledBotIsBackAtItsAnchorAfterTheDelayInSpawnHold) {
@@ -2241,8 +2244,212 @@ TEST(TutorialDirectorBotsTest, SmokeIdleEgoBotsNeverAttackStayNearHomeThenDieOnc
         (void)h.server.killAgent(tutorial::k_scripted_agents[i].id);
     }
     for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
+}
+
+// -- k_loadout: the loadout screen step and loadout picks -----------------------------------------
+
+// The respawned ego wears `loadout.suit` with `loadout`'s weapons outside the arm slot, in slot
+// defaultSpawnSlot of them.
+void expectLoadoutRespawn(Harness const& h, Loadout const& loadout) {
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.suit_type, loadout.suit);
+    for (std::size_t slot = 0; slot < loadout.weapons.size(); ++slot) {
+        if (slot == static_cast<std::size_t>(InventorySlot::k_arm)) continue;
+        EXPECT_EQ(ego->spawn.loadout.weapons[slot], loadout.weapons[slot]) << slot;
+    }
+    EXPECT_EQ(ego->live.slots.current, defaultSpawnSlot(loadout.weapons));
+}
+
+// The app state of a screen pick: the funnel's count moved on and its pending loadout.
+void screenPick(Harness& h, Loadout const& loadout) {
+    ++h.app_state.loadout_picks;
+    h.app_state.pending_loadout = loadout;
+}
+
+bool atTopFloor(Harness const& h) {
+    return insideFootprint(spawnZone(respawnAfter(tutorial::Phase::k_armory)).footprint, *h.ego());
+}
+
+TEST(TutorialDirectorLoadoutTest, TheLoadoutGateIsClosedAtTheBotsAndOpenFromTheLoadoutStep) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    EXPECT_FALSE(h.director.view().gates.loadout_screen);
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    EXPECT_TRUE(h.director.view().gates.loadout_screen);
+}
+
+TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheCourseIsDone) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 5; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
+    EXPECT_FALSE(h.director.view().completed);
+    h.app_state.loadout_screen_visited = true;
+    for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_loadout; ++t) h.tick();
     EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
     EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorLoadoutTest, APickWhileTheGateIsClosedHasNoEffectThenOrLater) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
+    screenPick(h, heavy);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_NE(h.ego()->spawn.suit_type, suit::SuitType::k_heavy);
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_NE(h.ego()->spawn.suit_type, suit::SuitType::k_heavy)
+        << "a pick seen while closed must not apply once the gate opens";
+}
+
+TEST(TutorialDirectorLoadoutTest, AHeavyPickAtTheLoadoutStepRespawnsHeavyWithItsWeaponsEveryTime) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
+    screenPick(h, heavy);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectLoadoutRespawn(h, heavy);
+    EXPECT_TRUE(atTopFloor(h));
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectLoadoutRespawn(h, heavy);
+}
+
+TEST(TutorialDirectorLoadoutTest, NothingMovesOnThePickItself) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    PlayerState const before = *h.ego();
+    screenPick(h, defaultLoadout(suit::SuitType::k_heavy));
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_EQ(h.ego()->spawn.suit_type, before.spawn.suit_type);
+    EXPECT_EQ(h.ego()->spawn.loadout.weapons, before.spawn.loadout.weapons);
+}
+
+TEST(TutorialDirectorLoadoutTest, ALaterPickReplacesTheEarlierOne) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    screenPick(h, defaultLoadout(suit::SuitType::k_heavy));
+    h.tick();
+    Loadout const medium = defaultLoadout(suit::SuitType::k_medium);
+    screenPick(h, medium);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectLoadoutRespawn(h, medium);
+}
+
+TEST(TutorialDirectorLoadoutTest, ABoothAfterAPickWinsOnTheNextRespawn) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    screenPick(h, defaultLoadout(suit::SuitType::k_heavy));
+    h.tick();
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_medium));
+    if (HasFatalFailure()) return;
+    PlayerState const after_booth = *h.ego();
+    ASSERT_EQ(after_booth.spawn.suit_type, suit::SuitType::k_medium);
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium);
+    EXPECT_EQ(h.ego()->spawn.loadout.weapons, after_booth.spawn.loadout.weapons);
+}
+
+// notePick before k_loadout (at k_map) gives the leg's tools; from k_loadout on, the loadout's
+// own weapons.
+TEST(TutorialDirectorLoadoutTest, AMapPickCarriesTheLoadoutsWeaponsOnlyFromTheLoadoutStep) {
+    Loadout const medium = defaultLoadout(suit::SuitType::k_medium);
+    {
+        Harness h;
+        advanceTo(h, tutorial::Phase::k_map);
+        if (HasFatalFailure()) return;
+        std::size_t const pillar_c = respawnAfter(tutorial::Phase::k_leg_c);
+        RegionPoint const at =
+            planShapeAnchorMm(spawnZone(pillar_c).footprint, tutorialMap().region_points);
+        h.director.notePick(at.x_mm, at.y_mm, medium);
+        h.tick();
+        dieAndRespawn(h);
+        if (HasFatalFailure()) return;
+        expectRespawn(h, suit::SuitType::k_medium, pillar_c, tutorial::Phase::k_leg_d);
+    }
+    {
+        Harness h;
+        advanceTo(h, tutorial::Phase::k_loadout);
+        if (HasFatalFailure()) return;
+        h.tick();
+        ASSERT_FALSE(h.director.pickableSpawnZones().empty());
+        std::size_t const zone = h.director.pickableSpawnZones().front();
+        RegionPoint const at =
+            planShapeAnchorMm(spawnZone(zone).footprint, tutorialMap().region_points);
+        h.director.notePick(at.x_mm, at.y_mm, medium);
+        h.tick();
+        dieAndRespawn(h);
+        if (HasFatalFailure()) return;
+        expectLoadoutRespawn(h, medium);
+        EXPECT_TRUE(insideFootprint(spawnZone(zone).footprint, *h.ego()));
+    }
+}
+
+// A screen pick published together with an M pick of the same loadout: the respawn is at the
+// picked zone with that loadout.
+TEST(TutorialDirectorLoadoutTest, AScreenPickAndAMapPickOfTheSameLoadoutAgree) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_loadout);
+    if (HasFatalFailure()) return;
+    h.tick();
+    ASSERT_FALSE(h.director.pickableSpawnZones().empty());
+    std::size_t const zone = h.director.pickableSpawnZones().front();
+    Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
+    RegionPoint const at =
+        planShapeAnchorMm(spawnZone(zone).footprint, tutorialMap().region_points);
+    screenPick(h, heavy);
+    h.director.notePick(at.x_mm, at.y_mm, heavy);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectLoadoutRespawn(h, heavy);
+    EXPECT_TRUE(insideFootprint(spawnZone(zone).footprint, *h.ego()));
+}
+
+// Smoke: from the bots, kill all six, open and close the screen, pick a loadout, die, and get it
+// back on the top floor.
+TEST(TutorialDirectorLoadoutTest, SmokeBotsThenVisitThenPickThenDieRespawnsWithItOnTheTopFloor) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    h.tick();
+    for (auto const& bot : tutorial::k_scripted_agents) {
+        if (isBot(bot.id)) (void)h.server.killAgent(bot.id);
+    }
+    for (int t = 0; t < 5 && h.director.phase() == tutorial::Phase::k_bots; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
+    h.app_state.loadout_screen_visited = true;
+    for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_loadout; ++t) h.tick();
+    EXPECT_TRUE(h.director.view().completed);
+    Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
+    screenPick(h, heavy);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectLoadoutRespawn(h, heavy);
+    EXPECT_TRUE(atTopFloor(h));
 }
 
 }  // namespace

@@ -32,8 +32,9 @@ bool TutorialFrontEnd::update(SessionView const& view, TutorialFrameFacts const&
                               std::string const& config_dir, GameConfig* config,
                               KeyPickerState* key_picker) {
     tutorial::ShellEvents const events{
-        m_name_confirmed, m_popup_dismissed, facts.key_walkthrough_finished,
-        facts.view,       facts.key_names,   facts.now_ns};
+        m_name_confirmed,    m_popup_dismissed,     facts.key_walkthrough_finished,
+        facts.view,          facts.key_names,       facts.loadout_screen_open,
+        facts.loadout_picks, facts.pending_loadout, facts.now_ns};
     m_name_confirmed.reset();
     m_popup_dismissed = false;
     tutorial::TutorialShellActions const actions = m_shell.update(view, events);

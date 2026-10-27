@@ -169,7 +169,8 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   The `loadouts` section shows `loadoutHintText(*config)` above its
 ///   field rows plus an "Open loadout screen" button that sets `*out_open_loadout_screen` true the
 ///   frame it is clicked (left false otherwise) -- main.cpp closes this menu and opens the loadout
-///   screen the same way the N key does. After the config sections it draws a closed-by-default
+///   screen the same way the N key does (inert in a replay, and in a tutorial until its loadout
+///   gate is open or it is completed). After the config sections it draws a closed-by-default
 ///   `development (this session only, not saved)` section: the time-scale
 ///   slider over [`k_time_scale_min_percent`, `k_time_scale_max_percent`] (each edit through
 ///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a

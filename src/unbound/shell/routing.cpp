@@ -341,7 +341,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_loadout_screen: {
                 stage = RouteStage::k_loadout_rows;
-                if (!session.replay_mode && !walkthrough_open && !session.tutorial_active &&
+                if (!session.replay_mode && !walkthrough_open &&
+                    (!session.tutorial_active || context.tutorial_loadout_screen) &&
                     !panels.settings_open && fresh_key(bindings.loadout_screen)) {
                     return fired(RouteConsumer::k_shell, {ToggleLoadoutScreen{}}, stage);
                 }
@@ -589,8 +590,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 // ISSUE 26-09-30-29 Keypad loadout picks: gate lag, unearth test, refusal notice
                 if (!session.replay_mode && !context.spectating && !context.debug_spectate &&
                     !context.killcam_on && !context.replay_playback_active && no_panel &&
-                    !session.tutorial_active && !state.chat_input_open && !connecting &&
-                    fresh_down) {
+                    (!session.tutorial_active || context.tutorial_loadout_screen) &&
+                    !state.chat_input_open && !connecting && fresh_down) {
                     std::vector<ShellCommand> commands;
                     for (int index = 1; index <= 9; ++index) {
                         if (matches(bindings.loadout[static_cast<std::size_t>(index - 1)],

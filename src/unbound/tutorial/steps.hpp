@@ -27,7 +27,8 @@ namespace unbound::tutorial {
 ///   ride to A, blast jump to B, ski to C, rubber bounce to D, grapple back to the roof), k_map
 ///   (pick a restart spot and a suit on the map screen), k_pipe (the pipe's mouth on the roof),
 ///   k_armory (ride the pipe down to the armory's top floor), k_booths (take a weapon or an armour
-///   from a booth), k_bots (destroy each target bot in the hall once), then k_done.
+///   from a booth), k_bots (destroy each target bot in the hall once), k_loadout (open and close
+///   the loadout screen), then k_done.
 enum class Phase : std::uint8_t {
     k_name,
     k_move_left,
@@ -62,11 +63,12 @@ enum class Phase : std::uint8_t {
     k_armory,
     k_booths,
     k_bots,
+    k_loadout,
     k_done,
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 34;
+inline constexpr std::size_t k_phase_count = 35;
 
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
@@ -90,7 +92,8 @@ inline constexpr std::size_t k_phase_count = 34;
 ///   (TutorialDirector::notePick) since this step's entry. k_booth_used: the director applied a
 ///   booth (weapon or armour) since this step's entry. k_bots_destroyed: every bot of
 ///   k_scripted_agents with RespawnPolicy::k_after_delay (tutorial/bots.hpp) died at least once
-///   since the bots spawned (EntryEffect::k_spawn_bots).
+///   since the bots spawned (EntryEffect::k_spawn_bots). k_loadout_visited:
+///   TutorialAppState::loadout_screen_visited.
 enum class CompletionRule : std::uint8_t {
     k_never,
     k_name_answered,
@@ -118,6 +121,8 @@ enum class CompletionRule : std::uint8_t {
     k_booth_used,
     /// Every k_after_delay bot of k_scripted_agents died at least once since the bots spawned.
     k_bots_destroyed,
+    /// TutorialAppState::loadout_screen_visited.
+    k_loadout_visited,
 };
 
 /// \brief Whether `rule` is one of the four technique rules (k_in_zone_after_wall_ride,
@@ -166,6 +171,7 @@ enum class Unlock : std::uint8_t {
     k_melee,
     k_teams,
     k_map_screen,
+    k_loadout_screen,
     k_count,
 };
 
@@ -566,6 +572,16 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .task_group = 8,
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2},
+    {.phase = Phase::k_loadout,
+     .task = "Look at the loadout screen",
+     .message = "All six down. Press {loadout} for the loadout screen: every weapon's damage per "
+                "second, per hit and more, side by side. Build a loadout and pick it -- you get it "
+                "on your next respawn ({respawn}). Booths still hand out single weapons.",
+     .rule = CompletionRule::k_loadout_visited,
+     .task_group = 8,
+     .opens = unlockBit(Unlock::k_loadout_screen),
+     .weapons = steps_detail::k_w4,
+     .spawn_slot = 2},
     {.phase = Phase::k_done,
      .task = "",
      .message = "Part 1 complete -- free play is unlocked. Explore, or press Escape for "
@@ -621,6 +637,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
     gates.attach = has(Unlock::k_attach);
     gates.melee = has(Unlock::k_melee);
     gates.map_screen = has(Unlock::k_map_screen);
+    gates.loadout_screen = has(Unlock::k_loadout_screen);
     return gates;
 }
 
@@ -629,7 +646,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 ///   "move_right", k_step "step", k_bowl_exit "bowl_exit", k_building "building", k_gap "gap",
 ///   k_arena "room_4", k_balcony "balcony_north", k_roof "roof_edge", k_leg_a..k_leg_d
 ///   "pillar_a".."pillar_d", k_leg_e "roof", k_pipe "pipe_mouth", k_armory "top_floor". Every
-///   other phase (k_map, k_booths and k_bots among them): nullopt.
+///   other phase (k_map, k_booths, k_bots and k_loadout among them): nullopt.
 ///   Pure.
 [[nodiscard]] constexpr std::optional<std::string_view> targetZoneName(Phase phase) {
     std::string_view const zone = step(phase).target_zone;
@@ -639,9 +656,8 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
 ///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; 6 =
-///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths, k_bots; k_done
-///   shares 8.
-///   Pure.
+///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths, k_bots,
+///   k_loadout; k_done shares 8. Pure.
 [[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) { return step(phase).task_group; }
 
 /// \brief The earliest phase with `phase`'s taskGroup. Pure.
@@ -657,10 +673,10 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 /// \detail k_name..k_melee: {melee, none...}; k_fire..k_shielded: {melee, pistol, none...} (the
 ///   pistol arrives on k_fire's entry); k_disc..k_leg_c: {melee, pistol, disc_launcher_s, none...}
 ///   (the disc launcher arrives on k_disc's entry); k_leg_d: the same with
-///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots and
-///   k_done: the same with k_grapple in the arm. Melee always fills slot 0 (validateLoadout never
-///   allows an empty melee slot); k_melee teaches it on entry_1's box. Every set passes
-///   validateLoadout for the light, medium and heavy suits. Pure.
+///   k_grenade_impact_rubber in the arm; k_leg_e, k_map, k_pipe, k_armory, k_booths, k_bots,
+///   k_loadout and k_done: the same with k_grapple in the arm. Melee always fills slot 0
+///   (validateLoadout never allows an empty melee slot); k_melee teaches it on entry_1's box. Every
+///   set passes validateLoadout for the light, medium and heavy suits. Pure.
 [[nodiscard]] constexpr std::array<weapon::WeaponType, k_inventory_slot_count> weaponsForPhase(
     Phase phase) {
     return step(phase).weapons;

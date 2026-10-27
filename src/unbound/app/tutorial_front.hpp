@@ -31,6 +31,12 @@ struct TutorialFrameFacts {
     tutorial::TutorialViewKind view = tutorial::TutorialViewKind::k_side_2d;
     ui::TutorialKeyNames key_names;
     std::int64_t now_ns = 0;
+    /// \brief Whether the loadout screen is open this frame (tutorial::ShellEvents).
+    bool loadout_screen_open = false;
+    /// \brief The funnel's accepted loadout picks (shell::FunnelState::loadout_picks).
+    std::uint32_t loadout_picks = 0;
+    /// \brief The funnel's pending loadout (shell::FunnelState::pending_loadout).
+    Loadout pending_loadout = defaultLoadout(suit::SuitType::k_light);
 };
 
 /// \brief The client's tutorial run: the director and its app-state channel, the shell-side

@@ -66,6 +66,8 @@ struct FunnelState {
     /// The saved loadout row (1-9) pending_loadout came from; unset for the loadout screen's
     /// working copy of a row it has no saved equal of.
     std::optional<int> pending_loadout_index;
+    /// Accepted loadout picks so far; chooseLoadout returning true adds one.
+    std::uint32_t loadout_picks = 0;
     /// Why the last spawn pick was refused (k_none when it was not); cleared by an accepted pick
     /// and in play.
     SpawnPickRefusal spawn_pick_refused = SpawnPickRefusal::k_none;

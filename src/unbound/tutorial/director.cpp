@@ -332,17 +332,26 @@ void TutorialDirector::applyBooths(GameServer& server) {
     }
 }
 
-void TutorialDirector::notePick(double x_mm, double y_mm, suit::SuitType suit) {
+bool TutorialDirector::loadoutGateOpen() const {
+    return m_completed || (unlocksAt(m_phase) & unlockBit(Unlock::k_loadout_screen)) != 0;
+}
+
+void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout) {
     for (std::size_t i = 0; i < m_pickable_spawn_zones.size(); ++i) {
         std::size_t const spawn_zone = m_pickable_spawn_zones[i];
         if (!pointInOrOnPlanShape(*m_map, m_map->spawn_zones[spawn_zone].footprint, x_mm, y_mm)) {
             continue;
         }
         m_respawn_spawn_zone = spawn_zone;
-        m_respawn_suit = suit;
-        Step const& row =
-            step(static_cast<Phase>(static_cast<std::uint8_t>(m_pickable_unlocked_by[i]) + 1));
-        m_respawn_tools = RespawnTools{row.weapons, row.spawn_slot, false};
+        m_respawn_suit = loadout.suit;
+        if (loadoutGateOpen()) {
+            m_respawn_tools =
+                RespawnTools{loadout.weapons, defaultSpawnSlot(loadout.weapons), true};
+        } else {
+            Step const& row =
+                step(static_cast<Phase>(static_cast<std::uint8_t>(m_pickable_unlocked_by[i]) + 1));
+            m_respawn_tools = RespawnTools{row.weapons, row.spawn_slot, false};
+        }
         m_spawn_picked = true;
         return;
     }
@@ -397,6 +406,15 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
     if (m_pending_phase_entry) {
         applyPhaseEntry(server);
         m_pending_phase_entry = false;
+    }
+    if (app_state.loadout_picks != m_loadout_picks_seen) {
+        m_loadout_picks_seen = app_state.loadout_picks;
+        if (loadoutGateOpen()) {
+            m_respawn_suit = app_state.pending_loadout.suit;
+            m_respawn_tools =
+                RespawnTools{app_state.pending_loadout.weapons,
+                             defaultSpawnSlot(app_state.pending_loadout.weapons), true};
+        }
     }
     if (m_ego_dead) {
         if (m_respawn_ticks_remaining > 0) --m_respawn_ticks_remaining;
@@ -464,6 +482,8 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_last_app_state.view == TutorialViewKind::k_first;
         case CompletionRule::k_keys_configured:
             return m_last_app_state.keys_configured;
+        case CompletionRule::k_loadout_visited:
+            return m_last_app_state.loadout_screen_visited;
         case CompletionRule::k_spawn_picked:
             return m_spawn_picked;
         case CompletionRule::k_booth_used:

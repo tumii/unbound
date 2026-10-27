@@ -21,6 +21,8 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
     m_view = events.view;
     m_key_names = events.key_names;
     m_now_ns = events.now_ns;
+    m_loadout_picks = events.loadout_picks;
+    m_pending_loadout = events.pending_loadout;
 
     TutorialShellActions actions;
     m_in_tutorial = view.tutorial.has_value();
@@ -68,6 +70,15 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
         actions.save_keys = true;
     }
 
+    bool const loadout_gate_open = tutorial_view.gates.loadout_screen || tutorial_view.completed;
+    if (!loadout_gate_open) {
+        m_loadout_screen_was_open = false;
+    } else if (events.loadout_screen_open) {
+        m_loadout_screen_was_open = true;
+    } else if (m_loadout_screen_was_open) {
+        m_loadout_screen_visited = true;
+    }
+
     if (tutorial_view.completed && !m_completion_written) {
         m_completion_written = true;
         actions.write_completion = true;
@@ -83,7 +94,9 @@ void TutorialShell::adoptPlayer(std::string player_name) {
 }
 
 TutorialAppState TutorialShell::appState() const {
-    return TutorialAppState{m_view, m_name_answered, m_player_name, m_key_names, m_keys_configured};
+    return TutorialAppState{m_view,          m_name_answered,   m_player_name,
+                            m_key_names,     m_keys_configured, m_loadout_screen_visited,
+                            m_loadout_picks, m_pending_loadout};
 }
 
 bool TutorialShell::nameDialogOpen() const {
