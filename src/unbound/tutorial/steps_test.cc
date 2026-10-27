@@ -282,5 +282,44 @@ TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
     EXPECT_FALSE(isTechniqueRule(CompletionRule::k_bots_destroyed));
 }
 
+TEST(StepsTest, TheFinaleFollowsTheLoadoutInOrderThenKDone) {
+    EXPECT_EQ(k_phase_count, 39U);
+    auto const at = [](Phase p) { return static_cast<std::size_t>(p); };
+    EXPECT_EQ(at(Phase::k_loadout) + 1, at(Phase::k_tunnel));
+    EXPECT_EQ(at(Phase::k_tunnel) + 1, at(Phase::k_volcano));
+    EXPECT_EQ(at(Phase::k_volcano) + 1, at(Phase::k_grab));
+    EXPECT_EQ(at(Phase::k_grab) + 1, at(Phase::k_capture));
+    EXPECT_EQ(at(Phase::k_capture) + 1, at(Phase::k_done));
+    EXPECT_EQ(at(Phase::k_done) + 1, k_phase_count);
+}
+
+TEST(StepsTest, TheFinaleRowsHaveTheirRulesTargetsAndOneGroupWithKDone) {
+    EXPECT_EQ(step(Phase::k_tunnel).rule, CompletionRule::k_in_zone);
+    EXPECT_EQ(step(Phase::k_volcano).rule, CompletionRule::k_in_zone);
+    EXPECT_EQ(step(Phase::k_grab).rule, CompletionRule::k_flag_grabbed);
+    EXPECT_EQ(step(Phase::k_capture).rule, CompletionRule::k_flag_captured);
+    EXPECT_EQ(step(Phase::k_done).rule, CompletionRule::k_never);
+    EXPECT_EQ(targetZoneName(Phase::k_grab), std::nullopt);
+    EXPECT_EQ(targetZoneName(Phase::k_capture), std::nullopt);
+    for (Phase p : {Phase::k_tunnel, Phase::k_volcano, Phase::k_grab, Phase::k_capture}) {
+        EXPECT_EQ(taskGroup(p), taskGroup(Phase::k_tunnel)) << static_cast<int>(p);
+        EXPECT_FALSE(step(p).task.empty()) << static_cast<int>(p);
+        EXPECT_FALSE(step(p).message.empty()) << static_cast<int>(p);
+        EXPECT_EQ(weaponsForPhase(p), weaponsForPhase(Phase::k_loadout)) << static_cast<int>(p);
+        EXPECT_FALSE(isTechniqueRule(step(p).rule)) << static_cast<int>(p);
+    }
+    EXPECT_NE(taskGroup(Phase::k_tunnel), taskGroup(Phase::k_loadout));
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_tunnel));
+    EXPECT_EQ(taskGroupStart(Phase::k_capture), Phase::k_tunnel);
+}
+
+TEST(StepsTest, FlagMarkersUnlockAtTheGrabStepAndStayOpen) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        EXPECT_EQ((unlocksAt(p) & unlockBit(Unlock::k_flags)) != 0U, atLeast(p, Phase::k_grab))
+            << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
