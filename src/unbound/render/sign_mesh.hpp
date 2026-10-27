@@ -28,6 +28,9 @@ inline constexpr double k_sign_relief_mm = 3.0;
 /// \brief The total depth of a drawn sign, stroke relief plus dark edge, perpendicular to the
 ///   face (mm).
 inline constexpr double k_sign_depth_mm = 20.0;
+/// \brief The drawing relies on 0 < k_sign_relief_mm < k_sign_depth_mm: the dark edge behind a
+///   stroke is k_sign_depth_mm - k_sign_relief_mm deep, so it must be positive.
+static_assert(0.0 < k_sign_relief_mm && k_sign_relief_mm < k_sign_depth_mm);
 
 /// \brief One stroke of a laid-out sign, in the sign's plane (u right, v up), mm.
 struct SignStroke {

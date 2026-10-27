@@ -47,9 +47,10 @@ enum class GlyphSegment : std::uint8_t {
 
 /// \brief The 20-segment bit mask of `c` (bit n = GlyphSegment n): every printable ASCII
 ///   character (0x20..0x7E) has one, space empty and every other printable character non-empty;
-///   lowercase letters share their uppercase mask; only D and B use the bevel segments (D, O, 0
-///   and Q, and B and 8, differ by drawn strokes); the 26 letters and 10 digits are pairwise
-///   distinct; any other byte (0x00..0x1F, 0x7F and above) is empty. Pure.
+///   lowercase letters share their uppercase mask; only D and B use the bevel segments: D
+///   ('D' and 'd') sets exactly a1, d1, e, f, bevel_upper, right_mid and bevel_lower; B ('B' and
+///   'b') sets exactly those plus g1 and g2; neither sets b or c; the 26 letters and 10 digits are
+///   pairwise distinct; any other byte (0x00..0x1F, 0x7F and above) is empty. Pure.
 [[nodiscard]] std::uint32_t glyphMask(char c);
 
 /// \brief The strokes of glyphMask(c), one per set segment, in segment order, each inside the unit
