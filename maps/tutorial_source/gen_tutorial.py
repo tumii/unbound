@@ -147,6 +147,8 @@ PIPE_SWEEP_DEG = 270.0
 PIPE_GAP_SEED = 2610
 PIPE_HOLE_SEGMENTS = (7, 8)
 PIPE_HOLE_ZONE_SEGMENTS = (6, 9)
+PIPE_CATCH_SEGMENT = 9
+PIPE_CATCH_DROP = 1.2
 PIPE_HOLE_ZONE_MARGIN = 1.0
 LCG_MUL = 1103515245
 LCG_ADD = 12345
@@ -993,7 +995,10 @@ def pipe_gap_clocks():
 def leaky_pipe():
     """PIPE_SEGMENTS concave arcs of radius PIPE_R along the axis PIPE_A -> PIPE_B in equal plan
     steps, each sweeping PIPE_SWEEP_DEG with its open quarter centred at the clock hour from
-    pipe_gap_clocks (looking along travel: 12 top, 3 right, 6 bottom), rounded at the gap's lips."""
+    pipe_gap_clocks (looking along travel: 12 top, 3 right, 6 bottom), rounded at the gap's lips.
+    The catch segment PIPE_CATCH_SEGMENT, just past the hole, starts PIPE_CATCH_DROP below the axis
+    and rises to meet it at its end, so a rider who sank while dashing over the hole lands on its
+    floor instead of its front edge."""
     ax, ay, az = PIPE_A
     bx, by, bz = PIPE_B
     plan = math.hypot(bx - ax, by - ay)
@@ -1002,10 +1007,13 @@ def leaky_pipe():
     for i, hour in enumerate(pipe_gap_clocks()):
         t = (i + 0.5) / PIPE_SEGMENTS
         open_deg = (180.0 - 30.0 * hour) % 360.0
+        drop = PIPE_CATCH_DROP if i == PIPE_CATCH_SEGMENT else 0.0
+        slope = (bz - az + drop * PIPE_SEGMENTS) / plan
         out.append({"kind": "arc",
-                    "center_mm": [mm(lerp(ax, bx, t)), mm(lerp(ay, by, t)), mm(lerp(az, bz, t))],
+                    "center_mm": [mm(lerp(ax, bx, t)), mm(lerp(ay, by, t)),
+                                  mm(lerp(az, bz, t) - drop / 2)],
                     "yaw_deg": yaw, "length_mm": mm(plan / PIPE_SEGMENTS),
-                    "slope": round((bz - az) / plan, 9), "radius_mm": mm(PIPE_R),
+                    "slope": round(slope, 9), "radius_mm": mm(PIPE_R),
                     "thickness_mm": mm(PIPE_WALL), "sweep_start_deg": (open_deg + 45.0) % 360.0,
                     "sweep_deg": PIPE_SWEEP_DEG, "edge": "rounded"})
     return out
