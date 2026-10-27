@@ -548,6 +548,10 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - With the grapple or an arm weapon in the arm at the grab step, the arm turns into the default throw with one tutor line, and you can grab.
   - Grab, then fly home south-east to your stand north-east of the start; die once on the way: the flag drops, you respawn at the volcano bottom, go back for it.
   - Capture: "Flag captured -- the tutorial is complete!", and the config's `tutorial_completed` becomes 1. In free play afterwards, respawn: you keep your last booth or loadout pick.
+- P-MOD-21 Tutorial spawn picks (tutorial past leg E, 3D, 1280x720 and 1920x1080):
+  - M: the loadout rows are clickable; click row 2: it tints; K: you respawn in the medium suit (Wrong: rows greyed until you press 2).
+  - Fall off a pillar; while dead press M and click the roof's spawn disc: the respawn lands on the roof.
+  - After the tunnel, M and click the volcano bottom's disc: K respawns there.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
