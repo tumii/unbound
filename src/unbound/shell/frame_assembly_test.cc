@@ -707,24 +707,29 @@ TEST_F(FrameAssemblyTest, FlagMarkersHideOnlyInATutorialWithShowFlagsFalse) {
     EXPECT_TRUE(buildAssembledScene(shown, ColorPalette{}).show_flag_markers);
 }
 
-// ui::TutorialView::lit_sign becomes the scene's lit_signs: one element while set, none while
-// unset and none outside a tutorial.
-TEST_F(FrameAssemblyTest, TutorialLitSignBecomesLitSignsAndNoneOtherwise) {
+// ui::TutorialView::lit_sign becomes the scene's sign tints: one glowing target-coloured entry
+// while set, none while unset and none outside a tutorial.
+TEST_F(FrameAssemblyTest, TutorialLitSignBecomesAGlowingTintAndNoneOtherwise) {
     m_view->local.has_body = true;
     begin();
-    EXPECT_TRUE(assemble().overlays.lit_signs.empty()) << "outside a tutorial";
+    EXPECT_TRUE(assemble().overlays.sign_tints.empty()) << "outside a tutorial";
 
     ui::TutorialView tutorial;
     tutorial.active = true;
     m_context.tutorial = &tutorial;
     FrameAssembly const unlit = assemble();
-    EXPECT_TRUE(unlit.overlays.lit_signs.empty());
-    EXPECT_TRUE(buildAssembledScene(unlit, ColorPalette{}).lit_signs.empty());
+    EXPECT_TRUE(unlit.overlays.sign_tints.empty());
+    EXPECT_TRUE(buildAssembledScene(unlit, ColorPalette{}).sign_tints.empty());
 
     tutorial.lit_sign = 7;
     FrameAssembly const lit = assemble();
-    EXPECT_EQ(lit.overlays.lit_signs, (std::vector<std::size_t>{7}));
-    EXPECT_EQ(buildAssembledScene(lit, ColorPalette{}).lit_signs, (std::vector<std::size_t>{7}));
+    for (std::vector<SignTint> const& tints :
+         {lit.overlays.sign_tints, buildAssembledScene(lit, ColorPalette{}).sign_tints}) {
+        ASSERT_EQ(tints.size(), 1U);
+        EXPECT_EQ(tints[0].sign_index, 7U);
+        EXPECT_TRUE(tints[0].glow);
+        EXPECT_EQ(tints[0].color.b, k_course_target_color.b);
+    }
 }
 
 // ui::TutorialView::glows become the scene's course glows in order: centre, radius and colour
