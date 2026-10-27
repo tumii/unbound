@@ -346,6 +346,23 @@ void hookFirstOrb(Harness& h, tutorial::Phase phase) {
     }
 }
 
+// Dash: an airborne ego in the middle of the pipe_hole zone, holding forward and jet with the
+// dash intent, until its overcharge rises.
+void dashInPipeHole(Harness& h, tutorial::Phase phase) {
+    h.server.resetAgent(k_ego_agent_id,
+                        egoInZone(tutorialMap().zones[tutorialCourse().pipe_hole_zone], phase));
+    h.tick();
+    for (int t = 0; t < 20; ++t) {
+        PlayerInputState in;
+        in.controls.move_forward = true;
+        in.controls.jet_held = true;
+        in.intents.dash_pressed = true;
+        h.tick(in);
+        std::optional<PlayerState> const ego = h.ego();
+        if (ego.has_value() && ego->live.vitals.overcharge_remaining_ns > 0 * ns) return;
+    }
+}
+
 // Completes the director's active phase by the cheapest means its rule allows; a technique leg
 // first performs its technique (a recipe above), then lands in the target zone.
 void completeActivePhase(Harness& h) {
@@ -363,6 +380,9 @@ void completeActivePhase(Harness& h) {
             break;
         case Phase::k_leg_e:
             hookFirstOrb(h, phase);
+            break;
+        case Phase::k_armory:
+            dashInPipeHole(h, phase);
             break;
         default:
             break;

@@ -575,14 +575,17 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .spawn_slot = 2},
     {.phase = Phase::k_armory,
      .task = "Ride the pipe to the armory",
-     .message = "Ride the pipe down. Its open quarter turns every few metres -- jump the holes or "
-                "ride the walls. If you fall out, {respawn} takes you back to the roof.",
+     .message = "Ride the pipe down. Its open quarter turns every few metres, and halfway down "
+                "its floor is open: dash across that hole. Hold {forward} and double-tap {jet}. "
+                "If you fall out, {respawn} takes you back to the roof.",
      .target_zone = "top_floor",
-     .rule = CompletionRule::k_in_zone,
+     .rule = CompletionRule::k_in_zone_after_dash,
      .task_group = 8,
      .pickable = true,
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .hint = "You crossed the pipe without a dash over the hole. Press {respawn} to try again "
+             "from the roof."},
     {.phase = Phase::k_booths,
      .task = "Take a weapon from a booth",
      .message = "This is the armory. Step onto a booth to take its weapon: side arms on this "
