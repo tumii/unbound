@@ -922,10 +922,9 @@ TEST(TutorialMapPhysicsTest, TheGrappleFromDsTopHooksTheFirstOrbOfEitherPathInEv
 constexpr double k_sw_x1 = -4.0;
 constexpr double k_sw_y1 = -18.0;
 constexpr double k_sw_roof_z = 45.0;
-constexpr double k_armory_x0 = -93.0;
 constexpr std::array<double, 4> k_floor_tops = {8.0, 15.0, 22.0, 29.0};
-constexpr double k_opening_y0 = -28.0;
-constexpr double k_opening_y1 = -20.0;
+constexpr double k_opening_y0 = -26.0;
+constexpr double k_opening_y1 = -19.0;
 constexpr double k_opening_z0 = 28.0;
 constexpr double k_opening_z1 = 36.0;
 constexpr double k_tunnel_x = -254.0;
@@ -991,15 +990,60 @@ TEST(TutorialMapArmoryTest, TheRoofCoversTheSite) {
     }
 }
 
-TEST(TutorialMapArmoryTest, FourSlabsSpanTheEastThirdOverAnOpenAtrium) {
-    constexpr double k_y = -150.0;  // clear of the booth rows
-    for (double top : k_floor_tops) {
-        for (double x : {k_armory_x0 + 0.5, -50.0, k_sw_x1 - 1.5}) {
-            EXPECT_NEAR(surface(x, k_y, top + 0.5), top, k_quantum) << top << " x=" << x;
+/// \brief The armory's strip floors: boxes against the north wall's inner face whose top is a
+/// floor top, ordered east to west.
+std::vector<StructurePrimitive> stripFloors() {
+    std::vector<StructurePrimitive> out;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box) continue;
+        double const top = (st.center_z_mm + st.half_z_mm) / 1000.0;
+        double const max_y = (st.center_y_mm + st.half_y_mm) / 1000.0;
+        double const cx = st.center_x_mm / 1000.0;
+        bool const is_top = std::any_of(k_floor_tops.begin(), k_floor_tops.end(),
+                                        [&](double t) { return std::abs(t - top) < k_quantum; });
+        if (is_top && std::abs(max_y - (k_sw_y1 - 1.0)) < k_quantum && cx < k_sw_x1 &&
+            cx > -270.0) {
+            out.push_back(st);
         }
-        EXPECT_FALSE(solidAt(k_armory_x0 - 0.5, k_y, top - 0.5)) << top;
-        for (double x = -260.0; x < k_armory_x0; x += 20.0) {
-            EXPECT_FALSE(solidAt(x, k_y, top - 0.5)) << top << " x=" << x;
+    }
+    std::sort(out.begin(), out.end(),
+              [](auto const& a, auto const& b) { return a.center_x_mm > b.center_x_mm; });
+    return out;
+}
+
+/// \brief The strip floor whose top is `top`; fails the test when there is none.
+StructurePrimitive stripFloorAt(double top) {
+    for (StructurePrimitive const& st : stripFloors()) {
+        if (std::abs((st.center_z_mm + st.half_z_mm) / 1000.0 - top) < k_quantum) return st;
+    }
+    ADD_FAILURE() << "no strip floor at " << top;
+    return {};
+}
+
+TEST(TutorialMapArmoryTest, FourStripFloorsStepDownWestwardAlongTheNorthWall) {
+    std::vector<StructurePrimitive> const floors = stripFloors();
+    ASSERT_EQ(floors.size(), 4u);
+    double const hall_x0 = -269.0;
+    double const hall_x1 = k_sw_x1 - 1.0;
+    double const quarter = (hall_x1 - hall_x0) / 4.0;
+    for (std::size_t q = 0; q < floors.size(); ++q) {
+        StructurePrimitive const& f = floors[q];
+        double const qd = static_cast<double>(q);
+        EXPECT_NEAR((f.center_x_mm + f.half_x_mm) / 1000.0, hall_x1 - quarter * qd, k_quantum) << q;
+        EXPECT_NEAR((f.center_x_mm - f.half_x_mm) / 1000.0, hall_x1 - quarter * (qd + 1.0),
+                    k_quantum)
+            << q;
+        EXPECT_NEAR(2.0 * f.half_y_mm / 1000.0, 5.0, k_quantum) << q;
+        EXPECT_EQ(f.center_y_mm, floors[0].center_y_mm) << q;
+        if (q > 0) EXPECT_LT(f.center_z_mm, floors[q - 1].center_z_mm) << q;
+    }
+    StructurePrimitive const& west = floors.back();
+    EXPECT_LT((west.center_x_mm - west.half_x_mm) / 1000.0, k_tunnel_x);
+    EXPECT_GT((west.center_x_mm + west.half_x_mm) / 1000.0, k_tunnel_x);
+    double const south = (floors[0].center_y_mm - floors[0].half_y_mm) / 1000.0;
+    for (double top : k_floor_tops) {
+        for (double x = -260.0; x < hall_x1; x += 20.0) {
+            EXPECT_FALSE(solidAt(x, south - 2.0, top - 0.5)) << top << " x=" << x;
         }
     }
 }
@@ -1007,7 +1051,7 @@ TEST(TutorialMapArmoryTest, FourSlabsSpanTheEastThirdOverAnOpenAtrium) {
 // -- Leaky pipe ------------------------------------------------------------------------------
 
 constexpr std::array<double, 3> k_pipe_a = {70.0, -12.0, 39.0};
-constexpr std::array<double, 3> k_pipe_b = {-5.0, -24.0, 32.0};
+constexpr std::array<double, 3> k_pipe_b = {-5.0, -22.5, 32.0};
 constexpr double k_pipe_r = 3.0;
 constexpr std::size_t k_pipe_segments = 15;
 
@@ -1124,6 +1168,14 @@ long zoneCount(std::string_view name) {
                          [&](MapZone const& z) { return z.name == name; });
 }
 
+/// \brief Whether `zone`'s plan footprint lies inside the strip floor whose top is `top`.
+bool footprintOnFloor(MapZone const& zone, double top) {
+    StructurePrimitive const f = stripFloorAt(top);
+    RegionAabbMm const a = planShapeAabbMm(zone.footprint, tutorialMap().region_points);
+    return a.min_x_mm >= f.center_x_mm - f.half_x_mm && a.max_x_mm <= f.center_x_mm + f.half_x_mm &&
+           a.min_y_mm >= f.center_y_mm - f.half_y_mm && a.max_y_mm <= f.center_y_mm + f.half_y_mm;
+}
+
 TEST(TutorialMapArmoryTest, EveryWeaponHasOneBoothOnItsCategorysFloor) {
     for (auto i = std::uint8_t{1}; i < static_cast<std::uint8_t>(weapon::WeaponType::k_count);
          ++i) {
@@ -1136,18 +1188,22 @@ TEST(TutorialMapArmoryTest, EveryWeaponHasOneBoothOnItsCategorysFloor) {
         ASSERT_TRUE(zone.z_span.has_value()) << name;
         double const tol = boothFloor(weapon::category(w)) == k_lowland_z ? 0.1 : k_quantum;
         EXPECT_NEAR(zone.z_span->min_mm / 1000.0, boothFloor(weapon::category(w)), tol) << name;
+        if (boothFloor(weapon::category(w)) != k_lowland_z) {
+            EXPECT_TRUE(footprintOnFloor(zone, boothFloor(weapon::category(w)))) << name;
+        }
     }
 }
 
 TEST(TutorialMapArmoryTest, TheSuitBoothsStandOnTheirFloors) {
     std::vector<std::pair<std::string, double>> const suits = {
-        {"booth_suit_light", k_floor_tops[1]},
+        {"booth_suit_light", k_floor_tops[2]},
         {"booth_suit_medium", k_floor_tops[1]},
         {"booth_suit_heavy", k_floor_tops[0]}};
     for (auto const& [name, top] : suits) {
         ASSERT_EQ(zoneCount(name), 1) << name;
         ASSERT_TRUE(zoneNamed(name).z_span.has_value()) << name;
         EXPECT_NEAR(zoneNamed(name).z_span->min_mm / 1000.0, top, k_quantum) << name;
+        EXPECT_TRUE(footprintOnFloor(zoneNamed(name), top)) << name;
     }
 }
 
@@ -1416,7 +1472,6 @@ TEST(TutorialMapZonesTest, TheBotZonesLieInTheAtriumOnItsFloorWithoutSpawnZones)
         EXPECT_EQ(z.kind, MapZoneKind::k_course) << name;
         ASSERT_TRUE(z.z_span.has_value()) << name;
         RegionAabbMm const b = zoneBox(name);
-        EXPECT_LT(b.max_x_mm / 1000.0, k_armory_x0) << name;
         EXPECT_GT(b.min_x_mm / 1000.0, -k_map_half_x) << name;
         EXPECT_LT(b.max_y_mm / 1000.0, k_sw_y1) << name;
         EXPECT_GT(b.min_y_mm / 1000.0, -k_map_half_y) << name;

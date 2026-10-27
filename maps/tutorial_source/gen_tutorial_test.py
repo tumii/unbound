@@ -307,18 +307,21 @@ class GenTutorialArmoryTest(unittest.TestCase):
         booths = g.booths()
         names = [b[0] for b in booths]
         self.assertEqual(len(names), len(set(names)))
+        strip_mid = (g.STRIP_Y[0] + g.STRIP_Y[1]) / 2
         rows = {}
         for name, x, y, top in booths:
-            self.assertIn(y, g.BOOTH_ROWS_Y, name)
-            self.assertIn(top, g.FLOOR_TOPS + (g.LOWLAND_Z,), name)
-            if not name.startswith("suit_"):
-                rows.setdefault((top, y), []).append(x)
+            if top == g.LOWLAND_Z:
+                self.assertIn(y, g.BOOTH_ROWS_Y, name)
+            else:
+                self.assertIn(top, g.FLOOR_TOPS, name)
+                self.assertEqual(y, strip_mid, name)
+            rows.setdefault((top, y), []).append(x)
         for key, xs in rows.items():
             for a, b in zip(xs, xs[1:]):
                 self.assertAlmostEqual(a - b, g.BOOTH_DX, msg=key)
-        self.assertTrue(all(n.startswith("suit_") for n in names[-len(g.SUIT_BOOTHS):]))
-        for _, _, y, _ in booths[-len(g.SUIT_BOOTHS):]:
-            self.assertEqual(y, g.BOOTH_ROWS_Y[1])
+        suits = [(n, top) for n, _, _, top in booths if n.startswith("suit_")]
+        self.assertEqual(suits, [("suit_light", g.FLOOR_TOPS[2]), ("suit_medium", g.FLOOR_TOPS[1]),
+                                 ("suit_heavy", g.FLOOR_TOPS[0])])
 
     def test_booth_pads_sit_on_their_floor_under_each_booth(self):
         g = gen_tutorial
