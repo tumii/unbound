@@ -365,6 +365,17 @@ TEST(MapDataTest, RoundTripPreservesEverySignField) {
     EXPECT_EQ(loaded.objectives.size(), 1u);
 }
 
+// Smoke: the build bakes the testbed map with its demo sign; loading it gives that sign back.
+TEST(MapDataTest, TestbedMapLoadsItsDemoSign) {
+    GameMap const map = loadMap("maps/testbed.fpsmap");
+    ASSERT_EQ(map.signs.size(), 1u);
+    MapSign const& sign = map.signs[0];
+    EXPECT_EQ(sign.content.source, SignSource::k_text);
+    EXPECT_EQ(sign.content.text, "TESTBED");
+    EXPECT_FALSE(sign.yaw_rad.has_value());
+    EXPECT_GT(sign.height_mm, 0.0);
+}
+
 TEST(MapDataTest, RoundTripWithoutSignsLoadsNone) {
     GameMap const map = makeMap();
     std::string const path = tempPath("no_signs.fpsmap");
