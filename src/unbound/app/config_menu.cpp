@@ -47,15 +47,28 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
 }
 
 bool fieldAppliesLive(FieldDescriptor const& field) {
-    return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
-           field.section == ConfigSection::k_hud || field.key == "master_volume_percent" ||
-           field.key == "hit_sound_percent" || field.key == "hit_confirm_sound_percent" ||
-           field.key == "getting_hit_sound_percent" || field.key == "voice_line_sound_percent" ||
-           field.key == "window_mode" || field.key == "suit_model" || field.key == "body_motion" ||
-           field.key == "death_debris" || field.key == "glow_percent" ||
-           field.key == "first_person_tilt_percent" || field.key == "self_view" ||
-           field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m" ||
-           field.key.starts_with("fov_");
+    switch (field.section) {
+        case ConfigSection::k_input:
+        case ConfigSection::k_player:
+        case ConfigSection::k_hud:
+        case ConfigSection::k_sound:
+        case ConfigSection::k_recording:
+            return true;
+        case ConfigSection::k_game:
+            return field.key == "color_scheme" || field.key.starts_with("color_own_") ||
+                   field.key.starts_with("color_enemy_") || field.key == "speed_unit" ||
+                   field.key == "kill_cam" || field.key == "first_person_tilt_percent" ||
+                   field.key.starts_with("fov_");
+        case ConfigSection::k_graphics:
+            return field.key == "window_mode" || field.key == "suit_model" ||
+                   field.key == "body_motion" || field.key == "death_debris" ||
+                   field.key == "glow_percent" || field.key == "self_view";
+        case ConfigSection::k_server:
+            return field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m";
+        case ConfigSection::k_loadouts:
+            return false;
+    }
+    return false;
 }
 
 bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced) {
@@ -113,13 +126,12 @@ constexpr float k_label_column_px = 220.0f;
 // effect_color) publishes to the running session live too (main.cpp's
 // identity_buffer -- see IdentityRequest in session.hpp). This is a per-DOMAIN
 // summary for the section header -- true only when EVERY field in it applies
-// live; `graphics` and `server` are mixed (master_volume_percent and
-// respawn_delay_s respectively, see fieldAppliesLive above), so their headers
-// still read "(restart to apply)" and the one live field in each is annotated
-// individually.
+// live; `game`, `graphics` and `server` are mixed (see fieldAppliesLive above), so their
+// headers still read "(restart to apply)" and their live fields are annotated individually.
 bool sectionAppliesLive(ConfigSection section) {
     return section == ConfigSection::k_input || section == ConfigSection::k_player ||
-           section == ConfigSection::k_hud;
+           section == ConfigSection::k_hud || section == ConfigSection::k_sound ||
+           section == ConfigSection::k_recording;
 }
 
 // Drag, not Slider: with io.ConfigDragClickToInputText (set once in main.cpp)
