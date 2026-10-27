@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -87,6 +88,23 @@ TEST(GlyphMask, OnlyDAndBUseTheBevelSegments) {
     EXPECT_NE(glyphMask('B') & bevel, 0U);
 }
 
+std::uint32_t bits(std::initializer_list<GlyphSegment> segs) {
+    std::uint32_t m = 0;
+    for (GlyphSegment s : segs) {
+        m |= 1U << static_cast<unsigned>(s);
+    }
+    return m;
+}
+
+TEST(GlyphMask, DAndBAreTheDocumentedOutlines) {
+    using enum GlyphSegment;
+    std::uint32_t const d = bits({k_a1, k_d1, k_e, k_f, k_bevel_upper, k_right_mid, k_bevel_lower});
+    EXPECT_EQ(glyphMask('D'), d);
+    EXPECT_EQ(glyphMask('d'), d);
+    EXPECT_EQ(glyphMask('B'), d | bits({k_g1, k_g2}));
+    EXPECT_EQ(glyphMask('b'), d | bits({k_g1, k_g2}));
+}
+
 TEST(GlyphMask, LookalikesDiffer) {
     EXPECT_NE(glyphMask('D'), glyphMask('O'));
     EXPECT_NE(glyphMask('D'), glyphMask('0'));
@@ -109,9 +127,7 @@ TEST(GlyphStrokes, BevelSegmentsTraceTheDocumentedRightSide) {
         std::vector<GlyphStroke> const strokes = glyphStrokes(ch);
         for (Seg const& e : expected) {
             auto const bit = static_cast<unsigned>(e.seg);
-            if ((mask & (1U << bit)) == 0U) {
-                continue;
-            }
+            ASSERT_NE(mask & (1U << bit), 0U) << ch << " misses segment " << bit;
             // Strokes come one per set segment in segment order.
             std::size_t const index =
                 static_cast<std::size_t>(std::popcount(mask & ((1U << bit) - 1U)));
