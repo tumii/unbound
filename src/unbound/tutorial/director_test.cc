@@ -2767,5 +2767,193 @@ TEST(TutorialDirectorFinaleTest, ADeathAtTheGrabOrCaptureStepRespawnsAtTheVolcan
     }
 }
 
+// -- k_view_third: every enabled third-person port ----------------------------------------------
+
+void showPort(Harness& h, std::uint8_t port) {
+    h.app_state.view = TutorialViewKind::k_third;
+    h.app_state.third_port = port;
+    h.tick();
+}
+
+TEST(TutorialDirectorViewTest, ViewThirdCompletesOnlyOnceAllThreeEnabledPortsWereShown) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_third);
+    if (HasFatalFailure()) return;
+    showPort(h, 1);
+    showPort(h, 2);
+    showPort(h, 2);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+    showPort(h, 3);
+    EXPECT_NE(h.director.phase(), tutorial::Phase::k_view_third);
+}
+
+TEST(TutorialDirectorViewTest, ViewThirdIgnoresPortsShownBeforeItsEntry) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_3d);
+    if (HasFatalFailure()) return;
+    showPort(h, 1);  // completes k_view_3d; port 1 on screen before k_view_third began
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+    showPort(h, 2);
+    showPort(h, 3);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+    showPort(h, 1);
+    EXPECT_NE(h.director.phase(), tutorial::Phase::k_view_third);
+}
+
+TEST(TutorialDirectorViewTest, ViewThirdNeedsOnlyTheEnabledPorts) {
+    Harness h;
+    h.app_state.third_ports_enabled = {true, false, true};
+    advanceTo(h, tutorial::Phase::k_view_third);
+    if (HasFatalFailure()) return;
+    showPort(h, 1);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+    showPort(h, 3);
+    EXPECT_NE(h.director.phase(), tutorial::Phase::k_view_third);
+}
+
+TEST(TutorialDirectorViewTest, ViewThirdWithNoEnabledPortCompletesOnItsFirstTick) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_third);
+    if (HasFatalFailure()) return;
+    h.app_state.third_ports_enabled = {false, false, false};
+    h.app_state.view = TutorialViewKind::k_first;
+    h.tick();
+    EXPECT_NE(h.director.phase(), tutorial::Phase::k_view_third);
+}
+
+TEST(TutorialDirectorViewTest, PortZeroInThirdViewCountsForNoPort) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_third);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 5; ++t) showPort(h, 0);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+}
+
+TEST(TutorialDirectorViewTest, APortNumberOutsideThirdViewCountsForNothing) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_third);
+    if (HasFatalFailure()) return;
+    h.app_state.view = TutorialViewKind::k_side_3d;
+    for (std::uint8_t port = 1; port <= 3; ++port) {
+        h.app_state.third_port = port;
+        h.tick();
+    }
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_view_third);
+}
+
+// -- respawn generation and heading --------------------------------------------------------------
+
+// The first spawn zone (map order) whose footprint holds the ego.
+std::optional<std::size_t> spawnZoneHoldingEgo(Harness const& h) {
+    for (std::size_t s = 0; s < tutorialMap().spawn_zones.size(); ++s) {
+        if (insideFootprint(spawnZone(s).footprint, *h.ego())) return s;
+    }
+    return std::nullopt;
+}
+
+// The heading from the ego's respawn zone anchor to the centre of `phase`'s face zone, computed
+// from the map's own coordinates.
+double expectedRespawnYaw(Harness const& h, tutorial::Phase phase) {
+    std::optional<std::size_t> const spawn = spawnZoneHoldingEgo(h);
+    EXPECT_TRUE(spawn.has_value());
+    RegionPoint const anchor =
+        planShapeAnchorMm(spawnZone(spawn.value_or(0)).footprint, tutorialMap().region_points);
+    std::optional<std::size_t> const face =
+        tutorialCourse().face_zone[static_cast<std::size_t>(phase)];
+    EXPECT_TRUE(face.has_value());
+    RegionAabbMm const box = planShapeAabbMm(tutorialMap().zones[face.value_or(0)].footprint,
+                                             tutorialMap().region_points);
+    double const cx = 0.5 * (box.min_x_mm + box.max_x_mm);
+    double const cy = 0.5 * (box.min_y_mm + box.max_y_mm);
+    return std::atan2(cy - anchor.y_mm, cx - anchor.x_mm);
+}
+
+void expectYawTowardFaceZone(Harness const& h, tutorial::Phase phase) {
+    std::optional<double> const yaw = h.director.view().respawn_yaw_rad;
+    ASSERT_TRUE(yaw.has_value()) << static_cast<int>(phase);
+    double const expected = expectedRespawnYaw(h, phase);
+    EXPECT_NEAR(std::remainder(*yaw - expected, 2.0 * std::numbers::pi), 0.0, 1e-6)
+        << static_cast<int>(phase);
+}
+
+TEST(TutorialDirectorRespawnTest, GenerationIsZeroBeforeAndOneAfterTheFirstSpawn) {
+    Harness h;
+    EXPECT_EQ(h.director.view().respawn_generation, 0u);
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_EQ(h.director.view().respawn_generation, 1u);
+}
+
+TEST(TutorialDirectorRespawnTest, GenerationRisesByOnePerRespawnAndNotOtherwise) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_view_3d);
+    if (HasFatalFailure()) return;
+    std::uint32_t const before = h.director.view().respawn_generation;
+    for (int t = 0; t < 10; ++t) h.tick();
+    EXPECT_EQ(h.director.view().respawn_generation, before);
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.view().respawn_generation, before + 1);
+    for (int t = 0; t < 10; ++t) h.tick();
+    EXPECT_EQ(h.director.view().respawn_generation, before + 1);
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.view().respawn_generation, before + 2);
+}
+
+TEST(TutorialDirectorRespawnTest, ARespawnFacesTheActiveRowsFaceZone) {
+    for (tutorial::Phase const phase :
+         {tutorial::Phase::k_leg_a, tutorial::Phase::k_grab, tutorial::Phase::k_capture}) {
+        Harness h;
+        advanceTo(h, phase);
+        if (HasFatalFailure()) return;
+        dieAndRespawn(h);
+        if (HasFatalFailure()) return;
+        expectYawTowardFaceZone(h, phase);
+    }
+}
+
+TEST(TutorialDirectorRespawnTest, ARespawnInARowWithoutAFaceZoneHasNoYaw) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_keys);
+    if (HasFatalFailure()) return;
+    ASSERT_FALSE(tutorial::faceZoneName(tutorial::Phase::k_keys).has_value());
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_FALSE(h.director.view().respawn_yaw_rad.has_value());
+}
+
+TEST(TutorialDirectorRespawnTest, ARespawnAfterCompletionHasNoYaw) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_done);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(h.director.view().completed);
+    std::uint32_t const before = h.director.view().respawn_generation;
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.view().respawn_generation, before + 1);
+    EXPECT_FALSE(h.director.view().respawn_yaw_rad.has_value());
+}
+
+// Smoke: the idle ego dies at pillar A's leg and at pillar B's; each respawn bumps the generation
+// and faces that leg's pillar zone.
+TEST(TutorialDirectorRespawnTest, SmokeLegAToLegBWithARespawnAtEachPillar) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_leg_a);
+    if (HasFatalFailure()) return;
+    std::uint32_t const start = h.director.view().respawn_generation;
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.view().respawn_generation, start + 1);
+    expectYawTowardFaceZone(h, tutorial::Phase::k_leg_a);
+    completeActivePhase(h);
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_leg_b);
+    std::uint32_t const at_b = h.director.view().respawn_generation;
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.director.view().respawn_generation, at_b + 1);
+    expectYawTowardFaceZone(h, tutorial::Phase::k_leg_b);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial

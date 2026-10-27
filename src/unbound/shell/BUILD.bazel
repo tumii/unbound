@@ -613,6 +613,7 @@ cc_test(
         "//src/unbound/render:api",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:spectator_camera",
+        "//src/unbound/ui:tutorial_view",
         "//unbound/common:types",
         "//unbound/common:vec3",
         "//unbound/state:agent",

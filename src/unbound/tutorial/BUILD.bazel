@@ -101,6 +101,7 @@ cc_test(
     srcs = ["map_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
+        ":course",
         "//src/unbound/world",
         "//src/unbound/world:structure_contains",
         "//tools/course_dims:maneuvers",

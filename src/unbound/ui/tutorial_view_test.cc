@@ -170,5 +170,11 @@ TEST(TutorialNameFromInputTest, HighBytesPassThroughUntouched) {
     EXPECT_EQ(*name, input);
 }
 
+TEST(SubstituteKeyNamesTest, ForwardPlaceholderTakesTheForwardName) {
+    TutorialKeyNames names = sampleNames();
+    names.forward = "W";
+    EXPECT_EQ(substituteKeyNames("Hold {forward} along it.", names), "Hold W along it.");
+}
+
 }  // namespace
 }  // namespace unbound::ui
