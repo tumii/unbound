@@ -2751,3 +2751,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# Pure 17-segment stroke font: glyphMask, glyphStrokes.
+cc_library(
+    name = "segment_font",
+    srcs = ["segment_font.cpp"],
+    hdrs = ["segment_font.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# Pure stroke-text layout of a map sign: signStrokes.
+cc_library(
+    name = "sign_mesh",
+    srcs = ["sign_mesh.cpp"],
+    hdrs = ["sign_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":segment_font"],
+)
