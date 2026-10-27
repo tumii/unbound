@@ -4481,11 +4481,11 @@
       "center_mm": [
         22500,
         -18650,
-        33967
+        34567
       ],
       "yaw_deg": -262.03039,
       "length_mm": 5049,
-      "slope": 0.145250123,
+      "slope": -0.092431896,
       "radius_mm": 3000,
       "thickness_mm": 300,
       "sweep_start_deg": 135.0,
@@ -4571,6 +4571,26 @@
       "sweep_start_deg": 255.0,
       "sweep_deg": 270.0,
       "edge": "rounded"
+    },
+    {
+      "kind": "box",
+      "center_mm": [
+        26486,
+        -18092,
+        31050
+      ],
+      "half_mm": [
+        1000,
+        1500,
+        750
+      ],
+      "yaw_deg": -262.03039,
+      "top_inset_mm": [
+        0,
+        0,
+        2950,
+        0
+      ]
     },
     {
       "kind": "box",

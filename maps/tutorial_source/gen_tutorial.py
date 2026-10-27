@@ -148,7 +148,10 @@ PIPE_GAP_SEED = 2610
 PIPE_HOLE_SEGMENTS = (7, 8)
 PIPE_HOLE_ZONE_SEGMENTS = (6, 9)
 PIPE_CATCH_SEGMENT = 9
-PIPE_CATCH_DROP = 1.2
+PIPE_CATCH_RAMP_LEN = 3.0
+PIPE_CATCH_RAMP_DEPTH = 1.5
+PIPE_CATCH_RAMP_HALF_W = 1.0
+PIPE_CATCH_RAMP_TOP_LEN = 0.05
 PIPE_HOLE_ZONE_MARGIN = 1.0
 LCG_MUL = 1103515245
 LCG_ADD = 12345
@@ -995,10 +998,7 @@ def pipe_gap_clocks():
 def leaky_pipe():
     """PIPE_SEGMENTS concave arcs of radius PIPE_R along the axis PIPE_A -> PIPE_B in equal plan
     steps, each sweeping PIPE_SWEEP_DEG with its open quarter centred at the clock hour from
-    pipe_gap_clocks (looking along travel: 12 top, 3 right, 6 bottom), rounded at the gap's lips.
-    The catch segment PIPE_CATCH_SEGMENT, just past the hole, starts PIPE_CATCH_DROP below the axis
-    and rises to meet it at its end, so a rider who sank while dashing over the hole lands on its
-    floor instead of its front edge."""
+    pipe_gap_clocks (looking along travel: 12 top, 3 right, 6 bottom), rounded at the gap's lips."""
     ax, ay, az = PIPE_A
     bx, by, bz = PIPE_B
     plan = math.hypot(bx - ax, by - ay)
@@ -1007,16 +1007,36 @@ def leaky_pipe():
     for i, hour in enumerate(pipe_gap_clocks()):
         t = (i + 0.5) / PIPE_SEGMENTS
         open_deg = (180.0 - 30.0 * hour) % 360.0
-        drop = PIPE_CATCH_DROP if i == PIPE_CATCH_SEGMENT else 0.0
-        slope = (bz - az + drop * PIPE_SEGMENTS) / plan
         out.append({"kind": "arc",
-                    "center_mm": [mm(lerp(ax, bx, t)), mm(lerp(ay, by, t)),
-                                  mm(lerp(az, bz, t) - drop / 2)],
+                    "center_mm": [mm(lerp(ax, bx, t)), mm(lerp(ay, by, t)), mm(lerp(az, bz, t))],
                     "yaw_deg": yaw, "length_mm": mm(plan / PIPE_SEGMENTS),
-                    "slope": round(slope, 9), "radius_mm": mm(PIPE_R),
+                    "slope": round((bz - az) / plan, 9), "radius_mm": mm(PIPE_R),
                     "thickness_mm": mm(PIPE_WALL), "sweep_start_deg": (open_deg + 45.0) % 360.0,
                     "sweep_deg": PIPE_SWEEP_DEG, "edge": "rounded"})
     return out
+
+
+def pipe_catch_ramp():
+    """A ramp in the hole's downhill end, under the axis: a box yawed with the pipe,
+    PIPE_CATCH_RAMP_HALF_W to either side of the axis, PIPE_CATCH_RAMP_LEN long in plan ending at
+    the start of segment PIPE_CATCH_SEGMENT, its top at that segment's inner floor (axis z - PIPE_R)
+    and PIPE_CATCH_RAMP_DEPTH tall, its top inset from the uphill side down to
+    PIPE_CATCH_RAMP_TOP_LEN, so its face rises downhill to the floor. A rider who sank while
+    dashing over the hole lands on it instead of the segment's front edge; it stays below the
+    pipe's inner surface, so a rider on the walls never meets it."""
+    ax, ay, az = PIPE_A
+    bx, by, bz = PIPE_B
+    plan = math.hypot(bx - ax, by - ay)
+    t_end = PIPE_CATCH_SEGMENT / PIPE_SEGMENTS
+    t_mid = t_end - PIPE_CATCH_RAMP_LEN / 2 / plan
+    cx, cy = lerp(ax, bx, t_mid), lerp(ay, by, t_mid)
+    top = lerp(az, bz, t_end) - PIPE_R
+    yaw = round(math.degrees(math.atan2(by - ay, bx - ax)) - 90.0, 6)
+    h = PIPE_CATCH_RAMP_LEN / 2
+    record = box(cx - PIPE_CATCH_RAMP_HALF_W, cx + PIPE_CATCH_RAMP_HALF_W, cy - h, cy + h,
+                 top - PIPE_CATCH_RAMP_DEPTH, top, yaw)
+    record["top_inset_mm"] = [0, 0, mm(PIPE_CATCH_RAMP_LEN - PIPE_CATCH_RAMP_TOP_LEN), 0]
+    return record
 
 
 def booths():
@@ -1089,11 +1109,11 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe, the booth pads, the
+    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe and its catch ramp, the booth pads, the
     tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
             leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() +
-            leaky_pipe() + booth_pads() + tunnel_walls() + [mouth_lintel()] + half_pipe()
+            leaky_pipe() + [pipe_catch_ramp()] + booth_pads() + tunnel_walls() + [mouth_lintel()] + half_pipe()
             + tunnel_floor())
 
 
