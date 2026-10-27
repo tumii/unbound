@@ -36,26 +36,19 @@ enum class ConfigWidgetKind {
 /// \detail Pure, unit-testable without ImGui.
 [[nodiscard]] ConfigWidgetKind widgetKindForField(FieldSpec const& spec);
 
-/// \brief Whether an edit to this field takes effect in the running session/sound thread
+/// \brief Whether an edit to this field takes effect in the running session or sound thread
 ///   with no restart.
-/// \detail The whole `input`, `player` and `hud` domains apply live (bindings re-resolve;
-///   mouse sensitivity and identity are read where used at the moment they are used; the hud
-///   layout is re-parsed off `config` every frame, main.cpp); within the otherwise
-///   restart-only `graphics` domain, `master_volume_percent`, `hit_sound_percent`,
-///   `hit_confirm_sound_percent`, `getting_hit_sound_percent`, `voice_line_sound_percent`,
-///   `window_mode`, `suit_model`,
-///   `body_motion`, `death_debris`, `glow_percent`, `first_person_tilt_percent`, `self_view` and
-///   the five `fov_*` fields are also live (main.cpp republishes master_volume_percent to the sound
-///   thread's SnapshotBuffer<float> on change; `window_mode` is diffed against the window's
-///   last-applied mode every frame and re-applied to the live SDL_Window* -- see
-///   app/window_mode_apply.hpp -- and written back to the active graphics config the moment it
-///   changes, unlike every other field here; `fov_*` is read off `config` each frame at the view
-///   site, shell/fov_input.hpp; `suit_model`, `body_motion`, `death_debris`, `glow_percent`,
-///   `first_person_tilt_percent` and `self_view` are read off `config` into every frame's scene) --
-///   window size, render backend and view_mode still need a relaunch. Within `server`,
-///   `respawn_delay_s` is live for local play/hosting (read at confirm time, same as before its
-///   move); a joined CLIENT always uses the host's announced value regardless of a local edit.
-///   Pure; drawConfigMenu uses this to annotate individual field rows.
+/// \detail True for every field of the input, player, hud, sound and recording domains; in game
+///   for color_scheme, the sixteen color_own_* / color_enemy_* keys, speed_unit, kill_cam,
+///   first_person_tilt_percent and the five fov_* keys (view_mode, third_* and spectator_* need a
+///   relaunch); in graphics for window_mode, suit_model, body_motion, death_debris, glow_percent
+///   and self_view (window size, render backend and max_render_fps need a relaunch); in server for
+///   respawn_delay_s and spawn_reservation_distance_m (local play and hosting; a joined client
+///   uses the host's value). Everything else is restart-only. main.cpp republishes the volumes to
+///   the sound thread on change; window_mode is re-applied to the live SDL_Window* and written
+///   back to the active graphics config the moment it changes (app/window_mode_apply.hpp); the
+///   other live keys are read off `config` where they are used. Pure; drawConfigMenu uses this
+///   to annotate individual field rows.
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
 /// \brief Whether drawConfigMenu draws `field`'s row: false for a hidden field; otherwise true
