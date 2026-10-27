@@ -428,6 +428,10 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     overlays.spawn_zone_own_dimmed =
         funnel.spawn_exit_refused_at_ns.has_value() &&
         !ui::spawnZoneBlinkOn(now_ns - *funnel.spawn_exit_refused_at_ns);
+    if (overlays.show_spawn_zones && funnel.spawn_veil_at_ns.has_value()) {
+        overlays.spawn_zone_veil =
+            ui::spawnVeilAlpha(now_ns - *funnel.spawn_veil_at_ns) * ui::k_spawn_veil_max_alpha;
+    }
     if (overlays.show_spawn_zones) {
         overlays.spawn_zone_effective_teams.reserve(map.spawn_zones.size());
         for (std::size_t i = 0; i < map.spawn_zones.size(); ++i) {
@@ -492,6 +496,7 @@ FrameScene buildAssembledScene(FrameAssembly const& assembly, ColorPalette const
     scene.show_spawn_zones = overlays.show_spawn_zones;
     scene.spawn_zone_team = overlays.spawn_zone_team;
     scene.spawn_zone_own_dimmed = overlays.spawn_zone_own_dimmed;
+    scene.spawn_zone_veil = overlays.spawn_zone_veil;
     scene.spawn_zone_effective_teams = overlays.spawn_zone_effective_teams;
     scene.spawn_markers = overlays.spawn_markers;
     scene.course_markers = overlays.course_markers;

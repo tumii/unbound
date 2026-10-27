@@ -70,4 +70,27 @@ struct SpawnScreenExitInputs {
     return (since_refused_ns / k_spawn_zone_blink_half_period_ns) % 2 == 0;
 }
 
+/// \brief How long the refused-pick veil stays at full strength, ns (engineering: long enough to
+///   read the map, short enough not to block the next pick).
+inline constexpr std::int64_t k_spawn_veil_hold_ns = 1'200'000'000;
+/// \brief How long the veil then takes to fade to nothing, ns.
+inline constexpr std::int64_t k_spawn_veil_fade_ns = 400'000'000;
+/// \brief The veil's alpha at full strength (engineering: grey enough to read as "not here", the
+///   terrain still recognisable beneath).
+inline constexpr float k_spawn_veil_max_alpha = 0.75F;
+
+/// \brief The veil's strength in [0, 1], `since_refused_ns` after a pick was refused for lying
+///   outside every usable zone.
+/// \detail 1 for 0 <= since_refused_ns < k_spawn_veil_hold_ns; then linear down to 0 at
+///   k_spawn_veil_hold_ns + k_spawn_veil_fade_ns; 0 from there on and for a negative argument.
+///   Monotone non-increasing for non-negative arguments. Pure.
+[[nodiscard]] constexpr float spawnVeilAlpha(std::int64_t since_refused_ns) {
+    if (since_refused_ns < 0) return 0.0F;
+    if (since_refused_ns < k_spawn_veil_hold_ns) return 1.0F;
+    std::int64_t const into_fade = since_refused_ns - k_spawn_veil_hold_ns;
+    if (into_fade >= k_spawn_veil_fade_ns) return 0.0F;
+    return static_cast<float>(k_spawn_veil_fade_ns - into_fade) /
+           static_cast<float>(k_spawn_veil_fade_ns);
+}
+
 }  // namespace unbound::ui

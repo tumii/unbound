@@ -146,6 +146,9 @@ struct SceneOverlays {
     bool show_spawn_zones = false;
     std::uint8_t spawn_zone_team = 0;
     bool spawn_zone_own_dimmed = false;
+    /// The refused-pick veil's alpha: ui::spawnVeilAlpha(in.now_ns - funnel.spawn_veil_at_ns) *
+    /// ui::k_spawn_veil_max_alpha while show_spawn_zones and spawn_veil_at_ns is set, else 0.
+    float spawn_zone_veil = 0.0F;
     std::vector<std::uint8_t> spawn_zone_effective_teams;
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;
@@ -276,20 +279,24 @@ void endHudDrags(AssemblyState& state);
 ///   followed port (third-person follow) or of the mouselook view (k_third), the ego, the others
 ///   and the world lists. The overlays: the config's suit model, self view (an unparseable
 ///   `self_view` token falls back to k_med), body motion, death debris, glow and tilt; the live
-///   spawn pick; the spawn zones off play and connecting (the picking team's, dimmed while the exit
-///   refusal blinks off); the view's spawn markers (roster colours and name, else grey "player"; an
-///   exclusion ring of reservation_distance_mm on the picking team's side) plus, in local play off
-///   play, the remembered spawn in the player's colours; the tutorial's checkpoint marker in its
-///   own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable;
-///   course_props, one per context.tutorial->props entry in order (empty without a tutorial): the
-///   centre copied, `suit` = the TutorialProp's suit when is_suit (weapon left k_none), else
-///   `weapon` = its weapon (suit empty); course_glows, one per context.tutorial->glows entry in
-///   order (centre, radius, and colour with alpha 1, copied; empty without a tutorial);
-///   show_flag_markers, false exactly while context.tutorial is non-null and its show_flags is
-///   false (true without a tutorial); the
+///   spawn pick; the spawn zones (show_spawn_zones) off play and connecting and only when the map
+///   has spawn zones (the picking team's, dimmed while the exit
+///   refusal blinks off); spawn_zone_veil = ui::spawnVeilAlpha(in.now_ns -
+///   funnel.spawn_veil_at_ns) * ui::k_spawn_veil_max_alpha while show_spawn_zones and
+///   funnel.spawn_veil_at_ns is set, else 0 (show_spawn_zones is the only screen gate, so the veil
+///   shows on any non-play, non-connecting screen of a map with spawn zones); the view's spawn
+///   markers (roster colours and name, else grey "player"; an exclusion ring of
+///   reservation_distance_mm on the picking team's side) plus, in local play off play, the
+///   remembered spawn in the player's colours; the tutorial's checkpoint marker in its own fixed
+///   hue, chosen so the marker never reads as a team, a spawn zone or a deployable; course_props,
+///   one per context.tutorial->props entry in order (empty without a tutorial): the centre copied,
+///   `suit` = the TutorialProp's suit when is_suit (weapon left k_none), else `weapon` = its weapon
+///   (suit empty); course_glows, one per context.tutorial->glows entry in order (centre, radius,
+///   and colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false exactly
+///   while context.tutorial is non-null and its show_flags is false (true without a tutorial); the
 ///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump, where,
-///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0
-///   (one table); and
+///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0 (one
+///   table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`

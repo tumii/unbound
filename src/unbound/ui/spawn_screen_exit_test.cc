@@ -115,5 +115,51 @@ TEST(SpawnZoneBlinkOnTest, AlternatesByHalfPeriodDuringTheNag) {
     EXPECT_TRUE(spawnZoneBlinkOn(2 * h));
 }
 
+TEST(SpawnVeilAlphaTest, NoVeilForANegativeAge) {
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(-1), 0.0F);
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(-k_spawn_veil_hold_ns), 0.0F);
+}
+
+TEST(SpawnVeilAlphaTest, FullStrengthThroughTheHold) {
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(0), 1.0F);
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(k_spawn_veil_hold_ns / 2), 1.0F);
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(k_spawn_veil_hold_ns - 1), 1.0F);
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(k_spawn_veil_hold_ns), 1.0F);
+}
+
+TEST(SpawnVeilAlphaTest, FadesLinearlyToNothingAfterTheHold) {
+    std::int64_t const half = k_spawn_veil_hold_ns + (k_spawn_veil_fade_ns / 2);
+    EXPECT_NEAR(spawnVeilAlpha(half), 0.5F, 1e-3F);
+    float const inside = spawnVeilAlpha(k_spawn_veil_hold_ns + 1);
+    EXPECT_GT(inside, 0.0F);
+    EXPECT_LE(inside, 1.0F);
+    EXPECT_GT(spawnVeilAlpha(k_spawn_veil_hold_ns + k_spawn_veil_fade_ns - 1), 0.0F);
+}
+
+TEST(SpawnVeilAlphaTest, NothingFromTheFadesEndOn) {
+    std::int64_t const end = k_spawn_veil_hold_ns + k_spawn_veil_fade_ns;
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(end), 0.0F);
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(end + 1), 0.0F);
+    EXPECT_FLOAT_EQ(spawnVeilAlpha(10 * end), 0.0F);
+}
+
+TEST(SpawnVeilAlphaTest, MonotoneNonIncreasingAndWithinTheUnitRange) {
+    std::int64_t const end = k_spawn_veil_hold_ns + k_spawn_veil_fade_ns;
+    std::int64_t const step = end / 97;
+    float previous = spawnVeilAlpha(0);
+    for (std::int64_t t = 0; t <= end + step; t += step) {
+        float const a = spawnVeilAlpha(t);
+        EXPECT_GE(a, 0.0F) << t;
+        EXPECT_LE(a, 1.0F) << t;
+        EXPECT_LE(a, previous) << t;
+        previous = a;
+    }
+}
+
+TEST(SpawnVeilAlphaTest, MaxAlphaIsAVisibleTranslucentAlpha) {
+    EXPECT_GT(k_spawn_veil_max_alpha, 0.0F);
+    EXPECT_LE(k_spawn_veil_max_alpha, 1.0F);
+}
+
 }  // namespace
 }  // namespace unbound::ui

@@ -684,7 +684,7 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
         map, slice, center_s - half_width_mm, center_s + half_width_mm, k_samples);
     float const window_bottom = static_cast<float>(window_height);
     auto const screen_y = [&](render::SliceColumn const& column, std::optional<double> z_mm,
-                             float unbounded) {
+                              float unbounded) {
         if (!z_mm) return unbounded;
         return std::clamp(worldToScreen(camera, column.s_mm, *z_mm).y, 0.0F, window_bottom);
     };
@@ -2086,7 +2086,8 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       ColorPalette const& palette,
                       std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team,
                       OverviewFrame const* overview, OverviewStructures const* structures,
-                      std::span<std::uint8_t const> effective_teams, bool own_dimmed) {
+                      std::span<std::uint8_t const> effective_teams, bool own_dimmed,
+                      float veil_alpha) {
     double const half_width_mm = map.width_m * 1000.0 / 2.0;
     double const half_depth_mm = map.depth_m * 1000.0 / 2.0;
     double const cell_w = (2.0 * half_width_mm) / terrain.cols;
@@ -2153,16 +2154,22 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
         SDL_RenderRect(renderer, &bounds_rect);
     }
 
-    // Zones sit on the terrain, under every structure/pick/marker overlay.
-    if (zones != nullptr) {
-        drawSpawnZonesBirdsEye(renderer, view, *zones, palette, viewer_team, effective_teams,
-                               own_dimmed);
-    }
-
     if (structures != nullptr) {
         for (OverviewStructure const& structure : *structures) {
             drawFootprintBirdsEye(renderer, view, structure);
         }
+    }
+
+    if (veil_alpha > 0.0F) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColorFloat(renderer, k_spawn_veil_rgb.r, k_spawn_veil_rgb.g,
+                                    k_spawn_veil_rgb.b, veil_alpha);
+        SDL_RenderFillRect(renderer, &border);
+    }
+
+    if (zones != nullptr) {
+        drawSpawnZonesBirdsEye(renderer, view, *zones, palette, viewer_team, effective_teams,
+                               own_dimmed);
     }
 
     if (overview != nullptr) drawOverviewSymbolsBirdsEye(renderer, view, palette, *overview);

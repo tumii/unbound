@@ -161,6 +161,7 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                 state.map_pan_active = false;
             } else if constexpr (std::is_same_v<T, MapPress>) {
                 if (c.pick && acceptSpawnPick(state, in, context, *c.pick)) {
+                    state.spawn_veil_at_ns.reset();
                     state.pending_spawn_point = *c.pick;
                     if (!in.session->local_play && !context.free_heading) {
                         state.pending_spawn_point.y = 0.0;
@@ -168,6 +169,8 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
                     state.drag_anchor_px_x = c.x;
                     state.drag_anchor_px_y = c.y;
                     state.have_live_pick = true;
+                } else if (c.pick && state.spawn_pick_refused == SpawnPickRefusal::k_outside_zone) {
+                    state.spawn_veil_at_ns = in.now_ns;
                 }
             } else if constexpr (std::is_same_v<T, MapRelease>) {
                 state.have_live_pick = false;
@@ -227,7 +230,10 @@ void startWatching(FunnelState& state, ScreenState& screen) {
 }
 
 void endFunnelFrame(FunnelState& state, ScreenState const& screen) {
-    if (screen.app_mode == AppMode::k_playing) state.spawn_pick_refused = SpawnPickRefusal::k_none;
+    if (screen.app_mode == AppMode::k_playing) {
+        state.spawn_pick_refused = SpawnPickRefusal::k_none;
+        state.spawn_veil_at_ns.reset();
+    }
 }
 
 }  // namespace unbound::shell

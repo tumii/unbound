@@ -445,6 +445,75 @@ TEST_F(FunnelTest, EndOfFrameInPlaySpendsARefusalButNotOnTheSpawnScreen) {
     EXPECT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_none);
 }
 
+// --- the spawn veil ---
+
+TEST_F(FunnelTest, PressOutsideEveryZoneStartsTheVeilAtTheFrameTime) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    ASSERT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_outside_zone);
+    EXPECT_EQ(m_funnel.spawn_veil_at_ns, std::optional<std::int64_t>{m_in.now_ns});
+}
+
+TEST_F(FunnelTest, PressRefusedOutOfBoundsLeavesTheVeilUnset) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, Vec3d{-1.0e6, 0.0, 0.0}});
+    ASSERT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_outside_bounds);
+    EXPECT_FALSE(m_funnel.spawn_veil_at_ns.has_value());
+}
+
+TEST_F(FunnelTest, PressRefusedAsReservedLeavesTheVeilUnset) {
+    walkToSpawnStep();
+    m_markers.push_back(SpawnMarkerTag{42, 1, k_in_one, Vec3d{1.0, 0.0, 0.0}});
+    setNoBody();
+    command(MapPress{0.0F, 0.0F, Vec3d{k_in_one.x + 500.0, k_in_one.y, 0.0}});
+    ASSERT_EQ(m_funnel.spawn_pick_refused, SpawnPickRefusal::k_reserved_nearby);
+    EXPECT_FALSE(m_funnel.spawn_veil_at_ns.has_value());
+}
+
+TEST_F(FunnelTest, PressOverNothingLeavesARunningVeilAlone) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    std::int64_t const refused_at = m_in.now_ns;
+    m_in.now_ns += k_second_ns;
+    command(MapPress{0.0F, 0.0F, std::nullopt});
+    EXPECT_EQ(m_funnel.spawn_veil_at_ns, std::optional<std::int64_t>{refused_at});
+}
+
+TEST_F(FunnelTest, RepeatedOutsidePressRestartsTheVeil) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    m_in.now_ns += k_second_ns;
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    EXPECT_EQ(m_funnel.spawn_veil_at_ns, std::optional<std::int64_t>{m_in.now_ns});
+}
+
+TEST_F(FunnelTest, AcceptedPressClearsTheVeil) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    ASSERT_TRUE(m_funnel.spawn_veil_at_ns.has_value());
+    command(MapPress{0.0F, 0.0F, k_in_one});
+    ASSERT_TRUE(m_funnel.have_live_pick);
+    EXPECT_FALSE(m_funnel.spawn_veil_at_ns.has_value());
+}
+
+TEST_F(FunnelTest, LeavingTheSpawnPicksClearsTheVeil) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    ASSERT_TRUE(m_funnel.spawn_veil_at_ns.has_value());
+    leaveSpawnPicks(m_funnel);
+    EXPECT_FALSE(m_funnel.spawn_veil_at_ns.has_value());
+}
+
+TEST_F(FunnelTest, EndOfFrameInPlayClearsTheVeilButNotOnTheSpawnScreen) {
+    walkToSpawnStep();
+    command(MapPress{0.0F, 0.0F, k_in_two});
+    endFunnelFrame(m_funnel, m_screen);
+    EXPECT_TRUE(m_funnel.spawn_veil_at_ns.has_value());
+    m_screen.app_mode = AppMode::k_playing;
+    endFunnelFrame(m_funnel, m_screen);
+    EXPECT_FALSE(m_funnel.spawn_veil_at_ns.has_value());
+}
+
 TEST_F(FunnelTest, MapPanStartAndEnd) {
     command(MapPanStart{});
     EXPECT_TRUE(m_funnel.map_pan_active);
