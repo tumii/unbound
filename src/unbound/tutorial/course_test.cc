@@ -719,6 +719,55 @@ TEST(ResolveCourseMapTest, ThePipeHoleIsTheLastRequiredName) {
                                   "course zone " + quoted(k_pipe_hole_zone_name) + " missing"}));
 }
 
+// -- resolveCourseMap: the lit signs -----------------------------------------------------------
+
+TEST(ResolveCourseMapTest, AMapWithoutTheLetterCReportsThatSignMissing) {
+    GameMap map = tutorialMap();
+    for (MapSign& sign : map.signs) {
+        if (sign.content.source == SignSource::k_text && sign.content.text == "C") {
+            sign.content.text = "renamed away";
+        }
+    }
+    CourseMap const course = resolveCourseMap(map);
+    EXPECT_EQ(course.problems, std::vector<std::string>{"sign " + quoted("C") + " missing"});
+    EXPECT_FALSE(course.lit_sign[static_cast<std::size_t>(Phase::k_leg_c)].has_value());
+}
+
+TEST(ResolveCourseMapTest, ASignTextSharedByTwoRowsIsReportedOnce) {
+    GameMap map = tutorialMap();
+    std::string_view const shared = step(Phase::k_pipe).sign;
+    ASSERT_EQ(step(Phase::k_armory).sign, shared) << "test premise: two rows share a sign";
+    for (MapSign& sign : map.signs) {
+        if (sign.content.source == SignSource::k_text && sign.content.text == shared) {
+            sign.content.text = "renamed away";
+        }
+    }
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"sign " + quoted(shared) + " missing"});
+}
+
+TEST(ResolveCourseMapTest, LitSignIndexesTheFirstTextSignOfTheRowsText) {
+    CourseMap const& course = tutorialCourse();
+    for (std::uint8_t i = 0; i < k_phase_count; ++i) {
+        std::string_view const text = step(static_cast<Phase>(i)).sign;
+        if (text.empty()) {
+            EXPECT_FALSE(course.lit_sign[i].has_value()) << +i;
+            continue;
+        }
+        ASSERT_TRUE(course.lit_sign[i].has_value()) << +i;
+        for (std::size_t s = 0; s <= *course.lit_sign[i]; ++s) {
+            MapSign const& sign = tutorialMap().signs[s];
+            bool const matches =
+                sign.content.source == SignSource::k_text && sign.content.text == text;
+            EXPECT_EQ(matches, s == *course.lit_sign[i]) << +i << " sign " << s;
+        }
+    }
+    MapSign const& c =
+        tutorialMap().signs[*course.lit_sign[static_cast<std::size_t>(Phase::k_leg_c)]];
+    EXPECT_EQ(c.content.source, SignSource::k_text);
+    EXPECT_EQ(c.content.text, "C");
+}
+
 // -- techniqueUsed: one rule per technique, on hand-built states ------------------------------
 
 constexpr std::uint64_t k_ego_id = 0;
