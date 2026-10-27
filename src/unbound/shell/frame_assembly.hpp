@@ -150,6 +150,8 @@ struct SceneOverlays {
     std::vector<SpawnMarker> spawn_markers;
     std::vector<CourseMarker> course_markers;
     std::vector<CourseProp> course_props;
+    std::vector<CourseGlow> course_glows;
+    bool show_flag_markers = true;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
     MatchHudView match;
@@ -281,7 +283,10 @@ void endHudDrags(AssemblyState& state);
 ///   own fixed hue, chosen so the marker never reads as a team, a spawn zone or a deployable;
 ///   course_props, one per context.tutorial->props entry in order (empty without a tutorial): the
 ///   centre copied, `suit` = the TutorialProp's suit when is_suit (weapon left k_none), else
-///   `weapon` = its weapon (suit empty); the
+///   `weapon` = its weapon (suit empty); course_glows, one per context.tutorial->glows entry in
+///   order (centre, radius, and colour with alpha 1, copied; empty without a tutorial);
+///   show_flag_markers, false exactly while context.tutorial is non-null and its show_flags is
+///   false (true without a tutorial); the
 ///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump, where,
 ///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0
 ///   (one table); and
