@@ -1271,7 +1271,11 @@ int main(int argc, char** argv) {
                     .count(),
                 loadout_screen.open,
                 shell.funnel.loadout_picks,
-                shell.funnel.pending_loadout};
+                shell.funnel.pending_loadout,
+                render3d && shell.cameras.view_mode == unbound::ViewMode::k_third
+                    ? static_cast<std::uint8_t>(shell.cameras.mouselook_view)
+                    : std::uint8_t{0},
+                unbound::shell::thirdPortsEnabled(config)};
             if (tutorial_front->update(*view, facts, config_dir, &config, &key_picker)) {
                 apply_bindings();
             }

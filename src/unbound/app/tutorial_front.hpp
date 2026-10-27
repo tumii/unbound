@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -37,6 +38,11 @@ struct TutorialFrameFacts {
     std::uint32_t loadout_picks = 0;
     /// \brief The funnel's pending loadout (shell::FunnelState::pending_loadout).
     Loadout pending_loadout = defaultLoadout(suit::SuitType::k_light);
+    /// \brief The third-person port on screen (1..3 while `view == k_third`, else 0;
+    ///   tutorial::ShellEvents).
+    std::uint8_t third_port = 0;
+    /// \brief The config's enabled third-person ports (tutorial::ShellEvents).
+    std::array<bool, 3> third_ports_enabled{true, true, true};
 };
 
 /// \brief The client's tutorial run: the director and its app-state channel, the shell-side

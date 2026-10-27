@@ -89,7 +89,10 @@ inline constexpr std::size_t k_phase_count = 39;
 ///   over the whole run. k_fired: an ego FireEvent. k_group_cleared: every block of `blocker_group`
 ///   destroyed. k_group_hit_or_cleared: a DeployableDamageEvent on a block of `blocker_group` while
 ///   this step is active, or the group cleared. k_boss_dead: the boss's DeathEvent.
-///   k_view_not_side_2d / k_view_third / k_view_first: TutorialAppState::view. k_keys_configured:
+///   k_view_not_side_2d / k_view_first: TutorialAppState::view. k_view_third: every port enabled
+///   in TutorialAppState::third_ports_enabled has been on screen (view k_third with that
+///   third_port) on some tick since the step's entry; no enabled port at all holds at once.
+///   k_keys_configured:
 ///   TutorialAppState::keys_configured. k_group_meleed: every block of `blocker_group` destroyed;
 ///   while the step is active, each ego MeleeSwingEvent that meleeReachesBlock reports for a live
 ///   block of that group marks it, and the next beforeTick removes it
@@ -434,15 +437,18 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .weapons = steps_detail::k_w2,
      .spawn_slot = 1},
     {.phase = Phase::k_view_third,
-     .task = "Press {toggle_view}: third person",
-     .message = "Press {toggle_view} for the third-person view. Look around with the mouse.",
+     .task = "Press {toggle_view}: every third-person view",
+     .message = "Press {toggle_view} to step through the third-person views: each press shows the "
+                "next camera, and three are switched on by default. Look around with the mouse. "
+                "Escape opens the config menu, where Graphics switches each third-person view on "
+                "or off and moves its camera.",
      .rule = CompletionRule::k_view_third,
      .task_group = 5,
      .weapons = steps_detail::k_w2,
      .spawn_slot = 1},
     {.phase = Phase::k_view_first,
      .task = "Press {toggle_view}: first person",
-     .message = "Press {toggle_view} again for first person.",
+     .message = "Press {toggle_view} once more and you are back in first person.",
      .rule = CompletionRule::k_view_first,
      .task_group = 5,
      .weapons = steps_detail::k_w2,
