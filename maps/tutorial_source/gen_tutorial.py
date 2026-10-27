@@ -127,15 +127,19 @@ PAD_STYLE = {"fill_color": [0.15, 0.55, 0.95, 1.0], "grid_color": [0.9, 0.95, 1.
 SW_SITE_X_MAX = -4.0
 SW_SITE_Y_MAX = -18.0
 EAST_SITE_X = (60.0, 166.0)
+WALL_T = 1.0
 SW_X1 = -4.0
 SW_Y1 = -18.0
 SW_WALL_Z0 = -5.0
 SW_ROOF_Z = 45.0
-PIPE_OPENING = {"y": (-28.0, -20.0), "z": (28.0, 36.0)}
+PIPE_OPENING = {"y": (-26.0, -19.0), "z": (28.0, 36.0)}
 FLOOR_TOPS = (8.0, 15.0, 22.0, 29.0)
-ARMORY_X0 = -93.0
+FLOOR_DEPTH = 5.0
+STRIP_Y = (SW_Y1 - WALL_T - FLOOR_DEPTH, SW_Y1 - WALL_T)
+STRIP_FLOOR_STYLE = {"fill_color": [0.2, 0.62, 0.58, 1.0], "grid_color": [0.9, 1.0, 0.95, 0.6],
+                     "outline_color": [1.0, 1.0, 0.85, 1.0]}
 PIPE_A = (70.0, -12.0, 39.0)
-PIPE_B = (-5.0, -24.0, 32.0)
+PIPE_B = (-5.0, -22.5, 32.0)
 PIPE_R = 3.0
 PIPE_WALL = 0.3
 PIPE_SEGMENTS = 15
@@ -149,33 +153,33 @@ BOOTH_PAD_H = 0.1
 BOOTH_ZONE_H = 3.0
 BOOTH_COLOR = [0.85, 0.65, 0.2, 1.0]
 BOOTH_X0 = -16.0
+BOOTH_FLOOR_INSET = 13.0
 BOOTH_DX = 6.0
 BOOTH_ROWS_Y = (-30.0, -38.0, -46.0)
 ARM_KINDS = ("explosive", "impulse", "shock", "rubber")
+SIZED_WEAPONS = ("chaingun", "disc_launcher", "shuriken_launcher", "impaler", "impaler_ex",
+                 "grenade_launcher")
 BOOTH_FLOORS = [
-    (FLOOR_TOPS[3], [["pistol", "shotgun", "thumper", "ball_launcher"]]),
-    (FLOOR_TOPS[2], [[w + "_s" for w in ("chaingun", "disc_launcher", "shuriken_launcher",
-                                         "impaler", "impaler_ex", "grenade_launcher")]]),
-    (FLOOR_TOPS[1], [[w + "_m" for w in ("chaingun", "disc_launcher", "shuriken_launcher",
-                                         "impaler", "impaler_ex", "grenade_launcher")]]),
-    (FLOOR_TOPS[0], [[w + "_l" for w in ("chaingun", "disc_launcher", "shuriken_launcher",
-                                         "impaler", "impaler_ex", "grenade_launcher")]
-                     + ["mortar", "boom_blaster"]]),
-    (LOWLAND_Z, [["melee", "shock_lance", "railgun", "grapple", "protector", "marker"],
+    (0, ["pistol", "shotgun", "thumper", "ball_launcher"]),
+    (1, [w + "_s" for w in SIZED_WEAPONS] + ["suit_light"]),
+    (2, [w + "_m" for w in SIZED_WEAPONS] + ["suit_medium"]),
+    (3, [w + "_l" for w in SIZED_WEAPONS] + ["mortar", "boom_blaster", "suit_heavy"]),
+]
+GROUND_BOOTHS = [["melee", "shock_lance", "railgun", "grapple", "protector", "marker"],
                  ["grenade_%s_%s" % (m, k) for m in ("impact", "bouncy", "sticky")
                   for k in ARM_KINDS],
-                 ["%s_%s" % (m, k) for m in ("mine", "ground_mine") for k in ARM_KINDS]]),
-]
-SUIT_BOOTHS = [("suit_light", FLOOR_TOPS[1], -25.0), ("suit_medium", FLOOR_TOPS[1], -31.0),
-               ("suit_heavy", FLOOR_TOPS[0], -37.0)]
+                 ["%s_%s" % (m, k) for m in ("mine", "ground_mine") for k in ARM_KINDS]]
 PIPE_MOUTH_ZONE = (66.0, 72.0, -15.0, -9.0)
 PIPE_MOUTH_ZONE_H = 6.0
-TOP_FLOOR_ZONE = (-21.0, -5.0, -32.0, -19.0)
+TOP_FLOOR_ZONE = (-12.0, -5.0, -24.0, -19.0)
 TOP_FLOOR_ZONE_H = 4.0
-TOP_FLOOR_SPAWN = (-13.0, -26.0)
+TOP_FLOOR_SPAWN = (-8.5, -21.5)
 EAST_SITE_HALF_Y = 24.0
-BOT_ZONES = [("bot_heavy", (-180.0, -200.0), 3.0), ("bot_medium_a", (-184.0, -130.0), 2.0),
-             ("bot_medium_b", (-176.0, -130.0), 2.0), ("bot_ring", (-180.0, -60.0), 5.0)]
+BOT_RANGE_Y = STRIP_Y[0] - 87.0
+BOT_ZONES = [("bot_heavy", (-236.0, BOT_RANGE_Y), 3.0),
+             ("bot_medium_a", (-141.0, BOT_RANGE_Y), 2.0),
+             ("bot_medium_b", (-133.0, BOT_RANGE_Y), 2.0),
+             ("bot_ring", (-38.0, BOT_RANGE_Y), 5.0)]
 BOT_ZONE_Z = (0.0, 5.0)
 
 SLAB_X = (58.0, 160.0)
@@ -183,7 +187,6 @@ SLAB_HALF_Y = 18.0
 SUPPORT_XS = (64.0, 109.0, 154.0)
 SUPPORT_YS = (-14.0, 0.0, 14.0)
 SUPPORT_HALF = 1.0
-WALL_T = 1.0
 DOOR_HALF_Y = 2.0
 DOOR_H = 4.0
 ROOMS = [
@@ -298,6 +301,10 @@ def sample_x(ix):
 
 def sample_y(iy):
     return (iy - (NY - 1) / 2) * CELL_M
+
+
+HALL_X = (sample_x(0) + WALL_T, SW_X1 - WALL_T)
+FLOOR_LEN = (HALL_X[1] - HALL_X[0]) / 4
 
 
 def undulation(x, y):
@@ -838,9 +845,10 @@ def sw_building():
     """The SW building: north, east, south and west walls WALL_T thick from SW_WALL_Z0 to
     SW_ROOF_Z (south and west along the map border), the north wall open only at the tunnel mouth
     (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the terrain),
-    the east wall open only at PIPE_OPENING, a roof over the whole site and one slab per
-    FLOOR_TOPS entry spanning x ARMORY_X0 to the east wall's inner face and y from the south
-    wall's inner face to the north wall's."""
+    the east wall open only at PIPE_OPENING, a roof over the whole site and one 1 m slab per
+    floor_quarters() entry spanning its x range and STRIP_Y up to its top, styled
+    STRIP_FLOOR_STYLE (a teal fill and light outline that set the floors' edges off the grey
+    walls)."""
     x_map0, y_map0 = sample_x(0), sample_y(0)
     wx0 = SW_X1 - WALL_T
     oy, oz = PIPE_OPENING["y"], PIPE_OPENING["z"]
@@ -858,9 +866,16 @@ def sw_building():
         box(x_map0, x_map0 + WALL_T, y_map0, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
         box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z),
     ]
-    for top in FLOOR_TOPS:
-        out.append(box(ARMORY_X0, wx0, y_map0 + WALL_T, SW_Y1 - WALL_T, top - 1, top))
+    for x0, x1, top in floor_quarters():
+        out.append(dict(box(x0, x1, STRIP_Y[0], STRIP_Y[1], top - 1, top), **STRIP_FLOOR_STYLE))
     return out
+
+
+def floor_quarters():
+    """(x0, x1, top) per strip floor, east to west: quarter q spans HALL_X[1] - FLOOR_LEN * (q + 1)
+    to HALL_X[1] - FLOOR_LEN * q with top FLOOR_TOPS[3 - q]; every floor spans STRIP_Y in y."""
+    return [(HALL_X[1] - FLOOR_LEN * (q + 1), HALL_X[1] - FLOOR_LEN * q, FLOOR_TOPS[3 - q])
+            for q in range(4)]
 
 
 def groove_section():
@@ -992,13 +1007,19 @@ def leaky_pipe():
 
 
 def booths():
-    """(name, centre x, centre y, floor top) per booth: the BOOTH_FLOORS weapons in rows
-    BOOTH_ROWS_Y with centres BOOTH_DX apart westward from BOOTH_X0, then SUIT_BOOTHS on row B."""
+    """(name, centre x, centre y, floor top) per booth: per strip floor (top to large) its weapons
+    from BOOTH_FLOOR_INSET west of the floor's east edge, BOOTH_DX apart westward on STRIP_Y's
+    middle, then that floor's suit booth; then the ground rows BOOTH_ROWS_Y from BOOTH_X0
+    westward."""
+    quarters = floor_quarters()
+    row_y = (STRIP_Y[0] + STRIP_Y[1]) / 2
     out = []
-    for top, rows in BOOTH_FLOORS:
-        for row_y, names in zip(BOOTH_ROWS_Y, rows):
-            out += [(n, BOOTH_X0 - BOOTH_DX * k, row_y, top) for k, n in enumerate(names)]
-    out += [(n, x, BOOTH_ROWS_Y[1], top) for n, top, x in SUIT_BOOTHS]
+    for q, names in BOOTH_FLOORS:
+        _, x1, top = quarters[q]
+        out += [(n, x1 - BOOTH_FLOOR_INSET - BOOTH_DX * k, row_y, top)
+                for k, n in enumerate(names)]
+    for y, names in zip(BOOTH_ROWS_Y, GROUND_BOOTHS):
+        out += [(n, BOOTH_X0 - BOOTH_DX * k, y, LOWLAND_Z) for k, n in enumerate(names)]
     return out
 
 
@@ -1090,7 +1111,7 @@ def zones():
     mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
     span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
     to + CRATER_GLOW_H), core_stand and deep_stand (STAND_RADIUS + 1 m about each flag stand of
-    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles in the atrium (BOT_ZONE_Z), anchors of the
+    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles on the hall floor at BOT_RANGE_Y (BOT_ZONE_Z), anchors of the
     target bots without spawn zones."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
