@@ -317,6 +317,12 @@ TEST(AttachFlowModesTest, ReleasingSkiUnlocksInEveryMode) {
 
 // -- Criterion 6: jump-off and the next wall ---------------------------------------------------
 
+/// \brief `held` with the jump key held too.
+ActionLevels withJump(ActionLevels held) {
+    held[static_cast<std::size_t>(k_jump)] = true;
+    return held;
+}
+
 /// \brief Locks on wall 1 with `held`, jumps with all keys still held, and checks the capsule
 ///   leaves reach within the jump-off window without re-locking wall 1.
 void jumpOff(Flow* f, ActionLevels const& held, std::string_view name) {
@@ -335,12 +341,6 @@ void jumpOff(Flow* f, ActionLevels const& held, std::string_view name) {
         f->once(jumping);
         EXPECT_FALSE(f->locked() && gapMm(f->state, 1) <= k_reach_mm) << name << " wall 1 again";
     }
-}
-
-/// \brief `held` with the jump key held too.
-ActionLevels withJump(ActionLevels held) {
-    held[static_cast<std::size_t>(k_jump)] = true;
-    return held;
 }
 
 TEST(AttachFlowJumpTest, AJumpLeavesTheWallAndTheNextWallLocksWithTheSameKeysSideEverySuit) {
