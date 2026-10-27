@@ -185,7 +185,12 @@ struct AgentStep {
 ///   the jet's thrust acceleration, then the jump impulse. A commit adds
 ///   `jumpImpulse(prev.spawn.suit_type, new_v, normal0, walk_direction)` (movement.hpp; `normal0`
 ///   the ski surface's `s0.normal` while `effective_skiing`, else the bearing ground's or walkable
-///   structure top's normal, +z without one) to this tick's velocity and resets the cooldown to
+///   structure top's normal, +z without one; on a tick whose `lock` (step 4 below) holds,
+///   `walk_direction` loses any component into the face, `-normal0`, so a jump off a lock with
+///   the key toward the face held pushes off perpendicular only, and the velocity's component
+///   into the face is dropped before the impulse is added, so the jump always leaves the face)
+///   to this tick's velocity and
+///   resets the cooldown to
 ///   `k_jump_min_interval` (kinematics/suit.hpp); every other tick it only decays toward 0
 ///   (including airborne or held). The cooldown closes the ski+direction+jump-spam speed exploit
 ///   the directional top-up alone leaves open -- see physics_world.cpp's own jump-impulse comment
@@ -322,8 +327,10 @@ struct AgentStep {
 ///      suitCapsule(prev.spawn.suit_type), up)`; without ski held there is no surface.
 ///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`
 ///      with `v_t` = prev velocity minus its `n` component and `lock_wanted = !clamped &&
-///      controls.attach_held && s0.found && isSkiLockFace(n, up)`. Below the speed gate, ski plus
-///      a direction runs on the legs (the ground mode below).
+///      attach && s0.found && isSkiLockFace(n, up)`, where `attach` is `controls.attach_held`
+///      or, on a tick whose `prev` is `ski_locked`, `intents.jump_pressed` (a jump from a lock
+///      jumps off the face even when the attach control was already released for it). Below the
+///      speed gate, ski plus a direction runs on the legs (the ground mode below).
 ///   3. Grounded (tick start): the terrain/walk-support test (feet within k_ground_epsilon_mm of
 ///      the bearing ground, or a walkable structure top in contact, `classifyFaceSupport`) or
 ///      `effective_skiing && s0.distance <= k_ski_layer + k_ski_layer_ramp`. The jump gate and
