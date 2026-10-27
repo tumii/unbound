@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -35,6 +36,10 @@ struct TutorialAppState {
     std::uint32_t loadout_picks = 0;
     /// \brief The funnel's pending loadout (what the last pick chose).
     Loadout pending_loadout = defaultLoadout(suit::SuitType::k_light);
+    /// \brief The third-person port on screen (1..3) while `view == k_third`, else 0.
+    std::uint8_t third_port = 0;
+    /// \brief Which third-person ports the player's config has switched on (third_1..3_enabled).
+    std::array<bool, 3> third_ports_enabled{true, true, true};
 };
 
 }  // namespace unbound::tutorial

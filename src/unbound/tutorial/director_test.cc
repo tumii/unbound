@@ -441,7 +441,11 @@ void completeActivePhase(Harness& h) {
             return;
         case Phase::k_view_third:
             h.app_state.view = TutorialViewKind::k_third;
-            h.tick();
+            for (std::uint8_t port = 1; port <= 3; ++port) {
+                h.app_state.third_port = port;
+                h.tick();
+            }
+            h.app_state.third_port = 0;
             return;
         case Phase::k_view_first:
             h.app_state.view = TutorialViewKind::k_first;

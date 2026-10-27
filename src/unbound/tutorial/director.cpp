@@ -502,8 +502,13 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
             return m_boss_dead;
         case CompletionRule::k_view_not_side_2d:
             return m_last_app_state.view != TutorialViewKind::k_side_2d;
-        case CompletionRule::k_view_third:
-            return m_last_app_state.view == TutorialViewKind::k_third;
+        case CompletionRule::k_view_third: {
+            std::uint8_t enabled = 0;
+            for (std::size_t port = 0; port < 3; ++port) {
+                if (m_last_app_state.third_ports_enabled[port]) enabled |= 1U << port;
+            }
+            return (m_third_ports_seen & enabled) == enabled;
+        }
         case CompletionRule::k_view_first:
             return m_last_app_state.view == TutorialViewKind::k_first;
         case CompletionRule::k_keys_configured:
@@ -527,6 +532,7 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
 
 void TutorialDirector::advancePhase() {
     m_technique_latch = false;
+    m_third_ports_seen = 0;
     m_row_hint_shown = false;
     m_group_hit_this_phase = false;
     m_spawn_picked = false;
@@ -685,6 +691,12 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
             }
             m_booth_inside[b] = inside;
         }
+    }
+
+    if (row.rule == CompletionRule::k_view_third &&
+        m_last_app_state.view == TutorialViewKind::k_third && m_last_app_state.third_port >= 1 &&
+        m_last_app_state.third_port <= 3) {
+        m_third_ports_seen |= static_cast<std::uint8_t>(1U << (m_last_app_state.third_port - 1));
     }
 
     if (phaseComplete(ego)) advancePhase();

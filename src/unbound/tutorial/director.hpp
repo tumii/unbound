@@ -126,8 +126,10 @@ class TutorialDirector {
     ///   is destroyed; k_shielded on a DeployableDamageEvent on a block of group 2 while that phase
     ///   is active, or as soon as every block of group 2 is destroyed (so a group cleared early
     ///   never stalls the run; the next phase's entry effects -- grant and popup -- follow as on a
-    ///   hit); k_boss on the boss's death; the view phases on app_state.view (k_view_3d on any view
-    ///   other than k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured;
+    ///   hit); k_boss on the boss's death; k_view_3d on any view other than k_side_2d; k_view_third
+    ///   once every enabled port (app_state.third_ports_enabled) was shown (view k_third with
+    ///   that third_port) on a tick since its entry (no enabled port: at once); k_view_first on
+    ///   view k_first; k_keys on app_state.keys_configured;
     ///   k_balcony, k_roof and k_leg_c in their target zones; k_leg_a, k_leg_b, k_leg_d and
     ///   k_leg_e (the technique rules) in their target zones with the technique latch set, where
     ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
@@ -395,6 +397,8 @@ class TutorialDirector {
     /// \brief Set once the active row's hint condition was met (see afterTick), false on every
     ///   phase entry.
     bool m_row_hint_shown = false;
+    /// Bit p-1 set: third-person port p was on screen on some tick since the phase's entry.
+    std::uint8_t m_third_ports_seen = 0;
 
     ui::TutorialView m_view;
 };
