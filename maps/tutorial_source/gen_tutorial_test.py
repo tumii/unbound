@@ -946,5 +946,176 @@ class GenTutorialStyleTest(unittest.TestCase):
             self.assertEqual(tuple(r["grid_color"]), grid)
 
 
+
+class GenTutorialRiverCanyonTest(unittest.TestCase):
+    """strip_edges in general, river_path, river_floor_m, river_z, canyon_z and the baked river
+    against their docstrings."""
+
+    # Points spread over the map and round the crater, fixed so a failure reproduces.
+    POINTS = [(-254.0 + 18.0 * math.cos(math.radians(a)), 224.0 + 18.0 * math.sin(math.radians(a)))
+              for a in range(0, 360, 15)] + \
+        [(float(x), float(y)) for x in range(-270, 271, 17) for y in range(-240, 241, 19)]
+
+    def test_strip_edges_start_at_zero_end_at_cap_and_keep_the_slack_for_any_bend(self):
+        g = gen_tutorial
+        for bend_r, cap in ((0.0, g.R_OUT), (g.BEND_R, g.TUNNEL_HALF_W), (1.0, 4.0)):
+            e = g.strip_edges(bend_r, cap)
+            self.assertEqual(e[0], 0.0)
+            self.assertEqual(e[-1], cap)
+            slack = (bend_r + g.R_OUT) ** 2 - (bend_r + g.HALF_PIPE_R) ** 2
+            for a, b in zip(e, e[1:]):
+                self.assertGreater(b, a)
+                if b < cap:
+                    self.assertAlmostEqual(b * b - a * a, slack, 9)
+                else:
+                    self.assertLessEqual(b * b - a * a, slack + 1e-9)
+
+    def test_tunnel_bend_strip_edges_are_unchanged(self):
+        """The walkway strips beside the S keep the edges the dedicated bend helper produced."""
+        expected = [0.0, 1.7578395831246945, 2.4859605789312105, 3.0446674695276656,
+                    3.515679166249389, 3.930648801406709, 4.305810028322197, 4.6508063816933936,
+                    4.971921157862421, 5.0]
+        got = gen_tutorial.strip_edges(gen_tutorial.BEND_R, gen_tutorial.TUNNEL_HALF_W)
+        self.assertEqual(len(got), len(expected))
+        for a, b in zip(got, expected):
+            self.assertAlmostEqual(a, b, 9)
+
+    def test_river_path_starts_at_r0_and_ends_at_the_last_knot(self):
+        g = gen_tutorial
+        p = g.river_path()
+        x0, y0 = p[0]
+        cx, cy = g.CRATER_C
+        self.assertAlmostEqual(math.hypot(x0 - cx, y0 - cy), g.R_FLANK + g.CELL_M, 9)
+        self.assertAlmostEqual(math.degrees(math.atan2(y0 - cy, x0 - cx)), g.RIVER_START_DEG, 9)
+        self.assertEqual(tuple(p[-1]), tuple(g.RIVER_KNOTS[-1]))
+
+    @staticmethod
+    def _length():
+        p = gen_tutorial.river_path()
+        return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(p, p[1:]))
+
+    @staticmethod
+    def _point_at(s):
+        p = gen_tutorial.river_path()
+        for a, b in zip(p, p[1:]):
+            seg = math.hypot(b[0] - a[0], b[1] - a[1])
+            if s <= seg:
+                t = s / seg
+                return a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])
+            s -= seg
+        return p[-1]
+
+    def test_river_floor_never_rises_downstream_and_ends_on_the_valley_floor(self):
+        g = gen_tutorial
+        length = self._length()
+        prev = None
+        s = 0.0
+        while s <= length:
+            f = g.river_floor_m(s)
+            if prev is not None:
+                self.assertLessEqual(f, prev + 1e-9, msg="s=%g" % s)
+            prev = f
+            s += 0.37
+        self.assertAlmostEqual(g.river_floor_m(length), g.VALLEY_FLOOR_Z, 9)
+        self.assertAlmostEqual(g.river_floor_m(length + 50.0), g.VALLEY_FLOOR_Z, 9)
+
+    def test_river_floor_lies_a_depth_below_the_ground_or_on_the_valley_floor(self):
+        g = gen_tutorial
+        for s, f in g.river_floor_samples():
+            x, y = self._point_at(s)
+            if f > g.VALLEY_FLOOR_Z + 1e-9:
+                self.assertLessEqual(f, g.pre_river_m(x, y) - g.RIVER_DEPTH + 1e-9,
+                                     msg="s=%g" % s)
+            else:
+                self.assertAlmostEqual(f, g.VALLEY_FLOOR_Z, 9)
+
+    def test_river_and_canyon_never_raise_z(self):
+        g = gen_tutorial
+        for x, y in self.POINTS:
+            for z in (-60.0, -49.0, 0.0, 1.0, 20.0, 80.0, 130.0):
+                self.assertLessEqual(g.river_z(x, y, z), z, msg="river %g %g %g" % (x, y, z))
+                self.assertLessEqual(g.canyon_z(x, y, z), z, msg="canyon %g %g %g" % (x, y, z))
+
+    def test_river_leaves_z_alone_beyond_its_wall_and_inside_the_flank(self):
+        g = gen_tutorial
+        cx, cy = g.CRATER_C
+        checked_far = checked_crater = 0
+        for x, y in self.POINTS:
+            d, _ = g.river_nearest(x, y)
+            near_crater = math.hypot(x - cx, y - cy) <= g.R_FLANK + g.CELL_M
+            if d >= g.RIVER_FLAT_HALF + g.RIVER_WALL or near_crater:
+                self.assertEqual(g.river_z(x, y, 55.5), 55.5, msg="%g %g" % (x, y))
+                checked_far += not near_crater
+                checked_crater += near_crater
+        self.assertGreater(checked_far, 0)
+        self.assertGreater(checked_crater, 0)
+
+    def test_canyon_leaves_z_alone_west_of_the_valley(self):
+        g = gen_tutorial
+        for x, y in self.POINTS:
+            if x < g.VALLEY_X[0]:
+                self.assertEqual(g.canyon_z(x, y, 12.25), 12.25, msg="%g %g" % (x, y))
+
+    @staticmethod
+    def _baked_rows():
+        return gen_tutorial.read_png16(os.path.join(HERE, "tutorial_layer2.png"))
+
+    @staticmethod
+    def _node_z(rows, ix, iy):
+        g = gen_tutorial
+        return (g.Z_ZERO_MM + rows[iy][ix] * g.Z_STEP_MM) / 1000.0
+
+    def test_the_baked_river_bed_never_rises_downstream_by_more_than_a_quantum(self):
+        """The top layer, bilinearly sampled every CELL_M along the river from R0 to its last
+        knot."""
+        g = gen_tutorial
+        rows = self._baked_rows()
+        q = g.Z_STEP_MM / 1000.0
+
+        def baked(x, y):
+            fx = x / g.CELL_M + (g.NX - 1) / 2
+            fy = y / g.CELL_M + (g.NY - 1) / 2
+            ix, iy = min(int(fx), g.NX - 2), min(int(fy), g.NY - 2)
+            tx, ty = fx - ix, fy - iy
+            south = self._node_z(rows, ix, iy) * (1 - tx) + self._node_z(rows, ix + 1, iy) * tx
+            north = (self._node_z(rows, ix, iy + 1) * (1 - tx) +
+                     self._node_z(rows, ix + 1, iy + 1) * tx)
+            return south * (1 - ty) + north * ty
+
+        length = self._length()
+        prev = None
+        s = 0.0
+        samples = 0
+        while s <= length + 1e-9:
+            z = baked(*self._point_at(s))
+            if prev is not None:
+                self.assertLessEqual(z, prev + q + 1e-9, msg="s=%g" % s)
+            prev = z
+            s += g.CELL_M
+            samples += 1
+        self.assertGreater(samples, 10)
+
+    def test_every_baked_sample_on_the_river_bed_lies_on_or_below_the_river_floor(self):
+        """river_z: within RIVER_FLAT_HALF of the path and clear of the crater the surface is at
+        most the river floor at the nearest point (one quantum of rounding), and that floor lies
+        RIVER_DEPTH under the uncut ground or on the valley floor (river_floor_m)."""
+        g = gen_tutorial
+        rows = self._baked_rows()
+        q = g.Z_STEP_MM / 1000.0
+        cx, cy = g.CRATER_C
+        checked = 0
+        for iy in range(g.NY):
+            for ix in range(g.NX):
+                x, y = g.sample_x(ix), g.sample_y(iy)
+                if math.hypot(x - cx, y - cy) <= g.R_FLANK + g.CELL_M:
+                    continue
+                d, s = g.river_nearest(x, y)
+                if d >= g.RIVER_FLAT_HALF:
+                    continue
+                self.assertLessEqual(self._node_z(rows, ix, iy), g.river_floor_m(s) + q + 1e-9,
+                                     msg="x=%g y=%g" % (x, y))
+                checked += 1
+        self.assertGreater(checked, 50)
+
 if __name__ == "__main__":
     unittest.main()
