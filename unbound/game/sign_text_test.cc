@@ -177,6 +177,25 @@ TEST(SignLines, EveryWeaponAndSuitNameWrapsGreedily) {
     }
 }
 
+// A one-character word after another word is bound to it: the line holding it also holds the
+// word before it, whatever the name's length.
+TEST(SignLines, AOneCharacterSuffixStaysWithTheWordBeforeIt) {
+    std::size_t wrapped_with_suffix = 0;
+    for (WeaponType w : allWeapons()) {
+        std::string const name = sanitized(weapon::displayName(w));
+        std::size_t const last_space = name.rfind(' ');
+        if (last_space == std::string::npos || name.size() - last_space - 1 != 1) continue;
+        std::vector<std::string> const lines = signLines(weaponSign(SignSource::k_weapon_name, w));
+        ASSERT_FALSE(lines.empty()) << name;
+        std::string const& last = lines.back();
+        EXPECT_GE(last.size(), 3U) << name << ": the suffix stands alone";
+        EXPECT_EQ(last.back(), name.back()) << name;
+        EXPECT_EQ(last[last.size() - 2], ' ') << name;
+        if (lines.size() > 1) ++wrapped_with_suffix;
+    }
+    EXPECT_GT(wrapped_with_suffix, 0U) << "test premise: some suffixed name wraps";
+}
+
 // No word is ever split: each word of a name is a whole word of exactly one line, so a word
 // longer than k_sign_wrap_columns stands alone and unbroken. (No table name holds such a word
 // today; this checks the no-split property over every name.)
