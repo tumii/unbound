@@ -200,8 +200,10 @@ TEST(TutorialMapTest, TheCraterIsARoundPitInsideAFlatRim) {
     }
 }
 
+// The rays stay clear of the river, which leaves the flank between the -45 and -11.25 degree
+// rays and cuts its own steeper bed.
 TEST(TutorialMapTest, TheVolcanoFallsSteeplyFromItsRimThenEasesOut) {
-    for (double deg : {-90.0, -67.5, -45.0, -22.5, 0.0}) {
+    for (double deg : {-90.0, -67.5, -45.0, -11.25, 0.0}) {
         double const a = deg * std::numbers::pi / 180.0;
         double const r_top = k_crater_r + k_rim_w;
         auto const z_at = [&](double d) {
