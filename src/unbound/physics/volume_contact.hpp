@@ -113,7 +113,12 @@ struct BoundaryPush {
 ///   and the interval clamp's lift is the smaller resolution (least penetration, as everywhere
 ///   else). Without it a region's top is not a standable surface at all -- every landing off its
 ///   centreline is ejected sideways off the edge instead. A top buried under more rock is never a
-///   landing and still resolves laterally. Pure -- a function of (map, cylinder) only.
+///   landing and still resolves laterally. Symmetrically, a body whose head pokes into a solid
+///   region's EXPOSED underside by less than its lateral penetration is skipped: the ceiling clamp
+///   lowers it. A top or underside counts as exposed when it is an interval bound of the column at
+///   the boundary point OR at the cylinder's own axis, so a region whose nearest boundary is a face
+///   it shares with abutting solid rock (a ledge against a taller wall) never ejects a body
+///   sideways through that face into the rock. Pure -- a function of (map, cylinder) only.
 std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder);
 
 /// \brief A structure face classified as walking SUPPORT this tick: its outward unit normal and its

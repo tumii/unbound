@@ -974,5 +974,87 @@ TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMap
     EXPECT_FALSE(without_solid.supported);
 }
 
+// --- a ledge abutting a taller wall -------------------------------------------
+
+namespace {
+
+constexpr double k_ledge_bottom_mm = 10'000.0;
+constexpr double k_ledge_top_mm = 11'000.0;
+
+/// \brief A flat floor at z = 0 with two solid z_span boxes sharing the face x = 0: a ledge
+///   (x -2 m to 0, z 10 m to 11 m) and a wall (x 0 to 2 m, z 0 to 30 m), both 6 m long in y.
+GameMap ledgeAgainstAWall() {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    auto const add_box = [&map](double x0, double x1, double z0, double z1) {
+        Region r;
+        r.shape = RegionShape::k_polygon;
+        r.sign = RegionSign::k_solid;
+        r.extent = RegionExtent::k_z_span;
+        r.z_min_mm = z0;
+        r.z_max_mm = z1;
+        r.first_point = static_cast<std::uint32_t>(map.region_points.size());
+        r.point_count = 4;
+        map.region_points.push_back(RegionPoint{x0, -3000.0});
+        map.region_points.push_back(RegionPoint{x1, -3000.0});
+        map.region_points.push_back(RegionPoint{x1, 3000.0});
+        map.region_points.push_back(RegionPoint{x0, 3000.0});
+        map.regions.push_back(r);
+    };
+    add_box(-2000.0, 0.0, k_ledge_bottom_mm, k_ledge_top_mm);
+    add_box(0.0, 2000.0, 0.0, 30'000.0);
+    buildRegionIndex(&map);
+    return map;
+}
+
+/// \brief Whether any push in `pushes` points into the wall (+x).
+bool pushesIntoTheWall(std::vector<BoundaryPush> const& pushes) {
+    for (BoundaryPush const& p : pushes) {
+        if (p.normal.x > 0.0 && p.penetration > 0.0 * mm) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+// A body beside the wall whose head pokes into the ledge's underside is bumping it: the ledge's
+// nearest boundary is the face it shares with the wall, and ejecting through it would bury the
+// body in the wall (whose top then lifts it there).
+TEST(VolumeContactAbuttingRegions, AHeadInTheLedgesUndersideIsNotPushedIntoTheWall) {
+    GameMap const map = ledgeAgainstAWall();
+    double const feet_mm = k_ledge_bottom_mm + 50.0 - lightHeight().numerical_value_in(mm);
+    FootprintCylinder const cylinder =
+        bodyCylinder(Vec3<Length>{(50.0 - lightRadiusMm()) * mm, 0.0 * mm, feet_mm * mm},
+                     lightRadiusMm() * mm, lightHeight());
+    EXPECT_FALSE(pushesIntoTheWall(boundaryPushOuts(map, cylinder)));
+}
+
+// The same from above: feet dipped into the ledge's top beside the wall land on the ledge.
+TEST(VolumeContactAbuttingRegions, FeetInTheLedgesTopAreNotPushedIntoTheWall) {
+    GameMap const map = ledgeAgainstAWall();
+    FootprintCylinder const cylinder = bodyCylinder(
+        Vec3<Length>{(50.0 - lightRadiusMm()) * mm, 0.0 * mm, (k_ledge_top_mm - 5.0) * mm},
+        lightRadiusMm() * mm, lightHeight());
+    EXPECT_FALSE(pushesIntoTheWall(boundaryPushOuts(map, cylinder)));
+}
+
+// A body rising along the wall into the ledge from below is stopped under it, not lifted onto the
+// wall's top.
+TEST(VolumeContactAbuttingRegions, ABodyRisingAlongTheWallIntoTheLedgeStaysUnderIt) {
+    GameMap const map = ledgeAgainstAWall();
+    double const start_feet_mm = k_ledge_bottom_mm - 20.0 - lightHeight().numerical_value_in(mm);
+    PlayerState state = makeAgent(1.0 - lightRadiusMm(), 0.0, start_feet_mm);
+    state.live.body.velocity.z = 8000 * (mm / s);
+    state = stepAgent(state, PlayerInputState{}, map);
+    EXPECT_LE(static_cast<double>(toMillimeters(state.live.body.position.z)) +
+                  lightHeight().numerical_value_in(mm),
+              k_ledge_bottom_mm + 1.0);
+    EXPECT_LE(static_cast<double>(toMillimeters(state.live.body.position.x)), 0.0);
+}
+
 }  // namespace
 }  // namespace unbound
