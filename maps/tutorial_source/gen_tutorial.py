@@ -1014,6 +1014,7 @@ def booth_pads():
     return out
 
 
+# ISSUE 26-10-27-11 Tutorial course geometry leftovers: docstrings, weak tests, taste
 def clock_deg(hour):
     return 90.0 - 30.0 * hour
 
