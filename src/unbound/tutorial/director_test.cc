@@ -1591,6 +1591,37 @@ TEST(TutorialDirectorMapTest, APickInPillarDAsHeavyRespawnsHeavyWithTheGrapple) 
     EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_grapple);
 }
 
+TEST(TutorialDirectorMapTest, APickAtTheRoofAnchorIsAcceptedAndTheNextRespawnLandsThere) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_map);
+    if (HasFatalFailure()) return;
+    std::size_t const roof = respawnAfter(tutorial::Phase::k_leg_e);
+    ASSERT_NE(std::ranges::find(h.director.pickableSpawnZones(), roof),
+              h.director.pickableSpawnZones().end());
+    pickSpawnZone(h, roof, suit::SuitType::k_heavy);
+    h.tick();
+    EXPECT_NE(h.director.phase(), tutorial::Phase::k_map);
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    expectRespawn(h, suit::SuitType::k_heavy, roof, tutorial::Phase::k_leg_e);
+}
+
+TEST(TutorialDirectorMapTest, APickAtTheVolcanoBottomAnchorIsAcceptedAfterTheTunnel) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    std::size_t const volcano_bottom = respawnAfter(tutorial::Phase::k_volcano);
+    ASSERT_NE(std::ranges::find(h.director.pickableSpawnZones(), volcano_bottom),
+              h.director.pickableSpawnZones().end());
+    pickSpawnZone(h, volcano_bottom, suit::SuitType::k_medium);
+    h.tick();
+    dieAndRespawn(h);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_TRUE(insideFootprint(spawnZone(volcano_bottom).footprint, *h.ego()));
+    EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_medium);
+}
+
 TEST(TutorialDirectorMapTest, APickOutsideEverySpawnZoneOrInALockedOneChangesNothing) {
     std::size_t const roof = respawnAfter(tutorial::Phase::k_leg_e);
     std::size_t const start = startSpawnZone();

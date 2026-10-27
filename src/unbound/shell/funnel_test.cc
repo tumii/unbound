@@ -234,6 +234,76 @@ TEST_F(FunnelTest, TutorialFrameKeepsASpawnScreenTheMapKeyOpened) {
     EXPECT_EQ(m_screen.app_mode, AppMode::k_playing);
 }
 
+TEST_F(FunnelTest, TutorialFrameAdoptsThePlayableServerTeamAndSkipsTheLoadoutStep) {
+    m_session.tutorial_active = true;
+    m_funnel.join_funnel.watching = true;
+    auto view = freshView();
+    view->local.server_team = 2;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_EQ(m_funnel.join_funnel.team, std::optional<std::uint8_t>{2});
+    EXPECT_TRUE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_FALSE(m_funnel.join_funnel.watching);
+    EXPECT_FALSE(m_requests.team.has_value());
+    EXPECT_TRUE(ui::canRequestSpawn(m_funnel.join_funnel));
+}
+
+TEST_F(FunnelTest, TutorialFrameWithAnUnplayableServerTeamLeavesTheFunnelAlone) {
+    m_session.tutorial_active = true;
+    auto view = freshView();
+    view->local.server_team = 0;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_FALSE(m_requests.team.has_value());
+}
+
+TEST_F(FunnelTest, NonTutorialFrameNeverAdoptsTheServerTeam) {
+    for (std::uint8_t server_team : {std::uint8_t{0}, std::uint8_t{2}}) {
+        auto view = freshView();
+        view->local.server_team = server_team;
+        beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+        EXPECT_FALSE(m_funnel.join_funnel.team.has_value());
+        EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+        EXPECT_FALSE(m_requests.team.has_value());
+    }
+}
+
+TEST_F(FunnelTest, TutorialPickWhileDeadIssuesOneReserveOnlyRequestAtThePoint) {
+    m_session.tutorial_active = true;
+    m_screen.spawn_screen_by_map_key = true;
+    auto view = freshView();
+    view->local.server_team = 2;
+    beginFunnelFrame(m_funnel, m_screen, m_death, *view, m_session);
+    ASSERT_FALSE(m_funnel.join_funnel.has_body);
+    command(MapPress{100.0F, 100.0F, k_in_two});
+    command(MapRelease{100.0F, 100.0F, k_in_two});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    ASSERT_TRUE(m_funnel.remembered_spawn.has_value());
+    EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.x, k_in_two.x);
+    EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.y, k_in_two.y);
+}
+
+TEST_F(FunnelTest, TutorialPickWhileAliveIssuesOneReserveOnlyRequestAtThePoint) {
+    m_session.tutorial_active = true;
+    m_screen.app_mode = AppMode::k_playing;
+    setLiveBody();
+    m_in.view = [&] {
+        auto view = std::make_shared<SessionView>(*m_in.view);
+        view->local.server_team = 2;
+        return view;
+    }();
+    beginFunnelFrame(m_funnel, m_screen, m_death, *m_in.view, m_session);
+    command(MapKey{});
+    ASSERT_TRUE(m_funnel.map_edit_mode);
+    command(MapPress{100.0F, 100.0F, k_in_two});
+    command(MapRelease{100.0F, 100.0F, k_in_two});
+    ASSERT_TRUE(m_requests.respawn.has_value());
+    EXPECT_TRUE(m_requests.respawn->reserve_only);
+    ASSERT_TRUE(m_funnel.remembered_spawn.has_value());
+    EXPECT_DOUBLE_EQ(m_funnel.remembered_spawn->origin.x, k_in_two.x);
+}
+
 // In a tutorial session a pick only reserves: the director, not a RespawnRequest, moves the body.
 TEST_F(FunnelTest, TutorialPublishIsReserveOnlyAndPublishesNoSpawn) {
     m_session.tutorial_active = true;
