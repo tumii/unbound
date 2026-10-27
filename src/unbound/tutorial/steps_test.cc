@@ -226,7 +226,7 @@ TEST(StepsTest, EveryTechniqueRowHasATargetZoneAndAHint) {
         EXPECT_FALSE(s.target_zone.empty()) << i;
         EXPECT_FALSE(s.hint.empty()) << i;
     }
-    EXPECT_EQ(technique_rows, 4U);
+    EXPECT_EQ(technique_rows, 5U);
 }
 
 TEST(StepsTest, LegCHasTheBowlHint) { EXPECT_FALSE(step(Phase::k_leg_c).hint.empty()); }
