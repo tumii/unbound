@@ -1342,6 +1342,63 @@ TEST(TutorialMapPhysicsTest, ALightRiderWithoutADashFallsIntoThePipeHole) {
     EXPECT_FALSE(groundedInPipeFrom(samples, 10.0 * seg));
 }
 
+// The ski-around route: a light rider entering segment 7 high on the left wall (9 o'clock, looking
+// along travel) with the pipe's entry speed, holding forward and ski, passes the 8/9 joint;
+// steering back toward the axis from segment 10 on (left-side gaps follow), it stands in the
+// top_floor zone.
+TEST(TutorialMapPhysicsTest, ALightRiderSkiingAroundTheHoleOnTheLeftWallReachesTheTopFloor) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    double const speed = pipeEntrySpeed(suit::SuitType::k_light);
+    ASSERT_GT(speed, 0.0);
+    double const dx = k_pipe_b[0] - k_pipe_a[0];
+    double const dy = k_pipe_b[1] - k_pipe_a[1];
+    double const dz = k_pipe_b[2] - k_pipe_a[2];
+    double const plan = std::hypot(dx, dy);
+    double const len = std::sqrt(dx * dx + dy * dy + dz * dz);
+    double const lx = -dy / plan;  // left of travel
+    double const ly = dx / plan;
+    double const t0 = 7.0 * seg + 0.01;
+    double const off = k_pipe_r - 0.6;
+    course_dims::Maneuver m;
+    m.suit = suit::SuitType::k_light;
+    m.feet_x_mm = toMm(k_pipe_a[0] + t0 * dx + off * lx);
+    m.feet_y_mm = toMm(k_pipe_a[1] + t0 * dy + off * ly);
+    m.feet_z_mm = toMm(pipeAxisZ(t0) - 0.5);
+    m.yaw = yawToQuantum(std::atan2(dy, dx));
+    m.airborne = true;
+    m.start_vx_mm_s = std::llround(speed * dx / len);
+    m.start_vy_mm_s = std::llround(speed * dy / len);
+    m.start_vz_mm_s = std::llround(speed * dz / len);
+    m.max_ticks = 1000;
+    std::vector<course_dims::Sample> const samples =
+        course_dims::runScripted(tutorialMap(), m, [&](std::int32_t, course_dims::Sample const& x) {
+            PlayerInputState in;
+            in.controls.view_yaw = m.yaw;
+            in.controls.move_forward = true;
+            in.controls.ski_held = true;
+            double const t = pipeT(x.x_mm, x.y_mm);
+            double const lat =
+                (static_cast<double>(x.x_mm) / 1000.0 - (k_pipe_a[0] + t * dx)) * lx +
+                (static_cast<double>(x.y_mm) / 1000.0 - (k_pipe_a[1] + t * dy)) * ly;
+            // Past the catch segment the rider steers back toward the axis (right of travel).
+            in.controls.move_right = t >= 10.0 * seg && lat > 0.3;
+            return in;
+        });
+    ASSERT_FALSE(samples.empty());
+    EXPECT_TRUE(groundedInPipeFrom(samples, 10.0 * seg)) << "stopped at the 8/9 joint";
+    MapZone const& zone = zoneNamed("top_floor");
+    course_dims::Sample const& end = samples.back();
+    EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
+                            [&](course_dims::Sample const& s) {
+                                return s.grounded && mapZoneContains(tutorialMap(), zone,
+                                                                     static_cast<double>(s.x_mm),
+                                                                     static_cast<double>(s.y_mm),
+                                                                     static_cast<double>(s.z_mm));
+                            }))
+        << "end t=" << pipeT(end.x_mm, end.y_mm) << " z=" << end.z_mm
+        << " axis z=" << pipeAxisZ(pipeT(end.x_mm, end.y_mm)) * 1000.0;
+}
+
 // The catch segment past the hole does not stop a rider: from its start, every suit holding
 // forward and ski reaches segment 10's floor.
 TEST(TutorialMapPhysicsTest, EverySuitRidesFromTheCatchSegmentIntoSegmentTen) {

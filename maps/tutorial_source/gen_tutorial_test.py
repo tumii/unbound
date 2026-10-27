@@ -315,6 +315,34 @@ class GenTutorialArmoryTest(unittest.TestCase):
             cx, cy, cz = arcs[i]["center_mm"]
             self.assertFalse(point_in_zone(zone, cx, cy, cz), i)
 
+    def test_pipe_catch_ramp_ends_at_the_catch_segment_flush_with_its_floor_below_the_pipe(self):
+        g = gen_tutorial
+        ramp = g.pipe_catch_ramp()
+        self.assertIn(ramp, g.structures())
+        ax, ay, az = g.PIPE_A
+        bx, by, bz = g.PIPE_B
+        plan = math.hypot(bx - ax, by - ay)
+        ux, uy = (bx - ax) / plan, (by - ay) / plan
+        cx, cy, cz = (c / 1000.0 for c in ramp["center_mm"])
+        hw, hl, hz = (h / 1000.0 for h in ramp["half_mm"])
+        top = cz + hz
+
+        def plan_t(x, y):
+            return ((x - ax) * ux + (y - ay) * uy) / plan
+
+        t_end = g.PIPE_CATCH_SEGMENT / g.PIPE_SEGMENTS
+        # Its downhill end lies at the catch segment's start; its top meets that floor.
+        self.assertAlmostEqual(plan_t(cx + hl * ux, cy + hl * uy), t_end, delta=0.002 / plan)
+        self.assertAlmostEqual(top, g.lerp(az, bz, t_end) - g.PIPE_R, delta=0.002)
+        # Every top corner lies below the pipe's inner surface at its lateral offset.
+        inner_drop = math.sqrt(g.PIPE_R ** 2 - hw ** 2)
+        for along in (-hl, hl):
+            for side in (-hw, hw):
+                x = cx + along * ux - side * uy
+                y = cy + along * uy + side * ux
+                axis_z = g.lerp(az, bz, plan_t(x, y))
+                self.assertLessEqual(top, axis_z - inner_drop + 0.002, (along, side))
+
     def test_leaky_pipe_segments_are_three_quarter_arcs_gapped_at_their_clock(self):
         g = gen_tutorial
         arcs = g.leaky_pipe()
