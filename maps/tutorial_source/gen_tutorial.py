@@ -136,6 +136,8 @@ PIPE_OPENING = {"y": (-26.0, -19.0), "z": (28.0, 36.0)}
 FLOOR_TOPS = (8.0, 15.0, 22.0, 29.0)
 FLOOR_DEPTH = 5.0
 STRIP_Y = (SW_Y1 - WALL_T - FLOOR_DEPTH, SW_Y1 - WALL_T)
+STRIP_FLOOR_STYLE = {"fill_color": [0.2, 0.62, 0.58, 1.0], "grid_color": [0.9, 1.0, 0.95, 0.6],
+                     "outline_color": [1.0, 1.0, 0.85, 1.0]}
 PIPE_A = (70.0, -12.0, 39.0)
 PIPE_B = (-5.0, -22.5, 32.0)
 PIPE_R = 3.0
@@ -844,7 +846,9 @@ def sw_building():
     SW_ROOF_Z (south and west along the map border), the north wall open only at the tunnel mouth
     (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the terrain),
     the east wall open only at PIPE_OPENING, a roof over the whole site and one 1 m slab per
-    floor_quarters() entry spanning its x range and STRIP_Y up to its top."""
+    floor_quarters() entry spanning its x range and STRIP_Y up to its top, styled
+    STRIP_FLOOR_STYLE (a teal fill and light outline that set the floors' edges off the grey
+    walls)."""
     x_map0, y_map0 = sample_x(0), sample_y(0)
     wx0 = SW_X1 - WALL_T
     oy, oz = PIPE_OPENING["y"], PIPE_OPENING["z"]
@@ -863,7 +867,7 @@ def sw_building():
         box(x_map0, SW_X1, y_map0, SW_Y1, SW_ROOF_Z - 1, SW_ROOF_Z),
     ]
     for x0, x1, top in floor_quarters():
-        out.append(box(x0, x1, STRIP_Y[0], STRIP_Y[1], top - 1, top))
+        out.append(dict(box(x0, x1, STRIP_Y[0], STRIP_Y[1], top - 1, top), **STRIP_FLOOR_STYLE))
     return out
 
 
