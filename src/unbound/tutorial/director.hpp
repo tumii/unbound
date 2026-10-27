@@ -194,7 +194,8 @@ class TutorialDirector {
 
     /// \brief A spawn pick from the map screen, handed over by the physics thread between ticks.
     /// \detail Ignored unless (x_mm, y_mm) lies inside (boundary included) the footprint of a
-    ///   spawn zone in pickableSpawnZones(). Accepted: that spawn zone becomes the respawn anchor
+    ///   spawn zone in pickableSpawnZones(). When several hold it, the one with the lowest
+    ///   spawn-zone index wins. Accepted: that spawn zone becomes the respawn anchor
     ///   and `loadout.suit` the respawn suit; a k_spawn_picked step completes on the next
     ///   afterTick. While the Unlock::k_loadout_screen unlock is not in force (unlocksAt(active
     ///   phase), not completed), the respawn tools become the row after the phase whose
