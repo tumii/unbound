@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/region.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -1648,6 +1649,23 @@ TEST(TutorialMapPhysicsTest, ALightSuitClimbsTheSpiralOntoTheRimAndWalksToTheCor
                             }))
         << "end " << walk.back().x_mm << "," << walk.back().y_mm << "," << walk.back().z_mm
         << " waypoint " << next << "/" << waypoints.size();
+}
+
+// The stand zones the tutorial's respawns face each hold their own team's flag stand.
+TEST(TutorialMapTest, EachStandZoneContainsItsTeamsFlagStand) {
+    GameMap const& map = tutorialMap();
+    std::vector<MapObjective> const stands = flagStandObjectives(map);
+    for (auto const& [team, name] :
+         {std::pair{tutorial::k_core_team, tutorial::k_core_stand_zone_name},
+          std::pair{tutorial::k_deep_team, tutorial::k_deep_stand_zone_name}}) {
+        auto const zone =
+            std::ranges::find_if(map.zones, [&](MapZone const& z) { return z.name == name; });
+        ASSERT_NE(zone, map.zones.end()) << name;
+        auto const stand =
+            std::ranges::find_if(stands, [&](MapObjective const& o) { return o.team_id == team; });
+        ASSERT_NE(stand, stands.end()) << name;
+        EXPECT_TRUE(mapZoneContains(map, *zone, stand->x_mm, stand->y_mm, stand->z_mm)) << name;
+    }
 }
 
 }  // namespace
