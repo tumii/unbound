@@ -405,7 +405,7 @@ class GenTutorialArmoryTest(unittest.TestCase):
 
 
 class GenTutorialFinaleTest(unittest.TestCase):
-    """in_cavity, layer_m, tunnel_walls, spiral_platforms, half_pipe, bend_strip_edges,
+    """in_cavity, layer_m, tunnel_walls, spiral_platforms, half_pipe, strip_edges,
     tunnel_floor, the finale zones and the volcano_bottom spawn against their docstrings."""
 
     def test_in_cavity_spans_the_tunnel_width_plus_a_cell_from_y0_to_y1(self):
@@ -536,7 +536,7 @@ class GenTutorialFinaleTest(unittest.TestCase):
             self.assertEqual(b["center_mm"][2], g.mm(g.TUNNEL_FLOOR_Z - g.HALF_PIPE_DROP))
         for a in arcs:
             self.assertEqual(a["radius_mm"], g.mm(g.HALF_PIPE_R))
-            self.assertEqual((a["sweep_start_deg"], a["sweep_deg"]), (270.0, 180.0))
+            self.assertEqual((a["sweep_start_deg"] % 360.0, a["sweep_deg"]), (270.0, 180.0))
             self.assertEqual(a["center_mm"][2], g.mm(g.TUNNEL_FLOOR_Z - g.HALF_PIPE_DROP))
             self.assertLessEqual(a["length_mm"], g.mm(g.HALF_PIPE_SEGMENT_MAX))
             south = a["center_mm"][1] < g.mm(g.Y_MID)
@@ -546,14 +546,14 @@ class GenTutorialFinaleTest(unittest.TestCase):
                        if a["center_mm"][1] < g.mm(g.Y_MID))
         north = sorted((a["center_mm"][1], a["length_mm"]) for a in arcs
                        if a["center_mm"][1] > g.mm(g.Y_MID))
-        self.assertAlmostEqual(sum(n for _, n in south), g.mm(g.Y_MID - g.BEND_R - g.TUNNEL_Y0),
-                               delta=len(south))
-        self.assertAlmostEqual(sum(n for _, n in north), g.mm(g.TUNNEL_Y1 - g.Y_MID - g.BEND_R),
-                               delta=len(north))
+        self.assertAlmostEqual(sum(n for _, n in south),
+                               g.mm(g.Y_MID - g.BEND_R - g.TUNNEL_Y0 - g.R_OUT), delta=len(south))
+        self.assertAlmostEqual(sum(n for _, n in north),
+                               g.mm(g.Y_END - g.R_OUT - g.Y_MID - g.BEND_R), delta=len(north))
 
     def test_bend_strip_edges_start_at_zero_end_at_the_wall_and_keep_the_slack(self):
         g = gen_tutorial
-        e = g.bend_strip_edges()
+        e = g.strip_edges(g.BEND_R, g.TUNNEL_HALF_W)
         self.assertEqual(e[0], 0.0)
         self.assertEqual(e[-1], g.TUNNEL_HALF_W)
         r_out = g.HALF_PIPE_R + g.HALF_PIPE_T
