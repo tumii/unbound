@@ -2294,6 +2294,33 @@ StructurePrimitive const* standUnder(MapSign const& s) {
     return nullptr;
 }
 
+// The ground booths stand in rows one behind the other; each row's name tags stand higher than
+// the nearer (more southern) row's, so they clear it seen from the hall.
+TEST(TutorialMapSignsTest, GroundRowNameTagsRiseRowByRowNorthward) {
+    std::vector<std::pair<double, double>> ground_tags;  // (y, z) mm
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        MapZone const& zone = zoneNamed(tutorial::boothZoneName(b));
+        ASSERT_TRUE(zone.z_span.has_value());
+        if (zone.z_span->min_mm / 1000.0 > k_floor_tops[0] - 1.0) continue;
+        BoothSigns const signs = signsOf(b);
+        ASSERT_EQ(signs.names.size(), 1U) << zone.name;
+        ground_tags.emplace_back(signs.names[0]->y_mm, signs.names[0]->z_mm);
+    }
+    std::sort(ground_tags.begin(), ground_tags.end());
+    std::size_t rows = 1;
+    for (std::size_t i = 1; i < ground_tags.size(); ++i) {
+        auto const& [y0, z0] = ground_tags[i - 1];
+        auto const& [y1, z1] = ground_tags[i];
+        if (y1 - y0 < 1000.0) {
+            EXPECT_DOUBLE_EQ(z1, z0) << "one row at y " << y0;
+        } else {
+            ++rows;
+            EXPECT_GT(z1, z0) << "row at y " << y1 << " over the row at y " << y0;
+        }
+    }
+    EXPECT_GE(rows, 2U) << "test premise: the ground booths stand in several rows";
+}
+
 TEST(TutorialMapSignsTest, EveryBoothHasOneStatsSignOnTheSouthFaceOfAStandBehindItsPad) {
     for (tutorial::Booth const& b : tutorial::booths()) {
         std::string const name = tutorial::boothZoneName(b);
