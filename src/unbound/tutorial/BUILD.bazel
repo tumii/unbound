@@ -231,6 +231,7 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/game:arm",
+        "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:shield",
         "//unbound/kinematics:tuning",

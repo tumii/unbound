@@ -676,6 +676,69 @@ TEST_F(FrameAssemblyTest, TutorialPropsBecomeCoursePropsAndNoneOutsideATutorial)
     EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).course_props.size(), 2U);
 }
 
+// ui::TutorialView::show_flags gates the flag highlights: false only inside a tutorial whose
+// show_flags is false.
+TEST_F(FrameAssemblyTest, FlagMarkersHideOnlyInATutorialWithShowFlagsFalse) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_TRUE(assemble().overlays.show_flag_markers) << "outside a tutorial";
+
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    tutorial.show_flags = false;
+    m_context.tutorial = &tutorial;
+    FrameAssembly const hidden = assemble();
+    EXPECT_FALSE(hidden.overlays.show_flag_markers);
+    EXPECT_FALSE(buildAssembledScene(hidden, ColorPalette{}).show_flag_markers);
+
+    tutorial.show_flags = true;
+    FrameAssembly const shown = assemble();
+    EXPECT_TRUE(shown.overlays.show_flag_markers);
+    EXPECT_TRUE(buildAssembledScene(shown, ColorPalette{}).show_flag_markers);
+}
+
+// ui::TutorialView::glows become the scene's course glows in order: centre, radius and colour
+// copied, alpha 1; none outside a tutorial.
+TEST_F(FrameAssemblyTest, TutorialGlowsBecomeCourseGlowsAndNoneOutsideATutorial) {
+    m_view->local.has_body = true;
+    begin();
+    EXPECT_TRUE(assemble().overlays.course_glows.empty()) << "outside a tutorial";
+
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    ui::TutorialGlow a;
+    a.center_x_mm = 1000.0;
+    a.center_y_mm = -2000.0;
+    a.center_z_mm = 3000.0;
+    a.radius_mm = 4500.0;
+    a.red = 1.0F;
+    a.green = 0.5F;
+    a.blue = 0.25F;
+    ui::TutorialGlow b;
+    b.center_x_mm = -7.0;
+    b.radius_mm = 10.0;
+    b.green = 1.0F;
+    tutorial.glows = {a, b};
+    m_context.tutorial = &tutorial;
+
+    FrameAssembly const assembled = assemble();
+    std::vector<CourseGlow> const& glows = assembled.overlays.course_glows;
+    ASSERT_EQ(glows.size(), 2U);
+    EXPECT_DOUBLE_EQ(glows[0].center_mm.x, 1000.0);
+    EXPECT_DOUBLE_EQ(glows[0].center_mm.y, -2000.0);
+    EXPECT_DOUBLE_EQ(glows[0].center_mm.z, 3000.0);
+    EXPECT_DOUBLE_EQ(glows[0].radius_mm, 4500.0);
+    EXPECT_FLOAT_EQ(glows[0].color.r, 1.0F);
+    EXPECT_FLOAT_EQ(glows[0].color.g, 0.5F);
+    EXPECT_FLOAT_EQ(glows[0].color.b, 0.25F);
+    EXPECT_FLOAT_EQ(glows[0].color.a, 1.0F);
+    EXPECT_DOUBLE_EQ(glows[1].center_mm.x, -7.0);
+    EXPECT_DOUBLE_EQ(glows[1].radius_mm, 10.0);
+    EXPECT_FLOAT_EQ(glows[1].color.g, 1.0F);
+    EXPECT_FLOAT_EQ(glows[1].color.a, 1.0F);
+    EXPECT_EQ(buildAssembledScene(assembled, ColorPalette{}).course_glows.size(), 2U);
+}
+
 TEST_F(FrameAssemblyTest, MatchViewIsCopiedFromTheContext) {
     m_match.show = true;
     m_match.phase_name = "live";

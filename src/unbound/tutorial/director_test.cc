@@ -22,6 +22,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/constraint.hpp"
 #include "unbound/kinematics/rubber_patch.hpp"
@@ -156,6 +157,7 @@ struct Harness {
         events.melee_swings.insert(events.melee_swings.end(), extra.melee_swings.begin(),
                                    extra.melee_swings.end());
         events.damage.insert(events.damage.end(), extra.damage.begin(), extra.damage.end());
+        events.flags.insert(events.flags.end(), extra.flags.begin(), extra.flags.end());
         director.afterTick(server, events);
         record();
     }
@@ -475,6 +477,14 @@ void completeActivePhase(Harness& h) {
         case Phase::k_loadout:
             h.app_state.loadout_screen_visited = true;
             h.tick();
+            return;
+        case Phase::k_grab:
+            h.tickWithEvents(WorldStepEvents{
+                .flags = {FlagEvent{FlagEventKind::k_grabbed, 0, tutorial::k_core_team, 0}}});
+            return;
+        case Phase::k_capture:
+            h.tickWithEvents(
+                WorldStepEvents{.flags = {FlagEvent{FlagEventKind::k_captured, 0, 0, 0}}});
             return;
         default:
             return;
@@ -1441,7 +1451,7 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
     advanceTo(h, tutorial::Phase::k_keys);
     if (HasFatalFailure()) return;
     std::size_t const keys_index = h.visited.size() - 1;
-    for (int guard = 0; guard < 16 && !h.director.view().completed; ++guard) {
+    for (int guard = 0; guard < 32 && !h.director.view().completed; ++guard) {
         tutorial::Phase const phase = h.director.phase();
         if (phase >= tutorial::Phase::k_leg_a && phase <= tutorial::Phase::k_leg_e) {
             h.tick();
@@ -2282,7 +2292,7 @@ TEST(TutorialDirectorLoadoutTest, TheLoadoutGateIsClosedAtTheBotsAndOpenFromTheL
     EXPECT_TRUE(h.director.view().gates.loadout_screen);
 }
 
-TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheCourseIsDone) {
+TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheTunnelStepIsActive) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_loadout);
     if (HasFatalFailure()) return;
@@ -2291,8 +2301,8 @@ TEST(TutorialDirectorLoadoutTest, TheStepCompletesOnlyOnTheVisitAndThenTheCourse
     EXPECT_FALSE(h.director.view().completed);
     h.app_state.loadout_screen_visited = true;
     for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_loadout; ++t) h.tick();
-    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
+    EXPECT_FALSE(h.director.view().completed);
 }
 
 TEST(TutorialDirectorLoadoutTest, APickWhileTheGateIsClosedHasNoEffectThenOrLater) {
@@ -2442,7 +2452,7 @@ TEST(TutorialDirectorLoadoutTest, SmokeBotsThenVisitThenPickThenDieRespawnsWithI
     ASSERT_EQ(h.director.phase(), tutorial::Phase::k_loadout);
     h.app_state.loadout_screen_visited = true;
     for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_loadout; ++t) h.tick();
-    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     screenPick(h, heavy);
     h.tick();
@@ -2450,6 +2460,276 @@ TEST(TutorialDirectorLoadoutTest, SmokeBotsThenVisitThenPickThenDieRespawnsWithI
     if (HasFatalFailure()) return;
     expectLoadoutRespawn(h, heavy);
     EXPECT_TRUE(atTopFloor(h));
+}
+
+// -- The finale: flag rules, flag markers, the crater glow -------------------------------------
+
+WorldStepEvents flagEvent(FlagEventKind kind, std::uint64_t agent, std::uint8_t flag_team) {
+    return WorldStepEvents{.flags = {FlagEvent{kind, agent, flag_team, 0}}};
+}
+
+TEST(TutorialDirectorFinaleTest, TheEgosGrabOfTheCoreFlagCompletesTheGrabStep) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3 && h.director.phase() == tutorial::Phase::k_grab; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_capture);
+    EXPECT_FALSE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorFinaleTest, AGrabOfTheOwnFlagAnotherAgentsGrabOrAnEgoReturnDoNotComplete) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_deep_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, 102, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_returned, k_ego_agent_id, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_dropped, k_ego_agent_id, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_captured, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+}
+
+// The entering tick's events are excluded: a grab seen on the tick k_volcano completes does not
+// also complete k_grab.
+TEST(TutorialDirectorFinaleTest, AGrabOnTheTickTheGrabStepIsEnteredDoesNotCount) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_volcano);
+    if (HasFatalFailure()) return;
+    h.server.resetAgent(k_ego_agent_id, egoInZone(targetZone(tutorial::Phase::k_volcano),
+                                                  tutorial::Phase::k_volcano));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_core_team));
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+}
+
+TEST(TutorialDirectorFinaleTest, TheEgosCaptureCompletesTheCourseAndAnotherAgentsDoesNot) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_capture);
+    if (HasFatalFailure()) return;
+    h.tickWithEvents(flagEvent(FlagEventKind::k_captured, 5, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_grabbed, k_ego_agent_id, tutorial::k_core_team));
+    h.tickWithEvents(flagEvent(FlagEventKind::k_returned, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_capture);
+    EXPECT_FALSE(h.director.view().completed);
+    h.tickWithEvents(flagEvent(FlagEventKind::k_captured, k_ego_agent_id, tutorial::k_core_team));
+    for (int t = 0; t < 3 && !h.director.view().completed; ++t) h.tick();
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+    EXPECT_TRUE(h.director.view().completed);
+}
+
+TEST(TutorialDirectorFinaleTest, FlagMarkersShowFromTheGrabStepAndOnceCompleted) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const p = h.director.phase();
+        EXPECT_EQ(h.director.view().show_flags, p >= tutorial::Phase::k_grab)
+            << static_cast<int>(p);
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    EXPECT_TRUE(h.director.view().show_flags);
+}
+
+void expectTheCraterGlow(ui::TutorialView const& view, char const* when) {
+    MapZone const& zone = tutorialMap().zones[tutorialCourse().glow_zone];
+    ASSERT_EQ(zone.name, tutorial::k_crater_glow_zone_name);
+    ASSERT_TRUE(zone.z_span.has_value());
+    RegionAabbMm const box = planShapeAabbMm(zone.footprint, tutorialMap().region_points);
+    ASSERT_EQ(view.glows.size(), 1U) << when;
+    ui::TutorialGlow const& g = view.glows[0];
+    EXPECT_NEAR(g.center_x_mm, 0.5 * (box.min_x_mm + box.max_x_mm), 1.0) << when;
+    EXPECT_NEAR(g.center_y_mm, 0.5 * (box.min_y_mm + box.max_y_mm), 1.0) << when;
+    EXPECT_NEAR(g.center_z_mm, zone.z_span->min_mm + 50.0, 1.0) << when;
+    EXPECT_NEAR(g.radius_mm,
+                0.5 * std::max(box.max_x_mm - box.min_x_mm, box.max_y_mm - box.min_y_mm), 1.0)
+        << when;
+    EXPECT_FLOAT_EQ(g.red, tutorial::k_crater_glow_rgb[0]) << when;
+    EXPECT_FLOAT_EQ(g.green, tutorial::k_crater_glow_rgb[1]) << when;
+    EXPECT_FLOAT_EQ(g.blue, tutorial::k_crater_glow_rgb[2]) << when;
+}
+
+TEST(TutorialDirectorFinaleTest, TheCraterGlowIsInTheViewFromTheFirstViewThroughCompletion) {
+    Harness h;
+    expectTheCraterGlow(h.director.view(), "before any tick");
+    h.tick();
+    expectTheCraterGlow(h.director.view(), "after the first tick");
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    expectTheCraterGlow(h.director.view(), "at k_bots");
+    while (!h.director.view().completed && h.director.phase() != tutorial::Phase::k_done) {
+        completeActivePhase(h);
+    }
+    expectTheCraterGlow(h.director.view(), "once completed");
+}
+
+/// \brief The flag stand of `team` on the tutorial map. \pre It exists.
+MapObjective standOf(std::uint8_t team) {
+    std::vector<MapObjective> const stands = flagStandObjectives(tutorialMap());
+    return *std::ranges::find_if(stands,
+                                 [team](MapObjective const& o) { return o.team_id == team; });
+}
+
+/// \brief Moves the ego's current body (the suit and tools the director gave it) onto the surface
+///   at (x, y), grounded and at rest.
+void moveEgoTo(Harness& h, double x_mm, double y_mm) {
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    double const z_mm =
+        spawnSurfaceHeight(tutorialMap(), x_mm * mm, y_mm * mm).numerical_value_in(mm);
+    ego->live.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)),
+                                                     exactLengthFromMm(std::llround(y_mm)),
+                                                     exactLengthFromMm(std::llround(z_mm))};
+    ego->live.body.prev_position = ego->live.body.position;
+    ego->live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    ego->live.body.grounded = true;
+    h.server.resetAgent(k_ego_agent_id, *ego);
+}
+
+// End to end on real physics with the tools the director hands out at k_grab (a respawn there):
+// standing on the CORE stand grabs the CORE flag, standing on the own (DEEP) stand with the own
+// flag at home captures it, and the course completes.
+TEST(TutorialDirectorFinaleTest, SmokeGrabOnTheCoreStandThenCaptureOnTheDeepStandCompletes) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.server.killAgent(k_ego_agent_id);
+    for (int t = 0; t < 50 && !h.ego().has_value(); ++t) h.tick();
+    for (int t = 0; t < 400; ++t) h.tick();
+    MapObjective const core = standOf(tutorial::k_core_team);
+    moveEgoTo(h, core.x_mm, core.y_mm);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 200 && h.director.phase() == tutorial::Phase::k_grab; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_capture)
+        << "arm item " << static_cast<int>(h.ego()->live.arm.item);
+    MapObjective const deep = standOf(tutorial::k_deep_team);
+    moveEgoTo(h, deep.x_mm, deep.y_mm);
+    if (HasFatalFailure()) return;
+    for (int t = 0; t < 200 && !h.director.view().completed; ++t) h.tick();
+    EXPECT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_done);
+}
+
+// -- The finale: the flag arm --------------------------------------------------------------------
+
+constexpr auto k_arm_slot = static_cast<std::size_t>(InventorySlot::k_arm);
+
+/// \brief The ego's current body with the grapple in its arm (its other weapons kept), the arm
+///   slot selected when `select_arm`.
+PlayerState withGrappleArm(PlayerState body, bool select_arm) {
+    body.spawn.loadout.weapons[k_arm_slot] = weapon::WeaponType::k_grapple;
+    body.spawn.arm_weapon = weapon::WeaponType::k_grapple;
+    body.live.arm.item = armItemForWeapon(weapon::WeaponType::k_grapple);
+    if (select_arm) body.live.slots.current = static_cast<std::uint8_t>(k_arm_slot);
+    return body;
+}
+
+bool egoCanHandleFlag(Harness const& h) {
+    std::optional<PlayerState> const ego = h.ego();
+    return ego.has_value() && armCanHandleFlag(ego->live.arm.item);
+}
+
+TEST(TutorialDirectorFinaleTest, AGrappleEgoEnteringTheGrabStepGetsAFlagArmWithOneTutorLine) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_volcano);
+    if (HasFatalFailure()) return;
+    PlayerState body =
+        egoInZone(targetZone(tutorial::Phase::k_volcano), tutorial::Phase::k_volcano);
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(body, false));
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
+    std::size_t const entry_lines = h.director.takeTutorLines().size();
+    h.tick();
+    EXPECT_TRUE(egoCanHandleFlag(h));
+    h.tick();
+    // The swap's line is the only one beyond the entry lines; whichever tick queued it, it is one.
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U) << "entry lines " << entry_lines;
+}
+
+TEST(TutorialDirectorFinaleTest, AnArmSlotSelectedEgoAtTheGrabStepIsMovedOffTheArmAndGetsAFlagArm) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), true));
+    h.tick();
+    h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_TRUE(egoCanHandleFlag(h));
+    EXPECT_NE(h.ego()->live.slots.current, static_cast<std::uint8_t>(k_arm_slot));
+}
+
+TEST(TutorialDirectorFinaleTest,
+     AGrappleRegainedDuringTheGrabStepIsSwappedAgainWithoutASecondLine) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), false));
+    h.tick();
+    h.tick();
+    ASSERT_TRUE(egoCanHandleFlag(h));
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), false));
+    h.tick();
+    h.tick();
+    EXPECT_TRUE(egoCanHandleFlag(h));
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
+}
+
+TEST(TutorialDirectorFinaleTest, AFlagCapableArmIsLeftAloneWithNoLine) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grab);
+    if (HasFatalFailure()) return;
+    (void)h.director.takeTutorLines();
+    PlayerState body = *h.ego();
+    body.spawn.loadout.weapons[k_arm_slot] = weapon::WeaponType::k_grenade_impact_rubber;
+    body.spawn.arm_weapon = weapon::WeaponType::k_grenade_impact_rubber;
+    body.live.arm.item = armItemForWeapon(weapon::WeaponType::k_grenade_impact_rubber);
+    ASSERT_TRUE(armCanHandleFlag(body.live.arm.item));
+    h.server.resetAgent(k_ego_agent_id, body);
+    for (int t = 0; t < 3; ++t) h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, weapon::WeaponType::k_grenade_impact_rubber);
+    EXPECT_EQ(h.ego()->spawn.loadout.weapons, body.spawn.loadout.weapons);
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
+}
+
+// Never after completion: a grapple arm in free play stays the grapple.
+TEST(TutorialDirectorFinaleTest, AfterCompletionAGrappleArmIsLeftAlone) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) completeActivePhase(h);
+    ASSERT_TRUE(h.director.view().completed);
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), true));
+    for (int t = 0; t < 3; ++t) h.tick();
+    ASSERT_TRUE(h.ego().has_value());
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, weapon::WeaponType::k_grapple);
+    EXPECT_FALSE(egoCanHandleFlag(h));
+    EXPECT_TRUE(h.director.takeTutorLines().empty());
+}
+
+TEST(TutorialDirectorFinaleTest, ADeathAtTheGrabOrCaptureStepRespawnsAtTheVolcanoBottom) {
+    for (tutorial::Phase const phase : {tutorial::Phase::k_grab, tutorial::Phase::k_capture}) {
+        Harness h;
+        advanceTo(h, phase);
+        if (HasFatalFailure()) return;
+        (void)h.server.killAgent(k_ego_agent_id);
+        for (int t = 0; t < 50 && !h.ego().has_value(); ++t) h.tick();
+        ASSERT_TRUE(h.ego().has_value()) << static_cast<int>(phase);
+        EXPECT_TRUE(insideFootprint(spawnZone(respawnAfter(tutorial::Phase::k_volcano)).footprint,
+                                    *h.ego()))
+            << static_cast<int>(phase);
+        EXPECT_EQ(tutorialMap()
+                      .zones[static_cast<std::size_t>(
+                          spawnZone(respawnAfter(tutorial::Phase::k_volcano)).zone_index)]
+                      .name,
+                  "volcano_bottom");
+    }
 }
 
 }  // namespace

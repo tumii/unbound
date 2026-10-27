@@ -64,6 +64,10 @@ TEST(StepsTest, TargetZoneNameIsSetExactlyForTheDocumentedPhases) {
                 return "pipe_mouth";
             case Phase::k_armory:
                 return "top_floor";
+            case Phase::k_tunnel:
+                return "tunnel_entrance";
+            case Phase::k_volcano:
+                return "volcano_bottom";
             default:
                 return std::nullopt;
         }
@@ -240,12 +244,12 @@ TEST(StepsTest, TheMapScreenIsUnlockedFromTheMapStepButNotOnLegE) {
                      .map_screen);
 }
 
-TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsAndTheArmory) {
+TEST(StepsTest, PickableIsSetOnExactlyTheRoofTheFiveLegsTheArmoryAndTheVolcano) {
     for (std::size_t i = 0; i < k_phase_count; ++i) {
         Phase const p = phaseAt(i);
         bool const expected = p == Phase::k_roof ||
                               (atLeast(p, Phase::k_leg_a) && !atLeast(p, Phase::k_map)) ||
-                              p == Phase::k_armory;
+                              p == Phase::k_armory || p == Phase::k_volcano;
         EXPECT_EQ(step(p).pickable, expected) << i;
     }
 }
@@ -258,8 +262,7 @@ TEST(StepsTest, TheMapStepCompletesOnASpawnPick) {
 TEST(StepsTest, TheLoadoutStepFollowsTheBotsInTheirGroupAndCompletesOnTheVisit) {
     EXPECT_EQ(static_cast<std::size_t>(Phase::k_bots) + 1,
               static_cast<std::size_t>(Phase::k_loadout));
-    EXPECT_EQ(static_cast<std::size_t>(Phase::k_loadout) + 1,
-              static_cast<std::size_t>(Phase::k_done));
+    EXPECT_LT(static_cast<std::size_t>(Phase::k_loadout), static_cast<std::size_t>(Phase::k_done));
     EXPECT_EQ(step(Phase::k_loadout).rule, CompletionRule::k_loadout_visited);
     EXPECT_EQ(targetZoneName(Phase::k_loadout), std::nullopt);
     EXPECT_EQ(taskGroup(Phase::k_loadout), taskGroup(Phase::k_bots));
@@ -277,6 +280,49 @@ TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
     EXPECT_FALSE(step(Phase::k_bots).task.empty());
     EXPECT_FALSE(step(Phase::k_bots).message.empty());
     EXPECT_FALSE(isTechniqueRule(CompletionRule::k_bots_destroyed));
+}
+
+TEST(StepsTest, TheFinaleFollowsTheLoadoutInOrderThenKDone) {
+    EXPECT_EQ(k_phase_count, 39U);
+    auto const at = [](Phase p) { return static_cast<std::size_t>(p); };
+    EXPECT_EQ(at(Phase::k_loadout) + 1, at(Phase::k_tunnel));
+    EXPECT_EQ(at(Phase::k_tunnel) + 1, at(Phase::k_volcano));
+    EXPECT_EQ(at(Phase::k_volcano) + 1, at(Phase::k_grab));
+    EXPECT_EQ(at(Phase::k_grab) + 1, at(Phase::k_capture));
+    EXPECT_EQ(at(Phase::k_capture) + 1, at(Phase::k_done));
+    EXPECT_EQ(at(Phase::k_done) + 1, k_phase_count);
+}
+
+TEST(StepsTest, TheFinaleRowsHaveTheirRulesTargetsAndOneGroupWithKDone) {
+    EXPECT_EQ(step(Phase::k_tunnel).rule, CompletionRule::k_in_zone);
+    EXPECT_EQ(step(Phase::k_volcano).rule, CompletionRule::k_in_zone);
+    EXPECT_EQ(step(Phase::k_grab).rule, CompletionRule::k_flag_grabbed);
+    EXPECT_EQ(step(Phase::k_capture).rule, CompletionRule::k_flag_captured);
+    EXPECT_EQ(step(Phase::k_done).rule, CompletionRule::k_never);
+    EXPECT_EQ(targetZoneName(Phase::k_grab), std::nullopt);
+    EXPECT_EQ(targetZoneName(Phase::k_capture), std::nullopt);
+    EXPECT_EQ(weaponsForPhase(Phase::k_done), weaponsForPhase(Phase::k_loadout));
+    for (Phase p : {Phase::k_tunnel, Phase::k_volcano, Phase::k_grab, Phase::k_capture}) {
+        EXPECT_EQ(taskGroup(p), taskGroup(Phase::k_tunnel)) << static_cast<int>(p);
+        EXPECT_FALSE(step(p).task.empty()) << static_cast<int>(p);
+        EXPECT_FALSE(step(p).message.empty()) << static_cast<int>(p);
+        auto expected_weapons = weaponsForPhase(Phase::k_loadout);
+        expected_weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_none;
+        EXPECT_EQ(weaponsForPhase(p), expected_weapons) << static_cast<int>(p);
+        EXPECT_FALSE(isTechniqueRule(step(p).rule)) << static_cast<int>(p);
+    }
+    EXPECT_NE(taskGroup(Phase::k_tunnel), taskGroup(Phase::k_loadout));
+    EXPECT_EQ(taskGroup(Phase::k_done), taskGroup(Phase::k_tunnel));
+    EXPECT_EQ(taskGroupStart(Phase::k_capture), Phase::k_tunnel);
+}
+
+TEST(StepsTest, FlagMarkersUnlockAtTheGrabStepAndStayOpen) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        Phase const p = phaseAt(i);
+        EXPECT_EQ((unlocksAt(p) & unlockBit(Unlock::k_flags)) != 0U, atLeast(p, Phase::k_grab))
+            << i;
+    }
 }
 
 }  // namespace
