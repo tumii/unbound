@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -110,6 +111,18 @@ TEST(TutorialFrontEndTest, TheLoadoutScreenOpenThenClosedReachesThePublishedVisi
     tutorial::TutorialAppState const state = publishedAfter(front, loadoutGateView(), facts);
     EXPECT_TRUE(state.loadout_screen_visited);
     EXPECT_EQ(state.loadout_picks, 0u);
+}
+
+TEST(TutorialFrontEndTest, ThirdPortAndEnabledPortsReachThePublishedAppState) {
+    TutorialFrontEnd front;
+    ASSERT_TRUE(front.begin(&tutorialMap(), "alice", "Alice").empty());
+    TutorialFrameFacts facts;
+    facts.view = tutorial::TutorialViewKind::k_third;
+    facts.third_port = 3;
+    facts.third_ports_enabled = {false, true, true};
+    tutorial::TutorialAppState const state = publishedAfter(front, awaitingNameView(), facts);
+    EXPECT_EQ(state.third_port, 3);
+    EXPECT_EQ(state.third_ports_enabled, (std::array<bool, 3>{false, true, true}));
 }
 
 }  // namespace

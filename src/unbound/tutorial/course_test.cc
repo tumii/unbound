@@ -1428,5 +1428,44 @@ TEST(ResolveCourseMapTest, MissingBotZonesAreReportedAfterTheBoothsInDocumentedO
                                   "course zone " + quoted(k_bot_ring_zone_name) + " missing"}));
 }
 
+TEST(ResolveCourseMapTest, MissingStandZonesAreReportedAfterTheGlowCoreThenDeep) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_deep_stand_zone_name)].name = "renamed_away_0";
+    map.zones[zoneIndexNamed(map, k_core_stand_zone_name)].name = "renamed_away_1";
+    map.zones[zoneIndexNamed(map, k_crater_glow_zone_name)].name = "renamed_away_2";
+    EXPECT_EQ(
+        resolveCourseMap(map).problems,
+        (std::vector<std::string>{"course zone " + quoted(k_crater_glow_zone_name) + " missing",
+                                  "course zone " + quoted(k_core_stand_zone_name) + " missing",
+                                  "course zone " + quoted(k_deep_stand_zone_name) + " missing"}));
+}
+
+TEST(ResolveCourseMapTest, AStandZoneThatIsNotACourseZoneIsReported) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_core_stand_zone_name)].kind = MapZoneKind::k_capture;
+    EXPECT_EQ(resolveCourseMap(map).problems,
+              std::vector<std::string>{"zone " + quoted(k_core_stand_zone_name) +
+                                       " is not a course zone"});
+}
+
+TEST(ResolveCourseMapTest, FaceZoneIndexesTheZoneFaceZoneNameNames) {
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        std::optional<std::string_view> const name = faceZoneName(static_cast<Phase>(i));
+        std::optional<std::size_t> const index = tutorialCourse().face_zone[i];
+        if (!name.has_value()) {
+            EXPECT_FALSE(index.has_value()) << i;
+            continue;
+        }
+        ASSERT_TRUE(index.has_value()) << i << " " << *name;
+        EXPECT_EQ(tutorialMap().zones[*index].name, *name) << i;
+    }
+}
+
+TEST(ResolveCourseMapTest, FaceZoneIsNulloptWhenItsZoneIsMissing) {
+    GameMap map = tutorialMap();
+    map.zones[zoneIndexNamed(map, k_deep_stand_zone_name)].name = "renamed_away";
+    EXPECT_FALSE(resolveCourseMap(map).face_zone[static_cast<std::size_t>(Phase::k_capture)]);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial

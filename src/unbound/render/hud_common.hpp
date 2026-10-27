@@ -95,10 +95,10 @@ void drawJoinPrompt(ui::JoinPrompt const& prompt, int window_width, int window_h
 /// \pre `window_width > 0`.
 /// \detail Fixed at the right edge: width 360 px, x = window_width - 424 (clear of the default
 ///   speed bar at the right edge), y = 212, background #000000A0, title 20 px, rows 16 px on a
-///   22 px pitch, prompt 16 px wrapped, 12 px padding. `{placeholder}`s in message/hint are
-///   substituted here (ui::substituteKeyNames against `names`). `view.active == false` draws
-///   nothing. NoInputs foreground window.
-///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
+///   22 px pitch, prompt 16 px wrapped, 12 px padding. `{placeholder}`s in task rows, message and
+///   hint are substituted here (ui::substituteKeyNames against `names`). `view.active == false`
+///   draws nothing. NoInputs foreground window. `window_width` x `window_height` is the logical UI
+///   viewport (render/ui_scale.hpp).
 void drawTutorialPanel(ui::TutorialView const& view, ui::TutorialKeyNames const& names,
                        int window_width, int window_height);
 

@@ -494,5 +494,27 @@ TEST(TutorialShellAdoptPlayerTest, SecondAdoptChangesNothing) {
     EXPECT_EQ(shell.appState().player_name, "First");
 }
 
+// appState()'s doc: third_port/third_ports_enabled mirror the last update call.
+TEST(TutorialShellAppStateTest, MirrorsTheLastUpdateCallsThirdPortAndEnabledPorts) {
+    TutorialShell shell;
+    SessionView const view = activeTutorialView();
+
+    ShellEvents events;
+    events.view = TutorialViewKind::k_third;
+    events.third_port = 2;
+    events.third_ports_enabled = {true, false, true};
+    shell.update(view, events);
+    EXPECT_EQ(shell.appState().third_port, 2);
+    EXPECT_EQ(shell.appState().third_ports_enabled, (std::array<bool, 3>{true, false, true}));
+
+    ShellEvents later;
+    later.view = TutorialViewKind::k_first;
+    later.third_port = 0;
+    later.third_ports_enabled = {false, true, false};
+    shell.update(view, later);
+    EXPECT_EQ(shell.appState().third_port, 0);
+    EXPECT_EQ(shell.appState().third_ports_enabled, (std::array<bool, 3>{false, true, false}));
+}
+
 }  // namespace
 }  // namespace unbound::tutorial

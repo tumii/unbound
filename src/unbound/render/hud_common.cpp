@@ -452,7 +452,8 @@ void drawTutorialPanel(ui::TutorialView const& view, ui::TutorialKeyNames const&
         ImU32 const color =
             task.done ? k_done_color : (task.active ? IM_COL32_WHITE : k_upcoming_color);
         char const* mark = task.done ? "[x]" : (task.active ? "[>]" : "[ ]");
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color), "%s %s", mark, task.text.c_str());
+        std::string const text = ui::substituteKeyNames(task.text, names);
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color), "%s %s", mark, text.c_str());
         ImGui::Dummy(ImVec2(0.0f, k_row_pitch_px - 16.0f));
     }
     ImGui::SetWindowFontScale(1.0f);

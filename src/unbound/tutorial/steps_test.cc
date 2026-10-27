@@ -325,5 +325,30 @@ TEST(StepsTest, FlagMarkersUnlockAtTheGrabStepAndStayOpen) {
     }
 }
 
+// -- faceZoneName ---------------------------------------------------------------------------------
+
+TEST(StepsTest, FaceZoneNameNamesTheSixFaceRowsZones) {
+    using Name = std::optional<std::string_view>;
+    EXPECT_EQ(faceZoneName(Phase::k_map), Name{"pipe_mouth"});
+    EXPECT_EQ(faceZoneName(Phase::k_booths), Name{"tunnel_entrance"});
+    EXPECT_EQ(faceZoneName(Phase::k_loadout), Name{"tunnel_entrance"});
+    EXPECT_EQ(faceZoneName(Phase::k_bots), Name{"bot_ring"});
+    EXPECT_EQ(faceZoneName(Phase::k_grab), Name{k_core_stand_zone_name});
+    EXPECT_EQ(faceZoneName(Phase::k_capture), Name{k_deep_stand_zone_name});
+}
+
+TEST(StepsTest, FaceZoneNameFallsBackToTheTargetZone) {
+    EXPECT_EQ(faceZoneName(Phase::k_leg_a), std::optional<std::string_view>{"pillar_a"});
+    for (std::size_t i = 0; i < k_phase_count; ++i) {
+        if (!step(phaseAt(i)).face_zone.empty()) continue;
+        EXPECT_EQ(faceZoneName(phaseAt(i)), targetZoneName(phaseAt(i))) << i;
+    }
+}
+
+TEST(StepsTest, FaceZoneNameIsNulloptForNameAndDone) {
+    EXPECT_FALSE(faceZoneName(Phase::k_name).has_value());
+    EXPECT_FALSE(faceZoneName(Phase::k_done).has_value());
+}
+
 }  // namespace
 }  // namespace unbound::tutorial

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -19,6 +20,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
 #include "unbound/state/agent.hpp"
@@ -260,6 +262,60 @@ TEST_F(CamerasTest, ReseedLookInSideChangesNothing) {
     reseedLook(m_state, Vec3d{0.0, -1.0, 0.0});
     EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, 0.7);
     EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.2);
+}
+
+// --- followTutorialRespawn ---
+
+ui::TutorialView respawnView(std::uint32_t generation, std::optional<double> yaw) {
+    ui::TutorialView view;
+    view.respawn_generation = generation;
+    view.respawn_yaw_rad = yaw;
+    return view;
+}
+
+TEST_F(CamerasTest, ANewTutorialRespawnReseedsTheMouselookTowardItsYaw) {
+    (void)enterMouselook(m_state, 0, m_context, m_session, m_ids, m_requests);
+    double const yaw = 2.0;
+    CameraState expected = m_state;
+    reseedLook(expected, Vec3d{std::cos(yaw), std::sin(yaw), 0.0});
+    m_state.look_heading_yaw = expected.look_heading_yaw - 1.0;
+    m_state.look_view_pitch = 0.3;
+    followTutorialRespawn(m_state, respawnView(1, yaw));
+    EXPECT_NEAR(m_state.look_heading_yaw, expected.look_heading_yaw, 1e-9);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.0);
+    EXPECT_EQ(m_state.tutorial_respawns_seen, 1u);
+}
+
+TEST_F(CamerasTest, TheSameTutorialRespawnGenerationAgainChangesNothing) {
+    (void)enterMouselook(m_state, 0, m_context, m_session, m_ids, m_requests);
+    followTutorialRespawn(m_state, respawnView(1, 2.0));
+    m_state.look_heading_yaw = 0.25;
+    m_state.look_view_pitch = 0.3;
+    followTutorialRespawn(m_state, respawnView(1, 2.0));
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, 0.25);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.3);
+    EXPECT_EQ(m_state.tutorial_respawns_seen, 1u);
+}
+
+TEST_F(CamerasTest, ATutorialRespawnInSideViewLeavesTheLookButIsRecorded) {
+    ASSERT_EQ(m_state.view_mode, ViewMode::k_side);
+    m_state.look_heading_yaw = 0.7;
+    m_state.look_view_pitch = 0.2;
+    followTutorialRespawn(m_state, respawnView(1, 2.0));
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, 0.7);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.2);
+    EXPECT_EQ(m_state.view_mode, ViewMode::k_side);
+    EXPECT_EQ(m_state.tutorial_respawns_seen, 1u);
+}
+
+TEST_F(CamerasTest, ATutorialRespawnWithoutAYawOnlyRecordsTheGeneration) {
+    (void)enterMouselook(m_state, 0, m_context, m_session, m_ids, m_requests);
+    m_state.look_heading_yaw = 0.25;
+    m_state.look_view_pitch = 0.3;
+    followTutorialRespawn(m_state, respawnView(2, std::nullopt));
+    EXPECT_DOUBLE_EQ(m_state.look_heading_yaw, 0.25);
+    EXPECT_DOUBLE_EQ(m_state.look_view_pitch, 0.3);
+    EXPECT_EQ(m_state.tutorial_respawns_seen, 2u);
 }
 
 TEST_F(CamerasTest, LeaveMouselookInPlayReclampsThroughTheEgo) {
