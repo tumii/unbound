@@ -84,6 +84,17 @@ genrule(
     tools = ["info_page/make_info_page.py"],
 )
 
+# The configure page (GET /), embedded verbatim as k_config_page_html.
+genrule(
+    name = "config_page",
+    srcs = ["config_page/config_page.html"],
+    outs = ["config_page_html.hpp"],
+    cmd = "python3 $(location config_page/embed_html.py)" +
+          " --in $(location config_page/config_page.html)" +
+          " --out $@ --name k_config_page_html",
+    tools = ["config_page/embed_html.py"],
+)
+
 # The model viewer's shot description: the panel's text form and the client's --model-shot argv.
 cc_library(
     name = "model_shot_spec",
