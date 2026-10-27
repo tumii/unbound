@@ -38,9 +38,9 @@ namespace unbound::render3d {
 
 class SpawnZoneRenderer {
    public:
-    /// \brief Builds + uploads the zone fills and creates the pipeline matching
-    ///   `color_format`/`depth_format`. A map with no spawn zones yields an empty renderer whose
-    ///   render() is a no-op.
+    /// \brief Builds + uploads the zone fills and the veil quad and creates the opaque and the
+    ///   alpha-blended pipeline matching `color_format`/`depth_format`. A map with no spawn zones
+    ///   yields an empty renderer whose render() is a no-op.
     /// \pre `device` must outlive this renderer.
     /// \throws std::runtime_error (or similar) on any GPU-object failure.
     SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
@@ -52,7 +52,8 @@ class SpawnZoneRenderer {
     SpawnZoneRenderer(SpawnZoneRenderer&&) = delete;
     SpawnZoneRenderer& operator=(SpawnZoneRenderer&&) = delete;
 
-    /// \brief Records every zone's fill into `pass`, as an overlay over whatever is already there.
+    /// \brief Records the veil (when `veil_alpha > 0`) and then every zone's fill into `pass`, as
+    ///   an overlay over whatever is already there.
     /// \detail `mvp` is 16 floats, column-major (projection * view -- the fills are already in
     ///   world space, so the entity shader's model matrix is the identity). `viewer_team` is the
     ///   team doing the picking: the zones it may spawn in draw at full strength, the rest dimmed
@@ -60,10 +61,22 @@ class SpawnZoneRenderer {
     ///   `effective_teams` (FrameScene::spawn_zone_effective_teams, empty = none) overrides each
     ///   zone's authored team via `render3d::teamOfFill`, one entry per `map.spawn_zones` -- a
     ///   mode's live per-zone ownership. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the
-    ///   zones `viewer_team` may use dimmed like the rest.
+    ///   zones `viewer_team` may use dimmed like the rest. With `glow` true
+    ///   (FrameScene::glow_percent > 0), a fill `viewer_team` may use (zoneTeamServes of
+    ///   teamOfFill, and `own_dimmed` false) carries a faint, hue-keeping emissive: its brightest
+    ///   lit channel reaches at most the k_faint peak (glowForAlpha(GlowLevel::k_faint, 1)),
+    ///   lowered so no channel below the brightest clips past 1 (the fill keeps its hue and
+    ///   saturation, only the brightest channel(s) bloom); the others carry none; with `glow` false
+    ///   no fill carries any emissive. The veil (FrameScene::spawn_zone_veil) is one quad over the
+    ///   map extent grown by 1 km on every side, at 1 m above the highest terrain sample or
+    ///   structure top, in k_spawn_veil_rgb at `veil_alpha`, alpha-blended, no depth test, no
+    ///   emissive, drawn first; `veil_alpha` 0 draws none. A map without spawn zones draws nothing
+    ///   at all.
+    /// \pre `veil_alpha` in [0, 1].
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
                 ColorPalette const& palette, std::uint8_t viewer_team,
-                std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false);
+                std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false,
+                float veil_alpha = 0.0F, bool glow = false);
 
    private:
     // One zone's index range within the shared buffers, drawn with a base
@@ -81,6 +94,8 @@ class SpawnZoneRenderer {
 
     SDL_GPUDevice* m_device = nullptr;
     SDL_GPUGraphicsPipeline* m_pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* m_blend_pipeline = nullptr;
+    ZoneDraw m_veil;
     SDL_GPUBuffer* m_vertex_buffer = nullptr;
     SDL_GPUBuffer* m_index_buffer = nullptr;
     std::vector<ZoneDraw> m_zones;

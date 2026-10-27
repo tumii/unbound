@@ -1,19 +1,25 @@
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/render/entity_frag.spv.h"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/glow.hpp"
+#include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "src/unbound/world/structure_footprint.hpp"
 
 namespace unbound::render3d {
 
@@ -23,6 +29,36 @@ constexpr float k_no_zone_glow[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
 constexpr float k_identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                                   0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+
+constexpr float k_veil_margin_mm = 1'000'000.0f;
+constexpr float k_veil_lift_mm = 1'000.0f;
+
+constexpr float k_tied_channel_ratio = 0.999f;
+
+/// \brief The lit brightness factor the entity shader gives an upward-facing flat sheet under
+///   k_flat_entity_lighting: ambient_sky plus diffuse times the key light's z share (the shader's
+///   k_light_dir (0.4, 0.5, 0.75), normalised).
+float flatTopLight() {
+    float const light_z = 0.75f / std::sqrt(0.4f * 0.4f + 0.5f * 0.5f + 0.75f * 0.75f);
+    return k_flat_entity_lighting.ambient_sky + k_flat_entity_lighting.diffuse * light_z;
+}
+
+/// \brief The emissive peak for a usable zone of fill colour `c`: the lit brightest channel is
+///   raised to min(glowForAlpha(k_faint, 1), 1 / r), r the largest channel ratio to the brightest
+///   that is not tied with it, so every lower channel stays at or below 1 and the hue survives the
+///   clip. 0 for a black fill.
+/// \detail The entity shader adds `c / max(c) * glow` to `c * light`, so every channel scales
+///   with the brightest; only channels tied with the brightest may clip together.
+float usableZoneGlow(SDL_FColor c) {
+    float const peak = std::max({c.r, c.g, c.b});
+    if (peak <= 0.0f) return 0.0f;
+    float target = render::glowForAlpha(render::GlowLevel::k_faint, 1.0f);
+    for (float const channel : {c.r, c.g, c.b}) {
+        float const ratio = channel / peak;
+        if (ratio > 0.0f && ratio < k_tied_channel_ratio) target = std::min(target, 1.0f / ratio);
+    }
+    return std::max(0.0f, target - peak * flatTopLight());
+}
 
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
@@ -67,6 +103,24 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
         indices.insert(indices.end(), fill.indices.begin(), fill.indices.end());
     }
     if (m_zones.empty()) return;  // no zones authored: nothing to own, render() is a no-op
+
+    float top_mm = heightRangeMm(map).max_mm;
+    for (StructurePrimitive const& s : map.structures) {
+        top_mm = std::max(top_mm, static_cast<float>(structureFootprint(s).top_z_mm));
+    }
+    float const veil_z = top_mm + k_veil_lift_mm;
+    float const hx = static_cast<float>(map.width_m * 1000.0 / 2.0) + k_veil_margin_mm;
+    float const hy = static_cast<float>(map.depth_m * 1000.0 / 2.0) + k_veil_margin_mm;
+    m_veil.first_index = static_cast<std::uint32_t>(indices.size());
+    m_veil.num_indices = 6;
+    m_veil.vertex_offset = static_cast<std::int32_t>(vertices.size());
+    for (auto const& [x, y] :
+         {std::pair{-hx, -hy}, std::pair{hx, -hy}, std::pair{hx, hy}, std::pair{-hx, hy}}) {
+        vertices.push_back(EntityVertex{.position = {x, y, veil_z},
+                                        .normal = {0.0f, 0.0f, 1.0f},
+                                        .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+    }
+    for (std::uint32_t const i : {0U, 1U, 2U, 0U, 2U, 3U}) indices.push_back(i);
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(EntityVertex));
@@ -177,14 +231,27 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.target_info.has_depth_stencil_target = true;
 
     m_pipeline = SDL_CreateGPUGraphicsPipeline(device, &pipe);
+
+    color_target.blend_state.enable_blend = true;
+    color_target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    color_target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    color_target.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+    color_target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+    color_target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    color_target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    m_blend_pipeline = SDL_CreateGPUGraphicsPipeline(device, &pipe);
+
     SDL_ReleaseGPUShader(device, vert);
     SDL_ReleaseGPUShader(device, frag);
-    if (m_pipeline == nullptr) fail("SDL_CreateGPUGraphicsPipeline failed");
+    if (m_pipeline == nullptr || m_blend_pipeline == nullptr) {
+        fail("SDL_CreateGPUGraphicsPipeline failed");
+    }
 }
 
 SpawnZoneRenderer::~SpawnZoneRenderer() {
     if (m_device == nullptr) return;
     if (m_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_pipeline);
+    if (m_blend_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_blend_pipeline);
     if (m_vertex_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_vertex_buffer);
     if (m_index_buffer != nullptr) SDL_ReleaseGPUBuffer(m_device, m_index_buffer);
 }
@@ -192,18 +259,16 @@ SpawnZoneRenderer::~SpawnZoneRenderer() {
 void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                float const mvp[16], ColorPalette const& palette,
                                std::uint8_t viewer_team,
-                               std::span<std::uint8_t const> effective_teams, bool own_dimmed) {
+                               std::span<std::uint8_t const> effective_teams, bool own_dimmed,
+                               float veil_alpha, bool glow) {
     if (m_pipeline == nullptr || m_zones.empty()) return;
 
-    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
     SDL_GPUBufferBinding vbind = {};
     vbind.buffer = m_vertex_buffer;
     vbind.offset = 0;
-    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
     SDL_GPUBufferBinding ibind = {};
     ibind.buffer = m_index_buffer;
     ibind.offset = 0;
-    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
     EntityVertUniforms vert_uniforms;
     std::memcpy(vert_uniforms.mvp, mvp, sizeof(vert_uniforms.mvp));
@@ -216,6 +281,24 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     std::memcpy(vert_uniforms.radius_range, k_entity_unit_radius_range,
                 sizeof(vert_uniforms.radius_range));
 
+    if (veil_alpha > 0.0f) {
+        SDL_BindGPUGraphicsPipeline(pass, m_blend_pipeline);
+        SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+        SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        float const veil_color[4] = {k_spawn_veil_rgb.r, k_spawn_veil_rgb.g, k_spawn_veil_rgb.b,
+                                     veil_alpha};
+        EntityFragUniforms const veil_uniforms =
+            uniformColorFragUniforms(veil_color, k_no_zone_glow);
+        SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
+        SDL_PushGPUFragmentUniformData(cmd, 0, &veil_uniforms, sizeof(veil_uniforms));
+        SDL_DrawGPUIndexedPrimitives(pass, m_veil.num_indices, 1, m_veil.first_index,
+                                     m_veil.vertex_offset, 0);
+    }
+
+    SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
+    SDL_BindGPUVertexBuffers(pass, 0, &vbind, 1);
+    SDL_BindGPUIndexBuffer(pass, &ibind, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+
     for (ZoneDraw const& zone : m_zones) {
         std::uint8_t const dim_team =
             teamOfFill(zone.team_id, effective_teams, zone.spawn_zone_index);
@@ -223,8 +306,9 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         SDL_FColor const color =
             spawnZoneColor(opaqueSdlColor(paletteTeam(palette, dim_team).effect), serves_viewer);
         float const zone_color[4] = {color.r, color.g, color.b, color.a};
-        EntityFragUniforms const frag_uniforms =
-            uniformColorFragUniforms(zone_color, k_no_zone_glow);
+        float const usable_glow[4] = {usableZoneGlow(color), 0.0f, 0.0f, 0.0f};
+        EntityFragUniforms const frag_uniforms = uniformColorFragUniforms(
+            zone_color, glow && serves_viewer ? usable_glow : k_no_zone_glow);
 
         SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));

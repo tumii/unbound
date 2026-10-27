@@ -94,7 +94,8 @@ void chooseSavedLoadout(FunnelState& state, DeathState& death, SessionView const
 ///   - MapPanStart / MapPanEnd: map_pan_active set / cleared.
 ///   - MapPress: a pick that acceptSpawnPick takes becomes pending_spawn_point (its y set to 0 in
 ///     a networked session without a free heading) with the press pixel as the drag anchor, and
-///     have_live_pick is set; a missing or refused pick changes nothing else.
+///     have_live_pick is set and spawn_veil_at_ns clears; a pick refused with k_outside_zone sets
+///     spawn_veil_at_ns to in.now_ns; a missing pick or any other refusal changes nothing else.
 ///   - MapRelease: have_live_pick clears and confirmRespawn runs at pending_spawn_point facing
 ///     ui::spawnDirectionFromDrag(pending_spawn_point, release pick, pixels moved from the
 ///     anchor).
@@ -125,7 +126,8 @@ void syncFunnelFromView(FunnelState& state, SessionView const& view);
 /// \brief The cameras started watching: map-edit mode ends and app_mode becomes k_playing.
 void startWatching(FunnelState& state, ScreenState& screen);
 
-/// \brief The end of the funnel's frame: in play a spawn pick refusal is spent (k_none).
+/// \brief The end of the funnel's frame: in play a spawn pick refusal is spent (k_none) and
+///   spawn_veil_at_ns clears.
 void endFunnelFrame(FunnelState& state, ScreenState const& screen);
 
 }  // namespace unbound::shell

@@ -32,6 +32,7 @@
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/ui/death_zoom.hpp"
+#include "src/unbound/ui/spawn_screen_exit.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
 #include "src/unbound/world/color_palette.hpp"
 #include "src/unbound/world/color_scheme.hpp"
@@ -130,6 +131,15 @@ class FrameAssemblyTest : public ::testing::Test {
         HudPointerInputs pointer;
         pointer.mouse_x = mouse_x;
         return updateHudPointer(m_state, m_in, m_reload, pointer, m_ids, m_requests);
+    }
+
+    // The spawn screen up on a map with one team-1 zone: the assembly shows the spawn zones.
+    void spawnScreenWithAZone() {
+        SpawnZone zone;
+        zone.footprint.radius_mm = 1000.0;
+        zone.team_id = 1;
+        m_map.spawn_zones = {zone};
+        m_screen.app_mode = AppMode::k_birds_eye_select_spawn;
     }
 
     FrameAssembly assemble() {
@@ -900,6 +910,47 @@ TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheOverlays) {
     FrameScene const scene = buildAssembledScene(a, ColorPalette{});
     EXPECT_EQ(scene.glow_percent, 37);
     EXPECT_TRUE(scene.show_spawn_zones);
+}
+
+TEST_F(FrameAssemblyTest, AssembledSceneCarriesTheSpawnVeil) {
+    begin();
+    FrameAssembly a = assemble();
+    a.overlays.show_spawn_zones = true;
+    a.overlays.spawn_zone_veil = 0.5F;
+    FrameScene const scene = buildAssembledScene(a, ColorPalette{});
+    EXPECT_FLOAT_EQ(scene.spawn_zone_veil, 0.5F);
+}
+
+TEST_F(FrameAssemblyTest, SpawnVeilIsTheVeilAlphaOfItsAgeTimesTheMaximum) {
+    spawnScreenWithAZone();
+    std::int64_t const age = ui::k_spawn_veil_hold_ns + (ui::k_spawn_veil_fade_ns / 2);
+    m_in.now_ns = 10 * k_second_ns;
+    m_funnel.spawn_veil_at_ns = m_in.now_ns - age;
+    begin();
+    FrameAssembly const a = assemble();
+    ASSERT_TRUE(a.overlays.show_spawn_zones);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil,
+                    ui::spawnVeilAlpha(age) * ui::k_spawn_veil_max_alpha);
+    m_funnel.spawn_veil_at_ns = m_in.now_ns;
+    EXPECT_FLOAT_EQ(assemble().overlays.spawn_zone_veil, ui::k_spawn_veil_max_alpha);
+}
+
+TEST_F(FrameAssemblyTest, NoSpawnVeilWhileTheSpawnZonesAreHidden) {
+    spawnScreenWithAZone();
+    m_screen.app_mode = AppMode::k_playing;
+    m_funnel.spawn_veil_at_ns = m_in.now_ns;
+    begin();
+    FrameAssembly const a = assemble();
+    ASSERT_FALSE(a.overlays.show_spawn_zones);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, 0.0F);
+}
+
+TEST_F(FrameAssemblyTest, NoSpawnVeilWithoutARefusedPress) {
+    spawnScreenWithAZone();
+    begin();
+    FrameAssembly const a = assemble();
+    ASSERT_TRUE(a.overlays.show_spawn_zones);
+    EXPECT_FLOAT_EQ(a.overlays.spawn_zone_veil, 0.0F);
 }
 
 TEST_F(FrameAssemblyTest, TheConfigsSelfViewReachesTheScene) {

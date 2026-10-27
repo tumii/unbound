@@ -382,6 +382,10 @@ inline constexpr float k_spawn_zone_foreign_dim = 0.40f;
 // toward white, so the exact footprint edge stays crisp against the fill.
 inline constexpr float k_spawn_zone_outline_lift = 0.45f;
 
+/// \brief The refused-pick veil's colour over the map view (engineering: a neutral grey that reads
+///   as "not here" with the terrain still recognisable beneath).
+inline constexpr SDL_FColor k_spawn_veil_rgb{0.30f, 0.30f, 0.32f, 1.0f};
+
 /// \brief A spawn zone's fill: `zone_effect` (the zone team's resolved effect) for a zone that
 ///   serves the viewer, else `zone_effect`'s RGB scaled by `k_spawn_zone_foreign_dim`. Alpha is
 ///   always 1: opacity is the point.
