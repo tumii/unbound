@@ -334,6 +334,8 @@ render:spawn_zone_renderer -> render:entity_frag
 render:spawn_zone_renderer -> render:entity_shader_uniforms
 render:spawn_zone_renderer -> render:entity_vert
 render:spawn_zone_renderer -> render:entity_vertex
+render:spawn_zone_renderer -> render:glow
+render:spawn_zone_renderer -> render:glow_tuning
 render:spawn_zone_renderer -> render:spawn_zone_mesh
 render:spawn_zone_renderer -> render:terrain_mesh
 render:spawn_zone_renderer -> render:visuals
