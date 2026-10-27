@@ -537,6 +537,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Pick your own loadout (keypad or screen), press K: you respawn on the top floor with it. Step on a booth, press K: the booth's weapon is kept.
   - M, pick pillar A, K: you are at A with your loadout (not the leg's tools).
   - 720p and 1080p: the step's message fits.
+- P-MOD-20 Tutorial finale (from the loadout step; any suit):
+  - Target: the tunnel entrance on the armory's ground floor; the tunnel and its half pipe lead to the crater floor, which glows orange with a bloom halo at the default `glow_percent`.
+  - Climb the ledges; on the rim the CORE flag stands at the NW (in a corner pocket where the map edge clips the rim: is it easy to reach and leave?); the flag markers appear when the grab step starts, and not before (earlier steps show no flag markers in 3D; the minimap still shows flags, issue 26-10-27-05 (f)).
+  - With the grapple or an arm weapon in the arm at the grab step, the arm turns into the default throw with one tutor line, and you can grab.
+  - Grab, then fly home south-east to your stand north-east of the start; die once on the way: the flag drops, you respawn at the volcano bottom, go back for it.
+  - Capture: "Flag captured -- the tutorial is complete!", and the config's `tutorial_completed` becomes 1. In free play afterwards, respawn: you keep your last booth or loadout pick.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
