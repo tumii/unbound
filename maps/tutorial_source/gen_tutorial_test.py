@@ -806,7 +806,7 @@ class GenTutorialPadTest(unittest.TestCase):
         g = self.g
         pads = g.rubber_pads()
         self.assertEqual(len(pads), len(g.PAD_XS))
-        top_mm = g.mm(g.LOWLAND_Z + g.PAD_H)
+        top_mm = g.mm(g.LOWLAND_Z + g.PAD_H + g.PAD_LIFT)
         for px, rec in zip(g.PAD_XS, pads):
             self.assertEqual(rec["kind"], "box")
             cx, cy, cz = rec["center_mm"]
