@@ -1058,6 +1058,7 @@ def half_pipe():
     Requires HALF_PIPE_LANE_DX == BEND_R, so the S joins both lanes."""
     south = groove_straight(TUNNEL_X + HALF_PIPE_LANE_DX, TUNNEL_Y0 + R_OUT, Y_MID - BEND_R)
     north = groove_straight(TUNNEL_X - HALF_PIPE_LANE_DX, Y_MID + BEND_R, Y_END - R_OUT)
+    # ISSUE 26-10-28-00 Half-pipe bowl exit goes vertical
     south[0].update({"bowl_ends": "start", "sweep_start_deg": -90.0})
     north[-1].update({"bowl_ends": "end", "sweep_start_deg": -90.0})
     return tunnel_styled(south + [groove_bend(TUNNEL_X, Y_MID - BEND_R, 0.0),

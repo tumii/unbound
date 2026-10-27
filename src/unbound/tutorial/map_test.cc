@@ -1778,7 +1778,8 @@ double speedMmS(course_dims::Sample const& s) {
 
 // The bowl turns the ride upward: until the feet first rise above the tunnel floor no tick
 // loses two thirds of the rider's speed.
-TEST(TutorialMapPhysicsTest, EverySuitSkisUpEachLaneEndBowlWithoutAHardStop) {
+// ISSUE 26-10-28-00 Half-pipe bowl exit goes vertical
+TEST(TutorialMapPhysicsTest, EverySuitSkisUpEachLaneEndBowlWithoutLosingItsSpeed) {
     std::vector<StructurePrimitive> const bowls = tunnelBowls();
     ASSERT_EQ(bowls.size(), 2U);
     std::array<std::pair<StructurePrimitive, double>, 2> const runs = {std::pair{bowls[1], 1.0},
@@ -2663,7 +2664,8 @@ TEST(TutorialMapPhysicsTest, ARiderOnTheCraterWallIsNeverLiftedFurtherThanItMove
                             double const max_vz = static_cast<double>(
                                 std::max(std::abs(a.vz_mm_s), std::abs(b.vz_mm_s)));
                             double const dz = static_cast<double>(std::abs(b.z_mm - a.z_mm));
-                            ASSERT_LE(dz, max_vz * 0.01 + height_mm)
+                            ASSERT_LE(dz, max_vz * static_cast<double>(k_physics_tick_ns) / 1e9 +
+                                              height_mm)
                                 << "suit " << static_cast<int>(suit) << " joint " << joint
                                 << " dir " << dir << " h " << h << " vz " << vz << " tick " << i;
                         }
