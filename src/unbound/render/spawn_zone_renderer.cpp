@@ -232,7 +232,7 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
                                float const mvp[16], ColorPalette const& palette,
                                std::uint8_t viewer_team,
                                std::span<std::uint8_t const> effective_teams, bool own_dimmed,
-                               float veil_alpha) {
+                               float veil_alpha, bool glow) {
     if (m_pipeline == nullptr || m_zones.empty()) return;
 
     SDL_GPUBufferBinding vbind = {};
@@ -280,8 +280,8 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
         SDL_FColor const color =
             spawnZoneColor(opaqueSdlColor(paletteTeam(palette, dim_team).effect), serves_viewer);
         float const zone_color[4] = {color.r, color.g, color.b, color.a};
-        EntityFragUniforms const frag_uniforms =
-            uniformColorFragUniforms(zone_color, serves_viewer ? usable_glow : k_no_zone_glow);
+        EntityFragUniforms const frag_uniforms = uniformColorFragUniforms(
+            zone_color, glow && serves_viewer ? usable_glow : k_no_zone_glow);
 
         SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));

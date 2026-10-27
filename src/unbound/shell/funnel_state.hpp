@@ -72,8 +72,8 @@ struct FunnelState {
     /// and in play.
     SpawnPickRefusal spawn_pick_refused = SpawnPickRefusal::k_none;
     /// The wall time (FrameInputs::now_ns) of the last map press refused with
-    /// SpawnPickRefusal::k_outside_zone; cleared by an accepted press and on leaving the picks
-    /// (leaveSpawnPicks, or app_mode leaving the spawn screen). Drives the spawn veil.
+    /// SpawnPickRefusal::k_outside_zone; cleared by an accepted map press, by leaveSpawnPicks and
+    /// by endFunnelFrame while app_mode is k_playing. Drives the spawn veil.
     std::optional<std::int64_t> spawn_veil_at_ns;
     /// This client's own agent id as last seen with a body: its own spawn reservation never
     /// refuses its pick.
