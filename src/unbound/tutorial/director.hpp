@@ -63,13 +63,18 @@ class TutorialDirector {
     ///   weapons and spawn_slot): the body is made with Loadout{respawn suit, tools' weapons},
     ///   then setAgentWeapons(0, tools' weapons, tools' spawn_slot) and setAgentArm(0, tools'
     ///   weapons[k_arm]), so the pouch is full for that suit, and the technique latch clears --
-    ///   in this beforeTick, so before the respawn tick's afterTick. On the first call, and on
-    ///   every later call after pickableSpawnZones() changed, the server's zone owners become
-    ///   setZoneOwners(pickableZoneOwners(map, pickableSpawnZones())). The
-    ///   respawned body is not grounded on its respawn tick: makeSpawnState places its feet
-    ///   k_spawn_height_above_ground_mm above the anchor's surface (a flying start).
-    ///   Booths: every booth the last afterTick queued is applied in queue order (nothing while
-    ///   the ego has no body; the queue then empties). With `set` = the ego's
+    ///   in this beforeTick, so before the respawn tick's afterTick; every (re)spawn of the ego
+    ///   increments view().respawn_generation and sets respawn_yaw_rad (TutorialView): from
+    ///   the footprint anchor of the director's current respawn spawn zone (the start
+    ///   spawn zone, then the row's CourseMap::respawn_after zone on each phase advance that has
+    ///   one, then the zone of an accepted map pick), the zone the body is placed at, toward the
+    ///   footprint AABB centre of CourseMap::face_zone[active phase]; both published by that tick's
+    ///   afterTick. On the first call, and on every later call after pickableSpawnZones() changed,
+    ///   the server's zone owners become setZoneOwners(pickableZoneOwners(map,
+    ///   pickableSpawnZones())). The respawned body is not grounded on its respawn tick:
+    ///   makeSpawnState places its feet k_spawn_height_above_ground_mm above the anchor's surface
+    ///   (a flying start). Booths: every booth the last afterTick queued is applied in queue order
+    ///   (nothing while the ego has no body; the queue then empties). With `set` = the ego's
     ///   spawn.loadout.weapons whose k_arm entry is spawn.arm_weapon (k_none for
     ///   weapon::k_default_arm_throw) and its current slot: a weapon booth runs boothEquip(booth,
     ///   ego suit, set, slot); refused, nothing changes and one tutor line names the reason
@@ -126,8 +131,10 @@ class TutorialDirector {
     ///   is destroyed; k_shielded on a DeployableDamageEvent on a block of group 2 while that phase
     ///   is active, or as soon as every block of group 2 is destroyed (so a group cleared early
     ///   never stalls the run; the next phase's entry effects -- grant and popup -- follow as on a
-    ///   hit); k_boss on the boss's death; the view phases on app_state.view (k_view_3d on any view
-    ///   other than k_side_2d: k_side_3d, k_third or k_first); k_keys on app_state.keys_configured;
+    ///   hit); k_boss on the boss's death; k_view_3d on any view other than k_side_2d; k_view_third
+    ///   once every enabled port (app_state.third_ports_enabled) was shown (view k_third with
+    ///   that third_port) on a tick since its entry (no enabled port: at once); k_view_first on
+    ///   view k_first; k_keys on app_state.keys_configured;
     ///   k_balcony, k_roof and k_leg_c in their target zones; k_leg_a, k_leg_b, k_leg_d and
     ///   k_leg_e (the technique rules) in their target zones with the technique latch set, where
     ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
@@ -266,7 +273,10 @@ class TutorialDirector {
     /// \brief resetAgent(0, spawn), then setAgentWeapons(0, respawnTools().weapons,
     ///   respawnTools().spawn_slot) and setAgentArm(0, respawnTools().weapons[k_arm]) (a full
     ///   pouch); clears the technique latch and the booth presence, so a booth under the fresh
-    ///   body counts as entered on the next afterTick.
+    ///   body counts as entered on the next afterTick. Increments the respawn generation and sets
+    ///   the respawn yaw: atan2 from the respawn spawn zone's footprint anchor toward the
+    ///   footprint AABB centre of CourseMap::face_zone[active phase], nullopt when there is none,
+    ///   the course is completed, or the centre lies within k_respawn_face_min_mm of the anchor.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
 
     /// \brief While k_grab or k_capture is active (not completed) and the ego has a body whose
@@ -395,6 +405,12 @@ class TutorialDirector {
     /// \brief Set once the active row's hint condition was met (see afterTick), false on every
     ///   phase entry.
     bool m_row_hint_shown = false;
+    /// Director (re)spawns of the ego so far (TutorialView::respawn_generation).
+    std::uint32_t m_respawn_generation = 0;
+    /// The latest respawn's heading (TutorialView::respawn_yaw_rad).
+    std::optional<double> m_respawn_yaw;
+    /// Bit p-1 set: third-person port p was on screen on some tick since the phase's entry.
+    std::uint8_t m_third_ports_seen = 0;
 
     ui::TutorialView m_view;
 };

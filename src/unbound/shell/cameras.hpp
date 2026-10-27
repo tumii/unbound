@@ -19,6 +19,7 @@
 #include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
+#include "src/unbound/ui/tutorial_view.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/vec3.hpp"
 
@@ -41,6 +42,7 @@ struct CameraState {
     int spectate_port = 1;          ///< the port whose rig the spectator's third/freelook use
     double look_heading_yaw = 0.0;  ///< the mouselook heading (radians)
     double look_view_pitch = 0.0;   ///< the mouselook pitch (radians), clamped per view
+    std::uint32_t tutorial_respawns_seen = 0;  ///< the last followed tutorial respawn generation
     bool spectating = false;        ///< the spectator cameras apply (watching, kill-cam, zoom)
     bool watching_cameras = false;  ///< the player asked to watch and has no body
     ui::SpectatorCamera spectator_camera{CameraPose{}};  ///< the spectator cameras
@@ -208,6 +210,11 @@ CameraEffects enterMouselook(CameraState& state, int target, CameraContext const
 /// \brief Re-seeds the mouselook heading to face `direction` with a level pitch, in a mouselook
 ///   view; in side view nothing changes (a fresh life faces the way the player picked).
 void reseedLook(CameraState& state, Vec3d const& direction);
+
+/// \brief Turns the mouselook toward a fresh director respawn: when `view.respawn_generation`
+///   differs from `state.tutorial_respawns_seen`, records it and, if `view.respawn_yaw_rad` is
+///   set, calls reseedLook with (cos yaw, sin yaw, 0) (a no-op in side view). Otherwise nothing.
+void followTutorialRespawn(CameraState& state, ui::TutorialView const& view);
 
 /// \brief The cameras after the app's frame-top backend swap.
 /// \detail A swap to 2D that succeeded ends debug spectate, the spectator follow (free fly) and

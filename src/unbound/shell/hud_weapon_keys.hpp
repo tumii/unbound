@@ -43,9 +43,10 @@ namespace unbound::app {
 
 /// \brief Reads `config`'s bindings into a `ui::TutorialKeyNames` (the tutorial panel's
 ///   placeholder substitution table).
-/// \detail `left/right/jet/fire` take `bind_move_left/move_right/jet/fire` directly (primary,
-///   else secondary); `up`/`down` use the same composite-then-elemental rule as
-///   `hudKeyLabels`'s `jump`/`ski`; `slot1`/`slot2` take `bind_weapon_slot_1/2`; `respawn` takes
+/// \detail `left/right/fire/forward` take `bind_move_left/move_right/fire/move_forward`
+///   directly (primary, else secondary); `jet` takes `bind_jet`, else `bind_up_jump_jet`'s label
+///   (the rule of `hudKeyLabels`'s `jet`); `up`/`down` use the same composite-then-elemental rule
+///   as `hudKeyLabels`'s `jump`/`ski`; `slot1`/`slot2` take `bind_weapon_slot_1/2`; `respawn` takes
 ///   `bind_respawn`; `side_view` takes `bind_toggle_slice_view`; `toggle_view` takes
 ///   `bind_toggle_view`; `chat` takes `bind_chat`; `throw_grenade` takes `bind_throw`; `melee`
 ///   takes `bind_melee`; `map` takes `bind_map`; `loadout` takes

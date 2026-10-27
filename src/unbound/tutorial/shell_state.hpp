@@ -53,6 +53,12 @@ struct ShellEvents {
     Loadout pending_loadout = defaultLoadout(suit::SuitType::k_light);
     /// Monotonic frame time, ns (any epoch, non-decreasing across calls).
     std::int64_t now_ns = 0;
+    /// The third-person port on screen this frame (1..3 while `view == k_third`, else 0),
+    /// mirrored into `appState()`'s `TutorialAppState::third_port`.
+    std::uint8_t third_port = 0;
+    /// The config's enabled third-person ports this frame, mirrored into `appState()`'s
+    /// `TutorialAppState::third_ports_enabled`.
+    std::array<bool, 3> third_ports_enabled{true, true, true};
 };
 
 /// \brief One-shot actions `main.cpp` must apply after a call to `TutorialShell::update`; every
@@ -113,7 +119,8 @@ class TutorialShell {
     ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
     ///   loadout_screen_visited latched from the loadout screen's first open-then-close with the
     ///   loadout gate open;
-    ///   view/key_names/loadout_picks/pending_loadout from the last update (inside or outside
+    ///   view/key_names/loadout_picks/pending_loadout/third_port/third_ports_enabled from the
+    ///   last update (inside or outside
     ///   the tutorial).
     [[nodiscard]] TutorialAppState appState() const;
 
@@ -152,6 +159,8 @@ class TutorialShell {
     std::int64_t m_now_ns = 0;
     TutorialViewKind m_view = TutorialViewKind::k_side_2d;
     ui::TutorialKeyNames m_key_names;
+    std::uint8_t m_third_port = 0;
+    std::array<bool, 3> m_third_ports_enabled{true, true, true};
 };
 
 }  // namespace unbound::tutorial

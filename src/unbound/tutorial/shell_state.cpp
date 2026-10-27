@@ -23,6 +23,8 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
     m_now_ns = events.now_ns;
     m_loadout_picks = events.loadout_picks;
     m_pending_loadout = events.pending_loadout;
+    m_third_port = events.third_port;
+    m_third_ports_enabled = events.third_ports_enabled;
 
     TutorialShellActions actions;
     m_in_tutorial = view.tutorial.has_value();
@@ -95,9 +97,16 @@ void TutorialShell::adoptPlayer(std::string player_name) {
 }
 
 TutorialAppState TutorialShell::appState() const {
-    return TutorialAppState{m_view,          m_name_answered,   m_player_name,
-                            m_key_names,     m_keys_configured, m_loadout_screen_visited,
-                            m_loadout_picks, m_pending_loadout};
+    return TutorialAppState{m_view,
+                            m_name_answered,
+                            m_player_name,
+                            m_key_names,
+                            m_keys_configured,
+                            m_loadout_screen_visited,
+                            m_loadout_picks,
+                            m_pending_loadout,
+                            m_third_port,
+                            m_third_ports_enabled};
 }
 
 bool TutorialShell::nameDialogOpen() const {

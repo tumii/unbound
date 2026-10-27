@@ -332,5 +332,29 @@ TEST(BindingKeyLabelTest, AnUnboundBindingIsEmpty) {
     EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"", ""}), "");
 }
 
+TEST(TutorialKeyNamesTest, ForwardTakesBindMoveForwardPrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_move_forward = {"W", "Up"};
+    EXPECT_EQ(tutorialKeyNames(config).forward, "W");
+    config.bind_move_forward = {"", "Up"};
+    EXPECT_EQ(tutorialKeyNames(config).forward, "Up");
+    config.bind_move_forward = {"", ""};
+    EXPECT_TRUE(tutorialKeyNames(config).forward.empty());
+}
+
+TEST(TutorialKeyNamesTest, JetFallsBackToUpJumpJetWhenBindJetIsFullyUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump_jet = {"Mouse Right", ""};
+    EXPECT_EQ(tutorialKeyNames(config).jet, "Mouse Right");
+    EXPECT_EQ(tutorialKeyNames(config).jet, hudKeyLabels(config).jet);
+}
+
+TEST(TutorialKeyNamesTest, JetPrefersBindJetOverUpJumpJet) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_jet = {"J", ""};
+    config.bind_up_jump_jet = {"Mouse Right", ""};
+    EXPECT_EQ(tutorialKeyNames(config).jet, "J");
+}
+
 }  // namespace
 }  // namespace unbound::app

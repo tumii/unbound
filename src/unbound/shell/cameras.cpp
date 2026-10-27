@@ -303,6 +303,13 @@ void reseedLook(CameraState& state, Vec3d const& direction) {
     state.look_view_pitch = 0.0;
 }
 
+void followTutorialRespawn(CameraState& state, ui::TutorialView const& view) {
+    if (view.respawn_generation == state.tutorial_respawns_seen) return;
+    state.tutorial_respawns_seen = view.respawn_generation;
+    if (!view.respawn_yaw_rad.has_value()) return;
+    reseedLook(state, Vec3d{std::cos(*view.respawn_yaw_rad), std::sin(*view.respawn_yaw_rad), 0.0});
+}
+
 CameraEffects applyBackendSwap(CameraState& state, BackendSwap const& swap, bool slice_view_allowed,
                                CameraContext const& context, ShellSession const& session,
                                RequestState& ids, ShellRequests& requests) {

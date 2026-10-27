@@ -74,6 +74,8 @@ std::vector<RequiredZone> requiredZones() {
         out.push_back(RequiredZone{std::string(name), true, std::nullopt});
     }
     out.push_back(RequiredZone{std::string(k_crater_glow_zone_name), true, std::nullopt});
+    out.push_back(RequiredZone{std::string(k_core_stand_zone_name), false, std::nullopt});
+    out.push_back(RequiredZone{std::string(k_deep_stand_zone_name), false, std::nullopt});
     return out;
 }
 
@@ -300,6 +302,9 @@ CourseMap resolveCourseMap(GameMap const& map) {
             if (course.target_zone[p].has_value()) {
                 course.respawn_after[p] = firstLinkedSpawn(map, *course.target_zone[p]);
             }
+        }
+        if (auto const name = faceZoneName(static_cast<Phase>(p))) {
+            course.face_zone[p] = findZone(map, *name);
         }
     }
     for (std::size_t g = 0; g < k_blocker_group_count; ++g) {

@@ -7117,6 +7117,34 @@
     },
     {
       "kind": "course",
+      "name": "core_stand",
+      "z_span_mm": [
+        130000,
+        133000
+      ],
+      "shape": "circle",
+      "center_mm": [
+        -266021,
+        236021
+      ],
+      "radius_mm": 2500
+    },
+    {
+      "kind": "course",
+      "name": "deep_stand",
+      "z_span_mm": [
+        21163,
+        24163
+      ],
+      "shape": "circle",
+      "center_mm": [
+        -182000,
+        22000
+      ],
+      "radius_mm": 2500
+    },
+    {
+      "kind": "course",
       "name": "bot_heavy",
       "z_span_mm": [
         0,
