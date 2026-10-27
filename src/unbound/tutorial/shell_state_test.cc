@@ -322,6 +322,13 @@ TEST(TutorialShellAppStateTest, MirrorsTheLastUpdateCallsViewKindAndKeyNames) {
 
 // -- the loadout screen's visit latch and the loadout mirrors ------------------------------------
 
+// A tutorial view with the loadout gate open.
+SessionView loadoutGateView() {
+    SessionView view = activeTutorialView();
+    view.tutorial->gates.loadout_screen = true;
+    return view;
+}
+
 ShellEvents loadoutScreen(bool open) {
     ShellEvents events;
     events.loadout_screen_open = open;
@@ -331,25 +338,25 @@ ShellEvents loadoutScreen(bool open) {
 TEST(TutorialShellLoadoutTest, NotVisitedBeforeAnyOpen) {
     TutorialShell shell;
     EXPECT_FALSE(shell.appState().loadout_screen_visited);
-    shell.update(activeTutorialView(), loadoutScreen(false));
-    shell.update(activeTutorialView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(false));
     EXPECT_FALSE(shell.appState().loadout_screen_visited);
 }
 
 TEST(TutorialShellLoadoutTest, AnOpenAloneDoesNotLatchTheVisit) {
     TutorialShell shell;
-    shell.update(activeTutorialView(), loadoutScreen(true));
-    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(true));
     EXPECT_FALSE(shell.appState().loadout_screen_visited);
 }
 
 TEST(TutorialShellLoadoutTest, TheFirstCloseAfterAnOpenLatchesTheVisitAndItStays) {
     TutorialShell shell;
-    shell.update(activeTutorialView(), loadoutScreen(true));
-    shell.update(activeTutorialView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
     EXPECT_TRUE(shell.appState().loadout_screen_visited);
-    shell.update(activeTutorialView(), loadoutScreen(false));
-    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(true));
     EXPECT_TRUE(shell.appState().loadout_screen_visited);
     shell.update(SessionView{}, loadoutScreen(false));
     EXPECT_TRUE(shell.appState().loadout_screen_visited);
@@ -358,7 +365,7 @@ TEST(TutorialShellLoadoutTest, TheFirstCloseAfterAnOpenLatchesTheVisitAndItStays
 TEST(TutorialShellLoadoutTest, AnOpenOutsideTheTutorialDoesNotLatchTheVisit) {
     TutorialShell shell;
     shell.update(SessionView{}, loadoutScreen(true));
-    shell.update(activeTutorialView(), loadoutScreen(false));
+    shell.update(loadoutGateView(), loadoutScreen(false));
     EXPECT_FALSE(shell.appState().loadout_screen_visited);
 }
 

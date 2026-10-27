@@ -282,7 +282,7 @@ cc_library(
 )
 
 # The tutorial's shell-side state machine (name capture, popups, key-walkthrough open/finish
-# latch, completion write), pure over the published SessionView.
+# latch, completion write, loadout screen visit latch), pure over the published SessionView.
 cc_library(
     name = "shell_state",
     srcs = ["shell_state.cpp"],
@@ -291,12 +291,15 @@ cc_library(
         ":app_state",
         "//src/unbound/shell:session_datums",
         "//src/unbound/ui:tutorial_view",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
     ],
 )
 
-# Test contract: the four independent, monotonic one-shot latches (name capture, key-picker open,
-# walkthrough-finished config write, completion write), "no action outside the tutorial", and
-# appState()'s own view/key_names mirror. Tested without SDL.
+# Test contract: the independent, monotonic one-shot latches (name capture, key-picker open,
+# walkthrough-finished config write, completion write, the loadout screen visit while the loadout
+# gate is open), "no action outside the tutorial", and appState()'s own view/key_names/
+# loadout_picks/pending_loadout mirrors. Tested without SDL.
 cc_test(
     name = "shell_state_test",
     srcs = ["shell_state_test.cc"],
