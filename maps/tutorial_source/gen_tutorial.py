@@ -1108,6 +1108,25 @@ def spawn_zones(zone_list):
     return out
 
 
+CORE_STAND_DEG = 135.0
+CORE_STAND_R = CRATER_R + 2.0
+DEEP_STAND = (-190.0, 24.0)
+
+
+def objectives():
+    """The two flag stands, absolute z (layer 0 lies under the surface, so ground_relative would
+    sink them): CORE (team 1) on the crater wall's top at CORE_STAND_R about CRATER_C toward
+    CORE_STAND_DEG (the rim's NW, in the map's corner), stood at RIM_Z; DEEP (team 2) at
+    DEEP_STAND, north of the start and outside the belt, stood on the quantised surface sample."""
+    a = math.radians(CORE_STAND_DEG)
+    core = [mm(CRATER_C[0] + CORE_STAND_R * math.cos(a)),
+            mm(CRATER_C[1] + CORE_STAND_R * math.sin(a)), mm(RIM_Z)]
+    deep_z = Z_ZERO_MM + quantise(layer_m(2, DEEP_STAND[0], DEEP_STAND[1])) * Z_STEP_MM
+    deep = [mm(DEEP_STAND[0]), mm(DEEP_STAND[1]), deep_z]
+    return [{"kind": "flag_stand", "team": 1, "position_mm": core},
+            {"kind": "flag_stand", "team": 2, "position_mm": deep}]
+
+
 MAP_NAME = "tutorial"
 
 
@@ -1127,7 +1146,7 @@ def build():
         "structures": structures(),
         "zones": zones(),
         "spawn_zones": spawn_zones(zones()),
-        "objectives": [],
+        "objectives": objectives(),
     }
     text = json.dumps(manifest, indent=2) + "\n"
     outputs = {MAP_NAME + ".json": text.encode(), mask_name: png8_bytes(hole_mask())}
