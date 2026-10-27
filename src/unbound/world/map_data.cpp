@@ -350,6 +350,26 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, o.z_mm);
     }
 
+    writeRaw(out, static_cast<std::uint32_t>(map.signs.size()));
+    for (MapSign const& sign : map.signs) {
+        writeRaw(out, static_cast<std::uint8_t>(sign.content.source));
+        writeRaw(out, static_cast<std::uint32_t>(sign.content.text.size()));
+        out.write(sign.content.text.data(), static_cast<std::streamsize>(sign.content.text.size()));
+        writeRaw(out, static_cast<std::uint8_t>(sign.content.weapon));
+        writeRaw(out, static_cast<std::uint8_t>(sign.content.suit));
+        writeRaw(out, sign.x_mm);
+        writeRaw(out, sign.y_mm);
+        writeRaw(out, sign.z_mm);
+        writeRaw(out, sign.height_mm);
+        writeRaw(out, static_cast<std::uint8_t>(sign.yaw_rad.has_value() ? 1 : 0));
+        writeRaw(out, sign.yaw_rad.value_or(0.0));
+        writeRaw(out, sign.color.r);
+        writeRaw(out, sign.color.g);
+        writeRaw(out, sign.color.b);
+        writeRaw(out, sign.color.a);
+        writeRaw(out, sign.max_distance_mm);
+    }
+
     writeRaw(out, map.skybox.face_size);
     if (map.skybox.face_size > 0) {
         out.write(reinterpret_cast<char const*>(map.skybox.rgba.data()),
@@ -622,6 +642,43 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, o.x_mm);
         readRaw(in, o.y_mm);
         readRaw(in, o.z_mm);
+    }
+
+    std::uint32_t sign_count = 0;
+    readRaw(in, sign_count);
+    map.signs.resize(sign_count);
+    for (MapSign& sign : map.signs) {
+        std::uint8_t source = 0;
+        readRaw(in, source);
+        if (source > static_cast<std::uint8_t>(SignSource::k_suit_stats)) {
+            throw std::runtime_error("LoadMap: unknown sign source " +
+                                     std::to_string(static_cast<int>(source)) + " in " + path);
+        }
+        sign.content.source = static_cast<SignSource>(source);
+        std::uint32_t text_len = 0;
+        readRaw(in, text_len);
+        sign.content.text.resize(text_len);
+        if (text_len > 0) in.read(sign.content.text.data(), static_cast<std::streamsize>(text_len));
+        std::uint8_t weapon_byte = 0;
+        readRaw(in, weapon_byte);
+        sign.content.weapon = static_cast<weapon::WeaponType>(weapon_byte);
+        std::uint8_t suit_byte = 0;
+        readRaw(in, suit_byte);
+        sign.content.suit = static_cast<suit::SuitType>(suit_byte);
+        readRaw(in, sign.x_mm);
+        readRaw(in, sign.y_mm);
+        readRaw(in, sign.z_mm);
+        readRaw(in, sign.height_mm);
+        std::uint8_t has_yaw = 0;
+        readRaw(in, has_yaw);
+        double yaw = 0.0;
+        readRaw(in, yaw);
+        if (has_yaw != 0) sign.yaw_rad = yaw;
+        readRaw(in, sign.color.r);
+        readRaw(in, sign.color.g);
+        readRaw(in, sign.color.b);
+        readRaw(in, sign.color.a);
+        readRaw(in, sign.max_distance_mm);
     }
 
     readRaw(in, map.skybox.face_size);
