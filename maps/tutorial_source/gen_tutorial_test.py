@@ -743,5 +743,79 @@ class GenTutorialHoleTest(unittest.TestCase):
             self.assertEqual(g.Z_ZERO_MM + g.quantise(z) * g.Z_STEP_MM, g.mm(z), z)
 
 
+def bearing_deg(a, b):
+    return math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+
+
+def clockwise_from(start_deg, deg):
+    """How far `deg` lies clockwise of `start_deg`, in [0, 360)."""
+    return (start_deg - deg) % 360.0
+
+
+class GenTutorialStopperTest(unittest.TestCase):
+    """Each pillar's stopper segments sweep clockwise from its from clock to its to clock and leave
+    the bearing toward the next leg open."""
+    g = gen_tutorial
+
+    def stopper_angles(self, pillar):
+        cx, cy = pillar["center"]
+        r = self.g.top_radius(pillar)
+        out = []
+        for rec in self.g.pillars():
+            if rec["kind"] != "box":
+                continue
+            px, py = rec["center_mm"][0] / 1000.0, rec["center_mm"][1] / 1000.0
+            if math.hypot(px - cx, py - cy) <= r:
+                out.append(bearing_deg((cx, cy), (px, py)))
+        return out
+
+    def test_segments_cover_the_sweep_from_the_from_clock_one_per_step(self):
+        g = self.g
+        step = g.STOPPER_SWEEP_DEG / g.STOPPER_SEGMENTS
+        for p in g.PILLARS:
+            start = g.clock_deg(p["from_clock"])
+            sweep = clockwise_from(start, g.clock_deg(p["to_clock"]))
+            self.assertAlmostEqual(sweep, g.STOPPER_SWEEP_DEG, msg=p["name"])
+            offsets = sorted(clockwise_from(start, a) for a in self.stopper_angles(p))
+            self.assertEqual(len(offsets), g.STOPPER_SEGMENTS, p["name"])
+            for i, off in enumerate(offsets):
+                # Centres are whole millimetres: a few millidegrees of rounding.
+                self.assertAlmostEqual(off, (i + 0.5) * step, delta=0.05, msg=p["name"])
+
+    def test_the_bearing_toward_the_next_leg_lies_outside_the_sweep(self):
+        g = self.g
+        by_name = {p["name"]: p for p in g.PILLARS}
+        d = by_name["pillar_d"]["center"]
+        pairs = [("pillar_a", by_name["pillar_b"]["center"]),
+                 ("pillar_b", by_name["pillar_c"]["center"]),
+                 ("pillar_c", d),
+                 ("pillar_d", g.ORB_LARGE[:2]),
+                 ("pillar_d", g.ORBS_SMALL[0][:2])]
+        for name, target in pairs:
+            p = by_name[name]
+            start = g.clock_deg(p["from_clock"])
+            off = clockwise_from(start, bearing_deg(p["center"], target))
+            self.assertGreater(off, g.STOPPER_SWEEP_DEG, (name, target))
+
+
+class GenTutorialStyleTest(unittest.TestCase):
+    """The tunnel's structures, the crater wall and the spiral platforms share one grid colour,
+    brighter than the tunnel's fill."""
+    g = gen_tutorial
+
+    def test_tunnel_structures_and_crater_wall_share_one_grid_brighter_than_their_fill(self):
+        g = self.g
+        records = (g.tunnel_walls() + [g.mouth_lintel()] + g.half_pipe() + g.tunnel_floor()
+                   + g.crater_wall())
+        grids = {tuple(r["grid_color"]) for r in records}
+        fills = {tuple(r["fill_color"]) for r in records}
+        self.assertEqual(len(grids), 1)
+        self.assertEqual(len(fills), 1)
+        grid, fill = next(iter(grids)), next(iter(fills))
+        self.assertGreater(sum(grid[:3]), sum(fill[:3]))
+        for r in g.spiral_platforms():
+            self.assertEqual(tuple(r["grid_color"]), grid)
+
+
 if __name__ == "__main__":
     unittest.main()
