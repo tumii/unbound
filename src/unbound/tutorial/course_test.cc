@@ -1021,11 +1021,13 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 // (a) A ski-only run from the house roof, 2 m before the house's own east edge (x -32 m,
 // z 24.1 m) reaches the strip's last rise (x >= 16 m), at least once lands grounded down in the
 // valley (x >= 18 m, z < 6 m), and never reaches the gap zone's west edge -- the k_gap task's
-// own completion zone on the East building's west balcony -- because skiing alone cannot clear
-// the valley. (The run keeps bouncing rather than coming to rest, so this checks the invariant
-// over the whole run rather than the state at one arbitrary cutoff tick.)
+// own completion zone on the East building's west balcony (a run may ski on east along the
+// canyon floor below it) -- because skiing alone cannot clear the valley. (The run keeps bouncing
+// rather than coming to rest, so this checks the invariant over the whole run rather than the state
+// at one arbitrary cutoff tick.)
 TEST(TutorialCourseSimTest, SkiOnlyFromTheRoofNeverReachesTheGapZone) {
     double const gap_west_mm = gapZoneWestEdgeMm();
+    double const gap_bottom_mm = targetZone(Phase::k_gap).z_span.value_or(ZSpanMm{}).min_mm;
     PlayerState state = makeEgo(-32000.0, 24100.0);
     bool reached_lip = false;
     bool landed_in_valley = false;
@@ -1038,7 +1040,7 @@ TEST(TutorialCourseSimTest, SkiOnlyFromTheRoofNeverReachesTheGapZone) {
         if (state.live.body.grounded && xMm(state) >= 18000.0 && zMm(state) < 6000.0) {
             landed_in_valley = true;
         }
-        ASSERT_LT(xMm(state), gap_west_mm)
+        ASSERT_TRUE(xMm(state) < gap_west_mm || zMm(state) < gap_bottom_mm)
             << "ski-only run reached the gap zone at tick " << t << ", x=" << xMm(state);
     }
     EXPECT_TRUE(reached_lip) << "never reached the strip's last rise (x >= 16 m)";
