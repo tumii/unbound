@@ -352,3 +352,19 @@ cc_library(
         "//unbound/common:weapon",
     ],
 )
+
+cc_test(
+    name = "sign_text_test",
+    srcs = ["sign_text_test.cc"],
+    deps = [
+        ":loadout",
+        ":loadout_stats",
+        ":sign_text",
+        "//unbound/common:enum",
+        "//unbound/common:sign_content",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
