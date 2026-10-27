@@ -290,10 +290,10 @@ struct Pillar {
     double from_deg, to_deg;
 };
 std::array<Pillar, 4> const k_pillars = {
-    Pillar{"pillar_a", k_x_a, k_y_n, k_r_a, 90.0, 0.0},
-    Pillar{"pillar_b", k_x_b, k_y_n, k_r_cap, 180.0, 90.0},
-    Pillar{"pillar_c", k_x_b, -k_y_n, k_r_cap, 270.0, 180.0},
-    Pillar{"pillar_d", k_x_a, -k_y_n, k_r_a, 0.0, -90.0},
+    Pillar{"pillar_a", k_x_a, k_y_n, k_r_a, 150.0, -30.0},
+    Pillar{"pillar_b", k_x_b, k_y_n, k_r_cap, 240.0, 60.0},
+    Pillar{"pillar_c", k_x_b, -k_y_n, k_r_cap, -30.0, -210.0},
+    Pillar{"pillar_d", k_x_a, -k_y_n, k_r_a, 60.0, -120.0},
 };
 
 TEST(TutorialMapTest, PillarTopsCapsAndStoppers) {
