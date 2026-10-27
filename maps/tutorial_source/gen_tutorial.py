@@ -121,6 +121,7 @@ PAD_HALF_X = 3.0
 PAD_HALF_Y = 2.0
 PAD_H = 1.0
 PAD_DEPTH = 1.0
+PAD_LIFT = 0.15
 PAD_STYLE = {"fill_color": [0.15, 0.55, 0.95, 1.0], "grid_color": [0.9, 0.95, 1.0, 0.7],
              "outline_color": [1.0, 1.0, 1.0, 1.0]}
 SW_SITE_X_MAX = -4.0
@@ -748,12 +749,13 @@ def leg_a_walls():
 
 def rubber_pads():
     """One box per PAD_XS entry: PAD_HALF_X by PAD_HALF_Y about (x, -Y_N), from LOWLAND_Z -
-    BAND_RIPPLE - PAD_DEPTH up to the terrain pad's top LOWLAND_Z + PAD_H, styled PAD_STYLE, so
-    each pad reads as a flat block with sharp edges."""
+    BAND_RIPPLE - PAD_DEPTH up to PAD_LIFT above the terrain pad's top (LOWLAND_Z + PAD_H +
+    PAD_LIFT), styled PAD_STYLE, so each pad reads as a flat block with sharp edges and its top
+    lies above the terrain mesh everywhere under its footprint."""
     out = []
     for px in PAD_XS:
         record = box(px - PAD_HALF_X, px + PAD_HALF_X, -Y_N - PAD_HALF_Y, -Y_N + PAD_HALF_Y,
-                     LOWLAND_Z - BAND_RIPPLE - PAD_DEPTH, LOWLAND_Z + PAD_H)
+                     LOWLAND_Z - BAND_RIPPLE - PAD_DEPTH, LOWLAND_Z + PAD_H + PAD_LIFT)
         record.update(PAD_STYLE)
         out.append(record)
     return out
