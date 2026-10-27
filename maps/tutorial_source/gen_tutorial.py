@@ -172,6 +172,10 @@ TAG_H = 0.4
 TAG_BACK = 1.2
 TAG_Z = 3.0
 TAG_RANGE = 60.0
+TAG_BLOCK_HALF = 0.85
+TAG_VIEW_DIST = 20.0
+TAG_EYE_H = 1.7
+TAG_ROW_GAP = 0.2
 STATS_H = 0.06
 STATS_Z = 0.75
 STATS_FACE_GAP = 0.03
@@ -181,6 +185,7 @@ SIGN_YAW_SOUTH = -90.0
 LETTER_H = 6.0
 LETTER_COLOR = [0.9, 0.9, 0.95, 1.0]
 LETTER_E_INSET = (8.0, 4.0)
+LETTER_A_BOTTOM = TOP_Z + 40.0
 ARM_KINDS = ("explosive", "impulse", "shock", "rubber")
 SIZED_WEAPONS = ("chaingun", "disc_launcher", "shuriken_launcher", "impaler", "impaler_ex",
                  "grenade_launcher")
@@ -1118,23 +1123,48 @@ def booth_content(name, show):
     return {"weapon": name, "show": show}
 
 
+def tag_y(cy):
+    """The y of a booth's name tag: TAG_BACK north of its pad."""
+    return cy + BOOTH_PAD / 2 + TAG_BACK
+
+
+def ground_tag_zs():
+    """{row y: name tag centre z} for the ground rows BOOTH_ROWS_Y. The southmost row's tags
+    stand TAG_Z over the ground; each row farther north stands so high that, seen from TAG_EYE_H
+    over the ground TAG_VIEW_DIST south of the southmost row's tags, its tag blocks (TAG_BLOCK_HALF
+    half height, room for three lines) clear the nearer row's by TAG_ROW_GAP."""
+    rows = sorted(BOOTH_ROWS_Y)
+    eye_y = tag_y(rows[0]) - TAG_VIEW_DIST
+    eye_z = LOWLAND_Z + TAG_EYE_H
+    out = {rows[0]: LOWLAND_Z + TAG_Z}
+    for near, far in zip(rows, rows[1:]):
+        slope = (out[near] + TAG_BLOCK_HALF - eye_z) / (tag_y(near) - eye_y)
+        bottom = eye_z + slope * (tag_y(far) - eye_y) + TAG_ROW_GAP
+        out[far] = bottom + TAG_BLOCK_HALF
+    return out
+
+
 def signs():
-    """The map's signs: the course letters A-D over their pillars above the stoppers, E over the
+    """The map's signs: the course letters A-D over their pillars above the stoppers (A's
+    bottom at LETTER_A_BOTTOM, clear of leg A's walls on the sight line from the roof spawn), E over the
     roof's south-east part, F over the leaky pipe's middle (LETTER_H, turning to the camera); per
-    booth a name tag on the wall behind it and a stats block on its stand's south face, both
+    booth a name tag on the wall behind it (the ground rows' at ground_tag_zs) and a stats block on its stand's south face, both
     facing south."""
     out = []
     for letter, p in zip("ABCD", PILLARS):
         cx, cy = p["center"]
-        out.append(sign({"text": letter}, cx, cy, TOP_Z + p["stopper_h"] + LETTER_H, LETTER_H,
-                        LETTER_COLOR))
+        z = TOP_Z + p["stopper_h"] + LETTER_H
+        if letter == "A":
+            z = LETTER_A_BOTTOM + LETTER_H / 2
+        out.append(sign({"text": letter}, cx, cy, z, LETTER_H, LETTER_COLOR))
     out.append(sign({"text": "E"}, ROOF_X[1] - LETTER_E_INSET[0], -ROOF_HALF_Y + LETTER_E_INSET[1],
                     TOP_Z + LETTER_H, LETTER_H, LETTER_COLOR))
     fx, fy, fz = (lerp(a, b, 0.5) for a, b in zip(PIPE_A, PIPE_B))
     out.append(sign({"text": "F"}, fx, fy, fz + PIPE_R + LETTER_H, LETTER_H, LETTER_COLOR))
+    ground_zs = ground_tag_zs()
     for name, cx, cy, top in booths():
-        out.append(sign(booth_content(name, "name"), cx, cy + BOOTH_PAD / 2 + TAG_BACK,
-                        top + TAG_Z, TAG_H, BOOTH_COLOR, SIGN_YAW_SOUTH, TAG_RANGE))
+        z = ground_zs[cy] if top == LOWLAND_Z and cy in ground_zs else top + TAG_Z
+        out.append(sign(booth_content(name, "name"), cx, tag_y(cy), z, TAG_H, BOOTH_COLOR, SIGN_YAW_SOUTH, TAG_RANGE))
         out.append(sign(booth_content(name, "stats"), cx,
                         stand_y(cy) - STAND_DEPTH / 2 - STATS_FACE_GAP, top + STATS_Z, STATS_H,
                         STATS_COLOR, SIGN_YAW_SOUTH, STATS_RANGE))
