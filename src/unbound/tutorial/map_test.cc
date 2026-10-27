@@ -1465,7 +1465,7 @@ TEST(TutorialMapZonesTest, TheFinaleZonesExistWithSpansAndABottomSpawn) {
                             [&](SpawnZone const& s) { return s.zone_index == index; }));
 }
 
-TEST(TutorialMapZonesTest, TheBotZonesLieInTheAtriumOnItsFloorWithoutSpawnZones) {
+TEST(TutorialMapZonesTest, TheBotZonesLieInTheHallSouthOfTheFloorsWithoutSpawnZones) {
     for (std::string_view name : {"bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring"}) {
         ASSERT_EQ(zoneCount(name), 1) << name;
         MapZone const& z = zoneNamed(name);
@@ -1484,12 +1484,15 @@ TEST(TutorialMapZonesTest, TheBotZonesLieInTheAtriumOnItsFloorWithoutSpawnZones)
                                  [&](SpawnZone const& s) { return s.zone_index == index; }))
             << name;
     }
-    double const heavy_y = zoneCentre("bot_heavy").y_mm;
-    double const medium_y = zoneCentre("bot_medium_a").y_mm;
-    EXPECT_LT(heavy_y, medium_y);
-    EXPECT_EQ(medium_y, zoneCentre("bot_medium_b").y_mm);
-    EXPECT_LT(medium_y, zoneCentre("bot_ring").y_mm);
+    std::vector<StructurePrimitive> const floors = stripFloors();
+    ASSERT_FALSE(floors.empty());
+    double const south_mm = static_cast<double>(floors[0].center_y_mm - floors[0].half_y_mm);
+    for (std::string_view name : {"bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring"}) {
+        EXPECT_NEAR(zoneCentre(name).y_mm, south_mm - 87000.0, 1.0) << name;
+    }
+    EXPECT_LT(zoneCentre("bot_heavy").x_mm, zoneCentre("bot_medium_a").x_mm);
     EXPECT_LT(zoneCentre("bot_medium_a").x_mm, zoneCentre("bot_medium_b").x_mm);
+    EXPECT_LT(zoneCentre("bot_medium_b").x_mm, zoneCentre("bot_ring").x_mm);
 }
 
 /// \brief The point at radius CRATER_R - PLATFORM_W / 2 and mid-angle of platform `k`, metres.
