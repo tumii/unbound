@@ -49,7 +49,8 @@ struct ModelRenderResult {
 // name/map/player-count (the out-of-band k_server_info protocol).
 //
 // Endpoints:
-//   GET  /                       the config UI page (embedded HTML/JS). The page carries the
+//   GET  /                       the config UI page (config_page/config_page.html, embedded at
+//                                 build time). The page carries the
 //                                 watch view's projectile colour table as the literal text
 //                                 "const overviewProjectileRgb = [" followed by one "[r, g, b]"
 //                                 row per weapon::ProjectileType byte from 0 to k_count - 1 in
