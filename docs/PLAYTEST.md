@@ -571,6 +571,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Leg E: try the large orb alone, and the two small orbs.
   - The tunnel and the crater: orange grid lines on dark surfaces, like the skatepark's canyons; the sill at the tunnel mouth is plain grey.
   - M after leg E: the roof and the pillars show large discs; clicking anywhere on them is taken, and the roof_edge disc picks roof_edge, not the roof.
+- P-MOD-24 Tutorial armory strips (tutorial from k_armory, 3D, 720p and 1080p for the texts):
+  - Ride the pipe: you land on a 5 m wide teal top floor along the north wall and walk west past the side arms. Also ride it holding no key: do you stop inside the pipe's end (Wrong if you must step forward to leave it)?
+  - Drop west onto the small floor: its light armour booth is at its west end; the medium and large floors likewise.
+  - The bots fly south of the floors: you can hit them from every floor; nothing blocks the view.
+  - The tunnel entrance is under the large floor at the west end.
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
