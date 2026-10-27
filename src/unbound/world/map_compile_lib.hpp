@@ -124,7 +124,7 @@ struct ManifestSpec {
     std::vector<ZonePlacement> zone_placements;            // one per spawn zone, same order
     std::vector<MapObjective> objectives;                  // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
-    std::vector<MapSign> signs;  ///< "signs": text signs in manifest order, never mirror-expanded
+    std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
     std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;      // absent = no skybox
     bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
