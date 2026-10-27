@@ -410,5 +410,74 @@ TEST(AttachFlowModesTest, AClampedSessionNeverLocksInAnyMode) {
     }
 }
 
+// -- Smoke: the tutorial's first leg-A wall ---------------------------------------------------
+
+GameMap const& tutorialMap() {
+    static GameMap const k_map = loadMap("maps/tutorial.fpsmap");
+    return k_map;
+}
+
+/// \brief The plan bounding box of the tutorial zone named `name`. \pre It exists.
+RegionAabbMm zoneBox(std::string_view name) {
+    GameMap const& map = tutorialMap();
+    MapZone const& zone = *std::find_if(map.zones.begin(), map.zones.end(),
+                                        [&](MapZone const& z) { return z.name == name; });
+    return planShapeAabbMm(zone.footprint, map.region_points);
+}
+
+/// \brief The tutorial's leg-A walls (boxes whose lower edge is at least 5 m above the 36 m top
+///   floor, centred between the roof's north edge and pillar A's south edge), south to north.
+std::vector<StructurePrimitive> legAWalls() {
+    constexpr double k_top_z_mm = 36'000.0;
+    double const roof_north = zoneBox("roof").max_y_mm;
+    double const a_south = zoneBox("pillar_a").min_y_mm;
+    std::vector<StructurePrimitive> walls;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_box) continue;
+        if (st.center_z_mm - st.half_z_mm < k_top_z_mm + 5000.0) continue;
+        if (st.center_y_mm <= roof_north || st.center_y_mm >= a_south) continue;
+        walls.push_back(st);
+    }
+    std::sort(walls.begin(), walls.end(),
+              [](StructurePrimitive const& a, StructurePrimitive const& b) {
+                  return a.center_y_mm < b.center_y_mm;
+              });
+    return walls;
+}
+
+/// \brief Whether wall `w` lies west of the line from the roof's NE corner to pillar A's centre
+///   (its rider face is then its east face).
+bool westOfLegALine(StructurePrimitive const& w) {
+    RegionAabbMm const roof = zoneBox("roof");
+    RegionAabbMm const a = zoneBox("pillar_a");
+    double const a_x = (a.min_x_mm + a.max_x_mm) / 2.0;
+    double const a_y = (a.min_y_mm + a.max_y_mm) / 2.0;
+    double const t = (w.center_y_mm - roof.max_y_mm) / (a_y - roof.max_y_mm);
+    return w.center_x_mm < roof.max_x_mm + t * (a_x - roof.max_x_mm);
+}
+
+TEST(AttachFlowTutorialTest, SkiAndForwardAlongTheFirstLegAWallLockOnIt) {
+    std::vector<StructurePrimitive> const walls = legAWalls();
+    ASSERT_FALSE(walls.empty());
+    StructurePrimitive const& w = walls.front();
+    bool const west = westOfLegALine(w);
+    double const face_x = west ? w.center_x_mm + w.half_x_mm : w.center_x_mm - w.half_x_mm;
+    PlayerState start = bodyAt(suit::SuitType::k_light, face_x + (west ? 1000.0 : -1000.0),
+                               w.center_y_mm - w.half_y_mm + 1000.0,
+                               w.center_z_mm - w.half_z_mm + 2000.0, west ? -2000.0 : 2000.0, 0.0);
+    start.live.body.velocity.y = 10'000 * mm / s;
+    Flow f{tutorialMap(), start};
+    f.yaw = k_along_wall_yaw;
+    bool locked = false;
+    for (int t = 0; t < 100 && !locked; ++t) {
+        f.once(levelsOf({k_ski, k_fwd}));
+        locked = f.locked();
+    }
+    ASSERT_TRUE(locked);
+    double const r = radiusMm(suit::SuitType::k_light);
+    double const gap = west ? xMm(f.state) - face_x - r : face_x - xMm(f.state) - r;
+    EXPECT_LE(gap, k_reach_mm);
+}
+
 }  // namespace
 }  // namespace unbound
