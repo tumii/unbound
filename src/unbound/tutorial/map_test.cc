@@ -1317,6 +1317,56 @@ TEST(TutorialMapPhysicsTest, EverySuitDashesAcrossThePipeHole) {
     }
 }
 
+/// \brief The speed `suit` has entering segment 4 when it starts at the mouth with a push and
+///   holds forward and ski (as EverySuitDashesAcrossThePipeHole measures it), mm/s; 0 if never.
+double pipeEntrySpeed(suit::SuitType suit) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    std::vector<course_dims::Sample> const lead = ridePipe(suit, 0.5 * seg, 3000.0, std::nullopt);
+    auto const at4 = std::find_if(lead.begin(), lead.end(), [&](course_dims::Sample const& x) {
+        return pipeT(x.x_mm, x.y_mm) >= 4.0 * seg;
+    });
+    return at4 == lead.end() ? 0.0 : std::hypot(at4->vx_mm_s, at4->vy_mm_s, at4->vz_mm_s);
+}
+
+/// \brief Whether some sample stands on the pipe floor (grounded, not below it) at plan fraction
+///   >= t_min.
+bool groundedInPipeFrom(std::vector<course_dims::Sample> const& samples, double t_min) {
+    return std::any_of(samples.begin(), samples.end(), [&](course_dims::Sample const& x) {
+        double const t = pipeT(x.x_mm, x.y_mm);
+        return x.grounded && t >= t_min && t <= 1.0 &&
+               static_cast<double>(x.z_mm) / 1000.0 > pipeAxisZ(t) - k_pipe_r - 0.5;
+    });
+}
+
+// The lesson needs the dash: a light rider at the same entry speed that only holds forward and ski
+// drops into the hole and never stands on segment 10's floor.
+TEST(TutorialMapPhysicsTest, ALightRiderWithoutADashFallsIntoThePipeHole) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    double const speed = pipeEntrySpeed(suit::SuitType::k_light);
+    ASSERT_GT(speed, 0.0) << "test setup: the light rider never reached segment 4";
+    std::vector<course_dims::Sample> const samples =
+        ridePipe(suit::SuitType::k_light, 5.0 * seg, speed, std::nullopt);
+    ASSERT_TRUE(std::any_of(samples.begin(), samples.end(), [&](course_dims::Sample const& x) {
+        return pipeT(x.x_mm, x.y_mm) >= 7.0 * seg;
+    })) << "test setup: the rider must reach the hole";
+    EXPECT_FALSE(groundedInPipeFrom(samples, 10.0 * seg));
+}
+
+// The catch segment past the hole does not stop a rider: from its start, every suit holding
+// forward and ski reaches segment 10's floor.
+TEST(TutorialMapPhysicsTest, EverySuitRidesFromTheCatchSegmentIntoSegmentTen) {
+    double const seg = 1.0 / static_cast<double>(k_pipe_segments);
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const speed = pipeEntrySpeed(s);
+        ASSERT_GT(speed, 0.0) << "suit " << static_cast<int>(s);
+        std::vector<course_dims::Sample> const samples = ridePipe(
+            s, (static_cast<double>(k_pipe_catch_segment) + 0.05) * seg, speed, std::nullopt);
+        ASSERT_FALSE(samples.empty());
+        EXPECT_TRUE(groundedInPipeFrom(samples, 10.0 * seg)) << "suit " << static_cast<int>(s);
+    }
+}
+
 TEST(TutorialMapArmoryTest, ThePipeStaysClearOfTheTwoDSlice) {
     for (StructurePrimitive const& arc : pipeArcs()) {
         double const half = arc.length_mm / 2.0;
