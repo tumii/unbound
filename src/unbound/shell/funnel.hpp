@@ -58,7 +58,8 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
 /// \brief Takes `loadout` (from saved row `index`, unset for a loadout with no row) for the next
 ///   spawn; returns false and changes nothing when ui::suitAllowedForTeam refuses its suit for
 ///   the funnel's team (team 0 when none is picked).
-/// \detail Sets pending_loadout and pending_loadout_index, confirms the funnel's loadout step
+/// \detail Sets pending_loadout and pending_loadout_index, adds one to loadout_picks, confirms the
+/// funnel's loadout step
 ///   (ui::confirmLoadout, a no-op before a team pick or while watching), and, while the view's
 ///   body waits for SPAWN NOW (heldForRelease), sets death.loadout_repick_pending.
 bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
