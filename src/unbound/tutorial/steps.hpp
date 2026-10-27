@@ -245,6 +245,9 @@ struct Step {
     /// The course zone a director (re)spawn of the ego faces while this step is active; empty =
     /// the row's target_zone (see faceZoneName).
     std::string_view face_zone;
+    /// The text of the map sign that glows while this step is active (a k_text MapSign), empty =
+    /// none: k_leg_a..k_leg_e "A".."E", k_pipe and k_armory "F".
+    std::string_view sign;
 };
 
 namespace steps_detail {
@@ -501,7 +504,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .opens = unlockBit(Unlock::k_attach),
      .weapons = steps_detail::k_w2,
      .spawn_slot = 1,
-     .hint = "You did not ride a wall on the way. Press {respawn} to try again from the roof."},
+     .hint = "You did not ride a wall on the way. Press {respawn} to try again from the roof.",
+     .sign = "A"},
     {.phase = Phase::k_leg_b,
      .task = "Blast-jump to pillar B",
      .message = "Pillar B lies far to the west. The disc launcher is in your hand: fire it at "
@@ -513,7 +517,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .pickable = true,
      .weapons = steps_detail::k_w2,
      .spawn_slot = 2,
-     .hint = "That landing had no blast jump. Press {respawn} to try again from pillar A."},
+     .hint = "That landing had no blast jump. Press {respawn} to try again from pillar A.",
+     .sign = "B"},
     {.phase = Phase::k_leg_c,
      .task = "Ski to pillar C",
      .message = "Pillar C stands south across the valley. Ski down into it with {down}, let "
@@ -525,7 +530,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .weapons = steps_detail::k_w2,
      .spawn_slot = 2,
      .hint = "Out of energy in the valley? Ski downhill without jetting and keep the jet for "
-             "the climb. Press {respawn} to go back to pillar B."},
+             "the climb. Press {respawn} to go back to pillar B.",
+     .sign = "C"},
     {.phase = Phase::k_leg_d,
      .task = "Bounce up to pillar D",
      .message = "Your arm now throws rubber grenades: where one bursts, the ground bounces you "
@@ -538,7 +544,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .pickable = true,
      .weapons = steps_detail::k_w3,
      .spawn_slot = 2,
-     .hint = "You reached D without a rubber bounce. Press {respawn} to try again from pillar C."},
+     .hint = "You reached D without a rubber bounce. Press {respawn} to try again from pillar C.",
+     .sign = "D"},
     {.phase = Phase::k_leg_e,
      .task = "Swing back to the roof",
      .message = "Your arm now holds a grappling hook. Two ways lead back to the roof: one big orb "
@@ -551,7 +558,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .pickable = true,
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2,
-     .hint = "You reached the roof without the hook. Press {respawn} to try again from pillar D."},
+     .hint = "You reached the roof without the hook. Press {respawn} to try again from pillar D.",
+     .sign = "E"},
     {.phase = Phase::k_map,
      .task = "Pick a restart spot on the map",
      .message = "Press {map} for the map. First pick a suit: 1 light, 2 medium, 3 heavy. Then "
@@ -572,7 +580,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .rule = CompletionRule::k_in_zone,
      .task_group = 8,
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .sign = "F"},
     {.phase = Phase::k_armory,
      .task = "Ride the pipe to the armory",
      .message = "Ride the pipe down. Its open quarter turns every few metres, and halfway down "
@@ -585,7 +594,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .weapons = steps_detail::k_w4,
      .spawn_slot = 2,
      .hint = "You crossed the pipe without a dash over the hole. Press {respawn} to try again "
-             "from the roof."},
+             "from the roof.",
+     .sign = "F"},
     {.phase = Phase::k_booths,
      .task = "Take a weapon from a booth",
      .message = "This is the armory. Step onto a booth to take its weapon: side arms on this "

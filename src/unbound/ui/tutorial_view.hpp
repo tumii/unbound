@@ -168,6 +168,9 @@ struct TutorialView {
     bool show_energy_bar = false;
     bool show_health_bars = false;
     std::optional<TutorialMarker> marker;
+    /// \brief The map sign that glows: index into the map's signs of the active row's letter
+    ///   (CourseMap::lit_sign); nullopt for a row without one and once completed.
+    std::optional<std::size_t> lit_sign;
     /// \brief One prop per live booth (tutorial/course.hpp's booths(), in that order; the light
     ///   armour only while the ego is not light), from the first view on once booths are live
     ///   (the active phase is k_booths or later, or `completed`); empty before that and outside a
