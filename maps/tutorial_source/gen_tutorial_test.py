@@ -256,7 +256,8 @@ class GenTutorialRoundOneTest(unittest.TestCase):
 
 
 class GenTutorialArmoryTest(unittest.TestCase):
-    """sw_building, pipe_gap_clocks, leaky_pipe, booths and booth_pads against their docstrings."""
+    """sw_building, pipe_gap_clocks, leaky_pipe, booths and booth_stands against their
+    docstrings."""
 
     def test_strip_floors_carry_the_strip_floor_style_and_other_slabs_do_not(self):
         g = gen_tutorial
@@ -372,35 +373,42 @@ class GenTutorialArmoryTest(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
         strip_mid = (g.STRIP_Y[0] + g.STRIP_Y[1]) / 2
         rows = {}
-        for name, x, y, top in booths:
-            if top == g.LOWLAND_Z:
-                self.assertIn(y, g.BOOTH_ROWS_Y, name)
-            else:
+        for name, x, y, top, facing in booths:
+            if facing is None:
+                continue
+            if top != g.LOWLAND_Z:
                 self.assertIn(top, g.FLOOR_TOPS, name)
                 self.assertEqual(y, strip_mid, name)
-            rows.setdefault((top, y), []).append(x)
+                self.assertEqual(facing, "south", name)
+                rows.setdefault(top, []).append(x)
         for key, xs in rows.items():
             for a, b in zip(xs, xs[1:]):
                 self.assertAlmostEqual(a - b, g.BOOTH_DX, msg=key)
-        suits = [(n, top) for n, _, _, top in booths if n.startswith("suit_")]
-        self.assertEqual(suits, [("suit_light", g.FLOOR_TOPS[2]), ("suit_medium", g.FLOOR_TOPS[1]),
-                                 ("suit_heavy", g.FLOOR_TOPS[0])])
+        firsts = {top: n for n, _, _, top, f in reversed(booths) if f and top != g.LOWLAND_Z}
+        self.assertEqual(firsts[g.FLOOR_TOPS[2]], "suit_light")
+        self.assertEqual(firsts[g.FLOOR_TOPS[1]], "suit_medium")
+        self.assertEqual(firsts[g.FLOOR_TOPS[0]], "suit_heavy")
+        self.assertNotIn(g.NICHE_BOOTH, [n for n, _, _, top, _ in booths
+                                         if top == g.FLOOR_TOPS[3]])
 
-    def test_booth_pads_sit_on_their_floor_under_each_booth(self):
+    def test_booth_stands_stand_behind_each_facing_booth_and_leave_the_zone_clear(self):
         g = gen_tutorial
-        booths = g.booths()
-        pads = g.booth_pads()
-        self.assertEqual(len(pads), len(booths))
-        for (name, x, y, top), pad in zip(booths, pads):
-            self.assertEqual(pad["center_mm"][:2], [g.mm(x), g.mm(y)], name)
-            self.assertEqual(pad["center_mm"][2] - pad["half_mm"][2], g.mm(top), name)
-            self.assertEqual(2 * pad["half_mm"][2], g.mm(g.BOOTH_PAD_H), name)
-            self.assertEqual(2 * pad["half_mm"][0], g.mm(g.BOOTH_PAD), name)
-            self.assertEqual(pad["fill_color"], g.BOOTH_COLOR, name)
+        facing = [b for b in g.booths() if b[4] is not None]
+        stands = g.booth_stands()
+        self.assertEqual(len(stands), len(facing))
+        h = g.BOOTH_PAD / 2
+        for (name, x, y, top, f), stand in zip(facing, stands):
+            cx, cy, cz = stand["center_mm"]
+            hx, hy, hz = stand["half_mm"]
+            self.assertEqual(cz - hz, g.mm(top), name)
+            if f == "south":
+                self.assertGreaterEqual(cy - hy, g.mm(y + h), name)
+            else:
+                self.assertLessEqual(cx + hx, g.mm(x - h), name)
 
     def test_every_booth_has_a_course_zone(self):
         names = [z.get("name") for z in gen_tutorial.zones()]
-        for name, _, _, _ in gen_tutorial.booths():
+        for name, _, _, _, _ in gen_tutorial.booths():
             self.assertEqual(names.count("booth_" + name), 1, name)
 
 

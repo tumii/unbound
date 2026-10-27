@@ -354,7 +354,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         suit::SuitType const suit = ego->spawn.suit_type;
         Booth const& booth = booths()[index];
         bool applied = false;
-        if (booth.kind == BoothKind::k_weapon) {
+        if (booth.kind != BoothKind::k_suit) {
             BoothResult const result = boothEquip(booth, suit, set, slot);
             if (result.refusal == BoothRefusal::k_needs_medium) {
                 m_tutor_lines.push_back("The " + std::string(suit::name(suit)) +
@@ -367,7 +367,8 @@ void TutorialDirector::applyBooths(GameServer& server) {
                           "large-weapons floor."
                         : "Only the heavy suit carries large weapons. The heavy armour is on this "
                           "floor.");
-            } else if (weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_arm) {
+            } else if (booth.kind == BoothKind::k_arm_weapon ||
+                       weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_arm) {
                 if (slot == k_arm_slot) {
                     (void)server.setAgentWeapons(0, ego->spawn.loadout.weapons,
                                                  defaultSpawnSlot(ego->spawn.loadout.weapons));
@@ -384,6 +385,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         }
         if (!applied) continue;
         m_booth_used = true;
+        if (std::optional<ui::TutorialPopupKind> const kind = boothPopup(booth)) raisePopup(*kind);
         for (PlayerState const& a : server.state().agents) {
             if (a.spawn.agent_id != 0) continue;
             std::array<weapon::WeaponType, k_inventory_slot_count> tools = a.spawn.loadout.weapons;

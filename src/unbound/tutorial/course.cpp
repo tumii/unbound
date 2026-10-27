@@ -88,10 +88,25 @@ static_assert(static_cast<std::size_t>(weapon::WeaponType::k_flag_throw) + 1 ==
 constexpr std::size_t k_weapon_booth_count =
     static_cast<std::size_t>(weapon::WeaponType::k_flag_throw) - 1;
 
+/// \brief The number of k_arm_weapon booths: every small-category weapon.
+constexpr std::size_t countSmallWeapons() {
+    std::size_t n = 0;
+    for (std::size_t i = 1; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        if (weapon::category(static_cast<weapon::WeaponType>(i)) ==
+            weapon::WeaponCategoryType::k_small) {
+            ++n;
+        }
+    }
+    return n;
+}
+
+/// \brief The number of booths: the weapon booths, the three armours, the arm-weapon booths.
+constexpr std::size_t k_booth_count = k_weapon_booth_count + 3 + countSmallWeapons();
+
 /// \brief The booths() table: every weapon from k_melee up to (not including) k_flag_throw, then
-///   the three armours.
-constexpr std::array<Booth, k_weapon_booth_count + 3> makeBooths() {
-    std::array<Booth, k_weapon_booth_count + 3> out{};
+///   the three armours, then one arm booth per small-category weapon.
+constexpr std::array<Booth, k_booth_count> makeBooths() {
+    std::array<Booth, k_booth_count> out{};
     for (std::size_t i = 0; i < k_weapon_booth_count; ++i) {
         out[i] = Booth{BoothKind::k_weapon, static_cast<weapon::WeaponType>(i + 1),
                        suit::SuitType::k_light};
@@ -102,10 +117,17 @@ constexpr std::array<Booth, k_weapon_booth_count + 3> makeBooths() {
         Booth{BoothKind::k_suit, weapon::WeaponType::k_none, suit::SuitType::k_medium};
     out[k_weapon_booth_count + 2] =
         Booth{BoothKind::k_suit, weapon::WeaponType::k_none, suit::SuitType::k_heavy};
+    std::size_t next = k_weapon_booth_count + 3;
+    for (std::size_t i = 1; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (weapon::category(w) == weapon::WeaponCategoryType::k_small) {
+            out[next++] = Booth{BoothKind::k_arm_weapon, w, suit::SuitType::k_light};
+        }
+    }
     return out;
 }
 
-constexpr std::array<Booth, k_weapon_booth_count + 3> k_booths = makeBooths();
+constexpr std::array<Booth, k_booth_count> k_booths = makeBooths();
 
 /// \brief The inventory slot a weapon booth fills: by weapon::category.
 std::size_t boothSlot(weapon::WeaponType w) {
@@ -131,13 +153,17 @@ std::span<Booth const> booths() { return k_booths; }
 
 std::string boothZoneName(Booth const& b) {
     if (b.kind == BoothKind::k_suit) return "booth_suit_" + std::string(suit::name(b.suit));
+    if (b.kind == BoothKind::k_arm_weapon)
+        return "booth_arm_" + std::string(weapon::name(b.weapon));
     return "booth_" + std::string(weapon::name(b.weapon));
 }
 
 BoothResult boothEquip(Booth const& booth, suit::SuitType suit,
                        std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
                        std::uint8_t current_slot) {
-    std::size_t const slot = boothSlot(booth.weapon);
+    std::size_t const slot = booth.kind == BoothKind::k_arm_weapon
+                                 ? static_cast<std::size_t>(InventorySlot::k_arm)
+                                 : boothSlot(booth.weapon);
     std::array<weapon::WeaponType, k_inventory_slot_count> next = weapons;
     next[slot] = booth.weapon;
     if (validateLoadout(Loadout{suit, next})) {
@@ -149,6 +175,30 @@ BoothResult boothEquip(Booth const& booth, suit::SuitType suit,
                                     ? BoothRefusal::k_needs_medium
                                     : BoothRefusal::k_needs_heavy;
     return BoothResult{reason, weapons, current_slot};
+}
+
+std::optional<ui::TutorialPopupKind> boothPopup(Booth const& booth) {
+    if (booth.kind == BoothKind::k_suit) return std::nullopt;
+    weapon::WeaponType const w = booth.weapon;
+    if (w == weapon::WeaponType::k_shock_lance) return ui::TutorialPopupKind::k_shock_payload;
+    if (weapon::isArmThrowable(w)) {
+        if (weapon::payload(w) == weapon::PayloadType::k_shock) {
+            return ui::TutorialPopupKind::k_shock_payload;
+        }
+        if (weapon::payload(w) == weapon::PayloadType::k_impulse) {
+            return ui::TutorialPopupKind::k_impulse_payload;
+        }
+        return std::nullopt;
+    }
+    if (w == weapon::WeaponType::k_protector) return ui::TutorialPopupKind::k_protector;
+    if (w == weapon::WeaponType::k_marker) return ui::TutorialPopupKind::k_marker;
+    bool const to_arm = booth.kind == BoothKind::k_arm_weapon ||
+                        boothSlot(w) == static_cast<std::size_t>(InventorySlot::k_arm);
+    ArmItem const item = armItemForWeapon(w);
+    if (to_arm && (item == ArmItem::k_weapon || item == ArmItem::k_grapple)) {
+        return ui::TutorialPopupKind::k_arm_weapons;
+    }
+    return std::nullopt;
 }
 
 BoothResult suitSwapWeapons(std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,

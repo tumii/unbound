@@ -598,11 +598,13 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .sign = "F"},
     {.phase = Phase::k_booths,
      .task = "Take a weapon from a booth",
-     .message = "This is the armory. Step onto a booth to take its weapon: side arms on this "
-                "floor, then small, medium and large weapons on the floors stepping down to the "
-                "west, melee and throwables on the ground. Bigger weapons need heavier armour: "
-                "each of those floors has its armour booth at its west end. The floors are open "
-                "to the hall; jet up from there.",
+     .message = "This is the armory. Step into a booth's outline to take what it shows. Side "
+                "arms are on this floor; small, medium and large weapons on the floors stepping "
+                "down to the west, each with its armour booth first in line -- bigger weapons "
+                "need heavier armour. On the ground: grenades and mines by payload below the "
+                "medium floor with the melee weapons in front, and turrets, rail gun, hook and "
+                "arm guns along the west wall. The floors are open to the hall; jet up from "
+                "there.",
      .rule = CompletionRule::k_booth_used,
      .entry = EntryEffect::k_spawn_bots,
      .task_group = 8,

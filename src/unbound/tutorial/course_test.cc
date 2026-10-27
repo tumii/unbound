@@ -1288,7 +1288,7 @@ constexpr std::uint8_t k_base_slot = 1;
 Booth weaponBooth(W w) { return Booth{.kind = BoothKind::k_weapon, .weapon = w}; }
 Booth suitBooth(suit::SuitType s) { return Booth{.kind = BoothKind::k_suit, .suit = s}; }
 
-TEST(BoothsTest, OnePerWeaponExceptNoneAndFlagInWeaponOrderThenLightMediumHeavyArmour) {
+TEST(BoothsTest, OnePerWeaponExceptNoneAndFlagInWeaponOrderThenArmoursThenSmallArmWeapons) {
     std::vector<std::pair<BoothKind, int>> expected;
     for (std::size_t i = 0; i < toUnderlying(W::k_count); ++i) {
         auto const w = static_cast<W>(i);
@@ -1298,10 +1298,15 @@ TEST(BoothsTest, OnePerWeaponExceptNoneAndFlagInWeaponOrderThenLightMediumHeavyA
     for (suit::SuitType const s : k_suits_lmh) {
         expected.emplace_back(BoothKind::k_suit, static_cast<int>(s));
     }
+    for (std::size_t i = 0; i < toUnderlying(W::k_count); ++i) {
+        auto const w = static_cast<W>(i);
+        if (w == W::k_none || weapon::category(w) != weapon::WeaponCategoryType::k_small) continue;
+        expected.emplace_back(BoothKind::k_arm_weapon, static_cast<int>(i));
+    }
     std::vector<std::pair<BoothKind, int>> actual;
     for (Booth const& b : booths()) {
-        actual.emplace_back(b.kind, b.kind == BoothKind::k_weapon ? static_cast<int>(b.weapon)
-                                                                  : static_cast<int>(b.suit));
+        actual.emplace_back(b.kind, b.kind != BoothKind::k_suit ? static_cast<int>(b.weapon)
+                                                                : static_cast<int>(b.suit));
     }
     EXPECT_EQ(actual, expected);
 }
@@ -1314,9 +1319,10 @@ TEST(BoothZoneNameTest, NamesThePistolAndTheMediumArmourAsDocumented) {
 TEST(BoothZoneNameTest, EveryBoothFollowsThePrefixRuleAndNamesAreUnique) {
     std::vector<std::string> names;
     for (Booth const& b : booths()) {
-        std::string const expected = b.kind == BoothKind::k_weapon
-                                         ? "booth_" + std::string(weapon::name(b.weapon))
-                                         : "booth_suit_" + std::string(suit::name(b.suit));
+        std::string const expected =
+            b.kind == BoothKind::k_weapon       ? "booth_" + std::string(weapon::name(b.weapon))
+            : b.kind == BoothKind::k_arm_weapon ? "booth_arm_" + std::string(weapon::name(b.weapon))
+                                                : "booth_suit_" + std::string(suit::name(b.suit));
         EXPECT_EQ(boothZoneName(b), expected);
         names.push_back(boothZoneName(b));
     }
