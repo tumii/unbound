@@ -574,8 +574,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .face_zone = "pipe_mouth"},
     {.phase = Phase::k_pipe,
      .task = "Find the pipe",
-     .message = "From the roof's south-west corner a leaky pipe runs down into the big building in "
-                "the south-west: the armory. Go to its mouth.",
+     .message = "From the roof's south-west corner a leaky pipe -- the F -- runs down into the big "
+                "building in the south-west: the armory. Go to its mouth.",
      .target_zone = "pipe_mouth",
      .rule = CompletionRule::k_in_zone,
      .task_group = 8,
