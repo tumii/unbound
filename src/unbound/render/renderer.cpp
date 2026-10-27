@@ -27,6 +27,7 @@
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/shield_regen.hpp"
 #include "src/unbound/render/ski_dish.hpp"
+#include "src/unbound/render/slice_ground.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -679,25 +680,42 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
     // can miss the visible window entirely.
     double const center_s = (window_width / 2.0 - camera.origin_screen_x) / camera.pixels_per_mm;
 
-    std::vector<SDL_FPoint> curve_points;
-    curve_points.reserve(k_samples + 1);
-    for (int i = 0; i <= k_samples; ++i) {
-        double const s = center_s - half_width_mm + (2.0 * half_width_mm) * i / k_samples;
-        double const world_x = slice.origin.x + slice.direction.x * s;
-        double const world_y = slice.origin.y + slice.direction.y * s;
-        GroundSample const ground = sampleGround(map, world_x * mm, world_y * mm);
-        curve_points.push_back(worldToScreen(camera, s, ground.height_mm.numerical_value_in(mm)));
-    }
+    std::vector<render::SliceColumn> const columns = render::sliceGroundColumns(
+        map, slice, center_s - half_width_mm, center_s + half_width_mm, k_samples);
+    float const window_bottom = static_cast<float>(window_height);
+    auto const screen_y = [&](render::SliceColumn const& column, std::optional<double> z_mm,
+                             float unbounded) {
+        if (!z_mm) return unbounded;
+        return std::clamp(worldToScreen(camera, column.s_mm, *z_mm).y, 0.0F, window_bottom);
+    };
 
-    // Solid-looking fill: a vertical curtain from the curve down to the
-    // bottom of the window.
     SDL_SetRenderDrawColor(renderer, 70, 60, 55, 255);
-    for (SDL_FPoint const& p : curve_points) {
-        SDL_RenderLine(renderer, p.x, p.y, p.x, static_cast<float>(window_height));
+    for (render::SliceColumn const& column : columns) {
+        float const x = worldToScreen(camera, column.s_mm, 0.0).x;
+        for (render::SliceSpan const& span : column.spans) {
+            SDL_RenderLine(renderer, x, screen_y(column, span.top_mm, 0.0F), x,
+                           screen_y(column, span.bottom_mm, window_bottom));
+        }
     }
 
     SDL_SetRenderDrawColor(renderer, 150, 140, 130, 255);
-    SDL_RenderLines(renderer, curve_points.data(), static_cast<int>(curve_points.size()));
+    for (std::size_t i = 1; i < columns.size(); ++i) {
+        render::SliceColumn const& left = columns[i - 1];
+        render::SliceColumn const& right = columns[i];
+        if (left.spans.size() != right.spans.size()) continue;
+        for (std::size_t k = 0; k < left.spans.size(); ++k) {
+            for (bool const top : {true, false}) {
+                std::optional<double> const a =
+                    top ? left.spans[k].top_mm : left.spans[k].bottom_mm;
+                std::optional<double> const b =
+                    top ? right.spans[k].top_mm : right.spans[k].bottom_mm;
+                if (!a || !b) continue;
+                SDL_FPoint const p = worldToScreen(camera, left.s_mm, *a);
+                SDL_FPoint const q = worldToScreen(camera, right.s_mm, *b);
+                SDL_RenderLine(renderer, p.x, p.y, q.x, q.y);
+            }
+        }
+    }
 }
 
 namespace {
