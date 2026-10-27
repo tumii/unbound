@@ -1131,10 +1131,12 @@ def zones():
 
 
 def spawn_zones(zone_list):
-    """A team-0 spawn circle of SPAWN_RADIUS per anchor, linked by index to its course zone in
-    `zone_list` and spanning its surface +- SPAWN_HALF_SPAN: start, step, bowl_exit, building,
-    gap, boss, room_4, roof, roof_edge, top_floor (at TOP_FLOOR_SPAWN on the top floor slab),
-    volcano_bottom (at CRATER_C on the crater floor) and each pillar top."""
+    """A team-0 spawn zone per anchor, linked by index to its course zone in `zone_list` and
+    spanning its surface +- SPAWN_HALF_SPAN: start, step, bowl_exit, building, gap, boss, room_4,
+    roof_edge (at ROOF_EDGE_SPAWN) and top_floor (at TOP_FLOOR_SPAWN on the top floor slab) a
+    circle of SPAWN_RADIUS; roof the polygon of the roof inset by 1 m (ROOF_X, ROOF_HALF_Y);
+    volcano_bottom a circle of VOLCANO_BOTTOM_R - 1 m about CRATER_C on the crater floor; each
+    pillar top a circle of top_radius - 1 m about its centre."""
     index = {z["name"]: i for i, z in enumerate(zone_list)}
     house_top = OLD_HOUSE["center"][2] + OLD_HOUSE["half"][2]
     room_4 = ROOMS[3]["x"]
@@ -1146,14 +1148,16 @@ def spawn_zones(zone_list):
         ("gap", (62.0, 0.0), FLOOR_Z),
         ("boss", ((BOSS_X[0] + BOSS_X[1]) / 2, 0.0), FLOOR_Z),
         ("room_4", ((3 * room_4[0] + room_4[1]) / 4, 0.0), FLOOR_Z),
-        ("roof", (100.0, 0.0), TOP_Z),
+        ("roof", poly(ROOF_X[0] + 1, ROOF_X[1] - 1, -ROOF_HALF_Y + 1, ROOF_HALF_Y - 1), TOP_Z),
         ("roof_edge", ROOF_EDGE_SPAWN, TOP_Z),
         ("top_floor", TOP_FLOOR_SPAWN, FLOOR_TOPS[3]),
-        ("volcano_bottom", CRATER_C, TUNNEL_FLOOR_Z),
-    ] + [(p["name"], p["center"], TOP_Z) for p in PILLARS]
+        ("volcano_bottom", circle(CRATER_C[0], CRATER_C[1], VOLCANO_BOTTOM_R - 1.0),
+         TUNNEL_FLOOR_Z),
+    ] + [(p["name"], circle(p["center"][0], p["center"][1], top_radius(p) - 1.0), TOP_Z)
+         for p in PILLARS]
     out = []
-    for name, (cx, cy), surface in anchors:
-        zone = circle(cx, cy, SPAWN_RADIUS)
+    for name, where, surface in anchors:
+        zone = where if isinstance(where, dict) else circle(where[0], where[1], SPAWN_RADIUS)
         zone.update({"zone": index[name], "team": 0,
                      "z_span_mm": [mm(surface - SPAWN_HALF_SPAN), mm(surface + SPAWN_HALF_SPAN)]})
         out.append(zone)

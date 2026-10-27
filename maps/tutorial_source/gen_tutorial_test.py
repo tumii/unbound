@@ -537,7 +537,7 @@ class GenTutorialFinaleTest(unittest.TestCase):
         self.assertEqual(len(linked), 1)
         s = linked[0]
         self.assertEqual(s["center_mm"], [g.mm(c) for c in g.CRATER_C])
-        self.assertEqual(s["radius_mm"], g.mm(g.SPAWN_RADIUS))
+        self.assertEqual(s["radius_mm"], g.mm(g.VOLCANO_BOTTOM_R - 1.0))
         lo, hi = s["z_span_mm"]
         self.assertLessEqual(lo, g.mm(g.TUNNEL_FLOOR_Z))
         self.assertGreaterEqual(hi, g.mm(g.TUNNEL_FLOOR_Z))
