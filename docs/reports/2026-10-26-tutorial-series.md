@@ -1,8 +1,8 @@
 # Run log: tutorial series (2026-10-26)
 
-Next: D33, O10
+Next: D36, O11
 
-Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair low) in parallel; then the planner session refines the next tutorial plans.
+Plans, in merge order: tutorial-dims, tutorial-module, jump-with-jet, tutorial-map-east, tutorial-2d-rooms, tutorial-legs, tutorial-terrain, tutorial-redo, tutorial-armory-map, tutorial-armory, tutorial-finale-map, tutorial-range-bots, tutorial-loadout-screen, tutorial-finale (14 plans; the last six unattended).
 
 ## Decisions taken without the developer
 
@@ -38,18 +38,22 @@ Plans: `PLAN-tutorial-module.md` (Pair normal) and `PLAN-tutorial-dims.md` (Pair
 - D30: Accepted the range-bots coder's script deviations, each needed for an acceptance criterion: bots spawn with feet on the atrium floor (the highest surface there is the SW roof); the heavy's hover coasts before jetting (else it climbed to 73 m); mediums keep half their energy and brake from 9 m (else every landing hurt); the protector turret is placed at the heavy's next grounded rest. No art critic: the bots exist only at runtime (scene viewer has no tutorial mode); playtest covers them.
 - D31: Range-bots round 1: the unused test deps (gate failure) and two contract gaps (heavy hover bound, protector placement window); bots damaging the ego by collision and bot kills in the kill feed and stats are filed for the developer rather than guarded in this plan, whose "pure targets" names only fire, throw and melee.
 - D32: Loadout-screen round 1: the settings menu's "Open loadout screen" button let the player open the screen before the loadout step, and the phase-blind visit latch then completed the step on entry; decided to close both sides (the button obeys the tutorial loadout gate, the latch counts only while the gate is open).
+- D33: Finale coder stood the two flags at absolute heights instead of `ground_relative` (the compiler samples the heightmap, which is the crater floor under the CORE stand and 0.5 m low at the DEEP stand); accepted.
+- D34: Finale round 1: the course could not be completed because the grab step's tools put the grapple in the arm and a grapple arm cannot take the flag; decided the finale rows carry a flag-capable arm and the director swaps an incapable arm on entering the grab step (with a tutor line), rather than leave it to the player's loadout.
+- D35: Finale round 2: the round-1 respawn swap also stripped the grapple in free play after completion; restricted to the grab and capture steps (checked every tick there, slot moved off the arm first, tutor line once per step), k_done's tools restored; the DEEP stand moves to level ground (art blocker); the CORE stand stays in its rim corner (reviewer: reachable from the shaft, not a trap), its map-edge fin filed.
 
 ## Open points for the developer
 
 - O1: Issue 26-10-26-12 (jump dropped when jet held): decided by the developer, "the jump should fire"; `PLAN-jump-with-jet.md` implements it.
 - O2: The stale read-only `.git/config.lock` (2026-10-24 23:49, already O4 of the rubber series) is still there; every git config write fails on it, branch deletions included (harmless so far). Delete it when no git command is running.
-- O3: Playtest P-MOD-14 (the whole tutorial, start to "Part 1 complete", must read exactly as before the move to the step table) and P-MOV-12 (jump and jet on one frame).
+- O3: Playtest P-MOV-12 (jump and jet on one frame); P-MOD-14 has since become the whole new tutorial (O10).
 - O4: Map-east leg B: the developer first chose a gap derived from no-disc landings; the coder showed none fits (a light suit holding jet pulses on and lands without a disc anywhere from ~103 to ~221 m; best disc flights light 214.6, medium 125.9, heavy 100.0 m), so the developer chose to merge at 103 m and defer. Decision open in issue 26-10-26-15.
+- O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
+- O6: Playtest P-MOD-14 is now the whole new tutorial (rooms, melee, teams); P-MAP-25 is the map geometry under its new name `tutorial`.
 - O7 (closed by terrain): Legs: leg C as built probably cannot be done by skiing (issue 26-10-26-19); playtest P-MOD-15 and decide the bowl/trench or the lesson.
 - O8: Finale-map: the rim's outer edge draws jagged from above (filed); the lower terrain layers are buried 0.5 m under the tutorial map, so layer-0 readers (ski-lock clearance, overview, spawn drapes) are 0.5 m low there (issue 26-10-11-14); terrain draw cost roughly doubled on that map (not measured).
 - O9: Range-bots: CORE bots can damage the DEEP ego by collision (a dashing light or a falling heavy above 15 m/s), and their deaths show in the kill feed and stats like the boss's; decide whether the tutorial should suppress either.
-- O6: Playtest P-MOD-14 is now the whole new tutorial (rooms, melee, teams); P-MAP-25 is the map geometry under its new name `tutorial`.
-- O5: Map-east merged on the developer's word after two rounds with one art blocker left: the trench draws covered in 3D (render-only, issue 26-10-26-16). Playtest P-MAP-25.
+- O10: Playtest the whole tutorial end to end with a fresh config dir, in order: P-MOD-14 (2D lessons, melee, rooms, boss, keys), P-MOD-15 (legs A-E), P-MOD-16 (map step), P-MOD-17 (armory booths), P-MOD-18 (target bots), P-MOD-19 (loadout step), P-MOD-20 (finale: tunnel, spiral, flag, completion); map geometry under P-MAP-25 to P-MAP-27; nothing in the booth props, bots, glow or flag markers could be photographed (scene viewer has no tutorial mode).
 
 ## Plans
 
@@ -147,3 +151,21 @@ After the bots, a loadout step opens the real loadout screen in the tutorial (N,
 
 MERGED 72943dc, 484 tests + 2 smoke.
 Checklist: STATUS touched: Tutorial bullet (35 phases, loadout step); issues touched: 26-10-27-04 filed with code link; PLAYTEST touched: P-MOD-19; KEYS touched: Tutorial section (N, keypad, menu button from the loadout step); MAP unchanged (no new target); plan deleted; worktree and branch removed; no journals.
+
+### PLAN-tutorial-finale (Pair normal)
+
+After the loadout step: the tunnel to the crater, the spiral climb, grabbing CORE's flag on the rim and capturing it on DEEP's stand complete the tutorial (39 phases); the crater glows; flag markers appear only from the grab step; flag stands at absolute heights (D33). Two rounds: the course could not be completed because the grapple arm cannot take a flag (fixed with a flag-capable arm during grab and capture, D34/D35), the DEEP stand moved off a slope. Leftovers filed.
+
+MERGED ee1bfb9, 484 tests + 2 smoke.
+Checklist: STATUS touched: Tutorial bullet (39 phases, finale, completion on capture); issues touched: 26-10-27-05 filed with code link; PLAYTEST touched: P-MOD-20; KEYS unchanged; MAP touched: tutorial director reads flag events; plan deleted; worktree and branch removed; no journals. Screenshots in `generated/sv/tutorial-finale/`.
+
+## Points of attention
+
+- Plans: map plans kept meeting the same renderer limit (a z-span void region near the terrain draws closed or jagged, issue 26-10-26-16); three plans spent rounds working around it in data (solid sector rings, hole masks, buried layers). Fixing that renderer issue, or a plan rule "never cut drawn terrain with a void region", would save rounds on any future map work.
+- Plans: several physics premises in plans failed on first contact (leg B not disc-only by distance, ski-to-C, a grapple arm cannot take a flag, held forward through a jet flies into C's column). Plans that rest on a manoeuvre should include a probe result, not only a derived number; the `course_dims` and `runScripted` tools now make that cheap.
+- Plans: tutorial plans repeatedly omitted the second route to a gated feature (settings menu loadout button, funnel panel team buttons, chat commands); a plan touching a tutorial gate should list every opener of the gated screen or action.
+- Agents: coders cannot run the scene viewer inside the sandbox (no video device; running outside was refused), so every visual round needed an orchestrator re-shoot; the art critic's second batches were decisive in five plans. Worth giving coders a sanctioned render path, or always budgeting one re-shoot per visual round.
+- Agents: the art critic and the reviewer were often run in parallel on the same commit (recorded per plan); no conflict arose, and it saved a round trip each time.
+- Agents: the scene viewer has no tutorial mode, so tutorial UI, props, bots, glow and flag markers went entirely to playtest; a small viewer flag to set a tutorial phase would let the critic judge them.
+- Tools: the sandbox kept marking the main checkout read-only after worktree sessions (merges and doc writes needed the sandbox off); concurrent Bazel servers in parallel worktrees crashed each other several times ("Server terminated abruptly"), costing reruns.
+- STATUS ran at its 45 KB cap for the whole run; each writeback had to trim. A pass to move the tutorial's step-by-step detail out of STATUS (it lives in KEYS, PLAYTEST and the code) would give room.

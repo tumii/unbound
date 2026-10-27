@@ -366,6 +366,7 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
     }
 }
 
+// ISSUE 26-10-27-05 Tutorial finale: leftovers from review and art critique
 void TutorialDirector::ensureFlagArm(GameServer& server) {
     if (m_completed || (m_phase != Phase::k_grab && m_phase != Phase::k_capture)) return;
     PlayerState const* const ego = agentById(server.state(), 0);
