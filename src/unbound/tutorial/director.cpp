@@ -173,9 +173,6 @@ void TutorialDirector::applyPhaseEntry(GameServer& server) {
         case EntryEffect::k_spawn_bots:
             spawnBots(server);
             break;
-        case EntryEffect::k_flag_arm:
-            ensureFlagArm(server);
-            break;
         case EntryEffect::k_spawn_boss: {
             RegionPoint const anchor = planShapeAnchorMm(
                 m_map->spawn_zones[m_course.boss_spawn].footprint, m_map->region_points);
@@ -370,9 +367,16 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
 }
 
 void TutorialDirector::ensureFlagArm(GameServer& server) {
+    if (m_completed || (m_phase != Phase::k_grab && m_phase != Phase::k_capture)) return;
     PlayerState const* const ego = agentById(server.state(), 0);
-    if (ego != nullptr && !game::armCanHandleFlag(ego->live.arm.item) &&
-        server.setAgentArm(0, weapon::WeaponType::k_none)) {
+    if (ego == nullptr || game::armCanHandleFlag(ego->live.arm.item)) return;
+    if (ego->live.slots.current == k_arm_slot) {
+        std::array<weapon::WeaponType, k_inventory_slot_count> const weapons =
+            ego->spawn.loadout.weapons;
+        (void)server.setAgentWeapons(0, weapons, defaultSpawnSlot(weapons));
+    }
+    if (server.setAgentArm(0, weapon::WeaponType::k_none) && !m_flag_arm_line_shown) {
+        m_flag_arm_line_shown = true;
         m_tutor_lines.emplace_back(k_flag_arm_line);
     }
 }
@@ -382,9 +386,6 @@ void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     server.resetAgent(0, spawn);
     (void)server.setAgentWeapons(0, tools.weapons, tools.spawn_slot);
     (void)server.setAgentArm(0, tools.weapons[k_arm_slot]);
-    if (m_completed || (unlocksAt(m_phase) & unlockBit(Unlock::k_flags)) != 0) {
-        ensureFlagArm(server);
-    }
     m_technique_latch = false;
     m_booth_inside.assign(booths().size(), false);
 }
@@ -449,6 +450,7 @@ void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& ap
         }
     }
     applyBooths(server);
+    ensureFlagArm(server);
     driveBots(server);
     if (m_boss_spawned && !m_boss_dead) {
         WorldState const& state = server.state();
@@ -530,6 +532,7 @@ void TutorialDirector::advancePhase() {
     m_booth_used = false;
     m_flag_grabbed = false;
     m_flag_captured = false;
+    m_flag_arm_line_shown = false;
     if (auto const spawn = m_course.respawn_after[static_cast<std::size_t>(m_phase)]) {
         m_respawn_spawn_zone = *spawn;
         // ISSUE 26-10-26-23 Armory booths: leftovers from review (anchor-move rule untested)

@@ -166,7 +166,6 @@ TEST(StepsTest, EntryEffectsSitOnlyOnFireDiscArenaBossAndTheGrantingLegs) {
             : p == Phase::k_boss   ? EntryEffect::k_spawn_boss
             : p == Phase::k_arena  ? EntryEffect::k_open_group
             : p == Phase::k_booths ? EntryEffect::k_spawn_bots
-            : p == Phase::k_grab   ? EntryEffect::k_flag_arm
                                    : EntryEffect::k_none;
         EXPECT_EQ(step(p).entry, expected) << i;
     }
@@ -302,6 +301,7 @@ TEST(StepsTest, TheFinaleRowsHaveTheirRulesTargetsAndOneGroupWithKDone) {
     EXPECT_EQ(step(Phase::k_done).rule, CompletionRule::k_never);
     EXPECT_EQ(targetZoneName(Phase::k_grab), std::nullopt);
     EXPECT_EQ(targetZoneName(Phase::k_capture), std::nullopt);
+    EXPECT_EQ(weaponsForPhase(Phase::k_done), weaponsForPhase(Phase::k_loadout));
     for (Phase p : {Phase::k_tunnel, Phase::k_volcano, Phase::k_grab, Phase::k_capture}) {
         EXPECT_EQ(taskGroup(p), taskGroup(Phase::k_tunnel)) << static_cast<int>(p);
         EXPECT_FALSE(step(p).task.empty()) << static_cast<int>(p);
