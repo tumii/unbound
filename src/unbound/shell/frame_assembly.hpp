@@ -51,6 +51,11 @@ namespace unbound::shell {
 /// \brief How long the replay label shows SAVED after a save, in milliseconds.
 inline constexpr std::int64_t k_saved_label_ms = 3000;
 
+/// \brief The colour of the tutorial's goal box edges and of the active course letter.
+inline constexpr RenderColor k_course_target_color{0.35F, 0.85F, 1.0F, 1.0F};
+/// \brief The colour of a course letter whose leg is done.
+inline constexpr RenderColor k_course_done_sign_color{0.0F, 0.0F, 0.0F, 1.0F};
+
 /// \brief The HUD and scene state carried from frame to frame.
 /// \todo ISSUE 26-10-17-18 The frame assembly's interim shape
 /// \todo ISSUE 26-10-17-17 HUD and menu overlaps seen in the scene viewer
@@ -154,8 +159,10 @@ struct SceneOverlays {
     std::vector<CourseMarker> course_markers;
     std::vector<CourseProp> course_props;
     std::vector<CourseGlow> course_glows;
-    /// The map signs that glow: {tutorial lit_sign} when the tutorial view sets one, else empty.
-    std::vector<std::size_t> lit_signs;
+    /// The sign tints of a tutorial frame, in this order: one {i, k_course_done_sign_color, false}
+    /// per TutorialView::done_signs entry i (in its order), then {lit_sign,
+    /// k_course_target_color, true} when the view sets lit_sign. Empty without a tutorial view.
+    std::vector<SignTint> sign_tints;
     bool show_flag_markers = true;
     bool show_scoreboard = false;
     std::vector<ScoreRow> scoreboard;
