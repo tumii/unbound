@@ -2843,28 +2843,24 @@ TEST(TutorialDirectorViewTest, APortNumberOutsideThirdViewCountsForNothing) {
 
 // -- respawn generation and heading --------------------------------------------------------------
 
-// Among the spawn zones whose footprint holds the ego, the one whose anchor lies nearest it in
-// plan (the director respawns at a zone's anchor; a large zone can hold a smaller one).
-std::optional<std::size_t> spawnZoneHoldingEgo(Harness const& h) {
-    std::optional<std::size_t> best;
-    double best_d = 0.0;
-    for (std::size_t s = 0; s < tutorialMap().spawn_zones.size(); ++s) {
-        if (!insideFootprint(spawnZone(s).footprint, *h.ego())) continue;
-        RegionPoint const anchor =
-            planShapeAnchorMm(spawnZone(s).footprint, tutorialMap().region_points);
-        double const d = std::hypot(anchor.x_mm - xMm(*h.ego()), anchor.y_mm - yMm(*h.ego()));
-        if (!best.has_value() || d < best_d) {
-            best = s;
-            best_d = d;
-        }
+// The director's respawn spawn zone while `phase` is active (director.hpp): the respawn_after zone
+// of the latest earlier row that has one (each phase advance moves the anchor there); the ego,
+// just respawned, stands in it.
+std::optional<std::size_t> respawnZoneDuring(Harness const& h, tutorial::Phase phase) {
+    for (int p = static_cast<int>(phase) - 1; p >= 0; --p) {
+        std::optional<std::size_t> const zone =
+            tutorialCourse().respawn_after[static_cast<std::size_t>(p)];
+        if (!zone.has_value()) continue;
+        EXPECT_TRUE(insideFootprint(spawnZone(*zone).footprint, *h.ego())) << p;
+        return zone;
     }
-    return best;
+    return std::nullopt;
 }
 
 // The heading from the ego's respawn zone anchor to the centre of `phase`'s face zone, computed
 // from the map's own coordinates.
 double expectedRespawnYaw(Harness const& h, tutorial::Phase phase) {
-    std::optional<std::size_t> const spawn = spawnZoneHoldingEgo(h);
+    std::optional<std::size_t> const spawn = respawnZoneDuring(h, phase);
     EXPECT_TRUE(spawn.has_value());
     RegionPoint const anchor =
         planShapeAnchorMm(spawnZone(spawn.value_or(0)).footprint, tutorialMap().region_points);
