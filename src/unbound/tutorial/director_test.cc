@@ -2098,26 +2098,61 @@ TEST(TutorialDirectorBotsTest, AKilledBotIsBackAtItsAnchorAfterTheDelayInSpawnHo
     }
 }
 
-TEST(TutorialDirectorBotsTest, EnteringTheProtectorBoothMakesTheHeavyPlaceItsOwnTurret) {
+bool heavyTurretExists(Harness const& h) {
+    return std::ranges::any_of(h.server.state().deployables, [](DeployableState const& d) {
+        return d.spawn.owner == tutorial::k_bot_heavy_id &&
+               d.spawn.kind == DeployableKind::k_protector_turret;
+    });
+}
+
+// Ticks until `pred(heavy)` holds for the live heavy (at most `limit` ticks); false if never.
+template <typename Pred>
+bool tickUntilHeavy(Harness& h, int limit, Pred pred) {
+    for (int t = 0; t < limit; ++t) {
+        std::optional<PlayerState> const heavy = agentOf(h, tutorial::k_bot_heavy_id);
+        if (heavy && pred(*heavy)) return true;
+        h.tick();
+    }
+    return false;
+}
+
+// The documented placement bound after a mid-flight request: about 650 ticks of flight, plus a
+// short walk home and the booth's queue ticks.
+constexpr int k_flight_placement_ticks = 650 + 300;
+
+bool restingBelowFull(PlayerState const& heavy) {
+    return heavy.live.body.grounded &&
+           heavy.live.vitals.energy < suit::describe(heavy.spawn.suit_type).energy &&
+           heavy.live.vitals.spawn_hold_remaining_ns == 0 * ns;
+}
+
+TEST(TutorialDirectorBotsTest, NoTurretWithoutAProtectorBoothEntry) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_bots);
     if (HasFatalFailure()) return;
-    auto const heavy_turret = [&h] {
-        return std::ranges::any_of(h.server.state().deployables, [](DeployableState const& d) {
-            return d.spawn.owner == tutorial::k_bot_heavy_id &&
-                   d.spawn.kind == DeployableKind::k_protector_turret;
-        });
-    };
-    for (int t = 0; t < 600; ++t) h.tick();
-    EXPECT_FALSE(heavy_turret()) << "no booth entered yet";
+    for (int t = 0; t < 2000; ++t) h.tick();
+    EXPECT_FALSE(heavyTurretExists(h));
+}
+
+TEST(TutorialDirectorBotsTest, AProtectorRequestWhileTheHeavyRestsIsPlacedPromptly) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    // Resting: grounded for a while after a flight, regaining energy (a full heavy at rest
+    // launches).
+    int grounded_ticks = 0;
+    ASSERT_TRUE(tickUntilHeavy(h, 3000, [&grounded_ticks](PlayerState const& heavy) {
+        grounded_ticks = restingBelowFull(heavy) ? grounded_ticks + 1 : 0;
+        return grounded_ticks >= 10;
+    }));
     // A light ego is refused at the protector booth; the entry still counts.
     stepOntoBooth(h, weaponBooth(W::k_protector));
     if (HasFatalFailure()) return;
-    // The placement comes at the heavy's next rest, within one hover cycle.
-    bool placed = heavy_turret();
-    for (int t = 0; t < 6000 && !placed; ++t) {
+    bool placed = heavyTurretExists(h);
+    // The throw is issued on the next tick; the arm's own throw timing follows it.
+    for (int t = 0; t < 100 && !placed; ++t) {
         h.tick();
-        placed = heavy_turret();
+        placed = heavyTurretExists(h);
     }
     ASSERT_TRUE(placed);
     for (DeployableState const& d : h.server.state().deployables) {
@@ -2127,12 +2162,50 @@ TEST(TutorialDirectorBotsTest, EnteringTheProtectorBoothMakesTheHeavyPlaceItsOwn
     }
 }
 
+TEST(TutorialDirectorBotsTest, AProtectorRequestMidFlightIsPlacedAfterTheFlight) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(tickUntilHeavy(h, 3000, [](PlayerState const& heavy) {
+        return !heavy.live.body.grounded && heavy.live.vitals.spawn_hold_remaining_ns == 0 * ns;
+    }));
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    bool placed = heavyTurretExists(h);
+    for (int t = 0; t < k_flight_placement_ticks && !placed; ++t) {
+        h.tick();
+        placed = heavyTurretExists(h);
+    }
+    EXPECT_TRUE(placed);
+}
+
+TEST(TutorialDirectorBotsTest, APendingProtectorRequestIsDroppedWhenTheHeavyDies) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_bots);
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(tickUntilHeavy(h, 3000, [](PlayerState const& heavy) {
+        return !heavy.live.body.grounded && heavy.live.vitals.spawn_hold_remaining_ns == 0 * ns;
+    }));
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    ASSERT_TRUE(h.server.killAgent(tutorial::k_bot_heavy_id));
+    // Through the respawn delay and a full flight and rest after it.
+    std::int64_t const delay_ticks =
+        std::llround(tutorial::k_bot_respawn_s * 1e9 / static_cast<double>(k_physics_tick_ns));
+    for (std::int64_t t = 0; t < delay_ticks + 2 * k_flight_placement_ticks; ++t) {
+        h.tick();
+        ASSERT_FALSE(heavyTurretExists(h)) << "tick " << t;
+    }
+}
+
 TEST(TutorialDirectorBotsTest, SmokeIdleEgoBotsNeverAttackStayNearHomeThenDieOnceEachToFinish) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_booths);
     if (HasFatalFailure()) return;
     h.tick();
     double farthest_mm = 0;
+    double heavy_low_mm = 1e12;
+    double heavy_high_mm = -1e12;
     for (int t = 0; t < 6000; ++t) {
         h.tick();
         for (FireEvent const& f : h.server.events().fires) {
@@ -2141,6 +2214,14 @@ TEST(TutorialDirectorBotsTest, SmokeIdleEgoBotsNeverAttackStayNearHomeThenDieOnc
         for (MeleeSwingEvent const& m : h.server.events().melee_swings) {
             EXPECT_FALSE(isBot(m.owner)) << "tick " << t << " owner " << m.owner;
         }
+        for (DeathEvent const& d : h.server.events().deaths) {
+            EXPECT_FALSE(isBot(d.victim)) << "tick " << t << ": bot " << d.victim << " died";
+        }
+        if (std::optional<PlayerState> const heavy = agentOf(h, tutorial::k_bot_heavy_id)) {
+            double const z = static_cast<double>(toMillimeters(heavy->live.body.position.z));
+            heavy_low_mm = std::min(heavy_low_mm, z);
+            heavy_high_mm = std::max(heavy_high_mm, z);
+        }
         for (std::size_t i = k_first_bot; i < tutorial::k_scripted_agents.size(); ++i) {
             std::optional<PlayerState> const bot = agentOf(h, tutorial::k_scripted_agents[i].id);
             if (bot)
@@ -2148,6 +2229,9 @@ TEST(TutorialDirectorBotsTest, SmokeIdleEgoBotsNeverAttackStayNearHomeThenDieOnc
         }
     }
     EXPECT_LE(farthest_mm, 30000.0);
+    // The heavy launches from rest on the hall floor: its hover stays below 6 m above it.
+    EXPECT_LT(heavy_high_mm - heavy_low_mm, 6000.0);
+    EXPECT_EQ(h.director.phase(), tutorial::Phase::k_booths) << "the bots never die on their own";
     if (h.director.phase() == tutorial::Phase::k_booths) {
         stepOntoBooth(h, weaponBooth(W::k_pistol));
         if (HasFatalFailure()) return;

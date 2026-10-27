@@ -681,6 +681,8 @@ TEST(HoverCycleTest, TheHeavyFromRestClimbsHoversFallsRestsAndRepeats) {
     double peak_mm = 0;
     int launches = 0;
     bool grounded_in_hover = false;
+    double launch_z_mm = 0;
+    double max_rise_mm = 0;
     for (int t = 0; t < 20000 && launches < 3; ++t) {
         std::optional<PlayerState> const heavy = agentOf(server, k_bot_heavy_id);
         ASSERT_TRUE(heavy.has_value()) << t;
@@ -688,7 +690,13 @@ TEST(HoverCycleTest, TheHeavyFromRestClimbsHoversFallsRestsAndRepeats) {
         PlayerInputState const in =
             hoverInput(*heavy, k_anchor, k_target, server.state().tick, &script);
         EXPECT_FALSE(attacks(in));
-        if (before != HoverStage::k_launch && script.stage == HoverStage::k_launch) ++launches;
+        if (before != HoverStage::k_launch && script.stage == HoverStage::k_launch) {
+            ++launches;
+            launch_z_mm = mmOf(heavy->live.body.position.z);
+        }
+        if (launches > 0) {
+            max_rise_mm = std::max(max_rise_mm, mmOf(heavy->live.body.position.z) - launch_z_mm);
+        }
         if (stages.empty() || stages.back() != script.stage) stages.push_back(script.stage);
         if (script.stage == HoverStage::k_hover && heavy->live.body.grounded) {
             grounded_in_hover = true;
@@ -704,6 +712,7 @@ TEST(HoverCycleTest, TheHeavyFromRestClimbsHoversFallsRestsAndRepeats) {
     EXPECT_GE(launches, 3);
     EXPECT_FALSE(grounded_in_hover);
     EXPECT_GT(peak_mm, 1000.0);
+    EXPECT_LT(max_rise_mm, 6000.0);
     // The first cycle runs through every stage in order.
     std::vector<HoverStage> const cycle = {HoverStage::k_launch, HoverStage::k_hover,
                                            HoverStage::k_fall, HoverStage::k_rest};
