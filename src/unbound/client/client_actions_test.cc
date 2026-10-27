@@ -315,7 +315,7 @@ TEST(ClientActionsTest, ASetLoadoutTakesEffectNowAndSurvivesFullAndLeanSnapshots
     EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, l.weapons);
 }
 
-TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentForgetsItsLoadout) {
+TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentKeepsItsLoadout) {
     WorldState const w0 = twoAgents();
     GameClient client(flatFloor(), k_local, w0, 256);
     client.setAgentLoadout(k_remote, heavyLoadout());
@@ -325,9 +325,11 @@ TEST(ClientActionsTest, AFullSnapshotWithoutTheAgentForgetsItsLoadout) {
     client.applySnapshot(gone, true);
     ASSERT_EQ(findAgent(client.state(), k_remote), nullptr);
 
-    client.applySnapshot(withoutLoadouts(w0), true);  // re-added with the same id
+    client.applySnapshot(withoutLoadouts(w0), true);
     ASSERT_NE(findAgent(client.state(), k_remote), nullptr);
-    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, AgentLoadout{}.weapons);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, heavyLoadout().weapons);
+    client.applySnapshot(withoutLoadouts(w0), false);
+    EXPECT_EQ(findAgent(client.state(), k_remote)->spawn.loadout.weapons, heavyLoadout().weapons);
 }
 
 std::size_t dashCount(PredictedTick const& t) {
