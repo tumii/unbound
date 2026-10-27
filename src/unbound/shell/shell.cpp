@@ -566,6 +566,9 @@ class Frame {
         look_context.mouse_dx = mode_switched ? 0.0F : m_in.mouse_dx;
         look_context.mouse_dy = mode_switched ? 0.0F : m_in.mouse_dy;
         look_context.radians_per_pixel = lookRadiansPerPixel();
+        if (m_session.tutorial_active && m_view.tutorial.has_value()) {
+            followTutorialRespawn(m_s.cameras, *m_view.tutorial);
+        }
         m_mouse_left = updateCameraLook(m_s.cameras, look_context);
 
         applyWheelNotches(*m_in.input_bindings, m_wheel, &m_frame_in.levels);
