@@ -1048,6 +1048,35 @@ cc_test(
     ],
 )
 
+# The solid runs of the 2D slice view's columns (rock and slabs from the world's solid intervals).
+# Standard-library + world only, exercised entirely by gtest.
+cc_library(
+    name = "slice_ground",
+    srcs = ["slice_ground.cpp"],
+    hdrs = ["slice_ground.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "slice_ground_test",
+    srcs = ["slice_ground_test.cc"],
+    data = ["//maps:tutorial_fpsmap"],
+    deps = [
+        ":slice_ground",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:types",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Shared tuning for the play-area boundary grid: distance-fade constants and line/glow widths, read
 # by both render backends and the 3D shader's host-side uniform packer. Header-only, no deps.
 cc_library(
