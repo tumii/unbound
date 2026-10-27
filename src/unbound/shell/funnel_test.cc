@@ -684,6 +684,20 @@ TEST_F(FunnelTest, LoadoutWithoutARowClearsTheRowIndex) {
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
 }
 
+TEST_F(FunnelTest, EachAcceptedLoadoutPickAddsOneToThePickCount) {
+    m_funnel.join_funnel.team = 1;
+    std::uint32_t const before = m_funnel.loadout_picks;
+    ASSERT_TRUE(
+        chooseLoadout(m_funnel, m_death, *m_in.view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+    EXPECT_EQ(m_funnel.loadout_picks, before + 1);
+    ASSERT_TRUE(chooseLoadout(m_funnel, m_death, *m_in.view, std::nullopt,
+                              defaultLoadout(suit::SuitType::k_heavy)));
+    EXPECT_EQ(m_funnel.loadout_picks, before + 2) << "the same loadout again still counts";
+    chooseSavedLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_medium),
+                       "Mid", m_in.now_ns);
+    EXPECT_EQ(m_funnel.loadout_picks, before + 3);
+}
+
 TEST_F(FunnelTest, LoadoutPickWhileHeldAsksForAHeldRepick) {
     walkToSpawnStep();
     setHeldBody(false);

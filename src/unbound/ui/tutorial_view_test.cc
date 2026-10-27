@@ -52,6 +52,12 @@ TEST(SubstituteKeyNamesTest, MapPlaceholderTakesTheMapName) {
     EXPECT_EQ(substituteKeyNames("Press {map} for the map.", names), "Press M for the map.");
 }
 
+TEST(SubstituteKeyNamesTest, LoadoutPlaceholderTakesTheLoadoutName) {
+    TutorialKeyNames names = sampleNames();
+    names.loadout = "N";
+    EXPECT_EQ(substituteKeyNames("Press {loadout} now.", names), "Press N now.");
+}
+
 TEST(SubstituteKeyNamesTest, SurroundingTextSurvivesAroundThePlaceholder) {
     TutorialKeyNames const names = sampleNames();
     EXPECT_EQ(substituteKeyNames("Hold {down} and {jet}.", names),

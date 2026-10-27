@@ -310,6 +310,16 @@ TEST(TutorialKeyNamesTest, MapTakesBindMapPrimaryThenSecondary) {
     EXPECT_TRUE(tutorialKeyNames(config).map.empty());
 }
 
+TEST(TutorialKeyNamesTest, LoadoutTakesBindLoadoutScreenPrimaryThenSecondary) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_loadout_screen = {"N", "Tab"};
+    EXPECT_EQ(tutorialKeyNames(config).loadout, "N");
+    config.bind_loadout_screen = {"", "Tab"};
+    EXPECT_EQ(tutorialKeyNames(config).loadout, "Tab");
+    config.bind_loadout_screen = {"", ""};
+    EXPECT_TRUE(tutorialKeyNames(config).loadout.empty());
+}
+
 TEST(BindingKeyLabelTest, NamesThePrimaryKeyFirst) {
     EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"K", "Delete"}), "K");
 }

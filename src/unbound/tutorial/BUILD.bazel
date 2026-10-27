@@ -305,6 +305,8 @@ cc_test(
         ":shell_state",
         "//src/unbound/shell:session_datums",
         "//src/unbound/ui:tutorial_view",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
