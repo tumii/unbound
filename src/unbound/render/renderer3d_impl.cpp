@@ -1836,12 +1836,12 @@ class Renderer3d final : public Renderer {
     ///   horizontal or vertical stroke's box spans its length plus its width (square caps that
     ///   close the corners); a diagonal or zero-length stroke's spans max(length, width), so a
     ///   diagonal ends inside the bars it meets and a dot is a square. Across, each box is the
-    ///   stroke's width. Along the facing the coloured box spans [-k_sign_relief_mm, 0] from the
-    ///   sign's plane; the edge box is the same box grown by k_sign_edge_ratio * height on every
-    ///   in-plane side and spans [-k_sign_depth_mm, -k_sign_relief_mm], so the rim is even on all
-    ///   sides and only the relief's thin side faces can show beside a stroke at a grazing angle.
-    ///   Signs draw with `k_unlit_entity_lighting`: every face shows the sign's RGB exactly, and
-    ///   the colour's alpha is ignored (opaque draw). The lighting is reset to
+    ///   stroke's width. Along the facing the coloured box spans [-signReliefMm(height), 0] from
+    ///   the sign's plane; the edge box is the same box grown by k_sign_edge_ratio * height on
+    ///   every in-plane side and spans [-signDepthMm(height), -signReliefMm(height)], so the rim is
+    ///   even on all sides and only the relief's thin side faces can show beside a stroke at a
+    ///   grazing angle. Signs draw with `k_unlit_entity_lighting`: every face shows the sign's RGB
+    ///   exactly, and the colour's alpha is ignored (opaque draw). The lighting is reset to
     ///   `k_flat_entity_lighting` afterwards.
     /// \todo ISSUE 26-10-27-10 Map signs: rim at a slant, bevel joins, regression sheet, contract
     /// gaps
@@ -1873,6 +1873,8 @@ class Renderer3d final : public Renderer {
             SDL_FColor const color{sign.color.r, sign.color.g, sign.color.b, 1.0F};
             SDL_FColor const edge_color{0.0F, 0.0F, 0.0F, 1.0F};
             double const edge = render::k_sign_edge_ratio * sign.height_mm;
+            double const relief = render::signReliefMm(sign.height_mm);
+            double const edge_depth = render::signDepthMm(sign.height_mm) - relief;
             for (render::SignStroke const& stroke : m_sign_strokes[i]) {
                 double const du = stroke.u1 - stroke.u0;
                 double const dv = stroke.v1 - stroke.v0;
@@ -1889,16 +1891,13 @@ class Renderer3d final : public Renderer {
                                               : stroke_length + stroke.width;
                 Vec3 const mid = centre + face_right * ((stroke.u0 + stroke.u1) / 2.0) +
                                  face_up * ((stroke.v0 + stroke.v1) / 2.0);
-                Vec3 const half_extents{box_length / 2.0, stroke.width / 2.0,
-                                        render::k_sign_relief_mm / 2.0};
-                m_entity->addOrientedBox(mid - facing * (render::k_sign_relief_mm / 2.0),
-                                         half_extents, facing, along, across, color, glow);
-                double const edge_depth = render::k_sign_depth_mm - render::k_sign_relief_mm;
+                Vec3 const half_extents{box_length / 2.0, stroke.width / 2.0, relief / 2.0};
+                m_entity->addOrientedBox(mid - facing * (relief / 2.0), half_extents, facing, along,
+                                         across, color, glow);
                 Vec3 const edge_half_extents{box_length / 2.0 + edge, stroke.width / 2.0 + edge,
                                              edge_depth / 2.0};
-                m_entity->addOrientedBox(
-                    mid - facing * (render::k_sign_relief_mm + edge_depth / 2.0), edge_half_extents,
-                    facing, along, across, edge_color);
+                m_entity->addOrientedBox(mid - facing * (relief + edge_depth / 2.0),
+                                         edge_half_extents, facing, along, across, edge_color);
             }
         }
         m_entity->setLighting(render3d::k_flat_entity_lighting);
