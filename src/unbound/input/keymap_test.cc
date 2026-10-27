@@ -611,14 +611,14 @@ TEST(KeyMapperAttachSideTest, TheSideKeyFollowsTheViewYaw) {
                     .controls.attach_held);
 }
 
-TEST(KeyMapperAttachSideTest, NeedsSkiHeldAndARisingKey) {
+TEST(KeyMapperAttachSideTest, NeedsSkiHeldAndAHeldTowardKey) {
     KeyMapper mapper;
     EgoContext const ego = egoBeside(k_left_wall_normal);
     // The toward key without ski does nothing.
     EXPECT_FALSE(sideAttach(mapper, {InputAction::k_move_left}, ego, 0));
-    // Still held (not rising) when ski comes on: no latch.
-    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
-    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 20));
+    // Already held when ski comes on: the held level latches.
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 20));
 }
 
 TEST(KeyMapperAttachSideTest, ClearingWinsOverSettingOnTheSameFrame) {
