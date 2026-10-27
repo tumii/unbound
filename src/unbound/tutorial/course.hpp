@@ -78,6 +78,13 @@ inline constexpr std::string_view k_crater_glow_zone_name = "crater_glow";
 /// \brief The crater glow's colour, red, green, blue in [0, 1] (engineering choice: a lava
 ///   orange).
 inline constexpr std::array<float, 3> k_crater_glow_rgb = {1.0F, 0.45F, 0.1F};
+/// \brief The course zone about the CORE flag stand (a respawn facing target).
+inline constexpr std::string_view k_core_stand_zone_name = "core_stand";
+/// \brief The course zone about the DEEP flag stand (a respawn facing target).
+inline constexpr std::string_view k_deep_stand_zone_name = "deep_stand";
+/// \brief The least horizontal distance from the respawn anchor to the face zone's centre for a
+///   respawn heading, mm (engineering choice: below that the heading is noise).
+inline constexpr double k_respawn_face_min_mm = 1000.0;
 /// \brief The energy share at or below which k_leg_c's bowl hint counts the pool as empty.
 inline constexpr double k_bowl_hint_energy_fraction = 0.05;
 /// \brief How far past a rubber patch's radius the ego's feet may be on the tick its fall turns
@@ -225,6 +232,9 @@ struct CourseMap {
     std::array<std::optional<std::size_t>, k_phase_count> target_zone{};
     /// Per phase: index into map.spawn_zones of the first spawn zone linked to target_zone.
     std::array<std::optional<std::size_t>, k_phase_count> respawn_after{};
+    /// Per phase: index into map.zones of the zone named faceZoneName(phase), nullopt without
+    /// one.
+    std::array<std::optional<std::size_t>, k_phase_count> face_zone{};
     /// Per blocker group: index into map.zones of the zone named blockerZoneName(group).
     std::array<std::size_t, k_blocker_group_count> blocker_zone{};
     /// Index into map.zones of the zone named k_valley_zone_name.
@@ -254,14 +264,16 @@ struct CourseMap {
 /// \brief Finds every course zone and spawn zone the tutorial needs in `map`.
 /// \detail target_zone[p] = index of the (first) zone named targetZoneName(p) (nullopt for
 ///   phases without one). respawn_after[p] = the first spawn zone (map order) whose zone_index is
-///   target_zone[p], else nullopt. start_spawn/boss_spawn = the first spawn zone linked to the
-///   zone named "start"/"boss"; valley_zone/bowl_zone = the zone named "valley"/"bowl". Required
-///   names, in this order: every targetZoneName in phase order (each name once, at its first
-///   occurrence: "roof_edge", "pillar_a".."pillar_d" and "roof" among them), then "start", "boss",
-///   "valley", "bowl", then blockerZoneName(0..4) ("entry_1", "entry_2", "entry_3",
-///   "grenade_targets", "entry_4"), then boothZoneName of every booths() entry in that order, then
-///   "bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring", then "crater_glow". booth_zone[b] =
-///   the zone named boothZoneName(booths()[b]) (0 when missing); bot_heavy, bot_medium_a,
+///   target_zone[p], else nullopt. face_zone[p] = index of the (first) zone named
+///   faceZoneName(p) (nullopt for phases without one or when it is missing). start_spawn/boss_spawn
+///   = the first spawn zone linked to the zone named "start"/"boss"; valley_zone/bowl_zone = the
+///   zone named "valley"/"bowl". Required names, in this order: every targetZoneName in phase order
+///   (each name once, at its first occurrence: "roof_edge", "pillar_a".."pillar_d" and "roof" among
+///   them), then "start", "boss", "valley", "bowl", then blockerZoneName(0..4) ("entry_1",
+///   "entry_2", "entry_3", "grenade_targets", "entry_4"), then boothZoneName of every booths()
+///   entry in that order, then "bot_heavy", "bot_medium_a", "bot_medium_b", "bot_ring", then
+///   "crater_glow", then "core_stand", "deep_stand" (checked by passes 1 and 2 only). booth_zone[b]
+///   = the zone named boothZoneName(booths()[b]) (0 when missing); bot_heavy, bot_medium_a,
 ///   bot_medium_b, bot_ring and glow_zone = the zone of that name (0 when missing). One `problems`
 ///   line per defect;
 ///   the checks run as passes in this order, each over the required names in that order:

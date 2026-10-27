@@ -389,6 +389,17 @@ void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     (void)server.setAgentArm(0, tools.weapons[k_arm_slot]);
     m_technique_latch = false;
     m_booth_inside.assign(booths().size(), false);
+    ++m_respawn_generation;
+    m_respawn_yaw = std::nullopt;
+    std::optional<std::size_t> const face =
+        m_completed ? std::nullopt : m_course.face_zone[static_cast<std::size_t>(m_phase)];
+    if (!face.has_value()) return;
+    RegionPoint const anchor =
+        planShapeAnchorMm(m_map->spawn_zones[m_respawn_spawn_zone].footprint, m_map->region_points);
+    RegionAabbMm const box = planShapeAabbMm(m_map->zones[*face].footprint, m_map->region_points);
+    double const dx = 0.5 * (box.min_x_mm + box.max_x_mm) - anchor.x_mm;
+    double const dy = 0.5 * (box.min_y_mm + box.max_y_mm) - anchor.y_mm;
+    if (std::hypot(dx, dy) >= k_respawn_face_min_mm) m_respawn_yaw = std::atan2(dy, dx);
 }
 
 void TutorialDirector::queueEntryLines(Phase phase) {
@@ -731,6 +742,8 @@ void TutorialDirector::rebuildView() {
     Step const& row = step(m_phase);
     m_view.active = true;
     m_view.completed = m_completed;
+    m_view.respawn_generation = m_respawn_generation;
+    m_view.respawn_yaw_rad = m_respawn_yaw;
     m_view.tasks.clear();
     std::uint8_t const first_task_index =
         m_completed ? 0 : static_cast<std::uint8_t>(taskGroupStart(m_phase));

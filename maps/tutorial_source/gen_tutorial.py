@@ -1022,7 +1022,8 @@ def zones():
     floor slab to + TOP_FLOOR_ZONE_H), tunnel_entrance (inside the SW building at the tunnel
     mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
     span) and crater_glow (the crater floor inside CRATER_R - CRATER_GLOW_INSET, TUNNEL_FLOOR_Z
-    to + CRATER_GLOW_H), then the BOT_ZONES circles in the atrium (BOT_ZONE_Z), anchors of the
+    to + CRATER_GLOW_H), core_stand and deep_stand (STAND_RADIUS + 1 m about each flag stand of
+    objectives(), the stand's z to + 3 m), then the BOT_ZONES circles in the atrium (BOT_ZONE_Z), anchors of the
     target bots without spawn zones."""
     out = []
     for name, xs, (z0, z1) in OLD_ZONES:
@@ -1073,6 +1074,10 @@ def zones():
     out.append(course("crater_glow", circle(CRATER_C[0], CRATER_C[1],
                                             CRATER_R - CRATER_GLOW_INSET),
                       TUNNEL_FLOOR_Z, TUNNEL_FLOOR_Z + CRATER_GLOW_H))
+    for name, team in (("core_stand", 1), ("deep_stand", 2)):
+        x, y, z = next(o["position_mm"] for o in objectives() if o["team"] == team)
+        out.append(course(name, circle(x / 1000.0, y / 1000.0, STAND_RADIUS + 1.0), z / 1000.0,
+                          z / 1000.0 + 3.0))
     for name, (cx, cy), r in BOT_ZONES:
         out.append(course(name, circle(cx, cy, r), *BOT_ZONE_Z))
     return out

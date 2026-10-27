@@ -63,7 +63,9 @@ class TutorialDirector {
     ///   weapons and spawn_slot): the body is made with Loadout{respawn suit, tools' weapons},
     ///   then setAgentWeapons(0, tools' weapons, tools' spawn_slot) and setAgentArm(0, tools'
     ///   weapons[k_arm]), so the pouch is full for that suit, and the technique latch clears --
-    ///   in this beforeTick, so before the respawn tick's afterTick. On the first call, and on
+    ///   in this beforeTick, so before the respawn tick's afterTick; every (re)spawn of the ego
+    ///   increments view().respawn_generation and sets respawn_yaw_rad (TutorialView), both
+    ///   published by that tick's afterTick. On the first call, and on
     ///   every later call after pickableSpawnZones() changed, the server's zone owners become
     ///   setZoneOwners(pickableZoneOwners(map, pickableSpawnZones())). The
     ///   respawned body is not grounded on its respawn tick: makeSpawnState places its feet
@@ -268,7 +270,10 @@ class TutorialDirector {
     /// \brief resetAgent(0, spawn), then setAgentWeapons(0, respawnTools().weapons,
     ///   respawnTools().spawn_slot) and setAgentArm(0, respawnTools().weapons[k_arm]) (a full
     ///   pouch); clears the technique latch and the booth presence, so a booth under the fresh
-    ///   body counts as entered on the next afterTick.
+    ///   body counts as entered on the next afterTick. Increments the respawn generation and sets
+    ///   the respawn yaw: atan2 from the respawn spawn zone's footprint anchor toward the
+    ///   footprint AABB centre of CourseMap::face_zone[active phase], nullopt when there is none,
+    ///   the course is completed, or the centre lies within k_respawn_face_min_mm of the anchor.
     void spawnEgo(GameServer& server, PlayerState const& spawn);
 
     /// \brief While k_grab or k_capture is active (not completed) and the ego has a body whose
@@ -397,6 +402,10 @@ class TutorialDirector {
     /// \brief Set once the active row's hint condition was met (see afterTick), false on every
     ///   phase entry.
     bool m_row_hint_shown = false;
+    /// Director (re)spawns of the ego so far (TutorialView::respawn_generation).
+    std::uint32_t m_respawn_generation = 0;
+    /// The latest respawn's heading (TutorialView::respawn_yaw_rad).
+    std::optional<double> m_respawn_yaw;
     /// Bit p-1 set: third-person port p was on screen on some tick since the phase's entry.
     std::uint8_t m_third_ports_seen = 0;
 
