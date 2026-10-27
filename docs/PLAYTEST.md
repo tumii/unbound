@@ -31,6 +31,12 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
 
+- P-MOV-13 Wall attach (`./play`, skatepark or the tutorial after leg A, 3D first person; each step in `attach_mode = side` (default), then `hold` with `attach_with_ski = true`):
+  - Fly at a wall with ski and the side key toward it already held: you lock on contact (Wrong: nothing until you re-press the side key).
+  - Run along a wall, look along it, hold ski + W: you lock and ride (Wrong: no lock; Over: you lock onto walls you are moving away from).
+  - On the lock, jump: you leave the wall and fly free (Wrong: a pull back onto the wall, or an instant re-lock on the same wall). Try it at a low frame rate too: the jump must never fail to leave.
+  - Tutorial leg A: chain the three walls left-right-left holding ski and forward, jumping between them.
+  - Press the away side key while locked: you drop off.
 - P-WPN-01 Protector: heavy, arm = Protector, hold F 0.5 s, release.
   - Dome+barrel tower ~2 m ahead on ground, F row refills over 50 s, second replaces first, no blast. Wrong: floating, embedded, at feet.
   - Bot/client lobs discs+grenades from 15 m: it fires drawn chaingun rounds at projectiles within 10 m, discs explode mid-air, some grenades get through (one lobber never, two opposite do). Over: nothing gets through.

@@ -30,7 +30,7 @@ Two mechanisms exist:
 | Jump (elemental; repeat limited by `k_jump_min_interval`, a press during the wait is dropped) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
-| Attach (elemental; read only with input setting `attach_mode = hold` or `toggle`. In the default `side` mode, ski + the side key toward a face of 60 degrees or more locks; the away key or releasing ski unlocks) | `bind_attach` | unbound |
+| Attach (elemental; read only with `attach_mode = hold` or `toggle`. In the default `side` mode, hold ski and forward or the side key toward a face of 60 degrees or more within reach; the away side key, releasing ski or a jump lets go, and after a jump the same wall does not catch you again) | `bind_attach` | unbound |
 | View cycle: first person, each enabled third-person port (graphics `third_1..3_enabled`), first person. A following spectator cycles the same | `bind_toggle_view` | C |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port) | `bind_view_first`, `bind_view_third_1` .. `_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | unbound |
@@ -157,7 +157,7 @@ opens at the first 3D view step, X (slice/side view) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
 pistol; the disc launcher after the first hit on the shielded box, slots 2/3
-with it; the grenade throw at the grenade step in room 3; attach (ski + side key) from leg A, after the key setup; leg D puts the rubber grenade and leg E the grapple on the arm, refilled on every respawn). The first phase asks your name in a WELCOME dialog: Enter
+with it; the grenade throw at the grenade step in room 3; attach (ski + forward or the side key toward the wall) from leg A, after the key setup; leg D puts the rubber grenade and leg E the grapple on the arm, refilled on every respawn). The first phase asks your name in a WELCOME dialog: Enter
 confirms it (same as "Start", only with a non-blank name). The SHIELDS and
 GRENADES popups close with Enter or "Got it", not during their first second.
 While a dialog or popup is open the game gets no input, Escape included.
