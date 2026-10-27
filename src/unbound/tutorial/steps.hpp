@@ -522,8 +522,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
     {.phase = Phase::k_leg_d,
      .task = "Bounce up to pillar D",
      .message = "Your arm now throws rubber grenades: where one bursts, the ground bounces you "
-                "back up and the fall does not hurt. Throw one with {throw} onto the flat ground "
-                "between C and D, drop onto it and bounce up to pillar D.",
+                "back up and the fall does not hurt. Throw one with {throw} onto one of the two "
+                "raised pads between C and D, drop onto it and bounce up to pillar D.",
      .target_zone = "pillar_d",
      .rule = CompletionRule::k_in_zone_after_rubber_bounce,
      .entry = EntryEffect::k_grant_weapons,

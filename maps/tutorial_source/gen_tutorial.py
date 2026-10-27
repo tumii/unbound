@@ -114,6 +114,10 @@ STRIP_X_MAX = 16.0
 BAND_X = (60.0, 138.0)
 BAND_HALF_Y = 10.0
 BAND_RIPPLE = 0.5
+PAD_XS = (79.0, 119.0)
+PAD_HALF_X = 3.0
+PAD_HALF_Y = 2.0
+PAD_H = 1.0
 SW_SITE_X_MAX = -4.0
 SW_SITE_Y_MAX = -18.0
 EAST_SITE_X = (60.0, 166.0)
@@ -441,7 +445,8 @@ def valley_blend(x, y, z):
 @lru_cache(maxsize=None)
 def terrain_m(x, y):
     """The ground surface, metres: the lowland, volcano, belt and hills by maximum, the strip, the
-    valley, the C-D band, the building sites and the crater pit (CRATER_FLOOR_Z inside
+    valley, the C-D band (flat at LOWLAND_Z + PAD_H within PAD_HALF_X of each of PAD_XS and
+    PAD_HALF_Y of y = -Y_N), the building sites and the crater pit (CRATER_FLOOR_Z inside
     CRATER_PIT_R of CRATER_C), the later overriding the earlier."""
     z = base_z(x, y)
     z = max(z, volcano_z(x, y))
@@ -452,6 +457,8 @@ def terrain_m(x, y):
     z = valley_blend(x, y, z)
     if BAND_X[0] <= x <= BAND_X[1] and abs(y + Y_N) <= BAND_HALF_Y:
         z = LOWLAND_Z + BAND_RIPPLE * math.sin(2 * math.pi * x / 24)
+        if abs(y + Y_N) <= PAD_HALF_Y and any(abs(x - px) <= PAD_HALF_X for px in PAD_XS):
+            z = LOWLAND_Z + PAD_H
     if x <= SW_SITE_X_MAX and y <= SW_SITE_Y_MAX:
         z = LOWLAND_Z
     if abs(y) <= EAST_SITE_HALF_Y:
