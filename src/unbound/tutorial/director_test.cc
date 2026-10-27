@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1050,6 +1051,55 @@ TEST(TutorialDirectorTest, LitSignIsTheActiveRowsCourseSignAndNoneOnceCompleted)
                                             tutorial::Phase::k_leg_c, tutorial::Phase::k_leg_d,
                                             tutorial::Phase::k_leg_e, tutorial::Phase::k_pipe,
                                             tutorial::Phase::k_armory}));
+}
+
+// The set of lit signs of rows [0, phase), minus `except`.
+std::vector<std::size_t> litSignsBefore(std::size_t phase, std::optional<std::size_t> except) {
+    std::set<std::size_t> out;
+    for (std::size_t i = 0; i < phase && i < tutorialCourse().lit_sign.size(); ++i) {
+        if (tutorialCourse().lit_sign[i].has_value()) out.insert(*tutorialCourse().lit_sign[i]);
+    }
+    if (except.has_value()) out.erase(*except);
+    return {out.begin(), out.end()};
+}
+
+std::set<std::string> signTexts(std::vector<std::size_t> const& indices) {
+    std::set<std::string> out;
+    for (std::size_t i : indices) out.insert(tutorialMap().signs[i].content.text);
+    return out;
+}
+
+// ui::TutorialView::done_signs: the earlier rows' lit signs minus the active one, ascending and
+// unique; empty before leg A completes; every lettered row's sign once completed.
+TEST(TutorialDirectorTest, DoneSignsAreTheEarlierRowsLitSignsExceptTheActiveOne) {
+    Harness h;
+    h.tick();
+    bool leg_a_done = false;
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        tutorial::Phase const phase = h.director.phase();
+        ui::TutorialView const& v = h.director.view();
+        std::vector<std::size_t> const expected =
+            litSignsBefore(static_cast<std::size_t>(phase), v.lit_sign);
+        EXPECT_EQ(v.done_signs, expected) << "phase " << static_cast<int>(phase);
+        for (std::size_t i = 1; i < v.done_signs.size(); ++i) {
+            EXPECT_LT(v.done_signs[i - 1], v.done_signs[i]) << "phase " << static_cast<int>(phase);
+        }
+        if (v.lit_sign.has_value()) {
+            EXPECT_EQ(std::count(v.done_signs.begin(), v.done_signs.end(), *v.lit_sign), 0)
+                << "phase " << static_cast<int>(phase);
+        }
+        if (!leg_a_done) EXPECT_TRUE(v.done_signs.empty()) << "phase " << static_cast<int>(phase);
+        if (phase == tutorial::Phase::k_armory) {
+            EXPECT_EQ(signTexts(v.done_signs), (std::set<std::string>{"A", "B", "C", "D", "E"}));
+        }
+        leg_a_done |= phase == tutorial::Phase::k_leg_a;
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    EXPECT_EQ(h.director.view().done_signs,
+              litSignsBefore(tutorialCourse().lit_sign.size(), std::nullopt));
+    EXPECT_EQ(signTexts(h.director.view().done_signs),
+              (std::set<std::string>{"A", "B", "C", "D", "E", "F"}));
 }
 
 // Smoke: an idle ego on the roof sees no lit sign; once the roof row completes the letter "A"
