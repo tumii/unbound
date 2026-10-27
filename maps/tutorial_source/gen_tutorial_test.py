@@ -258,6 +258,15 @@ class GenTutorialRoundOneTest(unittest.TestCase):
 class GenTutorialArmoryTest(unittest.TestCase):
     """sw_building, pipe_gap_clocks, leaky_pipe, booths and booth_pads against their docstrings."""
 
+    def test_strip_floors_carry_the_strip_floor_style_and_other_slabs_do_not(self):
+        g = gen_tutorial
+        style = g.STRIP_FLOOR_STYLE
+        floors = [b for b in g.sw_building() if all(b.get(k) == v for k, v in style.items())]
+        self.assertEqual(len(floors), len(g.FLOOR_TOPS))
+        for b in g.sw_building():
+            if b not in floors:
+                self.assertNotEqual(b.get("fill_color"), g.STRIP_FLOOR_STYLE["fill_color"])
+
     def test_sw_building_is_boxes_reaching_the_roof(self):
         g = gen_tutorial
         parts = g.sw_building()

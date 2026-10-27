@@ -1199,6 +1199,19 @@ TEST(TutorialMapPhysicsTest, ALightRiderLeavingThePipeLandsInTheTopFloorZone) {
         << " n" << samples.size();
 }
 
+TEST(TutorialMapArmoryTest, ThePipeStaysClearOfTheTwoDSlice) {
+    for (StructurePrimitive const& arc : pipeArcs()) {
+        double const half = arc.length_mm / 2.0;
+        double const outer = arc.radius_mm + arc.thickness_mm;
+        for (double sign : {-1.0, 1.0}) {
+            // Local +y runs along travel; yaw is the heading minus 90 degrees.
+            double const heading = arc.yaw_rad + std::numbers::pi / 2.0;
+            double const end_y = arc.center_y_mm + sign * half * std::sin(heading);
+            EXPECT_GE(std::abs(end_y) - outer, 500.0) << arc.center_x_mm;
+        }
+    }
+}
+
 // -- Booths ----------------------------------------------------------------------------------
 
 /// \brief The floor top a booth for a weapon of category `c` stands on, metres.
