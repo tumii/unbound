@@ -369,6 +369,42 @@ TEST(TutorialShellLoadoutTest, AnOpenOutsideTheTutorialDoesNotLatchTheVisit) {
     EXPECT_FALSE(shell.appState().loadout_screen_visited);
 }
 
+TEST(TutorialShellLoadoutTest, AnOpenThenCloseWithTheGateClosedDoesNotLatch) {
+    TutorialShell shell;
+    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(activeTutorialView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AnOpenSeenWhileTheGateWasClosedNeverCountsForALaterClose) {
+    TutorialShell shell;
+    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, AGateClosedCallForgetsAnEarlierOpen) {
+    TutorialShell shell;
+    shell.update(loadoutGateView(), loadoutScreen(true));
+    shell.update(activeTutorialView(), loadoutScreen(true));
+    shell.update(loadoutGateView(), loadoutScreen(false));
+    EXPECT_FALSE(shell.appState().loadout_screen_visited);
+}
+
+TEST(TutorialShellLoadoutTest, ACompletedTutorialCountsAsTheGateOpen) {
+    TutorialShell shell;
+    SessionView view = activeTutorialView();
+    view.tutorial->awaiting_name = false;
+    view.tutorial->completed = true;
+    view.tutorial->gates.loadout_screen = false;
+    shell.update(view, loadoutScreen(true));
+    shell.update(view, loadoutScreen(false));
+    EXPECT_TRUE(shell.appState().loadout_screen_visited);
+}
+
 TEST(TutorialShellLoadoutTest, MirrorsTheLastUpdatesPickCountAndPendingLoadout) {
     TutorialShell shell;
     ShellEvents events;
