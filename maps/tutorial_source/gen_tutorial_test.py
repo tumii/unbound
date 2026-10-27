@@ -802,7 +802,7 @@ class GenTutorialPadTest(unittest.TestCase):
     """rubber_pads() against its docstring."""
     g = gen_tutorial
 
-    def test_one_styled_box_per_pad_topped_at_the_terrain_pads_top(self):
+    def test_one_styled_box_per_pad_topped_pad_lift_above_the_terrain_pad(self):
         g = self.g
         pads = g.rubber_pads()
         self.assertEqual(len(pads), len(g.PAD_XS))
@@ -820,6 +820,12 @@ class GenTutorialPadTest(unittest.TestCase):
             self.assertEqual(rec["fill_color"], g.PAD_STYLE["fill_color"])
             self.assertEqual(rec["grid_color"], g.PAD_STYLE["grid_color"])
             self.assertIn(rec, g.structures())
+            steps = 12
+            for i in range(steps + 1):
+                for j in range(steps + 1):
+                    x = (cx - hx + 2 * hx * i / steps) / 1000.0
+                    y = (cy - hy + 2 * hy * j / steps) / 1000.0
+                    self.assertGreater(cz + hz, g.mm(g.terrain_m(x, y)), (x, y))
 
     def test_the_terrain_pad_top_matches_the_box_top(self):
         g = self.g
