@@ -423,6 +423,8 @@ struct FrameScene {
     // The tutorial's glowing discs (the crater floor), main.cpp-owned like course_props --
     // buildFrameScene and tools/scene_viewer leave it empty. Only the 3D backend draws them.
     std::vector<CourseGlow> course_glows;
+    /// Indices into the map's `signs` that glow this frame (GlowLevel::k_bright); empty = none.
+    std::vector<std::size_t> lit_signs;
     // False: the 3D backend skips the flag highlights (the flags themselves still draw). The
     // shell clears it while a tutorial hides flags; true everywhere else.
     bool show_flag_markers = true;

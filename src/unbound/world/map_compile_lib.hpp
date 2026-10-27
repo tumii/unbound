@@ -124,6 +124,7 @@ struct ManifestSpec {
     std::vector<ZonePlacement> zone_placements;            // one per spawn zone, same order
     std::vector<MapObjective> objectives;                  // initialFlags reads k_flag_stand ones
     std::vector<ObjectivePlacement> objective_placements;  // one per objective, same order
+    std::vector<MapSign> signs;  // "signs": text signs in manifest order, never mirror-expanded
     std::vector<RegionPoint> region_points;  // shared pool, polygon footprints index into it
     std::optional<SkyboxSource> skybox;      // absent = no skybox
     bool flip_x = false;           // "flip_x": reflect the whole baked map east<->west (nothing
@@ -145,7 +146,20 @@ struct LayerImage {
 };
 
 /// \brief Parses a manifest JSON document.
-/// \detail Pure -- no file I/O, no PNG loading. A top-level "skybox" object
+/// \detail Pure -- no file I/O, no PNG loading. An optional top-level "signs" array (else
+/// `manifest.signs must be an array`) fills `spec.signs` in order. Each entry holds exactly one of
+/// "text" (a string: non-empty, printable ASCII and '\n' only), "weapon" (a weapon token,
+/// `weapon::weaponFromName`, not "none") or "suit" (`suit::suitFromName`); a weapon or suit entry
+/// also needs "show": "name" or "stats" (source k_weapon_name/k_weapon_stats,
+/// k_suit_name/k_suit_stats), a text entry takes no "show". Then required "position_mm" [x, y, z]
+/// (the block's centre) and "height_mm" (number), optional "yaw_deg" (degrees CCW from +x, stored
+/// in `yaw_rad`; absent = faces the camera), "color" ([r, g, b, a] in [0, 1], default opaque
+/// white) and "max_distance_mm" (default 0). Failures read `manifest.signs[<i>]: <reason>`:
+/// "needs exactly one of text, weapon, suit", "text is empty", "text holds a character outside
+/// printable ASCII", "unknown weapon \"<t>\"", "unknown suit \"<t>\"", "show must be name or
+/// stats" (missing, or any other value), "unknown field \"<key>\"" (including "show" on a text
+/// entry), or a missing-field / wrong-type message; height, distance and position are checked by
+/// bakeMap. A top-level "skybox" object
 /// (optional; absent leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
 /// "yaw_deg": <number, default 0> }`; a missing "equirect", a "face_size"
@@ -316,7 +330,9 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   also swaps its top_inset_neg_y_mm and top_inset_pos_y_mm and a tapered box's containment
 ///   mirrors with it), regions, spawn zones and zones (footprints; polygon
 ///   points rewritten in place, a flip
-///   reversing each polygon's own vertex order), objectives (x, y), play_bounds (when set: a
+///   reversing each polygon's own vertex order), objectives (x, y), signs (x, y like an objective;
+///   a set yaw_rad becomes pi - yaw under the flip, then gains pi/2 per quarter turn, wrapped
+///   with std::remainder(yaw, 2*pi) into [-pi, pi]), play_bounds (when set: a
 ///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
 ///   per axis with std::minmax; a circle's centre transformed like a point, its radius kept).
 ///   Skybox, cell_size_m, bounds_style and every z/height field are untouched; the region index is
@@ -381,8 +397,15 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// (planShapeAnchorMm) and objective must lie inside it, inclusive (else "bake: spawn_zone N has
 /// its anchor outside the play bounds" / "bake: zone N has its anchor outside the play bounds" /
 /// "bake: objective N stands outside the play bounds") -- checked before transformMapOrientation,
-/// in the authored (pre-flip/rotate) frame. `map.structure_style` is copied from
-/// `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
+/// in the authored (pre-flip/rotate) frame. `map.signs = spec.signs` (never mirror-expanded), each
+/// validated before transformMapOrientation, failing `manifest.signs[<i>]: <reason>` with the
+/// first that applies: a k_text sign's text empty ("text is empty") or holding a byte outside
+/// printable ASCII other than '\n' ("text holds a character outside printable ASCII"); a weapon
+/// source with weapon k_none or out of range ("unknown weapon \"<byte>\""); a suit source with a
+/// suit out of range ("unknown suit \"<byte>\""); height_mm not > 0 ("height_mm must be > 0");
+/// max_distance_mm not >= 0 ("max_distance_mm must be >= 0"); |x_mm| or |y_mm| beyond the
+/// mirror-expanded map's half extent ("position outside the map"). `map.structure_style` is copied
+/// from `spec.structure_style`; every emitted structure (including mirror copies) gets `style` =
 /// `spec.structure_style` with each present placement optional (`fill_color`, `grid_color`,
 /// `outline_color`) overlaid on top. Non-fatal authoring warnings ("map_compile: warning: ..."
 /// lines: a structure or circle region on a mirror seam, a void region entirely inside another
@@ -559,6 +582,10 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// objectives also export 1:1 in map order: each zone with its footprint, kind
 /// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
 /// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
+/// Signs export 1:1 in map order as "signs" entries (serializeManifest writes the content key,
+/// "show" for a weapon or suit, "position_mm", "height_mm", "yaw_deg" when set (yaw_rad in
+/// degrees), "color" and "max_distance_mm"); re-baking the export gives back the same signs, the
+/// yaw within floating-point rounding of the degree conversion.
 /// \throws std::runtime_error on failure.
 void exportMap(GameMap const& map, std::string const& out_dir, std::string const& name);
 
