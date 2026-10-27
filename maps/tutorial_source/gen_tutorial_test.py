@@ -258,6 +258,15 @@ class GenTutorialRoundOneTest(unittest.TestCase):
 class GenTutorialArmoryTest(unittest.TestCase):
     """sw_building, pipe_gap_clocks, leaky_pipe, booths and booth_pads against their docstrings."""
 
+    def test_strip_floors_carry_the_strip_floor_style_and_other_slabs_do_not(self):
+        g = gen_tutorial
+        style = g.STRIP_FLOOR_STYLE
+        floors = [b for b in g.sw_building() if all(b.get(k) == v for k, v in style.items())]
+        self.assertEqual(len(floors), len(g.FLOOR_TOPS))
+        for b in g.sw_building():
+            if b not in floors:
+                self.assertNotEqual(b.get("fill_color"), g.STRIP_FLOOR_STYLE["fill_color"])
+
     def test_sw_building_is_boxes_reaching_the_roof(self):
         g = gen_tutorial
         parts = g.sw_building()
@@ -307,18 +316,21 @@ class GenTutorialArmoryTest(unittest.TestCase):
         booths = g.booths()
         names = [b[0] for b in booths]
         self.assertEqual(len(names), len(set(names)))
+        strip_mid = (g.STRIP_Y[0] + g.STRIP_Y[1]) / 2
         rows = {}
         for name, x, y, top in booths:
-            self.assertIn(y, g.BOOTH_ROWS_Y, name)
-            self.assertIn(top, g.FLOOR_TOPS + (g.LOWLAND_Z,), name)
-            if not name.startswith("suit_"):
-                rows.setdefault((top, y), []).append(x)
+            if top == g.LOWLAND_Z:
+                self.assertIn(y, g.BOOTH_ROWS_Y, name)
+            else:
+                self.assertIn(top, g.FLOOR_TOPS, name)
+                self.assertEqual(y, strip_mid, name)
+            rows.setdefault((top, y), []).append(x)
         for key, xs in rows.items():
             for a, b in zip(xs, xs[1:]):
                 self.assertAlmostEqual(a - b, g.BOOTH_DX, msg=key)
-        self.assertTrue(all(n.startswith("suit_") for n in names[-len(g.SUIT_BOOTHS):]))
-        for _, _, y, _ in booths[-len(g.SUIT_BOOTHS):]:
-            self.assertEqual(y, g.BOOTH_ROWS_Y[1])
+        suits = [(n, top) for n, _, _, top in booths if n.startswith("suit_")]
+        self.assertEqual(suits, [("suit_light", g.FLOOR_TOPS[2]), ("suit_medium", g.FLOOR_TOPS[1]),
+                                 ("suit_heavy", g.FLOOR_TOPS[0])])
 
     def test_booth_pads_sit_on_their_floor_under_each_booth(self):
         g = gen_tutorial

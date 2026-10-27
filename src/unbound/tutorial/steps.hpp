@@ -579,9 +579,10 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
     {.phase = Phase::k_booths,
      .task = "Take a weapon from a booth",
      .message = "This is the armory. Step onto a booth to take its weapon: side arms on this "
-                "floor, small, medium and large weapons on the floors below, melee and throwables "
-                "on the ground. Bigger weapons need heavier armour -- the armour booths are on the "
-                "medium and large floors. Each floor is open to the hall; jet in from there.",
+                "floor, then small, medium and large weapons on the floors stepping down to the "
+                "west, melee and throwables on the ground. Bigger weapons need heavier armour: "
+                "each of those floors has its armour booth at its west end. The floors are open "
+                "to the hall; jet up from there.",
      .rule = CompletionRule::k_booth_used,
      .entry = EntryEffect::k_spawn_bots,
      .task_group = 8,
@@ -611,8 +612,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .face_zone = "tunnel_entrance"},
     {.phase = Phase::k_tunnel,
      .task = "Find the tunnel",
-     .message = "On the armory's ground floor a tunnel leads north under the hills. Find its "
-                "entrance.",
+     .message = "A tunnel leads north under the hills from the armory's ground floor, at the "
+                "hall's west end below the large-weapons floor. Find its entrance.",
      .target_zone = "tunnel_entrance",
      .rule = CompletionRule::k_in_zone,
      .task_group = 9,
