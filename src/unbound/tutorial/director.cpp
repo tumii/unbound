@@ -399,6 +399,7 @@ void TutorialDirector::spawnEgo(GameServer& server, PlayerState const& spawn) {
     RegionAabbMm const box = planShapeAabbMm(m_map->zones[*face].footprint, m_map->region_points);
     double const dx = 0.5 * (box.min_x_mm + box.max_x_mm) - anchor.x_mm;
     double const dy = 0.5 * (box.min_y_mm + box.max_y_mm) - anchor.y_mm;
+    // ISSUE 26-10-27-09 Tutorial respawn facing: test coverage gaps
     if (std::hypot(dx, dy) >= k_respawn_face_min_mm) m_respawn_yaw = std::atan2(dy, dx);
 }
 
