@@ -325,6 +325,9 @@ render:shield_regen -> state
 render:self_view -> render:suit_model
 
 render:spawn_zone_mesh -> render:terrain_mesh
+
+render:slice_ground -> world
+render:backend_2d -> render:slice_ground
 render:spawn_zone_mesh -> world
 
 render:spawn_zone_renderer -> render:entity_frag
