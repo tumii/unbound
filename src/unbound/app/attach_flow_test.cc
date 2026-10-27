@@ -49,7 +49,7 @@ constexpr double k_drift_mm_s = 3000.0;
 constexpr int k_lock_window_ticks = 3;
 constexpr int k_jump_off_ticks = 20;
 constexpr int k_max_ticks = 300;
-constexpr double k_reach_mm = 500.0;
+double const k_reach_mm = Length{k_ski_range}.numerical_value_in(mm);
 constexpr double k_along_wall_yaw = std::numbers::pi / 2.0;
 
 StructurePrimitive wallBox(double center_x_mm) {

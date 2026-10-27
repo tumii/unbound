@@ -173,7 +173,7 @@ struct MouseLookAngles {
 ///   before the frame's set, so a rising engage both lifts and engages. In `k_hold`,
 ///   `attach_held = engage && !block`; in `k_toggle`, setting the block clears the toggle, and
 ///   the toggle edge that lifts the block also toggles. `reset()` clears latch, toggle and
-///   block. same frame. `melee_pressed` is the rising edge of `k_melee_attack`, independent of
+///   block. `melee_pressed` is the rising edge of `k_melee_attack`, independent of
 ///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
 ///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
 ///   is the ADDITIONAL always-ready key, not the only way to swing). `reload_pressed` is the rising
