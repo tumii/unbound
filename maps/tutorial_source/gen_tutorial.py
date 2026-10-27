@@ -246,9 +246,10 @@ WALLS = [
     {"x": (149.5, 150.0), "y": (53.0, 63.0)},
 ]
 WALL_Z = (TOP_Z + 5.0, TOP_Z + 11.0)
-ORB_R = 1.5
-ORBS = [(155.25, -56.25, TOP_Z + 16.0), (152.5, -42.5, TOP_Z + 14.0),
-        (149.75, -28.75, TOP_Z + 12.0)]
+ORB_LARGE = (146.0, -46.0, TOP_Z + 18.0)
+ORB_LARGE_R = 2.5
+ORBS_SMALL = [(161.0, -55.0, TOP_Z + 14.0), (159.0, -36.0, TOP_Z + 11.0)]
+ORB_SMALL_R = 1.0
 BOWL_ZONE = {"x": (24.0, 56.0), "y": (-56.0, 56.0), "z": (-52.0, 30.0)}
 ROOF_EDGE_SPAWN = (143.0, 11.0)
 SPAWN_HALF_SPAN = 1.0
@@ -731,7 +732,10 @@ def leg_a_walls():
 
 
 def leg_e_orbs():
-    return [sphere(cx, cy, cz, ORB_R) for cx, cy, cz in ORBS]
+    """The large orb (ORB_LARGE, ORB_LARGE_R), then the small orbs in path order (ORBS_SMALL,
+    ORB_SMALL_R)."""
+    return ([sphere(*ORB_LARGE, ORB_LARGE_R)]
+            + [sphere(cx, cy, cz, ORB_SMALL_R) for cx, cy, cz in ORBS_SMALL])
 
 
 def old_box(spec):
