@@ -128,6 +128,7 @@ Update rule: when behaviour changes, rewrite the affected bullet in place; never
 
 ### Rendering 2D
 - Every suit is a capsule whatever `suit_model`; weapon boxes, arm-held box, utility arm, gripper, grapple at zero `BodyMotion`; no body parts, hands, carrier arms, laser box, debris, marker beams; compass and minimap hidden in every slice frame (`hudElementSceneGateOk`); not photographable.
+- Slice ground (`render/slice_ground.hpp` `sliceGroundColumns`, drawn by `drawGround`): 160 columns across the window, each draws every solid run of the volume (`solidIntervals`: rock, slabs, cave ceilings); faces of neighbouring columns with the same run count are joined. The bird's-eye view still draws layer 0 only (issue 26-07-31-01).
 
 ### Rendering 3D (SDL_GPU)
 - Conventions in `render/camera3d.hpp`'s header comment: double math, world mm, RH z-up, depth 0..1, no y-flip (SDL_GPU NDC is y-up). One render pass, scene before the ImGui HUD.
