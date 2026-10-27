@@ -526,6 +526,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Ground floor: grenades and mines go to the arm (F throws or places them); the grapple, railgun and marker too; the protector as light is refused.
   - Die on purpose: you respawn on the top floor with the suit and weapons you last took.
   - Props: weapons read as the held models, twice the size, turning slowly (Over: so large they clip the floor above); suit capsules float slightly above their pads (issue 26-10-26-23 (b)): say whether it matters.
+- P-MOD-18 Tutorial range bots (after the first booth):
+  - Three clusters in the hall: south, the heavy rises ~5 m, hovers, drops, waits, again; middle, two mediums climb in turn and land softly; north, three lights run a ring and dash now and then, sometimes upward (Wrong: two mediums in the air at once; lights dashing together or always the same way).
+  - Shoot each down: each reappears about 5 s later at its spot, untouchable for a moment; the task completes after the sixth. Disc a medium off its spot: it walks back before flying again.
+  - Step onto the protector booth (any suit): the heavy plants a turret next to itself (after landing if it is in the air), and the turret shoots at you.
+  - Bots never shoot at you. Does a dashing light or a landing bot hurt you by collision (issue 26-10-27-03 (a))? Do their kills in the kill feed bother you (b)?
 - P-REP-01 Recording: `--host` with `bots = 4`: red "REC low" under the time-label position within a second; after 60 s `replays/<date>-<map>-server-low.ubreplay` exists and grows.
   - F9: "SAVED <name>" amber ~3 s, file stops growing; F9 again: "REC low", new file with a later timestamp.
   - Chat: `/record` -> "recording (low)"; `/record stop` -> "stopping the recording" then "saved <name>"; `/record start high` -> "starting a high recording", "recording to <name>", "REC high"; `/record start` -> "already recording (high)"; `/record fast` -> usage line.
