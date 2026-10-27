@@ -2843,12 +2843,22 @@ TEST(TutorialDirectorViewTest, APortNumberOutsideThirdViewCountsForNothing) {
 
 // -- respawn generation and heading --------------------------------------------------------------
 
-// The first spawn zone (map order) whose footprint holds the ego.
+// Among the spawn zones whose footprint holds the ego, the one whose anchor lies nearest it in
+// plan (the director respawns at a zone's anchor; a large zone can hold a smaller one).
 std::optional<std::size_t> spawnZoneHoldingEgo(Harness const& h) {
+    std::optional<std::size_t> best;
+    double best_d = 0.0;
     for (std::size_t s = 0; s < tutorialMap().spawn_zones.size(); ++s) {
-        if (insideFootprint(spawnZone(s).footprint, *h.ego())) return s;
+        if (!insideFootprint(spawnZone(s).footprint, *h.ego())) continue;
+        RegionPoint const anchor =
+            planShapeAnchorMm(spawnZone(s).footprint, tutorialMap().region_points);
+        double const d = std::hypot(anchor.x_mm - xMm(*h.ego()), anchor.y_mm - yMm(*h.ego()));
+        if (!best.has_value() || d < best_d) {
+            best = s;
+            best_d = d;
+        }
     }
-    return std::nullopt;
+    return best;
 }
 
 // The heading from the ego's respawn zone anchor to the centre of `phase`'s face zone, computed
