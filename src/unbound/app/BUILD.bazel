@@ -393,8 +393,6 @@ cc_test(
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
 
-# The large weapon drawn tilted onto its ballistic
-# launch, solved at most once per sim tick, and the crosshair's launch elevation.
 # Other agents' predicted paths kept across ticks (the overlays worker's path cache).
 cc_library(
     name = "agent_path_cache",
@@ -410,6 +408,8 @@ cc_library(
     ],
 )
 
+# The large weapon drawn tilted onto its ballistic
+# launch, solved at most once per sim tick, and the crosshair's launch elevation.
 cc_library(
     name = "ballistic_tilt",
     srcs = ["ballistic_tilt.cpp"],
@@ -554,6 +554,7 @@ cc_library(
     hdrs = ["world_overlays.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_path_cache",
         ":preview_overlays",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",

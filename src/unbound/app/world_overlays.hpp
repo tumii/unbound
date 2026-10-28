@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/color_palette.hpp"
@@ -66,24 +67,34 @@ struct WorldOverlayParts {
 /// \brief The world's overlays of `inputs`, without colour and without tilts (`tilts` empty).
 /// \pre `world` and `map` non-null; every agent's `suit_type` valid and `slots.current <
 ///   k_inventory_slot_count`.
-/// \detail `tick = world->tick`. The geometry equals `buildPreviewOverlays`' for the same world
-///   (with `ego` the agent `ego_id`, the same presentation and knowledge):
+/// \detail `tick = world->tick`. With a null `path_cache` the geometry equals
+///   `buildPreviewOverlays`' for the same world (with `ego` the agent `ego_id`, the same
+///   presentation and knowledge):
 ///   - `agent_beams`: its `agent_beams` geometry (`start_mm`, `end_mm`), with `owner_id`/`team_id`
 ///     the agent's. One per agent with `laserShown`, in `world->agents` order, skipping the agent
 ///     with `ego_id` when `ego_has_body` (a bodiless viewer skips none).
 ///   - `turret_beams`: its `turret_beams` geometry, with `owner_id = spawn.owner` and `team_id =
 ///     spawn.team_id`, in `world->deployables` order: one per marker turret with hitpoints > 0
 ///     and a `tracked_agent` (a dead turret or one without a target gives none).
-///   - `tracked_tubes`: its tracked tubes, with the same trimming at the agent's body and the
-///     same "fewer than 2 centres, no tube" rule, in `world->agents` order, `agent_id`/`team_id`
+///   - `tracked_tubes`: its tracked tubes, trimmed at the agent's body: centres closer than half
+///     the suit height plus the path radius to the agent's current capsule centre (feet plus half
+///     the suit height) are dropped from the front, and fewer than 2 remaining centres give no
+///     tube; in `world->agents` order, `agent_id`/`team_id`
 ///     the agent's. Empty with null `knowledge`. No agent is skipped here: the lasered agent's
 ///     tracked tube is dropped at assembly.
 ///   - `lasered_tube`: when `lasered_agent` names an agent of `world->agents`, that agent's
 ///     `predictTrajectory` with `inferHeldControls(agent, constraint)`, the same ticks, sampling
 ///     and solids as `buildPreviewOverlays`' tube (2), untrimmed, `agent_id`/`team_id` the
 ///     agent's. Otherwise (empty, or naming no agent of the world) empty.
-///   Pure.
-[[nodiscard]] WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs);
+///   With a non-null `path_cache`, every path of `lasered_tube` and `tracked_tubes` comes from
+///   `path_cache->pathFor(agent, world->tick, predict)` (with `predict` the null-cache
+///   prediction), and `path_cache->prune()` runs once at the end, also when no path was
+///   requested. On a tick where every requested path is rebuilt the parts equal the null-cache
+///   result; otherwise each tube is that agent's path from up to `k_agent_path_refresh_ticks - 1`
+///   ticks earlier, the tracked one trimmed at the agent's current body. Pure with a null
+///   `path_cache`; otherwise it changes only `*path_cache`.
+[[nodiscard]] WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs,
+                                                       AgentPathCache* path_cache = nullptr);
 
 /// \brief The frame's overlays: `frame_part` (from `PreviewOverlayCache::update`) completed with
 ///   `parts` (null: none yet), coloured for `scene` and `palette`.
