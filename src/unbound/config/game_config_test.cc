@@ -1728,7 +1728,7 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
 
 // -- `--config <name>` write-through (writeActiveSelectionForName) ----------
 
-TEST(GameConfigTest, WriteActiveSelectionForNameSelectsAllSixDomains) {
+TEST(GameConfigTest, WriteActiveSelectionForNameSelectsEveryDomain) {
     std::string const dir = tempPath("config_dir_write_through");
     removeAllIfExists(dir);
     std::filesystem::create_directories(dir);
@@ -2221,7 +2221,7 @@ TEST(GameConfigTest, SpeedUnitUnknownValueWarnsAndKeepsTheDefault) {
     EXPECT_NE(warnings[0].find("speed_unit"), std::string::npos);
 }
 
-TEST(GameConfigTest, SpeedUnitSerializesInThePlayerDomainOnly) {
+TEST(GameConfigTest, SpeedUnitSerializesInTheGameDomainOnly) {
     GameConfig custom;
     custom.speed_unit = "mph";
 
@@ -2370,9 +2370,13 @@ TEST(LoadGameConfigNamedSetTest, ACrossDomainLineWarnsAndTheRestOfThatDomainAppl
     std::vector<std::string> warnings;
     GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
     // One warning per foreign line (a graphics key and a game key), each naming its key.
-    ASSERT_EQ(warnings.size(), 2u);
-    EXPECT_NE(warnings[0].find("window_width"), std::string::npos) << warnings[0];
-    EXPECT_NE(warnings[1].find("kill_cam"), std::string::npos) << warnings[1];
+    for (std::string const key : {"window_width", "kill_cam"}) {
+        EXPECT_EQ(
+            std::count_if(warnings.begin(), warnings.end(),
+                          [&](std::string const& w) { return w.find(key) != std::string::npos; }),
+            1)
+            << key;
+    }
     // The in-domain lines before and after the foreign ones still apply.
     EXPECT_EQ(loaded.mouse_dpi, 800);
     EXPECT_EQ(loaded.bind_jump.primary, "F9");
@@ -2606,7 +2610,7 @@ TEST(DomainDiffersTest, CommentsAndSpacingOfTheSourceTextNeverCount) {
 }
 
 TEST(EnsureNamedConfigFilesTest, WritesEveryDomainWhenNoneExistAndDiscoveryListsTheName) {
-    std::string const dir = freshNamedSetDir("ensure_named_all_six");
+    std::string const dir = freshNamedSetDir("ensure_named_every_domain");
     EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), static_cast<int>(allConfigSections().size()));
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))

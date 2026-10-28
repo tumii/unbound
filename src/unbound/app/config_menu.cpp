@@ -555,7 +555,8 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             ImGui::Separator();
         }
         if (section == ConfigSection::k_loadouts) {
-            // ISSUE 26-09-19-10 Decide: loadout hint sits in last of six settings sections
+            // ISSUE 26-09-19-10 Decide: loadout hint sits in the loadouts settings section, seventh
+            // of nine
             ImGui::TextWrapped("%s", loadoutHintText(*config).c_str());
             if (ImGui::Button("Open loadout screen")) *out_open_loadout_screen = true;
             ImGui::Separator();
@@ -571,8 +572,8 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
             ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
             // The header above already says "(restart to apply)" for a
-            // restart-only domain; call out the individual fields (just
-            // master_volume_percent today) that are an exception to their own
+            // mixed domain; call out the individual fields that are an
+            // exception to their own
             // domain's summary.
             // ISSUE 26-10-25-00 Config menu "(live)" tag runs under the value column
             if (!sectionAppliesLive(section) && fieldAppliesLive(field)) {

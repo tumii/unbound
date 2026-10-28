@@ -918,15 +918,17 @@ std::vector<ConfigSection> const& allConfigSections();
 struct DomainParseResult {
     GameConfig config;
     std::vector<std::string> warnings;  ///< Unknown key / bad value: kept the default.
-    std::vector<std::string> errors;    ///< A field that belongs to a DIFFERENT domain.
+    std::vector<std::string> errors;    ///< One per line whose key belongs to another domain.
     bool ok() const { return errors.empty(); }
 };
 
 /// \brief Parses `text` for `section`'s fields only, applied onto `base`.
-/// \detail Fields outside `section` are left untouched, so one of these calls per domain chained
-/// together
-///   assemble one full `GameConfig`. A key naming a field in a DIFFERENT domain is a hard error
-///   (not warn-and-default) -- an `.input.cfg` must reject a stray `window_width`. A key naming no
+/// \detail Fields outside `section` are left untouched, so one of these calls per domain,
+///   chained together, assembles one full `GameConfig`. Each line whose key names a field of
+///   another domain adds one entry to `errors` naming the key, its own domain's token and
+///   `section`'s token, and is skipped; the in-domain lines of the same text still apply in
+///   `result.config`, so an `.input.cfg` with a stray `window_width` is not ok() but keeps its
+///   bindings. A key naming no
 ///   field at all, or a malformed value, still warns and keeps the default, same as
 ///   `parseGameConfig`. A key `canonicalLoadoutKey`
 ///   (game_config_fields.hpp) resolves to a real key -- `loadout_N_sidearm/small/medium/large`,
@@ -935,8 +937,8 @@ struct DomainParseResult {
 ///   and only if no exact-key line for that same resolved key was present at all; a resolved key
 ///   still obeys the same domain check as any other (a `loadout_N_sidearm` line in an
 ///   `.input.cfg` is rejected the same way `loadout_N_weapon_1` would be). This is how a personal
-///   `.loadouts.cfg` written before that plan keeps its own picks, while a file naming BOTH the
-///   old and the new key for the same position always resolves to the new key's own value,
+///   `.loadouts.cfg` that uses the legacy spellings keeps its own picks, while a file naming BOTH
+///   the old and the new key for the same position always resolves to the new key's own value,
 ///   regardless of which line comes first.
 DomainParseResult parseGameConfigDomain(ConfigSection section, std::string const& text,
                                         GameConfig const& base = GameConfig{});
@@ -1006,8 +1008,9 @@ bool writeActiveSelectionForName(std::string const& dir, std::string const& name
 /// \brief Loads every domain from `dir` into one merged `GameConfig`, each domain resolved via
 ///   `dir`/active.cfg.
 /// \detail A resolved name whose file is missing falls back to `default.<domain>.cfg`, and if
-///   that's missing too, to schema defaults; malformed files warn and keep that domain's defaults,
-///   same spirit as `loadGameConfig`. The k_player domain mints and persists a FRESH player_uid
+///   that's missing too, to schema defaults. An unknown key, a bad value or a key of another
+///   domain warns (when `warnings` is non-null) and only that line is skipped: the rest of the
+///   domain's lines apply. The k_player domain mints and persists a FRESH player_uid
 ///   (rather than inheriting default's) whenever it falls back to default.player.cfg, so a
 ///   newly-named config gets its own stable identity from its first launch onward instead of
 ///   sharing default's. When the player domain resolves to the protected "default", a missing
