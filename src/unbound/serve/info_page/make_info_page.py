@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the unbound info page: one self-contained HTML file (gameplay, equipment, engine, visuals,
 story, the original design sheets with their accepted deviations, developer blog) and a C++ header
-that embeds it for the config server's GET /info.
+that embeds it for the config server's GET /info. With a query string containing `embedded`, the
+page hides its wordmark; the bytes served are the same.
 
 Inputs:
   --template   info_page.html, the page with its <!--__NAME__--> markers

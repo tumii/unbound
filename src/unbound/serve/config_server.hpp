@@ -71,12 +71,15 @@ struct ModelRenderResult {
 //                                 ('1' on, '0' off, absent = off) and is never a config value.
 //                                 The logo carries a link with id `info-link` to /info that
 //                                 opens in a new tab (target="_blank").
-//   GET  /info                   the info page (embedded HTML, served as text/html;
+//   GET  /info                   (any query string ignored) the info page (embedded HTML,
+//                                 served as text/html;
 //                                 charset=utf-8): landing, gameplay, equipment (suit and
 //                                 weapon stats from the game's tables), engine, visuals,
 //                                 story, the original design sheets with their accepted
 //                                 deviations marked, developer blog. Static: the same bytes as
-//                                 the build's standalone info.html.
+//                                 the build's standalone info.html. With a query string
+//                                 containing `embedded`, the page hides its wordmark; the
+//                                 bytes served are the same.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the nine active domain files as one blob)
 //   POST /config                 replace all nine active domain files from one

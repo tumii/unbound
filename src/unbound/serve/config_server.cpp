@@ -1294,7 +1294,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
         std::string crosshair_name;
         if (request.method == "GET" && request.target == "/") {
             respond(fd, "200 OK", "text/html", pageHtml());
-        } else if (request.method == "GET" && request.target == "/info") {
+        } else if (request.method == "GET" &&
+                   (request.target == "/info" || request.target.starts_with("/info?"))) {
             respond(fd, "200 OK", "text/html; charset=utf-8", k_info_page_html);
         } else if (request.method == "GET" && request.target == "/config") {
             respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));
