@@ -179,6 +179,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        "//unbound/state:match_stats",
         "//src/unbound/shell:killcam",
         ":session",
         "//src/unbound/audio:sound_queue",

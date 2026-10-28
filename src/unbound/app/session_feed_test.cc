@@ -27,6 +27,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -57,6 +58,36 @@ TEST(ApplyViewMessageTest, RosterLandsAsNamedTags) {
     EXPECT_EQ(roster[0].name, "ada");
     EXPECT_EQ(roster[1].agent_id, 9u);
     EXPECT_EQ(roster[1].name, "bob");
+}
+
+TEST(ApplyViewMessageTest, AMatchSummaryLandsInTheFieldOfItsKind) {
+    Fixture f;
+    MatchSummary map;
+    map.kind = MatchSummaryKind::k_map;
+    map.round_index = 4;
+    f.apply(encodeMatchSummary(map));
+    ASSERT_NE(f.view.current().map_summary, nullptr);
+    EXPECT_EQ(f.view.current().map_summary->summary.round_index, 4u);
+    EXPECT_EQ(f.view.current().map_summary->received_at_ns, k_stamp);
+    EXPECT_EQ(f.view.current().match_summary, nullptr);
+
+    MatchSummary match;
+    match.kind = MatchSummaryKind::k_match;
+    match.round_index = 2;
+    f.apply(encodeMatchSummary(match));
+    ASSERT_NE(f.view.current().match_summary, nullptr);
+    EXPECT_EQ(f.view.current().match_summary->summary.round_index, 2u);
+    EXPECT_EQ(f.view.current().map_summary->summary.round_index, 4u) << "the other kind stays";
+}
+
+TEST(ApplyViewMessageTest, ClearingSummariesEmptiesBothFields) {
+    Fixture f;
+    MatchSummary s;
+    s.kind = MatchSummaryKind::k_map;
+    f.apply(encodeMatchSummary(s));
+    f.view.clearMatchSummaries();
+    EXPECT_EQ(f.view.current().map_summary, nullptr);
+    EXPECT_EQ(f.view.current().match_summary, nullptr);
 }
 
 TEST(ApplyViewMessageTest, StatsLandAsScoreRows) {
