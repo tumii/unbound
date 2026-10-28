@@ -43,8 +43,9 @@ between the stem tips of `b` and `d` as a fraction of their centre distance.
 
 The word and the icons are standalone SVGs for the browser panel's top bar,
 drawn with a thicker outline (SMALL_OUTLINE) so it stays visible at small
-sizes. The icons are filled with currentColor. Every SVG prefixes all of its
-ids with its own prefix, so several of them can share one page.
+sizes. The icons are filled with currentColor, except the record icon's centre dot, which
+is always #e05555. Every SVG prefixes all of its ids with its own prefix, so several of
+them can share one page.
 
 Outputs:
   docs/art/logo/unbound_logo.svg   the full logo (shield and word)
@@ -644,41 +645,58 @@ def word_svg():
 
 ICON_PATHS = {
     "play": ["M -8 -14 L 14 0 L -8 14 Z"],
-    "record": [piece_d(circle_pieces(0.0, 0.0, R)[0]), "M 0 0 l 0 0.01"],
+    "record": [piece_d(circle_pieces(0.0, 0.0, R)[0])],
     "settings": [piece_d(circle_pieces(0.0, 0.0, 8.0)[0])] + [
         piece_d(("line", (8 * math.cos(a), 8 * math.sin(a)), (15 * math.cos(a), 15 * math.sin(a))))
         for a in (math.radians(30 + 60 * k) for k in range(6))
     ],
-    # ISSUE 26-10-28-05 Loadouts nav icon reads as scissors at 24 px
-    "loadouts": ["M -14 14 L 14 -14", "M 14 14 L -14 -14", "M -13.5 6.5 L -6.5 13.5",
-                 "M 13.5 6.5 L 6.5 13.5"],
+    "loadouts": ["M 0 -15 L 0 15"],
     "info": ["M 0 15 L 0 -1", "M 0 -14 l 0 0.01"],
 }
+
+# Centre-line paths drawn apart from ICON_PATHS in ICON_ACCENT_FILL, by icon name.
+ICON_ACCENT_PATHS = {"record": ["M 0 0 l 0 0.01"]}
+# Fixed fill of the accent paths, the same in every state of the element holding the icon.
+ICON_ACCENT_FILL = "#e05555"
 
 
 def icon_svg(name):
     r"""\brief One navigation icon drawn in the logo's glyph style.
     \pre name in ICON_NAMES; anything else raises KeyError.
     \detail viewBox "-24 -24 48 48"; root <svg> carries aria-hidden="true", no aria-label;
-    ids prefixed "icon-<name>-"; the visible outline is filled with currentColor."""
-    paths = ICON_PATHS[name]
+    ids prefixed "icon-<name>-"; the visible outline of ICON_PATHS[name] is a rect filled
+    with currentColor, through mask "icon-<name>-m", so it takes the colour of the element
+    holding the icon.
+    Icons listed in ICON_ACCENT_PATHS add a second rect, through its own mask
+    "icon-<name>-am", for those paths with the fixed fill ICON_ACCENT_FILL in every state.
+    The record icon is the ring in currentColor and the centre dot in #e05555; the dot is
+    a round dot at the icon origin (0, 0), drawn with the same stroke widths as the ring.
+    The loadouts icon is a lowercase "l": one vertical stem from y -15 to 15 with round caps."""
     prefix = f"icon-{name}"
+    box = 'x="-24" y="-24" width="48" height="48"'
 
-    def part(width, colour):
+    def part(paths, width, colour):
         return "".join(
             f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{f(width)}" '
             f'stroke-linecap="round" stroke-linejoin="round"/>'
             for d in paths
         )
 
-    box = 'x="-24" y="-24" width="48" height="48"'
-    mask = (f'<mask id="{prefix}-m" maskUnits="userSpaceOnUse" {box}>'
-            f'{part(STROKE, "#fff")}{part(STROKE - 2 * SMALL_OUTLINE, "#000")}</mask>')
+    def layer(paths, mask_id, fill):
+        mask = (f'<mask id="{mask_id}" maskUnits="userSpaceOnUse" {box}>'
+                f'{part(paths, STROKE, "#fff")}'
+                f'{part(paths, STROKE - 2 * SMALL_OUTLINE, "#000")}</mask>')
+        return mask, f'<rect {box} fill="{fill}" mask="url(#{mask_id})"/>'
+
+    masks, rects = layer(ICON_PATHS[name], f"{prefix}-m", "currentColor")
+    if name in ICON_ACCENT_PATHS:
+        mask, rect = layer(ICON_ACCENT_PATHS[name], f"{prefix}-am", ICON_ACCENT_FILL)
+        masks += mask
+        rects += rect
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 48 48" aria-hidden="true" '
-        f'focusable="false"><defs>{glow_filter(prefix)}{mask}</defs>'
-        f'<g filter="url(#{prefix}-glow)"><rect {box} fill="currentColor" '
-        f'mask="url(#{prefix}-m)"/></g></svg>\n'
+        f'focusable="false"><defs>{glow_filter(prefix)}{masks}</defs>'
+        f'<g filter="url(#{prefix}-glow)">{rects}</g></svg>\n'
     )
 
 

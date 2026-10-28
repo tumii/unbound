@@ -2,12 +2,15 @@
 
 import math
 import os
+import re
 import sys
 import unittest
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_logo as m  # noqa: E402
+
+SVG = "{http://www.w3.org/2000/svg}"
 
 LETTERS = "onubdU"
 PIECES = {"o": 1, "b": 2, "d": 2, "n": 3, "u": 3, "U": 3}
@@ -226,6 +229,46 @@ class SvgTest(unittest.TestCase):
             text = m.icon_svg(n)
             self.assertIn("currentColor", text, n)
             self.assertEqual(ET.fromstring(text).get("viewBox"), "-24 -24 48 48", n)
+
+    def test_record_ring_is_current_color_and_dot_is_accent_through_its_own_mask(self):
+        root = ET.fromstring(m.icon_svg("record"))
+        fills = {r.get("mask"): r.get("fill") for r in root.iter(f"{SVG}rect")}
+        self.assertEqual(fills.get("url(#icon-record-m)"), "currentColor")
+        self.assertEqual(fills.get("url(#icon-record-am)"), m.ICON_ACCENT_FILL)
+        self.assertEqual(m.ICON_ACCENT_FILL, "#e05555")
+        # Mask ids "icon-<name>-m" and "icon-<name>-am" are documented in icon_svg.
+        mask_ids = {k.get("id") for k in root.iter(f"{SVG}mask")}
+        self.assertIn("icon-record-am", mask_ids)
+        self.assertIn("icon-record-m", mask_ids)
+
+    def test_record_dot_is_round_at_the_origin_with_the_ring_stroke_widths(self):
+        root = ET.fromstring(m.icon_svg("record"))
+        masks = {k.get("id"): list(k.iter(f"{SVG}path")) for k in root.iter(f"{SVG}mask")}
+        dot, ring = masks["icon-record-am"], masks["icon-record-m"]
+        self.assertTrue(dot)
+        for path in dot:
+            self.assertEqual(path.get("stroke-linecap"), "round")
+            for v in re.findall(r"-?[0-9.]+", path.get("d")):
+                self.assertAlmostEqual(float(v), 0.0, delta=0.1, msg=path.get("d"))
+        widths = lambda ps: {float(p.get("stroke-width")) for p in ps}  # noqa: E731
+        self.assertEqual(widths(dot), widths(ring))
+
+    def test_only_record_has_an_accent_fill(self):
+        for n in m.ICON_NAMES:
+            text = m.icon_svg(n)
+            has = m.ICON_ACCENT_FILL in text or f"icon-{n}-am" in text
+            self.assertEqual(has, n == "record", n)
+
+    def test_loadouts_is_one_vertical_round_capped_stem(self):
+        root = ET.fromstring(m.icon_svg("loadouts"))
+        mask = next(k for k in root.iter(f"{SVG}mask") if k.get("id") == "icon-loadouts-m")
+        for path in mask.iter(f"{SVG}path"):
+            self.assertEqual(path.get("stroke-linecap"), "round")
+            nums = [float(t) for t in re.findall(r"-?[0-9.]+", path.get("d"))]
+            xs, ys = nums[0::2], nums[1::2]
+            self.assertEqual(len(set(xs)), 1, path.get("d"))
+            self.assertEqual((min(ys), max(ys)), (-15.0, 15.0))
+            self.assertEqual(path.get("d").count("M"), 1)
 
     def test_unknown_icon_raises_key_error(self):
         with self.assertRaises(KeyError):
