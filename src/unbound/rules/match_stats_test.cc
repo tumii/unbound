@@ -194,10 +194,23 @@ TEST(CountsForAccuracyTest, EveryDamagingPayloadClassCounts) {
     EXPECT_TRUE(countsForAccuracy(WeaponType::k_grenade_impact_shock));    // shock
 }
 
-TEST(CountsForAccuracyTest, NonDamagingAndDeployingWeaponsDoNotCount) {
+TEST(CountsForAccuracyTest, EveryRoundFiringGunCountsWhateverItsPayload) {
     for (WeaponType const w :
-         {WeaponType::k_grenade_impact_rubber, WeaponType::k_boom_blaster, WeaponType::k_grapple,
-          WeaponType::k_flag_throw, WeaponType::k_marker, WeaponType::k_protector}) {
+         {WeaponType::k_pistol, WeaponType::k_shotgun, WeaponType::k_ball_launcher,
+          WeaponType::k_chaingun_s, WeaponType::k_chaingun_m, WeaponType::k_chaingun_l,
+          WeaponType::k_impaler_m, WeaponType::k_impaler_ex_m, WeaponType::k_grenade_launcher_m,
+          WeaponType::k_mortar, WeaponType::k_railgun, WeaponType::k_grenade_bouncy_explosive,
+          WeaponType::k_grenade_sticky_shock}) {
+        EXPECT_TRUE(countsForAccuracy(w)) << static_cast<int>(w);
+    }
+}
+
+TEST(CountsForAccuracyTest, NonDamagingPlacedAndRoundlessWeaponsDoNotCount) {
+    for (WeaponType const w :
+         {WeaponType::k_melee, WeaponType::k_grenade_impact_rubber,
+          WeaponType::k_grenade_sticky_rubber, WeaponType::k_boom_blaster, WeaponType::k_grapple,
+          WeaponType::k_flag_throw, WeaponType::k_marker, WeaponType::k_protector,
+          WeaponType::k_mine_explosive, WeaponType::k_ground_mine_shock}) {
         EXPECT_FALSE(countsForAccuracy(w)) << static_cast<int>(w);
     }
 }
@@ -229,6 +242,25 @@ TEST(FoldMatchStatsStepTest, ARoundHittingATeammateOrItsOwnerIsNoHit) {
     sim.fire(1, 11, WeaponType::k_disc_launcher_m);
     sim.damage({hit(1, 3, 30, 11), hit(1, 1, 10, 11)});
     EXPECT_EQ(sim.row(1).accuracy.at(WeaponType::k_disc_launcher_m).hit, 0);
+}
+
+TEST(FoldMatchStatsStepTest, EveryShotgunPelletIsARoundOfItsOwn) {
+    Sim sim;
+    WorldStepEvents events;
+    for (std::uint64_t id : {21u, 22u, 23u}) {
+        FireEvent f;
+        f.owner = 1;
+        f.projectile_id = id;
+        f.weapon = WeaponType::k_shotgun;
+        events.fires.push_back(f);
+    }
+    sim.step(events, [](WorldState& after) {
+        for (std::uint64_t id : {21u, 22u, 23u}) after.projectiles.push_back(projectile(id));
+    });
+    sim.damage({hit(1, 2, 5, 21), hit(1, 2, 5, 22)});
+    WeaponAccuracy const acc = sim.row(1).accuracy.at(WeaponType::k_shotgun);
+    EXPECT_EQ(acc.fired, 3);
+    EXPECT_EQ(acc.hit, 2);
 }
 
 TEST(FoldMatchStatsStepTest, ARoundThatLeftTheWorldIsForgotten) {
