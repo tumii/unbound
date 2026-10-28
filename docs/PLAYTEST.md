@@ -708,6 +708,9 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-CFG-17 Model viewer without a display (e.g. over SSH without X, or `SDL_VIDEODRIVER=dummy`): Render answers "no GPU: the model viewer needs a display" without hanging. Also launch a game from the panel, quit it while a render is running, then check `ps` for a defunct child (known: issue 26-10-18-06).
 - P-CFG-18 Setup on a small display: windowed 1024x768 is not offered; with the browser on a 1024x768 screen, borderless answers "the display must be between 1280x720 and 7680x4320".
 - P-CFG-19 Rubber in the loadouts (loadout screen at 1280x720 and 1920x1080, and the browser loadouts tab): Rubber is offered for every chassis (impact, bouncy, sticky, mine, ground mine); the arm card shows the rubber line (no damage or push, 5 s bouncy surfaces). Wrong: rubber missing on a chassis, or the tab and the screen disagree.
+- P-CFG-20 Nine config domains, old personal set (a set from before the split, e.g. `tester`, active): start `./play`: the console lists one warning per moved key in the old player and graphics files; the game runs with the default game, sound and recording values. Open `./play --configure`, the player card, select the same player: `tester.game.cfg`, `tester.sound.cfg`, `tester.recording.cfg` appear and `active.cfg` lists nine lines naming `tester` (Wrong: name or colours lost, or a crash).
+  - Same old set, before selecting it again: player card, Edit, change the name, save: the status shows a save, not a 400; the name changes on the plate.
+  - In game (Escape): nine sections in the order player, game, graphics, sound, hud, input, loadouts, recording, server; change `master_volume_percent`: the volume changes at once; change `speed_unit`: the HUD unit changes at once.
 
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
