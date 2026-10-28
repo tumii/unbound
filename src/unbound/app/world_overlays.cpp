@@ -77,6 +77,7 @@ bool isTracked(TeamKnowledge const& knowledge, PlayerState const& agent) {
 }
 
 /// \brief The wrist beams of every agent with a shown laser but the embodied ego.
+/// \todo ISSUE 26-10-28-04 Overlay worker cost: no bench exercises path prediction
 std::vector<OverlayBeamGeometry> buildAgentBeams(WorldOverlayInputs const& inputs) {
     std::vector<OverlayBeamGeometry> beams;
     WorldState const& world = *inputs.world;

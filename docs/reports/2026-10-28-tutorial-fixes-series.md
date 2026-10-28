@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D26, O5
+Next: D29, O6
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -26,6 +26,7 @@ Plans, in merge order: tutorial-course-fixes, then the armory and the developer'
 - O2: Half-pipe bowl exit (issue high-26-10-28-00) needs a planner pass: a larger or shallower end bowl than the groove's section, or a ramped end.
 - O3: Worktree removal fails with "Device or resource busy" (sandboxed and unsandboxed); `.claude/worktrees/` holds 25 stale directories and `git branch` three old `worktree-agent-*` branches (a2aa7e84, a5221ce7, aafe7bf0). Remove them from your own shell.
 - O5: Thin-weapon-rail: decide between regenerating the hold table with the 20 mm rail (`tools/arm_layout search --hold`, new `hold_table.hpp`; recommended, the tool exists and the table is derived data) and lowering `k_hold_gun_min`; then set the plan back to ready with that step added. The branch is kept; its worktree directory is `.claude/worktrees/agent-afdff2c66e9032015`.
+- O6: The overlay path cache's saving is unmeasured (issue 26-10-28-04); decide whether a tracked-agent bench scenario or the laser-cast and tilt costs come first.
 
 ## Plans
 
@@ -92,3 +93,22 @@ The 3D flag patch glows bright in its team's effect colour in every phase; play 
 MERGED 1a7ab00, 491 tests + 2 smoke (after D23).
 
 Checklist: STATUS touched: play bounds bullet (grid colour, flag glow), trims for the cap; issues unchanged: none named; PLAYTEST touched: P-REN-34, "yellow" grid wording in P-WPN hover mine, P-MAP-04; KEYS unchanged; MAP unchanged; plan deleted; worktree deregistration below; no journal.
+
+### overlay-path-throttle
+
+The overlays worker keeps each tracked or lasered agent's predicted path and rebuilds it every 5 ticks or when the agent leaves it; reused tubes are trimmed from the agent's current body (D27). The bench criterion is unmet and unmeasurable with today's scenarios (D26).
+
+MERGED f75256b (deps fix eef2520, D28), 492 tests + 2 smoke.
+
+Checklist: STATUS touched: previews bullet (20 Hz paths), trims for the cap; issues touched: low-26-10-28-04 filed with link; PLAYTEST touched: P-VIS-09; KEYS unchanged; MAP unchanged in text: new header `app/agent_path_cache.hpp` sits in the app module next to `world_overlays.hpp` (MAP names app's key headers only); plan deleted; worktree deregistration below; no journal.
+
+## Points of attention
+
+- Plans: three plans carried a criterion their own constants or geometry could not meet (course-fixes' bowl lip, armory's niche controller, drop's tower axes inside a 2 m inset), and one rested on an unmeasured premise (overlay throttle's bench). A planner check that numbers a criterion depends on are computed, not assumed, would have caught all four.
+- Plans: thin-weapon-rail's scope excluded the hold table that its own change invalidates; a "derived data this change invalidates" line in the plan template would surface it.
+- Agents: two red mains came from tests' BUILD deps (tester-added dep, tester never ran `unused_deps.py`); the tester brief should name the dependency gates, or the tester agent file should.
+- Agents: a round-1 coder edit broke the configure page's script (stray `}`) and only the re-review caught it; nothing parses page scripts (issue 26-10-28-03).
+- Tools: entering a worktree with `EnterWorktree` removes other worktrees from the sandbox's write list, so agents working there lose write access; staying at the repo root and pointing agents at worktree paths works.
+- Tools: the scene viewer cannot run unattended here (auto mode denies leaving the sandbox; no GPU inside it), so no art critic ran this series (O1).
+- Tools: worktree directories cannot be removed ("Device or resource busy"); they pile up (O3).
+- Tools: a full-suite run concurrent with another agent's build timed out one unnamed test (D23); the gate run should print failing targets.

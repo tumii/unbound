@@ -407,6 +407,8 @@ Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand 
   - Wrong: a full name and bar on every enemy for a frame or more at spawn, team switch or map change.
   - Over-corrected: knowledge that never updates after a map change.
 
+- P-VIS-09 Path rebuild at 20 Hz (`./play --host` on `skatepark`, 3D, 8 bots, heavy with a marker turret, tracking lasers on, F3 Profile window, 1280x720): tracked enemies' tubes start at their bodies and follow them without visible stepping; note the "overlays" thread's time against main (no bench shows the saving, issue 26-10-28-04) (Wrong: tubes lag a body length behind a fast skier, or start behind it; Over: tubes flicker or vanish between rebuilds).
+  - Hold the marker laser on a moving bot: the lasered tube follows it without a jump when the laser switches targets.
 ## COLOR Colour roles and schemes (team, player, effect)
 Settings: `./play --host`, `game_mode = ctf`, `team_count = 2`, `bots = 3`, your `player_color = #FF00FF`, `effect_color = #00FF00`, `suit_model = mesh`, at 1920x1080 and 1280x720. Join CORE as heavy; Z for third person. Palette: CORE plates #303E55, thrusters/shield/flag teal #35B6A4, emissives ice cyan #55CDEB; DEEP #383B40, gold #F2C14E, forge orange #F0783C.
 
