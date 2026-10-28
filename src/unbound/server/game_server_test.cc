@@ -5022,5 +5022,153 @@ TEST(GameServerSetZoneOwnersTest, SliceWarsRejectsAndKeepsItsFront) {
     EXPECT_EQ(server.zoneOwners(), before);
 }
 
+// -- Match and map stats over scripted CTF and duel play ----------------------------
+
+// A two-stand CTF server at score limit 1 with no warmup: team 1's stand at x = 0, team 2's at
+// x = 20000. `carrier` (team 2) stands between them; `ally` (team 2) waits far off.
+struct CtfStats {
+    GameServer server;
+    std::uint64_t carrier = 0;
+    std::uint64_t ally = 0;
+    static GameMap ctfMap() {
+        GameMap map = makeFlatMap();
+        map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+        map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+        return map;
+    }
+    CtfStats() : server(ctfMap(), Slice{}, 64) {
+        ModeRules rules = rulesFor(ModeKind::k_ctf);
+        rules.score_limit = 1;
+        rules.warmup_s = 0;
+        rules.time_limit_s = 0;
+        rules.intermission_s = 0;
+        server.setModeRules(rules);
+        carrier = server.addAgent(makeAgent(10000.0, 0.0));
+        ally = server.addAgent(makeAgent(10000.0, 30000.0));
+        EXPECT_TRUE(server.assignTeam(carrier, 2));
+        EXPECT_TRUE(server.assignTeam(ally, 2));
+    }
+    void goLive() {
+        for (int t = 0; t < 50 && server.match().phase != MatchPhase::k_live; ++t) server.tick();
+        ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+        server.tick();  // one step that began live
+    }
+    void moveTo(std::uint64_t id, double x_mm) {
+        for (PlayerState p : server.state().agents) {
+            if (p.spawn.agent_id != id) continue;
+            p.live.body.position =
+                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 0 * mm};
+            p.live.body.prev_position = p.live.body.position;
+            server.resetAgent(id, p);
+        }
+    }
+    void grab() {
+        moveTo(carrier, 0.0);
+        server.tick();
+        ASSERT_TRUE(flagIndexHeldBy(server.state().flags, carrier).has_value());
+    }
+    std::vector<MatchSummary> capture() {
+        moveTo(carrier, 20000.0);
+        server.tick();
+        return server.matchSummaries();
+    }
+};
+
+TEST(GameServerMatchStatsTest, ACtfCaptureLimitGivesOneMapSummaryWithTheCaptureInTheRows) {
+    CtfStats f;
+    f.goLive();
+    f.grab();
+    std::vector<MatchSummary> const summaries = f.capture();
+    ASSERT_EQ(summaries.size(), 1u);
+    MatchSummary const& s = summaries[0];
+    EXPECT_EQ(s.kind, MatchSummaryKind::k_map);
+    EXPECT_EQ(s.mode, ModeKind::k_ctf);
+    EXPECT_EQ(s.winner_team, 2);
+    EXPECT_EQ(s.team_scores, f.server.teamScores());
+    auto const row = std::find_if(s.rows.begin(), s.rows.end(),
+                                  [&](SummaryRow const& r) { return r.agent_id == f.carrier; });
+    ASSERT_NE(row, s.rows.end());
+    EXPECT_EQ(row->base.captures, 1);
+    EXPECT_EQ(row->stats.grabs, 1);
+    EXPECT_EQ(row->team_id, 2);
+    auto const fastest = std::find_if(s.awards.begin(), s.awards.end(), [](Award const& a) {
+        return a.kind == AwardKind::k_fastest_grab;
+    });
+    ASSERT_NE(fastest, s.awards.end());
+    EXPECT_EQ(fastest->agent_id, f.carrier);
+    EXPECT_TRUE(f.server.matchStats().map.base.empty());
+    EXPECT_TRUE(f.server.matchStats().map.rows.empty());
+}
+
+TEST(GameServerMatchStatsTest, TheMatchTableIsEmptyAgainWhenTheNextMatchGoesLive) {
+    CtfStats f;
+    f.goLive();
+    f.grab();
+    ASSERT_EQ(f.capture().size(), 1u);
+    ASSERT_FALSE(f.server.matchStats().match.rows.empty()) << "setup: the grab is recorded";
+    bool left_live = false;
+    bool live_again = false;
+    for (int t = 0; t < 400 && !live_again; ++t) {
+        f.server.tick();
+        left_live = left_live || f.server.match().phase != MatchPhase::k_live;
+        live_again = left_live && f.server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live_again);
+    for (auto const& [id, row] : f.server.matchStats().match.rows) EXPECT_EQ(row.grabs, 0) << id;
+    for (auto const& [id, row] : f.server.matchStats().match.base) {
+        EXPECT_EQ(row.captures, 0) << id;
+    }
+}
+
+TEST(GameServerMatchStatsTest, AUidReconnectFoldsTheDepartedRowsIntoTheSurvivor) {
+    CtfStats f;
+    f.server.setAgentUid(f.carrier, 555);
+    f.goLive();
+    f.grab();
+    std::uint64_t const old_id = f.carrier;
+    f.server.removeAgent(old_id);
+    std::uint64_t const new_id = f.server.addAgent(makeAgent(10000.0, -30000.0));
+    f.server.setAgentUid(new_id, 555);
+    for (MatchStatsTable const* table :
+         {&f.server.matchStats().match, &f.server.matchStats().map}) {
+        EXPECT_FALSE(table->rows.contains(old_id));
+        ASSERT_TRUE(table->rows.contains(new_id));
+        EXPECT_EQ(table->rows.at(new_id).grabs, 1);
+    }
+}
+
+TEST(GameServerMatchStatsTest, ADuelSetEndGivesAMatchSummaryWithoutAwardsAndKeepsTheMapTable) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    ModeRules rules = instantDuelRules(1);
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+    std::vector<MatchSummary> summaries;
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < 400 && summaries.empty(); ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(a, in);
+        server.tick();
+        summaries = server.matchSummaries();
+    }
+    ASSERT_EQ(summaries.size(), 1u);
+    EXPECT_EQ(summaries[0].kind, MatchSummaryKind::k_match);
+    EXPECT_EQ(summaries[0].mode, ModeKind::k_duel);
+    EXPECT_EQ(summaries[0].winner_agent, a);
+    EXPECT_TRUE(summaries[0].awards.empty());
+    auto const& map_base = server.matchStats().map.base;
+    ASSERT_TRUE(map_base.contains(a)) << "the map table outlives a set";
+    EXPECT_GE(map_base.at(a).kills, 1);
+}
+
 }  // namespace
 }  // namespace unbound
