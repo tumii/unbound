@@ -15,6 +15,17 @@ double radialDistance(PlayBoundsMm const& c, BoundsPointMm const& p) {
     return std::hypot(p.x_mm - c.center_x_mm, p.y_mm - c.center_y_mm);
 }
 
+// ---- BoundsStyle ----
+
+TEST(BoundsStyleTest, DefaultIsTheDocumentedPurpleAtOneMetre) {
+    BoundsStyle const style;
+    EXPECT_FLOAT_EQ(style.color.r, 0.62f);
+    EXPECT_FLOAT_EQ(style.color.g, 0.20f);
+    EXPECT_FLOAT_EQ(style.color.b, 0.95f);
+    EXPECT_FLOAT_EQ(style.color.a, 1.0f);
+    EXPECT_DOUBLE_EQ(style.grid_spacing_mm, 1000.0);
+}
+
 // ---- boundsContain ----
 
 TEST(BoundsContainTest, RectangleEdgesInclusiveAndOutsideRejected) {
