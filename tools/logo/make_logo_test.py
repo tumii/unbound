@@ -236,9 +236,22 @@ class SvgTest(unittest.TestCase):
         self.assertEqual(fills.get("url(#icon-record-m)"), "currentColor")
         self.assertEqual(fills.get("url(#icon-record-am)"), m.ICON_ACCENT_FILL)
         self.assertEqual(m.ICON_ACCENT_FILL, "#e05555")
+        # Mask ids "icon-<name>-m" and "icon-<name>-am" are documented in icon_svg.
         mask_ids = {k.get("id") for k in root.iter(f"{SVG}mask")}
         self.assertIn("icon-record-am", mask_ids)
         self.assertIn("icon-record-m", mask_ids)
+
+    def test_record_dot_is_round_at_the_origin_with_the_ring_stroke_widths(self):
+        root = ET.fromstring(m.icon_svg("record"))
+        masks = {k.get("id"): list(k.iter(f"{SVG}path")) for k in root.iter(f"{SVG}mask")}
+        dot, ring = masks["icon-record-am"], masks["icon-record-m"]
+        self.assertTrue(dot)
+        for path in dot:
+            self.assertEqual(path.get("stroke-linecap"), "round")
+            for v in re.findall(r"-?[0-9.]+", path.get("d")):
+                self.assertAlmostEqual(float(v), 0.0, delta=0.1, msg=path.get("d"))
+        widths = lambda ps: {float(p.get("stroke-width")) for p in ps}  # noqa: E731
+        self.assertEqual(widths(dot), widths(ring))
 
     def test_only_record_has_an_accent_fill(self):
         for n in m.ICON_NAMES:
