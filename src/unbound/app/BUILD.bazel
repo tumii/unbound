@@ -805,6 +805,7 @@ cc_library(
         "//src/unbound/config:loadout_config",
         "//src/unbound/tutorial:shell_state",
         "//src/unbound/config",
+        "//src/unbound/render:api",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:view_tuning",
         "//src/unbound/render:visuals",

@@ -88,9 +88,9 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
     ImGui::End();
 }
 
-float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
-                      std::optional<int> selected_loadout, int window_width,
-                      FunnelPanelActions const& actions) {
+float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
+                      GameConfig const& config, std::optional<int> selected_loadout,
+                      int window_width, FunnelPanelActions const& actions) {
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) - render::k_loadout_panel_margin_px,
                render::k_loadout_panel_margin_px),
@@ -150,8 +150,8 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
                     if (spectate_selected) {
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
                     }
-                    std::string const spectate_label =
-                        std::string(ui::k_spectate_key_hint) + ": spectate";
+                    std::string const spectate_label = std::string(ui::k_spectate_key_hint) + ": " +
+                                                       std::string(ui::spectateActionWord(match));
                     if (ImGui::Button(spectate_label.c_str(), ImVec2(120.0f, 0.0f)) &&
                         actions.request_spectate) {
                         actions.request_spectate();
@@ -162,6 +162,9 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
             ImGui::EndTable();
         }
         ImGui::Separator();
+    }
+    if (!funnel.has_body && ui::teamOutOfLives(match, funnel.team.value_or(0))) {
+        ImGui::TextUnformatted("No lives left: watching until the match ends");
     }
     std::string const loadout_heading = std::string("Loadout (") + ui::k_loadout_keys_hint + ", " +
                                         ui::k_loadout_screen_key_hint + " to edit):";
