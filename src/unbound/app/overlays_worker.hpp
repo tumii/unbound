@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 
+#include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/world_overlays.hpp"
@@ -47,9 +48,13 @@ struct OverlaysResult {
 ///   later frame; it never waits.
 /// \detail Each job runs `buildWorldOverlayParts` on its inputs (the knowledge and presentation
 ///   pointers null when the job has none), then `tilts = tiltCache.update(world.tick,
-///   world.agents, *map, constraint)` on a `BallisticTiltCache` the worker thread keeps (reset
-///   first when the job's epoch differs from the previous job's). So for the same sequence of
-///   submitted jobs, the collected parts equal the synchronous calls.
+///   world.agents, *map, constraint)` on a `BallisticTiltCache` the worker thread keeps; the
+///   parts use an `AgentPathCache` the worker thread keeps (`buildWorldOverlayParts(inputs,
+///   &paths)`). Both caches are reset first when the job's epoch differs from the previous
+///   job's, so the first job after `reset()` predicts every path it requests. So for the same
+///   sequence of submitted jobs, the collected parts equal synchronous calls of
+///   `buildWorldOverlayParts` with one `AgentPathCache` carried across those calls (reset on an
+///   epoch change) and `BallisticTiltCache::update`.
 ///   - Profiling: each job is one frame of the worker's own `profile::ThreadProfile` (settings
 ///     from the constructor), with depth-0 scopes `"overlays.parts"` then `"overlays.tilts"`.
 ///     The live summary is refreshed after the frame closes.
@@ -96,19 +101,21 @@ class OverlaysWorker {
     [[nodiscard]] profile::ThreadCapture capture();
 
    private:
-    /// \brief The job body run on the worker thread; keeps the tilt cache across jobs.
+    /// \brief The job body run on the worker thread; keeps the tilt and path caches across jobs.
     class JobWork {
        public:
         /// \brief A fresh tilt cache recording into `profile`.
         /// \pre `profile` outlives this object.
         explicit JobWork(profile::ThreadProfile* profile);
-        /// \brief Runs one job: a tilt cache reset on a new epoch, one profiled frame of parts
+        /// \brief Runs one job: a tilt and path cache reset on a new epoch, one profiled frame of
+        /// parts
         ///   then tilts, then a live-profile refresh outside the frame.
         /// \pre `job.map` is non-null.
         OverlaysResult operator()(OverlaysJob&& job);
 
        private:
         BallisticTiltCache m_tilts;
+        AgentPathCache m_paths;
         profile::ThreadProfile* m_profile = nullptr;
         LiveProfilePublisher m_publisher;
         std::optional<std::uint64_t> m_last_epoch;

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/world_overlays.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -28,10 +29,11 @@
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
-// OverlaysWorker's contract: collected parts equal buildWorldOverlayParts plus a BallisticTiltCache
-// fed the same jobs; a reset epoch is never picked up and restarts the tilt cache; `wants` gates
-// one job at a time per tick; one profile frame per job with "overlays.parts" then
-// "overlays.tilts". Every test waits idle before it observes, so nothing depends on thread timing.
+// OverlaysWorker's contract: collected parts equal buildWorldOverlayParts with one AgentPathCache
+// plus a BallisticTiltCache fed the same jobs; a reset epoch is never picked up and restarts the
+// tilt cache; `wants` gates one job at a time per tick; one profile frame per job with
+// "overlays.parts" then "overlays.tilts". Every test waits idle before it observes, so nothing
+// depends on thread timing.
 namespace unbound::app {
 namespace {
 
@@ -118,7 +120,8 @@ void submit(OverlaysWorker& worker, WorldState const& world,
 
 WorldOverlayParts directParts(WorldState const& world, GameMap const& map,
                               TeamKnowledge const* knowledge,
-                              std::optional<std::uint64_t> lasered = std::nullopt) {
+                              std::optional<std::uint64_t> lasered = std::nullopt,
+                              AgentPathCache* paths = nullptr) {
     WorldOverlayInputs in;
     in.world = &world;
     in.map = &map;
@@ -127,7 +130,7 @@ WorldOverlayParts directParts(WorldState const& world, GameMap const& map,
     in.ego_id = 0;
     in.knowledge = knowledge;
     in.lasered_agent = lasered;
-    return buildWorldOverlayParts(in);
+    return buildWorldOverlayParts(in, paths);
 }
 
 void expectTiltsEqual(std::vector<BallisticTilt> const& expected,
@@ -214,6 +217,7 @@ TEST(OverlaysWorkerTest, CollectedPartsEqualTheSynchronousCallsOverASequence) {
     std::shared_ptr<GameMap const> const map = wideFlatMap();
     OverlaysWorker worker(settings());
     BallisticTiltCache direct;
+    AgentPathCache paths;
     bool any_tilt = false;
     bool any_tube = false;
     double x_mm = 0.0;
@@ -226,7 +230,7 @@ TEST(OverlaysWorkerTest, CollectedPartsEqualTheSynchronousCallsOverASequence) {
             (i % 3 == 0) ? std::optional<std::uint64_t>{1} : std::nullopt;
         ASSERT_TRUE(worker.wants(world.tick));
         submit(worker, world, map, knowledge, lasered);
-        WorldOverlayParts expected = directParts(world, *map, &knowledge, lasered);
+        WorldOverlayParts expected = directParts(world, *map, &knowledge, lasered, &paths);
         expected.tilts = direct.update(world.tick, world.agents, *map, freeHeading());
         worker.waitIdle();
         worker.collect();
