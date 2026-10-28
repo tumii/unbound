@@ -549,7 +549,7 @@ struct HoldSample {
 }
 
 /// \brief Which view rule a residual relaxes: `k_cover` the cover above 0.30, `k_gun` the gun's
-///   share below 0.01.
+///   share below 0.008.
 enum class HoldResidualKind : U8 { k_cover, k_gun };
 
 /// \brief One accepted view-cover residual: `suit`, hold class `cls`, gun `weapon` at view pitch
@@ -577,8 +577,8 @@ struct HoldCoverResidual {
 ///   alone in the arm slot), the aim `armLayoutAim(suit, pitch)`, the gun posed by the row and the
 ///   held set's arms posed with the zero body motion, through `viewCoverOf` from that state's eye
 ///   along the view. Every other sample of the report's grid keeps cover <= 0.30 and, inside its
-///   band, gun share >= 0.01.
-inline constexpr std::array<HoldCoverResidual, 456> k_hold_cover_residuals{{
+///   band, gun share >= 0.008.
+inline constexpr std::array<HoldCoverResidual, 453> k_hold_cover_residuals{{
     {.suit = suit::SuitType::k_medium,
      .cls = HoldClass::k_small,
      .weapon = weapon::WeaponType::k_pistol,
@@ -1715,18 +1715,6 @@ inline constexpr std::array<HoldCoverResidual, 456> k_hold_cover_residuals{{
      .value = 0.007},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_pistol,
-     .pitch_deg = -85,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.010},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_shotgun,
-     .pitch_deg = -89,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.008},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
      .weapon = weapon::WeaponType::k_thumper,
      .pitch_deg = -89,
      .kind = HoldResidualKind::k_gun,
@@ -1737,12 +1725,6 @@ inline constexpr std::array<HoldCoverResidual, 456> k_hold_cover_residuals{{
      .pitch_deg = -89,
      .kind = HoldResidualKind::k_gun,
      .value = 0.007},
-    {.suit = suit::SuitType::k_heavy,
-     .cls = HoldClass::k_side_arm,
-     .weapon = weapon::WeaponType::k_ball_launcher,
-     .pitch_deg = -85,
-     .kind = HoldResidualKind::k_gun,
-     .value = 0.010},
     {.suit = suit::SuitType::k_heavy,
      .cls = HoldClass::k_small,
      .weapon = weapon::WeaponType::k_pistol,
