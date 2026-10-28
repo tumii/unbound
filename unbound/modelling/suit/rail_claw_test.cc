@@ -60,6 +60,38 @@ TEST(RailClawTest, EqualitiesHoldForOtherRadiiAndSections) {
     }
 }
 
+// The saddle's half width is the larger of the clamp's width over the rail and the hub's width
+// plus a jaw; a thin rail takes the hub's, a broad rail the clamp's.
+TEST(RailClawTest, SaddleWidthIsTheLargerOfClampAndHubWidths) {
+    for (int const r : {13, 20, 35, 50, 77}) {
+        MilliMeterI32 const radius = r * mm;
+        MilliMeterI32 const hub = handGripper(radius).hub_radius;
+        for (int const q_right : {1, 5, 10, 20, 40, 61, 200}) {
+            FrameOffsetMm const q{.right = q_right * mm, .forward = 0 * mm, .up = 10 * mm};
+            RailClawGeometry const c = railClaw(radius, q);
+            MilliMeterI32 const clamp = q.right + (2 * c.jaw_half.right);
+            MilliMeterI32 const by_hub = hub + c.jaw_half.right;
+            EXPECT_EQ(c.saddle_half.right, clamp > by_hub ? clamp : by_hub)
+                << "r " << r << " q.right " << q_right;
+        }
+        FrameOffsetMm const thin{.right = 1 * mm, .forward = 0 * mm, .up = 10 * mm};
+        EXPECT_EQ(railClaw(radius, thin).saddle_half.right,
+                  hub + railClaw(radius, thin).jaw_half.right)
+            << "a thin rail's saddle is set by the hub, r " << r;
+    }
+}
+
+// Widening the rail never narrows the saddle; the jaws follow the rail's sides.
+TEST(RailClawTest, SaddleNeverNarrowsAsTheRailWidens) {
+    MilliMeterI32 previous = 0 * mm;
+    for (int q_right = 1; q_right <= 120; ++q_right) {
+        FrameOffsetMm const q{.right = q_right * mm, .forward = 0 * mm, .up = 10 * mm};
+        RailClawGeometry const c = railClaw(50 * mm, q);
+        EXPECT_GE(c.saddle_half.right, previous) << q_right;
+        previous = c.saddle_half.right;
+    }
+}
+
 TEST(RailClawTest, JawsComeInTheDocumentedOrderAndSides) {
     RailClawGeometry const c = railClaw(50 * mm, k_weapon_rail_half_section);
     EXPECT_GT(c.jaw_offset[0].right, 0 * mm);
