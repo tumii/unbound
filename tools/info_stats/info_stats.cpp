@@ -126,9 +126,9 @@ void printSuit(suit::SuitDescription const& row) {
     std::printf("%g}", seconds(row.slot_switch_duration));
 }
 
-/// \brief Whether `t` is one of the two melee rows (`k_melee`, `k_shock_lance`).
+/// \brief Whether `t` is a melee-category row.
 [[nodiscard]] bool isMeleeRow(weapon::WeaponType t) {
-    return t == weapon::WeaponType::k_melee || t == weapon::WeaponType::k_shock_lance;
+    return weapon::describe(t).category == weapon::WeaponCategoryType::k_melee;
 }
 
 /// \brief Writes one row of `weapon::k_weapons` with its magazine, spin-up, blast and direct-hit
@@ -136,9 +136,9 @@ void printSuit(suit::SuitDescription const& row) {
 /// \detail `lifetime_s` is -1 for what stays until removed; `magazine`, `reload_s`, `spinup_s`,
 ///   `blast_radius_m`, `blast_hp` and `blast_push` are 0 for a weapon without that extension.
 ///   `blast_hp` is `llround(blastCentreHitpoints(type))`, `blast_push` the Explosion's
-///   `peak_impulse` in kg·m/s. `impact_hp` is `directHit(type)->impact_hp`, for the two melee rows
-///   `meleeHitArmorDamage(type)`, else 0; `blast_delay_s` is `directHit(type)->blast_delay` in s,
-///   else 0; `shot_hp` is `shotHitpoints(type)`, for the two melee rows
+///   `peak_impulse` in kg·m/s. `impact_hp` is `directHit(type)->impact_hp`, for a melee-category
+///   row `meleeHitArmorDamage(type)`, else 0; `blast_delay_s` is `directHit(type)->blast_delay` in
+///   s, else 0; `shot_hp` is `shotHitpoints(type)`, for a melee-category row
 ///   `meleeHitArmorDamage(type)`; `dps` is `sustainedDps(type)`. `to_kill` and `ttk_s` are arrays
 ///   in `suit::k_suits` order: `hitsToKill(type, suit)` and `timeToKill(type, suit)` in s, -1 when
 ///   that is empty.

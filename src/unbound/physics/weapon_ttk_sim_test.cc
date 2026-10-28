@@ -70,7 +70,8 @@ PlayerState makeAgent(std::uint64_t id, suit::SuitType suit, Loadout const& load
     return a;
 }
 
-// A heavy loadout holding only the melee blade and `w` in the first numbered slot it fits.
+/// \brief A heavy loadout holding only the melee blade and `w` in the first numbered slot `w`
+///   fits (`weaponFitsLoadout`), with that slot; empty when no numbered slot takes `w`.
 std::optional<std::pair<Loadout, InventorySlot>> heavyLoadoutWith(WeaponType w) {
     Loadout loadout;
     loadout.suit = suit::SuitType::k_heavy;
@@ -85,13 +86,24 @@ std::optional<std::pair<Loadout, InventorySlot>> heavyLoadoutWith(WeaponType w) 
     return std::nullopt;
 }
 
+/// \brief The ticks `holdFireAt` observed; empty when the event never happened.
 struct Measured {
     std::optional<int> first_fire;
     std::optional<int> first_damage;
     std::optional<int> kill;
 };
 
-// Holds fire with `w` at a fresh `suit` and checks every non-lethal hit against directHit(w).
+/// \brief Fires `w` from a heavy at a fresh `suit` under weapon_ttk.hpp's reference condition and
+///   returns the first shot, first damage and kill ticks (counted from the first step, index 0).
+/// \detail Both agents stand on `flatFloor()`, 3 m apart (10 m for a row with an Explosion), and
+///   are anchored (position and velocity restored after every step). The aim point and the view
+///   pitch both lie on the target's capsule centre. The trigger is held and `fire_pressed` is set
+///   on every tick, so an automatic row fires with the held trigger and a semi-automatic row
+///   (which fires only on a press) refires on every tick its slot is ready. The world is
+///   free-heading: a clamped session projects the round onto its slice, which drops the muzzle's
+///   sideways offset from the launch speed. Every non-lethal hit is checked against `directHit(w)`:
+///   a blast equals `blast_hp`; an impact lies in `[impact_hp, impact_hp + 1]`, because gravity
+///   adds a little speed to a falling round in flight and can round its hit up by one.
 Measured holdFireAt(WeaponType w, suit::SuitType suit) {
     Measured out;
     std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
@@ -111,8 +123,6 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
     PlayerState const target =
         makeAgent(k_target, suit, target_loadout, Vec3Point<ExactLength>{half_gap, 0 * mm, 0 * mm});
     WorldState world;
-    // A free-heading world: a clamped session projects the round onto its slice, which drops the
-    // muzzle's sideways offset from the launch speed.
     world.rules.constraint = freeHeading();
     world.agents.push_back(shooter);
     world.agents.push_back(target);
@@ -150,9 +160,8 @@ Measured holdFireAt(WeaponType w, suit::SuitType suit) {
                 EXPECT_EQ(d.amount, hit.blast_hp) << "tick " << t;
             } else {
                 EXPECT_EQ(d.source, DamageSource::k_projectile) << "tick " << t;
-                // Gravity adds a little speed to a falling round in flight, which can round its
-                // hit up by one.
-                EXPECT_NEAR(d.amount, hit.impact_hp, 1) << "tick " << t;
+                EXPECT_GE(d.amount, hit.impact_hp) << "tick " << t;
+                EXPECT_LE(d.amount, hit.impact_hp + 1) << "tick " << t;
             }
         }
         if (dead) {
