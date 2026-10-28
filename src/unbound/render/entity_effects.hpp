@@ -848,8 +848,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addSphere(center, radius, eyeOrbColor(body_color), glowForAlpha(k_glow_suit_optics, 1))` (the
 ///   player colour in a dark shade, so the glow keeps its hue, entity_visual_tuning.hpp), then the
 ///   wrist laser box `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
-///   `addOrientedBox` in `effect_color`. `armor_color` and `meshes` are not read for `k_capsule`;
-///   `effect_color` is read for `k_mesh` and the laser box. `k_capsule` draws no orb and no box
+///   `addOrientedBox` in `body_color` (the player colour). `armor_color` and `meshes` are not read
+///   for `k_capsule`; `effect_color` is read for `k_mesh` only. `k_capsule` draws no orb and no box
 ///   (and ignores `motion`: the capsule is the collision shape). `motion`: the drawn body's motion
 ///   (`BodyMotion`, the renderer's `heldBodyMotion` of the agent, zero with the graphics setting
 ///   `body_motion` off), passed to every pose call. `mesh_armor`: whether `k_mesh` draws the armour
@@ -873,8 +873,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   other model: the arm-side parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`,
 ///   `k_forearm`, `k_hand`), each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
-///   of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
-///   `motion`. No eye orb and no fourteen-box hand. The 3D backend does not call it for
+///   of the left hand (`wristLaserBox`, one `addOrientedBox` in `body_color` (the player colour)),
+///   all with `motion`. No eye orb and no fourteen-box hand. The 3D backend does not call it for
 ///   `k_capsule`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
@@ -899,9 +899,9 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addSuitBody`'s `k_mesh`). Any other model: per part as `addSuitBody`'s `k_body` (mannequin
 ///   mesh on its bone frame in `mannequinPalette(armor_color, body_color)`, no glow, backpack not
 ///   drawn) except the `k_head` and `k_jaw` parts. Then the wrist laser box (`wristLaserBox`, one
-///   `addOrientedBox` in `effect_color`). Never the helmet optics. The 3D backend does not call it
-///   for `k_capsule`.
-///   `motion`, `mesh_armor`, `presentation`: as `addFirstPersonArms`'.
+///   `addOrientedBox` in `body_color` (the player colour)). Never the helmet optics. The 3D backend
+///   does not call it for `k_capsule`. `motion`, `mesh_armor`, `presentation`: as
+///   `addFirstPersonArms`'.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 /// \todo ISSUE 26-10-24-05 First person at self_view high: chest and collar fill the look-down view
 void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,

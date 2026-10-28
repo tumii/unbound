@@ -90,20 +90,20 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
     return v * cos_a + cross(axis, v) * sin_a + axis * (dot(axis, v) * (1.0 - cos_a));
 }
 
-/// \brief The wrist laser box `wristLaserBox(state, aim, now, motion)` as one oriented box in
-///   `color`.
+/// \brief The wrist laser stud `wristLaserBox(state, aim, now, motion)` as one oriented box in
+///   `player_color`, without glow.
 /// \pre as `humanArmPoses` (`aim.frame` unit).
 /// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
-/// \todo ISSUE 26-10-26-09 Embed the wrist laser into the forearm armour
 void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state,
                       unbound::AgentPresentation const& presentation, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, SDL_FColor color, unbound::BodyMotion const& motion) {
+                      unbound::TickPoint now, SDL_FColor player_color,
+                      unbound::BodyMotion const& motion) {
     unbound::WeaponBoxPose const box =
         unbound::wristLaserBox(state, aim, now, motion, presentation);
     entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
                                    toRenderDir(box.forward), toRenderDir(box.right),
-                                   toRenderDir(box.up), color);
+                                   toRenderDir(box.up), player_color);
 }
 
 /// \brief The glowing optics of `state`'s suit seated on `seat`'s helmet on the head bone of
@@ -1419,7 +1419,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
     }
     addEyeOrbs(entity_renderer, state, skeleton, body_color,
                model == SuitModel::k_mesh ? unbound::EyeSeat::k_mesh : unbound::EyeSeat::k_drawn);
-    addWristLaserBox(entity_renderer, state, presentation, aim, now, effect_color, motion);
+    addWristLaserBox(entity_renderer, state, presentation, aim, now, body_color, motion);
 }
 
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
@@ -1446,7 +1446,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
             addMannequinPart(entity_renderer, part_meshes[i], part, palette);
         }
     }
-    addWristLaserBox(entity_renderer, state, presentation, aim, now, effect_color, motion);
+    addWristLaserBox(entity_renderer, state, presentation, aim, now, body_color, motion);
 }
 
 void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
@@ -1473,7 +1473,7 @@ void addFirstPersonBody(unbound::render3d::EntityRenderer& entity_renderer,
             addMannequinPart(entity_renderer, part_meshes[i], part, palette);
         }
     }
-    addWristLaserBox(entity_renderer, state, presentation, aim, now, effect_color, motion);
+    addWristLaserBox(entity_renderer, state, presentation, aim, now, body_color, motion);
 }
 
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
