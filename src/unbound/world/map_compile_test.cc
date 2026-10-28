@@ -22,6 +22,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/sign_text.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 #include "unbound/structure/structure_style.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -4591,6 +4592,140 @@ TEST(MapCompileSigns, ExportRebakesToTheSameSigns) {
         }
         EXPECT_EQ(a, b) << i;
     }
+}
+
+// --- sign prefix ---------------------------------------------------------------
+
+std::string namedWithPrefix(std::string const& content, std::string const& show,
+                            std::string const& prefix_json) {
+    return "{ " + content + R"(, "show": ")" + show + R"(", "prefix": )" + prefix_json +
+           R"(, "position_mm": [0, 0, 0], "height_mm": 1 })";
+}
+
+std::string pistolKey() {
+    return R"("weapon": ")" + weaponToken(weapon::WeaponType::k_pistol) + "\"";
+}
+
+TEST(MapCompileSigns, AWeaponNameSignPrefixParsesIntoText) {
+    ManifestSpec const spec =
+        parseManifest(signManifest(namedWithPrefix(pistolKey(), "name", R"("UTILITY ARM:")")));
+    ASSERT_EQ(spec.signs.size(), 1u);
+    EXPECT_EQ(spec.signs[0].content.source, SignSource::k_weapon_name);
+    EXPECT_EQ(spec.signs[0].content.weapon, weapon::WeaponType::k_pistol);
+    EXPECT_EQ(spec.signs[0].content.text, "UTILITY ARM:");
+}
+
+TEST(MapCompileSigns, ASuitNameSignPrefixParsesIntoText) {
+    std::string const suit = R"("suit": ")" + suitToken(suit::SuitType::k_medium) + "\"";
+    ManifestSpec const spec =
+        parseManifest(signManifest(namedWithPrefix(suit, "name", R"("ARMOUR")")));
+    ASSERT_EQ(spec.signs.size(), 1u);
+    EXPECT_EQ(spec.signs[0].content.source, SignSource::k_suit_name);
+    EXPECT_EQ(spec.signs[0].content.text, "ARMOUR");
+}
+
+TEST(MapCompileSigns, ParseRejectsAPrefixOnAStatsSign) {
+    expectParseFails(namedWithPrefix(pistolKey(), "stats", R"("X")"), "prefix needs show name");
+}
+
+TEST(MapCompileSigns, ParseRejectsAPrefixOnATextSign) {
+    expectParseFails(R"({ "text": "A", "prefix": "X", "position_mm": [0, 0, 0], "height_mm": 1 })",
+                     "unknown field \"prefix\"");
+}
+
+TEST(MapCompileSigns, ParseRejectsAnEmptyPrefix) {
+    expectParseFails(namedWithPrefix(pistolKey(), "name", R"("")"), "prefix is empty");
+}
+
+TEST(MapCompileSigns, ParseRejectsAPrefixWithANewlineOrANonAsciiByte) {
+    expectParseFails(namedWithPrefix(pistolKey(), "name", R"("A\nB")"),
+                     "prefix holds a character outside printable ASCII");
+    expectParseFails(namedWithPrefix(pistolKey(), "name", R"("café")"),
+                     "prefix holds a character outside printable ASCII");
+    expectParseFails(namedWithPrefix(pistolKey(), "name", R"("A\u007fB")"),
+                     "prefix holds a character outside printable ASCII");
+}
+
+TEST(MapCompileSigns, APrefixOfTheWrapWidthParsesAndOneMoreIsRejected) {
+    std::string const fits(k_sign_wrap_columns, 'A');
+    ManifestSpec const spec =
+        parseManifest(signManifest(namedWithPrefix(pistolKey(), "name", "\"" + fits + "\"")));
+    ASSERT_EQ(spec.signs.size(), 1u);
+    EXPECT_EQ(spec.signs[0].content.text, fits);
+    expectParseFails(
+        namedWithPrefix(pistolKey(), "name", "\"" + fits + "A\""),
+        "prefix is longer than " + std::to_string(k_sign_wrap_columns) + " characters");
+}
+
+MapSign weaponNameSign(std::string prefix) {
+    MapSign s = textSignAt(0.0, 0.0);
+    s.content = SignContent{.source = SignSource::k_weapon_name,
+                            .text = std::move(prefix),
+                            .weapon = weapon::WeaponType::k_pistol};
+    return s;
+}
+
+TEST(MapCompileSigns, BakeKeepsAValidNameSignPrefix) {
+    std::vector<MapSign> const signs = {weaponNameSign("UTILITY ARM:")};
+    EXPECT_EQ(bakeWithSigns(signs).signs, signs);
+}
+
+TEST(MapCompileSigns, BakeRejectsANameSignPrefixBreakingThePrefixRules) {
+    expectBakeFails(weaponNameSign("A\nB"), "prefix holds a character outside printable ASCII");
+    expectBakeFails(weaponNameSign("A\x01"), "prefix holds a character outside printable ASCII");
+    expectBakeFails(weaponNameSign(std::string(k_sign_wrap_columns + 1, 'A')),
+                    "prefix is longer than");
+}
+
+TEST(MapCompileSigns, BakeRejectsAStatsSignCarryingText) {
+    MapSign s = weaponNameSign("X");
+    s.content.source = SignSource::k_weapon_stats;
+    expectBakeFails(s, "stats sign carries text");
+    s.content = SignContent{
+        .source = SignSource::k_suit_stats, .text = "X", .suit = suit::SuitType::k_light};
+    expectBakeFails(s, "stats sign carries text");
+}
+
+std::string readFile(std::string const& path) {
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+TEST(MapCompileSigns, ExportWritesAPrefixOnlyForAPrefixedNameSignAndRebakesIt) {
+    MapSign plain = weaponNameSign("");
+    MapSign arm = weaponNameSign("UTILITY ARM:");
+    arm.x_mm = 2000.0;
+    MapSign suit_name = textSignAt(-2000.0, 0.0);
+    suit_name.content = SignContent{
+        .source = SignSource::k_suit_name, .text = "ARMOUR", .suit = suit::SuitType::k_heavy};
+    GameMap const src = bakeWithSigns({plain, arm, suit_name});
+
+    std::string const dir = tempDir() + "/exp_sign_prefix";
+    exportMap(src, dir, "sp");
+    std::string const json = readFile(dir + "/sp.json");
+    std::size_t count = 0;
+    for (std::size_t at = json.find("\"prefix\""); at != std::string::npos;
+         at = json.find("\"prefix\"", at + 1)) {
+        ++count;
+    }
+    EXPECT_EQ(count, 2u) << json;
+
+    GameMap const re = compileMap(dir + "/sp.json");
+    EXPECT_EQ(re.signs, src.signs);
+}
+
+TEST(MapCompileSigns, SerializeWritesNoPrefixForAnUnprefixedSign) {
+    ManifestSpec spec = parseManifest(
+        signManifest(R"({ "weapon": ")" + weaponToken(weapon::WeaponType::k_pistol) +
+                     R"(", "show": "name", "position_mm": [0, 0, 0], "height_mm": 1 })"));
+    std::string const json = serializeManifest(spec);
+    EXPECT_EQ(json.find("\"prefix\""), std::string::npos) << json;
+    spec.signs[0].content.text = "UTILITY ARM:";
+    ManifestSpec const back = parseManifest(serializeManifest(spec));
+    ASSERT_EQ(back.signs.size(), 1u);
+    EXPECT_EQ(back.signs[0].content, spec.signs[0].content);
 }
 
 }  // namespace
