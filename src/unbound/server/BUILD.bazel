@@ -9,8 +9,11 @@ cc_library(
     hdrs = ["game_server.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/rules:awards",
         "//src/unbound/rules:match",
+        "//src/unbound/rules:match_stats",
         "//src/unbound/rules:stats",
+        "//src/unbound/world:score_rules",
         "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -38,6 +41,7 @@ cc_library(
         "//unbound/state:deployable",
         "//unbound/state:events",
         "//unbound/state:match",
+        "//unbound/state:match_stats",
         "//unbound/state:stats",
     ],
 )

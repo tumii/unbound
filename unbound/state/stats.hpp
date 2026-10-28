@@ -27,6 +27,7 @@ struct PlayerStats {
     std::int64_t captures = 0;
     std::int64_t returns = 0;
     std::int64_t midairs = 0;
+    [[nodiscard]] bool operator==(PlayerStats const&) const = default;
 };
 
 /// \brief Stats rows by stable agent id.

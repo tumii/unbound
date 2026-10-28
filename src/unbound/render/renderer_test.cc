@@ -225,6 +225,60 @@ TEST(MatchBannerTest, MatchEndFollowsTheWinningTeam) {
     EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
 }
 
+TEST(MatchBannerTest, ADrawnContinuousMatchReadsMatchDrawForEveryViewer) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 0;
+    event.winner_team = 0;
+    constexpr MatchBannerViewer k_teamless{3, 0};
+    for (MatchBannerViewer const& viewer : {k_duelist, k_opponent, k_spectator, k_teamless}) {
+        MatchBanner const banner = matchBannerFor(event, viewer);
+        EXPECT_EQ(banner.kind, MatchBannerKind::k_match_draw);
+        EXPECT_STREQ(banner.text, "MATCH DRAW");
+        EXPECT_EQ(banner.color.r, k_banner_neutral_color.r);
+        EXPECT_EQ(banner.color.g, k_banner_neutral_color.g);
+        EXPECT_EQ(banner.color.b, k_banner_neutral_color.b);
+    }
+}
+
+TEST(MatchBannerTest, AContinuousMatchWonByATeamReadsWonLostOver) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 0;
+    event.winner_team = 1;
+    EXPECT_EQ(matchBannerFor(event, k_duelist).kind, MatchBannerKind::k_match_won);
+    EXPECT_EQ(matchBannerFor(event, k_opponent).kind, MatchBannerKind::k_match_lost);
+    EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
+}
+
+TEST(MatchBannerTest, ATeamlessMatchWonByATopScorerReadsWonForItAndOverForTheRest) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 3;
+    event.winner_team = 0;
+    constexpr MatchBannerViewer k_winner{3, 0};
+    constexpr MatchBannerViewer k_other{4, 0};
+    EXPECT_EQ(matchBannerFor(event, k_winner).kind, MatchBannerKind::k_match_won);
+    EXPECT_EQ(matchBannerFor(event, k_other).kind, MatchBannerKind::k_match_over);
+    EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
+}
+
+TEST(MatchBannerTest, ATeamlessMatchWithASharedTopScoreIsADraw) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;  // subject 0, winner_team 0
+    EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{4, 0}).kind, MatchBannerKind::k_match_draw);
+}
+
+TEST(MatchBannerTest, ARoundBasedMatchEndWithASubjectKeepsWonForTheSubject) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 7;
+    event.winner_team = 0;  // the subject alone decides it
+    EXPECT_EQ(matchBannerFor(event, k_duelist).kind, MatchBannerKind::k_match_won);
+    EXPECT_EQ(matchBannerFor(event, k_opponent).kind, MatchBannerKind::k_match_lost);
+    EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
+}
+
 TEST(MatchBannerTest, APromotionConcernsNobodyButThePromotedPlayer) {
     MatchEventData event;
     event.kind = MatchEventKind::k_up_next;

@@ -19,6 +19,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match_stats.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
 
@@ -88,6 +89,7 @@ enum class MessageType : std::uint8_t {
     k_damage_taken = 41,   ///< server -> the damaged joiner: DamageTakenData (reliable)
     k_voice_call = 42,     ///< client -> server: one VoiceCall (reliable)
     k_voice_line = 43,     ///< server -> one recipient: one VoiceDelivery (reliable)
+    k_match_summary = 44,  ///< server -> clients: one MatchSummary (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -124,6 +126,9 @@ struct SpawnRequestData {
 /// \brief The longest name (bytes) an `AgentIdentity` carries on the wire (k_player_info,
 ///   k_roster); a longer name is truncated on encode and rejected on decode.
 inline constexpr std::size_t k_max_player_name_bytes = 32;
+
+/// \brief The most rows a k_match_summary carries (GameServer builds at most this many).
+inline constexpr std::size_t k_max_summary_rows = 64;
 
 /// \brief One agent's scoreboard line -- accumulated authoritatively
 ///   server-side (GameServer stats) and broadcast to every client on cadence,
@@ -544,6 +549,27 @@ ServerInfoData decodeServerInfo(std::vector<std::byte> const& datagram);
 ///   row's name or before its `present` byte), a name length above `k_max_player_name_bytes`, or
 ///   a `present` byte other than 0/1.
 std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
+
+/// \brief A k_match_summary datagram: the type byte, then every MatchSummary field in declaration
+///   order (u8 kind, u8 mode, u32 round_index, i64 tick ns, u64 winner_agent, u8 winner_team,
+///   k_max_teams + 1 x i64 team_scores, u8 row count, rows, u8 award count, awards), all
+///   little-endian. A row: u64 agent_id, u8 name length + bytes, u8 team_id, u8 present, the
+///   PlayerStats fields in declaration order (i64, top_speed i32), the MatchStatsRow counts in
+///   declaration order (i64 each), its seven highlights (u8 set, i64 value, i64 tick ns, u64
+///   other_agent), u8 accuracy entry count then per entry (u8 weapon, i64 fired, i64 hit) in
+///   weapon order, u8 role. An award: u8 kind, u64 agent_id, i64 value, one highlight.
+/// \pre `summary.rows.size() <= k_max_summary_rows`, every name <= k_max_player_name_bytes,
+///   awards.size() <= k_award_kind_count.
+std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary);
+
+/// \brief The MatchSummary encodeMatchSummary wrote (decode(encode(s)) == s).
+/// \detail Throws std::runtime_error on a datagram of another type, a truncated one ("net
+///   message: truncated match summary"), a kind byte >= 2, a mode byte >= k_all_mode_kinds.size(),
+///   a row count > k_max_summary_rows, a weapon byte >= weapon::WeaponType::k_count, a role byte
+///   >= 3, an award kind >= k_award_kind_count, a name length > k_max_player_name_bytes, or
+///   hit > fired ("net message: bad match summary"). A non-zero `present` or highlight `set` byte
+///   reads as true.
+MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_session_info datagram encoded by `encodeSessionInfo`.
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including a
 ///   missing `slice_view_allowed` byte), or a `slice_view_allowed` byte other than 0 or 1.

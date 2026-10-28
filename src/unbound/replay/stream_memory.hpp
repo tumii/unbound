@@ -16,10 +16,10 @@ namespace unbound::replay {
 [[nodiscard]] bool isConvergentMessage(MessageType type);
 
 /// \brief Whether a received or fed datagram of `type` is written to a `role` recording.
-/// \detail Both roles: the six convergent types, k_chat_line, k_match_event, k_agent_loadouts,
-///   k_game_events. k_client only, in addition: k_hit_confirm, k_team_assigned. False for every
-///   other type (including k_welcome, k_snapshot and k_delta_snapshot, which become world records,
-///   and k_actions, which a client records only through Recorder::recordOwnTick).
+/// \detail Both roles: the six convergent types, k_chat_line, k_match_event, k_match_summary,
+///   k_agent_loadouts, k_game_events. k_client only, in addition: k_hit_confirm, k_team_assigned.
+///   False for every other type (including k_welcome, k_snapshot and k_delta_snapshot, which become
+///   world records, and k_actions, which a client records only through Recorder::recordOwnTick).
 [[nodiscard]] bool isRecordedMessage(Role role, MessageType type);
 
 /// \brief What a recording that starts now needs from before it started: the latest datagram of

@@ -81,7 +81,8 @@ struct StreamViewState {
 ///   SessionInfo: unclamped = !constraint.clamped(), respawn delay, spawn reservation distance,
 ///   map name, slice view allowed; current team_count); k_chat_line -> publishChatLine at
 ///   `stamp_ns` into `state->chat_ring`; k_match_event -> pushMatchEvent at `stamp_ns` into
-///   `state->match_event_ring` (the builder is unchanged). Any other type, and a datagram
+///   `state->match_event_ring` (the builder is unchanged); k_match_summary ->
+///   setMatchSummary(decoded, stamp_ns). Any other type, and a datagram
 ///   `messageType` or its decoder rejects, changes nothing and does not throw.
 /// \pre `state` and `view` are non-null.
 void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp_ns,

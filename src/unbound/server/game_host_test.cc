@@ -2379,6 +2379,7 @@ struct TestClient {
     std::vector<ChatLine> chat;
     std::vector<MatchEventData> match_events;
     std::optional<MatchStateData> match_state;  // newest k_match_state broadcast
+    std::vector<MatchSummary> summaries;        // every k_match_summary received
 };
 
 // Drains everything the host sent this client and pushes its reliable acks
@@ -2412,6 +2413,9 @@ void pumpClient(TestClient& client) {
                 break;
             case MessageType::k_match_state:
                 client.match_state = decodeMatchState(dg);
+                break;
+            case MessageType::k_match_summary:
+                client.summaries.push_back(decodeMatchSummary(dg));
                 break;
             default:
                 break;
@@ -4205,6 +4209,115 @@ TEST(GameHostVoiceTest, TheRecordFeedCarriesNoVoiceLine) {
     for (std::vector<std::byte> const& dg : s.host.takeRecordFeed()) {
         EXPECT_NE(messageType(dg), MessageType::k_voice_line);
     }
+}
+
+// Smoke: CTF at score limit 1 on a flat map with one flag stand per team, two joiners and a
+// bodiless one. Joiner A (team 2) spawns within touch of both stands, so it takes team 1's flag
+// and then scores it at its own; every joiner, the bodiless one included, receives the k_map
+// summary, which credits A with the grab, the capture and the fastest-grab award; the record
+// feed carries it once.
+TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
+    GameMap map = makeFlatMap();
+    MapObjective stand1;
+    stand1.kind = ObjectiveKind::k_flag_stand;
+    stand1.team_id = 1;
+    stand1.x_mm = 0.0;
+    map.objectives.push_back(stand1);
+    MapObjective stand2 = stand1;
+    stand2.team_id = 2;
+    stand2.x_mm = 2000.0;
+    map.objectives.push_back(stand2);
+
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 60000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    Channel& third_link = link.addClient();
+    auto host_ptr = std::make_shared<GameHost const*>(nullptr);
+    GameHost host(
+        map, initial, &link.server(),
+        [host_ptr](Loadout const&, double, double) {
+            // The first joiner's body between the stands (only the ego is present yet); any later
+            // one far off.
+            bool const first = *host_ptr != nullptr && (*host_ptr)->state().agents.size() <= 1;
+            double const y = first ? 0.0 : 90000.0;
+            PlayerState p = makeAgent(1000.0, 0.0, 0);
+            p.live.body.position.y = exactLengthFromMm(std::llround(y));
+            p.live.body.prev_position = p.live.body.position;
+            return p;
+        },
+        256, 5);
+    *host_ptr = &host;
+    ModeRules rules = rulesFor(ModeKind::k_ctf);
+    rules.score_limit = 1;
+    rules.warmup_s = 0;
+    rules.time_limit_s = 0;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    host.setRecordFeed(true);
+    for (int t = 0; t < 5; ++t) host.tick();
+    ASSERT_EQ(host.matchState().phase, MatchPhase::k_live) << "setup: live before anyone joins";
+
+    TestClient a{&link.client()};
+    TestClient b{&second_link};
+    TestClient watcher{&third_link};
+    std::size_t fed = 0;
+    auto const count_feed = [&] {
+        for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
+            if (messageType(dg) == MessageType::k_match_summary) ++fed;
+        }
+    };
+    // B and the bodiless watcher connect first and stay connected; A's capture can land inside
+    // its own handshake's ticks, so the summary is counted from the feed and the clients.
+    third_link.send(encodeHello());
+    b.link->send(encodeHello());
+    for (int t = 0; t < 5; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(b);
+        pumpClient(watcher);
+    }
+    a.agent_id = handshakeWithTeamPick(host, link, *a.link, a.stream, 2);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+
+    for (int t = 0; t < 400 && fed == 0; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        count_feed();
+        pumpClient(a);
+        pumpClient(b);
+        pumpClient(watcher);
+    }
+    for (int t = 0; t < 100; ++t) {  // let every reliable stream catch up (resends ride ticks)
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpClient(a);
+        pumpClient(b);
+        pumpClient(watcher);
+    }
+    count_feed();
+    EXPECT_EQ(fed, 1u) << "fed to the record feed once";
+    for (TestClient const* client : {&a, &b, &watcher}) {
+        ASSERT_EQ(client->summaries.size(), 1u) << (client == &a   ? "joiner A"
+                                                    : client == &b ? "joiner B"
+                                                                   : "watcher");
+        EXPECT_EQ(client->summaries[0].kind, MatchSummaryKind::k_map);
+    }
+    MatchSummary const& s = a.summaries[0];
+    EXPECT_EQ(s.winner_team, 2);
+    auto const row = std::find_if(s.rows.begin(), s.rows.end(),
+                                  [&](SummaryRow const& r) { return r.agent_id == a.agent_id; });
+    ASSERT_NE(row, s.rows.end());
+    EXPECT_EQ(row->stats.grabs, 1);
+    EXPECT_EQ(row->base.captures, 1);
+    auto const fastest = std::find_if(s.awards.begin(), s.awards.end(), [](Award const& w) {
+        return w.kind == AwardKind::k_fastest_grab;
+    });
+    ASSERT_NE(fastest, s.awards.end());
+    EXPECT_EQ(fastest->agent_id, a.agent_id);
 }
 
 }  // namespace

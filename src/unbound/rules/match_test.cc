@@ -1007,6 +1007,56 @@ TEST(StepMatchTest, ATiedTimeLimitWithOvertimeEntersSuddenDeathUntilTheFirstUnti
     EXPECT_EQ(decided.next.round_index, prev.round_index + 1);
 }
 
+TEST(StepMatchTest, AContinuousScoreLimitAnnouncesTheMatchEndForTheLeadingTeam) {
+    GameMap const map = flatFloor();
+    ModeRules rules = teamKillsRules();
+    rules.score_limit = 1;
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const prev = liveContinuous(rules, map, world);
+    world.tick = atSeconds(3);
+    MatchStep const out = step(prev, deaths({DeathEvent{.killer = 1, .victim = 2}}), map, world);
+    std::vector<MatchEventKind> const k = kinds(out.events);
+    EXPECT_EQ(std::count(k.begin(), k.end(), MatchEventKind::k_match_end), 1);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 0u);
+    EXPECT_EQ(end->winner_team, 1);
+    EXPECT_EQ(end->round_index, out.next.round_index);
+}
+
+TEST(StepMatchTest, ATiedTimeLimitWithoutOvertimeAnnouncesADraw) {
+    GameMap const map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const prev = liveContinuous(timedCaptureRules(0), map, world);
+    world.tick = atSeconds(1);
+    MatchStep const out = step(prev, {}, map, world);
+    std::optional<MatchEventData> const end = firstOf(out.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 0u);
+    EXPECT_EQ(end->winner_team, 0);
+    EXPECT_EQ(end->round_index, out.next.round_index);
+}
+
+TEST(StepMatchTest, ADecidedSuddenDeathAnnouncesTheMatchEndForTheScorer) {
+    GameMap const map = flatFloor();
+    WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
+    MatchState const prev = liveContinuous(timedCaptureRules(1), map, world);
+    world.tick = atSeconds(1);
+    MatchStep const sudden = step(prev, {}, map, world);
+    ASSERT_EQ(sudden.next.overtime, OvertimeKind::k_sudden_death);
+    EXPECT_FALSE(firstOf(sudden.events, MatchEventKind::k_match_end).has_value());
+    world.tick = oneTickAfter(world.tick);
+    MatchStep const decided =
+        step(sudden.next,
+             flagEvents({FlagEvent{
+                 .kind = FlagEventKind::k_captured, .agent = 2, .flag_team = 1, .agent_team = 2}}),
+             map, world);
+    std::optional<MatchEventData> const end = firstOf(decided.events, MatchEventKind::k_match_end);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->winner_team, 2);
+    EXPECT_EQ(end->subject_agent, 0u);
+}
+
 TEST(StepMatchTest, ADecidingCarriedFlagHoldsTheMatchUntilItIsDropped) {
     GameMap const map = flatFloor();
     WorldState world = worldAt(atSeconds(0), {body(1, 1), body(2, 2)});
@@ -1152,6 +1202,8 @@ TEST(StepMatchTest, ReachingTheScoreLimitEndsTheMatchWithTheWinner) {
     ASSERT_NE(match_end, k.end());
     EXPECT_LT(round_end, match_end);
     EXPECT_EQ(firstOf(out.events, MatchEventKind::k_match_end)->subject_agent, 1u);
+    EXPECT_EQ(std::count(k.begin(), k.end(), MatchEventKind::k_match_end), 1)
+        << "a round-based match end is announced once";
     EXPECT_TRUE(out.next.match_over);
     EXPECT_EQ(out.next.match_winner, 1u);
     EXPECT_EQ(out.next.phase, MatchPhase::k_intermission);

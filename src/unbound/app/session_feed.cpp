@@ -280,6 +280,9 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
             case MessageType::k_match_event:
                 pushMatchEvent(decodeMatchEvent(datagram), stamp_ns, &state->match_event_ring);
                 break;
+            case MessageType::k_match_summary:
+                view->setMatchSummary(decodeMatchSummary(datagram), stamp_ns);
+                break;
             default:
                 break;
         }
@@ -316,6 +319,7 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     view->setPresentation(std::move(presentation));
     StreamViewState stream;
     view->setChat({});
+    view->clearMatchSummaries();
     view->setRoster({});
     view->setStats({});
     view->setSpawnMarkers({});

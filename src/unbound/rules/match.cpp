@@ -349,8 +349,22 @@ void MatchCall::applyOvertimeVerdict(OvertimeKind verdict) {
 
 void MatchCall::endContinuousMatch() {
     enterPhase(MatchPhase::k_intermission);
-    ++match().round_index;
-    match().overtime = OvertimeKind::k_none;
+    MatchState& m = match();
+    ++m.round_index;
+    m.overtime = OvertimeKind::k_none;
+    std::uint8_t winner_team = 0;
+    bool shared = false;
+    for (std::uint8_t team = 1; team <= m.rules.team_count && team < m.team_scores.size(); ++team) {
+        if (winner_team == 0 || m.team_scores[team] > m.team_scores[winner_team]) {
+            winner_team = team;
+            shared = false;
+        } else if (m.team_scores[team] == m.team_scores[winner_team]) {
+            shared = true;
+        }
+    }
+    if (shared) winner_team = 0;
+    m_out.events.push_back(
+        MatchEventData{MatchEventKind::k_match_end, m.round_index, 0, 0, winner_team});
 }
 
 void MatchCall::sliceWarsRoundEndReset(std::uint8_t front) {
