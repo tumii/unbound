@@ -54,7 +54,7 @@ button.action { background:#2a5c3a; color:#dfe; border:0; padding:0.6em 1.4em;
 button.action:hover { background:#357a4b; }
 button.small { background:#333; color:#dde; border:0; padding:0.3em 0.7em;
                cursor:pointer; font-family:monospace; }
-#status { color:#caa54a; white-space:pre-wrap; }
+#status { color:#caa54a; white-space:pre-wrap; margin:0; padding:0.5em 0; }
 p.dim { color:#778; }
 .group-heading { color:#8fd6a0; margin:0.8em 0 0.2em 0; border-top:1px solid #334;
                   padding-top:0.6em; }
@@ -357,7 +357,7 @@ function makeRow(parent, field, key, value) {
   parent.append(row);
 }
 
-// -- HUD tab: one text row per hud_element_N line, a colour input + alpha
+// -- HUD page: one text row per hud_element_N line, a colour input + alpha
 // slider per #RRGGBB[AA] token found in it, and a live preview canvas the row edits and drags
 // both redraw. Mirrors src/unbound/render/hud_layout.hpp's grammar just enough for a box-level
 // preview -- pixel-exact drawing is the C++ side's job (renderer_test), not this JS.
@@ -1300,7 +1300,7 @@ async function load() {
     if (cardOnlyKeys.includes(key)) continue;
     const kind = field ? field.kind : 'string';
     const section = field ? field.section : 'graphics';
-    // The loadouts tab renders its own two-column cards below (renderLoadoutsTab), reading the
+    // The loadouts page renders its own two-column cards below (renderLoadoutsTab), reading the
     // same `values`/`fieldsByKey` this loop fills but laying them out itself.
     if (section === 'loadouts') continue;
     const parent = document.getElementById(field ? domainForm[section] : 'form-game');
@@ -1331,6 +1331,7 @@ async function load() {
 
   await loadLoadoutTables();
   renderLoadoutsTab();
+  hookTutorialLock();
 }
 
 // GET /configs: domain -> discovered names (defaults union saves), so every
@@ -1340,7 +1341,7 @@ async function loadConfigsList() {
 }
 
 // The per-domain selector + "save as" control that sits atop each domain's
-// tab: choosing a name loads that saved config's fields in place; typing a
+// page: choosing a name loads that saved config's fields in place; typing a
 // name and pressing "save as" writes the CURRENT field values under it.
 function renderCfgBar(domain) {
   const bar = document.getElementById('cfg-' + domain);
@@ -1386,8 +1387,8 @@ function appendGroupHeading(parent, label) {
   parent.append(heading);
 }
 
-// Re-renders just one domain's field form (every domain maps to exactly one
-// tab's form today) from `values`, after a domain-scoped load/save.
+// Re-renders just one domain's field form (every domain but loadouts maps to exactly one
+// page's form) from `values`, after a domain-scoped load/save.
 function renderDomainForm(domain) {
   if (domain === 'loadouts') {
     renderLoadoutsTab();
@@ -1410,15 +1411,12 @@ function renderDomainForm(domain) {
     renderHudPreview();
     setupHudPreviewDrag();
   }
-  if (domain === 'player') {
-    const tutorialField = document.getElementById('k_tutorial_completed');
-    if (tutorialField) tutorialField.addEventListener('input', refreshPlayButtons);
-    refreshPlayButtons();
+  if (domain === 'player') hookTutorialLock();
   }
 }
 
-// -- loadouts tab: nine two-column cards, pickers left (the same
-// `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
+// -- loadouts page: nine two-column cards, pickers left (the same
+// `loadout_N_...` schema fields/`values` every other page uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through unbound/game/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
@@ -1593,7 +1591,7 @@ function loadoutTextRow(parent, label, key) {
 }
 
 // `store` is the object the row reads and writes (the config `values` unless given; the model
-// tab passes its own), `idPrefix` the select's id prefix. Returns the row.
+// page passes its own), `idPrefix` the select's id prefix. Returns the row.
 function loadoutSelectRow(parent, label, key, options, onChange, store = values, idPrefix = 'k_') {
   const row = document.createElement('div');
   row.className = 'row';
@@ -1856,7 +1854,7 @@ function renderLoadoutCard(i) {
   return card;
 }
 
-// Rebuilds the whole loadouts tab from `values`/`loadoutTables` -- called once at startup and
+// Rebuilds the whole loadouts page from `values`/`loadoutTables` -- called once at startup and
 // again on every card edit (a full rebuild is simplest and, at nine small cards, cheap; it also
 // keeps every card's hidden/shown pickers and its own right column consistent with `values` in
 // one place).
@@ -1873,6 +1871,15 @@ function renderLoadoutsTab() {
 // and on every edit of that one field. Connect also greys while the last
 // query of the current address answered "full:" (serverFullLock).
 let serverFullLock = false;
+// Wires the freshly built tutorial_completed row to refreshPlayButtons and applies the lock now.
+function hookTutorialLock() {
+  const tutorialField = document.getElementById('k_tutorial_completed');
+  if (tutorialField) {
+    tutorialField.addEventListener('input', refreshPlayButtons);
+    tutorialField.addEventListener('change', refreshPlayButtons);
+  }
+  refreshPlayButtons();
+}
 function refreshPlayButtons() {
   const field = document.getElementById('k_tutorial_completed');
   const locked = !field || field.value !== '1';
@@ -2170,7 +2177,7 @@ async function startConnect() {
   }
   await start('connect ' + address);
 }
-// The replays tab: the recorded files of the replays directory, a Watch
+// The replays page: the recorded files of the replays directory, a Watch
 // button per file, and a minimap preview drawn by drawWatchFrame from /replay_overview. At most
 // one preview request is in flight; a slider move during it is requested when it returns.
 let replayFile = null;
@@ -2325,10 +2332,12 @@ const sectionPages = { play: ['connect', 'tutorial', 'host'], record: ['replays'
                        loadouts: ['loadouts', 'model'], info: ['info'], home: ['home'] };
 const lastPage = {};
 let currentSection = 'play';
-// Sizes the info frame to the window height below the top bar, so the info page scrolls inside it.
+// Sizes the info frame to the window height left by the top bar and the status line, so the info
+// page scrolls inside it and the panel itself never scrolls.
 function sizeInfoFrame() {
-  const bar = document.getElementById('topbar');
-  document.getElementById('info-frame').style.height = (window.innerHeight - bar.offsetHeight) + 'px';
+  const used = document.getElementById('topbar').offsetHeight +
+               document.getElementById('status').offsetHeight;
+  document.getElementById('info-frame').style.height = Math.max(0, window.innerHeight - used) + 'px';
 }
 // Shows one page of one section: the section's symbol and sub-tab marked, the sub-tab row and
 // the Save row hidden on home and info, the page's loader run.
@@ -2378,7 +2387,7 @@ const modelPresets = {
   three_quarter: [[2500, 2500, 1900], [0, 0, 1500]],
 };
 let modelRendering = false;
-// The model tab's own loadout (the spec's loadout token keys) and in-hand slot, apart from the
+// The model page's own loadout (the spec's loadout token keys) and in-hand slot, apart from the
 // config `values`. The team words mirror world/team_palette.hpp's k_team_names[1..2].
 const modelLoadoutKeys = ['melee', 'weapon_1', 'weapon_2', 'weapon_3', 'weapon_4', 'arm_item',
                           'grenade_chassis', 'grenade_payload', 'arm_weapon'];
