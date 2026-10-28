@@ -428,8 +428,13 @@ TEST(ConfigServerTest, InfoPageHidesItsWordmarkWhenEmbedded) {
         auto const page = httpRequest(port, "GET", "/info");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("html.embedded .wordmark"), std::string::npos);
-        EXPECT_NE(page->find("embedded"), page->find("html.embedded .wordmark"))
-            << "the page also checks its query for `embedded`";
+        // The script reads the query and adds class `embedded` to the html element.
+        EXPECT_NE(page->find("location.search"), std::string::npos);
+        bool const quoted_name = page->find("'embedded'") != std::string::npos ||
+                                 page->find("\"embedded\"") != std::string::npos;
+        EXPECT_TRUE(quoted_name) << "the script names the `embedded` parameter";
+        EXPECT_NE(page->find("documentElement"), std::string::npos)
+            << "the script adds the class to the html element";
     });
 }
 
@@ -497,6 +502,16 @@ TEST(ConfigServerTest, PageHasFourteenPagesAndSubTabsForAllButHomeAndInfo) {
             EXPECT_NE(page->find(std::string("data-page=\"") + name + "\""), std::string::npos)
                 << name;
         }
+        for (char const* name :
+             {"home", "connect", "tutorial", "host", "replays", "recording", "game", "graphics",
+              "sound", "hud", "input", "loadouts", "model", "info"}) {
+            std::string const tag =
+                tagAround(*page, page->find(std::string("id=\"page-") + name + "\""));
+            std::size_t const cls = tag.find("class=\"");
+            ASSERT_NE(cls, std::string::npos) << tag;
+            std::string const classes = tag.substr(cls + 7, tag.find('"', cls + 7) - cls - 7);
+            EXPECT_NE((" " + classes + " ").find(" page "), std::string::npos) << tag;
+        }
         for (char const* name : {"home", "info"}) {
             EXPECT_NE(page->find(std::string("id=\"page-") + name + "\""), std::string::npos)
                 << name;
@@ -528,7 +543,7 @@ TEST(ConfigServerTest, PageHasExactlyOneLogoMarkInsideTheHomePage) {
         ASSERT_NE(home, std::string::npos);
         ASSERT_NE(logo, std::string::npos);
         EXPECT_GT(logo, home);
-        std::size_t const next_page = page->find("id=\"page-", home + 1);
+        std::size_t const next_page = page->find("class=\"page", home + 1);
         EXPECT_LT(logo, next_page) << "the mark sits inside page-home";
     });
 }
