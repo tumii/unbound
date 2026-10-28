@@ -4,7 +4,7 @@ Area: tutorial/render
 Where: `src/unbound/tutorial/director.{hpp,cpp}` (`advancePhase` `keep_on_anchor_move`, booth props), `src/unbound/render/course_prop.hpp`, `src/unbound/render/entity_effects.cpp` (`addCourseProp`)
 
 - (a) "Booth tools survive an anchor move" has no test: booths are live only from k_booths on and nothing after k_booths moves the anchor; test it when the finale adds phases after the armory.
-- (b) Suit capsule props are centred 1.2 m above the pad floor, so the light and medium capsules float 0.2 and 0.1 m above the pad (the plan says "standing on the pad").
+- (b) Suit capsule props are centred 1.2 m above the booth floor, so the light and medium capsules float 0.2 and 0.1 m above it instead of standing on it.
 - (c) `coursePropParts` (parts posed on the held envelope, then scaled x2 about the centre) has no test; a behavioural "every part lies within the scaled envelope" test is possible.
 - (d) No director-level test covers an armour downgrade emptying positions, a large weapon refused on light, or mines/grapple/railgun/marker going to the arm (the pure functions and `setAgentSuit` are covered).
 - (e) Stepping onto the armour booth of the suit already worn reapplies it and refills armour and energy (a free heal), as "equips on every entry" implies.
