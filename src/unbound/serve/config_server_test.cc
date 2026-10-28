@@ -1835,7 +1835,7 @@ std::string seededConfigDir(char const* name) {
     return dir;
 }
 
-TEST(ConfigServerDefaultGuardTest, GetConfigsActiveAnswersTheSelectionForAllSixDomains) {
+TEST(ConfigServerDefaultGuardTest, GetConfigsActiveAnswersTheSelectionForEveryDomain) {
     std::string const config_dir = seededConfigDir("config_server_test_active_get");
     ASSERT_TRUE(writeActiveSelectionForName(config_dir, "foo"));
     withPanel(config_dir, [&](std::uint16_t port) {

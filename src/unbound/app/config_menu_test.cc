@@ -327,8 +327,8 @@ TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewModeThirdAndSpect
     }
 }
 
-// respawn_delay_s is the `server` domain's live exception, same shape as
-// master_volume_percent's `graphics` exception: local play and a listen-host
+// respawn_delay_s is a `server` domain live exception, same shape as window_mode's
+// `graphics` exception: local play and a listen-host
 // read it off `config` at confirm time (app/main.cpp), even though the rest
 // of `server` needs a restart/rejoin to take effect.
 TEST(ConfigMenuFieldAppliesLiveTest, RespawnDelayIsLiveDespiteServerSection) {
