@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D14, O4
+Next: D16, O4
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -51,3 +51,11 @@ Config has nine domains in canonical order (player, game, graphics, sound, hud, 
 MERGED 01f1cb9, 491 tests + 2 smoke.
 
 Checklist: STATUS touched: config bullet (domains, cross-domain rule), bars bullet (`speed_unit` domain); issues touched: 26-09-19-11 (b) closed, 26-09-19-10 retitled with its link; PLAYTEST touched: P-CFG-20; KEYS unchanged: no bindings; MAP touched: config line names the nine domains; plan deleted; worktree and branch below; no journal.
+
+### tutorial-armory-gallery
+
+Booths are glowing floor outlines (pads gone) with a model each; armour first on every strip floor; grenades and mines in a payload-by-chassis grid under the medium floor with melee in front; turrets, rail gun, hook and six small arm guns (tag "UTILITY ARM:") on the west wall; seven popups queue until dismissed; from k_volcano a non-flag arm reverts to grenades, respawns included; name signs take a manifest `prefix`; the ball launcher sits in a niche behind the 2 m pipe extension. No art critic (D3); model sizes and outline glare are for P-MOD-28.
+
+MERGED b8e4207, 491 tests + 2 smoke.
+
+Checklist: STATUS touched: tutorial bullet (armory, popups, flag purge), maps bullet (sign prefix), trims for the cap; issues touched: 26-09-22-00 closed by the coder (no dangling link), nit-26-10-26-22 (a) (g), low-26-10-27-10 (h), nit-26-10-26-23 (b) reworded, low-26-10-28-02 filed with link; PLAYTEST touched: P-MOD-28, P-MAP-31 added, P-MOD-26 tag line; KEYS unchanged: no bindings; MAP unchanged: headers modified only, none added, moved or deleted; plan deleted; worktree deregistration below; journal in the worktree folded into this log (niche controller, D10).
