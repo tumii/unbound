@@ -153,7 +153,7 @@ struct HudElement {
     std::string file;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the `border` in the
     ///   local team's resolved effect colour (`paletteTeam(palette, HudState::local_team).effect`,
-    ///   the palette `drawHudLayout` is given; the no-team colours when teamless) instead of
+    ///   the palette `drawHudLayout` is given; MERC's colours on team 0) instead of
     ///   `color`, at `color`'s alpha; for `player_list` the effect colour of the list's own `team`.
     bool team_border = false;
     /// \brief `panel`/`minimap`/`score`/`compass`/`player_list` only: draw the background with the

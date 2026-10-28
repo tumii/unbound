@@ -48,9 +48,10 @@ void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cu
 /// \detail The roster/bots join happens upstream (the render loop). One team per standalone block
 ///   (ui/scoreboard_layout.hpp decides the row grouping/order and derives each block's total)
 ///   inside a single shared ImGui table, so every block's columns share one set of widths; a
-///   teamless board (no row carries a nonzero team_id) draws as one block. A numbered team's block
-///   is framed and headed in `paletteTeam(palette, team).effect`, its header naming the team with
-///   `k_team_names`; any other block keeps the neutral frame.
+///   teamless board (no row carries a nonzero team_id) draws as one block. Every block is
+///   framed in `paletteTeam(palette, block.team_id).effect` (a teamless board's block and a
+///   team-0 group in MERC's); on a teamed board each block's header row names it with
+///   `teamDisplayName(block.team_id)` in that colour over a wash of it.
 ///   `window_width` x `window_height` is the logical UI viewport (render/ui_scale.hpp).
 void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKind mode,
                     ColorPalette const& palette, int window_width, int window_height);

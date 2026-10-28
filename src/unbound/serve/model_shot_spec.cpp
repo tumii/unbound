@@ -23,7 +23,9 @@ constexpr std::array<std::string_view, 22> k_keys{
 constexpr std::array<std::string_view, 7> k_in_hand_names{
     "default", "melee", "weapon_1", "weapon_2", "weapon_3", "weapon_4", "arm"};
 
-constexpr std::array<std::string_view, 3> k_team_words{"none", "core", "deep"};
+constexpr std::array<std::string_view, 3> k_team_words{"merc", "core", "deep"};
+
+constexpr std::array<std::string_view, 3> k_flag_words{"none", "core", "deep"};
 
 constexpr double k_max_pitch_deg = 89.0;
 constexpr int k_max_settle_ms = 5000;
@@ -127,9 +129,10 @@ FieldResult applyField(ModelShotSpec* spec, std::string_view key, std::string_vi
         if (name == k_in_hand_names.end()) return FieldResult::k_invalid;
         spec->in_hand = static_cast<ModelInHand>(name - k_in_hand_names.begin());
     } else if (key == "team" || key == "flag") {
-        auto const word = std::ranges::find(k_team_words, value);
-        if (word == k_team_words.end()) return FieldResult::k_invalid;
-        auto const team = static_cast<int>(word - k_team_words.begin());
+        auto const& words = key == "team" ? k_team_words : k_flag_words;
+        auto const word = std::ranges::find(words, value);
+        if (word == words.end()) return FieldResult::k_invalid;
+        auto const team = static_cast<int>(word - words.begin());
         if (key == "team") {
             spec->team = static_cast<U8>(team);
         } else {
@@ -241,7 +244,7 @@ std::vector<std::string> modelShotArgs(ModelShotSpec const& spec) {
         spec.loadout_tokens[8],
         std::string(k_in_hand_names[static_cast<std::size_t>(spec.in_hand)]),
         std::string(k_team_words[spec.team]),
-        std::string(k_team_words[static_cast<std::size_t>(spec.flag_team)]),
+        std::string(k_flag_words[static_cast<std::size_t>(spec.flag_team)]),
         formatColor(spec.body_color),
         formatColor(spec.effect_color),
         formatDouble(spec.look_yaw_deg),

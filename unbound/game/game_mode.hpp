@@ -101,10 +101,15 @@ inline constexpr std::uint8_t k_zone_closed = 255;
 
 /// \brief Reserved team id for spectators -- outside [0, k_max_teams], never
 /// a real team_id.
-/// \detail Team 0 means "no team" (roam's FFA); a spectator has no body in
-/// the world at all, so it gets its own sentinel rather than a numbered
-/// team.
+/// \detail Team 0 is MERC (`k_merc_team`), the free-for-all side; a spectator has no body in
+///   the world at all, so it gets its own sentinel rather than a team.
 inline constexpr std::uint8_t k_spectator_team = 255;
+
+/// \brief MERC, team 0: the team of every agent while `ModeRules::team_count == 0` (roam, arena)
+///   and the owner of every team-0 object (an unbound spawn zone, a mine).
+/// \detail Not a numbered team (`isNumberedTeam` is false): never counted in `team_count`, never
+///   assignable while `team_count > 0`, and two agents on it are always enemies to each other.
+inline constexpr std::uint8_t k_merc_team = 0;
 
 /// \brief Which overtime a continuous match's live phase is in: none, sudden death (a tied score
 ///   after the clock ran out; the first score that breaks the tie ends the match), or a

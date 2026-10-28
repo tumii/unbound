@@ -619,8 +619,8 @@ ColorSettings schemeOnly(ColorScheme scheme) {
 
 TEST(FrameSceneColorSmokeTest, DefaultDrawsConfiguredColoursAndBotsTheirTeamsCanon) {
     ThreeAgents const c = sceneColours(schemeOnly(ColorScheme::k_default));
-    TeamColors const one = *canonicalTeamColors(1);
-    TeamColors const two = *canonicalTeamColors(2);
+    TeamColors const one = canonicalTeamColors(1);
+    TeamColors const two = canonicalTeamColors(2);
     EXPECT_TRUE(sameRender(c.ego.player, k_ego_player));
     EXPECT_TRUE(sameRender(c.ego.effect, k_ego_effect));
     EXPECT_TRUE(sameRender(c.ego.team, one.team));
@@ -634,8 +634,8 @@ TEST(FrameSceneColorSmokeTest, DefaultDrawsConfiguredColoursAndBotsTheirTeamsCan
 
 TEST(FrameSceneColorSmokeTest, CanonicalDrawsTeamEffectsAndPlayersBetweenCanonAndOwn) {
     ThreeAgents const c = sceneColours(schemeOnly(ColorScheme::k_canonical));
-    TeamColors const one = *canonicalTeamColors(1);
-    TeamColors const two = *canonicalTeamColors(2);
+    TeamColors const one = canonicalTeamColors(1);
+    TeamColors const two = canonicalTeamColors(2);
     EXPECT_TRUE(sameRender(c.ego.effect, one.effect));
     EXPECT_TRUE(sameRender(c.ego.team, one.team));
     EXPECT_TRUE(renderBetween(c.ego.player.r, one.player.r, k_ego_player.r));

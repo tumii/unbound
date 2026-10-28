@@ -462,7 +462,7 @@ TEST(MakeShellStateTest, PaletteIsBuiltFromTheConfigsColourSettings) {
 TEST_F(StepShellTest, CanonicalSchemeResolvesTeamOnesEffectAfterTheFirstFrame) {
     m_config.color_scheme = "canonical";
     frame(view(true));
-    EXPECT_EQ(paletteTeam(m_state.palette, 1).effect, canonicalTeamColors(1)->effect);
+    EXPECT_EQ(paletteTeam(m_state.palette, 1).effect, canonicalTeamColors(1).effect);
     EXPECT_EQ(m_state.palette.settings.scheme, ColorScheme::k_canonical);
     EXPECT_EQ(m_state.palette.viewer.team_id, 1);
 }
