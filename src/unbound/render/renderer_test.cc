@@ -320,6 +320,31 @@ TEST(MatchBannerTest, FlagDroppedNeverShowsACentreBanner) {
     }
 }
 
+TEST(MatchBannerTest, AMapEndReadsWonForItsWinnerAndOverForEveryoneElse) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_map_end;
+    event.subject_agent = 7;
+    event.winner_team = 1;
+    event.value = 3;
+    MatchBanner const won = matchBannerFor(event, k_duelist);
+    EXPECT_EQ(won.kind, MatchBannerKind::k_map_won);
+    EXPECT_STREQ(won.text, "MAP WON");
+    for (MatchBannerViewer const& viewer : {k_opponent, k_spectator}) {
+        MatchBanner const over = matchBannerFor(event, viewer);
+        EXPECT_EQ(over.kind, MatchBannerKind::k_map_over);
+        EXPECT_STREQ(over.text, "MAP OVER");
+    }
+}
+
+TEST(MatchBannerTest, AMapEndWithoutAWinnerIsOverForEverybody) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_map_end;
+    for (MatchBannerViewer const viewer :
+         {k_duelist, k_spectator, MatchBannerViewer{0, k_spectator_team}}) {
+        EXPECT_EQ(matchBannerFor(event, viewer).kind, MatchBannerKind::k_map_over);
+    }
+}
+
 // --- Spawn-zone colours (the map-overview overlay) --------------------------
 
 constexpr SDL_FColor k_zone_effect{0.2f, 0.7f, 0.6f, 1.0f};

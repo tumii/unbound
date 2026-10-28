@@ -256,7 +256,9 @@ cc_test(
     deps = [
         ":bodiless_kind",
         ":join_flow",
+        "//src/unbound/render:api",
         "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
