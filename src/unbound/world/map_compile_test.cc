@@ -2322,6 +2322,21 @@ TEST(MapCompileExport, SerializeRoundTripsPlayBoundsAndStyle) {
     EXPECT_EQ(p.bounds_style, spec.bounds_style);
 }
 
+TEST(MapCompileExport, DefaultPurpleBoundsColourIsOmittedAndYellowIsKept) {
+    ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
+    spec.play_bounds = PlayBoundsMm{-20000.0, 20000.0, -15000.0, 15000.0};
+
+    std::string const default_json = serializeManifest(spec);
+    EXPECT_NE(default_json.find("\"play_bounds\""), std::string::npos);
+    EXPECT_EQ(default_json.find("\"color\""), std::string::npos) << default_json;
+    EXPECT_EQ(parseManifest(default_json).bounds_style, BoundsStyle{});
+
+    spec.bounds_style.color = LayerRgba{1.0f, 0.85f, 0.2f, 1.0f};  // yellow, an authored choice
+    std::string const yellow_json = serializeManifest(spec);
+    EXPECT_NE(yellow_json.find("\"color\""), std::string::npos) << yellow_json;
+    EXPECT_EQ(parseManifest(yellow_json).bounds_style, spec.bounds_style);
+}
+
 TEST(MapCompileExport, SerializeRoundTripsStyleAndOrientation) {
     ManifestSpec spec = specWithLayers(4000.0, {{0.0, 1.0}});
     spec.layers[0].style.fill_color = LayerRgba{0.11f, 0.22f, 0.33f, 0.44f};
