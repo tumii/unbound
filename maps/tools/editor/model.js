@@ -10,7 +10,7 @@
   var DEFAULT_FILL_COLOR = [0, 0, 0, 0];
   var DEFAULT_GRID_COLOR = [0.5, 0.5, 0.6, 0.2];
   var DEFAULT_HEIGHT_LINE_COLOR = [0.3, 0.3, 0.3, 0.3];
-  var DEFAULT_BOUNDS_COLOR = [1, 0.85, 0, 1];
+  var DEFAULT_BOUNDS_COLOR = [0.62, 0.2, 0.95, 1];
   var DEFAULT_BOUNDS_GRID_SPACING_MM = 1000;
   var DEFAULT_STRUCTURE_FILL_COLOR = [0.8, 0.8, 0.8, 1];
   // ISSUE 26-09-12-02 Map editor JS: shared CRC32, Z-fit caching, pollBake

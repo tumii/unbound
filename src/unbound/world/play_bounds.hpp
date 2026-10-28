@@ -36,10 +36,10 @@ struct PlayBoundsMm {
 
 /// \brief How the play-area boundary is drawn: the grid line colour (alpha = line strength) and
 ///   the line spacing on the vertical faces, both on the tangent and on z.
-/// \detail Defaults: bright yellow (1, 0.85, 0, 1) at 1 m. Read by
+/// \detail Defaults: purple (0.62, 0.20, 0.95, 1) at 1 m; no team colour uses purple. Read by
 ///   render only; the sim never sees it.
 struct BoundsStyle {
-    LayerRgba color{1.0f, 0.85f, 0.0f, 1.0f};
+    LayerRgba color{0.62f, 0.20f, 0.95f, 1.0f};
     double grid_spacing_mm = 1000.0;
     [[nodiscard]] constexpr bool operator==(BoundsStyle const&) const = default;
 };
