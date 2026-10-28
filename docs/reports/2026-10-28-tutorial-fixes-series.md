@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D19, O4
+Next: D21, O4
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -67,3 +67,11 @@ The configure panel has a top bar (home with the shield mark, play, record, sett
 MERGED 653ed4b, 491 tests + 2 smoke.
 
 Checklist: STATUS touched: browser panel bullet (plus trims for the cap); issues touched: low-26-10-28-03 filed with link; 26-09-07-15, 26-08-04-06, 26-09-30-40 unchanged; PLAYTEST touched: P-CFG-21; KEYS unchanged; MAP unchanged: no header added, moved or deleted (`logo_svg.hpp` gains a constant); plan deleted; worktree deregistration below; no journal.
+
+### drop-spawn-bands
+
+Drop has one spawn zone per team, the outer fifth of the play circle on its side (team 1 south, team 2 north), 2 m inside the wall, covering open water and two corner tower tops each in part (D20). Running the generator twice on `main` reproduces the files.
+
+MERGED ffdf159, 491 tests + 2 smoke.
+
+Checklist: STATUS touched: maps bullet (drop); issues touched: 26-09-30-28 loses `SPAWN_DIAGONAL_M` and the stale test-header point; PLAYTEST touched: P-MAP-32; KEYS unchanged; MAP unchanged: no header added, moved or deleted; plan deleted; worktree deregistration below; no journal.
