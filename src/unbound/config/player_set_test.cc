@@ -13,7 +13,7 @@
 #include "src/unbound/config/game_config_fields.hpp"
 
 // player_set.hpp's own contract: display name -> saved-config-name grammar, uniquing against a
-// directory, and the six-domain install + active selection.
+// directory, and the nine-domain install + active selection.
 namespace unbound {
 namespace {
 

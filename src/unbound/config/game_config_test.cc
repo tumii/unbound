@@ -1528,7 +1528,7 @@ TEST(GameConfigTest, EnsureConfigDirSeedsDefaultsOnFreshCheckout) {
     EXPECT_FALSE(std::filesystem::exists(dir + "/active.cfg"));
 
     // The crosshair file is not a config domain (no active.cfg entry, no schema fields) but
-    // ensureConfigDir seeds it alongside the six domain files on a fresh checkout.
+    // ensureConfigDir seeds it alongside the nine domain files on a fresh checkout.
     std::string const crosshair_path = dir + "/" + crosshairFileName("default");
     ASSERT_TRUE(std::filesystem::exists(crosshair_path));
     std::ifstream crosshair_file(crosshair_path);
@@ -1588,7 +1588,7 @@ TEST(GameConfigTest, EnsureNamedConfigFilesRefusesTheProtectedName) {
 }
 
 // The migration tripwire: every field of a hand-tuned legacy unbound.cfg must
-// survive the split into six domain files -- a dropped binding is the
+// survive the split into nine domain files -- a dropped binding is the
 // failure mode this guards against.
 TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     std::string const dir = tempPath("config_dir_migration");
@@ -1644,7 +1644,7 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     EXPECT_FALSE(std::filesystem::exists(legacy));
     EXPECT_TRUE(std::filesystem::exists(backup));
 
-    // active.cfg selects "migrated" for every one of the six domains.
+    // active.cfg selects "migrated" for every one of the nine domains.
     std::map<ConfigSection, std::string> const selection = readActiveSelection(dir);
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_EQ(selection.at(domain), "migrated");
@@ -1655,7 +1655,7 @@ TEST(GameConfigTest, MigrationFromLegacyCoversEveryField) {
     EXPECT_TRUE(std::filesystem::exists(dir + "/" + crosshairFileName("default")));
     EXPECT_FALSE(std::filesystem::exists(dir + "/" + crosshairFileName("migrated")));
 
-    // Every field, re-assembled from the six migrated domain files, matches
+    // Every field, re-assembled from the nine migrated domain files, matches
     // the original legacy config byte-for-byte in its serialized form.
     std::vector<std::string> warnings;
     GameConfig const merged = loadGameConfigFromDomains(dir, &warnings);

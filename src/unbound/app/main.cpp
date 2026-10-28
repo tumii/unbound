@@ -376,13 +376,13 @@ int main(int argc, char** argv) {
                          : unbound::platform::resolveRuntimePath("configs");
     }
     // Config dir first: resolution, map, bindings, identity and the default
-    // net port all flow from it. First run seeds the six domain defaults (or
+    // net port all flow from it. First run seeds the nine domain defaults (or
     // migrates a legacy unbound.cfg) so every knob is discoverable; a broken
     // value never blocks the launch (warn + default, see game_config.hpp).
     std::string const config_dir_note = unbound::ensureConfigDir(config_dir, "unbound.cfg");
     if (!config_dir_note.empty()) std::printf("[config] %s\n", config_dir_note.c_str());
 
-    // --config <name>: write through to active.cfg (all six domains) BEFORE
+    // --config <name>: write through to active.cfg (all nine domains) BEFORE
     // anything reads it, so the client, --serve, and the --configure launcher
     // below all resolve the same selection the in-game menu and browser panel
     // later see -- there is no separate in-memory override path anymore. A

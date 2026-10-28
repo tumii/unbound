@@ -19,14 +19,14 @@ namespace unbound {
 /// \detail `base` itself when `dir`/`<base>.player.cfg` does not exist; otherwise the first free
 ///   `<base>-<n>` for n = 2..99, `base` truncated (and re-trimmed of trailing '-'/'_') so the
 ///   suffixed name still fits the grammar's 32 bytes. With all 99 taken it returns `<base>-99`,
-///   which the caller will overwrite. Only the player domain's file is probed -- the six domains
+///   which the caller will overwrite. Only the player domain's file is probed -- the nine domains
 ///   are always installed together, so one is a faithful witness for all.
 /// \pre `isValidConfigName(base)`.
 [[nodiscard]] std::string uniqueConfigName(std::string const& dir, std::string const& base);
 
 /// \brief Writes every domain of `config` to `dir`/<name>.<domain>.cfg and makes `name` the
-///   active selection for all six domains.
-/// \detail Creates `dir` if needed, truncates and rewrites each of the six files from
+///   active selection for all nine domains.
+/// \detail Creates `dir` if needed, truncates and rewrites each of the nine files from
 ///   `serializeGameConfigDomain`, then calls `writeActiveSelectionForName(dir, name)`. Returns
 ///   false -- leaving active.cfg untouched -- when `name` fails `isValidConfigName`, is the
 ///   protected "default" (nothing is written), or any domain file cannot be opened for writing;

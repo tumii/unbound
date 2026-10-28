@@ -169,7 +169,7 @@ std::string trimmed(std::string const& s) {
 }
 
 // GET/POST /config's "merged current selection" convenience view: whatever
-// the six active domain files resolve to, as one full-format blob.
+// the nine active domain files resolve to, as one full-format blob.
 std::string mergedConfigText(std::string const& config_dir) {
     return serializeGameConfig(loadGameConfigFromDomains(config_dir, nullptr));
 }
@@ -234,7 +234,7 @@ std::string configsJson(std::string const& config_dir) {
     return out.str();
 }
 
-// GET /configs/active: {domain: active name} for all six domains, from readActiveSelection.
+// GET /configs/active: {domain: active name} for all nine domains, from readActiveSelection.
 std::string activeSelectionJson(std::string const& config_dir) {
     std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
     std::ostringstream out;
@@ -496,7 +496,7 @@ bool parseConfigsPath(std::string const& target, std::string* domain, std::strin
 }
 
 // Parses active.cfg-format text ("domain = name" per line) into a full
-// six-domain selection, defaulting every domain to "default" first so a
+// nine-domain selection, defaulting every domain to "default" first so a
 // partial body still yields a complete selection to write.
 std::map<ConfigSection, std::string> parseActiveSelectionText(std::string const& text) {
     std::map<ConfigSection, std::string> selection;
@@ -1314,7 +1314,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");
         } else if (request.method == "POST" && request.target == "/config") {
-            // Replaces all six ACTIVE domain files at once (a merged-view
+            // Replaces all nine ACTIVE domain files at once (a merged-view
             // convenience write): parsed once as the full-format blob, then
             // re-split and written per domain so each domain file only ever
             // holds its own keys.
