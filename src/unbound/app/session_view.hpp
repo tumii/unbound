@@ -115,6 +115,11 @@ class SessionViewBuilder {
     ///   and increments `SessionView::round_epoch`. The next `publish` then carries an empty
     ///   `ended_rounds` and the new epoch.
     void resetRounds();
+    /// \brief Replaces `SessionView::match_summary` (kind k_match) or `map_summary` (kind k_map)
+    ///   with a fresh shared_ptr over {summary, received_at_ns}.
+    void setMatchSummary(MatchSummary summary, std::int64_t received_at_ns);
+    /// \brief Sets both summary fields to null.
+    void clearMatchSummaries();
     /// \brief As `resetRounds`, but `SessionView::round_epoch` becomes max(its value, `epoch`) + 1
     ///   in one step, so it is strictly greater than both (returning to live
     ///   must publish an epoch above the one the spooled view published).

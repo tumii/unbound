@@ -1387,6 +1387,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             botsOnlyWorld(*active_map, session_constraint, bot_rng,
                           resolvedRoster(bot_roster, mode_rules.team_count), bot_spawn_hold));
         session_view.resetRounds();
+        session_view.clearMatchSummaries();
         scheduled_explosions.clear();
         kill_positions.clear();
         if (k_networked) rebuild_client();
@@ -1566,6 +1567,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             }
             server = GameServer(*active_map, std::move(world), k_history_capacity);
             session_view.resetRounds();
+            session_view.clearMatchSummaries();
             server.setModeRules(mode_rules);  // a fresh server must keep the match's rules
             scheduled_explosions.clear();     // fresh world: projectile ids reset
             if (k_networked) rebuild_client();
@@ -1854,6 +1856,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         for (MatchEventData const& event : server.matchEvents()) {
             pushMatchEvent(event, sound_now_ns, &match_event_ring);
             (void)local_death.observe(event, k_ego_agent_id);
+        }
+        for (MatchSummary const& summary : server.matchSummaries()) {
+            session_view.setMatchSummary(summary, nowNs());
         }
         local_death.observeBody(worldHasAgent(server.state(), k_ego_agent_id));
         session_view.setLocalDeath(local_death.view);
@@ -2217,6 +2222,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             }
             if (outcome.world_rebuilt) {
                 session_view.resetRounds();
+                session_view.clearMatchSummaries();
                 kill_positions.clear();
                 session_view.setSession(
                     SessionInfo{!session_constraint.clamped(), respawn_delay_s,
@@ -2270,6 +2276,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         // Match state + announcements for the local ego: the host never sends
         // itself a k_match_event, so it drains the server's own set.
         MatchStateData const match_state = host.matchState();
+        for (MatchSummary const& summary : host.matchSummaries()) {
+            session_view.setMatchSummary(summary, nowNs());
+        }
         for (MatchEventData const& event : host.matchEvents()) {
             pushMatchEvent(event, host_now_ns, &match_event_ring);
             if (std::optional<app::DeathCause> const cause =
@@ -2457,6 +2466,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             if (client) next_action_seq = client->nextActionSeq();
             client.reset();
             session_view.resetRounds();
+            session_view.clearMatchSummaries();
             local_id = k_unspawned_agent_id;
             awaiting_map_welcome = true;
             session_view.setWorld(WorldState{}, k_unspawned_agent_id, Vec3i{},
@@ -2492,6 +2502,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
                                    k_input_log_capacity, next_action_seq);
                     session_view.resetRounds();
+                    session_view.clearMatchSummaries();
                     event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
@@ -2807,6 +2818,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         client.emplace(*active_map, local_id, std::move(world),
                                        k_input_log_capacity, next_action_seq);
                         session_view.resetRounds();
+                        session_view.clearMatchSummaries();
                         // Re-arm the sticky clamp on the rebuilt client (the
                         // fresh world defaults to clamped until this re-applies).
                         if (announced_constraint)
@@ -2968,6 +2980,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         }
                         break;
                     }
+                    case MessageType::k_match_summary:
+                        session_view.setMatchSummary(decodeMatchSummary(datagram), nowNs());
+                        break;
                     case MessageType::k_chat_line:
                         // A line the SERVER decided we may see (all-chat, or
                         // team chat from our own team): straight to the overlay.

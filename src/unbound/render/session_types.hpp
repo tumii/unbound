@@ -12,6 +12,7 @@
 #include "unbound/game/match_event.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent_identity.hpp"
+#include "unbound/state/match_stats.hpp"
 
 // The session/render seam's own small data leaves: what the session layer (app/session.hpp)
 // publishes about the roster, the match, chat and spawn markers, expressed with no dependency on
@@ -65,6 +66,12 @@ struct ChatLineTag {
 ///   what the banner fades out by, exactly like a ChatLineTag.
 struct MatchEventTag {
     MatchEventData event;
+    std::int64_t received_at_ns = 0;
+};
+
+/// \brief A received match summary and when it arrived (now-ns of the publishing thread).
+struct MatchSummaryTag {
+    MatchSummary summary;
     std::int64_t received_at_ns = 0;
 };
 
