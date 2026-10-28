@@ -133,11 +133,8 @@ constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);  // attached, saf
 constexpr float k_scoreboard_block_gap_px = 8.0f;
 // Outline thickness of the per-block frame drawn after EndTable().
 constexpr float k_scoreboard_frame_thickness_px = 1.5f;
-// Frame/name-text color for a block with no numbered team (the sole block of
-// a teamless board, or a stray team_id == 0 group inside a teamed one).
-constexpr ImU32 k_scoreboard_neutral_color = IM_COL32(200, 200, 210, 255);
-// The team-name row's full-row background wash, tinted from the block's own
-// color (the team effect colour/k_scoreboard_neutral_color) at this alpha -- low enough
+// The team-name row's full-row background wash, tinted from the block's team effect colour
+// at this alpha -- low enough
 // that the row still reads as a wash, not a solid team-colored bar.
 constexpr int k_scoreboard_name_row_bg_alpha = 60;
 // Total row's background highlight, distinct from the RowBg zebra striping.
