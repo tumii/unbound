@@ -146,11 +146,15 @@ TEST(ResolveAgentColorsTest, CanonicalNumberedBotEqualsCanonical) {
               canon(2));
 }
 
-TEST(ResolveAgentColorsTest, CanonicalOnTeamZeroEqualsDefault) {
-    for (ColorIdentity const& who : {human(9, 0), bot(9, 0)}) {
-        EXPECT_EQ(resolveAgentColors(settings(ColorScheme::k_canonical), k_viewer, who),
-                  resolveAgentColors(settings(ColorScheme::k_default), k_viewer, who));
-    }
+TEST(ResolveAgentColorsTest, CanonicalOnTeamZeroBotIsMercAndHumanPlayerIsMixed) {
+    EXPECT_EQ(resolveAgentColors(settings(ColorScheme::k_canonical), k_viewer, bot(9, 0)),
+              canon(k_merc_team));
+    ResolvedColors const h =
+        resolveAgentColors(settings(ColorScheme::k_canonical), k_viewer, human(9, 0));
+    EXPECT_EQ(h.team, k_merc_colors.team);
+    EXPECT_EQ(h.effect, k_merc_colors.effect);
+    EXPECT_EQ(h.player,
+              mixPercent(k_merc_colors.player, k_own_player, k_canonical_own_player_percent));
 }
 
 TEST(ResolveAgentColorsTest, OverridesAreIgnoredUnderDefaultAndCanonical) {

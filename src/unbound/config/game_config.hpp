@@ -170,8 +170,8 @@ struct GameConfig {
     // service is the mid-term fix; this is the interim.
     std::string player_uid;
     // The local colour scheme: "default" (each player's own colours), "canonical" (the team's
-    // colours for numbered teams) or "override" (canonical plus the per-side mixins below). Any
-    // other value is rejected at parse time (the EnumField path). Applies live.
+    // colours, MERC's in a teamless mode) or "override" (canonical plus the per-side mixins below).
+    // Any other value is rejected at parse time (the EnumField path). Applies live.
     std::string color_scheme = "default";
     // The override mixins ("color_<side>_<role> = #RRGGBB" and "color_<side>_<role>_percent",
     // 0-100) for the own and the enemy side, per role (team, player, effect, projectile). Read

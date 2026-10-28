@@ -52,12 +52,10 @@ ResolvedColors resolveAgentColors(ColorSettings const& settings, ColorViewer vie
     ResolvedColors resolved{canon.team, who.player.value_or(canon.player),
                             who.effect.value_or(canon.effect)};
     if (settings.scheme == ColorScheme::k_default) return resolved;
-    if (isNumberedTeam(who.team_id)) {
-        resolved.player =
-            who.player ? mixPercent(canon.player, *who.player, k_canonical_own_player_percent)
-                       : canon.player;
-        resolved.effect = canon.effect;
-    }
+    resolved.player = who.player
+                          ? mixPercent(canon.player, *who.player, k_canonical_own_player_percent)
+                          : canon.player;
+    resolved.effect = canon.effect;
     if (settings.scheme == ColorScheme::k_canonical) return resolved;
     std::optional<SideOverrides> const side =
         sideFor(settings, colorRelation(viewer, who.agent_id, who.team_id));
