@@ -532,7 +532,8 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
 
 // In [0.2, 0.8) the left palm is on the magazine / breech where its
 // wrist (`wrist_to_palm` behind it along the gun's forward) is within reach, else that wrist is at
-// full reach toward it, on every suit at level aim; the hand points along the gun, back up.
+// full reach toward it, on every suit at level aim; the hand points along the gun, palm up on the
+// pistol, back of the hand up on the shotgun.
 TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedToReach) {
     for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
         for (suit::SuitType const suit : k_suits) {
@@ -553,7 +554,7 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
                                                reachOf(suit)),
                         left.wrist, k_tol);
                     expectDirNear(held.forward, left.hand_forward);
-                    expectDirNear(-held.up, left.hand_up);
+                    expectDirNear(type == WeaponType::k_shotgun ? held.up : -held.up, left.hand_up);
                     EXPECT_EQ(left.grip, HandGrip::k_fist);
                 }
             }
