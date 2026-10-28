@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D22, O4
+Next: D24, O4
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -83,3 +83,11 @@ The wrist laser is a 20x10x30 mm stud in the player colour on the back of the le
 MERGED ca15725, 491 tests + 2 smoke.
 
 Checklist: STATUS touched: wrist laser bullet, arm bullet (arm guns), slice-frame bullet wording, trims for the cap; issues touched: 26-10-26-09 closed by the coder (no dangling link), 26-09-30-09 (a) dropped; PLAYTEST touched: P-ARM-26 added, P-ARM-13 stud wording; KEYS unchanged; MAP unchanged: no header added, moved or deleted; plan deleted; worktree deregistration below; no journal.
+
+### flag-glow-bounds-purple
+
+The 3D flag patch glows bright in its team's effect colour in every phase; play bounds default to purple (drop turns purple; skatepark sets it explicitly). Tests pin the default and the export round trip; the glow is GPU-only (P-REN-34).
+
+MERGED 1a7ab00, 491 tests + 2 smoke (after D23).
+
+Checklist: STATUS touched: play bounds bullet (grid colour, flag glow), trims for the cap; issues unchanged: none named; PLAYTEST touched: P-REN-34, "yellow" grid wording in P-WPN hover mine, P-MAP-04; KEYS unchanged; MAP unchanged; plan deleted; worktree deregistration below; no journal.
