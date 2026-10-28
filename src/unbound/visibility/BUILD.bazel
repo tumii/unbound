@@ -1,7 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# What a side senses of its enemies and the knowledge update over it. Pure; reads physics only for
-# castLaserRay (the tracking lasers). render and overview never depend on it: they read
+# What a side senses of its enemies and the knowledge update over it. Pure; reads the tracking
+# lasers from the replicated marks (laser_mark, marked_agent) and casts none. render and overview never depend on it: they read
 # //unbound/kinematics:knowledge.
 cc_library(
     name = "knowledge",
@@ -9,7 +9,6 @@ cc_library(
     hdrs = ["knowledge.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/physics:sim",
         "//src/unbound/world",
         "//src/unbound/world:jet_clearance",
         "//unbound/common:units",
@@ -19,7 +18,6 @@ cc_library(
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:suit",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent",
         "//unbound/state:knowledge",
         "//unbound/state:world",
@@ -42,7 +40,6 @@ cc_test(
         "//unbound/game:knowledge",
         "//unbound/kinematics:knowledge",
         "//unbound/kinematics:weapon_pose",
-        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/state:flag",
