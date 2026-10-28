@@ -123,6 +123,12 @@ std::vector<std::string> suitStatLines(suit::SuitType t) {
     };
 }
 
+/// \brief `lines` with `prefix` inserted as the first line when it is non-empty.
+std::vector<std::string> withPrefix(std::string const& prefix, std::vector<std::string> lines) {
+    if (!prefix.empty()) lines.insert(lines.begin(), prefix);
+    return lines;
+}
+
 }  // namespace
 
 std::vector<std::string> signLines(SignContent const& content) {
@@ -133,11 +139,11 @@ std::vector<std::string> signLines(SignContent const& content) {
             return lines;
         }
         case SignSource::k_weapon_name:
-            return wrapName(weapon::displayName(content.weapon));
+            return withPrefix(content.text, wrapName(weapon::displayName(content.weapon)));
         case SignSource::k_weapon_stats:
             return weaponStatLines(content.weapon);
         case SignSource::k_suit_name:
-            return wrapName(suit::displayName(content.suit));
+            return withPrefix(content.text, wrapName(suit::displayName(content.suit)));
         case SignSource::k_suit_stats:
             return suitStatLines(content.suit);
     }

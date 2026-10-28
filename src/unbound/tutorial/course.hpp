@@ -177,21 +177,26 @@ inline constexpr std::int32_t k_shielded_block_shield = 500;
 }
 
 /// \brief What a booth hands out.
-enum class BoothKind : std::uint8_t { k_weapon, k_suit };
+/// \detail k_weapon: a weapon into the slot its category selects; k_suit: an armour;
+///   k_arm_weapon: a small-category weapon into the arm (InventorySlot::k_arm).
+enum class BoothKind : std::uint8_t { k_weapon, k_suit, k_arm_weapon };
 
-/// \brief One booth: a weapon (kind k_weapon) or an armour (kind k_suit).
+/// \brief One booth: a weapon (kind k_weapon or k_arm_weapon) or an armour (kind k_suit).
 struct Booth {
     BoothKind kind = BoothKind::k_weapon;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     suit::SuitType suit = suit::SuitType::k_light;
 };
 
-/// \brief Every booth of the armory: one per WeaponType except k_none and k_flag_throw, in
-///   WeaponType order, then the light, medium and heavy armour. Pure.
+/// \brief Every booth of the armory: one k_weapon booth per WeaponType except k_none and
+///   k_flag_throw, in WeaponType order; then the light, medium and heavy armour (k_suit); then
+///   one k_arm_weapon booth per weapon whose weapon::category is k_small, in WeaponType order.
+///   Pure.
 [[nodiscard]] std::span<Booth const> booths();
 
-/// \brief "booth_" + weapon::name(b.weapon) for a weapon booth, "booth_suit_" + suit::name(b.suit)
-///   ("light", "medium", "heavy") for an armour booth. Pure.
+/// \brief "booth_" + weapon::name(b.weapon) for a k_weapon booth, "booth_arm_" +
+///   weapon::name(b.weapon) for a k_arm_weapon booth, "booth_suit_" + suit::name(b.suit)
+///   ("light", "medium", "heavy") for a k_suit booth. Pure.
 [[nodiscard]] std::string boothZoneName(Booth const& b);
 
 /// \brief Why a weapon booth refused.
@@ -206,20 +211,30 @@ struct BoothResult {
 
 /// \brief Weapon booth `booth.weapon` taken by a `suit` holding `weapons` (loadout form: the
 ///   k_arm entry is the arm weapon, k_none for the default throw) with `current_slot` equipped.
-/// \detail The slot by weapon::category: side arm k_weapon_1, small k_weapon_2, medium
-///   k_weapon_3, large k_weapon_4, melee k_melee, arm k_arm. new = weapons with that slot set to
+/// \detail The slot: k_arm for a k_arm_weapon booth; for a k_weapon booth by weapon::category:
+///   side arm k_weapon_1, small k_weapon_2, medium k_weapon_3, large k_weapon_4, melee k_melee,
+///   arm k_arm. new = weapons with that slot set to
 ///   booth.weapon. validateLoadout(Loadout{suit, new}): refusal k_none, weapons new, current_slot
 ///   the booth's slot (unchanged `current_slot` for k_arm). Otherwise: weapons and current_slot
 ///   unchanged, refusal k_needs_medium when validateLoadout(Loadout{k_medium, new}) holds, else
 ///   k_needs_heavy (so large weapons on light or medium, and the protector, whose grenade slots
 ///   only heavy carries, on light or medium). Taking the weapon already in that slot is a valid
 ///   equip. Pure.
-/// \pre booth.kind == k_weapon; validateLoadout(Loadout{suit, weapons});
+/// \pre booth.kind is k_weapon or k_arm_weapon; validateLoadout(Loadout{suit, weapons});
 ///   weapons[current_slot] != k_none.
 [[nodiscard]] BoothResult boothEquip(
     Booth const& booth, suit::SuitType suit,
     std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons,
     std::uint8_t current_slot);
+
+/// \brief The teaching popup applying `booth` raises, or nullopt.
+/// \detail k_shock_payload for k_shock_lance and for a weapon with weapon::isArmThrowable and
+///   payload k_shock; k_impulse_payload for an arm throwable with payload k_impulse; k_protector
+///   for k_protector; k_marker for k_marker; k_arm_weapons for a booth whose weapon goes into the
+///   arm (boothEquip's slot k_arm) with armItemForWeapon ArmItem::k_weapon or ArmItem::k_grapple
+///   (railgun, grapple, every k_arm_weapon booth); nullopt for every other weapon (the melee
+///   blade included) and every k_suit booth. Pure.
+[[nodiscard]] std::optional<ui::TutorialPopupKind> boothPopup(Booth const& booth);
 
 /// \brief The set and slot after swapping to `suit`: every position k_weapon_n with n >
 ///   suit::weaponPositionCount(suit) emptied; then, if validateLoadout(Loadout{suit, set}) still

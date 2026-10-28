@@ -468,6 +468,9 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
             } else {
                 out_prop.weapon = static_cast<weapon::WeaponType>(prop.weapon);
             }
+            out_prop.outline_half_x_mm = prop.half_x_mm;
+            out_prop.outline_half_y_mm = prop.half_y_mm;
+            out_prop.floor_z_mm = prop.floor_z_mm;
             overlays.course_props.push_back(out_prop);
         }
         for (ui::TutorialGlow const& glow : context.tutorial->glows) {

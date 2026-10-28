@@ -933,22 +933,28 @@ TEST(TutorialDirectorTest, TheDiscLauncherIsInSlotTwoAndCurrentOnKDiscEntry) {
     EXPECT_EQ(ego->live.slots.current, 2);
 }
 
-TEST(TutorialDirectorTest, PopupIsSetExactlyDuringDiscAndGrenadesWithTheRightKind) {
+TEST(TutorialDirectorTest, DiscAndGrenadesRaiseTheirPopupsUntilDismissed) {
     Harness h;
     h.app_state.key_names.slot2 = "2";
     h.app_state.key_names.throw_grenade = "F";
     h.tick();
+    auto const dismissed = [&](ui::TutorialPopupKind kind) -> bool& {
+        return h.app_state.popups_dismissed[static_cast<std::size_t>(kind)];
+    };
     for (int guard = 0; guard < 64 && h.director.phase() != tutorial::Phase::k_view_3d; ++guard) {
         tutorial::Phase const phase = h.director.phase();
         std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
-        if (phase == tutorial::Phase::k_disc) {
+        if (phase == tutorial::Phase::k_disc && !dismissed(ui::TutorialPopupKind::k_shield)) {
             ASSERT_TRUE(popup.has_value());
             EXPECT_EQ(popup->kind, ui::TutorialPopupKind::k_shield);
             EXPECT_EQ(popup->body.find('{'), std::string::npos);
-        } else if (phase == tutorial::Phase::k_grenades) {
+            dismissed(ui::TutorialPopupKind::k_shield) = true;
+        } else if (phase == tutorial::Phase::k_grenades &&
+                   !dismissed(ui::TutorialPopupKind::k_grenades)) {
             ASSERT_TRUE(popup.has_value());
             EXPECT_EQ(popup->kind, ui::TutorialPopupKind::k_grenades);
             EXPECT_EQ(popup->body.find('{'), std::string::npos);
+            dismissed(ui::TutorialPopupKind::k_grenades) = true;
         } else {
             EXPECT_FALSE(popup.has_value()) << "phase " << static_cast<int>(phase);
         }
@@ -2004,7 +2010,7 @@ std::size_t boothIndexOf(BoothKind kind, W w, suit::SuitType s = suit::SuitType:
     std::span<Booth const> const all = booths();
     for (std::size_t i = 0; i < all.size(); ++i) {
         if (all[i].kind != kind) continue;
-        if (kind == BoothKind::k_weapon ? all[i].weapon == w : all[i].suit == s) return i;
+        if (kind != BoothKind::k_suit ? all[i].weapon == w : all[i].suit == s) return i;
     }
     ADD_FAILURE() << "no such booth";
     return 0;
@@ -2898,21 +2904,17 @@ bool egoCanHandleFlag(Harness const& h) {
     return ego.has_value() && armCanHandleFlag(ego->live.arm.item);
 }
 
-TEST(TutorialDirectorFinaleTest, AGrappleEgoEnteringTheGrabStepGetsAFlagArmWithOneTutorLine) {
+TEST(TutorialDirectorFinaleTest, AGrappleEgoInTheVolcanoStepGetsAFlagArmWithOneTutorLine) {
     Harness h;
     advanceTo(h, tutorial::Phase::k_volcano);
     if (HasFatalFailure()) return;
-    PlayerState body =
-        egoInZone(targetZone(tutorial::Phase::k_volcano), tutorial::Phase::k_volcano);
-    h.server.resetAgent(k_ego_agent_id, withGrappleArm(body, false));
+    (void)h.director.takeTutorLines();
+    h.server.resetAgent(k_ego_agent_id, withGrappleArm(*h.ego(), false));
     h.tick();
-    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_grab);
-    std::size_t const entry_lines = h.director.takeTutorLines().size();
-    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_volcano);
     EXPECT_TRUE(egoCanHandleFlag(h));
     h.tick();
-    // The swap's line is the only one beyond the entry lines; whichever tick queued it, it is one.
-    EXPECT_EQ(h.director.takeTutorLines().size(), 1U) << "entry lines " << entry_lines;
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
 }
 
 TEST(TutorialDirectorFinaleTest, AnArmSlotSelectedEgoAtTheGrabStepIsMovedOffTheArmAndGetsAFlagArm) {
@@ -3190,6 +3192,348 @@ TEST(TutorialDirectorRespawnTest, SmokeLegAToLegBWithARespawnAtEachPillar) {
     if (HasFatalFailure()) return;
     EXPECT_EQ(h.director.view().respawn_generation, at_b + 1);
     expectYawTowardFaceZone(h, tutorial::Phase::k_leg_b);
+}
+
+// -- Teaching popups: the director's queue -------------------------------------------------------
+
+using PK = ui::TutorialPopupKind;
+
+bool& dismissedFlag(Harness& h, PK kind) {
+    return h.app_state.popups_dismissed[static_cast<std::size_t>(kind)];
+}
+
+std::optional<PK> popupKind(Harness const& h) {
+    std::optional<ui::TutorialPopup> const& p = h.director.view().popup;
+    return p.has_value() ? std::optional<PK>{p->kind} : std::nullopt;
+}
+
+// Reports `kind` dismissed and ticks once so the director drops it.
+void dismissPopup(Harness& h, PK kind) {
+    dismissedFlag(h, kind) = true;
+    h.tick();
+}
+
+// advanceTo(target), then dismisses the phase popups raised on the way (shield, grenades).
+void advanceToWithPhasePopupsDismissed(Harness& h, tutorial::Phase target) {
+    advanceTo(h, target);
+    if (::testing::Test::HasFatalFailure()) return;
+    dismissedFlag(h, PK::k_shield) = true;
+    dismissedFlag(h, PK::k_grenades) = true;
+    h.tick();
+    ASSERT_EQ(popupKind(h), std::nullopt) << "test premise: no other popup pending";
+}
+
+void expectPopupTextFreeOfBraces(Harness const& h) {
+    std::optional<ui::TutorialPopup> const& p = h.director.view().popup;
+    if (!p.has_value()) return;
+    EXPECT_EQ(p->title.find('{'), std::string::npos) << p->title;
+    EXPECT_EQ(p->body.find('{'), std::string::npos) << p->body;
+    EXPECT_FALSE(p->title.empty());
+    EXPECT_FALSE(p->body.empty());
+}
+
+TEST(TutorialDirectorPopupTest, TheShieldPopupOutlivesTheDiscStepUntilDismissed) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_disc);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), PK::k_shield);
+    completeActivePhase(h);
+    ASSERT_NE(h.director.phase(), tutorial::Phase::k_disc);
+    for (int t = 0; t < 5; ++t) h.tick();
+    EXPECT_EQ(popupKind(h), PK::k_shield) << "kept after the step, not dismissed";
+    bool const grenades_raised = h.director.phase() == tutorial::Phase::k_grenades;
+    dismissPopup(h, PK::k_shield);
+    EXPECT_EQ(popupKind(h), grenades_raised ? std::optional<PK>{PK::k_grenades} : std::nullopt)
+        << "the next queued kind, or none";
+}
+
+TEST(TutorialDirectorPopupTest, AnUndismissedShieldPopupHoldsTheGrenadesPopupBehindIt) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_grenades);
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), PK::k_shield) << "the oldest raised kind is the front";
+    dismissPopup(h, PK::k_shield);
+    EXPECT_EQ(popupKind(h), PK::k_grenades);
+    expectPopupTextFreeOfBraces(h);
+    dismissPopup(h, PK::k_grenades);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, ADismissedPhasePopupNeverReturns) {
+    Harness h;
+    advanceTo(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    dismissPopup(h, PK::k_shield);
+    dismissPopup(h, PK::k_grenades);
+    for (int t = 0; t < 5; ++t) {
+        h.tick();
+        EXPECT_EQ(popupKind(h), std::nullopt) << t;
+    }
+}
+
+// At the booths with the phase popups dismissed, in the heavy armour; false on a setup failure.
+bool heavyAtTheBooths(Harness& h) {
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (::testing::Test::HasFatalFailure()) return false;
+    stepOntoBooth(h, armourBooth(suit::SuitType::k_heavy));
+    if (::testing::Test::HasFatalFailure()) return false;
+    EXPECT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_heavy);
+    EXPECT_EQ(popupKind(h), std::nullopt) << "an armour booth raises nothing";
+    return true;
+}
+
+TEST(TutorialDirectorPopupTest, AShockGrenadeThenAProtectorQueueShockThenProtector) {
+    Harness h;
+    if (!heavyAtTheBooths(h)) return;
+    stepOntoBooth(h, weaponBooth(W::k_grenade_impact_shock));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), PK::k_shock_payload);
+    expectPopupTextFreeOfBraces(h);
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.arm_weapon, W::k_protector) << "test premise: the heavy takes it";
+    EXPECT_EQ(popupKind(h), PK::k_shock_payload) << "the protector waits behind the shock";
+    dismissPopup(h, PK::k_shock_payload);
+    EXPECT_EQ(popupKind(h), PK::k_protector);
+    expectPopupTextFreeOfBraces(h);
+    dismissPopup(h, PK::k_protector);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, ReapplyingAShockBoothDoesNotRequeueTheShockPopup) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_grenade_impact_shock));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(popupKind(h), PK::k_shock_payload);
+    dismissPopup(h, PK::k_shock_payload);
+    leaveBooths(h);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_grenade_bouncy_shock));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.arm_weapon, W::k_grenade_bouncy_shock);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, ARaisedButUndismissedKindIsNotQueuedTwice) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_grenade_impact_shock));
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_marker));
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_shock_lance));
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(popupKind(h), PK::k_shock_payload);
+    dismissPopup(h, PK::k_shock_payload);
+    EXPECT_EQ(popupKind(h), PK::k_marker);
+    dismissPopup(h, PK::k_marker);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, ARefusedProtectorBoothRaisesNothing) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    ASSERT_EQ(h.ego()->spawn.suit_type, suit::SuitType::k_light);
+    stepOntoBooth(h, weaponBooth(W::k_protector));
+    if (HasFatalFailure()) return;
+    ASSERT_NE(h.ego()->spawn.arm_weapon, W::k_protector) << "test premise: refused";
+    EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, EveryBoothPopupKindShowsWithTextFreeOfBraces) {
+    Harness h;
+    if (!heavyAtTheBooths(h)) return;
+    for (W const w : {W::k_grenade_impact_shock, W::k_grenade_impact_impulse, W::k_protector,
+                      W::k_marker, W::k_railgun}) {
+        stepOntoBooth(h, weaponBooth(w));
+        if (HasFatalFailure()) return;
+        std::optional<PK> const kind = popupKind(h);
+        ASSERT_TRUE(kind.has_value()) << weapon::name(w);
+        expectPopupTextFreeOfBraces(h);
+        dismissPopup(h, *kind);
+        EXPECT_EQ(popupKind(h), std::nullopt) << weapon::name(w);
+    }
+}
+
+// -- Arm-weapon booths --------------------------------------------------------------------------
+
+std::size_t armGunBooth(W w) { return boothIndexOf(BoothKind::k_arm_weapon, w); }
+
+TEST(TutorialDirectorArmoryTest, AnArmWeaponBoothPutsItsGunInTheArmAndKeepsTheSlot) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    PlayerState const before = *h.ego();
+    ASSERT_NE(before.live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_arm));
+    stepOntoBooth(h, armGunBooth(W::k_chaingun_s));
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.arm_weapon, W::k_chaingun_s);
+    EXPECT_EQ(ego->live.arm.item, ArmItem::k_weapon);
+    EXPECT_EQ(ego->live.slots.current, before.live.slots.current);
+    EXPECT_EQ(popupKind(h), PK::k_arm_weapons);
+}
+
+TEST(TutorialDirectorArmoryTest, AnArmWeaponBoothTakenFromTheArmSlotMovesOffItFirst) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+    PlayerState body = *h.ego();
+    body.spawn.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = W::k_grapple;
+    body.spawn.arm_weapon = W::k_grapple;
+    body.live.arm.item = armItemForWeapon(W::k_grapple);
+    body.live.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    h.server.resetAgent(k_ego_agent_id, body);
+    stepOntoBooth(h, armGunBooth(W::k_chaingun_s));
+    if (HasFatalFailure()) return;
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    EXPECT_EQ(ego->spawn.arm_weapon, W::k_chaingun_s);
+    EXPECT_EQ(ego->live.arm.item, ArmItem::k_weapon);
+    EXPECT_NE(ego->live.slots.current, static_cast<std::uint8_t>(InventorySlot::k_arm));
+}
+
+TEST(TutorialDirectorArmoryTest, EveryArmWeaponBoothArmsEverySuit) {
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Harness h;
+        advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+        if (HasFatalFailure()) return;
+        if (s != suit::SuitType::k_light) {
+            stepOntoBooth(h, armourBooth(s));
+            if (HasFatalFailure()) return;
+        }
+        for (Booth const& b : booths()) {
+            if (b.kind != BoothKind::k_arm_weapon) continue;
+            stepOntoBooth(h, armGunBooth(b.weapon));
+            if (HasFatalFailure()) return;
+            EXPECT_EQ(h.ego()->spawn.arm_weapon, b.weapon) << boothZoneName(b);
+            EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_weapon) << boothZoneName(b);
+            leaveBooths(h);
+            if (HasFatalFailure()) return;
+        }
+    }
+}
+
+// -- The flag arm from the volcano step on -------------------------------------------------------
+
+// Moves the live ego, keeping its suit, inventory and arm, to the middle of `zone` at rest; no
+// tick.
+void moveEgoKeepingKit(Harness& h, MapZone const& zone) {
+    std::optional<PlayerState> ego = h.ego();
+    ASSERT_TRUE(ego.has_value());
+    PlayerState const at = egoInZone(zone, h.director.phase());
+    ego->live.body.position = at.live.body.position;
+    ego->live.body.prev_position = at.live.body.position;
+    ego->live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    h.server.resetAgent(k_ego_agent_id, *ego);
+}
+
+void expectDefaultThrow(Harness const& h, char const* what) {
+    std::optional<PlayerState> const ego = h.ego();
+    ASSERT_TRUE(ego.has_value()) << what;
+    EXPECT_TRUE(armCanHandleFlag(ego->live.arm.item)) << what;
+    EXPECT_EQ(ego->live.arm.item, armItemForWeapon(weapon::k_default_arm_throw)) << what;
+}
+
+void expectFlagPurgeAtTheVolcano(std::size_t booth) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_tunnel);
+    if (::testing::Test::HasFatalFailure()) return;
+    stepOntoBooth(h, booth);
+    if (::testing::Test::HasFatalFailure()) return;
+    W const taken = booths()[booth].weapon;
+    for (int t = 0; t < 3; ++t) h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, taken) << "before the volcano step the arm is kept";
+    EXPECT_FALSE(armCanHandleFlag(h.ego()->live.arm.item));
+
+    moveEgoKeepingKit(h, targetZone(tutorial::Phase::k_tunnel));
+    if (::testing::Test::HasFatalFailure()) return;
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_volcano);
+    (void)h.director.takeTutorLines();  // the step's own message
+    h.tick();
+    expectDefaultThrow(h, "after the first volcano beforeTick");
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U) << "the flag-arm line";
+
+    dieAndRespawn(h);
+    if (::testing::Test::HasFatalFailure()) return;
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_volcano);
+    EXPECT_NE(h.ego()->spawn.arm_weapon, taken) << "the respawn tools lost it";
+    EXPECT_TRUE(armCanHandleFlag(h.ego()->live.arm.item));
+    h.tick();
+    EXPECT_TRUE(h.director.takeTutorLines().empty()) << "the line at most once per phase";
+}
+
+TEST(TutorialDirectorFinaleTest, AGrappleFromItsBoothIsPurgedAtTheVolcanoStepAndOnRespawn) {
+    expectFlagPurgeAtTheVolcano(weaponBooth(W::k_grapple));
+}
+
+TEST(TutorialDirectorFinaleTest, AnArmGunFromItsBoothIsPurgedAtTheVolcanoStepAndOnRespawn) {
+    expectFlagPurgeAtTheVolcano(armGunBooth(W::k_chaingun_s));
+}
+
+// -- Smoke: the armory gallery from the booths to the volcano ------------------------------------
+
+// Puts the live ego, keeping its kit, grounded on the floor at the anchor of the booth zone
+// `zone_name`, then ticks twice (enter, apply).
+void walkIntoBooth(Harness& h, std::string const& zone_name) {
+    std::size_t booth = booths().size();
+    for (std::size_t i = 0; i < booths().size(); ++i) {
+        if (boothZoneName(booths()[i]) == zone_name) booth = i;
+    }
+    ASSERT_LT(booth, booths().size()) << zone_name;
+    MapZone const& zone = boothZone(booth);
+    PlayerState body = *h.ego();
+    // The zone's floor is its z_span min (ui::TutorialProp::floor_z_mm); a floor may hang above.
+    PlayerState const ground = egoInZoneAtZ(zone, zone.z_span->min_mm + 1.0, h.director.phase());
+    body.live.body.position = ground.live.body.position;
+    body.live.body.prev_position = ground.live.body.position;
+    body.live.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    body.live.body.grounded = true;
+    h.server.resetAgent(k_ego_agent_id, body);
+    h.tick();
+    h.tick();
+}
+
+TEST(TutorialDirectorArmoryTest, SmokeShockGrenadeThenArmGunThenTheVolcanoTakesTheGunBack) {
+    Harness h;
+    advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
+    if (HasFatalFailure()) return;
+
+    walkIntoBooth(h, "booth_grenade_impact_shock");
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.ego()->spawn.arm_weapon, W::k_grenade_impact_shock);
+    EXPECT_EQ(popupKind(h), PK::k_shock_payload);
+    dismissPopup(h, PK::k_shock_payload);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+
+    walkIntoBooth(h, "booth_arm_chaingun_s");
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(h.ego()->live.arm.item, ArmItem::k_weapon);
+    EXPECT_EQ(popupKind(h), PK::k_arm_weapons);
+    dismissPopup(h, PK::k_arm_weapons);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+
+    for (int guard = 0; guard < 8 && h.director.phase() != tutorial::Phase::k_tunnel; ++guard) {
+        completeActivePhase(h);
+    }
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_tunnel);
+    ASSERT_EQ(h.ego()->spawn.arm_weapon, W::k_chaingun_s);
+    moveEgoKeepingKit(h, targetZone(tutorial::Phase::k_tunnel));
+    if (HasFatalFailure()) return;
+    h.tick();
+    ASSERT_EQ(h.director.phase(), tutorial::Phase::k_volcano);
+    (void)h.director.takeTutorLines();
+    h.tick();
+    expectDefaultThrow(h, "the volcano step");
+    EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
 }
 
 }  // namespace

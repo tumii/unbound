@@ -348,12 +348,27 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief One tutorial booth item: for a weapon prop, every part of
-///   `render/course_prop.hpp`'s coursePropParts(prop, now_ns) drawn as a held weapon's part
-///   (opaque) in `color_for_weapon(prop.weapon)`; for a suit prop (`prop.suit` set), suitCapsule
-///   of that suit as a translucent vertical cylinder of the capsule's radius and segment length
-///   plus a translucent sphere at each end, centred on `prop.center_mm`, in
-///   k_course_prop_suit_color. Draws nothing for a weapon prop whose weapon is k_none.
+/// \brief One tutorial booth item, by `render/course_prop.hpp`'s coursePropFigure(prop):
+///   - k_suit: suitCapsule of that suit as a translucent vertical cylinder of the capsule's
+///     radius and segment length plus a translucent sphere at each end, centred on
+///     `prop.center_mm`, in k_course_prop_suit_color;
+///   - k_gun: every part of coursePropParts(prop, now_ns) drawn as a held weapon's part (opaque)
+///     in `color_for_weapon(prop.weapon)`, the grapple's in `k_grapple_line_color` (as
+///     addArmWeaponBox);
+///   - k_grenade: an opaque sphere at `prop.center_mm` of
+///     `projectileHeadRenderRadiusMm(weapon::projectile(prop.weapon)) * k_course_prop_scale` in
+///     `color_for_weapon(prop.weapon)`;
+///   - k_hover_mine: the two hover-mine discs of `hoverMineDiscAxes(hoverMinePose(now_ns, 0))` at
+///     their own size (as addHeldThrowable) in `mineCoreColor(weapon::payload(prop.weapon))`;
+///   - k_placed: addDeployableModel of a DeployableState of kind k_protector_turret
+///     (k_protector), k_marker_turret (k_marker) or k_mine (payload weapon::payload, not
+///     hovering), its own half extents and full hit points, in a frame at `prop.center_mm`
+///     in coursePropEnvelope(prop, now_ns)'s turning frame with the deployable's own half
+///     extents in place of the envelope's (the turret aimed along its forward), both owner colours
+///     k_course_prop_outline_color;
+///   - k_none: nothing.
+///   Then every bar of coursePropOutline(prop) as an opaque box in k_course_prop_outline_color
+///   glowing at GlowLevel::k_bright.
 /// \pre now_ns >= 0.
 void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::CourseProp const& prop, std::int64_t now_ns,
