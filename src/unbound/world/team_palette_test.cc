@@ -84,7 +84,7 @@ TEST(CanonicalTeamColorsTest, EveryAlphaIsOpaqueAcrossTheBoundaries) {
     }
 }
 
-TEST(CanonicalTeamColorsTest, OneAboveMaxAnd254AreMerc) {
+TEST(CanonicalTeamColorsTest, Id254IsMercAndMaxTeamIsNot) {
     EXPECT_EQ(canonicalTeamColors(254), k_merc_colors);
     EXPECT_NE(canonicalTeamColors(k_max_teams), k_merc_colors);
 }
