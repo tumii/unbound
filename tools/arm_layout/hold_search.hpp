@@ -31,9 +31,9 @@ inline constexpr MilliMeterF64 k_hold_aim_target_mm = 30'000.0 * mm;
 /// \brief The view-cover ceiling (developer decision): at most 30 % of the first-person rays.
 inline constexpr double k_hold_cover_max = 0.30;
 
-/// \brief The visibility floor (developer decision): the gun is the first hit of at least 1 % of
+/// \brief The visibility floor (developer decision): the gun is the first hit of at least 0.8 % of
 ///   the rays.
-inline constexpr double k_hold_gun_min = 0.01;
+inline constexpr double k_hold_gun_min = 0.008;
 
 /// \brief The aim-error ceiling (degrees) inside the aim band (`holdAimBand`).
 inline constexpr double k_hold_aim_error_max_deg = 20.0;

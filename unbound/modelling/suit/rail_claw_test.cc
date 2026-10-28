@@ -30,6 +30,13 @@ void expectClampEqualities(MilliMeterI32 r, FrameOffsetMm const& q) {
     }
     EXPECT_EQ(c.saddle_offset.up + c.saddle_half.up, 0 * mm) << r_mm;
     EXPECT_EQ(c.hub_offset.up + c.hub_radius, 0 * mm) << r_mm;
+    EXPECT_GT(c.saddle_half.right, q.right) << "wider than the rail, r " << r_mm;
+    EXPECT_GE(c.saddle_half.right, handGripper(r).hub_radius + c.jaw_half.right)
+        << "wider than the hub, r " << r_mm;
+    for (FrameOffsetMm const& jaw : c.jaw_offset) {
+        EXPECT_LE(absMm(jaw.right) + c.jaw_half.right, c.saddle_half.right)
+            << "jaw inside the saddle, r " << r_mm;
+    }
 }
 
 TEST(RailClawTest, ConsequencesHoldForTheUtilityArmOnTheRail) {
@@ -44,10 +51,44 @@ TEST(RailClawTest, ConsequencesHoldForTheUtilityArmOnTheRail) {
 TEST(RailClawTest, EqualitiesHoldForOtherRadiiAndSections) {
     std::vector<FrameOffsetMm> const sections{
         k_weapon_rail_half_section,
-        FrameOffsetMm{.right = 23 * mm, .forward = 0 * mm, .up = 7 * mm},
+        FrameOffsetMm{.right = 10 * mm, .forward = 0 * mm, .up = 7 * mm},
+        FrameOffsetMm{.right = 20 * mm, .forward = 0 * mm, .up = 10 * mm},
+        FrameOffsetMm{.right = 40 * mm, .forward = 0 * mm, .up = 10 * mm},
         FrameOffsetMm{.right = 61 * mm, .forward = 0 * mm, .up = 15 * mm}};
-    for (int const r : {13, 35, 50, 77}) {
+    for (int const r : {13, 20, 35, 50, 77}) {
         for (FrameOffsetMm const& q : sections) expectClampEqualities(r * mm, q);
+    }
+}
+
+// The saddle's half width is the larger of the clamp's width over the rail and the hub's width
+// plus a jaw; a thin rail takes the hub's, a broad rail the clamp's.
+TEST(RailClawTest, SaddleWidthIsTheLargerOfClampAndHubWidths) {
+    for (int const r : {13, 20, 35, 50, 77}) {
+        MilliMeterI32 const radius = r * mm;
+        MilliMeterI32 const hub = handGripper(radius).hub_radius;
+        for (int const q_right : {1, 5, 10, 20, 40, 61, 200}) {
+            FrameOffsetMm const q{.right = q_right * mm, .forward = 0 * mm, .up = 10 * mm};
+            RailClawGeometry const c = railClaw(radius, q);
+            MilliMeterI32 const clamp = q.right + (2 * c.jaw_half.right);
+            MilliMeterI32 const by_hub = hub + c.jaw_half.right;
+            EXPECT_EQ(c.saddle_half.right, clamp > by_hub ? clamp : by_hub)
+                << "r " << r << " q.right " << q_right;
+        }
+        FrameOffsetMm const thin{.right = 1 * mm, .forward = 0 * mm, .up = 10 * mm};
+        EXPECT_EQ(railClaw(radius, thin).saddle_half.right,
+                  hub + railClaw(radius, thin).jaw_half.right)
+            << "a thin rail's saddle is set by the hub, r " << r;
+    }
+}
+
+// Widening the rail never narrows the saddle; the jaws follow the rail's sides.
+TEST(RailClawTest, SaddleNeverNarrowsAsTheRailWidens) {
+    MilliMeterI32 previous = 0 * mm;
+    for (int q_right = 1; q_right <= 120; ++q_right) {
+        FrameOffsetMm const q{.right = q_right * mm, .forward = 0 * mm, .up = 10 * mm};
+        RailClawGeometry const c = railClaw(50 * mm, q);
+        EXPECT_GE(c.saddle_half.right, previous) << q_right;
+        previous = c.saddle_half.right;
     }
 }
 
