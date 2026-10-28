@@ -599,9 +599,10 @@ std::string const& pageHtml() {
         std::string const marker = "/*__OVERVIEW_PROJECTILE_RGB__*/";
         std::size_t const pos = text.find(marker);
         if (pos != std::string::npos) text.replace(pos, marker.size(), overviewProjectileRgbJs());
-        std::string const logo_marker = "<!--__LOGO_SVG__-->";
+        std::string const logo_marker = "<!--__LOGO_MARK_SVG__-->";
         std::size_t const logo_pos = text.find(logo_marker);
-        if (logo_pos != std::string::npos) text.replace(logo_pos, logo_marker.size(), k_logo_svg);
+        if (logo_pos != std::string::npos)
+            text.replace(logo_pos, logo_marker.size(), k_logo_mark_svg);
         return text;
     }();
     return k_page_html;
@@ -1294,7 +1295,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
         std::string crosshair_name;
         if (request.method == "GET" && request.target == "/") {
             respond(fd, "200 OK", "text/html", pageHtml());
-        } else if (request.method == "GET" && request.target == "/info") {
+        } else if (request.method == "GET" &&
+                   (request.target == "/info" || request.target.starts_with("/info?"))) {
             respond(fd, "200 OK", "text/html; charset=utf-8", k_info_page_html);
         } else if (request.method == "GET" && request.target == "/config") {
             respond(fd, "200 OK", "text/plain", mergedConfigText(config_dir));

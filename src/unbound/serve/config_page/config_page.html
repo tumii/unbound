@@ -1,14 +1,39 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>unbound</title>
 <style>
-body { background:#14141e; color:#dde; font-family:monospace; max-width:720px;
-       margin:2em auto; padding:0 1em; }
+body { background:#14141e; color:#dde; font-family:monospace; max-width:1100px;
+       margin:0 auto; padding:0 1em; }
 h1 { font-size:1.3em; color:#8fd6a0; }
-nav button { background:#20202e; color:#9ab; border:1px solid #334;
-             padding:0.5em 1em; cursor:pointer; font-family:monospace; }
-nav button.active { background:#2a5c3a; color:#dfe; }
-.tab { display:none; padding:1em 0; }
-.tab.active { display:block; }
+:root { --accent:#8fd6a0; --cyan:#38e6f0;
+        --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#topbar { position:sticky; top:0; z-index:15; display:flex; align-items:center; gap:1.2em;
+          padding:0.5em 0; background:rgba(20,20,30,0.94); border-bottom:1px solid #2e2e42; }
+.wordmark { font:italic 800 1.55em/1 var(--sans); letter-spacing:0.04em; text-decoration:none;
+            background:linear-gradient(100deg, var(--accent) 0%, var(--cyan) 55%, #e8fff0 100%);
+            -webkit-background-clip:text; background-clip:text; color:transparent;
+            filter:drop-shadow(0 0 6px rgba(56,230,240,0.35)); padding:0.1em 0.15em 0.15em 0; }
+.wordmark:hover { filter:drop-shadow(0 0 10px rgba(56,230,240,0.6)); }
+#sections { margin-left:auto; display:flex; gap:0.3em; }
+#sections button, #subnav .subtabs button { font-family:monospace; color:#8a8aa0;
+          background:transparent; border:1px solid transparent; border-radius:4px;
+          padding:0.35em 0.8em; cursor:pointer; }
+#sections button { font-size:1.25em; min-width:2.4em; padding:0.2em 0.4em; }
+#sections button:hover, #subnav .subtabs button:hover { border-color:#2e2e42; }
+#sections button.active, #subnav .subtabs button.active { background:#2a5c3a; color:#dfe; }
+.rec-dot { color:#e05555; }
+.info-i { display:inline-block; width:1.4em; height:1.4em; line-height:1.3em; box-sizing:border-box;
+          border:1px solid currentColor; border-radius:50%; font-size:0.8em; text-align:center; }
+#subnav { display:flex; align-items:center; gap:0.3em; padding:0.5em 0; }
+#subnav .subtabs { display:none; gap:0.3em; }
+#subnav .subtabs.active { display:flex; }
+#advanced-label { flex:0 0 auto; margin-left:auto; }
+.page { display:none; padding:1em 0; }
+.page.active { display:block; }
+#page-connect, #page-tutorial, #page-host, #page-replays, #page-recording, #page-game,
+#page-graphics, #page-sound, #page-input, #page-model { max-width:760px; }
+#page-info { padding:0; }
+#home-mark { width:260px; margin:3em auto 0 auto; }
+#home-mark svg { display:block; width:100%; height:auto; }
 .row { display:flex; align-items:center; margin:0.3em 0; }
 .row.selected { outline: 1px solid #ffd866; }
 .row.advanced { display:none; }
@@ -29,7 +54,7 @@ button.action { background:#2a5c3a; color:#dfe; border:0; padding:0.6em 1.4em;
 button.action:hover { background:#357a4b; }
 button.small { background:#333; color:#dde; border:0; padding:0.3em 0.7em;
                cursor:pointer; font-family:monospace; }
-#status { color:#caa54a; white-space:pre-wrap; }
+#status { color:#caa54a; white-space:pre-wrap; margin:0; padding:0.5em 0; }
 p.dim { color:#778; }
 .group-heading { color:#8fd6a0; margin:0.8em 0 0.2em 0; border-top:1px solid #334;
                   padding-top:0.6em; }
@@ -43,9 +68,9 @@ p.dim { color:#778; }
 .loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
 .loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
 #form-hud { max-height:45vh; overflow-y:auto; }
-#player-plate { position:fixed; top:0.8em; right:0.8em; padding:0.3em 0.9em; cursor:pointer;
+#player-plate { position:relative; padding:0.3em 0.9em; cursor:pointer;
                 background:#20202e; border:2px solid #888; color:#fff; z-index:20; }
-#player-menu { position:fixed; top:3em; right:0.8em; background:#20202e; border:1px solid #445;
+#player-menu { position:absolute; top:100%; right:0; background:#20202e; border:1px solid #445;
                padding:0.5em; min-width:14em; display:none; z-index:20; }
 #player-menu.open { display:block; }
 #player-menu .entry { display:block; width:100%; text-align:left; margin:0.15em 0; }
@@ -60,15 +85,17 @@ p.dim { color:#778; }
 .setup-step.active { display:block; }
 button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 #setup-resume { display:none; }
-#logo { position:fixed; top:0.8em; left:0.8em; width:140px; z-index:10; }
-#logo svg { display:block; width:100%; height:auto; }
-#info-link { display:block; margin-top:0.4em; text-align:center; color:#8fd6a0;
-             font-size:0.85em; text-decoration:none; border:1px solid #2a5c3a; padding:0.25em 0; }
-#info-link:hover { background:#2a5c3a; color:#dfe; }
-@media (max-width:1000px) { #logo { position:static; margin:0 0 1em 0; } }
 </style></head>
 <body>
-<div id="logo"><!--__LOGO_SVG__--><a id="info-link" href="/info" target="_blank" rel="noopener">about unbound &#8599;</a></div>
+<header id="topbar">
+<a id="nav-home" class="wordmark" href="#" aria-label="unbound, home">Unbound</a>
+<nav id="sections">
+<button id="nav-play" data-section="play" title="play" aria-label="play">&#9654;&#xFE0E;</button>
+<button id="nav-record" data-section="record" title="replays" aria-label="replays"><span class="rec-dot">&#9679;</span></button>
+<button id="nav-settings" data-section="settings" title="settings" aria-label="settings">&#9881;&#xFE0E;</button>
+<button id="nav-loadouts" data-section="loadouts" title="loadouts" aria-label="loadouts">&#9876;&#xFE0E;</button>
+<button id="nav-info" data-section="info" title="about unbound" aria-label="about unbound"><span class="info-i">i</span></button>
+</nav>
 <div id="player-plate" onclick="togglePlayerMenu()">no player</div>
 <div id="player-menu">
 <div id="player-menu-list"></div>
@@ -76,18 +103,19 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <button class="small entry" id="player-edit-open" onclick="openPlayerEdit()">Edit&hellip;</button>
 <div id="player-edit">
 <div class="row"><label>name</label><input id="player-edit-name"></div>
-<div class="row"><label>suit colour</label><input type="color" id="player-edit-suit"></div>
-<div class="row"><label>effect colour</label><input type="color" id="player-edit-effect"></div>
+<div class="row"><label>player color</label><input type="color" id="player-edit-suit"></div>
+<div class="row"><label>effect color</label><input type="color" id="player-edit-effect"></div>
 <button class="small" onclick="savePlayerEdit()">save</button>
 </div>
 </div>
+</header>
 <div id="setup-wizard"><div class="setup-box">
 <h1>first-start setup</h1>
 <div class="setup-step" id="setup-step-player">
 <p>Who are you? Your name and colours go into your own config set.</p>
 <div class="row"><label>name</label><input id="setup-name" maxlength="64"></div>
-<div class="row"><label>suit colour</label><input type="color" id="setup-suit" value="#FFFFFF"></div>
-<div class="row"><label>effect colour</label><input type="color" id="setup-effect" value="#00FFFF"></div>
+<div class="row"><label>player color</label><input type="color" id="setup-suit" value="#FFFFFF"></div>
+<div class="row"><label>effect color</label><input type="color" id="setup-effect" value="#00FFFF"></div>
 <button class="action" onclick="setupPlayerNext()">Next</button>
 </div>
 <div class="setup-step" id="setup-step-display">
@@ -125,22 +153,19 @@ an attach, no down-jet. Advanced: the default bindings.</p>
 </div>
 <pre id="setup-status"></pre>
 </div></div>
-<nav>
-<button data-tab="player">player</button>
-<button data-tab="settings">settings</button>
-<button data-tab="hud">hud</button>
-<button data-tab="bindings">input</button>
-<button data-tab="loadouts">loadouts</button>
-<button data-tab="model">model</button>
-<button data-tab="play">play</button>
-<button data-tab="serve">serve</button>
-<button data-tab="replays">replays</button>
-</nav>
-<label><input type="checkbox" id="advanced-toggle"> advanced options</label>
+<div id="subnav">
+<div class="subtabs" data-section="play"><button data-page="connect">connect</button><button data-page="tutorial">tutorial</button><button data-page="host">host</button></div>
+<div class="subtabs" data-section="record"><button data-page="replays">replays</button><button data-page="recording">recording</button></div>
+<div class="subtabs" data-section="settings"><button data-page="game">game</button><button data-page="graphics">graphics</button><button data-page="sound">sound</button><button data-page="hud">hud</button><button data-page="input">input</button></div>
+<div class="subtabs" data-section="loadouts"><button data-page="loadouts">loadouts</button><button data-page="model">model</button></div>
+<label id="advanced-label"><input type="checkbox" id="advanced-toggle"> advanced options</label>
+</div>
 
-<div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
-<div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-game"></div><div id="form-game"></div><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div><div class="cfgbar" id="cfg-sound"></div><div id="form-sound"></div></div>
-<div class="tab" id="tab-hud">
+<div class="page" id="page-home"><div id="home-mark"><!--__LOGO_MARK_SVG__--></div></div>
+<div class="page" id="page-game"><div class="cfgbar" id="cfg-game"></div><div id="form-game"></div></div>
+<div class="page" id="page-graphics"><div class="cfgbar" id="cfg-graphics"></div><div id="form-graphics"></div></div>
+<div class="page" id="page-sound"><div class="cfgbar" id="cfg-sound"></div><div id="form-sound"></div></div>
+<div class="page" id="page-hud">
 <div class="cfgbar" id="cfg-hud"></div>
 <p class="dim" id="hud-help">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
 pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
@@ -170,17 +195,17 @@ default).</p>
 <div id="form-crosshair"></div>
 </div>
 </div>
-<div class="tab" id="tab-bindings">
+<div class="page" id="page-input">
 <div class="cfgbar" id="cfg-input"></div>
 <p class="dim">Click a binding field, then press the key or mouse button
 (Esc cancels, Backspace clears). Lower cm/360 = more sensitive.</p>
 <div id="form-bindings"></div>
 </div>
-<div class="tab" id="tab-loadouts">
+<div class="page" id="page-loadouts">
 <div class="cfgbar" id="cfg-loadouts"></div>
 <div id="form-loadouts"></div>
 </div>
-<div class="tab" id="tab-model">
+<div class="page" id="page-model">
 <p class="dim">Renders one suit as the game draws it, standing on a grey plinth, through the
 game's own renderer (needs a display). The camera points are millimetres in the suit's body
 frame: right, forward (the suit's view direction), up, from its feet.</p>
@@ -215,27 +240,32 @@ frame: right, forward (the suit's view direction), up, from its feet.</p>
 <pre id="model-status" class="dim">pick the fields and press Render.</pre>
 <img id="model-view" alt="" style="width:100%;aspect-ratio:16/9;background:#0a0a12;border:1px solid #334;display:block">
 </div>
-<div class="tab" id="tab-play">
+<div class="page" id="page-connect">
 <div class="row"><label>server address</label><input id="play-address" placeholder="192.168.0.10 or ip:port" oninput="serverFullLock = false; refreshPlayButtons()"></div>
 <div class="row"><label></label><button class="small" onclick="queryServer()">query</button></div>
 <pre id="play-info" class="dim">enter an address and query it.</pre>
 <div class="row"><label></label><label><input type="checkbox" id="play-watch" onchange="toggleWatch()"> watch</label></div>
 <canvas id="play-map" width="360" height="360" style="display:none"></canvas>
-<button class="action" onclick="start('tutorial')">Start tutorial</button>
-<button class="action" id="btn-play-local" onclick="start('local')">Play local</button>
-<button class="action" id="btn-play-host" onclick="start('host')">Host &amp; play</button>
 <button class="action" id="btn-play-connect" onclick="startConnect()">Connect</button>
-<p class="dim" id="play-locked-note" style="display:none">finish the tutorial to unlock (player tab: tutorial_completed)</p>
 <p class="dim" id="play-full-note" style="display:none">server full: Connect is off until a query finds a free slot</p>
+<p class="dim" id="play-locked-note" style="display:none">finish the tutorial to unlock (or tick tutorial_completed under play &gt; tutorial with advanced options on)</p>
 </div>
-<div class="tab" id="tab-serve">
+<div class="page" id="page-tutorial">
+<p class="dim">Replay the tutorial course from the start.</p>
+<button class="action" id="btn-tutorial" onclick="start('tutorial')">Start tutorial</button>
+<div id="form-tutorial"></div>
+</div>
+<div class="page" id="page-host">
 <div class="cfgbar" id="cfg-server"></div>
 <div id="form-serve"></div>
-<p class="dim">Runs the dedicated headless server (no window, no local player)
-with the map from the settings tab. Terminate it from the terminal.</p>
-<button class="action" onclick="start('serve')">Run dedicated server</button>
+<button class="action" id="btn-play-local" onclick="start('local')">Play local</button>
+<button class="action" id="btn-play-host" onclick="start('host')">Play host</button>
+<button class="action" id="btn-serve" onclick="start('serve')">Launch dedicated server</button>
+<p class="dim" id="host-locked-note" style="display:none">finish the tutorial to unlock (or tick tutorial_completed under play &gt; tutorial with advanced options on)</p>
+<p class="dim">Launch dedicated server runs the headless server (no window, no local player)
+with the map and rules above. Terminate it from the terminal.</p>
 </div>
-<div class="tab" id="tab-replays">
+<div class="page" id="page-replays">
 <div class="row"><button class="small" onclick="loadReplays()">refresh</button><span class="dim" id="replays-dir" style="margin-left:0.8em"></span></div>
 <table id="replays-table" style="border-collapse:collapse;width:100%;margin:0.6em 0"></table>
 <pre id="replays-info" class="dim">click a replay to preview it.</pre>
@@ -245,26 +275,29 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 <input type="range" id="replay-slider" min="0" max="0" step="1" value="0" style="flex:1;margin:0 0.8em" oninput="requestReplayFrame()">
 <span id="replay-time">0:00 / 0:00</span></div>
 </div>
-<div class="cfgbar" id="cfg-recording"></div>
-<div id="form-recording"></div>
 </div>
+<div class="page" id="page-recording"><div class="cfgbar" id="cfg-recording"></div><div id="form-recording"></div></div>
+<div class="page" id="page-info"><iframe id="info-frame" title="about unbound" style="width:100%;border:0;display:block"></iframe></div>
 
+<div id="actions">
 <button class="action" onclick="save()">Save</button>
 <button class="small" onclick="quitPanel()">quit panel</button>
 <button class="action" id="setup-resume" onclick="showSetupStep('setup-step-tutorial')">Finish setup</button>
+</div>
 <pre id="status"></pre>
 
 <script>
-// Domain -> tab id, in the canonical domain order; the order of active.cfg lines and cfg bars.
-const domainTab = { player: 'player', game: 'settings', graphics: 'settings', sound: 'settings',
-                    hud: 'hud', input: 'bindings', loadouts: 'loadouts', recording: 'replays',
-                    server: 'serve' };
-// Domain -> the element its field rows go into; a key the schema doesn't know lands in
-// form-settings, so it is never lost.
-const domainForm = { player: 'form-player', game: 'form-game', graphics: 'form-settings',
+// The domains in canonical order; the order of active.cfg lines and cfg bars.
+const domains = ['player', 'game', 'graphics', 'sound', 'hud', 'input', 'loadouts', 'recording',
+                 'server'];
+// Domain -> the element its field rows go into (loadouts renders its own cards); a key the
+// schema doesn't know lands in form-game, so it is never lost.
+const domainForm = { player: 'form-tutorial', game: 'form-game', graphics: 'form-graphics',
                      sound: 'form-sound', hud: 'form-hud', input: 'form-bindings',
-                     loadouts: 'form-loadouts', recording: 'form-recording',
-                     server: 'form-serve' };
+                     recording: 'form-recording', server: 'form-serve' };
+// Identity keys edited only in the player card; their values stay in `values`, so Save
+// round-trips them unchanged.
+const cardOnlyKeys = ['player_name', 'player_color', 'effect_color'];
 
 let schema = { fields: [] };  // key -> {section, kind, min, max, choices, default}
 let fieldsByKey = {};
@@ -324,7 +357,7 @@ function makeRow(parent, field, key, value) {
   parent.append(row);
 }
 
-// -- HUD tab: one text row per hud_element_N line, a colour input + alpha
+// -- HUD page: one text row per hud_element_N line, a colour input + alpha
 // slider per #RRGGBB[AA] token found in it, and a live preview canvas the row edits and drags
 // both redraw. Mirrors src/unbound/render/hud_layout.hpp's grammar just enough for a box-level
 // preview -- pixel-exact drawing is the C++ side's job (renderer_test), not this JS.
@@ -1264,12 +1297,13 @@ async function load() {
   for (const key of keyOrder) {
     const field = fieldsByKey[key];
     if (field && field.hidden) continue;
+    if (cardOnlyKeys.includes(key)) continue;
     const kind = field ? field.kind : 'string';
     const section = field ? field.section : 'graphics';
-    // The loadouts tab renders its own two-column cards below (renderLoadoutsTab), reading the
+    // The loadouts page renders its own two-column cards below (renderLoadoutsTab), reading the
     // same `values`/`fieldsByKey` this loop fills but laying them out itself.
     if (section === 'loadouts') continue;
-    const parent = document.getElementById(field ? domainForm[section] : 'form-settings');
+    const parent = document.getElementById(field ? domainForm[section] : 'form-game');
     if (kind === 'keybind') makeBindRow(parent, key, values[key]);
     else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
     else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
@@ -1282,12 +1316,12 @@ async function load() {
 
   const activeResponse = await fetch('/configs/active');
   const active = activeResponse.ok ? await activeResponse.json() : {};
-  for (const domain in domainTab) {
+  for (const domain of domains) {
     activeSelection[domain] = active[domain] || 'default';
     loadedText[domain] = serializeDomain(domain);
   }
   await loadConfigsList();
-  for (const domain in domainTab) renderCfgBar(domain);
+  for (const domain of domains) renderCfgBar(domain);
 
   await loadCrosshairSelectors();
   await loadCrosshairsList();
@@ -1297,6 +1331,7 @@ async function load() {
 
   await loadLoadoutTables();
   renderLoadoutsTab();
+  hookTutorialLock();
 }
 
 // GET /configs: domain -> discovered names (defaults union saves), so every
@@ -1306,7 +1341,7 @@ async function loadConfigsList() {
 }
 
 // The per-domain selector + "save as" control that sits atop each domain's
-// tab: choosing a name loads that saved config's fields in place; typing a
+// page: choosing a name loads that saved config's fields in place; typing a
 // name and pressing "save as" writes the CURRENT field values under it.
 function renderCfgBar(domain) {
   const bar = document.getElementById('cfg-' + domain);
@@ -1352,8 +1387,8 @@ function appendGroupHeading(parent, label) {
   parent.append(heading);
 }
 
-// Re-renders just one domain's field form (every domain maps to exactly one
-// tab's form today) from `values`, after a domain-scoped load/save.
+// Re-renders just one domain's field form (every domain but loadouts maps to exactly one
+// page's form) from `values`, after a domain-scoped load/save.
 function renderDomainForm(domain) {
   if (domain === 'loadouts') {
     renderLoadoutsTab();
@@ -1364,7 +1399,7 @@ function renderDomainForm(domain) {
   const parent = document.getElementById(formId);
   parent.innerHTML = '';
   for (const field of fieldsForDomain(domain)) {
-    if (field.hidden) continue;
+    if (field.hidden || cardOnlyKeys.includes(field.key)) continue;
     if (field.kind === 'keybind') makeBindRow(parent, field.key, values[field.key] || '');
     else if (field.kind === 'enum') makeSelectRow(parent, field, field.key, values[field.key] || '');
     else if (domain === 'hud') makeHudRow(parent, field, field.key, values[field.key] || '');
@@ -1376,15 +1411,11 @@ function renderDomainForm(domain) {
     renderHudPreview();
     setupHudPreviewDrag();
   }
-  if (domain === 'player') {
-    const tutorialField = document.getElementById('k_tutorial_completed');
-    if (tutorialField) tutorialField.addEventListener('input', refreshPlayButtons);
-    refreshPlayButtons();
-  }
+  if (domain === 'player') hookTutorialLock();
 }
 
-// -- loadouts tab: nine two-column cards, pickers left (the same
-// `loadout_N_...` schema fields/`values` every other tab uses, so save/load/`values[]` are
+// -- loadouts page: nine two-column cards, pickers left (the same
+// `loadout_N_...` schema fields/`values` every other page uses, so save/load/`values[]` are
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through unbound/game/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
@@ -1559,7 +1590,7 @@ function loadoutTextRow(parent, label, key) {
 }
 
 // `store` is the object the row reads and writes (the config `values` unless given; the model
-// tab passes its own), `idPrefix` the select's id prefix. Returns the row.
+// page passes its own), `idPrefix` the select's id prefix. Returns the row.
 function loadoutSelectRow(parent, label, key, options, onChange, store = values, idPrefix = 'k_') {
   const row = document.createElement('div');
   row.className = 'row';
@@ -1822,7 +1853,7 @@ function renderLoadoutCard(i) {
   return card;
 }
 
-// Rebuilds the whole loadouts tab from `values`/`loadoutTables` -- called once at startup and
+// Rebuilds the whole loadouts page from `values`/`loadoutTables` -- called once at startup and
 // again on every card edit (a full rebuild is simplest and, at nine small cards, cheap; it also
 // keeps every card's hidden/shown pickers and its own right column consistent with `values` in
 // one place).
@@ -1839,6 +1870,15 @@ function renderLoadoutsTab() {
 // and on every edit of that one field. Connect also greys while the last
 // query of the current address answered "full:" (serverFullLock).
 let serverFullLock = false;
+// Wires the freshly built tutorial_completed row to refreshPlayButtons and applies the lock now.
+function hookTutorialLock() {
+  const tutorialField = document.getElementById('k_tutorial_completed');
+  if (tutorialField) {
+    tutorialField.addEventListener('input', refreshPlayButtons);
+    tutorialField.addEventListener('change', refreshPlayButtons);
+  }
+  refreshPlayButtons();
+}
 function refreshPlayButtons() {
   const field = document.getElementById('k_tutorial_completed');
   const locked = !field || field.value !== '1';
@@ -1846,8 +1886,10 @@ function refreshPlayButtons() {
     const button = document.getElementById(id);
     if (button) button.disabled = locked || (id === 'btn-play-connect' && serverFullLock);
   }
-  const note = document.getElementById('play-locked-note');
-  if (note) note.style.display = locked ? '' : 'none';
+  for (const id of ['play-locked-note', 'host-locked-note']) {
+    const note = document.getElementById(id);
+    if (note) note.style.display = locked ? '' : 'none';
+  }
   const fullNote = document.getElementById('play-full-note');
   if (fullNote) fullNote.style.display = serverFullLock ? '' : 'none';
 }
@@ -1926,7 +1968,7 @@ function serialize() {
 // on.
 function activeSelectionText() {
   let out = '';
-  for (const domain in domainTab) out += domain + ' = ' + activeSelection[domain] + '\n';
+  for (const domain of domains) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
 // Save: domains changed on top of the read-only default are first saved under a prompted name
@@ -1934,7 +1976,7 @@ function activeSelectionText() {
 // the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
   const protectedChanged = [];
-  for (const domain in domainTab) {
+  for (const domain of domains) {
     if (activeSelection[domain] === 'default' && serializeDomain(domain) !== loadedText[domain])
       protectedChanged.push(domain);
   }
@@ -1947,10 +1989,10 @@ async function save() {
   const r = await fetch('/config', { method: 'POST', body: serialize() });
   document.getElementById('status').textContent = await r.text();
   if (r.ok) {
-    for (const domain in domainTab) loadedText[domain] = serializeDomain(domain);
+    for (const domain of domains) loadedText[domain] = serializeDomain(domain);
   }
   await loadConfigsList();
-  for (const domain in domainTab) renderCfgBar(domain);
+  for (const domain of domains) renderCfgBar(domain);
   return r.ok;
 }
 async function queryServer() {
@@ -2134,7 +2176,7 @@ async function startConnect() {
   }
   await start('connect ' + address);
 }
-// The replays tab: the recorded files of the replays directory, a Watch
+// The replays page: the recorded files of the replays directory, a Watch
 // button per file, and a minimap preview drawn by drawWatchFrame from /replay_overview. At most
 // one preview request is in flight; a slider move during it is requested when it returns.
 let replayFile = null;
@@ -2283,16 +2325,58 @@ async function quitPanel() {
   await fetch('/start', { method: 'POST', body: 'quit' });
   document.body.innerHTML = '<h1>panel closed.</h1>';
 }
-for (const button of document.querySelectorAll('nav button')) {
+// Pages per top-bar section; the first one opens when the section has no remembered page.
+const sectionPages = { play: ['connect', 'tutorial', 'host'], record: ['replays', 'recording'],
+                       settings: ['game', 'graphics', 'sound', 'hud', 'input'],
+                       loadouts: ['loadouts', 'model'], info: ['info'], home: ['home'] };
+const lastPage = {};
+let currentSection = 'play';
+// Sizes the info frame to the window height left by the top bar and the status line, so the info
+// page scrolls inside it and the panel itself never scrolls.
+function sizeInfoFrame() {
+  const used = document.getElementById('topbar').offsetHeight +
+               document.getElementById('status').offsetHeight;
+  document.getElementById('info-frame').style.height = Math.max(0, window.innerHeight - used) + 'px';
+}
+// Shows one page of one section: the section's symbol and sub-tab marked, the sub-tab row and
+// the Save row hidden on home and info, the page's loader run.
+function showPage(section, page) {
+  currentSection = section;
+  lastPage[section] = page;
+  for (const p of document.querySelectorAll('.page')) p.classList.toggle('active', p.id === 'page-' + page);
+  for (const b of document.querySelectorAll('#sections button')) {
+    b.classList.toggle('active', b.dataset.section === section);
+  }
+  for (const group of document.querySelectorAll('#subnav .subtabs')) {
+    const own = group.dataset.section === section;
+    group.classList.toggle('active', own);
+    for (const b of group.querySelectorAll('button')) b.classList.toggle('active', own && b.dataset.page === page);
+  }
+  const bare = section === 'home' || section === 'info';
+  document.getElementById('subnav').style.display = bare ? 'none' : '';
+  document.getElementById('actions').style.display = bare ? 'none' : '';
+  if (page === 'replays') loadReplays();
+  if (page === 'model') openModelTab();
+  if (page === 'info') {
+    const frame = document.getElementById('info-frame');
+    if (!frame.getAttribute('src')) frame.src = '/info?embedded';
+    sizeInfoFrame();
+  }
+}
+for (const button of document.querySelectorAll('#sections button')) {
   button.onclick = () => {
-    for (const b of document.querySelectorAll('nav button')) b.classList.remove('active');
-    for (const t of document.querySelectorAll('.tab')) t.classList.remove('active');
-    button.classList.add('active');
-    document.getElementById('tab-' + button.dataset.tab).classList.add('active');
-    if (button.dataset.tab === 'replays') loadReplays();
-    if (button.dataset.tab === 'model') openModelTab();
+    const section = button.dataset.section;
+    showPage(section, lastPage[section] || sectionPages[section][0]);
   };
 }
+for (const button of document.querySelectorAll('#subnav .subtabs button')) {
+  button.onclick = () => showPage(currentSection, button.dataset.page);
+}
+document.getElementById('nav-home').onclick = (event) => {
+  event.preventDefault();
+  showPage('home', 'home');
+};
+window.addEventListener('resize', sizeInfoFrame);
 const modelPresets = {
   front: [[0, 3500, 1600], [0, 0, 1500]],
   back: [[0, -3500, 1600], [0, 0, 1500]],
@@ -2302,7 +2386,7 @@ const modelPresets = {
   three_quarter: [[2500, 2500, 1900], [0, 0, 1500]],
 };
 let modelRendering = false;
-// The model tab's own loadout (the spec's loadout token keys) and in-hand slot, apart from the
+// The model page's own loadout (the spec's loadout token keys) and in-hand slot, apart from the
 // config `values`. The team words mirror world/team_palette.hpp's k_team_names[1..2].
 const modelLoadoutKeys = ['melee', 'weapon_1', 'weapon_2', 'weapon_3', 'weapon_4', 'arm_item',
                           'grenade_chassis', 'grenade_payload', 'arm_weapon'];
@@ -2551,7 +2635,7 @@ async function setupKeysManual() {
   if ((await setupPost('/setup/keys', 'advanced')) === null) return;
   closeSetupWizard();
   await load();
-  document.querySelector('nav button[data-tab="bindings"]').click();
+  showPage('settings', 'input');
   document.getElementById('setup-resume').style.display = 'inline-block';
 }
 async function setupFinish(choice) {
@@ -2646,7 +2730,7 @@ async function initSetup() {
   const setup = await (await fetch('/setup')).json();
   if (setup.needed) showSetupStep('setup-step-player');
 }
-document.querySelector('nav button').click();
+showPage('play', 'connect');
 load();
 initSetup();
 </script>

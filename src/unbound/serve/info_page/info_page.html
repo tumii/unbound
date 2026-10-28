@@ -192,7 +192,10 @@ footer { max-width:1100px; margin:0 auto; padding:2em 16px; color:var(--dim); fo
   .design-toc a.sub { padding-left:0.5em; }
   .weapons { grid-template-columns:minmax(0, 1fr); }
 }
-</style></head>
+html.embedded .wordmark { display:none; }
+</style>
+<script>if (new URLSearchParams(location.search).has('embedded')) document.documentElement.classList.add('embedded');</script>
+</head>
 <body>
 <header class="top"><div class="bar">
   <a class="wordmark" href="#home" aria-label="Unbound, home">Unbound</a>

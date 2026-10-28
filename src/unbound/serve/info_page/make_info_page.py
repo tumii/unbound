@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the unbound info page: one self-contained HTML file (gameplay, equipment, engine, visuals,
 story, the original design sheets with their accepted deviations, developer blog) and a C++ header
-that embeds it for the config server's GET /info.
+that embeds it for the config server's GET /info. With a query string containing `embedded`, the
+page hides its wordmark; the bytes served are the same.
 
 Inputs:
   --template   info_page.html, the page with its <!--__NAME__--> markers
@@ -490,9 +491,9 @@ def render_timeline(entries):
 
 def logo_svg(hpp_path):
     text = pathlib.Path(hpp_path).read_text(encoding='utf-8')
-    match = re.search(r'R"SVG\((.*?)\)SVG"', text, re.S)
+    match = re.search(r'k_logo_svg =\s*R"SVG\((.*?)\)SVG"', text, re.S)
     if not match:
-        sys.exit(f'{hpp_path}: no R"SVG(...)SVG" literal')
+        sys.exit(f'{hpp_path}: no k_logo_svg R"SVG(...)SVG" literal')
     return match.group(1)
 
 
