@@ -25,6 +25,11 @@ py_test(
         "make_logo.py",
         "make_logo_test.py",
     ],
+    data = [
+        "//docs/art/logo:unbound_logo.svg",
+        "//docs/art/logo:unbound_mark.svg",
+        "//src/unbound/serve:logo_svg.hpp",
+    ],
     legacy_create_init = False,
     main = "make_logo_test.py",
     # A Linux-side authoring tool: the Windows box (no Python) skips it as
