@@ -1,6 +1,6 @@
 # PLAN-laser-mark: The wrist laser's mark resolved in the sim and replicated, like the marker turret's
 
-Status: ready
+Status: draft (parked: the bench showed sim p99 2.9 -> 29.4 ms per tick on skatepark_laser, against the 0.5 ms bound; the fixed-step 1 km march costs ~4000 samples per lasering agent per tick on the sim thread. Needs a faster solid march or a revised design first. Branch `worktree-agent-a961058b3eccf32be` holds steps 1-2, green)
 Pair: normal
 Backlog source: docs/backlog/game-modes-and-scoring.md (plan 1 of 5: laser-mark -> match-stats -> mode-scoring -> suit-limits -> match-summary-screen), CTF stat "Spotted carriers: marked enemies that later grabed the own flag"; the gap was found in planning: the server never learns what a wrist laser rests on.
 Concept sources: guidance/unbound - core features.csv row ",""...being a spectator """"e-sport"""""",implies good observer/replay support" (marks must be the same for every viewer); guidance/unbound - netcode.csv (server-authoritative, snapshots are truth; TARGET.md "Server-authoritative multiplayer with snapshot correction"). No guidance/deviation-*.md touches these rows.
