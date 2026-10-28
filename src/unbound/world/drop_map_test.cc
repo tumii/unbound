@@ -1,8 +1,10 @@
 // The baked maps/drop.fpsmap (acceptance criteria 17 to 21), checked as relations:
 // the play circle and the structure census use the documented numbers; tower heights are
 // read from one rest level (corner top - 10 m); footprints are sampled on a 0.25 m grid. No tower
-// or sphere centre is pinned -- maps are retuned by hand. The last test spawns every suit
-// through selectSpawn for both teams and lets it stand 100 ticks with no input.
+// or sphere centre is pinned -- maps are retuned by hand. The map holds two spawn zones, team 1
+// covering the play circle's southern fifth and team 2 its northern fifth, each inside the circle,
+// its arc 2 m inside the wall. The spawn tests check the bands as relations and spawn every suit
+// through selectSpawn for both teams, letting it stand 100 ticks with no input.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -194,7 +196,11 @@ TEST(DropMapTest, HoldsOneBigSphereAboveTheCentreAndSixteenSmallOnes) {
     EXPECT_EQ(dropMap().structures.size(), 45u);
 }
 
-TEST(DropMapTest, HoldsFourSpawnZones) { EXPECT_EQ(dropMap().spawn_zones.size(), 4u); }
+TEST(DropMapTest, HoldsOneSpawnZonePerTeam) {
+    ASSERT_EQ(dropMap().spawn_zones.size(), 2u);
+    EXPECT_EQ(dropMap().spawn_zones[0].team_id, 1);
+    EXPECT_EQ(dropMap().spawn_zones[1].team_id, 2);
+}
 
 // --- tower heights from one rest level ---
 
@@ -259,52 +265,119 @@ TEST(DropMapTest, EveryTowerTopClearsItsFootprintAndItsBaseIsBuried) {
     }
 }
 
-// --- spawn zones on the corner tower tops ---
+// --- spawn zones: the outer fifths of the play circle ---
 
-StructurePrimitive const* cornerUnder(double x_mm, double y_mm) {
-    for (StructurePrimitive const& s : census().corners) {
-        if (std::hypot(x_mm - s.center_x_mm, y_mm - s.center_y_mm) <= s.top_radius_mm + 3000.0) {
-            return &s;
-        }
+SpawnZone const& zoneOf(std::uint8_t team) {
+    for (SpawnZone const& z : dropMap().spawn_zones) {
+        if (z.team_id == team) return z;
     }
-    return nullptr;
+    ADD_FAILURE() << "no spawn zone for team " << int{team};
+    return dropMap().spawn_zones.front();
 }
 
-TEST(DropMapTest, EverySpawnZoneLiesOnItsCornerTowerTopInsideTheCircle) {
+// +1 for the northern team (2), -1 for the southern team (1).
+double sideOf(std::uint8_t team) { return team == 2 ? 1.0 : -1.0; }
+
+bool inZone(std::uint8_t team, double x_mm, double y_mm) {
+    return pointInOrOnPlanShape(dropMap(), zoneOf(team).footprint, x_mm, y_mm);
+}
+
+TEST(DropMapTest, EverySpawnZoneVertexLiesInItsTeamsBandInsideTheCircle) {
+    GameMap const& map = dropMap();
+    double const r = map.play_bounds->radius_mm;
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        PlanShape const& fp = zoneOf(team).footprint;
+        ASSERT_EQ(fp.shape, RegionShape::k_polygon);
+        ASSERT_GE(fp.point_count, 3u);
+        for (std::uint32_t i = 0; i < fp.point_count; ++i) {
+            RegionPoint const& v = map.region_points[fp.first_point + i];
+            EXPECT_GE(sideOf(team) * v.y_mm, 0.6 * r) << "team " << int{team};
+            EXPECT_LE(std::hypot(v.x_mm, v.y_mm), r - 2000.0 + 1.0) << "team " << int{team};
+        }
+    }
+}
+
+TEST(DropMapTest, EachSpawnBandHoldsItsOpenWaterAndItsCornerTowerTops) {
+    GameMap const& map = dropMap();
+    double const r = map.play_bounds->radius_mm;
+    double const x0 = std::sqrt((r - 2000.0) * (r - 2000.0) - 0.6 * r * 0.6 * r);
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        double const s = sideOf(team);
+        EXPECT_TRUE(inZone(team, 0.0, s * (r - 10000.0))) << "team " << int{team};
+        for (double const sx : {-1.0, 1.0}) {
+            EXPECT_TRUE(inZone(team, sx * 0.6 * x0, s * (0.6 * r + 5000.0)))
+                << "team " << int{team};
+        }
+        EXPECT_FALSE(inZone(team, 0.0, 0.0));
+        EXPECT_FALSE(inZone(team, 0.0, s * 0.5 * r));
+    }
+    int towers = 0;
+    for (StructurePrimitive const& t : census().corners) {
+        if (std::abs(t.center_y_mm) < 0.6 * r) continue;
+        ++towers;
+        std::uint8_t const team = t.center_y_mm > 0.0 ? 2 : 1;
+        // The arc runs 2 m inside the wall, the tower axis may sit just outside it; the point of
+        // the tower top 3 m nearer the centre is inside the band.
+        double const rho = rhoOf(t);
+        double const k = (rho - 3000.0) / rho;
+        EXPECT_TRUE(inZone(team, t.center_x_mm * k, t.center_y_mm * k))
+            << t.center_x_mm << "," << t.center_y_mm;
+    }
+    EXPECT_EQ(towers, 4);
+}
+
+TEST(DropMapTest, SelectSpawnWithoutARequestLandsInTheTeamsBandAndStandsFor100Ticks) {
     GameMap const& map = dropMap();
     PlayBoundsMm const bounds = effectivePlayBounds(map);
-    int north_team2 = 0;
-    int south_team1 = 0;
-    for (SpawnZone const& zone : map.spawn_zones) {
-        // Find the zone's tower from any point of it, then sample a window around that tower
-        // wider than its top disc: every zone point must be on the disc, in the circle, and
-        // spawn on the tower top.
-        StructurePrimitive const* tower = nullptr;
-        for (StructurePrimitive const& s : census().corners) {
-            if (pointInOrOnPlanShape(map, zone.footprint, s.center_x_mm, s.center_y_mm)) tower = &s;
-        }
-        ASSERT_NE(tower, nullptr) << "a spawn zone does not cover a corner tower's axis";
-        int samples = 0;
-        double const w = tower->radius_mm + 2000.0;
-        for (double dx = -w; dx <= w; dx += k_grid_mm) {
-            for (double dy = -w; dy <= w; dy += k_grid_mm) {
-                double const x = tower->center_x_mm + dx;
-                double const y = tower->center_y_mm + dy;
-                if (!pointInOrOnPlanShape(map, zone.footprint, x, y)) continue;
-                ++samples;
-                EXPECT_LE(std::hypot(dx, dy), tower->top_radius_mm) << x << "," << y;
-                EXPECT_TRUE(boundsContain(bounds, x, y)) << x << "," << y;
-                EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm),
-                            topOf(*tower), k_tol_mm)
-                    << x << "," << y;
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        for (suit::SuitType const t :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            SpawnPoint const p = selectSpawn(map, team, {}, 0.0, 0.0, {}, 0.0, std::nullopt);
+            EXPECT_TRUE(inZone(team, p.x_mm, p.y_mm)) << "team " << int{team};
+            double const surface =
+                spawnSurfaceHeight(map, p.x_mm * mm, p.y_mm * mm).numerical_value_in(mm);
+
+            WorldState world;
+            world.rules.constraint = freeHeading();  // the 3D game
+            PlayerState agent;
+            agent.spawn.agent_id = 1;
+            agent.spawn.team_id = team;
+            agent.spawn.suit_type = t;
+            agent.live.vitals.energy = suit::describe(t).energy;
+            agent.live.vitals.armor = suit::describe(t).armor;
+            agent.live.body.position =
+                Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(p.x_mm)) * mm,
+                                       static_cast<std::int64_t>(std::llround(p.y_mm)) * mm,
+                                       static_cast<std::int64_t>(std::llround(surface)) * mm};
+            agent.live.body.prev_position = agent.live.body.position;
+            world.agents.push_back(agent);
+            WorldInput input;
+            input.agent_inputs = {PlayerInputState{}};
+            for (int tick = 0; tick < 100; ++tick) {
+                world = stepWorld(world, input, map);
+                ASSERT_EQ(world.agents.size(), 1u);
+                AgentBody const& b = world.agents[0].live.body;
+                double const z = static_cast<double>(b.position.z.numerical_value_in(mm));
+                double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
+                double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
+                EXPECT_NEAR(z, surface, 100.0)
+                    << "team " << int{team} << " suit " << static_cast<int>(t) << " tick " << tick;
+                EXPECT_LE(std::hypot(x, y), bounds.radius_mm + 1.0);
             }
         }
-        EXPECT_GT(samples, 0);
-        if (tower->center_y_mm > 0.0 && zone.team_id == 2) ++north_team2;
-        if (tower->center_y_mm < 0.0 && zone.team_id == 1) ++south_team1;
     }
-    EXPECT_EQ(north_team2, 2);
-    EXPECT_EQ(south_team1, 2);
+}
+
+TEST(DropMapTest, SelectSpawnHonoursARequestInsideTheBand) {
+    GameMap const& map = dropMap();
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        for (double const x : {-50000.0, 50000.0}) {
+            double const y = sideOf(team) * 150000.0;
+            SpawnPoint const p = selectSpawn(map, team, {}, x, y, {}, 0.0, std::nullopt);
+            EXPECT_DOUBLE_EQ(p.x_mm, x) << "team " << int{team};
+            EXPECT_DOUBLE_EQ(p.y_mm, y) << "team " << int{team};
+        }
+    }
 }
 
 // --- spheres ---
@@ -334,54 +407,6 @@ TEST(DropMapTest, EverySmallSphereFloatsAboveTheTerrainAndClearsEveryTower) {
                             << "sphere at " << sp.center_x_mm << "," << sp.center_y_mm;
                     }
                 }
-            }
-        }
-    }
-}
-
-// --- every suit spawned by selectSpawn stands on its tower top ---
-
-TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
-    GameMap const& map = dropMap();
-    PlayBoundsMm const bounds = effectivePlayBounds(map);
-    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
-        for (suit::SuitType const t :
-             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-            SpawnPoint const p = selectSpawn(map, team, {}, 0.0, 0.0, {}, 0.0, std::nullopt);
-            StructurePrimitive const* tower = cornerUnder(p.x_mm, p.y_mm);
-            ASSERT_NE(tower, nullptr) << "team " << int{team};
-            EXPECT_EQ(tower->center_y_mm > 0.0, team == 2) << "team " << int{team};
-            double const top = topOf(*tower);
-            double const surface =
-                spawnSurfaceHeight(map, p.x_mm * mm, p.y_mm * mm).numerical_value_in(mm);
-            EXPECT_NEAR(surface, top, k_tol_mm);
-
-            WorldState world;
-            world.rules.constraint = freeHeading();  // the 3D game
-            PlayerState agent;
-            agent.spawn.agent_id = 1;
-            agent.spawn.team_id = team;
-            agent.spawn.suit_type = t;
-            agent.live.vitals.energy = suit::describe(t).energy;
-            agent.live.vitals.armor = suit::describe(t).armor;
-            agent.live.body.position =
-                Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(p.x_mm)) * mm,
-                                       static_cast<std::int64_t>(std::llround(p.y_mm)) * mm,
-                                       static_cast<std::int64_t>(std::llround(surface)) * mm};
-            agent.live.body.prev_position = agent.live.body.position;
-            world.agents.push_back(agent);
-            WorldInput input;
-            input.agent_inputs = {PlayerInputState{}};
-            for (int tick = 0; tick < 100; ++tick) {
-                world = stepWorld(world, input, map);
-                ASSERT_EQ(world.agents.size(), 1u);
-                AgentBody const& b = world.agents[0].live.body;
-                double const z = static_cast<double>(b.position.z.numerical_value_in(mm));
-                double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
-                double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
-                EXPECT_NEAR(z, top, 100.0)
-                    << "team " << int{team} << " suit " << static_cast<int>(t) << " tick " << tick;
-                EXPECT_LE(std::hypot(x, y), bounds.radius_mm + 1.0);
             }
         }
     }

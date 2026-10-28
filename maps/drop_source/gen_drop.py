@@ -3,6 +3,8 @@
 hit it -- a 30 m peak in the middle and concentric ripples around it -- with bone-white towers
 standing in the ripples inside a round 200 m play area.
 
+Spawn zones: the north (team 2) and south (team 1) fifths of the play circle, inset 2 m.
+
 Frame: +x east, +y north, the map centre at (0, 0). Azimuth `az` is the compass angle (0 = N,
 90 = E): x = r sin(az), y = r cos(az). Every height below is first computed in "wave space",
 where the ripples' flat rest level is z = 0; the whole map is then raised by z_rest whole metres
@@ -62,8 +64,9 @@ SMALL_SPHERE_LIFT_M = 3.0
 SMALL_SPHERE_SEARCH_M = 1.5
 SMALL_SPHERE_CRESTS = [(30.0, 30.0), (70.0, 60.0), (150.0, 15.0), (190.0, 20.0)]
 
-SPAWN_DIAGONAL_M = 197.0
-SPAWN_RADIUS_M = 2.0
+SPAWN_BAND_SHARE = 0.2
+SPAWN_EDGE_INSET_M = 2.0
+SPAWN_ARC_POINTS = 33
 
 LAYER_FILL = [0.10, 0.27, 0.48, 0.85]
 LAYER_GRID = [0.3, 0.85, 1.0, 0.5]
@@ -215,17 +218,26 @@ def small_spheres(grid, z_rest_m, tower_list):
     return out
 
 
+def spawn_band_points_mm():
+    """Vertices of the northern band, clockwise from above: an arc inside the boundary wall from
+    (-x0, y0) to (x0, y0), closed by the chord at y = y0."""
+    y0_m = PLAY_RADIUS_M * (1.0 - 2.0 * SPAWN_BAND_SHARE)
+    ri_m = PLAY_RADIUS_M - SPAWN_EDGE_INSET_M
+    x0_m = math.sqrt(ri_m * ri_m - y0_m * y0_m)
+    theta_max = math.asin(x0_m / ri_m)
+    points = []
+    for i in range(SPAWN_ARC_POINTS):
+        theta = -theta_max + 2.0 * theta_max * i / (SPAWN_ARC_POINTS - 1)
+        points.append([mm(ri_m * math.sin(theta)), mm(ri_m * math.cos(theta))])
+    return points
+
+
 def spawn_zones():
-    offset_mm = round(SPAWN_DIAGONAL_M / math.sqrt(2.0) * 1000.0)
-    corners = [(-1, 1, 2), (1, 1, 2), (-1, -1, 1), (1, -1, 1)]
+    north = spawn_band_points_mm()
+    south = [[x, -y] for x, y in reversed(north)]
     return [
-        {
-            "shape": "circle",
-            "center_mm": [sx * offset_mm, sy * offset_mm],
-            "radius_mm": mm(SPAWN_RADIUS_M),
-            "team": team,
-        }
-        for sx, sy, team in corners
+        {"shape": "polygon", "points_mm": south, "team": 1},
+        {"shape": "polygon", "points_mm": north, "team": 2},
     ]
 
 
