@@ -2,12 +2,15 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
+#include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -20,6 +23,7 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/deployable.hpp"
+#include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
@@ -305,6 +309,148 @@ TEST(BuildWorldOverlayPartsTest, TiltsAreAlwaysEmpty) {
     WorldOverlayInputs in = w.inputs(&knowledge);
     in.lasered_agent = 1;
     EXPECT_TRUE(buildWorldOverlayParts(in).tilts.empty());
+}
+
+// --- buildWorldOverlayParts with an AgentPathCache ---
+
+// Distance (mm) from `c` to `agent`'s current capsule centre (feet plus half the suit height).
+double fromCapsuleCentre(Vec3d const& c, PlayerState const& agent) {
+    auto const& p = agent.live.body.position;
+    double const half_mm = suit::describe(agent.spawn.suit_type).height.numerical_value_in(mm) / 2;
+    double const dx = c.x - static_cast<double>(p.x.numerical_value_in(mm));
+    double const dy = c.y - static_cast<double>(p.y.numerical_value_in(mm));
+    double const dz = c.z - (static_cast<double>(p.z.numerical_value_in(mm)) + half_mm);
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+double trimDistanceMm(PlayerState const& agent, OverlayTubeGeometry const& tube) {
+    return suit::describe(agent.spawn.suit_type).height.numerical_value_in(mm) / 2 + tube.radius_mm;
+}
+
+TEST(BuildWorldOverlayPartsTest, ACacheRebuildsEachPathOncePerRefreshWindow) {
+    World w;
+    AgentPathCache cache;
+    TickPoint const t0 = w.world.tick;
+    for (std::int64_t a = 0; a < k_agent_path_refresh_ticks; ++a) {
+        w.world.tick = t0 + a * k_physics_tick_ns * ns;
+        TeamKnowledge const knowledge = tracking(w.world.tick, {1, 3});
+        (void)buildWorldOverlayParts(w.inputs(&knowledge), &cache);
+    }
+    EXPECT_EQ(cache.predictions(), 2u) << "agents 1 and 3, once each";
+    w.world.tick = t0 + k_agent_path_refresh_ticks * k_physics_tick_ns * ns;
+    TeamKnowledge const knowledge = tracking(w.world.tick, {1, 3});
+    (void)buildWorldOverlayParts(w.inputs(&knowledge), &cache);
+    EXPECT_EQ(cache.predictions(), 4u);
+}
+
+TEST(BuildWorldOverlayPartsTest, AFirstCachedCallEqualsTheNullCacheResult) {
+    World const w;
+    TeamKnowledge const knowledge = tracking(w.world.tick, {1, 3});
+    AgentPathCache cache;
+    WorldOverlayParts const cached = buildWorldOverlayParts(w.inputs(&knowledge), &cache);
+    WorldOverlayParts const plain = buildWorldOverlayParts(w.inputs(&knowledge));
+    ASSERT_EQ(cached.tracked_tubes.size(), plain.tracked_tubes.size());
+    for (std::size_t i = 0; i < plain.tracked_tubes.size(); ++i) {
+        expectSameCentres(plain.tracked_tubes[i].centers_mm, cached.tracked_tubes[i].centers_mm);
+    }
+}
+
+TEST(BuildWorldOverlayPartsTest, ACachedTrackedTubeStartsClearOfTheAgentsCurrentBody) {
+    World w;
+    AgentPathCache cache;
+    TeamKnowledge const k0 = tracking(w.world.tick, {1});
+    WorldOverlayParts const first = buildWorldOverlayParts(w.inputs(&k0), &cache);
+    ASSERT_EQ(first.tracked_tubes.size(), 1u);
+    auto const before = cache.predictions();
+
+    // Agent 1 rose 30 cm since: within the divergence band, so the stored path is reused.
+    w.world.tick = w.world.tick + 3 * k_physics_tick_ns * ns;
+    w.world.agents[1].live.body.position.z = w.world.agents[1].live.body.position.z + 300 * mm;
+    TeamKnowledge const k1 = tracking(w.world.tick, {1});
+    WorldOverlayParts const later = buildWorldOverlayParts(w.inputs(&k1), &cache);
+    ASSERT_EQ(cache.predictions(), before) << "the scenario must exercise a reused path";
+    ASSERT_EQ(later.tracked_tubes.size(), 1u);
+    OverlayTubeGeometry const& tube = later.tracked_tubes[0];
+    ASSERT_GE(tube.centers_mm.size(), 2u);
+    PlayerState const& agent = w.world.agents[1];
+    EXPECT_GE(fromCapsuleCentre(tube.centers_mm.front(), agent), trimDistanceMm(agent, tube));
+}
+
+TEST(BuildWorldOverlayPartsTest, ATrackedTubeStartsClearOfTheAgentsBody) {
+    World const w;
+    TeamKnowledge const knowledge = tracking(w.world.tick, {1, 3});
+    WorldOverlayParts const parts = buildWorldOverlayParts(w.inputs(&knowledge));
+    ASSERT_FALSE(parts.tracked_tubes.empty());
+    for (OverlayTubeGeometry const& tube : parts.tracked_tubes) {
+        PlayerState const& agent = w.world.agents[tube.agent_id];  // ids equal indices here
+        ASSERT_GE(tube.centers_mm.size(), 2u);
+        EXPECT_GE(fromCapsuleCentre(tube.centers_mm.front(), agent), trimDistanceMm(agent, tube));
+    }
+}
+
+TEST(BuildWorldOverlayPartsTest, AReusedTubeDoesNotStartBehindAFastAgent) {
+    // Agent 1 flies fast along +x high above the floor, so the stored path's first segment is
+    // longer than the clearance trim; three ticks later it stands at the interpolated point, past
+    // the middle of that segment, nearer the second centre than the first.
+    World w;
+    PlayerState& flyer = w.world.agents[1];
+    flyer.live.body.grounded = false;
+    flyer.live.body.position.z = 20'000 * mm;
+    flyer.live.body.prev_position = flyer.live.body.position;
+    flyer.live.body.velocity = Vec3<ExactSpeed>{80'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    AgentPathCache cache;
+    TeamKnowledge const k0 = tracking(w.world.tick, {1});
+    WorldOverlayInputs in0 = w.inputs(&k0);
+    in0.lasered_agent = 1;
+    WorldOverlayParts const first = buildWorldOverlayParts(in0, &cache);
+    ASSERT_TRUE(first.lasered_tube.has_value());
+    ASSERT_GE(first.lasered_tube->centers_mm.size(), 2u);
+    Vec3d const c0 = first.lasered_tube->centers_mm[0];
+    Vec3d const c1 = first.lasered_tube->centers_mm[1];
+    auto const before = cache.predictions();
+
+    std::int64_t const age = 3;
+    double const f = static_cast<double>(age) / static_cast<double>(k_agent_path_refresh_ticks);
+    ASSERT_GT(f, 0.5) << "the agent must be past the middle of the first segment";
+    double const half_mm = suit::describe(flyer.spawn.suit_type).height.numerical_value_in(mm) / 2;
+    w.world.tick = w.world.tick + age * k_physics_tick_ns * ns;
+    flyer.live.body.position = Vec3Point<ExactLength>{
+        std::llround(c0.x + (c1.x - c0.x) * f) * mm, std::llround(c0.y + (c1.y - c0.y) * f) * mm,
+        std::llround(c0.z + (c1.z - c0.z) * f - half_mm) * mm};
+    flyer.live.body.prev_position = flyer.live.body.position;
+    ASSERT_GT(fromCapsuleCentre(c0, flyer), trimDistanceMm(flyer, *first.lasered_tube))
+        << "the scenario must leave the first centre outside the clearance trim";
+    TeamKnowledge const k1 = tracking(w.world.tick, {1});
+    WorldOverlayParts const later = buildWorldOverlayParts(w.inputs(&k1), &cache);
+    ASSERT_EQ(cache.predictions(), before) << "the scenario must exercise a reused path";
+    ASSERT_EQ(later.tracked_tubes.size(), 1u);
+    Vec3d const start = later.tracked_tubes[0].centers_mm.front();
+    double const moved = std::hypot(start.x - c0.x, start.y - c0.y, start.z - c0.z);
+    EXPECT_GT(moved, 1.0) << "the tube still starts at the stored first centre, behind the agent";
+}
+
+TEST(BuildWorldOverlayPartsTest, SteppedStandingAgentsArePredictedOncePerRefreshWindow) {
+    constexpr std::int64_t k_ticks = 50;
+    static_assert(k_ticks % k_agent_path_refresh_ticks == 0);
+    WorldState world;
+    world.tick = tickFromNanos(2'000'000'000);
+    world.rules.constraint = freeHeading();
+    world.agents = {agentAt(1, 0), agentAt(2, 5000), agentAt(3, 0, 6000)};
+    std::uint64_t const n = world.agents.size();
+    GameMap const map = flatFloor();
+    AgentPathCache cache;
+    for (std::int64_t t = 0; t < k_ticks; ++t) {
+        TeamKnowledge const knowledge = tracking(world.tick, {1, 2, 3});
+        WorldOverlayInputs in;
+        in.world = &world;
+        in.map = &map;
+        in.constraint = freeHeading();
+        in.knowledge = &knowledge;
+        (void)buildWorldOverlayParts(in, &cache);
+        world = stepWorld(world, WorldInput{}, map);
+        ASSERT_EQ(world.agents.size(), n);
+    }
+    EXPECT_EQ(cache.predictions(), n * k_ticks / k_agent_path_refresh_ticks);
 }
 
 // --- assembleOverlays ---
