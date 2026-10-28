@@ -18,8 +18,9 @@ cc_configure = use_extension(
 
 use_repo(cc_configure, "local_config_cc")
 
-# py_test only, for maps/tools/ter_to_source_test.py --
-# uses the system python3 found on PATH, no hermetic interpreter fetched.
+# The py_test targets and the py_binary page generators //src/unbound/serve
+# runs as genrule tools; a py_binary tool runs on every host OS, where a bare
+# `python3` in a genrule command is missing on Windows.
 bazel_dep(name = "rules_python", version = "2.3.2")
 
 # The OS constraints //src/unbound/platform select()s its per-OS implementations
