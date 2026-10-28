@@ -49,8 +49,10 @@ inline constexpr std::int32_t k_kill_value_midair = 1;
 ///   k_round_start  subject/other = the two duelists this round
 ///   k_round_end    subject = the surviving duelist (0 = draw), winner_team its
 ///                  team (0 = nobody scored)
-///   k_match_end    subject = the match winner (0 for a continuous match),
-///                  winner_team its team (0 = draw)
+///   k_match_end    subject = the match winner (a teamless continuous match: the
+///                  top scorer; any other continuous match: 0), winner_team its
+///                  team (0 = draw, or a teamless mode); subject 0 and
+///                  winner_team 0 = a draw
 ///   k_up_next      subject = the player just promoted into a duelist slot,
 ///                  winner_team = the slot it took -- its cue to pick a spawn
 ///   k_elimination  subject = the agent knocked out of this round,

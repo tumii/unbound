@@ -15,6 +15,7 @@
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/rules/awards.hpp"
 #include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/game/arm.hpp"
@@ -843,13 +844,16 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     MatchStep match_step = stepMatch(m_match, events, matchContext());
     m_match = std::move(match_step.next);
     m_match_events = std::move(match_step.events);
-    if (phase_before == MatchPhase::k_warmup && m_match.phase == MatchPhase::k_live) {
-        resetMatchStatsTable(m_match_stats.match);
+    if (phase_before != MatchPhase::k_live && m_match.phase == MatchPhase::k_live) {
+        if (phase_before == MatchPhase::k_warmup) resetMatchStatsTable(m_match_stats.match);
         clearStatsMemoryWindows(m_match_stats.memory);
     }
     m_match_summaries.clear();
-    for (MatchEventData const& event : m_match_events) {
+    for (MatchEventData& event : m_match_events) {
         if (event.kind != MatchEventKind::k_match_end) continue;
+        if (!roundBased(m_match) && m_match.rules.team_count == 0) {
+            event.subject_agent = matchTopScorer();
+        }
         m_match_summaries.push_back(buildMatchSummary(event));
         if (m_match_summaries.back().kind == MatchSummaryKind::k_map) {
             resetMatchStatsTable(m_match_stats.map);
@@ -883,6 +887,27 @@ void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
             table->rows.erase(from);
         }
     }
+}
+
+std::uint64_t GameServer::matchTopScorer() const {
+    ScoreWeights const weights = scoreWeightsFor(m_match.rules.scoring);
+    std::uint64_t best_id = 0;
+    std::int64_t best_score = 0;
+    bool any = false;
+    bool shared = false;
+    for (auto const& [id, s] : m_match_stats.match.base) {
+        std::int64_t const score =
+            scoreFor(s.kills, s.damage_dealt, s.captures, s.returns, weights);
+        if (!any || score > best_score) {
+            best_id = id;
+            best_score = score;
+            any = true;
+            shared = false;
+        } else if (score == best_score) {
+            shared = true;
+        }
+    }
+    return any && !shared ? best_id : 0;
 }
 
 MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {

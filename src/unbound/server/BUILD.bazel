@@ -13,6 +13,7 @@ cc_library(
         "//src/unbound/rules:match",
         "//src/unbound/rules:match_stats",
         "//src/unbound/rules:stats",
+        "//src/unbound/world:score_rules",
         "//src/unbound/net:messages",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",

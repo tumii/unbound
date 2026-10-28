@@ -547,8 +547,12 @@ class GameServer {
 
     /// The match announcements produced by the most recent tick(), for the reliable one-shot
     ///   stream (and, later, on-screen banners). Empty on a tick that announced nothing.
-    ///   Round-taxonomy kinds (k_round_start/k_round_end/k_match_end/k_up_next/k_elimination)
-    ///   appear only in a round-based mode; k_flag_taken/k_flag_returned/k_flag_captured/
+    ///   Round-taxonomy kinds (k_round_start/k_round_end/k_up_next/k_elimination) appear only in
+    ///   a round-based mode; k_match_end also ends a continuous match (stepMatch). For a
+    ///   continuous match of a teamless mode (team_count 0) tick() sets that k_match_end's
+    ///   subject to the top scorer of matchStats().match.base (scoreFor with the mode's
+    ///   scoreWeightsFor, world/score_rules.hpp), or 0 when the top score is shared or the table
+    ///   is empty; winner_team stays 0; k_flag_taken/k_flag_returned/k_flag_captured/
     ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent
     ///   of the mode being round-based or the scoring kind -- a flag
     ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
@@ -657,10 +661,16 @@ class GameServer {
     /// \detail tick() folds a step only when the match was in k_live before the step and the mode
     ///   is not k_roam. setAgentUid / removeAgent fold a departed same-uid row into the survivor
     ///   in both tables (foldMatchStatsRow, and foldStats for `base`) exactly when they fold
-    ///   stats(), and erase the departed row.
+    ///   stats(), and erase the departed row. setModeRules and resetWorld empty the whole tracker
+    ///   (both tables and the memory). Whenever a live phase begins (the phase before the tick's
+    ///   stepMatch was not k_live, the phase after is) the memory's windows, grab ticks and lives
+    ///   are cleared (clearStatsMemoryWindows); the match table is emptied only when that phase
+    ///   came from k_warmup.
     [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
 
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
+    ///   winner_agent is the k_match_end subject as matchEvents() carries it (a teamless
+    ///   continuous match's top scorer included).
     /// \detail One per k_match_end of the tick: kind k_map for a continuous mode, k_match for a
     ///   round-based one; mode = modeRules().kind; round_index, winner_agent (subject) and
     ///   winner_team from the event; team_scores = teamScores() after the tick's stepMatch; tick =
@@ -722,6 +732,9 @@ class GameServer {
     std::vector<MatchSummary> m_match_summaries;
     // Moves `from`'s rows of both match stats tables into `into`'s and erases `from`'s.
     void foldMatchStatsRows(std::uint64_t into, std::uint64_t from);
+    // The top scorer of the match table's base columns under the mode's score weights, 0 when
+    // the top score is shared or the table is empty.
+    std::uint64_t matchTopScorer() const;
     // Builds the summary for one k_match_end of this tick (see matchSummaries()).
     MatchSummary buildMatchSummary(MatchEventData const& event);
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
