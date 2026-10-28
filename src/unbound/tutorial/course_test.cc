@@ -1419,6 +1419,115 @@ TEST(BoothEquipTest, MeleeBoothsFillTheMeleeSlot) {
     EXPECT_GT(melee_booths, 0U);
 }
 
+Booth armBooth(W w) { return Booth{.kind = BoothKind::k_arm_weapon, .weapon = w}; }
+
+TEST(BoothEquipTest, AnArmWeaponBoothPutsItsWeaponInTheArmOnEverySuitAndKeepsTheSlot) {
+    std::size_t arm_booths = 0;
+    for (Booth const& b : booths()) {
+        if (b.kind != BoothKind::k_arm_weapon) continue;
+        ++arm_booths;
+        for (suit::SuitType const s : k_suits_lmh) {
+            BoothResult const r = boothEquip(b, s, k_base_set, k_base_slot);
+            EXPECT_EQ(r.refusal, BoothRefusal::k_none)
+                << boothZoneName(b) << " " << +toUnderlying(s);
+            Set expected = k_base_set;
+            expected[slotIndex(InventorySlot::k_arm)] = b.weapon;
+            EXPECT_EQ(r.weapons, expected) << boothZoneName(b);
+            EXPECT_EQ(r.current_slot, k_base_slot) << boothZoneName(b);
+        }
+    }
+    EXPECT_GT(arm_booths, 0U);
+}
+
+TEST(BoothEquipTest, AnArmWeaponBoothReplacesAThrowableInTheArm) {
+    Set start = k_base_set;
+    start[slotIndex(InventorySlot::k_arm)] = W::k_grenade_impact_shock;
+    BoothResult const r =
+        boothEquip(armBooth(W::k_chaingun_s), suit::SuitType::k_light, start, k_base_slot);
+    EXPECT_EQ(r.refusal, BoothRefusal::k_none);
+    EXPECT_EQ(r.weapons[slotIndex(InventorySlot::k_arm)], W::k_chaingun_s);
+    EXPECT_EQ(r.weapons[slotIndex(InventorySlot::k_weapon_2)],
+              start[slotIndex(InventorySlot::k_weapon_2)]);
+    EXPECT_EQ(r.current_slot, k_base_slot);
+}
+
+using PK = ui::TutorialPopupKind;
+
+TEST(BoothPopupTest, ShockThrowablesAndTheShockLanceRaiseTheShockPopup) {
+    for (W const w :
+         {W::k_grenade_impact_shock, W::k_grenade_bouncy_shock, W::k_grenade_sticky_shock,
+          W::k_mine_shock, W::k_ground_mine_shock, W::k_shock_lance}) {
+        EXPECT_EQ(boothPopup(weaponBooth(w)), PK::k_shock_payload) << weapon::name(w);
+    }
+}
+
+TEST(BoothPopupTest, ImpulseThrowablesRaiseTheImpulsePopup) {
+    for (W const w : {W::k_grenade_impact_impulse, W::k_grenade_bouncy_impulse,
+                      W::k_grenade_sticky_impulse, W::k_mine_impulse, W::k_ground_mine_impulse}) {
+        EXPECT_EQ(boothPopup(weaponBooth(w)), PK::k_impulse_payload) << weapon::name(w);
+    }
+}
+
+TEST(BoothPopupTest, ExplosiveAndRubberThrowablesRaiseNothing) {
+    for (W const w :
+         {W::k_grenade_impact_explosive, W::k_grenade_bouncy_rubber, W::k_grenade_sticky_explosive,
+          W::k_mine_rubber, W::k_ground_mine_explosive, W::k_ground_mine_rubber}) {
+        EXPECT_EQ(boothPopup(weaponBooth(w)), std::nullopt) << weapon::name(w);
+    }
+}
+
+TEST(BoothPopupTest, TheProtectorAndTheMarkerRaiseTheirOwnPopups) {
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_protector)), PK::k_protector);
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_marker)), PK::k_marker);
+}
+
+TEST(BoothPopupTest, RailgunGrappleAndArmWeaponBoothsRaiseTheArmWeaponsPopup) {
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_railgun)), PK::k_arm_weapons);
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_grapple)), PK::k_arm_weapons);
+    for (Booth const& b : booths()) {
+        if (b.kind != BoothKind::k_arm_weapon) continue;
+        EXPECT_EQ(boothPopup(b), PK::k_arm_weapons) << boothZoneName(b);
+    }
+}
+
+TEST(BoothPopupTest, TheSameWeaponInItsSlotBoothRaisesNothing) {
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_chaingun_s)), std::nullopt);
+}
+
+TEST(BoothPopupTest, TheMeleeBladeAndEveryArmourRaiseNothing) {
+    EXPECT_EQ(boothPopup(weaponBooth(W::k_melee)), std::nullopt);
+    for (suit::SuitType const s : k_suits_lmh) {
+        EXPECT_EQ(boothPopup(suitBooth(s)), std::nullopt) << +toUnderlying(s);
+    }
+}
+
+// The documented rule, applied to every booth of the armory.
+TEST(BoothPopupTest, EveryBoothFollowsTheDocumentedRule) {
+    for (Booth const& b : booths()) {
+        std::optional<PK> expected;
+        if (b.kind != BoothKind::k_suit) {
+            W const w = b.weapon;
+            bool const throwable = weapon::isArmThrowable(w);
+            bool const to_arm = b.kind == BoothKind::k_arm_weapon ||
+                                weapon::category(w) == weapon::WeaponCategoryType::k_arm;
+            ArmItem const item = armItemForWeapon(w);
+            if (w == W::k_shock_lance ||
+                (throwable && weapon::payload(w) == weapon::PayloadType::k_shock)) {
+                expected = PK::k_shock_payload;
+            } else if (throwable && weapon::payload(w) == weapon::PayloadType::k_impulse) {
+                expected = PK::k_impulse_payload;
+            } else if (w == W::k_protector) {
+                expected = PK::k_protector;
+            } else if (w == W::k_marker) {
+                expected = PK::k_marker;
+            } else if (to_arm && (item == ArmItem::k_weapon || item == ArmItem::k_grapple)) {
+                expected = PK::k_arm_weapons;
+            }
+        }
+        EXPECT_EQ(boothPopup(b), expected) << boothZoneName(b);
+    }
+}
+
 // A heavy set every suit can keep a prefix of: pistol, light disc, medium chaingun, mortar.
 constexpr Set k_heavy_set = {W::k_melee,      W::k_pistol, W::k_disc_launcher_s,
                              W::k_chaingun_m, W::k_mortar, W::k_grenade_bouncy_shock};
