@@ -1,21 +1,26 @@
+#include <cmath>        // for llround
 #include <cstddef>      // for size_t
+#include <cstdint>      // for int32_t
 #include <cstdio>       // for printf, putchar
+#include <optional>     // for optional
 #include <string_view>  // for string_view
 
-#include "unbound/common/extension.hpp"                     // for extension
-#include "unbound/common/suit/suits.hpp"                    // for k_suits, SuitDescription
-#include "unbound/common/units.hpp"                         // for kg, m, mm, ns, s
-#include "unbound/common/weapon/explosion.hpp"              // for Explosion
-#include "unbound/common/weapon/impact_behaviors.hpp"       // for name(ImpactBehavior)
-#include "unbound/common/weapon/payloads.hpp"               // for name(PayloadType)
-#include "unbound/common/weapon/projectiles.hpp"            // for name(ProjectileType)
-#include "unbound/common/weapon/weapon_categories.hpp"      // for name(WeaponCategoryType)
-#include "unbound/common/weapon/weapon_table.hpp"           // for magazineRounds, weaponSpinup
-#include "unbound/common/weapon/weapons.hpp"                // for k_weapons, WeaponDescription
-#include "unbound/game/shield.hpp"                          // for k_shield_max_hitpoints
-#include "unbound/kinematics/jet_ground_effect.hpp"          // for k_jet_ground_effect_range_mm
-#include "unbound/kinematics/suit.hpp"                      // for thrustAccel, dashImpulse
-#include "unbound/kinematics/tuning.hpp"                    // for k_gravity, k_ski_layer
+#include "unbound/common/extension.hpp"                 // for extension
+#include "unbound/common/suit/suits.hpp"                // for k_suits, SuitDescription
+#include "unbound/common/units.hpp"                     // for kg, m, mm, ns, s
+#include "unbound/common/weapon/explosion.hpp"          // for Explosion
+#include "unbound/common/weapon/impact_behaviors.hpp"   // for name(ImpactBehavior)
+#include "unbound/common/weapon/payloads.hpp"           // for name(PayloadType)
+#include "unbound/common/weapon/projectiles.hpp"        // for name(ProjectileType)
+#include "unbound/common/weapon/weapon_categories.hpp"  // for name(WeaponCategoryType)
+#include "unbound/common/weapon/weapon_table.hpp"       // for magazineRounds, weaponSpinup
+#include "unbound/common/weapon/weapons.hpp"            // for k_weapons, WeaponDescription
+#include "unbound/game/damage.hpp"                      // for blastCentreHitpoints
+#include "unbound/game/shield.hpp"                      // for k_shield_max_hitpoints
+#include "unbound/kinematics/jet_ground_effect.hpp"     // for k_jet_ground_effect_range_mm
+#include "unbound/kinematics/suit.hpp"                  // for thrustAccel, dashImpulse
+#include "unbound/kinematics/tuning.hpp"                // for k_gravity, k_ski_layer
+#include "unbound/kinematics/weapon_ttk.hpp"            // for directHit, timeToKill
 
 namespace unbound {
 namespace {
@@ -66,9 +71,9 @@ void printGlobals() {
 
 /// \brief Writes one row of `suit::k_suits` with the kinematics derived from it as a JSON object.
 /// \detail `thrust_m_s2` is the jet acceleration (`thrustAccel`), `thrust_to_weight` that over
-///   gravity, `dash_kmh` the level dash's velocity change (`dashImpulse(t, 0)`), `dash_overcharge_s`
-///   how long a dash suspends regeneration, `air_drag_relative` the drag coefficient over the
-///   lightest suit's.
+///   gravity, `dash_kmh` the level dash's velocity change (`dashImpulse(t, 0)`),
+///   `dash_overcharge_s` how long a dash suspends regeneration, `air_drag_relative` the drag
+///   coefficient over the lightest suit's.
 void printSuit(suit::SuitDescription const& row) {
     double const thrust = thrustAccel(row.type).numerical_value_in(m / (s * s));
     std::printf("{");
@@ -121,12 +126,26 @@ void printSuit(suit::SuitDescription const& row) {
     std::printf("%g}", seconds(row.slot_switch_duration));
 }
 
-/// \brief Writes one row of `weapon::k_weapons` with its magazine, spin-up and blast as a JSON
-///   object.
+/// \brief Whether `t` is a melee-category row.
+[[nodiscard]] bool isMeleeRow(weapon::WeaponType t) {
+    return weapon::describe(t).category == weapon::WeaponCategoryType::k_melee;
+}
+
+/// \brief Writes one row of `weapon::k_weapons` with its magazine, spin-up, blast and direct-hit
+///   damage (weapon_ttk.hpp) as a JSON object.
 /// \detail `lifetime_s` is -1 for what stays until removed; `magazine`, `reload_s`, `spinup_s`,
-///   `blast_radius_m` and `blast_damage` are 0 for a weapon without that extension.
+///   `blast_radius_m`, `blast_hp` and `blast_push` are 0 for a weapon without that extension.
+///   `blast_hp` is `llround(blastCentreHitpoints(type))`, `blast_push` the Explosion's
+///   `peak_impulse` in kg·m/s. `impact_hp` is `directHit(type)->impact_hp`, for a melee-category
+///   row `meleeHitArmorDamage(type)`, else 0; `blast_delay_s` is `directHit(type)->blast_delay` in
+///   s, else 0; `shot_hp` is `shotHitpoints(type)`, for a melee-category row
+///   `meleeHitArmorDamage(type)`; `dps` is `sustainedDps(type)`. `to_kill` and `ttk_s` are arrays
+///   in `suit::k_suits` order: `hitsToKill(type, suit)` and `timeToKill(type, suit)` in s, -1 when
+///   that is empty.
 void printWeapon(weapon::WeaponDescription const& row) {
     weapon::Explosion const* const blast = extension<weapon::Explosion>(row.type);
+    std::optional<DirectHit> const hit = directHit(row.type);
+    bool const melee = isMeleeRow(row.type);
     std::printf("{");
     printKey("name");
     printString(row.name);
@@ -178,8 +197,40 @@ void printWeapon(weapon::WeaponDescription const& row) {
     std::printf("%g, ", seconds(weaponSpinup(row.type)));
     printKey("blast_radius_m");
     std::printf("%g, ", blast != nullptr ? blast->radius.numerical_value_in(mm) / 1000.0 : 0.0);
-    printKey("blast_damage");
-    std::printf("%g}", blast != nullptr ? blast->explosive_damage : 0.0);
+    printKey("blast_hp");
+    std::printf("%d, ", static_cast<int>(std::llround(blastCentreHitpoints(row.type))));
+    printKey("blast_push");
+    std::printf("%g, ",
+                blast != nullptr ? blast->peak_impulse.numerical_value_in(kg * m / s) : 0.0);
+    printKey("impact_hp");
+    std::int32_t impact = 0;
+    if (melee) {
+        impact = meleeHitArmorDamage(row.type);
+    } else if (hit) {
+        impact = hit->impact_hp;
+    }
+    std::printf("%d, ", static_cast<int>(impact));
+    printKey("blast_delay_s");
+    std::printf("%g, ", hit ? seconds(hit->blast_delay) : 0.0);
+    printKey("shot_hp");
+    std::printf("%d, ",
+                static_cast<int>(melee ? meleeHitArmorDamage(row.type) : shotHitpoints(row.type)));
+    printKey("dps");
+    std::printf("%g, ", sustainedDps(row.type));
+    printKey("to_kill");
+    std::printf("[");
+    for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
+        std::printf(i > 0 ? ", %d" : "%d",
+                    static_cast<int>(hitsToKill(row.type, suit::k_suits[i].type)));
+    }
+    std::printf("], ");
+    printKey("ttk_s");
+    std::printf("[");
+    for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
+        std::optional<NanosecondI64> const ttk = timeToKill(row.type, suit::k_suits[i].type);
+        std::printf(i > 0 ? ", %g" : "%g", ttk ? seconds(*ttk) : -1.0);
+    }
+    std::printf("]}");
 }
 
 }  // namespace

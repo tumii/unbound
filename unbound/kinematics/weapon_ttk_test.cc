@@ -1,0 +1,385 @@
+#include "unbound/kinematics/weapon_ttk.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/fuse.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/damage.hpp"
+#include "unbound/game/shield.hpp"
+#include "unbound/kinematics/tuning.hpp"
+
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+std::int64_t nanos(NanosecondI64 d) { return d.numerical_value_in(ns); }
+
+/// Whole ticks covering `d`, rounded up.
+std::int64_t ceilTicks(NanosecondI64 d) {
+    return (nanos(d) + k_physics_tick_ns - 1) / k_physics_tick_ns;
+}
+
+bool isModelled(WeaponType t) { return isSlotDamageRow(t) || t == WeaponType::k_railgun; }
+
+std::int32_t pool(suit::SuitDescription const& s) { return k_shield_max_hitpoints + s.armor; }
+
+std::vector<suit::SuitDescription> suitsLightToHeavy() {
+    return {suit::describe(suit::SuitType::k_light), suit::describe(suit::SuitType::k_medium),
+            suit::describe(suit::SuitType::k_heavy)};
+}
+
+TEST(WeaponTtk, SlotDamageRowsAreTheSlotCategoriesWithoutBallLauncherAndBoomBlaster) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        bool const slot_category = w.category == weapon::WeaponCategoryType::k_side_arm ||
+                                   w.category == weapon::WeaponCategoryType::k_small ||
+                                   w.category == weapon::WeaponCategoryType::k_medium ||
+                                   w.category == weapon::WeaponCategoryType::k_large;
+        bool const excluded =
+            w.type == WeaponType::k_ball_launcher || w.type == WeaponType::k_boom_blaster;
+        EXPECT_EQ(isSlotDamageRow(w.type), slot_category && !excluded) << w.name;
+    }
+}
+
+TEST(WeaponTtk, NonSlotRowsAreNotSlotDamageRows) {
+    for (WeaponType t :
+         {WeaponType::k_none, WeaponType::k_melee, WeaponType::k_shock_lance, WeaponType::k_railgun,
+          WeaponType::k_ball_launcher, WeaponType::k_boom_blaster, WeaponType::k_grapple,
+          WeaponType::k_protector, WeaponType::k_marker, WeaponType::k_grenade_impact_explosive,
+          WeaponType::k_grenade_sticky_shock, WeaponType::k_mine_rubber,
+          WeaponType::k_ground_mine_explosive, WeaponType::k_flag_throw}) {
+        EXPECT_FALSE(isSlotDamageRow(t)) << weapon::describe(t).name;
+    }
+}
+
+TEST(WeaponTtk, DirectHitExistsExactlyForModelledRows) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        EXPECT_EQ(directHit(w.type).has_value(), isModelled(w.type)) << w.name;
+    }
+    EXPECT_TRUE(directHit(WeaponType::k_railgun).has_value());
+}
+
+TEST(WeaponTtk, DirectHitFollowsTheDocumentedFormulas) {
+    int penetrating = 0;
+    int exploding_impact = 0;
+    int sticky = 0;
+    int bouncy = 0;
+    int multi_pellet = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        auto const hit = directHit(w.type);
+        if (!hit) continue;
+        auto const expected_impact =
+            std::max<std::int64_t>(1, std::llround(penetratingHitpoints(w.firing.hit_impulse)));
+        EXPECT_EQ(hit->impact_hp, expected_impact) << w.name;
+        EXPECT_EQ(hit->blast_hp, std::llround(blastCentreHitpoints(w.type))) << w.name;
+        EXPECT_EQ(hit->pellets, w.firing.pellets) << w.name;
+        weapon::Fuse const* const fuse = extension<weapon::Fuse>(w.type);
+        bool const is_sticky = w.behavior == weapon::ImpactBehavior::k_sticky && fuse != nullptr;
+        EXPECT_EQ(nanos(hit->blast_delay), is_sticky ? nanos(fuse->fuse_after_impact) : 0)
+            << w.name;
+        bool const explodes = extension<weapon::Explosion>(w.type) != nullptr;
+        if (!explodes) {
+            ++penetrating;
+            EXPECT_EQ(hit->blast_hp, 0) << w.name;
+            EXPECT_EQ(nanos(hit->blast_delay), 0) << w.name;
+        } else if (is_sticky) {
+            ++sticky;
+        } else if (w.behavior == weapon::ImpactBehavior::k_bouncy) {
+            ++bouncy;
+        } else {
+            ++exploding_impact;
+        }
+        if (explodes && penetratingHitpoints(w.firing.hit_impulse) == 0.0) {
+            EXPECT_EQ(hit->impact_hp, 1) << w.name << ": exploding row without impulse";
+        }
+        if (w.firing.pellets > 1) ++multi_pellet;
+    }
+    // Every class the contract names is represented by the table, so each formula is exercised.
+    EXPECT_GT(penetrating, 0);
+    EXPECT_GT(exploding_impact, 0);
+    EXPECT_GT(sticky, 0);
+    EXPECT_GT(bouncy, 0);
+    EXPECT_GT(multi_pellet, 0);
+}
+
+TEST(WeaponTtk, CentreMassHitOfEveryExplodingRowIsAtFalloffOne) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!directHit(w.type)) continue;
+        weapon::Explosion const* const explosion = extension<weapon::Explosion>(w.type);
+        if (explosion == nullptr) continue;
+        double const half_radius_mm = explosion->radius.numerical_value_in(mm) / 2.0;
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            double const r = static_cast<double>(s.radius.numerical_value_in(mm));
+            double const h = static_cast<double>(s.height.numerical_value_in(mm)) / 2.0;
+            EXPECT_LE(std::sqrt(r * r + h * h), half_radius_mm) << w.name << " vs " << s.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, ShotHitpointsIsPelletsTimesImpactPlusBlast) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        auto const hit = directHit(w.type);
+        std::int32_t const expected = hit ? hit->pellets * (hit->impact_hp + hit->blast_hp) : 0;
+        EXPECT_EQ(shotHitpoints(w.type), expected) << w.name;
+    }
+}
+
+TEST(WeaponTtk, ShotTickIsEmptyForNonSlotRows) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        EXPECT_EQ(shotTick(w.type, 0).has_value(), isSlotDamageRow(w.type)) << w.name;
+    }
+    EXPECT_FALSE(shotTick(WeaponType::k_railgun, 0).has_value());
+}
+
+TEST(WeaponTtk, FirstShotIsOnTheFirstHeldTickUnlessTheRowSpinsUp) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        std::int64_t const first = *shotTick(w.type, 0);
+        if (nanos(weaponSpinup(w.type)) == 0) {
+            EXPECT_EQ(first, 0) << w.name;
+        } else {
+            EXPECT_GT(first, 0) << w.name;
+            EXPECT_EQ(first, std::max<std::int64_t>(0, ceilTicks(weaponSpinup(w.type)) - 1))
+                << w.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, ShotSpacingIsCooldownWithinAMagazineAndReloadAfterTheEmptyingShot) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        std::size_t const mag = magazineRounds(w.type);
+        std::int64_t const cooldown = ceilTicks(w.cooldown);
+        std::int64_t const reload = 1 + ceilTicks(magazineReload(w.type));
+        std::size_t const shots = mag > 0 ? 3 * mag + 1 : 12;
+        for (std::size_t k = 0; k + 1 < shots; ++k) {
+            std::int64_t const gap = *shotTick(w.type, k + 1) - *shotTick(w.type, k);
+            bool const empties = mag > 0 && (k + 1) % mag == 0;
+            EXPECT_EQ(gap, empties ? reload : cooldown) << w.name << " k=" << k;
+        }
+    }
+}
+
+TEST(WeaponTtk, MagazineBoundaryShotsAreCooldownThenReloadApart) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        std::size_t const mag = magazineRounds(w.type);
+        if (mag == 0) continue;
+        if (mag >= 2) {
+            EXPECT_EQ(*shotTick(w.type, mag - 1) - *shotTick(w.type, mag - 2),
+                      ceilTicks(w.cooldown))
+                << w.name;
+        }
+        EXPECT_EQ(*shotTick(w.type, mag) - *shotTick(w.type, mag - 1),
+                  1 + ceilTicks(magazineReload(w.type)))
+            << w.name;
+        EXPECT_GT(*shotTick(w.type, mag) - *shotTick(w.type, mag - 1), ceilTicks(w.cooldown))
+            << w.name;
+    }
+}
+
+TEST(WeaponTtk, MagazineScheduleIsPeriodicOverTwoMagazines) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        std::size_t const mag = magazineRounds(w.type);
+        if (mag == 0) continue;
+        std::int64_t const period = *shotTick(w.type, mag) - *shotTick(w.type, 0);
+        for (std::size_t k = 0; k < 2 * mag; ++k) {
+            EXPECT_EQ(*shotTick(w.type, k + mag) - *shotTick(w.type, k), period)
+                << w.name << " k=" << k;
+        }
+    }
+}
+
+TEST(WeaponTtk, SustainedDpsIsZeroForNonSlotRows) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (isSlotDamageRow(w.type)) continue;
+        EXPECT_EQ(sustainedDps(w.type), 0.0) << w.name;
+    }
+}
+
+TEST(WeaponTtk, SustainedDpsIsShotDamageOverTheCycle) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        std::size_t const mag = magazineRounds(w.type);
+        std::size_t const n = mag > 0 ? mag : 1;
+        double const cycle_s =
+            static_cast<double>((*shotTick(w.type, n) - *shotTick(w.type, 0)) * k_physics_tick_ns) *
+            1e-9;
+        double const expected = shotHitpoints(w.type) * static_cast<double>(n) / cycle_s;
+        EXPECT_DOUBLE_EQ(sustainedDps(w.type), expected) << w.name;
+        double const interval_s =
+            static_cast<double>(ceilTicks(w.cooldown) * k_physics_tick_ns) * 1e-9;
+        double const burst = shotHitpoints(w.type) / interval_s;
+        if (mag > 0) {
+            EXPECT_LT(sustainedDps(w.type), burst) << w.name;
+        } else {
+            EXPECT_DOUBLE_EQ(sustainedDps(w.type), burst) << w.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, SustainedDpsDoesNotDecreaseFromSmallToLargeWithinAFamily) {
+    std::map<std::string_view, std::map<weapon::WeaponCategoryType, WeaponType>> families;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        if (w.category == weapon::WeaponCategoryType::k_side_arm) continue;
+        families[w.family][w.category] = w.type;
+    }
+    int checked = 0;
+    for (auto const& [family, sizes] : families) {
+        if (sizes.size() != 3) continue;
+        double const s = sustainedDps(sizes.at(weapon::WeaponCategoryType::k_small));
+        double const m = sustainedDps(sizes.at(weapon::WeaponCategoryType::k_medium));
+        double const l = sustainedDps(sizes.at(weapon::WeaponCategoryType::k_large));
+        EXPECT_LE(s, m) << family;
+        EXPECT_LE(m, l) << family;
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(WeaponTtk, HitsToKillIsTheSmallestShotCountCoveringThePool) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isModelled(w.type)) continue;
+        std::int64_t const shot = shotHitpoints(w.type);
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            std::int64_t const n = hitsToKill(w.type, s.type);
+            ASSERT_GE(n, 1) << w.name;
+            EXPECT_GE(n * shot, pool(s)) << w.name << " vs " << s.name;
+            EXPECT_LT((n - 1) * shot, pool(s)) << w.name << " vs " << s.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, MeleeHitsToKillCountsArmorOnly) {
+    std::int64_t const swing = meleeHitArmorDamage(WeaponType::k_melee);
+    for (suit::SuitDescription const& s : suit::k_suits) {
+        std::int64_t const n = hitsToKill(WeaponType::k_melee, s.type);
+        ASSERT_GE(n, 1) << s.name;
+        EXPECT_GE(n * swing, s.armor) << s.name;
+        EXPECT_LT((n - 1) * swing, s.armor) << s.name;
+    }
+}
+
+TEST(WeaponTtk, HitsToKillIsZeroForShockLanceAndUnmodelledRows) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (isModelled(w.type) || w.type == WeaponType::k_melee) continue;
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            EXPECT_EQ(hitsToKill(w.type, s.type), 0) << w.name << " vs " << s.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, HitsToKillDoesNotDecreaseFromLightToHeavy) {
+    // Holds when armor does not decrease light -> medium -> heavy; checked first.
+    auto const suits = suitsLightToHeavy();
+    ASSERT_LE(suits[0].armor, suits[1].armor);
+    ASSERT_LE(suits[1].armor, suits[2].armor);
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        for (std::size_t i = 0; i + 1 < suits.size(); ++i) {
+            EXPECT_LE(hitsToKill(w.type, suits[i].type), hitsToKill(w.type, suits[i + 1].type))
+                << w.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, TimeToKillIsEmptyExceptForSlotRows) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            EXPECT_EQ(timeToKill(w.type, s.type).has_value(), isSlotDamageRow(w.type)) << w.name;
+        }
+    }
+    EXPECT_FALSE(timeToKill(WeaponType::k_railgun, suit::SuitType::k_light).has_value());
+    EXPECT_FALSE(timeToKill(WeaponType::k_melee, suit::SuitType::k_light).has_value());
+}
+
+TEST(WeaponTtk, TimeToKillWithoutBlastDelayIsTheKillingShotsTick) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type) || nanos(directHit(w.type)->blast_delay) != 0) continue;
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            std::size_t const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
+            EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
+                      *shotTick(w.type, n - 1) * k_physics_tick_ns)
+                << w.name << " vs " << s.name;
+            if (n == 1) {
+                EXPECT_EQ(nanos(*timeToKill(w.type, s.type)),
+                          *shotTick(w.type, 0) * k_physics_tick_ns)
+                    << w.name << " one-hit kill";
+            }
+        }
+    }
+}
+
+TEST(WeaponTtk, TimeToKillWithBlastDelayLiesWithinItsBounds) {
+    int checked = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        if (nanos(hit.blast_delay) == 0) continue;
+        ++checked;
+        for (suit::SuitDescription const& s : suit::k_suits) {
+            std::size_t const n = static_cast<std::size_t>(hitsToKill(w.type, s.type));
+            std::int64_t const per_shot = std::int64_t{hit.pellets} * hit.impact_hp +
+                                          std::int64_t{hit.pellets} * hit.blast_hp;
+            auto const lower_n = static_cast<std::size_t>((pool(s) + per_shot - 1) / per_shot);
+            std::int64_t const ttk = nanos(*timeToKill(w.type, s.type));
+            EXPECT_GE(ttk, *shotTick(w.type, lower_n - 1) * k_physics_tick_ns)
+                << w.name << " vs " << s.name;
+            EXPECT_LE(ttk,
+                      (*shotTick(w.type, n - 1) + ceilTicks(hit.blast_delay)) * k_physics_tick_ns)
+                << w.name << " vs " << s.name;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(WeaponTtk, TimeToKillDoesNotDecreaseFromLightToHeavy) {
+    auto const suits = suitsLightToHeavy();
+    ASSERT_LE(suits[0].armor, suits[1].armor);
+    ASSERT_LE(suits[1].armor, suits[2].armor);
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        for (std::size_t i = 0; i + 1 < suits.size(); ++i) {
+            EXPECT_LE(nanos(*timeToKill(w.type, suits[i].type)),
+                      nanos(*timeToKill(w.type, suits[i + 1].type)))
+                << w.name;
+        }
+    }
+}
+
+TEST(WeaponTtk, NoDamageGapUpToTheHeavyKillReachesShieldRegenDelay) {
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        if (!isSlotDamageRow(w.type)) continue;
+        DirectHit const hit = *directHit(w.type);
+        std::int64_t const kill_tick =
+            nanos(*timeToKill(w.type, suit::SuitType::k_heavy)) / k_physics_tick_ns;
+        std::vector<std::int64_t> events;
+        for (std::size_t k = 0;; ++k) {
+            std::int64_t const shot = *shotTick(w.type, k);
+            if (shot > kill_tick) break;
+            events.push_back(shot);
+            if (hit.blast_hp > 0) events.push_back(shot + ceilTicks(hit.blast_delay));
+        }
+        std::ranges::sort(events);
+        for (std::size_t i = 0; i + 1 < events.size() && events[i + 1] <= kill_tick; ++i) {
+            EXPECT_LT((events[i + 1] - events[i]) * k_physics_tick_ns, nanos(k_shield_regen_delay))
+                << w.name << " gap after tick " << events[i];
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
