@@ -109,6 +109,7 @@ inline constexpr std::uint8_t k_spectator_team = 255;
 ///   and the owner of every team-0 object (an unbound spawn zone, a mine).
 /// \detail Not a numbered team (`isNumberedTeam` is false): never counted in `team_count`, never
 ///   assignable while `team_count > 0`, and two agents on it are always enemies to each other.
+/// \todo ISSUE 26-10-28-05 Comments outside the colour code still call team 0 "no team"
 inline constexpr std::uint8_t k_merc_team = 0;
 
 /// \brief Which overtime a continuous match's live phase is in: none, sudden death (a tied score
