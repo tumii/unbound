@@ -13,6 +13,7 @@
 
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/rules/awards.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
@@ -94,6 +95,7 @@ void GameServer::resetWorld(GameMap map, WorldState initial) {
     m_actions_rejected = 0;
     m_voice_rate.clear();
     m_stats.clear();
+    m_match_stats = MatchStatsTracker{};
     for (std::uint64_t const departed_id : m_departed) {
         m_names.erase(departed_id);
     }
@@ -231,6 +233,7 @@ void GameServer::setAgentUid(std::uint64_t agent_id, std::uint64_t uid) {
             auto const from_it = m_stats.find(old);
             if (from_it != m_stats.end()) foldStats(m_stats[agent_id], from_it->second);
             m_stats.erase(old);
+            foldMatchStatsRows(agent_id, old);
             m_names.erase(old);
             m_departed.erase(old);
             std::ignore = actOnMatch(ForgetAgent{old});
@@ -406,6 +409,7 @@ void GameServer::removeAgent(std::uint64_t agent_id) {
         auto const from_it = m_stats.find(agent_id);
         if (from_it != m_stats.end()) foldStats(m_stats[survivor], from_it->second);
         m_stats.erase(agent_id);
+        foldMatchStatsRows(survivor, agent_id);
         m_names.erase(agent_id);
         std::ignore = actOnMatch(ForgetAgent{agent_id});
         // Erased too, so this id can never later be mistaken for a live survivor by another
@@ -775,6 +779,9 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     WorldStepEvents events;
     WorldState next = stepWorld(m_world, input, m_map, timing_out, &events, debug_out);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
+    if (m_match.phase == MatchPhase::k_live && m_match.rules.kind != ModeKind::k_roam) {
+        foldMatchStatsStep(m_match_stats, StatsStepInputs{m_world, next, events, m_match});
+    }
     m_world = std::move(next);
     m_history.record(m_world, input);
     for (RejectedAction const& rejected : events.rejected_actions) {
@@ -832,9 +839,22 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
                 : ArmPouch{agent.live.arm.items_ready, agent.live.arm.refill_remaining_ns};
         m_pouches[agent.spawn.agent_id] = PouchRecord{pouch, m_world.tick};
     }
+    MatchPhase const phase_before = m_match.phase;
     MatchStep match_step = stepMatch(m_match, events, matchContext());
     m_match = std::move(match_step.next);
     m_match_events = std::move(match_step.events);
+    if (phase_before == MatchPhase::k_warmup && m_match.phase == MatchPhase::k_live) {
+        resetMatchStatsTable(m_match_stats.match);
+        clearStatsMemoryWindows(m_match_stats.memory);
+    }
+    m_match_summaries.clear();
+    for (MatchEventData const& event : m_match_events) {
+        if (event.kind != MatchEventKind::k_match_end) continue;
+        m_match_summaries.push_back(buildMatchSummary(event));
+        if (m_match_summaries.back().kind == MatchSummaryKind::k_map) {
+            resetMatchStatsTable(m_match_stats.map);
+        }
+    }
     applyEdits(match_step.edits);
     // Retain the tick's events for consumers (sound) after stats folded them in.
     m_last_events = std::move(events);
@@ -850,8 +870,50 @@ void GameServer::recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const&
     m_pending_loadout_changes[agent_id] = loadout;
 }
 
+void GameServer::foldMatchStatsRows(std::uint64_t into, std::uint64_t from) {
+    for (MatchStatsTable* table : {&m_match_stats.match, &m_match_stats.map}) {
+        auto const base_it = table->base.find(from);
+        if (base_it != table->base.end()) {
+            foldStats(table->base[into], base_it->second);
+            table->base.erase(from);
+        }
+        auto const row_it = table->rows.find(from);
+        if (row_it != table->rows.end()) {
+            foldMatchStatsRow(table->rows[into], row_it->second);
+            table->rows.erase(from);
+        }
+    }
+}
+
+MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
+    MatchSummary summary;
+    summary.kind = roundBased(m_match) ? MatchSummaryKind::k_match : MatchSummaryKind::k_map;
+    summary.mode = m_match.rules.kind;
+    summary.round_index = event.round_index;
+    summary.tick = m_world.tick;
+    summary.winner_agent = event.subject_agent;
+    summary.winner_team = event.winner_team;
+    summary.team_scores = m_match.team_scores;
+    MatchStatsTable const& table =
+        summary.kind == MatchSummaryKind::k_map ? m_match_stats.map : m_match_stats.match;
+    std::map<std::uint64_t, RowIdentity> identities;
+    auto const identify = [&](std::uint64_t id) {
+        std::string name = nameOf(id);
+        if (name.size() > k_max_player_name_bytes) name.resize(k_max_player_name_bytes);
+        identities[id] = RowIdentity{std::move(name), teamOf(id), isPresent(id)};
+    };
+    for (auto const& [id, stats] : table.base) identify(id);
+    for (auto const& [id, row] : table.rows) identify(id);
+    summary.rows = buildSummaryRows(table, k_max_summary_rows, identities);
+    if (summary.kind == MatchSummaryKind::k_map) {
+        summary.awards = pickAwards(summary.mode, summary.rows);
+    }
+    return summary;
+}
+
 void GameServer::setModeRules(ModeRules const& rules) {
     m_match_events.clear();
+    m_match_stats = MatchStatsTracker{};
     std::ignore = actOnMatch(SetModeRules{rules});
 }
 

@@ -16,6 +16,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/match_stats.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -33,6 +34,7 @@
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/match.hpp"
+#include "unbound/state/match_stats.hpp"
 #include "unbound/state/stats.hpp"
 
 namespace unbound {
@@ -650,6 +652,26 @@ class GameServer {
     /// \todo ISSUE 26-09-23-02 Server/session doc and test nits
     StatsTable const& stats() const { return m_stats; }
 
+    /// \brief The stats this server recorded (rules/match_stats.hpp): the match table since warmup
+    ///   last went live, the map table since setModeRules/resetWorld or the last k_map summary.
+    /// \detail tick() folds a step only when the match was in k_live before the step and the mode
+    ///   is not k_roam. setAgentUid / removeAgent fold a departed same-uid row into the survivor
+    ///   in both tables (foldMatchStatsRow, and foldStats for `base`) exactly when they fold
+    ///   stats(), and erase the departed row.
+    [[nodiscard]] MatchStatsTracker const& matchStats() const { return m_match_stats; }
+
+    /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
+    /// \detail One per k_match_end of the tick: kind k_map for a continuous mode, k_match for a
+    ///   round-based one; mode = modeRules().kind; round_index, winner_agent (subject) and
+    ///   winner_team from the event; team_scores = teamScores() after the tick's stepMatch; tick =
+    ///   state().tick; rows = buildSummaryRows of the kind's table (match table for k_match, map
+    ///   table for k_map) with at most k_max_summary_rows rows and each id's nameOf (truncated to
+    ///   k_max_player_name_bytes), teamOf and isPresent; awards = pickAwards(mode, rows) for k_map,
+    ///   empty for k_match. After a k_map summary the map table is emptied.
+    [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
+        return m_match_summaries;
+    }
+
     /// Serialized authoritative snapshot of the current state -- the snapshot channel's payload.
     std::vector<std::byte> snapshot() const;
 
@@ -694,6 +716,14 @@ class GameServer {
     // Queues `loadout` as `agent_id`'s latest change for the next loadoutChanges() list.
     void recordLoadoutChange(std::uint64_t agent_id, AgentLoadout const& loadout);
     StatsTable m_stats;
+    // Match and map stats tables plus their cross-tick memory; see matchStats().
+    MatchStatsTracker m_match_stats;
+    // The summaries the most recent tick() built; see matchSummaries().
+    std::vector<MatchSummary> m_match_summaries;
+    // Moves `from`'s rows of both match stats tables into `into`'s and erases `from`'s.
+    void foldMatchStatsRows(std::uint64_t into, std::uint64_t from);
+    // Builds the summary for one k_match_end of this tick (see matchSummaries()).
+    MatchSummary buildMatchSummary(MatchEventData const& event);
     // agent_id -> scoreboard display name: seeded by addAgent (botDisplayName of the added
     // suit) and overridden by setAgentName. Survives removeAgent (see nameOf); resetWorld drops
     // a departed id's entry, keeps a present id's.

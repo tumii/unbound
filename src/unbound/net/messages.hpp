@@ -125,6 +125,9 @@ struct SpawnRequestData {
 ///   k_roster); a longer name is truncated on encode and rejected on decode.
 inline constexpr std::size_t k_max_player_name_bytes = 32;
 
+/// \brief The most rows a k_match_summary carries (GameServer builds at most this many).
+inline constexpr std::size_t k_max_summary_rows = 64;
+
 /// \brief One agent's scoreboard line -- accumulated authoritatively
 ///   server-side (GameServer stats) and broadcast to every client on cadence,
 ///   like the roster.
