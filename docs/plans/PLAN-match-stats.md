@@ -38,7 +38,7 @@ The server records, from the sim's event stream, the per-player stats the end-of
 - `unbound/game/match_event.hpp`: `MatchEventKind` up to `k_overtime = 13`; `k_flag_taken` carries the grabber's speed in `value`.
 - `unbound/state/events.hpp`: `DamageEvent` has no round id; `ExplosionEvent`, `FireEvent`, `DespawnEvent` do (`projectile_id`). Emitters: `physics/projectile.cpp` (direct hits, ~line 951), `physics/explosion.cpp` `applyExplosionForce` (blast), `physics/world_step.cpp` (the blast loop already back-patches `midair` on the events `[first, size)` it added, ~line 615), `physics/shockwave.cpp` (part pushes).
 - `FireEvent` is emitted once per spawned round (each shotgun pellet, each protector round with `weapon == k_protector`, each thrown grenade).
-- Marker turret: `DeployableLive::marked_agent` (`unbound/state/deployable.hpp`), owner `DeployableSpawn::owner`. Wrist laser: `AgentLook::laser_mark` (`unbound/state/agent.hpp`), resolved in the sim and replicated by PLAN-laser-mark, which lands first.
+- Marker turret: `DeployableLive::marked_agent` (`unbound/state/deployable.hpp`), owner `DeployableSpawn::owner`. Wrist-laser spotting is out of this plan: PLAN-laser-mark is parked (its per-tick sim cast is too slow), so no `AgentLook::laser_mark` exists yet. The spotting fold carries `// ISSUE 26-10-28-11 wrist-laser marks credit no spotting` where laser marks will be added.
 - `unbound/game/knowledge.hpp`: `k_flag_stand_detection.full_range` = 100 m (a stand's full-information sphere).
 - Wire: `src/unbound/net/messages.hpp` `MessageType` up to `k_voice_line = 43`; reliable sends `joiner.reliable.send(...)`; `GameHost::tick` sends match events only to joiners with an agent id; recorder feed `feedRecord`; `replay/stream_memory.hpp` `isRecordedMessage(role, type)`.
 - Client view: `app/session_feed.hpp` `applyViewMessage`; `app/session_view.hpp` `SessionViewBuilder`; `shell/session_datums.hpp` `SessionView`; `render/session_types.hpp` holds the view tags (`MatchEventTag`, `PlayerScore`). Session mains in `app/session.cpp`: local (`server.matchEvents()` ~line 1854), listen host (`host.matchEvents()` ~2273), joining client (~2903), replay/spool (`SpoolPublisher`, `session_feed.hpp`).
@@ -88,7 +88,7 @@ The base columns (kills, deaths, damage, top speed, captures, returns, midairs) 
 - "Enemy" of agent a: any other agent b with `teamOf(match, a) != teamOf(match, b)`, or both on team 0 (MERC). Self is never an enemy; a teammate never is.
 - Assist: an enemy of the victim who dealt > 0 damage to it during its current life and is not the killer; a self-kill (killer == victim) still gives assists.
 - Carrier: an agent who grabbed a flag of another team during its current life ("also counts if the enemy passed it off within this life").
-- Spotting: marker-turret marks (`DeployableLive::marked_agent`, spotter = the turret's owner) and wrist-laser marks (`AgentLook::laser_mark` from PLAN-laser-mark, spotter = the lasering agent); credited once per (spotter, enemy life) when that enemy grabs a flag of the spotter's team.
+- Spotting: marker-turret marks (`DeployableLive::marked_agent`, spotter = the turret's owner; wrist-laser marks follow with ISSUE 26-10-28-11); credited once per (spotter, enemy life) when that enemy grabs a flag of the spotter's team.
 - Role (pure, from three pairs, see `roleOf`): offense or defense by pairs won, `k_flex` on a tie. Computed for every mode; only CTF shows it (next plan).
 - Accuracy counts fired and thrown rounds whose weapon's payload is `k_explosive`, `k_kinetic`, `k_impulse` or `k_shock`, except `k_protector` (turret rounds). Melee is not counted. A round is a hit once: its first damage event with amount > 0 on an enemy of its owner.
 - Midair distance: 3D distance from the round's muzzle (its `FireEvent::position`) to the hit's `DamageEvent::position`, rounded to mm. No minimum distance; the "longest midair hit" award only shows when it beats the "longest midair kill" award.
@@ -175,7 +175,7 @@ struct RoundOrigin {
 struct LifeRecord {
     std::set<std::uint64_t> damagers;          ///< enemies that dealt > 0 damage this life
     std::set<std::uint64_t> carrier_damagers;  ///< enemies that did so while it carried a flag
-    std::set<std::uint64_t> spotters;          ///< marker owners and wrist lasers that marked it this life
+    std::set<std::uint64_t> spotters;          ///< marker owners that marked it this life
     std::set<std::uint64_t> spotters_credited; ///< spotters already credited for this life
     bool carried_flag = false;                 ///< grabbed a flag of another team this life
 };
@@ -326,8 +326,7 @@ struct StatsStepInputs {
 ///      `tick <= current - k_damage_window` are dropped and the remaining sum replaces that
 ///      attacker's best_damage_window when unset or larger (tick = current, other = 0).
 ///   3. Spotting: each deployable of `in.after` with `marked_agent` set adds its owner to
-///      `lives[marked].spotters`, and each agent of `in.after` with `look.laser_mark` set adds
-///      itself to `lives[mark].spotters`, when the spotter is an enemy of the marked agent.
+///      `lives[marked].spotters` when the owner is an enemy of the marked agent.
 ///   4. Flags, per FlagEvent in order. The event's flag is the lowest index i with
 ///      `spawn.team_id == flag_team` whose state matches (grabbed: `after` holder == agent;
 ///      captured/dropped/thrown: `before` holder == agent; returned: `after` k_home), else the
@@ -570,7 +569,7 @@ struct MatchSummaryTag {
   - Assists: damager A, killer B -> A assists; A damaged the victim, the victim died and respawned, B kills it -> no assist for A; self-kill -> every damager assists; a teammate's damage never makes an assist.
   - Carrier: victim grabbed an enemy flag, threw it to a teammate, then is killed -> carrier kill; damage while carrying by C, kill by B -> C carrier-assists; damage before the grab -> no carrier assist.
   - Flags: stand grab -> grabs, speed in both highlights, run started; drop + teammate grab + capture -> conversion for the capturer, capture assist for the first carrier, none for the capturer; return clears the run (a later capture of a grab from a dropped spot gives no conversion); a grab of a dropped flag adds no grab.
-  - Spotting: marked enemy grabs the spotter's flag -> one spotted carrier; a second grab in the same life -> none; a new life -> counts again; a teammate's marker on an ally -> nothing; a wrist-laser `laser_mark` on the grabber credits the lasering agent the same way; marker and laser of the same spotter on one life credit once.
+  - Spotting: marked enemy grabs the spotter's flag -> one spotted carrier; a second grab in the same life -> none; a new life -> counts again; a teammate's marker on an ally -> nothing; two markers of the same owner on one life credit once.
   - Role kills: victim within / just outside `k_near_flag_radius` of the enemy flag (carried by the killer's teammate) and of the own flag; kill at exactly `k_grab_window` after a stand grab counts, one tick later does not.
   - Damage window: damage at t and at t + window - 1 tick sums; at t + window it does not.
   - Midair: distance from muzzle to impact; a midair kill finished by the round's own blast uses the attributed event's round.
@@ -605,7 +604,7 @@ struct MatchSummaryTag {
 7. `net/messages`: `k_match_summary`, codec, `k_max_summary_rows` + tests.
 8. `GameHost` broadcast + record feed + `isRecordedMessage`; net session test.
 9. `MatchSummaryTag`, `SessionView` fields, `setMatchSummary`/`clearMatchSummaries` (called where `resetRounds` is), `applyViewMessage`, local and host mains; the smoke scenario.
-The whole plan needs PLAN-laser-mark landed (step 3's spotting reads `AgentLook::laser_mark`). Steps 1-2 are independent; 3 needs 1-2; 4 needs 2; 5 is independent of 1-4; 6 needs 3-5; 7 needs 2; 8 needs 6-7; 9 needs 7-8. Each step leaves a green tree.
+Steps 1-2 are independent; 3 needs 1-2; 4 needs 2; 5 is independent of 1-4; 6 needs 3-5; 7 needs 2; 8 needs 6-7; 9 needs 7-8. Each step leaves a green tree.
 Parallel with other plans: none of this series (mode-scoring edits `rules/match.*` and `GameServer` too). Disjoint from render/animation work.
 
 ## Open questions
