@@ -17,3 +17,17 @@ py_test(
     # incompatible rather than failing `bazel test //...`.
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# The generator's construction rules, tested from its docstrings.
+py_test(
+    name = "make_logo_test",
+    srcs = [
+        "make_logo.py",
+        "make_logo_test.py",
+    ],
+    legacy_create_init = False,
+    main = "make_logo_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
