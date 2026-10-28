@@ -395,6 +395,21 @@ cc_test(
 
 # The large weapon drawn tilted onto its ballistic
 # launch, solved at most once per sim tick, and the crosshair's launch elevation.
+# Other agents' predicted paths kept across ticks (the overlays worker's path cache).
+cc_library(
+    name = "agent_path_cache",
+    srcs = ["agent_path_cache.cpp"],
+    hdrs = ["agent_path_cache.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/preview",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+    ],
+)
+
 cc_library(
     name = "ballistic_tilt",
     srcs = ["ballistic_tilt.cpp"],
