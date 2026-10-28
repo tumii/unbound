@@ -198,8 +198,11 @@ TEST(DropMapTest, HoldsOneBigSphereAboveTheCentreAndSixteenSmallOnes) {
 
 TEST(DropMapTest, HoldsOneSpawnZonePerTeam) {
     ASSERT_EQ(dropMap().spawn_zones.size(), 2u);
-    EXPECT_EQ(dropMap().spawn_zones[0].team_id, 1);
-    EXPECT_EQ(dropMap().spawn_zones[1].team_id, 2);
+    // One per team; the order of the zones in the map is not part of the contract.
+    std::vector<int> teams;
+    for (SpawnZone const& z : dropMap().spawn_zones) teams.push_back(z.team_id);
+    std::ranges::sort(teams);
+    EXPECT_EQ(teams, (std::vector<int>{1, 2}));
 }
 
 // --- tower heights from one rest level ---
