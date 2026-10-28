@@ -16,15 +16,20 @@ struct ClearanceHit {
 /// \brief Distance from `start_mm` along unit `direction` to the first solid map sample.
 /// \pre `direction` is a unit vector; `range_mm > 0`; `step_mm > 0`; `probe_mm >= 0`.
 /// \detail Samples p_0 = start + direction*probe_mm, then p_k = start + direction*k*step_mm for
-///   k = 1..floor(range_mm/step_mm). A sample is solid iff its z lies within (inclusive) a
-///   solidIntervals interval at its (x, y) -- a nullopt bound is unbounded -- or
-///   structureContainsPoint holds for any map structure. Returns the first solid sample's k*step
-///   (0 for p_0); `hit == false` when none is solid. A sample outside the map's horizontal bounds
-///   is NOT air: solidIntervals clamps (x, y) to the nearest edge column and reports that
-///   column's solidity, so a cast marching past the map edge keeps reading the edge column, not
-///   empty space. Pure -- a function of (map, start, direction) only.
-///   Structures whose `structureBounds` the sampled segment cannot reach are skipped without
-///   changing the result. Safe to call from several threads at once.
+///   k = 1..floor(range_mm/step_mm). A sample is solid iff pointInSolidColumn(map, its x, y, z)
+///   holds or structureContainsPoint holds for any map structure. Returns the first solid
+///   sample's k*step (0 for p_0); `hit == false` when none is solid. A sample outside the map's
+///   horizontal bounds is NOT air: the column reads the nearest edge column's solidity, so a cast
+///   marching past the map edge keeps reading the edge column, not empty space. Pure -- a
+///   function of (map, start, direction, range_mm, step_mm, probe_mm) only.
+///   The result is exactly that of testing every sample against its column and every structure;
+///   the march only leaves out tests that cannot hold. A structure is tested only at samples on
+///   the stretch of the march that meets its `structureBounds` grown by 1 mm per face. A
+///   sample's column is not tested when the sample lies in a clear terrain square: inside the
+///   lattice of layer 0's grid, on a map whose layers all share that grid (or have none), with
+///   no region-index entry at the square's four corner vertices, and with the sample's z outside
+///   the solid envelope its layers' corner heights bound. Safe to call from several threads at
+///   once.
 [[nodiscard]] ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
                                           Vec3<double> const& direction, double range_mm,
                                           double step_mm, double probe_mm);
