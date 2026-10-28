@@ -30,9 +30,11 @@ struct WeaponStats {
         weapon::WeaponCategoryType::k_melee;  ///< `weapon::describe(type).category`.
     weapon::DamageProfile profile =
         weapon::DamageProfile::k_explosive;  ///< `weapon::describe(type).firing.profile`.
-    double dps = 0.0;                        ///< `nominalDps(type)`.
-    double shot_damage = 0.0;                ///< `nominalShotDamage(type)`.
-    double knockback_ns = 0.0;               ///< `nominalShotImpulse(type)` in N·s (kg·m/s).
+    // ISSUE 26-10-28-08 Loadout screen, browser loadout tab and signs show the rated DPS, not the
+    // sim's
+    double dps = 0.0;           ///< `nominalDps(type)`.
+    double shot_damage = 0.0;   ///< `nominalShotDamage(type)`.
+    double knockback_ns = 0.0;  ///< `nominalShotImpulse(type)` in N·s (kg·m/s).
     /// `weapon::describe(type).firing.pellets * 1e9 / fire_cooldown_ns`, 0 when `fire_cooldown ==
     /// 0`. The burst-interval rate, NOT `nominalDps`'s own magazine-cycle-averaged rate for a
     /// magazine weapon (unbound/game/weapon_rating.hpp's `nominalDps` already covers that number

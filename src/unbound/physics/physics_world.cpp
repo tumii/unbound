@@ -599,6 +599,7 @@ class AuthoredActions {
 
 }  // namespace
 
+// ISSUE 26-10-28-07 Held fire with a level view ignores the aim point's height after the first shot
 PlayerInputState heldInput(PlayerInputState const& input) {
     PlayerInputState held;
     held.controls.tick = input.controls.tick;

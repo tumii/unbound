@@ -747,6 +747,11 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Player card, Edit: the labels read "player color" and "effect color"; change the colour, save, Play local: the suit wears it.
   - Settings > game, change `speed_unit`, Save; record > recording, toggle `client_record_replays`, Save: both files are written under the active names (or the panel asks for a name over default).
   - Tutorial lock: on a set with `tutorial_completed = 0`, Play local, Play host and Connect are disabled at start-up with both locked notes; ticking the row in play > tutorial enables them.
+- P-CFG-24 Weapon tables: `bazel build //src/unbound/serve:info_page`, open `bazel-bin/src/unbound/serve/info.html`, Equipment → Weapons, at 1280 px wide, then 390 px (browser responsive mode). Not photographed by the scene viewer.
+  - Correct: every slot-weapon card's first column is `dps`; Disc S per shot reads `1 + 500`, ex-tip impaler `150 + 600 (0.5 s)`, shotgun `6 × 42`; the mortar and every grenade launcher show damage; TTK L ≤ M ≤ H in every row, two decimals, hits in brackets; railgun shows per shot and `(n)` hits; melee shows per-hit damage, blade hits; the grenade matrix shows damage in every non-rubber cell; at 390 px the tables scroll inside their card and the page does not scroll sideways.
+  - Wrong: empty damage cells for disc, mortar or launchers; `blast dmg` or `hit impulse` headers; page-level horizontal scroll.
+  - Over-corrected: TTK or damage on arm throwables, the ball launcher or the boom blaster; more than two decimals.
+  - Judge: the mortar's TTK L reads `0.00 s (1)` (flight excluded, point-blank shell unarmed in play; issue 26-10-28-10): acceptable on the page or misleading? Read the impaler, ex-tip impaler, disc and chaingun cards for the balance pass (issue 26-10-28-09).
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
   - (fix: `--flip-rows` in that map's README command, a regenerate).

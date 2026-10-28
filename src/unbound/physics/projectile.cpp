@@ -636,6 +636,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     if (rule.hard_fuse_due && motion_out == ProjectileMotion::k_free) should_despawn = true;
 
+    // ISSUE 26-10-28-06 A clamped session's point-blank direct hit deals less than the table
     // Clamped sessions keep projectiles on the playable plane; unclamped
     // (free-heading) rounds fly their true 3D trajectory.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
