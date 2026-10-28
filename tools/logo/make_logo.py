@@ -650,8 +650,7 @@ ICON_PATHS = {
         piece_d(("line", (8 * math.cos(a), 8 * math.sin(a)), (15 * math.cos(a), 15 * math.sin(a))))
         for a in (math.radians(30 + 60 * k) for k in range(6))
     ],
-    # ISSUE 26-10-28-06 Decide: loadouts "l" icon reads as a divider at 1x
-    "loadouts": ["M 0 -15 L 0 15"],
+    "loadouts": ["M -4.5 -15 L -4.5 6 A 9 9 0 0 0 4.5 15"],
     "info": ["M 0 15 L 0 -1", "M 0 -14 l 0 0.01"],
 }
 
@@ -672,7 +671,9 @@ def icon_svg(name):
     "icon-<name>-am", for those paths with the fixed fill ICON_ACCENT_FILL in every state.
     The record icon is the ring in currentColor and the centre dot in #e05555; the dot is
     a round dot at the icon origin (0, 0), drawn with the same stroke widths as the ring.
-    The loadouts icon is a lowercase "l": one vertical stem from y -15 to 15 with round caps."""
+    The loadouts icon is a lowercase "l" with a foot: one round-capped path, a vertical stem
+    from the top (y -15) that runs into a quarter circle of radius 9 and ends pointing right
+    (horizontal) at the bottom (y 15). The centre-line bounding box is centred on x 0."""
     prefix = f"icon-{name}"
     box = 'x="-24" y="-24" width="48" height="48"'
 
