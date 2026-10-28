@@ -969,6 +969,81 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     EXPECT_EQ(server.roundIndex(), 1u);
 }
 
+// The kill lands on the tick warmup goes live; a step that began in warmup is not folded, so the
+// rows are checked for identity, not for the kill. The PhaseTransitionsOnScoreLimit world: agent
+// 7's round already overlaps one-armor victim 2.
+GameServer killOnFirstTicks(std::int32_t warmup_s) {
+    WorldState initial;
+    initial.rules.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);
+    victim.spawn.agent_id = 2;
+    victim.live.vitals.armor = 1;
+    victim.live.vitals.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);
+    attacker.spawn.agent_id = 7;
+    initial.agents = {victim, attacker};
+    ProjectileState round;
+    round.spawn.owner = 7;
+    round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.live.prev_position = round.live.position;
+    initial.projectiles = {round};
+    GameServer server(makeFlatMap(), initial, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_arena;
+    rules.scoring = ScoringKind::k_kills;
+    rules.life = LifeKind::k_continuous;
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    rules.warmup_s = warmup_s;
+    rules.intermission_s = 5;
+    server.setModeRules(rules);
+    return server;
+}
+
+TEST(GameServerMatchStatsTest, AWarmupKillIsInNeitherTable) {
+    GameServer server = killOnFirstTicks(1000);
+    for (int t = 0; t < 30; ++t) server.tick();
+    ASSERT_EQ(server.match().phase, MatchPhase::k_warmup);
+    for (MatchStatsTable const* table : {&server.matchStats().match, &server.matchStats().map}) {
+        for (auto const& [id, row] : table->base) EXPECT_EQ(row.kills, 0) << id;
+    }
+}
+
+TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesTheMapTable) {
+    GameServer server = killOnFirstTicks(0);
+    std::vector<MatchSummary> summaries;
+    for (int t = 0; t < 30 && summaries.empty(); ++t) {
+        server.tick();
+        summaries = server.matchSummaries();
+    }
+    ASSERT_EQ(summaries.size(), 1u);
+    MatchSummary const& s = summaries[0];
+    EXPECT_EQ(s.kind, MatchSummaryKind::k_map);
+    EXPECT_EQ(s.mode, ModeKind::k_arena);
+    EXPECT_EQ(s.round_index, server.roundIndex());
+    EXPECT_EQ(s.tick, server.state().tick);
+    EXPECT_LE(s.rows.size(), k_max_summary_rows);
+    auto const killer = std::find_if(s.rows.begin(), s.rows.end(),
+                                     [](SummaryRow const& r) { return r.agent_id == 7; });
+    ASSERT_NE(killer, s.rows.end());
+    EXPECT_EQ(killer->name, server.nameOf(7));
+    EXPECT_TRUE(server.matchStats().map.base.empty());
+    EXPECT_TRUE(server.matchStats().map.rows.empty());
+    server.tick();
+    EXPECT_TRUE(server.matchSummaries().empty()) << "only the tick of the match end has one";
+}
+
+TEST(GameServerMatchStatsTest, SetModeRulesEmptiesTheMapTable) {
+    GameServer server = killOnFirstTicks(0);
+    server.tick();
+    ModeRules rules = server.modeRules();
+    rules.score_limit = 0;
+    server.setModeRules(rules);
+    EXPECT_TRUE(server.matchStats().map.base.empty());
+    EXPECT_TRUE(server.matchStats().map.rows.empty());
+}
+
 // live -> intermission driven purely by time_limit_s elapsing, in ticks (no
 // wall-clock).
 TEST(GameServerTest, PhaseTransitionsOnTimeLimit) {
