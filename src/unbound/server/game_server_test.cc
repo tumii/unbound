@@ -1366,9 +1366,9 @@ TEST(GameServerTest, ChooseAutoTeamPrefersTheTeamWithFewerPresentPlayers) {
         std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
         std::uint64_t const b = server.addAgent(makeAgent(2000.0, 1000.0));
         std::uint64_t const c = server.addAgent(makeAgent(4000.0, 1000.0));
-        ASSERT_TRUE(server.assignTeam(a, 1));
+        EXPECT_TRUE(server.assignTeam(a, 1));
         ASSERT_TRUE(server.assignTeam(b, 1));
-        ASSERT_TRUE(server.assignTeam(c, 2));
+        EXPECT_TRUE(server.assignTeam(c, 2));
         EXPECT_EQ(server.chooseAutoTeam({}), 2) << "team 1 has two, team 2 has one";
     }
     {
@@ -1377,9 +1377,9 @@ TEST(GameServerTest, ChooseAutoTeamPrefersTheTeamWithFewerPresentPlayers) {
         std::uint64_t const a = server.addAgent(makeAgent(0.0, 1000.0));
         std::uint64_t const b = server.addAgent(makeAgent(2000.0, 1000.0));
         std::uint64_t const c = server.addAgent(makeAgent(4000.0, 1000.0));
-        ASSERT_TRUE(server.assignTeam(a, 1));
-        ASSERT_TRUE(server.assignTeam(b, 2));
-        ASSERT_TRUE(server.assignTeam(c, 2));
+        EXPECT_TRUE(server.assignTeam(a, 1));
+        EXPECT_TRUE(server.assignTeam(b, 2));
+        EXPECT_TRUE(server.assignTeam(c, 2));
         EXPECT_EQ(server.chooseAutoTeam({}), 1) << "team 1 has one, team 2 has two";
     }
 }
@@ -1884,8 +1884,8 @@ TEST(GameServerTest, QueueIsInertForModesThatAreNotRoundBased) {
         std::uint64_t const b = server.addAgent(makeAgent(3000.0, 1000.0));
         std::uint64_t const c = server.addAgent(makeAgent(6000.0, 1000.0));
         if (kind == ModeKind::k_tdm) {
-            ASSERT_TRUE(server.assignTeam(a, 1));
-            ASSERT_TRUE(server.assignTeam(b, 2));
+            EXPECT_TRUE(server.assignTeam(a, 1));
+            EXPECT_TRUE(server.assignTeam(b, 2));
             ASSERT_TRUE(server.assignTeam(c, 1));
         }
         server.joinQueue(a);
@@ -5278,6 +5278,191 @@ TEST(GameServerMatchStatsTest, ADuelSetEndGivesAMatchSummaryWithoutAwardsAndKeep
     auto const& map_base = server.matchStats().map.base;
     ASSERT_TRUE(map_base.contains(a)) << "the map table outlives a set";
     EXPECT_GE(map_base.at(a).kills, 1);
+}
+
+// ============================================================================
+// k_lives spawn gate, forfeit, isDuelist, map summaries
+// ============================================================================
+
+// A live k_lives match: `a` on team 1, `b` and `c` on team 2, `lives` per team.
+struct LivesMatch {
+    GameServer server{makeFlatMap(), Slice{}, 512};
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+    std::uint64_t c = 0;
+
+    explicit LivesMatch(std::uint32_t lives, std::int32_t warmup_s = 0) {
+        ModeRules rules = rulesFor(ModeKind::k_tdm);
+        EXPECT_EQ(rules.scoring, ScoringKind::k_lives);
+        rules.score_limit = lives;
+        rules.warmup_s = warmup_s;
+        rules.time_limit_s = 0;
+        server.setModeRules(rules);
+        a = server.addAgent(makeAgent(0.0, 0.0));
+        b = server.addAgent(makeAgent(3000.0, 0.0));
+        c = server.addAgent(makeAgent(6000.0, 0.0));
+        EXPECT_TRUE(server.assignTeam(a, 1));
+        EXPECT_TRUE(server.assignTeam(b, 2));
+        EXPECT_TRUE(server.assignTeam(c, 2));
+        for (std::uint64_t const id : {a, b, c}) {
+            if (!hasAgent(server.state(), id)) server.resetAgent(id, makeAgent(0.0, 0.0));
+        }
+        server.tick();
+    }
+};
+
+TEST(GameServerLivesTest, AnAgentOfATeamOutOfLivesGetsNoBodyInLive) {
+    LivesMatch f(1);
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_live);
+    ASSERT_TRUE(f.server.killAgent(f.b));
+    f.server.tick();
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_live) << "c still stands for team 2";
+    ASSERT_EQ(f.server.teamScores()[2], 0);
+
+    std::optional<SpawnRefusal> const refusal = f.server.spawnRefusalFor(f.b);
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_EQ(refusal->team_id, 2);
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
+    EXPECT_FALSE(hasAgent(f.server.state(), f.b));
+}
+
+TEST(GameServerLivesTest, ALivingAgentOfATeamOutOfLivesMayStillBeReset) {
+    LivesMatch f(1);
+    ASSERT_TRUE(f.server.killAgent(f.b));
+    f.server.tick();
+    ASSERT_EQ(f.server.teamScores()[2], 0);
+    EXPECT_FALSE(f.server.spawnRefusalFor(f.c).has_value());
+    f.server.resetAgent(f.c, makeAgent(9000.0, 0.0));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.c));
+}
+
+TEST(GameServerLivesTest, WarmupNeverRefusesABody) {
+    LivesMatch f(0, 600);  // zero lives, but the match is still in warmup
+    ASSERT_EQ(f.server.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(f.server.killAgent(f.b));
+    f.server.tick();
+    EXPECT_FALSE(f.server.spawnRefusalFor(f.b).has_value());
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.b));
+}
+
+ModeRules warmDuelRules() {
+    ModeRules rules = rulesFor(ModeKind::k_duel);
+    rules.warmup_s = 600;
+    return rules;
+}
+
+TEST(GameServerForfeitTest, TheFirstTwoLadderEntriesAreTheDuelists) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    for (std::uint64_t const id : {a, b, c}) server.joinQueue(id);
+    EXPECT_TRUE(server.isDuelist(a));
+    EXPECT_TRUE(server.isDuelist(b));
+    EXPECT_FALSE(server.isDuelist(c));
+    EXPECT_FALSE(server.isDuelist(999));
+}
+
+TEST(GameServerForfeitTest, NobodyIsADuelistInAContinuousMode) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(rulesFor(ModeKind::k_tdm));
+    std::uint64_t const a = server.addAgent(makeAgent(0.0, 0.0));
+    server.joinQueue(a);
+    EXPECT_FALSE(server.isDuelist(a));
+    EXPECT_FALSE(server.forfeit(a));
+}
+
+TEST(GameServerForfeitTest, AWarmupForfeitHandsTheSlotToTheNextEntrant) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    std::uint64_t const c = server.addAgent(makeDuelist(6000.0));
+    for (std::uint64_t const id : {a, b, c}) server.joinQueue(id);
+    server.tick();
+    EXPECT_FALSE(server.forfeit(c)) << "a waiting entrant has no slot to give up";
+    EXPECT_TRUE(server.forfeit(a));
+    server.tick();
+    EXPECT_FALSE(server.isDuelist(a));
+    EXPECT_TRUE(server.isDuelist(c));
+    EXPECT_EQ(server.teamOf(a), k_spectator_team);
+}
+
+TEST(GameServerForfeitTest, ALiveForfeitIsRefused) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(instantDuelRules(3));
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+    EXPECT_FALSE(server.forfeit(a));
+    EXPECT_TRUE(server.isDuelist(a));
+}
+
+// A duel of a, b (and c waiting), score_limit 1, both duelists re-bodied whenever they may.
+struct MapDuel {
+    GameServer server{makeFlatMap(), Slice{}, 512};
+    std::vector<std::uint64_t> ids;
+
+    MapDuel(std::uint32_t match_limit, std::uint32_t map_time_limit_s, int entrants) {
+        ModeRules rules = instantDuelRules(1);
+        rules.warmup_s = 1;
+        rules.match_limit = match_limit;
+        rules.map_time_limit_s = map_time_limit_s;
+        server.setModeRules(rules);
+        for (int i = 0; i < entrants; ++i) {
+            ids.push_back(server.addAgent(makeDuelist(3000.0 * i)));
+            server.joinQueue(ids.back());
+        }
+    }
+    void rebody() {
+        for (std::size_t i = 0; i < ids.size(); ++i) {
+            if (server.isDuelist(ids[i]) && !hasAgent(server.state(), ids[i])) {
+                server.resetAgent(ids[i], makeDuelist(3000.0 * static_cast<double>(i)));
+            }
+        }
+    }
+};
+
+std::vector<MatchSummaryKind> summaryKinds(GameServer const& server) {
+    std::vector<MatchSummaryKind> out;
+    for (MatchSummary const& s : server.matchSummaries()) out.push_back(s.kind);
+    return out;
+}
+
+TEST(GameServerMapTest, AMapEndingBySetsSummarisesTheSetThenTheMap) {
+    MapDuel duel(1, 0, 2);
+    std::vector<MatchSummaryKind> kinds;
+    for (int t = 0; t < 2000 && kinds.empty(); ++t) {
+        duel.rebody();
+        if (duel.server.match().phase == MatchPhase::k_live &&
+            hasAgent(duel.server.state(), duel.ids[1])) {
+            ASSERT_TRUE(duel.server.killAgent(duel.ids[1]));
+        }
+        duel.server.tick();
+        kinds = summaryKinds(duel.server);
+    }
+    EXPECT_EQ(kinds,
+              (std::vector<MatchSummaryKind>{MatchSummaryKind::k_match, MatchSummaryKind::k_map}));
+    EXPECT_TRUE(duel.server.match().map_over);
+}
+
+TEST(GameServerMapTest, AMapEndingByTheClockSummarisesOnlyTheMap) {
+    MapDuel duel(0, 2, 3);
+    std::vector<MatchSummaryKind> kinds;
+    for (int t = 0; t < 2000 && kinds.empty(); ++t) {
+        duel.rebody();
+        duel.server.tick();
+        kinds = summaryKinds(duel.server);
+    }
+    EXPECT_EQ(kinds, (std::vector<MatchSummaryKind>{MatchSummaryKind::k_map}));
+    EXPECT_TRUE(duel.server.match().map_over);
 }
 
 }  // namespace
