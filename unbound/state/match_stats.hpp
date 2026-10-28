@@ -155,8 +155,8 @@ struct Award {
     [[nodiscard]] bool operator==(Award const&) const = default;
 };
 
-/// \brief Whether a summary closes a match (a duel set) or a map (a CTF/TDM match, or a duel's
-///   last set).
+/// \brief Whether a summary closes a match (k_match: a round-based mode's match, e.g. a duel set)
+///   or a map (k_map: a continuous mode's match, e.g. CTF or TDM).
 enum class MatchSummaryKind : std::uint8_t { k_match, k_map };
 
 /// \brief One player's row of a summary.

@@ -13,25 +13,25 @@ struct Candidate {
     StatHighlight moment;
 };
 
-/// \brief The highlight a highlight kind reads, or null for a count or ratio kind.
-StatHighlight const* highlightOf(AwardKind kind, MatchStatsRow const& stats) {
+/// \brief The highlight a highlight kind reads, or empty for a count or ratio kind.
+std::optional<StatHighlight> highlightOf(AwardKind kind, MatchStatsRow const& stats) {
     switch (kind) {
         case AwardKind::k_fastest_grab:
-            return &stats.fastest_grab;
+            return stats.fastest_grab;
         case AwardKind::k_slowest_grab:
-            return &stats.slowest_grab;
+            return stats.slowest_grab;
         case AwardKind::k_quickest_conversion:
-            return &stats.quickest_conversion;
+            return stats.quickest_conversion;
         case AwardKind::k_longest_conversion:
-            return &stats.longest_conversion;
+            return stats.longest_conversion;
         case AwardKind::k_longest_midair_kill:
-            return &stats.longest_midair_kill;
+            return stats.longest_midair_kill;
         case AwardKind::k_longest_midair_hit:
-            return &stats.longest_midair_hit;
+            return stats.longest_midair_hit;
         case AwardKind::k_best_damage_window:
-            return &stats.best_damage_window;
+            return stats.best_damage_window;
         default:
-            return nullptr;
+            return std::nullopt;
     }
 }
 
@@ -43,7 +43,7 @@ bool smallestWins(AwardKind kind) {
 
 /// \brief `row`'s standing for `kind`, empty when it does not qualify (pickAwards's rules).
 std::optional<Candidate> candidateOf(AwardKind kind, SummaryRow const& row) {
-    if (StatHighlight const* highlight = highlightOf(kind, row.stats)) {
+    if (std::optional<StatHighlight> const highlight = highlightOf(kind, row.stats)) {
         if (!highlight->set) return std::nullopt;
         return Candidate{highlight->value, *highlight};
     }

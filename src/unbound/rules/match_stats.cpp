@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -36,18 +37,28 @@ bool isEnemy(MatchState const& match, std::uint64_t a, std::uint64_t b) {
     return team_a != team_b || team_a == 0;
 }
 
-/// \brief The agent with `id` in `world`, or null.
-PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
+/// \brief The agent with `id` in `world`, or empty.
+std::optional<std::reference_wrapper<PlayerState const>> findAgent(WorldState const& world,
+                                                                   std::uint64_t id) {
     auto const it = std::ranges::find(
         world.agents, id, [](PlayerState const& agent) { return agent.spawn.agent_id; });
-    return it == world.agents.end() ? nullptr : &*it;
+    if (it == world.agents.end()) return std::nullopt;
+    return std::cref(*it);
+}
+
+/// \brief The agent with `id` in `first`, else in `second`, else empty.
+std::optional<std::reference_wrapper<PlayerState const>> findAgentIn(WorldState const& first,
+                                                                     WorldState const& second,
+                                                                     std::uint64_t id) {
+    auto agent = findAgent(first, id);
+    return agent.has_value() ? agent : findAgent(second, id);
 }
 
 /// \brief `id`'s position from `in.before`, else from `in.after`, else empty.
 std::optional<Vec3Point<ExactLength>> positionOf(StatsStepInputs const& in, std::uint64_t id) {
-    if (PlayerState const* agent = findAgent(in.before, id)) return agent->live.body.position;
-    if (PlayerState const* agent = findAgent(in.after, id)) return agent->live.body.position;
-    return std::nullopt;
+    auto const agent = findAgentIn(in.before, in.after, id);
+    if (!agent.has_value()) return std::nullopt;
+    return agent->get().live.body.position;
 }
 
 /// \brief The 3D distance between two points in mm, as a double.
@@ -218,11 +229,10 @@ void foldGrab(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent c
     }
     run.stand_grab_tick = now;
     run.carriers = {grabber};
-    PlayerState const* agent = findAgent(in.after, grabber);
-    if (agent == nullptr) agent = findAgent(in.before, grabber);
+    auto const agent = findAgentIn(in.after, in.before, grabber);
     std::int64_t speed = 0;
-    if (agent != nullptr) {
-        auto const& v = agent->live.body.velocity;
+    if (agent.has_value()) {
+        auto const& v = agent->get().live.body.velocity;
         auto const x = static_cast<double>(v.x.numerical_value_in(mm / s));
         auto const y = static_cast<double>(v.y.numerical_value_in(mm / s));
         auto const z = static_cast<double>(v.z.numerical_value_in(mm / s));
@@ -368,7 +378,7 @@ void pruneMemory(StatsMemory& memory, StatsStepInputs const& in) {
     std::erase_if(memory.rounds,
                   [&](auto const& entry) { return !projectiles.contains(entry.first); });
     std::erase_if(memory.lives,
-                  [&](auto const& entry) { return findAgent(in.after, entry.first) == nullptr; });
+                  [&](auto const& entry) { return !findAgent(in.after, entry.first).has_value(); });
     memory.flag_runs.resize(in.after.flags.size());
     std::erase_if(memory.damage_windows, [](auto const& entry) { return entry.second.empty(); });
 }
@@ -376,10 +386,21 @@ void pruneMemory(StatsMemory& memory, StatsStepInputs const& in) {
 }  // namespace
 
 bool countsForAccuracy(weapon::WeaponType weapon) {
-    if (weapon == weapon::WeaponType::k_protector) return false;
-    weapon::PayloadType const kind = weapon::payload(weapon);
-    return kind == weapon::PayloadType::k_explosive || kind == weapon::PayloadType::k_kinetic ||
-           kind == weapon::PayloadType::k_impulse || kind == weapon::PayloadType::k_shock;
+    auto const& row = weapon::describe(weapon);
+    if (row.category == weapon::WeaponCategoryType::k_melee) return false;
+    switch (row.projectile) {
+        case weapon::ProjectileType::k_none:
+        case weapon::ProjectileType::k_grapple_hook:
+        case weapon::ProjectileType::k_flag:
+        case weapon::ProjectileType::k_mine:
+        case weapon::ProjectileType::k_shockwave:
+            return false;
+        default:
+            break;
+    }
+    return row.payload != weapon::PayloadType::k_rubber &&
+           row.payload != weapon::PayloadType::k_deployable_protector &&
+           row.payload != weapon::PayloadType::k_deployable_marker;
 }
 
 void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in) {
@@ -438,6 +459,7 @@ void resetMatchStatsTable(MatchStatsTable& table) {
 }
 
 void clearStatsMemoryWindows(StatsMemory& memory) {
+    memory.lives.clear();
     memory.damage_windows.clear();
     memory.last_grab_by_team.fill(std::nullopt);
     memory.last_grab_of_team.fill(std::nullopt);

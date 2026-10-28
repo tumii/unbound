@@ -622,7 +622,7 @@ TEST(MatchStatsResetTest, ResettingATableEmptiesBaseAndRows) {
     EXPECT_TRUE(table.rows.empty());
 }
 
-TEST(MatchStatsResetTest, ClearingWindowsKeepsRoundsLivesAndRuns) {
+TEST(MatchStatsResetTest, ClearingWindowsEmptiesLivesAndKeepsRoundsAndRuns) {
     StatsMemory memory;
     memory.rounds[11] = RoundOrigin{};
     memory.lives[1] = LifeRecord{};
@@ -635,7 +635,7 @@ TEST(MatchStatsResetTest, ClearingWindowsKeepsRoundsLivesAndRuns) {
     for (auto const& t : memory.last_grab_by_team) EXPECT_FALSE(t.has_value());
     for (auto const& t : memory.last_grab_of_team) EXPECT_FALSE(t.has_value());
     EXPECT_EQ(memory.rounds.size(), 1u);
-    EXPECT_EQ(memory.lives.size(), 1u);
+    EXPECT_TRUE(memory.lives.empty());
     EXPECT_EQ(memory.flag_runs.size(), 2u);
 }
 
