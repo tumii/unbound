@@ -322,9 +322,9 @@ def header(full, mark):
         "#pragma once\n\n"
         "namespace unbound {\n\n"
         "/// \\brief The unbound logo (shield and word) as an inline SVG document.\n"
-        f'inline constexpr char const* k_logo_svg = R"SVG({full.rstrip()})SVG";\n\n'
+        f'inline constexpr char const* k_logo_svg =\n    R"SVG({full.rstrip()})SVG";\n\n'
         "/// \\brief The unbound shield alone (no word) as an inline SVG document.\n"
-        f'inline constexpr char const* k_logo_mark_svg = R"SVG({mark.rstrip()})SVG";\n\n'
+        f'inline constexpr char const* k_logo_mark_svg =\n    R"SVG({mark.rstrip()})SVG";\n\n'
         "}  // namespace unbound\n"
     )
 

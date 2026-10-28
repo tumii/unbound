@@ -491,7 +491,7 @@ def render_timeline(entries):
 
 def logo_svg(hpp_path):
     text = pathlib.Path(hpp_path).read_text(encoding='utf-8')
-    match = re.search(r'k_logo_svg = R"SVG\((.*?)\)SVG"', text, re.S)
+    match = re.search(r'k_logo_svg =\s*R"SVG\((.*?)\)SVG"', text, re.S)
     if not match:
         sys.exit(f'{hpp_path}: no k_logo_svg R"SVG(...)SVG" literal')
     return match.group(1)
