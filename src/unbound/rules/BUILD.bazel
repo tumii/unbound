@@ -244,3 +244,39 @@ cc_library(
         "//unbound/state:match_stats",
     ],
 )
+
+cc_test(
+    name = "match_stats_test",
+    srcs = ["match_stats_test.cc"],
+    deps = [
+        ":match_stats",
+        ":stats",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:deployable",
+        "//unbound/game:flag",
+        "//unbound/state:agent",
+        "//unbound/state:deployable",
+        "//unbound/state:events",
+        "//unbound/state:flag",
+        "//unbound/state:match",
+        "//unbound/state:match_stats",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "awards_test",
+    srcs = ["awards_test.cc"],
+    deps = [
+        ":awards",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:game_mode",
+        "//unbound/state:match_stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
