@@ -144,6 +144,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/state:match_stats",
         ":fragment",
         ":messages",
         "//src/unbound/overview",
