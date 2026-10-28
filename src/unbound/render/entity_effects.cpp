@@ -35,13 +35,17 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/jet_ground_effect.hpp"
 #include "unbound/kinematics/rope.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -448,26 +452,96 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 void addCourseProp(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::CourseProp const& prop, std::int64_t now_ns,
                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
-    if (prop.suit.has_value()) {
-        unbound::Capsule const capsule = unbound::suitCapsule(*prop.suit);
-        double const radius_mm = capsule.radius_mm.numerical_value_in(unbound::mm);
-        double const half_length_mm =
-            0.5 * capsule.segment_length_mm.numerical_value_in(unbound::mm);
-        unbound::render3d::Vec3 const center{prop.center_mm.x, prop.center_mm.y, prop.center_mm.z};
-        unbound::render3d::Vec3 const up{0.0, 0.0, 1.0};
-        SDL_FColor const color{k_course_prop_suit_color.r, k_course_prop_suit_color.g,
-                               k_course_prop_suit_color.b, k_course_prop_suit_color.a};
-        entity_renderer.addTranslucentOrientedCylinder(center, up, radius_mm, half_length_mm,
-                                                       color);
-        entity_renderer.addTranslucentSphere(center + (up * half_length_mm), radius_mm, color);
-        entity_renderer.addTranslucentSphere(center - (up * half_length_mm), radius_mm, color);
-        return;
+    using unbound::render3d::Vec3;
+    Vec3 const center{prop.center_mm.x, prop.center_mm.y, prop.center_mm.z};
+    Vec3 const world_up{0.0, 0.0, 1.0};
+    SDL_FColor const outline_color{k_course_prop_outline_color.r, k_course_prop_outline_color.g,
+                                   k_course_prop_outline_color.b, k_course_prop_outline_color.a};
+    unbound::weapon::WeaponType const w = prop.weapon;
+    switch (coursePropFigure(prop)) {
+        case CoursePropFigure::k_none:
+            break;
+        case CoursePropFigure::k_suit: {
+            unbound::Capsule const capsule = unbound::suitCapsule(*prop.suit);
+            double const radius_mm = capsule.radius_mm.numerical_value_in(unbound::mm);
+            double const half_length_mm =
+                0.5 * capsule.segment_length_mm.numerical_value_in(unbound::mm);
+            SDL_FColor const color{k_course_prop_suit_color.r, k_course_prop_suit_color.g,
+                                   k_course_prop_suit_color.b, k_course_prop_suit_color.a};
+            entity_renderer.addTranslucentOrientedCylinder(center, world_up, radius_mm,
+                                                           half_length_mm, color);
+            entity_renderer.addTranslucentSphere(center + (world_up * half_length_mm), radius_mm,
+                                                 color);
+            entity_renderer.addTranslucentSphere(center - (world_up * half_length_mm), radius_mm,
+                                                 color);
+            break;
+        }
+        case CoursePropFigure::k_gun: {
+            unbound::WeaponPartPoses const parts = coursePropParts(prop, now_ns);
+            SDL_FColor const color = w == unbound::weapon::WeaponType::k_grapple
+                                         ? k_grapple_line_color
+                                         : color_for_weapon(w);
+            for (std::size_t j = 0; j < parts.count; ++j) {
+                addWeaponPart(entity_renderer, parts.parts[j], color);
+            }
+            break;
+        }
+        case CoursePropFigure::k_grenade:
+            entity_renderer.addSphere(center,
+                                      projectileHeadRenderRadiusMm(unbound::weapon::projectile(w))
+                                              .numerical_value_in(unbound::mm) *
+                                          k_course_prop_scale,
+                                      color_for_weapon(w));
+            break;
+        case CoursePropFigure::k_hover_mine: {
+            HoverMineDiscAxes const axes = hoverMineDiscAxes(hoverMinePose(now_ns, 0));
+            double const mine_radius_mm = unbound::toMillimetersF64(unbound::k_mine_radius_mm);
+            double const half_thickness_mm =
+                unbound::toMillimetersF64(unbound::k_mine_half_thickness_mm) * 0.5;
+            SDL_FColor const color = mineCoreColor(unbound::weapon::payload(w));
+            entity_renderer.addOrientedCylinder(center, toRenderDir(axes.horizontal),
+                                                mine_radius_mm, half_thickness_mm, color);
+            entity_renderer.addOrientedCylinder(center, toRenderDir(axes.vertical), mine_radius_mm,
+                                                half_thickness_mm, color);
+            break;
+        }
+        case CoursePropFigure::k_placed: {
+            unbound::DeployableState deployable;
+            if (w == unbound::weapon::WeaponType::k_protector) {
+                deployable.spawn.kind = unbound::DeployableKind::k_protector_turret;
+                deployable.live.hitpoints =
+                    unbound::extension<unbound::weapon::Protector>(w)->hitpoints;
+            } else if (w == unbound::weapon::WeaponType::k_marker) {
+                deployable.spawn.kind = unbound::DeployableKind::k_marker_turret;
+                deployable.live.hitpoints =
+                    unbound::extension<unbound::weapon::Marker>(w)->hitpoints;
+            } else {
+                deployable.spawn.kind = unbound::DeployableKind::k_mine;
+                deployable.live.hitpoints = unbound::k_mine_hitpoints;
+                deployable.spawn.payload = unbound::weapon::payload(w);
+            }
+            deployable.spawn.half_extents = unbound::deployableHalfExtents(deployable.spawn.kind);
+            deployable.spawn.hitpoints_max = deployable.live.hitpoints;
+            deployable.spawn.mine_hovers = false;
+            unbound::WeaponBoxPose frame = coursePropEnvelope(prop, now_ns);
+            frame.half_extents = unbound::Vec3<unbound::Length>{deployable.spawn.half_extents.x,
+                                                                deployable.spawn.half_extents.y,
+                                                                deployable.spawn.half_extents.z};
+            deployable.live.aim_yaw =
+                unbound::yawToQuantum(std::atan2(frame.forward.y, frame.forward.x));
+            addDeployableModel(entity_renderer, deployable, frame, now_ns, outline_color,
+                               outline_color);
+            break;
+        }
     }
-    if (prop.weapon == unbound::weapon::WeaponType::k_none) return;
-    unbound::WeaponPartPoses const parts = coursePropParts(prop, now_ns);
-    SDL_FColor const color = color_for_weapon(prop.weapon);
-    for (std::size_t j = 0; j < parts.count; ++j) {
-        addWeaponPart(entity_renderer, parts.parts[j], color);
+    Vec3 const forward{1.0, 0.0, 0.0};
+    Vec3 const right{0.0, 1.0, 0.0};
+    float const glow = unbound::render::glowForAlpha(unbound::render::GlowLevel::k_bright, 1.0F);
+    for (CourseOutlineBar const& bar : coursePropOutline(prop)) {
+        entity_renderer.addOrientedBox(
+            Vec3{bar.center_mm.x, bar.center_mm.y, bar.center_mm.z},
+            Vec3{bar.half_extents_mm.y, bar.half_extents_mm.z, bar.half_extents_mm.x}, forward,
+            right, world_up, outline_color, glow);
     }
 }
 

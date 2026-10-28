@@ -124,6 +124,11 @@ struct TutorialProp {
     std::uint8_t weapon = 0;
     std::uint8_t suit = 0;
     bool is_suit = false;
+    /// \brief Half the booth zone's footprint AABB in x and y, mm: the floor outline's extent; 0 =
+    ///   no outline.
+    double half_x_mm = 0.0, half_y_mm = 0.0;
+    /// \brief The booth zone's z_span min, mm: the floor the outline lies on.
+    double floor_z_mm = 0.0;
 };
 
 /// \brief A glowing disc the 3D view draws for the course (render/renderer_api.hpp's
@@ -189,7 +194,8 @@ struct TutorialView {
     /// \brief One prop per live booth (tutorial/course.hpp's booths(), in that order; the light
     ///   armour only while the ego is not light), from the first view on once booths are live
     ///   (the active phase is k_booths or later, or `completed`); empty before that and outside a
-    ///   tutorial. Centre: the booth zone's footprint AABB centre in x/y, its z_span min + 1.2 m.
+    ///   tutorial. Centre: the booth zone's footprint AABB centre in x/y, its z_span min + 1.2 m;
+    ///   half_x_mm / half_y_mm: half that AABB's x / y extent; floor_z_mm: the z_span min.
     std::vector<TutorialProp> props;
     /// \brief The front of the director's popup queue (TutorialDirector::afterTick): the oldest
     ///   raised kind the shell has not reported dismissed (TutorialAppState::popups_dismissed),

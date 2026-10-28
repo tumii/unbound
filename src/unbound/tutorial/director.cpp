@@ -896,6 +896,9 @@ void TutorialDirector::rebuildView() {
         prop.center_x_mm = 0.5 * (box.min_x_mm + box.max_x_mm);
         prop.center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
         prop.center_z_mm = span.min_mm + k_booth_prop_height_mm;
+        prop.half_x_mm = 0.5 * (box.max_x_mm - box.min_x_mm);
+        prop.half_y_mm = 0.5 * (box.max_y_mm - box.min_y_mm);
+        prop.floor_z_mm = span.min_mm;
         prop.is_suit = booth.kind == BoothKind::k_suit;
         prop.weapon = static_cast<std::uint8_t>(booth.weapon);
         prop.suit = static_cast<std::uint8_t>(booth.suit);

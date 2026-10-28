@@ -300,12 +300,13 @@ void endHudDrags(AssemblyState& state);
 ///   hue, chosen so the marker never reads as a team, a spawn zone or a deployable; course_props,
 ///   one per context.tutorial->props entry in order (empty without a tutorial): the centre copied,
 ///   `suit` = the TutorialProp's suit when is_suit (weapon left k_none), else `weapon` = its weapon
-///   (suit empty); course_glows, one per context.tutorial->glows entry in order (centre, radius,
-///   and colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false exactly
-///   while context.tutorial is non-null and its show_flags is false (true without a tutorial); the
-///   scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the pump, where,
-///   while context.tutorial is non-null and its show_teams is false, every row's team_id is 0 (one
-///   table); and
+///   (suit empty), outline_half_x_mm / outline_half_y_mm / floor_z_mm = its half_x_mm /
+///   half_y_mm / floor_z_mm; course_glows, one per context.tutorial->glows entry in order (centre,
+///   radius, and colour with alpha 1, copied; empty without a tutorial); show_flag_markers, false
+///   exactly while context.tutorial is non-null and its show_flags is false (true without a
+///   tutorial); the scoreboard (ui::scoreRowsFrom with bot_suit_memory) while Tab is held at the
+///   pump, where, while context.tutorial is non-null and its show_teams is false, every row's
+///   team_id is 0 (one table); and
 ///   `*context.match` copied (a default MatchHudView, and hud.match null, when context.match is
 ///   null). The hit marker and the death prompt are not assembled here. Runs after every other
 ///   module's update of the frame and after the hot reload: it reads `funnel`, `death`, `cameras`
