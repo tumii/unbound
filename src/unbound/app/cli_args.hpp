@@ -41,7 +41,7 @@ struct NetConfig {
     // --config-dir override; empty means "unset" (caller falls back to
     // UNBOUND_CONFIG_DIR, then the resolved "configs" default).
     std::string config_dir;
-    // --config override: one saved-config name for all six domains.
+    // --config override: one saved-config name for all nine domains.
     std::optional<std::string> config_name;
     /// --replay: the replay file to play (k_replay); empty otherwise.
     std::string replay_path;

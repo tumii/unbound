@@ -1828,7 +1828,7 @@ std::map<std::string, std::string> snapshotConfigFiles(std::string const& dir) {
     return files;
 }
 
-// A first-run config directory: the six default.<domain>.cfg files seeded by ensureConfigDir.
+// A first-run config directory: the nine default.<domain>.cfg files seeded by ensureConfigDir.
 std::string seededConfigDir(char const* name) {
     std::string const dir = tempConfigDir(name);
     (void)ensureConfigDir(dir, dir + "-no-legacy.cfg");
@@ -2316,7 +2316,7 @@ TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
     EXPECT_TRUE(launched.empty());
     ASSERT_FALSE(slug.empty());
 
-    // Criterion 3: six files, all domains active, a fresh uid, default files untouched.
+    // Criterion 3: nine files, all domains active, a fresh uid, default files untouched.
     for (ConfigSection const domain : allConfigSections()) {
         EXPECT_TRUE(std::filesystem::exists(config_dir + "/" + domainFileName(slug, domain)));
         EXPECT_EQ(readActiveSelection(config_dir).at(domain), slug);
