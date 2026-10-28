@@ -347,6 +347,49 @@ TEST(SignLines, SuitStatsAreSixLinesFromLoadoutStats) {
     }
 }
 
+SignContent prefixed(SignContent c, std::string prefix) {
+    c.text = std::move(prefix);
+    return c;
+}
+
+TEST(SignLines, AWeaponNamePrefixComesFirstThenTheUnprefixedLines) {
+    for (WeaponType w : allWeapons()) {
+        SignContent const plain = weaponSign(SignSource::k_weapon_name, w);
+        std::vector<std::string> expected{"UTILITY ARM:"};
+        for (std::string const& line : signLines(plain)) expected.push_back(line);
+        EXPECT_EQ(signLines(prefixed(plain, "UTILITY ARM:")), expected);
+    }
+}
+
+TEST(SignLines, ASuitNamePrefixComesFirstThenTheUnprefixedLines) {
+    for (suit::SuitType s : allSuits()) {
+        SignContent const plain = suitSign(SignSource::k_suit_name, s);
+        std::vector<std::string> expected{"ARMOUR"};
+        for (std::string const& line : signLines(plain)) expected.push_back(line);
+        EXPECT_EQ(signLines(prefixed(plain, "ARMOUR")), expected);
+    }
+}
+
+TEST(SignLines, AnEmptyPrefixLeavesTheNameLinesUnchanged) {
+    SignContent const plain = weaponSign(SignSource::k_weapon_name, WeaponType::k_chaingun_s);
+    EXPECT_EQ(signLines(prefixed(plain, "")), signLines(plain));
+}
+
+TEST(SignLines, APrefixOfExactlyTheWrapWidthStaysOneLine) {
+    std::string const prefix(k_sign_wrap_columns, 'A');
+    SignContent const plain = weaponSign(SignSource::k_weapon_name, WeaponType::k_chaingun_s);
+    std::vector<std::string> const lines = signLines(prefixed(plain, prefix));
+    ASSERT_FALSE(lines.empty());
+    EXPECT_EQ(lines.front(), prefix);
+    EXPECT_EQ(lines.size(), signLines(plain).size() + 1);
+}
+
+TEST(SignLines, APrefixWithSpacesIsNotWrapped) {
+    std::string const prefix = "A B C D E F G";
+    SignContent const plain = suitSign(SignSource::k_suit_name, suit::SuitType::k_heavy);
+    EXPECT_EQ(signLines(prefixed(plain, prefix)).front(), prefix);
+}
+
 TEST(SignLines, EveryTableOutputIsPrintableAscii) {
     for (WeaponType w : allWeapons()) {
         EXPECT_TRUE(allPrintable(signLines(weaponSign(SignSource::k_weapon_name, w))));
