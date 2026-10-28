@@ -10,6 +10,7 @@
 
 #include "src/unbound/app/agent_path_cache.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -385,6 +386,71 @@ TEST(BuildWorldOverlayPartsTest, ATrackedTubeStartsClearOfTheAgentsBody) {
         ASSERT_GE(tube.centers_mm.size(), 2u);
         EXPECT_GE(fromCapsuleCentre(tube.centers_mm.front(), agent), trimDistanceMm(agent, tube));
     }
+}
+
+TEST(BuildWorldOverlayPartsTest, AReusedTubeDoesNotStartBehindAFastAgent) {
+    // Agent 1 flies fast along +x high above the floor, so the stored path's first segment is
+    // longer than the clearance trim; three ticks later it stands at the interpolated point, past
+    // the middle of that segment, nearer the second centre than the first.
+    World w;
+    PlayerState& flyer = w.world.agents[1];
+    flyer.live.body.grounded = false;
+    flyer.live.body.position.z = 20'000 * mm;
+    flyer.live.body.prev_position = flyer.live.body.position;
+    flyer.live.body.velocity = Vec3<ExactSpeed>{80'000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
+    AgentPathCache cache;
+    TeamKnowledge const k0 = tracking(w.world.tick, {1});
+    WorldOverlayInputs in0 = w.inputs(&k0);
+    in0.lasered_agent = 1;
+    WorldOverlayParts const first = buildWorldOverlayParts(in0, &cache);
+    ASSERT_TRUE(first.lasered_tube.has_value());
+    ASSERT_GE(first.lasered_tube->centers_mm.size(), 2u);
+    Vec3d const c0 = first.lasered_tube->centers_mm[0];
+    Vec3d const c1 = first.lasered_tube->centers_mm[1];
+    auto const before = cache.predictions();
+
+    std::int64_t const age = 3;
+    double const f = static_cast<double>(age) / static_cast<double>(k_agent_path_refresh_ticks);
+    ASSERT_GT(f, 0.5) << "the agent must be past the middle of the first segment";
+    double const half_mm = suit::describe(flyer.spawn.suit_type).height.numerical_value_in(mm) / 2;
+    w.world.tick = w.world.tick + age * k_physics_tick_ns * ns;
+    flyer.live.body.position = Vec3Point<ExactLength>{
+        std::llround(c0.x + (c1.x - c0.x) * f) * mm, std::llround(c0.y + (c1.y - c0.y) * f) * mm,
+        std::llround(c0.z + (c1.z - c0.z) * f - half_mm) * mm};
+    flyer.live.body.prev_position = flyer.live.body.position;
+    ASSERT_GT(fromCapsuleCentre(c0, flyer), trimDistanceMm(flyer, *first.lasered_tube))
+        << "the scenario must leave the first centre outside the clearance trim";
+    TeamKnowledge const k1 = tracking(w.world.tick, {1});
+    WorldOverlayParts const later = buildWorldOverlayParts(w.inputs(&k1), &cache);
+    ASSERT_EQ(cache.predictions(), before) << "the scenario must exercise a reused path";
+    ASSERT_EQ(later.tracked_tubes.size(), 1u);
+    Vec3d const start = later.tracked_tubes[0].centers_mm.front();
+    double const moved = std::hypot(start.x - c0.x, start.y - c0.y, start.z - c0.z);
+    EXPECT_GT(moved, 1.0) << "the tube still starts at the stored first centre, behind the agent";
+}
+
+TEST(BuildWorldOverlayPartsTest, SteppedStandingAgentsArePredictedOncePerRefreshWindow) {
+    constexpr std::int64_t k_ticks = 50;
+    static_assert(k_ticks % k_agent_path_refresh_ticks == 0);
+    WorldState world;
+    world.tick = tickFromNanos(2'000'000'000);
+    world.rules.constraint = freeHeading();
+    world.agents = {agentAt(1, 0), agentAt(2, 5000), agentAt(3, 0, 6000)};
+    std::uint64_t const n = world.agents.size();
+    GameMap const map = flatFloor();
+    AgentPathCache cache;
+    for (std::int64_t t = 0; t < k_ticks; ++t) {
+        TeamKnowledge const knowledge = tracking(world.tick, {1, 2, 3});
+        WorldOverlayInputs in;
+        in.world = &world;
+        in.map = &map;
+        in.constraint = freeHeading();
+        in.knowledge = &knowledge;
+        (void)buildWorldOverlayParts(in, &cache);
+        world = stepWorld(world, WorldInput{}, map);
+        ASSERT_EQ(world.agents.size(), n);
+    }
+    EXPECT_EQ(cache.predictions(), n * k_ticks / k_agent_path_refresh_ticks);
 }
 
 // --- assembleOverlays ---
