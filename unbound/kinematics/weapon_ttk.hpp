@@ -12,8 +12,12 @@
 
 // What a weapon deals on direct hits under one reference condition: shooter and target at rest,
 // point-blank (relative speed = launch_speed), every pellet a centre-mass direct hit, the target
-// spawned with full shield and armor, the trigger held from a ready slot (full magazine, spin 0,
-// cooldown 0, no switch), flight time excluded. Times are on the sim's tick grid
+// spawned with full shield and armor, firing from a ready slot (full magazine, spin 0, cooldown 0,
+// no switch) as a perfect refire: an automatic row's trigger held, a semi-automatic row's trigger
+// pressed again on every tick the slot is ready (the sim fires a semi-automatic row only on a
+// press), flight time excluded, in a free-heading world (no slice clamp; a clamped session
+// projects the round onto its slice and can deal slightly less impact damage). Times are on the
+// sim's tick grid
 // (k_physics_tick_ns). Pure functions of the weapon, suit, shield and damage tables; the info page
 // reads them through tools/info_stats; weapon_ttk_sim_test proves them against stepWorld.
 namespace unbound {
@@ -59,8 +63,9 @@ struct DirectHit {
 /// \pre `t < weapon::WeaponType::k_count`.
 [[nodiscard]] std::int32_t shotHitpoints(weapon::WeaponType t);
 
-/// \brief The tick (counted from the first tick the trigger is held, index 0) on which shot `k`
-///   (0-based) of `t` leaves; empty unless `isSlotDamageRow(t)`.
+/// \brief The tick (counted from the first tick the trigger is pulled, index 0) on which shot `k`
+///   (0-based) of `t` leaves under the file comment's perfect refire (automatic rows held,
+///   semi-automatic rows pressed on every ready tick); empty unless `isSlotDamageRow(t)`.
 /// \detail `offset(0) = max(0, ceil(weaponSpinup(t) / tick) - 1)`; `offset(k+1) - offset(k)` is
 ///   `1 + ceil(magazineReload(t) / tick)` when `magazineRounds(t) > 0` and
 ///   `(k + 1) % magazineRounds(t) == 0` (the shot that empties the magazine; the reload starts on
@@ -86,7 +91,8 @@ struct DirectHit {
 /// \pre `t < weapon::WeaponType::k_count`; `suit < suit::SuitType::k_count`.
 [[nodiscard]] std::int32_t hitsToKill(weapon::WeaponType t, suit::SuitType suit);
 
-/// \brief Time from the first held tick until a fresh `suit` dies to `t`, flight excluded;
+/// \brief Time from the first tick the trigger is pulled until a fresh `suit` dies to `t`, flight
+/// excluded;
 ///   empty unless `isSlotDamageRow(t)`.
 /// \detail Shot k deals `pellets * impact_hp` on tick `shotTick(t, k)` and, when `blast_hp > 0`,
 ///   `pellets * blast_hp` on tick `shotTick(t, k) + ceil(blast_delay / tick)`. The result is
