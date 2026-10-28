@@ -15,6 +15,9 @@
 #include "src/unbound/rules/stats.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/flag.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
 
 namespace unbound {
 
