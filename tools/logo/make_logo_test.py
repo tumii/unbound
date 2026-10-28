@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_logo as m  # noqa: E402
 
 LETTERS = "onubdU"
+PIECES = {"o": 1, "b": 2, "d": 2, "n": 3, "u": 3, "U": 3}
 PAIRS = (("o", "b"), ("o", "u"), ("b", "n1"), ("u", "n2"), ("n1", "U"), ("n2", "d"))
 
 
@@ -25,6 +26,16 @@ def placed():
     """Centre-line samples of each placed shield letter, keyed by LETTER_NAMES."""
     return {name: m.glyph_points(letter, tf)
             for name, (letter, tf) in zip(m.LETTER_NAMES, m.shield_layout())}
+
+
+def inside(pt, poly):
+    """Even-odd ray cast: whether pt lies inside the closed polygon poly."""
+    x, y = pt
+    hit = False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            hit = not hit
+    return hit
 
 
 def ids(text):
@@ -83,8 +94,12 @@ class GlyphPointsTest(unittest.TestCase):
             self.assertTrue(pts, letter)
             steps = [dist(a, b) for a, b in zip(pts, pts[1:])]
             jumps = sum(1 for s in steps if s > 0.5 + 1e-9)
-            # Pieces may jump between each other; samples within a piece may not.
-            self.assertLessEqual(jumps, len(steps) // 50, letter)
+            # Only the jumps between pieces may exceed the sample spacing.
+            self.assertLessEqual(jumps, PIECES[letter] - 1, letter)
+
+    def test_malformed_transform_raises_value_error(self):
+        with self.assertRaises(ValueError):
+            m.glyph_points("o", "rotate(30) translate(1 2)")
 
     def test_unknown_letter_raises_key_error(self):
         with self.assertRaises(KeyError):
@@ -108,6 +123,7 @@ class CapUSpikesTest(unittest.TestCase):
 
     def test_axis_is_parallel_to_d_to_b(self):
         s = self.s
+        # The documented base centre: the midpoint of base_l_low and base_l_high.
         base = ((s["base_l_low"][0] + s["base_l_high"][0]) / 2,
                 (s["base_l_low"][1] + s["base_l_high"][1]) / 2)
         axis = (base[0] - s["corner"][0], base[1] - s["corner"][1])
@@ -152,14 +168,15 @@ class ShieldTest(unittest.TestCase):
         self.assertLess(g["top_left"], g["side_end"])
         self.assertLess(g["side_end"], g["tip"])
 
-    def test_outline_is_dense_and_tagged(self):
+    def test_outline_is_one_dense_closed_walk(self):
         self.assertLessEqual({t for *_, t in self.outline}, {"top", "side", "bottom"})
-        pts = sorted((x, y) for x, y, _ in self.outline)
-        # The docstring does not promise an order, only density: every sample has another
-        # within 0.5.
-        for i, p in enumerate(pts):
-            near = [q for q in pts[max(0, i - 400):i + 400] if q != p and dist(p, q) <= 0.5 + 1e-9]
-            self.assertTrue(near, p)
+        pts = [(x, y) for x, y, _ in self.outline]
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            self.assertLessEqual(dist(a, b), 0.5 + 1e-9, (a, b))
+
+    def test_sides_end_at_the_letter_path_circle_centre(self):
+        centre_y = m.PATH_BOTTOM_Y - (m.PATH_RIGHT_X - m.PATH_LEFT_X) / 2
+        self.assertAlmostEqual(self.g["side_end"], centre_y, delta=1e-9)
 
     def test_side_margin(self):
         self.assertAlmostEqual(self.clearance("side"), m.SHIELD_MARGIN, delta=0.25)
@@ -168,19 +185,15 @@ class ShieldTest(unittest.TestCase):
         self.assertAlmostEqual(self.clearance("bottom"), m.SHIELD_MARGIN, delta=0.25)
 
     def test_lettering_is_inside_the_outline(self):
-        g = self.g
-        top = [(x, y) for x, y, t in self.outline if t == "top"]
-        bottom = [(x, y) for x, y, t in self.outline if t == "bottom"]
+        poly = [(x, y) for x, y, _ in self.outline]
         for p in self.letters:
-            self.assertTrue(g["left"] < p[0] < g["right"], p)
-            above = min(top, key=lambda q: abs(q[0] - p[0]))
-            below = min(bottom, key=lambda q: abs(q[0] - p[0]))
-            self.assertLess(above[1], p[1], p)
-            self.assertGreater(below[1], p[1], p)
+            self.assertTrue(inside(p, poly), p)
 
     def test_top_edge_gap_above_capital_u_left_leg(self):
-        tf = dict(zip(m.LETTER_NAMES, m.shield_layout()))["U"][1]
-        (lx, ly), = m.apply_transform([(0.0, -m.CAP_LEFT)], tf)
+        # U is upright with its bowl centre on its letter centre; in letter space the left
+        # leg's centre line is x = 0, the bowl centre (CAP_W/2, -CAP_W/2), the leg top -CAP_LEFT.
+        ux, uy, _ = m.letter_centres()["U"]
+        lx, ly = ux - m.CAP_W / 2, uy + m.CAP_W / 2 - m.CAP_LEFT
         top = min((p for p in self.outline if p[2] == "top"), key=lambda p: abs(p[0] - lx))
         self.assertAlmostEqual(ly - top[1], m.SHIELD_TOP_GAP, delta=0.5)
 
