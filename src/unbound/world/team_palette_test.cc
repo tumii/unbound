@@ -65,5 +65,44 @@ TEST(TeamDisplayNameTest, OtherIdsReadTeamAndTheirDecimalNumber) {
     EXPECT_EQ(teamDisplayName(255), "team 255");
 }
 
+TEST(CanonicalTeamColorsTest, TeamsOneTwoAndMercDifferPairwiseInEveryRole) {
+    TeamColors const one = canonicalTeamColors(1);
+    TeamColors const two = canonicalTeamColors(2);
+    for (TeamColors const& numbered : {one, two}) {
+        EXPECT_NE(numbered.team, k_merc_colors.team);
+        EXPECT_NE(numbered.effect, k_merc_colors.effect);
+        EXPECT_NE(numbered.player, k_merc_colors.player);
+    }
+}
+
+TEST(CanonicalTeamColorsTest, EveryAlphaIsOpaqueAcrossTheBoundaries) {
+    for (int t : {0, 1, int{k_max_teams}, k_max_teams + 1, 254, 255}) {
+        TeamColors const c = canonicalTeamColors(static_cast<std::uint8_t>(t));
+        EXPECT_EQ(c.team.a, 255) << t;
+        EXPECT_EQ(c.effect.a, 255) << t;
+        EXPECT_EQ(c.player.a, 255) << t;
+    }
+}
+
+TEST(CanonicalTeamColorsTest, OneAboveMaxAnd254AreMerc) {
+    EXPECT_EQ(canonicalTeamColors(254), k_merc_colors);
+    EXPECT_NE(canonicalTeamColors(k_max_teams), k_merc_colors);
+}
+
+TEST(IsNumberedTeamTest, MercIsNotNumbered) { EXPECT_FALSE(isNumberedTeam(k_merc_team)); }
+
+TEST(TeamDisplayNameTest, MercReadsItsTableNameAndDiffersFromEveryNumberedTeam) {
+    std::string const merc = teamDisplayName(k_merc_team);
+    EXPECT_EQ(merc, std::string(k_team_names[k_merc_team]));
+    EXPECT_FALSE(merc.empty());
+    for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
+        EXPECT_NE(merc, teamDisplayName(team)) << int{team};
+    }
+}
+
+TEST(TeamDisplayNameTest, TheSpectatorSentinelReadsTeamAndItsDecimalNumber) {
+    EXPECT_EQ(teamDisplayName(k_spectator_team), "team " + std::to_string(int{k_spectator_team}));
+}
+
 }  // namespace
 }  // namespace unbound
