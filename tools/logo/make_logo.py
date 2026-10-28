@@ -650,6 +650,7 @@ ICON_PATHS = {
         piece_d(("line", (8 * math.cos(a), 8 * math.sin(a)), (15 * math.cos(a), 15 * math.sin(a))))
         for a in (math.radians(30 + 60 * k) for k in range(6))
     ],
+    # ISSUE 26-10-28-06 Decide: loadouts "l" icon reads as a divider at 1x
     "loadouts": ["M 0 -15 L 0 15"],
     "info": ["M 0 15 L 0 -1", "M 0 -14 l 0 0.01"],
 }
