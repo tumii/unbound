@@ -649,6 +649,7 @@ ICON_PATHS = {
         piece_d(("line", (8 * math.cos(a), 8 * math.sin(a)), (15 * math.cos(a), 15 * math.sin(a))))
         for a in (math.radians(30 + 60 * k) for k in range(6))
     ],
+    # ISSUE 26-10-28-05 Loadouts nav icon reads as scissors at 24 px
     "loadouts": ["M -14 14 L 14 -14", "M 14 14 L -14 -14", "M -13.5 6.5 L -6.5 13.5",
                  "M 13.5 6.5 L 6.5 13.5"],
     "info": ["M 0 15 L 0 -1", "M 0 -14 l 0 0.01"],
