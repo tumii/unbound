@@ -203,10 +203,17 @@ cc_test(
 cc_test(
     name = "jet_clearance_test",
     srcs = ["jet_clearance_test.cc"],
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:skatepark_fpsmap",
+        "//maps:testbed_fpsmap",
+    ],
     deps = [
         ":jet_clearance",
         ":structure_contains",
+        ":world",
         "//src/unbound/testing:map_fixtures",
+        "//unbound/common:units",
         "//unbound/structure:structure_primitive",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
