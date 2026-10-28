@@ -61,6 +61,15 @@ TrajectoryPreview predictAgentPath(WorldOverlayInputs const& inputs, PlayerState
                              k_trajectory_sample_ticks);
 }
 
+/// \brief `agent`'s predicted path: from `path_cache` when non-null, else predicted now.
+TrajectoryPreview agentPath(WorldOverlayInputs const& inputs, PlayerState const& agent,
+                            std::span<StructurePrimitive const> solids,
+                            AgentPathCache* path_cache) {
+    if (path_cache == nullptr) return predictAgentPath(inputs, agent, solids);
+    return path_cache->pathFor(agent, inputs.world->tick,
+                               [&] { return predictAgentPath(inputs, agent, solids); });
+}
+
 /// \brief Whether `knowledge` reads `agent` as tracked.
 bool isTracked(TeamKnowledge const& knowledge, PlayerState const& agent) {
     std::optional<AgentInfo> const info = infoFor(knowledge, agent);
@@ -108,13 +117,18 @@ std::vector<OverlayBeamGeometry> buildTurretBeams(WorldOverlayInputs const& inpu
 
 /// \brief The tracked agents' tubes, trimmed at each agent's body.
 std::vector<OverlayTubeGeometry> buildTrackedTubes(WorldOverlayInputs const& inputs,
-                                                   std::span<StructurePrimitive const> solids) {
+                                                   std::span<StructurePrimitive const> solids,
+                                                   AgentPathCache* path_cache) {
     std::vector<OverlayTubeGeometry> tubes;
     for (PlayerState const& agent : inputs.world->agents) {
         if (!isTracked(*inputs.knowledge, agent)) continue;
-        TrajectoryPreview path = predictAgentPath(inputs, agent, solids);
-        Length const clearance = suit::describe(agent.spawn.suit_type).height * 0.5 + path.radius;
-        Vec3<Length> const start = path.centers.front();
+        TrajectoryPreview path = agentPath(inputs, agent, solids, path_cache);
+        Length const half_height = suit::describe(agent.spawn.suit_type).height * 0.5;
+        Length const clearance = half_height + path.radius;
+        Vec3<Length> const start =
+            Vec3<Length>{agent.live.body.position.x, agent.live.body.position.y,
+                         agent.live.body.position.z} +
+            Vec3<Length>{0.0 * mm, 0.0 * mm, half_height};
         auto const first_clear = std::ranges::find_if(
             path.centers,
             [&](Vec3<Length> const& center) { return magnitude(center - start) >= clearance; });
@@ -128,7 +142,8 @@ std::vector<OverlayTubeGeometry> buildTrackedTubes(WorldOverlayInputs const& inp
 }  // namespace
 
 // ISSUE 26-10-21-12 World overlay geometry exists twice
-WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs) {
+WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs,
+                                         AgentPathCache* path_cache) {
     WorldOverlayParts parts;
     WorldState const& world = *inputs.world;
     parts.tick = world.tick;
@@ -141,12 +156,15 @@ WorldOverlayParts buildWorldOverlayParts(WorldOverlayInputs const& inputs) {
                              std::ranges::any_of(world.agents, [&inputs](PlayerState const& agent) {
                                  return isTracked(*inputs.knowledge, agent);
                              });
-    if (lasered == world.agents.end() && !any_tracked) return parts;
-    std::vector<StructurePrimitive> const solids = worldSolids(*inputs.map, world.deployables);
-    if (lasered != world.agents.end()) {
-        parts.lasered_tube = toTubeGeometry(*lasered, predictAgentPath(inputs, *lasered, solids));
+    if (lasered != world.agents.end() || any_tracked) {
+        std::vector<StructurePrimitive> const solids = worldSolids(*inputs.map, world.deployables);
+        if (lasered != world.agents.end()) {
+            parts.lasered_tube =
+                toTubeGeometry(*lasered, agentPath(inputs, *lasered, solids, path_cache));
+        }
+        if (any_tracked) parts.tracked_tubes = buildTrackedTubes(inputs, solids, path_cache);
     }
-    if (any_tracked) parts.tracked_tubes = buildTrackedTubes(inputs, solids);
+    if (path_cache != nullptr) path_cache->prune();
     return parts;
 }
 
