@@ -686,6 +686,34 @@ TEST_F(FrameAssemblyTest, TutorialPropsBecomeCoursePropsAndNoneOutsideATutorial)
     EXPECT_EQ(buildAssembledScene(a, ColorPalette{}).course_props.size(), 2U);
 }
 
+// A TutorialProp's outline half extents and floor z are copied to its CourseProp.
+TEST_F(FrameAssemblyTest, TutorialPropOutlineFieldsAreCopiedToTheCourseProp) {
+    m_view->local.has_body = true;
+    begin();
+    ui::TutorialView tutorial;
+    tutorial.active = true;
+    ui::TutorialProp outlined;
+    outlined.center_x_mm = 1000.0;
+    outlined.weapon = static_cast<std::uint8_t>(weapon::WeaponType::k_grenade_impact_shock);
+    outlined.half_x_mm = 1500.0;
+    outlined.half_y_mm = 1250.0;
+    outlined.floor_z_mm = 4200.0;
+    ui::TutorialProp bare;
+    bare.suit = static_cast<std::uint8_t>(suit::SuitType::k_light);
+    bare.is_suit = true;
+    tutorial.props = {outlined, bare};
+    m_context.tutorial = &tutorial;
+
+    FrameAssembly const a = assemble();
+    std::vector<CourseProp> const& props = a.overlays.course_props;
+    ASSERT_EQ(props.size(), 2U);
+    EXPECT_DOUBLE_EQ(props[0].outline_half_x_mm, 1500.0);
+    EXPECT_DOUBLE_EQ(props[0].outline_half_y_mm, 1250.0);
+    EXPECT_DOUBLE_EQ(props[0].floor_z_mm, 4200.0);
+    EXPECT_DOUBLE_EQ(props[1].outline_half_x_mm, 0.0);
+    EXPECT_DOUBLE_EQ(props[1].outline_half_y_mm, 0.0);
+}
+
 // ui::TutorialView::show_flags gates the flag highlights: false only inside a tutorial whose
 // show_flags is false.
 TEST_F(FrameAssemblyTest, FlagMarkersHideOnlyInATutorialWithShowFlagsFalse) {
