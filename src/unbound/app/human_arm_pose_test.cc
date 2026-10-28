@@ -1636,13 +1636,10 @@ TEST(WristLaserBoxTest, SitsOnTheBackOfTheLeftHandWithTheBeamOnItsFrontFace) {
     }
 }
 
-// The box's size is the documented ratio of the drawn forearm's radius at the elbow, (3/10, 1/5,
-// 1/2) along (right, up, forward), for every suit, carrier and aim.
-TEST(WristLaserBoxTest, HalfExtentsAreTheDocumentedRatiosOfTheDrawnForearmRadius) {
+// The stud's size is the named constant for every suit, carrier and aim.
+TEST(WristLaserBoxTest, HalfExtentsAreTheStudConstant) {
     for (HoldCase const& hc : laserCases()) {
         PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
-        BodyProportions const& p = suitGeometry(hc.suit).body_proportions;
-        Length const r = MilliMeterF64{p.forearm_radius.start + p.inflation};
         for (double const yaw_deg : {0.0, 125.0}) {
             for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
                 WeaponAim const aim =
@@ -1650,9 +1647,7 @@ TEST(WristLaserBoxTest, HalfExtentsAreTheDocumentedRatiosOfTheDrawnForearmRadius
                 SCOPED_TRACE(::testing::Message() << suit::name(hc.suit) << " yaw " << yaw_deg
                                                   << " pitch " << pitch_deg);
                 WeaponBoxPose const box = wristLaserBox(state, aim, k_now);
-                EXPECT_QUANTITY_NEAR(r * (3.0 / 10.0), box.half_extents.x, k_tol);
-                EXPECT_QUANTITY_NEAR(r / 5.0, box.half_extents.y, k_tol);
-                EXPECT_QUANTITY_NEAR(r / 2.0, box.half_extents.z, k_tol);
+                expectVecNear(k_wrist_laser_half_extents, box.half_extents, k_tol);
             }
         }
     }
