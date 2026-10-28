@@ -562,6 +562,43 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
     }
 }
 
+// The shotgun break reload holds the left fist for the whole reload: both blend windows (where the
+// blend alone would show the normal grip) and the hold.
+TEST(HumanArmPosesReloadTest, TheShotgunBreakKeepsTheLeftFistForTheWholeReload) {
+    double const in = k_reload_hand_in;
+    double const out = k_reload_hand_out;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const p : {in / 4.0, in / 2.0, (in + out) / 2.0, out + ((1.0 - out) / 2.0),
+                               out + (3.0 * (1.0 - out) / 4.0)}) {
+            PlayerState const state = shotgunBreakAt(suit, p);
+            HumanArmPose const left = humanArmPoses(state, levelAim(state, 0.0), k_now).left;
+            EXPECT_EQ(left.grip, HandGrip::k_fist)
+                << "suit " << static_cast<int>(suit) << " p " << p;
+        }
+    }
+}
+
+// Mid-hold the shotgun's left hand shows the back of the hand up, the pistol's the palm up.
+TEST(HumanArmPosesReloadTest, MidHoldTheShotgunHandIsBackUpAndThePistolHandPalmUp) {
+    double const mid = (k_reload_hand_in + k_reload_hand_out) / 2.0;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : {0.0, 125.0}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(suit) << " yaw " << yaw);
+            PlayerState const shotgun = shotgunBreakAt(suit, mid);
+            WeaponAim const shotgun_aim = levelAim(shotgun, yaw);
+            EXPECT_GT(dot(humanArmPoses(shotgun, shotgun_aim, k_now).left.hand_up,
+                          heldWeaponPose(shotgun, shotgun_aim).up),
+                      0.0);
+            PlayerState const pistol = pistolReloadAt(suit, mid);
+            WeaponAim const pistol_aim = levelAim(pistol, yaw);
+            EXPECT_LT(dot(humanArmPoses(pistol, pistol_aim, k_now).left.hand_up,
+                          heldWeaponPose(pistol, pistol_aim).up),
+                      0.0);
+        }
+    }
+}
+
 // humanArmPoses' "Inner reach" promise: in the middle window the reloading hand points along the
 // gun, or is turned from it by at most 15.5 degrees with its wrist on the inner reach, at every
 // pitch in -45..45.
