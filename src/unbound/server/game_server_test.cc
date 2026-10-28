@@ -939,7 +939,7 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     victim.live.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);
     attacker.spawn.agent_id = 7;
-    initial.agents = {victim, attacker};
+    initial.agents = {attacker};
     ProjectileState round;
     round.spawn.owner = 7;
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
@@ -958,6 +958,9 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     rules.intermission_s = 5;
     server.setModeRules(rules);
     EXPECT_EQ(server.match().phase, MatchPhase::k_warmup);
+    server.tick();  // goes live; the victim steps into the round afterwards
+    ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+    server.resetAgent(2, victim);
 
     bool reached_intermission = false;
     for (int t = 0; t < 30 && !reached_intermission; ++t) {
@@ -969,9 +972,9 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     EXPECT_EQ(server.roundIndex(), 1u);
 }
 
-// The kill lands on the tick warmup goes live; a step that began in warmup is not folded, so the
-// rows are checked for identity, not for the kill. The PhaseTransitionsOnScoreLimit world: agent
-// 7's round already overlaps one-armor victim 2.
+// The PhaseTransitionsOnScoreLimit world: agent 7's round waits at the origin; one tick later
+// (live once warmup_s is 0) one-armor victim 2 is spawned onto it, so the kill lands on the next
+// tick.
 GameServer killOnFirstTicks(std::int32_t warmup_s) {
     WorldState initial;
     initial.rules.slice = Slice{};
@@ -981,7 +984,7 @@ GameServer killOnFirstTicks(std::int32_t warmup_s) {
     victim.live.vitals.shield = 0;
     PlayerState attacker = makeAgent(50000.0, 0.0);
     attacker.spawn.agent_id = 7;
-    initial.agents = {victim, attacker};
+    initial.agents = {attacker};
     ProjectileState round;
     round.spawn.owner = 7;
     round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
@@ -998,6 +1001,8 @@ GameServer killOnFirstTicks(std::int32_t warmup_s) {
     rules.warmup_s = warmup_s;
     rules.intermission_s = 5;
     server.setModeRules(rules);
+    server.tick();
+    server.resetAgent(2, victim);
     return server;
 }
 
@@ -3026,6 +3031,7 @@ TEST(GameServerTest, CaptureEventBanksAScoreUnderScoringKindCaptures) {
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
@@ -3061,6 +3067,7 @@ TEST(GameServerTest, CaptureEventUnderScoringKindKillsLeavesScoresUnchanged) {
     rules.kind = ModeKind::k_tdm;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_kills;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
@@ -3173,6 +3180,7 @@ TEST(GameServerTest, GrabProducesAFlagTakenMatchEvent) {
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
@@ -3204,6 +3212,7 @@ TEST(GameServerTest, GrabRecordsTheGrabbersSpeedAsTheFlagTakenEventsValue) {
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     PlayerState grabber = makeAgent(0.0, 0.0);  // exactly on team 1's stand
@@ -3246,6 +3255,7 @@ TEST(GameServerTest, CaptureProducesAFlagCapturedMatchEventAndCreditsTheCapturer
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));
@@ -3291,6 +3301,7 @@ TEST(GameServerTest, TouchReturnProducesAFlagReturnedMatchEventAndCreditsTheRetu
     ModeRules rules;
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
     std::uint64_t const id = server.addAgent(makeAgent(5000.0, 0.0));  // exactly on the flag
     ASSERT_TRUE(server.assignTeam(id, 1));  // the flag's OWN team: touch returns it, doesn't grab
@@ -3360,6 +3371,7 @@ TEST(GameServerTest, GrabFiresAFlagTakenEventInTdmWithoutTouchingScores) {
     rules.kind = ModeKind::k_tdm;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_kills;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
@@ -3391,6 +3403,7 @@ TEST(GameServerTest, CarrierDeathDropsTheFlagAndFiresAFlagDroppedMatchEventWithD
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand
@@ -3432,6 +3445,7 @@ TEST(GameServerTest, ThrowingTheFlagFiresAFlagDroppedMatchEventWithDetailOne) {
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const id = server.addAgent(makeAgent(0.0, 0.0));  // exactly on team 1's stand

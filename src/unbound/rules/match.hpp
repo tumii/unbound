@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -98,9 +99,16 @@ struct RecordTeam {
 struct ForgetAgent {
     std::uint64_t agent_id = 0;
 };
+/// \brief Match action: a duelist gives up its slot during warmup (rules in applyMatchAction's
+///   "Forfeit"); refused (accepted false, nothing changes) unless the mode is round-based, the
+///   phase is warmup and the agent is one of the first team_count ladder entries.
+struct Forfeit {
+    std::uint64_t agent_id = 0;
+};
 /// \brief A between-tick change to the match.
-using MatchAction = std::variant<SetModeRules, AssignTeam, AssignSpectator, AssignAutoTeam,
-                                 ChooseAutoTeam, JoinQueue, LeaveQueue, RecordTeam, ForgetAgent>;
+using MatchAction =
+    std::variant<SetModeRules, AssignTeam, AssignSpectator, AssignAutoTeam, ChooseAutoTeam,
+                 JoinQueue, LeaveQueue, RecordTeam, ForgetAgent, Forfeit>;
 
 /// \brief What the match reads besides its own state: the map and the world as it is now (after
 ///   the step, for stepMatch; between steps, for applyMatchAction).
@@ -141,8 +149,11 @@ struct MatchStep {
 ///      of `prev`.
 ///   4. k_roam: phase live, phase_start_tick = now, return (nothing scores, no clock).
 ///   5. Scoring: ScoringKind::k_kills banks every non-self kill into teamOf(killer) (team 0 for
-///      a teamless mode); k_captures banks every k_captured into the event's agent_team; no other
-///      scoring kind banks anything. Both bank in every phase, warmup and intermission included.
+///      a teamless mode); k_captures banks every k_captured into the event's agent_team; both
+///      bank in every phase (warmup and intermission included); the warmup -> live transition
+///      resets the scores to startingScores. k_lives: in live only (prev.phase), each DeathEvent
+///      whose victim's team (teamOf) is in [1, team_count] lowers that team's score by 1, never
+///      below 0. No other scoring kind banks anything.
 ///   6. Round-based and live (prev.phase): every victim on the ladder not yet eliminated is
 ///      eliminated, with a k_elimination event (subject victim, other killer).
 ///   7. The phase clock, phase_ticks = (now - phase_start_tick) in physics ticks, seconds of
@@ -153,7 +164,9 @@ struct MatchStep {
 ///        numbered team also announces k_up_next now). Goes live (see "round start") when
 ///        phase_ticks >= warmup_s and the roster is non-empty and, round-based, every duelist
 ///        slot (the ladder's first team_count entries; fewer entries than team_count fails) has
-///        a body.
+///        a body. Going live first resets team_scores to startingScores(rules); a continuous
+///        mode also emits ResetFlags before the round start's edits (a round-based mode thereby
+///        resets them when the match's first round starts from warmup).
 ///      - live, round-based: on a valid slice-wars layout a capture (sliceWarsCapturer) gives
 ///        the capturer's team a point, round index + 1, k_round_end then k_match_end (subject the
 ///        capturer), match over with that winner, intermission, eliminations cleared, then the
@@ -163,13 +176,36 @@ struct MatchStep {
 ///        (k_match_end, match_winner) when the winner's team reaches score_limit > 0;
 ///        intermission; eliminations cleared; RefillPouches; on slice wars the reset at the front
 ///        moved by sliceWarsFrontAfterRound. No duelist slots: nothing happens.
-///      - live, continuous: a team score >= score_limit (scoring not k_none, score_limit > 0)
-///        ends the match. Else without overtime the elapsed time_limit_s > 0 asks overtimeVerdict
-///        (sudden_death_spent false); sudden death ends the match on the first untied score, and
-///        with overtime_min > 0 after overtime_min minutes marks the sudden death spent and asks
-///        overtimeVerdict again; flag held re-asks overtimeVerdict (with the spent flag) once no
-///        deciding flag is carried. A k_none verdict ends the match; any other enters it
-///        (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
+///      - map level (round-based with match_limit > 0 or map_time_limit_s > 0; with both 0
+///        nothing in this bullet happens): on each k_match_end of a round end (not slice wars'
+///        capture) matches_played += 1 and match_wins[winner] += 1 (winner != 0). Then, when
+///        map_deciding was set or matches_played >= match_limit > 0, mapVerdict is asked: a
+///        decided verdict ends the map, a play-out verdict sets map_deciding (the next match end
+///        ends the map). The map clock runs before the phase rules of every phase: with
+///        map_time_limit_s > 0, neither map_over nor map_deciding, and (now - map_start_tick) >=
+///        map_time_limit_s, mapVerdict is asked; play-out sets map_deciding and the step goes on;
+///        decided during live ends the round first (round index + 1, k_round_end with subject 0
+///        and winner_team 0, no score and no match end, intermission, eliminations cleared,
+///        RefillPouches, slice wars' reset as for a draw), in warmup or intermission the phase
+///        restarts as intermission; then the map ends and the step's phase rules are skipped.
+///        Ending the map: map_over, map_deciding false, map_winner = the verdict's winner,
+///        match_over true and match_winner = map_winner (the ladder rotation keeps it at the
+///        front), phase intermission (an intermission the round end already entered is kept,
+///        not restamped), and k_map_end (subject map_winner, winner_team its team record, value
+///        its match wins this map, the current round index) after the round's events.
+///      - live, continuous, k_lives: the score-limit check does not apply; team t in
+///        [1, team_count] is out when team_scores[t] == 0 and no body of the working roster is on
+///        t; once at most one team is not out the match ends with k_match_end winner_team = the
+///        team not out (0 when none is). The time limit, sudden death and the k_match_end winner
+///        of every other end read livesStandings (over the working roster) instead of
+///        team_scores, with no carried flags (so never flag held).
+///      - live, continuous: a team score >= score_limit (scoring neither k_none nor k_lives,
+///        score_limit > 0) ends the match. Else without overtime the elapsed time_limit_s > 0 asks
+///        overtimeVerdict (sudden_death_spent false); sudden death ends the match on the first
+///        untied score, and with overtime_min > 0 after overtime_min minutes marks the sudden death
+///        spent and asks overtimeVerdict again; flag held re-asks overtimeVerdict (with the spent
+///        flag) once no deciding flag is carried. A k_none verdict ends the match; any other enters
+///        it (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
 ///        kind). Ending the match: intermission, round index + 1, overtime none.
 ///        Ending a continuous match (score limit, time limit with a k_none verdict, a sudden death
 ///        that is decided or spent into k_none) also announces k_match_end: subject 0, winner_team
@@ -181,11 +217,13 @@ struct MatchStep {
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as
 ///        a finished match follows. That transition (a finished or abandoned round-based match,
-///        or any continuous one): warmup, scores zeroed; round-based also rotates the ladder (the
-///        duelists other than match_winner move to the back in ladder order; an abandoned match's
-///        winner 0 rotates every duelist), clears match over/winner and the round index; slice
-///        wars resets the owners to the initial front with ResetFlags and ClearDeployables; then
-///        RefillPouches.
+///        or any continuous one): warmup, scores = startingScores(rules); round-based also rotates
+///        the ladder (the duelists other than match_winner move to the back in ladder order; an
+///        abandoned match's winner 0 rotates every duelist), clears match over/winner and the round
+///        index; slice wars resets the owners to the initial front with ResetFlags and
+///        ClearDeployables; then RefillPouches. After a map end (map_over) it also resets the map:
+///        map_start_tick = now, matches_played 0, match_wins cleared, map_over and map_deciding
+///        false, map_winner 0.
 ///      Round start: phase live, phase_start_tick = round_start_tick = now, overtime cleared
 ///      (incl. spent flag), eliminations cleared, RefillPouches; round-based also announces
 ///      k_round_start (subject/other = the first two duelists or 0); on slice wars with a
@@ -202,8 +240,10 @@ struct MatchStep {
 /// \detail Never mutates the world; reads bodies through the same working roster as stepMatch.
 ///   `events` is always empty, `accepted` true and `team_id` 0 unless stated. Per action:
 ///   - SetModeRules: rules replaced; phase live for k_roam, else warmup; phase_start_tick =
-///     round_start_tick = now; round index, scores, eliminations, pending events, overtime (incl.
-///     the spent flag and overtime_start_tick), match over/winner cleared; zone owners = the
+///     round_start_tick = now; round index, eliminations, pending events, overtime (incl.
+///     the spent flag and overtime_start_tick), match over/winner cleared; team_scores =
+///     startingScores(rules); the map reset (map_start_tick = now, matches_played 0, match_wins
+///     cleared, map_over and map_deciding false, map_winner 0); zone owners = the
 ///     map's authored owners (`zones[i].owner_team`), or sliceWarsZoneOwners at
 ///     sliceWarsInitialFront when k_slice_wars and sliceWarsLayoutError is nullopt (then
 ///     slice_wars_active, else false); one SetMatchSessionRules edit (friendly_fire,
@@ -224,6 +264,11 @@ struct MatchStep {
 ///   - LeaveQueue: removed from the ladder and the eliminations; the team record stays.
 ///   - RecordTeam: team recorded (team 0 erases the record); no event, no edit.
 ///   - ForgetAgent: the team record erased; no event, no edit.
+///   - Forfeit: accepted iff the mode is round-based, the phase is warmup and the agent is one
+///     of the first team_count ladder entries; then it moves to the ladder's back and nothing
+///     else changes (the next stepMatch's warmup promotion re-slots the ladder: the forfeiter is
+///     AssignSpectator'd, the newcomer announced with k_up_next). Refused: accepted false,
+///     next == prev, no edits.
 [[nodiscard]] MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
                                          MatchContext const& ctx);
 
@@ -245,7 +290,33 @@ struct MatchStep {
 ///   live -> time_limit_s, intermission -> intermission_s; a 0 duration gives 0, else
 ///   now + max(0, duration - phase_ticks) ticks, in ns. Live overtime: flag held gives 0; sudden
 ///   death gives 0 when overtime_min <= 0, else now + max(0, overtime_min minutes - (now -
-///   overtime_start_tick)) ticks, never before now.
+///   overtime_start_tick)) ticks, never before now. Live, round-based, with time_limit_s == 0,
+///   map_time_limit_s > 0 and not map_over: the map clock's end, now + max(0, map_time_limit_s -
+///   (now - map_start_tick)) ticks, never before now; map_deciding gives 0.
 [[nodiscard]] std::int64_t phaseEndsNs(MatchState const& match, TickPoint now);
+
+/// \brief The scores a phase starts with: for ScoringKind::k_lives, rules.score_limit at every
+///   index in [1, team_count] and 0 elsewhere; for every other kind all 0. Pure.
+[[nodiscard]] std::array<std::int64_t, k_max_teams + 1> startingScores(ModeRules const& rules);
+
+/// \brief Each team's standing in a k_lives match: team_scores[t] plus the bodies in `world` on
+///   t, for t in [1, team_count] with teamPopulation(match, world, t) > 0; 0 for every other
+///   index. Pure.
+[[nodiscard]] std::array<std::int64_t, k_max_teams + 1> livesStandings(MatchState const& match,
+                                                                       WorldState const& world);
+
+/// \brief The verdict on a map: decided with a winner, or play the current set out.
+struct MapVerdict {
+    bool play_out = false;     ///< the tied leaders are all current duelists
+    std::uint64_t winner = 0;  ///< meaningful when !play_out (0 = nobody: no candidates)
+};
+
+/// \brief Who wins the map now.
+/// \detail Candidates: every agent in `match_wins` plus every ladder entrant (0 wins when
+///   absent). Leaders: the candidates with the most wins. One leader -> it wins. Several, all
+///   among the first team_count ladder entries (the current duelists) -> play_out. Otherwise
+///   the leader with the lowest ladder index wins; leaders not on the ladder rank after every
+///   entrant, lower agent id first. No candidates -> winner 0. Pure.
+[[nodiscard]] MapVerdict mapVerdict(MatchState const& match);
 
 }  // namespace unbound

@@ -1253,6 +1253,12 @@ TEST(StepMatchTest, KillsBankDuringWarmup) {
         step(f.match, deaths({DeathEvent{.killer = 1, .victim = 2}}), f.map, f.world);
     EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
     EXPECT_EQ(out.next.team_scores[1], f.match.team_scores[1] + 1);
+
+    WorldState const due = worldAt(atSeconds(1000), {body(1, 1), body(2, 2)});
+    MatchStep const live = step(out.next, {}, f.map, due);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(live.next.team_scores, startingScores(live.next.rules))
+        << "warmup kills do not carry into the live score";
 }
 
 TEST(StepMatchTest, CapturesBankDuringWarmup) {
@@ -1268,6 +1274,13 @@ TEST(StepMatchTest, CapturesBankDuringWarmup) {
              map, world);
     EXPECT_EQ(out.next.phase, MatchPhase::k_warmup);
     EXPECT_EQ(out.next.team_scores[2], warm.team_scores[2] + 1);
+
+    WorldState const due = worldAt(atSeconds(1000), {body(1, 1), body(2, 2)});
+    MatchStep const live = step(out.next, {}, map, due);
+    ASSERT_EQ(live.next.phase, MatchPhase::k_live);
+    EXPECT_EQ(live.next.team_scores, startingScores(live.next.rules))
+        << "warmup captures do not carry into the live score";
+    EXPECT_TRUE(hasEdit(live.edits, ResetFlags{}));
 }
 
 TEST(StepMatchTest, KillsBankDuringIntermission) {

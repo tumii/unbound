@@ -544,6 +544,7 @@ TEST(GameClientTest,
     ModeRules rules;
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     std::uint64_t const carrier = server.addAgent(makeAgent(0.0, 0.0));  // on team 1's own stand
