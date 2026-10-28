@@ -399,19 +399,21 @@ TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
     });
 }
 
-// GET / links the info page from the logo, opening in a new tab (config_server.hpp's GET / doc).
-TEST(ConfigServerTest, PageLinksTheInfoPageInANewTab) {
-    std::string const config_dir = tempConfigDir("config_server_test_info_link");
+// GET / embeds the info page in the iframe `info-frame` with src "/info?embedded", and
+// GET /info answers a query string with the same bytes (config_server.hpp's GET / and GET /info
+// docs).
+TEST(ConfigServerTest, PageEmbedsTheInfoPageInAFrame) {
+    std::string const config_dir = tempConfigDir("config_server_test_info_frame");
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
-        std::size_t const link = page->find("id=\"info-link\"");
-        ASSERT_NE(link, std::string::npos);
-        std::size_t const tag_end = page->find('>', link);
-        std::size_t const tag_begin = page->rfind('<', link);
-        std::string const tag = page->substr(tag_begin, tag_end - tag_begin);
-        EXPECT_NE(tag.find("href=\"/info\""), std::string::npos) << tag;
-        EXPECT_NE(tag.find("target=\"_blank\""), std::string::npos) << tag;
+        EXPECT_NE(page->find("id=\"info-frame\""), std::string::npos);
+        EXPECT_NE(page->find("/info?embedded"), std::string::npos);
+        auto const plain = httpRequest(port, "GET", "/info");
+        auto const embedded = httpRequest(port, "GET", "/info?embedded");
+        ASSERT_TRUE(plain.has_value());
+        ASSERT_TRUE(embedded.has_value());
+        EXPECT_EQ(*plain, *embedded);
     });
 }
 
