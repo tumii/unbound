@@ -259,16 +259,15 @@ class SvgTest(unittest.TestCase):
             has = m.ICON_ACCENT_FILL in text or f"icon-{n}-am" in text
             self.assertEqual(has, n == "record", n)
 
-    def test_loadouts_is_one_vertical_round_capped_stem(self):
+    def test_loadouts_is_one_round_capped_path_with_a_foot(self):
         root = ET.fromstring(m.icon_svg("loadouts"))
         mask = next(k for k in root.iter(f"{SVG}mask") if k.get("id") == "icon-loadouts-m")
-        for path in mask.iter(f"{SVG}path"):
+        paths = list(mask.iter(f"{SVG}path"))
+        self.assertTrue(paths)
+        for path in paths:
             self.assertEqual(path.get("stroke-linecap"), "round")
-            nums = [float(t) for t in re.findall(r"-?[0-9.]+", path.get("d"))]
-            xs, ys = nums[0::2], nums[1::2]
-            self.assertEqual(len(set(xs)), 1, path.get("d"))
-            self.assertEqual((min(ys), max(ys)), (-15.0, 15.0))
             self.assertEqual(path.get("d").count("M"), 1)
+            self.assertIn("A", path.get("d"))
 
     def test_unknown_icon_raises_key_error(self):
         with self.assertRaises(KeyError):
