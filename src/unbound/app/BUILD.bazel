@@ -2174,3 +2174,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "agent_path_cache_test",
+    srcs = ["agent_path_cache_test.cc"],
+    deps = [
+        ":agent_path_cache",
+        "//src/unbound/preview",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
