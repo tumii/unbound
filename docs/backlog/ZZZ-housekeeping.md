@@ -1,18 +1,5 @@
 more human-recorded issues than a plan base, but maybe we can cluster from here:
 
-
-* major next: grappling hook physics
-  * TODO: consolidate status quo and then get generate a plan
-  * tether goes right through objects
-    -> shall instead correctly wrap around corners (max two, break at third point)
-    -> i.e., in a case where there are three pillars, if you grapple the middle and pass them on the right side, you would be redirected by the right one (turns you in a circle around), but once the one on the left touches the rope, it is lost.
-  * if no target was hit (hit ground or open space), this should be visibly clear
-    * open space => grapple flies of, i.e., player end is cut and the whole role leaves your view (flies away)
-    * ground => grapple has nothing to grap, is retraced, i.e., grapple's front end comes back to player.
-  * feature: grappling hook: model physically correctly like a rubber band that can stretch to a maximum length and exerts a force to the suit attached (assume structures have infinite weight and are not moveable by it); other objects (suits, the flag) have correct Kino dynamic behavior, factoring in the weights and speeds of the involved objects and the acceleration towards each other as well as the hard constraints of the maximum length.
-  I.e., attaching to a fix point while moving past it will lead to a circular turn with radius = max length, two moving bodies will circle each other etc.
-  Hooks is assumed to exert it's force to the center of the player capsule (approximated center of mass) - the attachment point at the end of the arm (top right shoulder slot) is purely visual.
-
 * map pass:
   * flagstands are not accessible on all maps, make a pass over all maps and add accessible flagstands
   * buildings on classic maps? at least try to match the outlines
@@ -29,7 +16,6 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * evaluate: how to release for linux (without building there) in the best way (as portable as possible)
   * skatepark: ragged edges at crack (screenshot_20261012_080421.png)
   * skatepark: spawn points must be far larger (take full 20% side-length rounded corners each)
-  * investigate homepage damage tables
 
 * features:
   * add weapon: speed lance
