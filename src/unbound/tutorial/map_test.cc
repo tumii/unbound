@@ -2711,5 +2711,267 @@ TEST(TutorialMapPhysicsTest, ARiderOnTheCraterWallIsNeverLiftedFurtherThanItMove
     }
 }
 
+// -- Armory gallery: layout relations ------------------------------------------------------------
+
+/// \brief The booth zone of `b`.
+MapZone const& boothZoneOf(tutorial::Booth const& b) {
+    return zoneNamed(tutorial::boothZoneName(b));
+}
+
+/// \brief The booth zone of the k_weapon booth for `w`.
+MapZone const& weaponBoothZone(weapon::WeaponType w) {
+    return zoneNamed("booth_" + std::string(weapon::name(w)));
+}
+
+/// \brief The plan centre of `zone`'s footprint AABB, mm.
+RegionPoint boxCentre(MapZone const& zone) {
+    RegionAabbMm const a = planShapeAabbMm(zone.footprint, tutorialMap().region_points);
+    return RegionPoint{(a.min_x_mm + a.max_x_mm) / 2.0, (a.min_y_mm + a.max_y_mm) / 2.0};
+}
+
+/// \brief Whether `zone`'s floor (z_span min) is the floor top `top`.
+bool onFloor(MapZone const& zone, double top) {
+    return zone.z_span.has_value() && std::abs(zone.z_span->min_mm / 1000.0 - top) < 0.1;
+}
+
+// Criterion: on each sized floor the armour booth comes first from the east.
+TEST(TutorialMapGalleryTest, OnEachSizedFloorTheArmourBoothIsTheEastMost) {
+    for (std::size_t f = 0; f < 3; ++f) {
+        double const top = k_floor_tops[f];
+        std::string east_most;
+        double east_x = -1e12;
+        std::size_t count = 0;
+        for (tutorial::Booth const& b : tutorial::booths()) {
+            MapZone const& z = boothZoneOf(b);
+            if (!onFloor(z, top)) continue;
+            ++count;
+            if (boxCentre(z).x_mm > east_x) {
+                east_x = boxCentre(z).x_mm;
+                east_most = z.name;
+            }
+        }
+        EXPECT_GT(count, 1U) << "floor " << top;
+        EXPECT_TRUE(east_most.starts_with("booth_suit_")) << "floor " << top << ": " << east_most;
+    }
+}
+
+TEST(TutorialMapGalleryTest, TheTopFloorHoldsPistolShotgunAndThumperOnly) {
+    std::set<std::string> on_top;
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        MapZone const& z = boothZoneOf(b);
+        if (onFloor(z, k_floor_tops.back())) on_top.insert(z.name);
+    }
+    EXPECT_EQ(on_top, (std::set<std::string>{"booth_pistol", "booth_shotgun", "booth_thumper"}));
+}
+
+// Criterion: the ground cluster under the medium floor, columns by payload, rows by chassis.
+TEST(TutorialMapGalleryTest, TheGroundThrowablesFormAGridByPayloadAndChassisUnderTheMediumFloor) {
+    using W = weapon::WeaponType;
+    // Columns west to east; within each, rows north to south.
+    std::array<std::array<W, 5>, 4> const grid = {{
+        {W::k_ground_mine_explosive, W::k_mine_explosive, W::k_grenade_sticky_explosive,
+         W::k_grenade_impact_explosive, W::k_grenade_bouncy_explosive},
+        {W::k_ground_mine_impulse, W::k_mine_impulse, W::k_grenade_sticky_impulse,
+         W::k_grenade_impact_impulse, W::k_grenade_bouncy_impulse},
+        {W::k_ground_mine_shock, W::k_mine_shock, W::k_grenade_sticky_shock,
+         W::k_grenade_impact_shock, W::k_grenade_bouncy_shock},
+        {W::k_ground_mine_rubber, W::k_mine_rubber, W::k_grenade_sticky_rubber,
+         W::k_grenade_impact_rubber, W::k_grenade_bouncy_rubber},
+    }};
+    constexpr double k_line_mm = 300.0;  // "one column" / "one row": within 0.3 m
+    std::array<double, 4> column_x{};
+    for (std::size_t c = 0; c < grid.size(); ++c) {
+        column_x[c] = boxCentre(weaponBoothZone(grid[c][0])).x_mm;
+        for (std::size_t r = 0; r < grid[c].size(); ++r) {
+            MapZone const& z = weaponBoothZone(grid[c][r]);
+            EXPECT_TRUE(onFloor(z, k_lowland_z)) << z.name;
+            EXPECT_NEAR(boxCentre(z).x_mm, column_x[c], k_line_mm) << z.name;
+            double const row_y = boxCentre(weaponBoothZone(grid[0][r])).y_mm;
+            EXPECT_NEAR(boxCentre(z).y_mm, row_y, k_line_mm) << z.name;
+            if (r > 0) {
+                EXPECT_LT(boxCentre(z).y_mm, boxCentre(weaponBoothZone(grid[c][r - 1])).y_mm)
+                    << z.name << " south of the row before";
+            }
+        }
+        if (c > 0) EXPECT_GT(column_x[c], column_x[c - 1]) << "column " << c;
+    }
+    StructurePrimitive const medium = stripFloorAt(k_floor_tops[1]);
+    double const mid_x = (column_x.front() + column_x.back()) / 2.0;
+    EXPECT_NEAR(mid_x, medium.center_x_mm, 1000.0) << "x-centred under the medium floor";
+    RegionAabbMm const north =
+        planShapeAabbMm(weaponBoothZone(grid[0][0]).footprint, tutorialMap().region_points);
+    EXPECT_LE(north.max_y_mm, medium.center_y_mm - medium.half_y_mm)
+        << "the north row south of the medium floor's edge";
+
+    double const bouncy_y = boxCentre(weaponBoothZone(grid[0][4])).y_mm;
+    MapZone const& melee = weaponBoothZone(W::k_melee);
+    MapZone const& lance = weaponBoothZone(W::k_shock_lance);
+    EXPECT_LT(boxCentre(melee).y_mm, bouncy_y);
+    EXPECT_LT(boxCentre(lance).y_mm, bouncy_y);
+    EXPECT_NEAR(boxCentre(melee).x_mm, column_x[1], k_line_mm) << "melee in the impulse column";
+    EXPECT_NEAR(boxCentre(lance).x_mm, column_x[2], k_line_mm) << "lance in the shock column";
+}
+
+// Criterion: the west line, north to south, against the west wall in front of the large floor.
+TEST(TutorialMapGalleryTest, TheWestLineRunsFromTheProtectorToTheArmGunsAlongTheWestWall) {
+    using W = weapon::WeaponType;
+    std::vector<MapZone const*> line = {
+        &weaponBoothZone(W::k_protector), &weaponBoothZone(W::k_marker),
+        &weaponBoothZone(W::k_railgun), &weaponBoothZone(W::k_grapple)};
+    std::size_t arm_booths = 0;
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        if (b.kind != tutorial::BoothKind::k_arm_weapon) continue;
+        line.push_back(&boothZoneOf(b));
+        ++arm_booths;
+    }
+    EXPECT_GT(arm_booths, 0U);
+    StructurePrimitive const large = stripFloorAt(k_floor_tops[0]);
+    double const west_face = large.center_x_mm - large.half_x_mm;  // the hall's west inner face
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        MapZone const& z = *line[i];
+        EXPECT_TRUE(onFloor(z, k_lowland_z)) << z.name;
+        RegionAabbMm const a = planShapeAabbMm(z.footprint, tutorialMap().region_points);
+        EXPECT_GE(a.min_x_mm, west_face) << z.name;
+        EXPECT_LE(boxCentre(z).x_mm - west_face, 5000.0) << z.name << " within 5 m of the wall";
+        if (i > 0) EXPECT_LT(boxCentre(z).y_mm, boxCentre(*line[i - 1]).y_mm) << z.name;
+    }
+    RegionAabbMm const first = planShapeAabbMm(line[0]->footprint, tutorialMap().region_points);
+    EXPECT_LE(first.max_y_mm, large.center_y_mm - large.half_y_mm) << "south of the large floor";
+    EXPECT_LE(first.max_x_mm, large.center_x_mm + large.half_x_mm) << "in front of it";
+}
+
+// Every arm booth's name tag carries "UTILITY ARM:" (the developer's wording); no other sign has a
+// prefix.
+TEST(TutorialMapSignsTest, OnlyTheArmBoothNameTagsCarryTheUtilityArmPrefix) {
+    std::size_t arm_booths = 0;
+    for (tutorial::Booth const& b : tutorial::booths()) {
+        if (b.kind == tutorial::BoothKind::k_arm_weapon) ++arm_booths;
+    }
+    std::size_t prefixed = 0;
+    for (MapSign const& s : tutorialMap().signs) {
+        bool const name_sign = s.content.source == SignSource::k_weapon_name ||
+                               s.content.source == SignSource::k_suit_name;
+        if (!name_sign || s.content.text.empty()) continue;
+        ++prefixed;
+        EXPECT_EQ(s.content.text, "UTILITY ARM:");
+        ASSERT_EQ(s.content.source, SignSource::k_weapon_name);
+        EXPECT_EQ(weapon::category(s.content.weapon), weapon::WeaponCategoryType::k_small)
+            << weapon::name(s.content.weapon);
+        RegionPoint const c =
+            zoneCentre("booth_arm_" + std::string(weapon::name(s.content.weapon)));
+        EXPECT_LE(std::hypot(s.x_mm - c.x_mm, s.y_mm - c.y_mm), k_booth_sign_reach_mm)
+            << "beside its own arm booth";
+    }
+    EXPECT_EQ(prefixed, arm_booths);
+}
+
+// -- Armory gallery: the pipe's extension and the niche ----------------------------------------
+
+/// \brief The arcs on the pipe's line (within 1 m in plan) beyond B, away from A.
+std::vector<StructurePrimitive> pipeExtensionArcs() {
+    double const ex = k_pipe_b[0] - k_pipe_a[0];
+    double const ey = k_pipe_b[1] - k_pipe_a[1];
+    double const len2 = ex * ex + ey * ey;
+    std::vector<StructurePrimitive> out;
+    for (StructurePrimitive const& st : tutorialMap().structures) {
+        if (st.kind != StructureKind::k_arc) continue;
+        double const x = st.center_x_mm / 1000.0;
+        double const y = st.center_y_mm / 1000.0;
+        double const t = ((x - k_pipe_a[0]) * ex + (y - k_pipe_a[1]) * ey) / len2;
+        if (t <= 1.0 || t > 1.2) continue;
+        if (std::hypot(x - (k_pipe_a[0] + t * ex), y - (k_pipe_a[1] + t * ey)) <= 1.0) {
+            out.push_back(st);
+        }
+    }
+    return out;
+}
+
+TEST(TutorialMapGalleryTest, ThePipeContinuesIntoTheHouseOpenBelowAtBsHeight) {
+    std::vector<StructurePrimitive> const ext = pipeExtensionArcs();
+    ASSERT_FALSE(ext.empty()) << "an extension past B";
+    StructurePrimitive const top = stripFloorAt(k_floor_tops.back());
+    double const top_mm = top.center_z_mm + top.half_z_mm;
+    for (StructurePrimitive const& arc : ext) {
+        EXPECT_NEAR(arc.center_z_mm / 1000.0, k_pipe_b[2], 0.01) << "axis z equals B's";
+        EXPECT_NEAR(arc.center_z_mm - arc.radius_mm, top_mm, 1.0) << "floor flush with the top";
+        EXPECT_TRUE(arc.arc_concave);
+        double const open = openCentreDeg(arc);
+        EXPECT_TRUE(open < 1e-3 || open > 360.0 - 1e-3) << "open quarter at 6 o'clock: " << open;
+        EXPECT_LT(arc.center_x_mm / 1000.0, k_sw_x1) << "inside the house";
+    }
+    // The extension's top is closed: its shell is solid at the crown, straight above the axis.
+    StructurePrimitive const& a = ext.front();
+    bool crown = false;
+    for (double dz = -300.0; dz <= 300.0; dz += 25.0) {
+        crown = crown || solidAt(a.center_x_mm / 1000.0, a.center_y_mm / 1000.0,
+                                 (a.center_z_mm + a.radius_mm + dz) / 1000.0);
+    }
+    EXPECT_TRUE(crown);
+}
+
+TEST(TutorialMapGalleryTest, TheBallLauncherBoothLiesInTheNicheBehindTheNorthWall) {
+    MapZone const& z = weaponBoothZone(weapon::WeaponType::k_ball_launcher);
+    ASSERT_TRUE(z.z_span.has_value());
+    EXPECT_GT(z.z_span->min_mm / 1000.0, k_floor_tops.back());
+    RegionPoint const c = boxCentre(z);
+    EXPECT_GT(c.y_mm / 1000.0, k_sw_y1 - 1.0) << "north of the north wall's inner face";
+    // Reachable from the hall: open from the booth's centre straight south through the wall.
+    double const z_mid = z.z_span->min_mm / 1000.0 + 1.0;
+    for (double y = c.y_mm / 1000.0; y >= k_sw_y1 - 2.0; y -= 0.25) {
+        EXPECT_FALSE(solidAt(c.x_mm / 1000.0, y, z_mid)) << "y " << y;
+    }
+}
+
+// Every suit standing on the top floor below the niche's opening reaches the ball launcher booth
+// with a jump and a measured jet.
+TEST(TutorialMapPhysicsTest, EverySuitReachesTheNicheBoothFromTheTopFloor) {
+    MapZone const& zone = weaponBoothZone(weapon::WeaponType::k_ball_launcher);
+    ASSERT_TRUE(zone.z_span.has_value());
+    double const niche_floor_m = zone.z_span->min_mm / 1000.0;
+    RegionPoint const target = boxCentre(zone);
+    double const wall_face_m = k_sw_y1 - 1.0;  // the north wall's inner face
+    for (suit::SuitType suit : k_suits) {
+        bool reached = false;
+        std::string tried;
+        // West of the pipe extension's end, 1.2 m off the wall's face, on the top floor.
+        for (double const start_x : {-7.6, -7.9}) {
+            course_dims::Maneuver m;
+            m.suit = suit;
+            m.feet_x_mm = toMm(start_x);
+            m.feet_y_mm = toMm(wall_face_m - 1.2);
+            m.feet_z_mm = toMm(k_floor_tops.back() + 0.05);
+            m.max_ticks = 400;
+            std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+                tutorialMap(), m, [&](std::int32_t t, course_dims::Sample const& last) {
+                    PlayerInputState in;
+                    double const z = static_cast<double>(last.z_mm) / 1000.0;
+                    double const vz = std::max(0.0, static_cast<double>(last.vz_mm_s) / 1000.0);
+                    in.controls.view_yaw =
+                        yawToQuantum(std::atan2(target.y_mm - static_cast<double>(last.y_mm),
+                                                target.x_mm - static_cast<double>(last.x_mm)));
+                    in.intents.jump_pressed = t == 0;
+                    if (z + vz * vz / 19.6 < niche_floor_m + 0.8) {
+                        in.controls.jet_held = true;
+                        in.controls.thrust_z = 1;
+                    }
+                    in.controls.move_forward = z > niche_floor_m + 0.1;
+                    return in;
+                });
+            bool const in_zone =
+                std::any_of(samples.begin(), samples.end(), [&](course_dims::Sample const& s) {
+                    return mapZoneContains(tutorialMap(), zone, static_cast<double>(s.x_mm),
+                                           static_cast<double>(s.y_mm),
+                                           static_cast<double>(s.z_mm));
+                });
+            reached = reached || in_zone;
+            tried += " x" + std::to_string(start_x) + (in_zone ? " ok" : " miss") + " end " +
+                     std::to_string(samples.back().x_mm) + "," +
+                     std::to_string(samples.back().y_mm) + "," +
+                     std::to_string(samples.back().z_mm) + ";";
+        }
+        EXPECT_TRUE(reached) << "suit " << static_cast<int>(suit) << tried;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
