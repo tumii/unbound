@@ -108,8 +108,7 @@ class OverlaysWorker {
         /// \pre `profile` outlives this object.
         explicit JobWork(profile::ThreadProfile* profile);
         /// \brief Runs one job: a tilt and path cache reset on a new epoch, one profiled frame of
-        /// parts
-        ///   then tilts, then a live-profile refresh outside the frame.
+        ///   parts then tilts, then a live-profile refresh outside the frame.
         /// \pre `job.map` is non-null.
         OverlaysResult operator()(OverlaysJob&& job);
 

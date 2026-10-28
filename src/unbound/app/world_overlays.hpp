@@ -76,12 +76,15 @@ struct WorldOverlayParts {
 ///   - `turret_beams`: its `turret_beams` geometry, with `owner_id = spawn.owner` and `team_id =
 ///     spawn.team_id`, in `world->deployables` order: one per marker turret with hitpoints > 0
 ///     and a `tracked_agent` (a dead turret or one without a target gives none).
-///   - `tracked_tubes`: its tracked tubes, trimmed at the agent's body: centres closer than half
-///     the suit height plus the path radius to the agent's current capsule centre (feet plus half
-///     the suit height) are dropped from the front, and fewer than 2 remaining centres give no
-///     tube; in `world->agents` order, `agent_id`/`team_id`
-///     the agent's. Empty with null `knowledge`. No agent is skipped here: the lasered agent's
-///     tracked tube is dropped at assembly.
+///   - `tracked_tubes`: its tracked tubes, trimmed at the agent's body: with `p` the agent's
+///     current capsule centre (feet plus half the suit height), the first centre is dropped when
+///     the second is strictly nearer `p` (a reused path whose agent has moved past the middle
+///     of its first segment; only the first segment is compared, as a path that loops back may
+///     pass `p` again later), then from the first kept centre on every centre
+///     closer to `p` than half the suit height plus the path radius is dropped until the first
+///     that is not, and fewer than 2 remaining centres give no tube; in `world->agents` order,
+///     `agent_id`/`team_id` the agent's. Empty with null `knowledge`. No agent is skipped here: the
+///     lasered agent's tracked tube is dropped at assembly.
 ///   - `lasered_tube`: when `lasered_agent` names an agent of `world->agents`, that agent's
 ///     `predictTrajectory` with `inferHeldControls(agent, constraint)`, the same ticks, sampling
 ///     and solids as `buildPreviewOverlays`' tube (2), untrimmed, `agent_id`/`team_id` the
