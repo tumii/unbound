@@ -1,6 +1,6 @@
 # PLAN-thin-weapon-rail: the rail under robot-carried guns at half its width
 
-Status: ready
+Status: in-progress (parked on branch worktree-agent-afdff2c66e9032015: the 20 mm rail drops a light hold sample under k_hold_gun_min, so hold_search_test fails; regenerate the hold table or relax the floor, developer to decide)
 Pair: low
 Backlog source: docs/backlog/tidbits.md ("rail below shoulder weapons to thick, shall be half the width")
 Concept sources: none (presentation geometry; no CSV row). No deviation touches it.
