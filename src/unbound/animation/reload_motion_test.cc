@@ -532,7 +532,8 @@ TEST(HumanArmPosesReloadTest, TheLeftHandHoldsKReloadExactlyWhileAReloadPlays) {
 
 // In [0.2, 0.8) the left palm is on the magazine / breech where its
 // wrist (`wrist_to_palm` behind it along the gun's forward) is within reach, else that wrist is at
-// full reach toward it, on every suit at level aim; the hand points along the gun, back up.
+// full reach toward it, on every suit at level aim; the hand points along the gun, palm up on the
+// pistol, back of the hand up on the shotgun.
 TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedToReach) {
     for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
         for (suit::SuitType const suit : k_suits) {
@@ -553,10 +554,47 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
                                                reachOf(suit)),
                         left.wrist, k_tol);
                     expectDirNear(held.forward, left.hand_forward);
-                    expectDirNear(-held.up, left.hand_up);
+                    expectDirNear(type == WeaponType::k_shotgun ? held.up : -held.up, left.hand_up);
                     EXPECT_EQ(left.grip, HandGrip::k_fist);
                 }
             }
+        }
+    }
+}
+
+// The shotgun break reload holds the left fist for the whole reload: both blend windows (where the
+// blend alone would show the normal grip) and the hold.
+TEST(HumanArmPosesReloadTest, TheShotgunBreakKeepsTheLeftFistForTheWholeReload) {
+    double const in = k_reload_hand_in;
+    double const out = k_reload_hand_out;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const p : {in / 4.0, in / 2.0, (in + out) / 2.0, out + ((1.0 - out) / 2.0),
+                               out + (3.0 * (1.0 - out) / 4.0)}) {
+            PlayerState const state = shotgunBreakAt(suit, p);
+            HumanArmPose const left = humanArmPoses(state, levelAim(state, 0.0), k_now).left;
+            EXPECT_EQ(left.grip, HandGrip::k_fist)
+                << "suit " << static_cast<int>(suit) << " p " << p;
+        }
+    }
+}
+
+// Mid-hold the shotgun's left hand shows the back of the hand up, the pistol's the palm up.
+TEST(HumanArmPosesReloadTest, MidHoldTheShotgunHandIsBackUpAndThePistolHandPalmUp) {
+    double const mid = (k_reload_hand_in + k_reload_hand_out) / 2.0;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : {0.0, 125.0}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "suit " << static_cast<int>(suit) << " yaw " << yaw);
+            PlayerState const shotgun = shotgunBreakAt(suit, mid);
+            WeaponAim const shotgun_aim = levelAim(shotgun, yaw);
+            EXPECT_GT(dot(humanArmPoses(shotgun, shotgun_aim, k_now).left.hand_up,
+                          heldWeaponPose(shotgun, shotgun_aim).up),
+                      0.0);
+            PlayerState const pistol = pistolReloadAt(suit, mid);
+            WeaponAim const pistol_aim = levelAim(pistol, yaw);
+            EXPECT_LT(dot(humanArmPoses(pistol, pistol_aim, k_now).left.hand_up,
+                          heldWeaponPose(pistol, pistol_aim).up),
+                      0.0);
         }
     }
 }
