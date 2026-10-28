@@ -718,6 +718,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
   - Same old set, before selecting it again: player card, Edit, change the name, save: the status shows a save, not a 400; the name changes on the plate.
   - In game (Escape): nine sections in the order player, game, graphics, sound, hud, input, loadouts, recording, server; change `master_volume_percent`: the volume changes at once; change `speed_unit`: the HUD unit changes at once.
 
+- P-CFG-21 Configure navigation (`./play --configure` in a browser window at 1280x720, then 1920x1080): one top bar, "Unbound" wordmark at left, the section symbols directly left of the player card; record's symbol is red; the active symbol and sub-tab are green (Wrong: the bar wraps, symbols render as colour emoji, or the plate covers a symbol; Over: symbols spread across the bar away from the plate). First check the page works at all: nothing parses its script in the build (issue 26-10-28-03).
+  - Info: the info page appears below the bar with its own tabs, no second "Unbound" wordmark, one scrollbar, the status line visible below (Wrong: two scrollbars, a cut-off bottom, a wordmark inside).
+  - Click "Unbound": only the shield, centred, no sub-tabs, no Save (Wrong: the full logo with the word, leftover page content).
+  - Player card, Edit: the labels read "player color" and "effect color"; change the colour, save, Play local: the suit wears it.
+  - Settings > game, change `speed_unit`, Save; record > recording, toggle `client_record_replays`, Save: both files are written under the active names (or the panel asks for a name over default).
+  - Tutorial lock: on a set with `tutorial_completed = 0`, Play local, Play host and Connect are disabled at start-up with both locked notes; ticking the row in play > tutorial enables them.
 ## MAP Maps and tools
 - P-MAP-01 Classic maps (`raindance_t1`, `dangerous_crossing_t1`, `katabatic_ta`, `raindance_ta`, `dangerous_crossing_ta`): original, mirrored or transposed?
   - (fix: `--flip-rows` in that map's README command, a regenerate).
