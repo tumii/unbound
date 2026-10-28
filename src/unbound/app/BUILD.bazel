@@ -1957,6 +1957,7 @@ cc_test(
     name = "world_overlays_test",
     srcs = ["world_overlays_test.cc"],
     deps = [
+        ":agent_path_cache",
         ":preview_overlays",
         ":world_overlays",
         "//src/unbound/render:api",
@@ -1972,6 +1973,7 @@ cc_test(
         "//unbound/game:knowledge",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:wrist_laser",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/state:knowledge",

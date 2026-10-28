@@ -283,6 +283,31 @@ TEST(OverlaysWorkerTest, TheFirstJobAfterAResetMatchesAFreshTiltCache) {
                      worker.held()->tilts);
 }
 
+TEST(OverlaysWorkerTest, TheFirstJobAfterAResetMatchesAFreshPathCache) {
+    std::shared_ptr<GameMap const> const map = wideFlatMap();
+    OverlaysWorker worker(settings());
+    TeamKnowledge const k0 = trackingOne(k_t0);
+    submit(worker, worldAt(k_t0, 0.0), map, k0, std::uint64_t{1});
+    worker.waitIdle();
+    worker.collect();
+    ASSERT_NE(worker.held(), nullptr);
+    worker.reset();
+
+    // One tick later: a kept path cache would reuse the earlier paths; a fresh one predicts anew.
+    WorldState const later = worldAt(tickAt(1), 5.0);
+    TeamKnowledge const k1 = trackingOne(later.tick);
+    submit(worker, later, map, k1, std::uint64_t{1});
+    worker.waitIdle();
+    worker.collect();
+    ASSERT_NE(worker.held(), nullptr);
+    AgentPathCache fresh;
+    WorldOverlayParts expected = directParts(later, *map, &k1, std::uint64_t{1}, &fresh);
+    BallisticTiltCache tilts;
+    expected.tilts = tilts.update(later.tick, later.agents, *map, freeHeading());
+    ASSERT_TRUE(expected.lasered_tube.has_value()) << "the comparison covers a path";
+    expectPartsEqual(expected, *worker.held());
+}
+
 TEST(OverlaysWorkerTest, EachJobIsOneProfiledFrameOfPartsThenTilts) {
     std::shared_ptr<GameMap const> const map = wideFlatMap();
     OverlaysWorker worker(settings());
