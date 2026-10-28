@@ -412,6 +412,43 @@ TEST(MidairEventTest, DirectDiscAndItsContactBlastOnAnAirborneTargetAreMidairFor
     }
 }
 
+TEST(DamageProjectileIdTest, ADirectHitAndItsOwnBlastNameTheRoundForTargetAndBystander) {
+    GameMap const map = flatFloor();
+    PlayerState const t = agentAt(k_target, suit::SuitType::k_medium, 0.0, 0.0, 4000.0, false);
+    PlayerState const by = agentAt(
+        k_bystander, suit::SuitType::k_medium, 0.0,
+        toMillimetersF64(suit::describe(suit::SuitType::k_medium).radius) + 1200.0, 4000.0, false);
+    ProjectileState round = discToward(t, k_disc);
+    round.spawn.id = (std::uint64_t{k_shooter} << 32) | 5;
+    WorldState scene = sceneWith(t, round);
+    scene.agents.push_back(by);
+    Outcome const r = runUntilBlast(scene, map);
+    std::vector<DamageEvent> const direct = eventsOn(r, k_target, DamageSource::k_projectile);
+    std::vector<DamageEvent> const blast = eventsOn(r, k_target, DamageSource::k_explosion);
+    std::vector<DamageEvent> const side = eventsOn(r, k_bystander, DamageSource::k_explosion);
+    ASSERT_FALSE(direct.empty());
+    ASSERT_FALSE(blast.empty());
+    ASSERT_FALSE(side.empty());
+    for (auto const* events : {&direct, &blast, &side}) {
+        for (DamageEvent const& d : *events) EXPECT_EQ(d.projectile_id, round.spawn.id);
+    }
+}
+
+TEST(DamageProjectileIdTest, ASurfaceBlastNamesTheExplodingRound) {
+    GameMap const map = flatFloor();
+    PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 800.0, false);
+    double const beside = toMillimetersF64(suit::describe(suit::SuitType::k_light).radius) + 600.0;
+    ProjectileState p = roundSweepingInto(t, k_disc);
+    p.spawn.id = (std::uint64_t{k_shooter} << 32) | 9;
+    p.live.position = pointAt(beside, 0.0, 300.0);
+    p.live.prev_position = p.live.position;
+    p.live.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -launchSpeed(k_disc)};
+    Outcome const r = runUntilBlast(sceneWith(t, p), map);
+    std::vector<DamageEvent> const blast = eventsOn(r, k_target, DamageSource::k_explosion);
+    ASSERT_FALSE(blast.empty());
+    for (DamageEvent const& d : blast) EXPECT_EQ(d.projectile_id, p.spawn.id);
+}
+
 TEST(MidairEventTest, GroundedTargetGetsNoMidair) {
     GameMap const map = flatFloor();
     PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 0.0, true);

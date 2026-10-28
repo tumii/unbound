@@ -319,6 +319,13 @@ struct SessionView {
     std::shared_ptr<std::vector<SpawnMarkerTag> const> spawn_markers =
         std::make_shared<std::vector<SpawnMarkerTag> const>();
     MatchViewState match;
+    /// The latest k_match summary and the latest k_map summary this session received or produced;
+    /// null until the first of that kind. Live sessions keep them across rounds and matches and
+    /// clear them on a map change or reconnect (the same moments `resetRounds` runs). On the replay
+    /// path (`SpoolPublisher::publish`) the view is rebuilt every publish, so a summary is present
+    /// only while it lies within `k_one_shot_window_ns` before the playback position.
+    std::shared_ptr<MatchSummaryTag const> match_summary;
+    std::shared_ptr<MatchSummaryTag const> map_summary;
     std::shared_ptr<std::vector<ChatLineTag> const> chat =
         std::make_shared<std::vector<ChatLineTag> const>();
     SessionInfo session;

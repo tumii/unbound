@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -24,6 +25,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match_stats.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rope.hpp"
 #include "unbound/state/rules.hpp"
@@ -1766,6 +1768,172 @@ TEST(MessagesVoiceTest, VoiceDecodersIgnoreTrailingBytes) {
     line.push_back(std::byte{0xFF});
     line.push_back(std::byte{0x01});
     EXPECT_EQ(decodeVoiceLine(line), (VoiceDelivery{42, call}));
+}
+
+// --- k_match_summary ---------------------------------------------------------------
+
+MatchSummary fullSummary(std::size_t rows, std::string const& name) {
+    MatchSummary s;
+    s.kind = MatchSummaryKind::k_map;
+    s.mode = ModeKind::k_ctf;
+    s.round_index = 3;
+    s.tick = tickFromNanos(123'456'789);
+    s.winner_agent = 7;
+    s.winner_team = 2;
+    s.team_scores = {0, 1, 3, 0, 0};
+    for (std::size_t i = 0; i < rows; ++i) {
+        SummaryRow r;
+        r.agent_id = 100 + i;
+        r.name = name;
+        r.team_id = static_cast<std::uint8_t>(1 + i % 2);
+        r.present = i % 3 != 0;
+        r.base.kills = 4;
+        r.base.top_speed_mm_s = 51'000;
+        r.stats.grabs = 2;
+        r.stats.kills_after_enemy_grab = 1;
+        r.stats.fastest_grab = StatHighlight{9000, tickFromNanos(77), 0, true};
+        r.stats.longest_midair_kill = StatHighlight{40'000, tickFromNanos(88), 101, true};
+        // Every weapon countsForAccuracy (rules/match_stats.hpp) names as counting.
+        using W = weapon::WeaponType;
+        for (W const type : {W::k_pistol,
+                             W::k_shotgun,
+                             W::k_ball_launcher,
+                             W::k_chaingun_s,
+                             W::k_chaingun_m,
+                             W::k_chaingun_l,
+                             W::k_disc_launcher_s,
+                             W::k_disc_launcher_m,
+                             W::k_disc_launcher_l,
+                             W::k_shuriken_launcher_s,
+                             W::k_shuriken_launcher_m,
+                             W::k_shuriken_launcher_l,
+                             W::k_impaler_s,
+                             W::k_impaler_m,
+                             W::k_impaler_l,
+                             W::k_impaler_ex_s,
+                             W::k_impaler_ex_m,
+                             W::k_impaler_ex_l,
+                             W::k_grenade_launcher_s,
+                             W::k_grenade_launcher_m,
+                             W::k_grenade_launcher_l,
+                             W::k_mortar,
+                             W::k_railgun,
+                             W::k_grenade_impact_explosive,
+                             W::k_grenade_impact_impulse,
+                             W::k_grenade_impact_shock,
+                             W::k_grenade_bouncy_explosive,
+                             W::k_grenade_bouncy_impulse,
+                             W::k_grenade_bouncy_shock,
+                             W::k_grenade_sticky_explosive,
+                             W::k_grenade_sticky_impulse,
+                             W::k_grenade_sticky_shock}) {
+            r.stats.accuracy[type] = WeaponAccuracy{10, 3};
+        }
+        r.role = PlayerRole::k_defense;
+        s.rows.push_back(r);
+    }
+    for (std::size_t k = 0; k < k_award_kind_count; ++k) {
+        s.awards.push_back(Award{static_cast<AwardKind>(k), 100, 5,
+                                 StatHighlight{5, tickFromNanos(9), 101, k % 2 == 0}});
+    }
+    return s;
+}
+
+// The index of the one byte in which two equally long datagrams differ.
+std::size_t differingByte(std::vector<std::byte> const& a, std::vector<std::byte> const& b) {
+    EXPECT_EQ(a.size(), b.size());
+    std::size_t found = a.size();
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
+        if (a[i] != b[i]) {
+            EXPECT_EQ(found, a.size()) << "more than one byte differs";
+            found = i;
+        }
+    }
+    EXPECT_LT(found, a.size());
+    return found;
+}
+
+void expectBad(std::vector<std::byte> dg, std::size_t at, std::uint8_t value) {
+    dg[at] = std::byte{value};
+    EXPECT_THROW((void)decodeMatchSummary(dg), std::runtime_error) << at;
+}
+
+TEST(MatchSummaryCodecTest, RoundTripsBothKindsAndEveryMode) {
+    for (MatchSummaryKind const kind : {MatchSummaryKind::k_match, MatchSummaryKind::k_map}) {
+        for (ModeKind const mode : k_all_mode_kinds) {
+            MatchSummary s = fullSummary(2, "pilot");
+            s.kind = kind;
+            s.mode = mode;
+            std::vector<std::byte> const dg = encodeMatchSummary(s);
+            EXPECT_EQ(messageType(dg), MessageType::k_match_summary);
+            EXPECT_EQ(decodeMatchSummary(dg), s);
+        }
+    }
+    MatchSummary const empty;
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(empty)), empty);
+}
+
+TEST(MatchSummaryCodecTest, AWorstCaseSummaryFitsOneMessage) {
+    MatchSummary const s =
+        fullSummary(k_max_summary_rows, std::string(k_max_player_name_bytes, 'x'));
+    std::vector<std::byte> const dg = encodeMatchSummary(s);
+    EXPECT_LE(dg.size(), k_max_message_bytes);
+    EXPECT_EQ(decodeMatchSummary(dg), s);
+}
+
+TEST(MatchSummaryCodecTest, RejectsAnotherTypeAndTruncation) {
+    std::vector<std::byte> dg = encodeMatchSummary(fullSummary(1, "a"));
+    std::vector<std::byte> const cut(dg.begin(), dg.end() - 1);
+    EXPECT_THROW((void)decodeMatchSummary(cut), std::runtime_error);
+    dg[0] = static_cast<std::byte>(MessageType::k_stats);
+    EXPECT_THROW((void)decodeMatchSummary(dg), std::runtime_error);
+}
+
+TEST(MatchSummaryCodecTest, RejectsOutOfRangeKindModeRoleWeaponAndAwardBytes) {
+    MatchSummary base = fullSummary(1, "a");
+    base.rows[0].stats.accuracy = {{weapon::WeaponType::k_pistol, WeaponAccuracy{2, 1}}};
+    base.awards = {Award{AwardKind::k_fastest_grab, 100, 1, {}}};
+    std::vector<std::byte> const dg = encodeMatchSummary(base);
+
+    MatchSummary other = base;
+    other.kind = MatchSummaryKind::k_match;
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)), 2);
+    other = base;
+    other.mode = ModeKind::k_roam;
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)),
+              static_cast<std::uint8_t>(k_all_mode_kinds.size()));
+    other = base;
+    other.rows[0].role = PlayerRole::k_flex;
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)), 3);
+    other = base;
+    other.rows[0].stats.accuracy = {{weapon::WeaponType::k_shotgun, WeaponAccuracy{2, 1}}};
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)),
+              static_cast<std::uint8_t>(weapon::WeaponType::k_count));
+    other = base;
+    other.awards[0].kind = AwardKind::k_slowest_grab;
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)),
+              static_cast<std::uint8_t>(k_award_kind_count));
+}
+
+TEST(MatchSummaryCodecTest, RejectsMoreHitsThanFiredTooManyRowsAndALongName) {
+    MatchSummary base = fullSummary(1, "a");
+    base.rows[0].stats.accuracy = {{weapon::WeaponType::k_pistol, WeaponAccuracy{2, 2}}};
+    std::vector<std::byte> const dg = encodeMatchSummary(base);
+    MatchSummary other = base;
+    other.rows[0].stats.accuracy.begin()->second.fired = 3;
+    expectBad(dg, differingByte(dg, encodeMatchSummary(other)), 1);  // fired 1 < hit 2
+
+    other = base;
+    other.rows[0].name = "b";
+    std::size_t const name_byte = differingByte(dg, encodeMatchSummary(other));
+    expectBad(dg, name_byte - 1, static_cast<std::uint8_t>(k_max_player_name_bytes + 1));
+
+    // Without rows and awards the datagram ends on the u8 row count and the u8 award count.
+    MatchSummary bare = base;
+    bare.rows.clear();
+    bare.awards.clear();
+    std::vector<std::byte> const empty = encodeMatchSummary(bare);
+    expectBad(empty, empty.size() - 2, static_cast<std::uint8_t>(k_max_summary_rows + 1));
 }
 
 }  // namespace

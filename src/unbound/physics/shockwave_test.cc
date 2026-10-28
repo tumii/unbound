@@ -214,6 +214,7 @@ TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldF
     EXPECT_EQ(r.damage[0].amount, expected);
     EXPECT_EQ(r.damage[0].source, DamageSource::k_projectile);
     EXPECT_EQ(r.damage[0].weapon, k_w);
+    EXPECT_EQ(r.damage[0].projectile_id, parts[0].spawn.id) << "the shockwave part's id";
     EXPECT_EQ(r.damage[0].flag_drop, FlagDropKind::k_none);
     EXPECT_FALSE(r.damage[0].midair);
     EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);

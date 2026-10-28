@@ -177,6 +177,7 @@ void expectEnvironmentEventsMatch(suit::SuitType suit, ImpactRun const& run) {
     for (DamageEvent const& e : run.damage) {
         if (e.target_agent != k_id) continue;
         EXPECT_EQ(e.source, DamageSource::k_environment);
+        EXPECT_EQ(e.projectile_id, 0u);
         EXPECT_EQ(e.source_owner, k_id);
         EXPECT_GT(e.amount, 0);
         total += e.amount;

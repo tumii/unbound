@@ -1,0 +1,143 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/knowledge.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/match.hpp"
+#include "unbound/state/match_stats.hpp"
+#include "unbound/state/world.hpp"
+
+// The server's match and map stats: folding world steps into a MatchStatsTracker and projecting a
+// table into summary rows.
+namespace unbound {
+
+inline constexpr MilliMeterF64 k_near_flag_radius = k_flag_stand_detection.full_range;
+inline constexpr NanosecondI64 k_grab_window = 5'000'000'000 * ns;
+inline constexpr NanosecondI64 k_damage_window = 3'000'000'000 * ns;
+
+/// \brief Whether `weapon`'s fired or thrown rounds count for accuracy: the weapon puts a round
+///   into the world that can damage an agent on contact or by its own blast. Read from the weapon
+///   table: false for a melee-category weapon, for a weapon whose projectile is k_none (melee,
+///   placed turrets, ground mines), k_grapple_hook, k_flag (the flag throw), k_mine (a mine's
+///   blast carries no round id) or k_shockwave (the boom blaster), and for a payload of k_rubber,
+///   k_deployable_protector or k_deployable_marker; true for every other weapon (pistol, shotgun
+///   per pellet, ball launcher, chainguns, discs, shurikens, impalers, grenade launchers, mortar,
+///   railgun, the non-rubber grenades). k_protector (turret rounds) is false. Pure.
+[[nodiscard]] bool countsForAccuracy(weapon::WeaponType weapon);
+
+/// \brief What one fold reads: the world before and after the step, the step's events, and the
+///   match as it was before this tick's stepMatch (for teamOf).
+struct StatsStepInputs {
+    WorldState const& before;
+    WorldState const& after;
+    WorldStepEvents const& events;
+    MatchState const& match;
+};
+
+/// \brief Folds one world step into `tracker`: both tables and the memory, in place.
+/// \pre `in.after` was produced by stepWorld from `in.before` with `in.events`; called once per
+///   step, in tick order.
+/// \detail Every rule below updates BOTH tables (`tracker.match` and `tracker.map`) the same way;
+///   a row is created the first time a rule names its id. "Enemy" is defined on `in.match`
+///   (`teamOf`): different team ids, or both team 0; never self. Positions are read from
+///   `in.before` (falling back to `in.after` for an agent absent from `before`; an agent in
+///   neither is skipped by positional rules). "Near flag F" = 3D distance from a position to
+///   `F.live.position` <= k_near_flag_radius; a team's own flag is a flag with
+///   `spawn.team_id == team`. The current tick is `in.after.tick`. In this order:
+///   0. `foldStepStats(table.base, in.events, in.after.agents)` for each table.
+///   1. Fires: each FireEvent adds `rounds[projectile_id] = {owner, weapon, position, false}`;
+///      when countsForAccuracy(weapon), the owner's `accuracy[weapon].fired += 1`.
+///   2. Damage, per DamageEvent with amount > 0, source != target and the target an enemy of the
+///      source (others skip 2a-2e):
+///      a. `lives[target].damagers` gains the source; also `carrier_damagers` when
+///         `lives[target].carried_flag` as it stood before this fold (a grab in step 4 of this
+///         tick counts from the next tick on).
+///      b. Accuracy: projectile_id != 0, the round is in `rounds`, not yet `hit_counted`, and
+///         countsForAccuracy(its weapon): its owner's `accuracy[weapon].hit += 1`, hit_counted.
+///      c. Role damage: target near its own team's flag -> source's damage_on_defense += amount;
+///         target near the source's team's flag -> source's damage_on_offense += amount (both can
+///         apply).
+///      d. Midair hit: `midair` set and the round known: distance = llround(|position - muzzle|)
+///         mm; it replaces the source's longest_midair_hit when unset or larger (tick, other =
+///         target).
+///      e. The amount joins `damage_windows[source]` at the current tick.
+///   2f. Damage windows: for every attacker with a sample this tick, samples with
+///      `tick <= current - k_damage_window` are dropped and the remaining sum replaces that
+///      attacker's best_damage_window when unset or larger (tick = current, other = 0).
+///   3. Spotting: each deployable of `in.after` with `marked_agent` set adds its owner to
+///      `lives[marked].spotters` when the owner is an enemy of the marked agent.
+///   4. Flags, per FlagEvent in order. The event's flag is the lowest index i with
+///      `spawn.team_id == flag_team` whose state matches (grabbed: `after` holder == agent;
+///      captured/dropped/thrown: `before` holder == agent; returned: `after` k_home), else the
+///      lowest index with that team; no such flag skips the event.
+///      a. k_grabbed by agent g of a flag of another team: `lives[g].carried_flag = true`; the
+///         run's carriers gain g (no repeat). If `before` had the flag k_home (a stand grab): the
+///         run restarts (stand_grab_tick = current, carriers = {g}); g's grabs += 1; speed =
+///         llround |g's after velocity| mm/s replaces fastest_grab when unset or larger and
+///         slowest_grab when unset or smaller (tick, other 0); last_grab_by_team[team of g] and
+///         last_grab_of_team[flag_team] = current. Spotting: every spotter in
+///         `lives[g].spotters` whose team == flag_team and not in spotters_credited gets
+///         spotted_carriers += 1 and is credited. A grab of a flag of g's own team (a return by
+///         touch reports k_returned, not this) changes nothing.
+///      b. k_captured by agent c: with stand_grab_tick set, conversion = current -
+///         stand_grab_tick (ns) replaces c's quickest_conversion when unset or smaller and
+///         longest_conversion when unset or larger (tick, other 0); every carrier of the run
+///         other than c whose team equals c's gets capture_assists += 1. The run is cleared.
+///      c. k_returned: the run is cleared. k_dropped / k_thrown: nothing.
+///   5. Deaths, per DeathEvent (victim v, killer k):
+///      a. Every agent in `lives[v].damagers` other than k and v: assists += 1. When
+///         `lives[v].carried_flag`: every agent in `carrier_damagers` other than k and v:
+///         carrier_assists += 1.
+///      b. k an enemy of v (so never a self-kill): carried_flag -> k's carrier_kills += 1; v near a
+///         flag of a team other than k's -> kills_near_enemy_flag += 1; v near k's team's flag ->
+///         kills_near_own_flag += 1; last_grab_by_team[k's team] within k_grab_window
+///         (current - it <= k_grab_window) -> kills_after_own_grab += 1; last_grab_of_team[k's
+///         team] within it -> kills_after_enemy_grab += 1; `midair` set: the attributed
+///         DamageEvent (the last of the tick on v with amount > 0) with a known round gives
+///         distance = llround(|its position - muzzle|) mm, which replaces k's longest_midair_kill
+///         when unset or larger (tick, other = v).
+///   6. Memory pruning: `rounds` entries whose id is not in `in.after.projectiles`; `lives`
+///      entries whose agent is not in `in.after.agents` (a death or a removed body ends the
+///      life); `flag_runs` resized to `in.after.flags.size()`; empty damage windows.
+///   Deterministic (ordered containers only).
+void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in);
+
+/// \brief Adds `from` into `into`: every count adds; each StatHighlight keeps the better one
+///   (larger for fastest_grab, longest_conversion, longest_midair_hit, longest_midair_kill,
+///   best_damage_window; smaller for slowest_grab, quickest_conversion; an unset one never wins;
+///   equal values keep `into`'s); accuracy adds per weapon. Pure.
+void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from);
+
+/// \brief Empties `table` (base and rows).
+void resetMatchStatsTable(MatchStatsTable& table);
+
+/// \brief Empties every damage window, the grab ticks (`last_grab_by_team`,
+///   `last_grab_of_team`) and every life record (`lives`: damagers, spotters, carried flag);
+///   rounds and flag runs are kept. GameServer calls it whenever a live phase begins, so nothing
+///   done or suffered outside a folded phase credits anyone later.
+void clearStatsMemoryWindows(StatsMemory& memory);
+
+/// \brief Who a summary row is: name, team and presence (GameServer::nameOf, teamOf, isPresent).
+struct RowIdentity {
+    std::string name;
+    std::uint8_t team_id = 0;
+    bool present = true;
+};
+
+/// \brief A table as summary rows: one per agent id that has a base or a stats row, `base` and
+///   `stats` from the table (default when only one exists), role = roleOf(stats), name, team and
+///   presence from `identities` (an id missing there reads as RowIdentity{}); ordered present
+///   rows first, then by agent id ascending; at most `max_rows` rows (the rest dropped from the
+///   end). Pure.
+[[nodiscard]] std::vector<SummaryRow> buildSummaryRows(
+    MatchStatsTable const& table, std::size_t max_rows,
+    std::map<std::uint64_t, RowIdentity> const& identities);
+
+}  // namespace unbound

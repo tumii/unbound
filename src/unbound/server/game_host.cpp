@@ -797,6 +797,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_agent_loadouts:
         case MessageType::k_action_verdicts:
         case MessageType::k_voice_line:
+        case MessageType::k_match_summary:
             break;  // server-authored / out-of-band: a host never receives them here
         case MessageType::k_reliable:
         case MessageType::k_reliable_ack:
@@ -1050,8 +1051,14 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         if (event.kind == MatchEventKind::k_up_next) spawnPromoted(event.subject_agent);
     }
     std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
+    std::vector<std::vector<std::byte>> summary_datagrams;
+    summary_datagrams.reserve(m_server.matchSummaries().size());
+    for (MatchSummary const& summary : m_server.matchSummaries()) {
+        summary_datagrams.push_back(encodeMatchSummary(summary));
+    }
     if (m_record_feed_enabled) {
         for (MatchEventData const& event : m_match_events) feedRecord(encodeMatchEvent(event));
+        for (std::vector<std::byte> const& datagram : summary_datagrams) feedRecord(datagram);
         std::vector<NetGameEvent> recorded_events = tick_events;
         std::vector<NetGameEvent> const bounce_events = bounceNetEvents(m_server.events().bounces);
         recorded_events.insert(recorded_events.end(), bounce_events.begin(), bounce_events.end());
@@ -1067,6 +1074,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         }
     }
     for (Joiner& joiner : m_joiners) {
+        for (std::vector<std::byte> const& datagram : summary_datagrams) {
+            joiner.reliable.send(datagram);
+        }
         if (joiner.agent_id) {
             // Match announcements (round transitions, promotions, eliminations, kills, team
             // picks, joins/leaves) are one-shots: nothing restates them later, so they ride each

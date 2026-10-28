@@ -171,6 +171,12 @@ struct MatchStep {
 ///        deciding flag is carried. A k_none verdict ends the match; any other enters it
 ///        (sudden death stamps overtime_start_tick = now) with a k_overtime event (detail = the
 ///        kind). Ending the match: intermission, round index + 1, overtime none.
+///        Ending a continuous match (score limit, time limit with a k_none verdict, a sudden death
+///        that is decided or spent into k_none) also announces k_match_end: subject 0, winner_team
+///        = the one team in [1, team_count] with the highest team score (team 0 for a teamless
+///        mode's FFA bucket when team_count == 0), 0 when the highest score is shared, round index
+///        = the index after the increment. stepMatch holds no per-player score, so it leaves the
+///        subject 0 even for a teamless mode; GameServer::tick names the top scorer there.
 ///      - intermission, after intermission_s: round-based and not over -> promote; with at least
 ///        team_count entrants the next round starts once every duelist has a body (else it
 ///        waits); with fewer the match is abandoned (match_winner 0) and the same transition as

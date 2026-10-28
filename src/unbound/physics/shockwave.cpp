@@ -150,11 +150,11 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         std::int32_t const removed = applyDamage(agent, demanded, now);
         if (removed <= 0) continue;
         Vec3d const toward_part = centre - toVec3d(capsule_centre);
-        damage_out.push_back(
-            DamageEvent{part.spawn.owner, id, removed, agent.live.body.position, part.live.velocity,
-                        DamageSource::k_projectile, part.spawn.weapon, FlagDropKind::k_none, false,
-                        agent.live.vitals.shield < shield_before,
-                        damageYawToward(Vec3<double>{toward_part.x, toward_part.y, 0.0})});
+        damage_out.push_back(DamageEvent{
+            part.spawn.owner, id, removed, agent.live.body.position, part.live.velocity,
+            DamageSource::k_projectile, part.spawn.weapon, FlagDropKind::k_none, false,
+            agent.live.vitals.shield < shield_before,
+            damageYawToward(Vec3<double>{toward_part.x, toward_part.y, 0.0}), part.spawn.id});
     }
 }
 

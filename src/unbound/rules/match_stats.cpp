@@ -1,0 +1,499 @@
+#include "src/unbound/rules/match_stats.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <utility>
+
+#include "src/unbound/rules/awards.hpp"
+#include "src/unbound/rules/match.hpp"
+#include "src/unbound/rules/stats.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/flag.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/deployable.hpp"
+#include "unbound/state/flag.hpp"
+
+namespace unbound {
+
+namespace {
+
+/// \brief Both tables of a tracker, the order every rule updates them in.
+std::array<MatchStatsTable*, 2> tablesOf(MatchStatsTracker& tracker) {
+    return {&tracker.match, &tracker.map};
+}
+
+/// \brief Whether `b` is an enemy of `a` on `match`: not self, and different teams or both team 0.
+bool isEnemy(MatchState const& match, std::uint64_t a, std::uint64_t b) {
+    if (a == b) return false;
+    std::uint8_t const team_a = teamOf(match, a);
+    std::uint8_t const team_b = teamOf(match, b);
+    return team_a != team_b || team_a == 0;
+}
+
+/// \brief The agent with `id` in `world`, or empty.
+std::optional<std::reference_wrapper<PlayerState const>> findAgent(WorldState const& world,
+                                                                   std::uint64_t id) {
+    auto const it = std::ranges::find(
+        world.agents, id, [](PlayerState const& agent) { return agent.spawn.agent_id; });
+    if (it == world.agents.end()) return std::nullopt;
+    return std::cref(*it);
+}
+
+/// \brief The agent with `id` in `first`, else in `second`, else empty.
+std::optional<std::reference_wrapper<PlayerState const>> findAgentIn(WorldState const& first,
+                                                                     WorldState const& second,
+                                                                     std::uint64_t id) {
+    auto agent = findAgent(first, id);
+    return agent.has_value() ? agent : findAgent(second, id);
+}
+
+/// \brief `id`'s position from `in.before`, else from `in.after`, else empty.
+std::optional<Vec3Point<ExactLength>> positionOf(StatsStepInputs const& in, std::uint64_t id) {
+    auto const agent = findAgentIn(in.before, in.after, id);
+    if (!agent.has_value()) return std::nullopt;
+    return agent->get().live.body.position;
+}
+
+/// \brief The 3D distance between two points in mm, as a double.
+double distanceMm(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    auto const d = a - b;
+    auto const x = static_cast<double>(d.x.numerical_value_in(mm));
+    auto const y = static_cast<double>(d.y.numerical_value_in(mm));
+    auto const z = static_cast<double>(d.z.numerical_value_in(mm));
+    return std::sqrt((x * x) + (y * y) + (z * z));
+}
+
+/// \brief Whether `position` is within k_near_flag_radius of some flag of `in.before` that
+///   `team_matches` accepts by its team id.
+template <typename TeamPredicate>
+bool nearFlag(StatsStepInputs const& in, Vec3Point<ExactLength> const& position,
+              TeamPredicate team_matches) {
+    double const radius = k_near_flag_radius.numerical_value_in(mm);
+    return std::ranges::any_of(in.before.flags, [&](FlagState const& flag) {
+        return team_matches(flag.spawn.team_id) &&
+               distanceMm(position, flag.live.position) <= radius;
+    });
+}
+
+/// \brief Whether `position` is near a flag of `team` (`in.before`).
+bool nearTeamFlag(StatsStepInputs const& in, Vec3Point<ExactLength> const& position,
+                  std::uint8_t team) {
+    return nearFlag(in, position, [team](std::uint8_t flag_team) { return flag_team == team; });
+}
+
+/// \brief Replaces `highlight` with the sample when it is unset or `value` is larger.
+void keepLarger(StatHighlight& highlight, std::int64_t value, TickPoint tick, std::uint64_t other) {
+    if (!highlight.set || value > highlight.value) highlight = {value, tick, other, true};
+}
+
+/// \brief Replaces `highlight` with the sample when it is unset or `value` is smaller.
+void keepSmaller(StatHighlight& highlight, std::int64_t value, TickPoint tick,
+                 std::uint64_t other) {
+    if (!highlight.set || value < highlight.value) highlight = {value, tick, other, true};
+}
+
+/// \brief `into` takes `from` when `from` is set and `into` is unset or `from` is strictly
+///   better (larger when `larger`, else smaller).
+void mergeHighlight(StatHighlight& into, StatHighlight const& from, bool larger) {
+    if (!from.set) return;
+    if (!into.set || (larger ? from.value > into.value : from.value < into.value)) into = from;
+}
+
+/// \brief The index of the flag a FlagEvent names (see foldMatchStatsStep step 4), or empty.
+std::optional<std::size_t> flagIndexOf(StatsStepInputs const& in, FlagEvent const& event) {
+    std::optional<std::size_t> fallback;
+    std::size_t const count = std::min(in.before.flags.size(), in.after.flags.size());
+    for (std::size_t i = 0; i < count; ++i) {
+        FlagState const& before = in.before.flags[i];
+        FlagState const& after = in.after.flags[i];
+        if (after.spawn.team_id != event.flag_team) continue;
+        if (!fallback.has_value()) fallback = i;
+        bool matches = false;
+        switch (event.kind) {
+            case FlagEventKind::k_grabbed:
+                matches =
+                    after.live.phase == FlagPhase::k_carried && after.live.holder == event.agent;
+                break;
+            case FlagEventKind::k_captured:
+            case FlagEventKind::k_dropped:
+            case FlagEventKind::k_thrown:
+                matches =
+                    before.live.phase == FlagPhase::k_carried && before.live.holder == event.agent;
+                break;
+            case FlagEventKind::k_returned:
+                matches = after.live.phase == FlagPhase::k_home;
+                break;
+        }
+        if (matches) return i;
+    }
+    return fallback;
+}
+
+/// \brief The rounded midair distance in mm from `round`'s muzzle to `position`.
+std::int64_t midairDistance(RoundOrigin const& round, Vec3Point<ExactLength> const& position) {
+    return std::llround(distanceMm(position, round.muzzle));
+}
+
+/// \brief Step 2 of foldMatchStatsStep: every damage event.
+void foldDamage(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
+    StatsMemory& memory = tracker.memory;
+    std::map<std::uint64_t, bool> carried_before;
+    for (auto const& [id, life] : memory.lives) carried_before[id] = life.carried_flag;
+    std::set<std::uint64_t> sampled;
+    for (DamageEvent const& event : in.events.damage) {
+        if (event.amount <= 0 || !isEnemy(in.match, event.source_owner, event.target_agent)) {
+            continue;
+        }
+        LifeRecord& life = memory.lives[event.target_agent];
+        life.damagers.insert(event.source_owner);
+        auto const carried = carried_before.find(event.target_agent);
+        if (carried != carried_before.end() && carried->second) {
+            life.carrier_damagers.insert(event.source_owner);
+        }
+        auto const round = event.projectile_id != 0 ? memory.rounds.find(event.projectile_id)
+                                                    : memory.rounds.end();
+        bool const known = round != memory.rounds.end();
+        if (known && !round->second.hit_counted && countsForAccuracy(round->second.weapon)) {
+            round->second.hit_counted = true;
+            for (MatchStatsTable* table : tablesOf(tracker)) {
+                table->rows[round->second.owner].accuracy[round->second.weapon].hit += 1;
+            }
+        }
+        std::optional<Vec3Point<ExactLength>> const target_position =
+            positionOf(in, event.target_agent);
+        if (target_position.has_value()) {
+            bool const defense =
+                nearTeamFlag(in, *target_position, teamOf(in.match, event.target_agent));
+            bool const offense =
+                nearTeamFlag(in, *target_position, teamOf(in.match, event.source_owner));
+            for (MatchStatsTable* table : tablesOf(tracker)) {
+                MatchStatsRow& row = table->rows[event.source_owner];
+                if (defense) row.damage_on_defense += event.amount;
+                if (offense) row.damage_on_offense += event.amount;
+            }
+        }
+        if (event.midair && known) {
+            std::int64_t const distance = midairDistance(round->second, event.position);
+            for (MatchStatsTable* table : tablesOf(tracker)) {
+                keepLarger(table->rows[event.source_owner].longest_midair_hit, distance, now,
+                           event.target_agent);
+            }
+        }
+        memory.damage_windows[event.source_owner].push_back({now, event.amount});
+        sampled.insert(event.source_owner);
+    }
+    for (std::uint64_t const attacker : sampled) {
+        std::deque<DamageSample>& window = memory.damage_windows[attacker];
+        while (!window.empty() && window.front().tick <= now - k_damage_window) window.pop_front();
+        std::int64_t sum = 0;
+        for (DamageSample const& sample : window) sum += sample.amount;
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            keepLarger(table->rows[attacker].best_damage_window, sum, now, 0);
+        }
+    }
+}
+
+/// \brief Step 3 of foldMatchStatsStep: marker-turret marks.
+void foldSpotting(StatsMemory& memory, StatsStepInputs const& in) {
+    // ISSUE 26-10-28-11 wrist-laser marks credit no spotting
+    for (DeployableState const& deployable : in.after.deployables) {
+        if (!deployable.live.marked_agent.has_value()) continue;
+        std::uint64_t const marked = *deployable.live.marked_agent;
+        if (!isEnemy(in.match, deployable.spawn.owner, marked)) continue;
+        memory.lives[marked].spotters.insert(deployable.spawn.owner);
+    }
+}
+
+/// \brief Step 4a of foldMatchStatsStep: a grab of flag `index`.
+void foldGrab(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent const& event,
+              std::size_t index, TickPoint now) {
+    StatsMemory& memory = tracker.memory;
+    std::uint64_t const grabber = event.agent;
+    std::uint8_t const grabber_team = teamOf(in.match, grabber);
+    if (grabber_team == event.flag_team) return;
+    LifeRecord& life = memory.lives[grabber];
+    life.carried_flag = true;
+    FlagRun& run = memory.flag_runs[index];
+    if (in.before.flags[index].live.phase != FlagPhase::k_home) {
+        if (std::ranges::find(run.carriers, grabber) == run.carriers.end()) {
+            run.carriers.push_back(grabber);
+        }
+        return;
+    }
+    run.stand_grab_tick = now;
+    run.carriers = {grabber};
+    auto const agent = findAgentIn(in.after, in.before, grabber);
+    std::int64_t speed = 0;
+    if (agent.has_value()) {
+        auto const& v = agent->get().live.body.velocity;
+        auto const x = static_cast<double>(v.x.numerical_value_in(mm / s));
+        auto const y = static_cast<double>(v.y.numerical_value_in(mm / s));
+        auto const z = static_cast<double>(v.z.numerical_value_in(mm / s));
+        speed = std::llround(std::sqrt((x * x) + (y * y) + (z * z)));
+    }
+    for (MatchStatsTable* table : tablesOf(tracker)) {
+        MatchStatsRow& row = table->rows[grabber];
+        row.grabs += 1;
+        keepLarger(row.fastest_grab, speed, now, 0);
+        keepSmaller(row.slowest_grab, speed, now, 0);
+    }
+    if (grabber_team < memory.last_grab_by_team.size()) {
+        memory.last_grab_by_team[grabber_team] = now;
+    }
+    if (event.flag_team < memory.last_grab_of_team.size()) {
+        memory.last_grab_of_team[event.flag_team] = now;
+    }
+    for (std::uint64_t const spotter : life.spotters) {
+        if (teamOf(in.match, spotter) != event.flag_team) continue;
+        if (!life.spotters_credited.insert(spotter).second) continue;
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            table->rows[spotter].spotted_carriers += 1;
+        }
+    }
+}
+
+/// \brief Step 4b of foldMatchStatsStep: a capture of flag `index`.
+void foldCapture(MatchStatsTracker& tracker, StatsStepInputs const& in, FlagEvent const& event,
+                 std::size_t index, TickPoint now) {
+    FlagRun& run = tracker.memory.flag_runs[index];
+    std::uint64_t const capturer = event.agent;
+    if (run.stand_grab_tick.has_value()) {
+        std::int64_t const conversion = (now - *run.stand_grab_tick).numerical_value_in(ns);
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            MatchStatsRow& row = table->rows[capturer];
+            keepSmaller(row.quickest_conversion, conversion, now, 0);
+            keepLarger(row.longest_conversion, conversion, now, 0);
+        }
+    }
+    std::uint8_t const capturer_team = teamOf(in.match, capturer);
+    for (std::uint64_t const carrier : run.carriers) {
+        if (carrier == capturer || teamOf(in.match, carrier) != capturer_team) continue;
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            table->rows[carrier].capture_assists += 1;
+        }
+    }
+    run = FlagRun{};
+}
+
+/// \brief Step 4 of foldMatchStatsStep: every flag event.
+void foldFlags(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
+    for (FlagEvent const& event : in.events.flags) {
+        std::optional<std::size_t> const index = flagIndexOf(in, event);
+        if (!index.has_value()) continue;
+        if (tracker.memory.flag_runs.size() <= *index) tracker.memory.flag_runs.resize(*index + 1);
+        switch (event.kind) {
+            case FlagEventKind::k_grabbed:
+                foldGrab(tracker, in, event, *index, now);
+                break;
+            case FlagEventKind::k_captured:
+                foldCapture(tracker, in, event, *index, now);
+                break;
+            case FlagEventKind::k_returned:
+                tracker.memory.flag_runs[*index] = FlagRun{};
+                break;
+            case FlagEventKind::k_dropped:
+            case FlagEventKind::k_thrown:
+                break;
+        }
+    }
+}
+
+/// \brief Whether `grab` is set and `now - grab <= k_grab_window`.
+bool withinGrabWindow(std::optional<TickPoint> const& grab, TickPoint now) {
+    return grab.has_value() && now - *grab <= k_grab_window;
+}
+
+/// \brief Step 5 of foldMatchStatsStep: every death.
+void foldDeaths(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint now) {
+    StatsMemory& memory = tracker.memory;
+    for (DeathEvent const& death : in.events.deaths) {
+        std::uint64_t const victim = death.victim;
+        std::uint64_t const killer = death.killer;
+        LifeRecord const life = memory.lives[victim];
+        for (std::uint64_t const damager : life.damagers) {
+            if (damager == killer || damager == victim) continue;
+            for (MatchStatsTable* table : tablesOf(tracker)) table->rows[damager].assists += 1;
+        }
+        if (life.carried_flag) {
+            for (std::uint64_t const damager : life.carrier_damagers) {
+                if (damager == killer || damager == victim) continue;
+                for (MatchStatsTable* table : tablesOf(tracker)) {
+                    table->rows[damager].carrier_assists += 1;
+                }
+            }
+        }
+        if (!isEnemy(in.match, killer, victim)) continue;
+        std::uint8_t const killer_team = teamOf(in.match, killer);
+        std::optional<Vec3Point<ExactLength>> const position = positionOf(in, victim);
+        bool const near_enemy =
+            position.has_value() && nearFlag(in, *position, [killer_team](std::uint8_t team) {
+                return team != killer_team;
+            });
+        bool const near_own = position.has_value() && nearTeamFlag(in, *position, killer_team);
+        bool const after_own = killer_team < memory.last_grab_by_team.size() &&
+                               withinGrabWindow(memory.last_grab_by_team[killer_team], now);
+        bool const after_enemy = killer_team < memory.last_grab_of_team.size() &&
+                                 withinGrabWindow(memory.last_grab_of_team[killer_team], now);
+        std::optional<std::int64_t> midair_distance;
+        if (death.midair) {
+            auto const attributed =
+                std::ranges::find_if(in.events.damage.rbegin(), in.events.damage.rend(),
+                                     [victim](DamageEvent const& event) {
+                                         return event.target_agent == victim && event.amount > 0;
+                                     });
+            if (attributed != in.events.damage.rend() && attributed->projectile_id != 0) {
+                auto const round = memory.rounds.find(attributed->projectile_id);
+                if (round != memory.rounds.end()) {
+                    midair_distance = midairDistance(round->second, attributed->position);
+                }
+            }
+        }
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            MatchStatsRow& row = table->rows[killer];
+            if (life.carried_flag) row.carrier_kills += 1;
+            if (near_enemy) row.kills_near_enemy_flag += 1;
+            if (near_own) row.kills_near_own_flag += 1;
+            if (after_own) row.kills_after_own_grab += 1;
+            if (after_enemy) row.kills_after_enemy_grab += 1;
+            if (midair_distance.has_value()) {
+                keepLarger(row.longest_midair_kill, *midair_distance, now, victim);
+            }
+        }
+    }
+}
+
+/// \brief Step 6 of foldMatchStatsStep: forgets what `in.after` no longer holds.
+void pruneMemory(StatsMemory& memory, StatsStepInputs const& in) {
+    std::set<std::uint64_t> projectiles;
+    for (ProjectileState const& projectile : in.after.projectiles) {
+        projectiles.insert(projectile.spawn.id);
+    }
+    std::erase_if(memory.rounds,
+                  [&](auto const& entry) { return !projectiles.contains(entry.first); });
+    std::erase_if(memory.lives,
+                  [&](auto const& entry) { return !findAgent(in.after, entry.first).has_value(); });
+    memory.flag_runs.resize(in.after.flags.size());
+    std::erase_if(memory.damage_windows, [](auto const& entry) { return entry.second.empty(); });
+}
+
+}  // namespace
+
+bool countsForAccuracy(weapon::WeaponType weapon) {
+    auto const& row = weapon::describe(weapon);
+    if (row.category == weapon::WeaponCategoryType::k_melee) return false;
+    switch (row.projectile) {
+        case weapon::ProjectileType::k_none:
+        case weapon::ProjectileType::k_grapple_hook:
+        case weapon::ProjectileType::k_flag:
+        case weapon::ProjectileType::k_mine:
+        case weapon::ProjectileType::k_shockwave:
+            return false;
+        default:
+            break;
+    }
+    return row.payload != weapon::PayloadType::k_rubber &&
+           row.payload != weapon::PayloadType::k_deployable_protector &&
+           row.payload != weapon::PayloadType::k_deployable_marker;
+}
+
+void foldMatchStatsStep(MatchStatsTracker& tracker, StatsStepInputs const& in) {
+    TickPoint const now = in.after.tick;
+    for (MatchStatsTable* table : tablesOf(tracker)) {
+        foldStepStats(table->base, in.events, in.after.agents);
+    }
+    if (tracker.memory.flag_runs.size() < in.after.flags.size()) {
+        tracker.memory.flag_runs.resize(in.after.flags.size());
+    }
+    for (FireEvent const& fire : in.events.fires) {
+        tracker.memory.rounds[fire.projectile_id] =
+            RoundOrigin{fire.owner, fire.weapon, fire.position, false};
+        if (!countsForAccuracy(fire.weapon)) continue;
+        for (MatchStatsTable* table : tablesOf(tracker)) {
+            table->rows[fire.owner].accuracy[fire.weapon].fired += 1;
+        }
+    }
+    foldDamage(tracker, in, now);
+    foldSpotting(tracker.memory, in);
+    foldFlags(tracker, in, now);
+    foldDeaths(tracker, in, now);
+    pruneMemory(tracker.memory, in);
+}
+
+void foldMatchStatsRow(MatchStatsRow& into, MatchStatsRow const& from) {
+    into.assists += from.assists;
+    into.grabs += from.grabs;
+    into.capture_assists += from.capture_assists;
+    into.carrier_kills += from.carrier_kills;
+    into.carrier_assists += from.carrier_assists;
+    into.spotted_carriers += from.spotted_carriers;
+    into.damage_on_defense += from.damage_on_defense;
+    into.damage_on_offense += from.damage_on_offense;
+    into.kills_near_enemy_flag += from.kills_near_enemy_flag;
+    into.kills_near_own_flag += from.kills_near_own_flag;
+    into.kills_after_own_grab += from.kills_after_own_grab;
+    into.kills_after_enemy_grab += from.kills_after_enemy_grab;
+    mergeHighlight(into.fastest_grab, from.fastest_grab, true);
+    mergeHighlight(into.slowest_grab, from.slowest_grab, false);
+    mergeHighlight(into.quickest_conversion, from.quickest_conversion, false);
+    mergeHighlight(into.longest_conversion, from.longest_conversion, true);
+    mergeHighlight(into.longest_midair_hit, from.longest_midair_hit, true);
+    mergeHighlight(into.longest_midair_kill, from.longest_midair_kill, true);
+    mergeHighlight(into.best_damage_window, from.best_damage_window, true);
+    for (auto const& [weapon, accuracy] : from.accuracy) {
+        WeaponAccuracy& target = into.accuracy[weapon];
+        target.fired += accuracy.fired;
+        target.hit += accuracy.hit;
+    }
+}
+
+void resetMatchStatsTable(MatchStatsTable& table) {
+    table.base.clear();
+    table.rows.clear();
+}
+
+void clearStatsMemoryWindows(StatsMemory& memory) {
+    memory.lives.clear();
+    memory.damage_windows.clear();
+    memory.last_grab_by_team.fill(std::nullopt);
+    memory.last_grab_of_team.fill(std::nullopt);
+}
+
+std::vector<SummaryRow> buildSummaryRows(MatchStatsTable const& table, std::size_t max_rows,
+                                         std::map<std::uint64_t, RowIdentity> const& identities) {
+    std::set<std::uint64_t> ids;
+    for (auto const& [id, stats] : table.base) ids.insert(id);
+    for (auto const& [id, row] : table.rows) ids.insert(id);
+    std::vector<SummaryRow> rows;
+    rows.reserve(ids.size());
+    for (std::uint64_t const id : ids) {
+        SummaryRow row;
+        row.agent_id = id;
+        if (auto const base = table.base.find(id); base != table.base.end())
+            row.base = base->second;
+        if (auto const stats = table.rows.find(id); stats != table.rows.end()) {
+            row.stats = stats->second;
+        }
+        row.role = roleOf(row.stats);
+        RowIdentity identity;
+        if (auto const found = identities.find(id); found != identities.end()) {
+            identity = found->second;
+        }
+        row.name = std::move(identity.name);
+        row.team_id = identity.team_id;
+        row.present = identity.present;
+        rows.push_back(std::move(row));
+    }
+    std::ranges::stable_sort(
+        rows, [](SummaryRow const& a, SummaryRow const& b) { return a.present && !b.present; });
+    if (rows.size() > max_rows) rows.resize(max_rows);
+    return rows;
+}
+
+}  // namespace unbound

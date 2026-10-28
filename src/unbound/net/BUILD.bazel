@@ -134,6 +134,7 @@ cc_library(
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:match_stats",
         "//unbound/state:rules",
         "//unbound/state:world",
     ],
@@ -143,6 +144,7 @@ cc_test(
     name = "messages_test",
     srcs = ["messages_test.cc"],
     deps = [
+        "//unbound/state:match_stats",
         ":fragment",
         ":messages",
         "//src/unbound/overview",

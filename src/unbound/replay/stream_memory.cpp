@@ -23,6 +23,7 @@ bool isRecordedMessage(Role role, MessageType type) {
     switch (type) {
         case MessageType::k_chat_line:
         case MessageType::k_match_event:
+        case MessageType::k_match_summary:
         case MessageType::k_agent_loadouts:
         case MessageType::k_game_events:
             return true;

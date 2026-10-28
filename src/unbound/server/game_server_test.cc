@@ -969,6 +969,81 @@ TEST(GameServerTest, PhaseTransitionsOnScoreLimit) {
     EXPECT_EQ(server.roundIndex(), 1u);
 }
 
+// The kill lands on the tick warmup goes live; a step that began in warmup is not folded, so the
+// rows are checked for identity, not for the kill. The PhaseTransitionsOnScoreLimit world: agent
+// 7's round already overlaps one-armor victim 2.
+GameServer killOnFirstTicks(std::int32_t warmup_s) {
+    WorldState initial;
+    initial.rules.slice = Slice{};
+    PlayerState victim = makeAgent(0.0, 0.0);
+    victim.spawn.agent_id = 2;
+    victim.live.vitals.armor = 1;
+    victim.live.vitals.shield = 0;
+    PlayerState attacker = makeAgent(50000.0, 0.0);
+    attacker.spawn.agent_id = 7;
+    initial.agents = {victim, attacker};
+    ProjectileState round;
+    round.spawn.owner = 7;
+    round.spawn.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    round.live.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};
+    round.live.prev_position = round.live.position;
+    initial.projectiles = {round};
+    GameServer server(makeFlatMap(), initial, 64);
+    ModeRules rules;
+    rules.kind = ModeKind::k_arena;
+    rules.scoring = ScoringKind::k_kills;
+    rules.life = LifeKind::k_continuous;
+    rules.score_limit = 1;
+    rules.time_limit_s = 0;
+    rules.warmup_s = warmup_s;
+    rules.intermission_s = 5;
+    server.setModeRules(rules);
+    return server;
+}
+
+TEST(GameServerMatchStatsTest, AWarmupKillIsInNeitherTable) {
+    GameServer server = killOnFirstTicks(1000);
+    for (int t = 0; t < 30; ++t) server.tick();
+    ASSERT_EQ(server.match().phase, MatchPhase::k_warmup);
+    for (MatchStatsTable const* table : {&server.matchStats().match, &server.matchStats().map}) {
+        for (auto const& [id, row] : table->base) EXPECT_EQ(row.kills, 0) << id;
+    }
+}
+
+TEST(GameServerMatchStatsTest, AContinuousMatchEndBuildsOneMapSummaryAndEmptiesTheMapTable) {
+    GameServer server = killOnFirstTicks(0);
+    std::vector<MatchSummary> summaries;
+    for (int t = 0; t < 30 && summaries.empty(); ++t) {
+        server.tick();
+        summaries = server.matchSummaries();
+    }
+    ASSERT_EQ(summaries.size(), 1u);
+    MatchSummary const& s = summaries[0];
+    EXPECT_EQ(s.kind, MatchSummaryKind::k_map);
+    EXPECT_EQ(s.mode, ModeKind::k_arena);
+    EXPECT_EQ(s.round_index, server.roundIndex());
+    EXPECT_EQ(s.tick, server.state().tick);
+    EXPECT_LE(s.rows.size(), k_max_summary_rows);
+    auto const killer = std::find_if(s.rows.begin(), s.rows.end(),
+                                     [](SummaryRow const& r) { return r.agent_id == 7; });
+    ASSERT_NE(killer, s.rows.end());
+    EXPECT_EQ(killer->name, server.nameOf(7));
+    EXPECT_TRUE(server.matchStats().map.base.empty());
+    EXPECT_TRUE(server.matchStats().map.rows.empty());
+    server.tick();
+    EXPECT_TRUE(server.matchSummaries().empty()) << "only the tick of the match end has one";
+}
+
+TEST(GameServerMatchStatsTest, SetModeRulesEmptiesTheMapTable) {
+    GameServer server = killOnFirstTicks(0);
+    server.tick();
+    ModeRules rules = server.modeRules();
+    rules.score_limit = 0;
+    server.setModeRules(rules);
+    EXPECT_TRUE(server.matchStats().map.base.empty());
+    EXPECT_TRUE(server.matchStats().map.rows.empty());
+}
+
 // live -> intermission driven purely by time_limit_s elapsing, in ticks (no
 // wall-clock).
 TEST(GameServerTest, PhaseTransitionsOnTimeLimit) {
@@ -4945,6 +5020,250 @@ TEST(GameServerSetZoneOwnersTest, SliceWarsRejectsAndKeepsItsFront) {
     ASSERT_FALSE(before.empty()) << "test setup: slice wars must own the zones";
     EXPECT_FALSE(server.setZoneOwners({0, 0, 0}));
     EXPECT_EQ(server.zoneOwners(), before);
+}
+
+// -- Match and map stats over scripted CTF and duel play ----------------------------
+
+// A two-stand CTF server at score limit 1 with no warmup: team 1's stand at x = 0, team 2's at
+// x = 20000. `carrier` (team 2) stands between them; `ally` (team 2) waits far off.
+struct CtfStats {
+    GameServer server;
+    std::uint64_t carrier = 0;
+    std::uint64_t ally = 0;
+    static GameMap ctfMap() {
+        GameMap map = makeFlatMap();
+        map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 1, 0.0, 0.0, 0.0});
+        map.objectives.push_back(MapObjective{ObjectiveKind::k_flag_stand, 2, 20000.0, 0.0, 0.0});
+        return map;
+    }
+    CtfStats() : server(ctfMap(), Slice{}, 64) {
+        ModeRules rules = rulesFor(ModeKind::k_ctf);
+        rules.score_limit = 1;
+        rules.warmup_s = 0;
+        rules.time_limit_s = 0;
+        rules.intermission_s = 0;
+        server.setModeRules(rules);
+        carrier = server.addAgent(makeAgent(10000.0, 0.0));
+        ally = server.addAgent(makeAgent(10000.0, 30000.0));
+        EXPECT_TRUE(server.assignTeam(carrier, 2));
+        EXPECT_TRUE(server.assignTeam(ally, 2));
+    }
+    void goLive() {
+        for (int t = 0; t < 50 && server.match().phase != MatchPhase::k_live; ++t) server.tick();
+        ASSERT_EQ(server.match().phase, MatchPhase::k_live);
+        server.tick();  // one step that began live
+    }
+    void moveTo(std::uint64_t id, double x_mm) {
+        for (PlayerState p : server.state().agents) {
+            if (p.spawn.agent_id != id) continue;
+            p.live.body.position =
+                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x_mm)), 0 * mm, 0 * mm};
+            p.live.body.prev_position = p.live.body.position;
+            server.resetAgent(id, p);
+        }
+    }
+    void grab() {
+        moveTo(carrier, 0.0);
+        server.tick();
+        ASSERT_TRUE(flagIndexHeldBy(server.state().flags, carrier).has_value());
+    }
+    std::vector<MatchSummary> capture() {
+        moveTo(carrier, 20000.0);
+        server.tick();
+        return server.matchSummaries();
+    }
+};
+
+TEST(GameServerMatchStatsTest, ACtfCaptureLimitGivesOneMapSummaryWithTheCaptureInTheRows) {
+    CtfStats f;
+    f.goLive();
+    f.grab();
+    std::vector<MatchSummary> const summaries = f.capture();
+    ASSERT_EQ(summaries.size(), 1u);
+    MatchSummary const& s = summaries[0];
+    EXPECT_EQ(s.kind, MatchSummaryKind::k_map);
+    EXPECT_EQ(s.mode, ModeKind::k_ctf);
+    EXPECT_EQ(s.winner_team, 2);
+    EXPECT_EQ(s.team_scores, f.server.teamScores());
+    auto const row = std::find_if(s.rows.begin(), s.rows.end(),
+                                  [&](SummaryRow const& r) { return r.agent_id == f.carrier; });
+    ASSERT_NE(row, s.rows.end());
+    EXPECT_EQ(row->base.captures, 1);
+    EXPECT_EQ(row->stats.grabs, 1);
+    EXPECT_EQ(row->team_id, 2);
+    auto const fastest = std::find_if(s.awards.begin(), s.awards.end(), [](Award const& a) {
+        return a.kind == AwardKind::k_fastest_grab;
+    });
+    ASSERT_NE(fastest, s.awards.end());
+    EXPECT_EQ(fastest->agent_id, f.carrier);
+    EXPECT_TRUE(f.server.matchStats().map.base.empty());
+    EXPECT_TRUE(f.server.matchStats().map.rows.empty());
+}
+
+TEST(GameServerMatchStatsTest, TheMatchTableIsEmptyAgainWhenTheNextMatchGoesLive) {
+    CtfStats f;
+    f.goLive();
+    f.grab();
+    ASSERT_EQ(f.capture().size(), 1u);
+    ASSERT_FALSE(f.server.matchStats().match.rows.empty()) << "setup: the grab is recorded";
+    bool left_live = false;
+    bool live_again = false;
+    for (int t = 0; t < 400 && !live_again; ++t) {
+        f.server.tick();
+        left_live = left_live || f.server.match().phase != MatchPhase::k_live;
+        live_again = left_live && f.server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live_again);
+    for (auto const& [id, row] : f.server.matchStats().match.rows) EXPECT_EQ(row.grabs, 0) << id;
+    for (auto const& [id, row] : f.server.matchStats().match.base) {
+        EXPECT_EQ(row.captures, 0) << id;
+    }
+}
+
+TEST(GameServerMatchStatsTest, ALivePhaseStartClearsEveryLifeRecord) {
+    CtfStats f;
+    f.goLive();
+    f.grab();
+    ASSERT_EQ(f.capture().size(), 1u);
+    ASSERT_TRUE(f.server.matchStats().memory.lives.contains(f.carrier))
+        << "setup: the carrier's life is remembered";
+    bool left_live = false;
+    bool live_again = false;
+    for (int t = 0; t < 400 && !live_again; ++t) {
+        f.server.tick();
+        left_live = left_live || f.server.match().phase != MatchPhase::k_live;
+        live_again = left_live && f.server.match().phase == MatchPhase::k_live;
+    }
+    ASSERT_TRUE(live_again);
+    EXPECT_TRUE(f.server.matchStats().memory.lives.empty());
+    EXPECT_TRUE(f.server.matchStats().memory.damage_windows.empty());
+    for (auto const& t : f.server.matchStats().memory.last_grab_by_team) EXPECT_FALSE(t);
+}
+
+TEST(GameServerMatchStatsTest, SetModeRulesEmptiesBothTablesAndTheMemory) {
+    CtfStats f;
+    f.goLive();
+    f.grab();
+    ASSERT_FALSE(f.server.matchStats().match.rows.empty()) << "setup";
+    f.server.setModeRules(f.server.modeRules());
+    MatchStatsTracker const& t = f.server.matchStats();
+    EXPECT_TRUE(t.match.base.empty());
+    EXPECT_TRUE(t.match.rows.empty());
+    EXPECT_TRUE(t.map.base.empty());
+    EXPECT_TRUE(t.map.rows.empty());
+    EXPECT_TRUE(t.memory.lives.empty());
+    EXPECT_TRUE(t.memory.rounds.empty());
+    EXPECT_TRUE(t.memory.damage_windows.empty());
+    for (FlagRun const& run : t.memory.flag_runs) {
+        EXPECT_FALSE(run.stand_grab_tick.has_value());
+        EXPECT_TRUE(run.carriers.empty());
+    }
+    for (auto const& g : t.memory.last_grab_by_team) EXPECT_FALSE(g);
+    for (auto const& g : t.memory.last_grab_of_team) EXPECT_FALSE(g);
+}
+
+// An FFA arena (team_count 0) with two players, live before anything happens.
+struct ArenaStats {
+    GameServer server{makeFlatMap(), Slice{}, 512};
+    std::uint64_t a = 0;
+    std::uint64_t b = 0;
+    explicit ArenaStats(std::int32_t score_limit, std::int32_t time_limit_s) {
+        ModeRules rules = rulesFor(ModeKind::k_arena);
+        rules.scoring = ScoringKind::k_kills;
+        rules.life = LifeKind::k_continuous;
+        rules.score_limit = score_limit;
+        rules.time_limit_s = time_limit_s;
+        rules.warmup_s = 0;
+        rules.intermission_s = 5;
+        server.setModeRules(rules);
+        a = server.addAgent(makeDuelist(0.0));
+        b = server.addAgent(makeDuelist(3000.0));
+        EXPECT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 50));
+        server.tick();
+    }
+};
+
+std::optional<MatchEventData> matchEndOf(GameServer const& server) {
+    for (MatchEventData const& e : server.matchEvents()) {
+        if (e.kind == MatchEventKind::k_match_end) return e;
+    }
+    return std::nullopt;
+}
+
+TEST(GameServerMatchStatsTest, ATeamlessMatchEndNamesTheTopScorer) {
+    ArenaStats f(1, 0);
+    ASSERT_TRUE(tickUntilKilled(f.server, f.a, f.b, 400));
+    std::optional<MatchEventData> const end = matchEndOf(f.server);
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, f.a);
+    EXPECT_EQ(end->winner_team, 0);
+    ASSERT_EQ(f.server.matchSummaries().size(), 1u);
+    EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, f.a);
+    EXPECT_EQ(f.server.matchSummaries()[0].winner_team, 0);
+}
+
+TEST(GameServerMatchStatsTest, ATeamlessMatchEndWithASharedTopScoreIsADraw) {
+    ArenaStats f(0, 1);
+    std::optional<MatchEventData> end;
+    for (int t = 0; t < 300 && !end; ++t) {
+        f.server.tick();
+        end = matchEndOf(f.server);
+    }
+    ASSERT_TRUE(end.has_value());
+    EXPECT_EQ(end->subject_agent, 0u);
+    EXPECT_EQ(end->winner_team, 0);
+    ASSERT_EQ(f.server.matchSummaries().size(), 1u);
+    EXPECT_EQ(f.server.matchSummaries()[0].winner_agent, 0u);
+}
+
+TEST(GameServerMatchStatsTest, AUidReconnectFoldsTheDepartedRowsIntoTheSurvivor) {
+    CtfStats f;
+    f.server.setAgentUid(f.carrier, 555);
+    f.goLive();
+    f.grab();
+    std::uint64_t const old_id = f.carrier;
+    f.server.removeAgent(old_id);
+    std::uint64_t const new_id = f.server.addAgent(makeAgent(10000.0, -30000.0));
+    f.server.setAgentUid(new_id, 555);
+    for (MatchStatsTable const* table :
+         {&f.server.matchStats().match, &f.server.matchStats().map}) {
+        EXPECT_FALSE(table->rows.contains(old_id));
+        ASSERT_TRUE(table->rows.contains(new_id));
+        EXPECT_EQ(table->rows.at(new_id).grabs, 1);
+    }
+}
+
+TEST(GameServerMatchStatsTest, ADuelSetEndGivesAMatchSummaryWithoutAwardsAndKeepsTheMapTable) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    ModeRules rules = instantDuelRules(1);
+    server.setModeRules(rules);
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    server.resetAgent(a, makeDuelist(0.0));
+    server.resetAgent(b, makeDuelist(3000.0));
+    ASSERT_TRUE(tickUntilPhase(server, MatchPhase::k_live, 4));
+    std::vector<MatchSummary> summaries;
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    in.controls.fire_held = true;
+    in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 1500 * mm};
+    for (int t = 0; t < 400 && summaries.empty(); ++t) {
+        in.controls.tick = server.state().tick;
+        server.setInput(a, in);
+        server.tick();
+        summaries = server.matchSummaries();
+    }
+    ASSERT_EQ(summaries.size(), 1u);
+    EXPECT_EQ(summaries[0].kind, MatchSummaryKind::k_match);
+    EXPECT_EQ(summaries[0].mode, ModeKind::k_duel);
+    EXPECT_EQ(summaries[0].winner_agent, a);
+    EXPECT_TRUE(summaries[0].awards.empty());
+    auto const& map_base = server.matchStats().map.base;
+    ASSERT_TRUE(map_base.contains(a)) << "the map table outlives a set";
+    EXPECT_GE(map_base.at(a).kills, 1);
 }
 
 }  // namespace

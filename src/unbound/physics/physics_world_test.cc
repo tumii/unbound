@@ -4320,6 +4320,7 @@ void expectCrashEventsMatchArmorDrops(std::vector<PlayerState> const& before,
             return e.target_agent == x.spawn.agent_id;
         });
         EXPECT_EQ(it->source, DamageSource::k_collision);
+        EXPECT_EQ(it->projectile_id, 0u) << "a crash has no round";
         EXPECT_EQ(it->source_owner, other.spawn.agent_id);
         EXPECT_EQ(it->amount, drop);
         EXPECT_TRUE(samePosition(it->position, x.live.body.position));
@@ -5965,6 +5966,7 @@ TEST(ResolveMeleeHitsTest, LandedHitReportsSourceYawTowardTheAttacker) {
     ASSERT_EQ(dmg.size(), 1u);
     ASSERT_TRUE(dmg[0].source_yaw.has_value());
     expectYawWithinOneQuantum(*dmg[0].source_yaw, std::numbers::pi / 2.0);
+    EXPECT_EQ(dmg[0].projectile_id, 0u) << "melee has no round";
 }
 
 TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDamageEvent) {
@@ -7817,6 +7819,7 @@ TEST(StepWorldDeployablesTest, MinesSplashDamageIsCreditedToTheMinesOwnerNotItsD
     bool found_credited_splash = false;
     for (DamageEvent const& e : events.damage) {
         if (e.target_agent == nearby.spawn.agent_id && e.source == DamageSource::k_explosion) {
+            EXPECT_EQ(e.projectile_id, 0u) << "a mine's blast has no round";
             EXPECT_EQ(e.source_owner, mine.spawn.owner)
                 << "the mine's own blast must credit its placer (5), not the round's own owner "
                    "(42) that destroyed the mine, nor its team-less identity (0)";

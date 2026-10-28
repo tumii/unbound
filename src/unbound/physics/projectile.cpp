@@ -959,7 +959,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     removed > 0 ? damageYawToward(Vec3<double>{
                                       -flight_velocity.x.numerical_value_in(mm / s),
                                       -flight_velocity.y.numerical_value_in(mm / s), 0.0})
-                                : std::nullopt});
+                                : std::nullopt,
+                    (*projectiles)[i].spawn.id});
             }
         }
         if (bounces) continue;
