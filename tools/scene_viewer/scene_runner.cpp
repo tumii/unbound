@@ -337,12 +337,13 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
 
         if (target != nullptr) {
             Vec3Point<ExactLength> const point = agentCapsuleCentre(*target);
-            double const dx = static_cast<double>(toMillimeters(point.x) -
-                                                  toMillimeters(agent.live.body.position.x));
-            double const dy = static_cast<double>(toMillimeters(point.y) -
-                                                  toMillimeters(agent.live.body.position.y));
-            double const dz = static_cast<double>(toMillimeters(point.z) -
-                                                  toMillimeters(agent.live.body.position.z));
+            Vec3<Length> const eye = eyePoint(agent);
+            double const dx =
+                static_cast<double>(toMillimeters(point.x)) - eye.x.numerical_value_in(mm);
+            double const dy =
+                static_cast<double>(toMillimeters(point.y)) - eye.y.numerical_value_in(mm);
+            double const dz =
+                static_cast<double>(toMillimeters(point.z)) - eye.z.numerical_value_in(mm);
             double const yaw = std::atan2(dy, dx);
             double const pitch = std::atan2(dz, std::hypot(dx, dy));
             input.controls.view_yaw = yawToQuantum(yaw);

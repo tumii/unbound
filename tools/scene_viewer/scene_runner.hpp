@@ -118,15 +118,16 @@ struct SceneSetup {
 ///   no spec -- never the case for a scene built by `buildSceneSetup` -- gets a default input).
 /// \detail Each entry is `inputForTick(script, id, tick)` with `controls.aim_target` set to the
 ///   `k_aim_at` target's capsule centre (`agentCapsuleCentre`) and `view_yaw`/`view_pitch` set to
-///   face it (from the acting agent's own position) when `aimAtTargetForTick` names a LIVE agent
-///   (present in `world.agents`); otherwise `aim_target = aimTargetFor(agent, view_yaw,
-///   view_pitch)` (the look-ray rule, `view_yaw`/`view_pitch` being whatever `inputForTick` itself
-///   already resolved from a scripted `look`). The facing convention, with `(dx, dy, dz)` the
-///   target point minus the acting agent's own `position` (mm, as doubles): `view_yaw =
-///   yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx, dy)))` --
-///   `common/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis` decode
-///   on the other end. With `script.laser`, the ego's entry (agent id 0) also holds
-///   `controls.laser_held` on every tick its current slot is not carried by the large carrier
+///   face it (from `eyePoint(agent)`, the acting agent as it is in `world`) when
+///   `aimAtTargetForTick` names a LIVE agent (present in `world.agents`); otherwise `aim_target =
+///   aimTargetFor(agent, view_yaw, view_pitch)` (the look-ray rule, `view_yaw`/`view_pitch` being
+///   whatever `inputForTick` itself already resolved from a scripted `look`). The facing
+///   convention, with `(dx, dy, dz)` the target point minus `eyePoint(agent)` (mm, as doubles):
+///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
+///   dy)))` -- `common/angle.hpp`'s own quantization, the same pair
+///   `aimDirFromViewAngles`/`aimBasis` decode on the other end. With `script.laser`, the ego's
+///   entry (agent id 0) also holds `controls.laser_held` on every tick its current slot is not
+///   carried by the large carrier
 ///   (`largeCarrierCurrent`), as the game's V key does (there the laser is always on and V would
 ///   flip the dumb-fire latch instead), so its laser shows after the warm-up.
 /// \pre `world.agents` non-empty.

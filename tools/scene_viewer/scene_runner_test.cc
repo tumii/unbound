@@ -261,8 +261,16 @@ TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
     EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.controls.aim_target->x);
     EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.controls.aim_target->y);
     EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.controls.aim_target->z);
-    // Agent 1 sits due +y from agent 0: yaw 90 degrees faces it (yawToQuantum(atan2(dy, dx))).
-    EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    unbound::Vec3<unbound::Length> const eye = unbound::eyePoint(setup.world.agents[0]);
+    double const dx =
+        static_cast<double>(toMillimeters(expected_centre.x)) - eye.x.numerical_value_in(mm);
+    double const dy =
+        static_cast<double>(toMillimeters(expected_centre.y)) - eye.y.numerical_value_in(mm);
+    double const dz =
+        static_cast<double>(toMillimeters(expected_centre.z)) - eye.z.numerical_value_in(mm);
+    EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::atan2(dy, dx)));
+    EXPECT_EQ(aimer_input.controls.view_pitch,
+              unbound::pitchToQuantum(std::atan2(dz, std::hypot(dx, dy))));
 }
 
 TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
