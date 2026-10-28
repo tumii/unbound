@@ -17,7 +17,6 @@
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
-#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -1794,14 +1793,41 @@ MatchSummary fullSummary(std::size_t rows, std::string const& name) {
         r.stats.kills_after_enemy_grab = 1;
         r.stats.fastest_grab = StatHighlight{9000, tickFromNanos(77), 0, true};
         r.stats.longest_midair_kill = StatHighlight{40'000, tickFromNanos(88), 101, true};
-        // Every weapon whose payload counts for accuracy (rules/match_stats.hpp countsForAccuracy).
-        for (std::uint8_t w = 1; w < static_cast<std::uint8_t>(weapon::WeaponType::k_count); ++w) {
-            auto const type = static_cast<weapon::WeaponType>(w);
-            weapon::PayloadType const p = weapon::payload(type);
-            if (p == weapon::PayloadType::k_explosive || p == weapon::PayloadType::k_kinetic ||
-                p == weapon::PayloadType::k_impulse || p == weapon::PayloadType::k_shock) {
-                r.stats.accuracy[type] = WeaponAccuracy{10, 3};
-            }
+        // Every weapon countsForAccuracy (rules/match_stats.hpp) names as counting.
+        using W = weapon::WeaponType;
+        for (W const type : {W::k_pistol,
+                             W::k_shotgun,
+                             W::k_ball_launcher,
+                             W::k_chaingun_s,
+                             W::k_chaingun_m,
+                             W::k_chaingun_l,
+                             W::k_disc_launcher_s,
+                             W::k_disc_launcher_m,
+                             W::k_disc_launcher_l,
+                             W::k_shuriken_launcher_s,
+                             W::k_shuriken_launcher_m,
+                             W::k_shuriken_launcher_l,
+                             W::k_impaler_s,
+                             W::k_impaler_m,
+                             W::k_impaler_l,
+                             W::k_impaler_ex_s,
+                             W::k_impaler_ex_m,
+                             W::k_impaler_ex_l,
+                             W::k_grenade_launcher_s,
+                             W::k_grenade_launcher_m,
+                             W::k_grenade_launcher_l,
+                             W::k_mortar,
+                             W::k_railgun,
+                             W::k_grenade_impact_explosive,
+                             W::k_grenade_impact_impulse,
+                             W::k_grenade_impact_shock,
+                             W::k_grenade_bouncy_explosive,
+                             W::k_grenade_bouncy_impulse,
+                             W::k_grenade_bouncy_shock,
+                             W::k_grenade_sticky_explosive,
+                             W::k_grenade_sticky_impulse,
+                             W::k_grenade_sticky_shock}) {
+            r.stats.accuracy[type] = WeaponAccuracy{10, 3};
         }
         r.role = PlayerRole::k_defense;
         s.rows.push_back(r);
@@ -1811,37 +1837,6 @@ MatchSummary fullSummary(std::size_t rows, std::string const& name) {
                                  StatHighlight{5, tickFromNanos(9), 101, k % 2 == 0}});
     }
     return s;
-}
-
-// Field by field: MatchSummary's defaulted operator== is deleted while PlayerStats has none.
-void expectSameSummary(MatchSummary const& got, MatchSummary const& want) {
-    EXPECT_EQ(got.kind, want.kind);
-    EXPECT_EQ(got.mode, want.mode);
-    EXPECT_EQ(got.round_index, want.round_index);
-    EXPECT_EQ(got.tick, want.tick);
-    EXPECT_EQ(got.winner_agent, want.winner_agent);
-    EXPECT_EQ(got.winner_team, want.winner_team);
-    EXPECT_EQ(got.team_scores, want.team_scores);
-    EXPECT_EQ(got.awards, want.awards);
-    ASSERT_EQ(got.rows.size(), want.rows.size());
-    for (std::size_t i = 0; i < got.rows.size(); ++i) {
-        SummaryRow const& g = got.rows[i];
-        SummaryRow const& w = want.rows[i];
-        EXPECT_EQ(g.agent_id, w.agent_id) << i;
-        EXPECT_EQ(g.name, w.name) << i;
-        EXPECT_EQ(g.team_id, w.team_id) << i;
-        EXPECT_EQ(g.present, w.present) << i;
-        EXPECT_EQ(g.role, w.role) << i;
-        EXPECT_EQ(g.stats, w.stats) << i;
-        EXPECT_EQ(g.base.kills, w.base.kills) << i;
-        EXPECT_EQ(g.base.deaths, w.base.deaths) << i;
-        EXPECT_EQ(g.base.damage_dealt, w.base.damage_dealt) << i;
-        EXPECT_EQ(g.base.damage_taken, w.base.damage_taken) << i;
-        EXPECT_EQ(g.base.top_speed_mm_s, w.base.top_speed_mm_s) << i;
-        EXPECT_EQ(g.base.captures, w.base.captures) << i;
-        EXPECT_EQ(g.base.returns, w.base.returns) << i;
-        EXPECT_EQ(g.base.midairs, w.base.midairs) << i;
-    }
 }
 
 // The index of the one byte in which two equally long datagrams differ.
@@ -1871,11 +1866,11 @@ TEST(MatchSummaryCodecTest, RoundTripsBothKindsAndEveryMode) {
             s.mode = mode;
             std::vector<std::byte> const dg = encodeMatchSummary(s);
             EXPECT_EQ(messageType(dg), MessageType::k_match_summary);
-            expectSameSummary(decodeMatchSummary(dg), s);
+            EXPECT_EQ(decodeMatchSummary(dg), s);
         }
     }
     MatchSummary const empty;
-    expectSameSummary(decodeMatchSummary(encodeMatchSummary(empty)), empty);
+    EXPECT_EQ(decodeMatchSummary(encodeMatchSummary(empty)), empty);
 }
 
 TEST(MatchSummaryCodecTest, AWorstCaseSummaryFitsOneMessage) {
@@ -1883,7 +1878,7 @@ TEST(MatchSummaryCodecTest, AWorstCaseSummaryFitsOneMessage) {
         fullSummary(k_max_summary_rows, std::string(k_max_player_name_bytes, 'x'));
     std::vector<std::byte> const dg = encodeMatchSummary(s);
     EXPECT_LE(dg.size(), k_max_message_bytes);
-    expectSameSummary(decodeMatchSummary(dg), s);
+    EXPECT_EQ(decodeMatchSummary(dg), s);
 }
 
 TEST(MatchSummaryCodecTest, RejectsAnotherTypeAndTruncation) {
