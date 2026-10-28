@@ -161,6 +161,19 @@ TEST(ParseModelShotTextTest, TeamWords) {
     EXPECT_EQ(parseError("team = Deep"), "line 1: invalid team 'Deep'");
 }
 
+TEST(ParseModelShotTextTest, OnlyTheLowercaseTeamWordsAreValid) {
+    EXPECT_EQ(parseError("team = none"), "line 1: invalid team 'none'");
+    EXPECT_EQ(parseError("team = MERC"), "line 1: invalid team 'MERC'");
+    EXPECT_EQ(parseError("team = 0"), "line 1: invalid team '0'");
+    EXPECT_EQ(parseError("team = "), "line 1: invalid team ''");
+}
+
+TEST(ParseModelShotTextTest, MercIsNotAFlagWord) {
+    EXPECT_EQ(parseError("flag = merc"), "line 1: invalid flag 'merc'");
+}
+
+TEST(ParseModelShotTextTest, ADefaultSpecIsOnTeamZero) { EXPECT_EQ(ModelShotSpec{}.team, 0); }
+
 TEST(ParseModelShotTextTest, InHandWords) {
     EXPECT_EQ(parsedOk("in_hand = default").in_hand, ModelInHand::k_default);
     EXPECT_EQ(parsedOk("in_hand = melee").in_hand, ModelInHand::k_melee);
@@ -415,6 +428,36 @@ TEST(ParseModelShotArgsTest, OrderOfChecksTheFirstOffenderThenOutThenCoincide) {
     EXPECT_EQ(argsError({"--camera_at", "0,0,1000"}), "--out is required");
     EXPECT_EQ(argsError({"--camera_at", "0,0,1000", "--look_at", "0,0,1000", "--out", "a.png"}),
               "camera_at and look_at coincide");
+}
+
+std::string argValue(std::vector<std::string> const& args, std::string const& key) {
+    for (std::size_t i = 0; i + 1 < args.size(); i += 2) {
+        if (args[i] == "--" + key) return args[i + 1];
+    }
+    return "<missing>";
+}
+
+TEST(ModelShotArgsTest, TeamZeroPrintsMercAndFlagZeroPrintsNone) {
+    ModelShotSpec spec;
+    spec.team = 0;
+    spec.flag_team = 0;
+    std::vector<std::string> const args = modelShotArgs(spec);
+    EXPECT_EQ(argValue(args, "team"), "merc");
+    EXPECT_EQ(argValue(args, "flag"), "none");
+}
+
+TEST(ModelShotArgsTest, EveryTeamAndFlagCombinationRoundTrips) {
+    for (U8 const team : {U8{0}, U8{1}, U8{2}}) {
+        for (int const flag : {0, 1, 2}) {
+            ModelShotSpec spec;
+            spec.team = team;
+            spec.flag_team = flag;
+            auto const parsed = parseModelShotArgs(withOut(modelShotArgs(spec), "x"));
+            ASSERT_TRUE((std::holds_alternative<SpecAndOut>(parsed)))
+                << std::get<std::string>(parsed);
+            EXPECT_EQ(std::get<SpecAndOut>(parsed).first, spec) << int{team} << " " << flag;
+        }
+    }
 }
 
 }  // namespace

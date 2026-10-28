@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "src/unbound/world/color_resolve.hpp"
@@ -346,6 +347,98 @@ TEST(RefreshColorPaletteTest, AChangeOfOnlyTheViewerAgentIdRebuilds) {
         EXPECT_TRUE(refreshColorPalette(p, s, to));
         EXPECT_EQ(p, buildColorPalette(s, to));
     }
+}
+
+// ---- MERC (team 0)
+
+TEST(ResolveAgentColorsTest, CanonicalTeamZeroHumanPlayerLiesStrictlyOffBothEnds) {
+    ASSERT_NE(k_merc_colors.player, k_own_player);
+    ResolvedColors const h =
+        resolveAgentColors(settings(ColorScheme::k_canonical), k_viewer, human(9, k_merc_team));
+    EXPECT_NE(h.player, k_merc_colors.player);
+    EXPECT_NE(h.player, k_own_player);
+    EXPECT_TRUE(between(h.player.r, k_merc_colors.player.r, k_own_player.r));
+    EXPECT_TRUE(between(h.player.g, k_merc_colors.player.g, k_own_player.g));
+    EXPECT_TRUE(between(h.player.b, k_merc_colors.player.b, k_own_player.b));
+}
+
+// Under k_override the relation also depends on the team id, so only C is shared there.
+TEST(ResolveAgentColorsTest, NonNumberedAgentsResolveLikeTeamZeroUnderDefaultAndCanonical) {
+    ColorViewer const ffa{0, 0};
+    for (ColorScheme scheme : {ColorScheme::k_default, ColorScheme::k_canonical}) {
+        ColorSettings const s = settings(scheme, sideAll(k_mix_a), sideAll(k_mix_b));
+        for (ColorViewer v : {k_viewer, ffa}) {
+            for (std::uint8_t t : {k_spectator_team, k_out_of_range_team}) {
+                EXPECT_EQ(resolveAgentColors(s, v, bot(9, t)), resolveAgentColors(s, v, bot(9, 0)))
+                    << int{t};
+                EXPECT_EQ(resolveAgentColors(s, v, human(9, t)),
+                          resolveAgentColors(s, v, human(9, 0)))
+                    << int{t};
+            }
+        }
+    }
+}
+
+TEST(ResolveAgentColorsTest, DefaultTeamZeroHumanWearsMercArmourWithItsOwnColours) {
+    ResolvedColors const h =
+        resolveAgentColors(settings(ColorScheme::k_default), k_viewer, human(9, k_merc_team));
+    EXPECT_EQ(h.team, k_merc_colors.team);
+    EXPECT_EQ(h.player, k_own_player);
+    EXPECT_EQ(h.effect, k_own_effect);
+}
+
+TEST(ResolveAgentColorsTest, OverrideAtZeroPercentEqualsCanonicalOnTeamZero) {
+    ColorViewer const ffa{0, 0};
+    for (ColorViewer v : {k_viewer, ffa}) {
+        for (ColorIdentity const& who : {human(9, 0), bot(10, 0)}) {
+            EXPECT_EQ(resolveAgentColors(settings(ColorScheme::k_override), v, who),
+                      resolveAgentColors(settings(ColorScheme::k_canonical), v, who));
+        }
+    }
+}
+
+TEST(ResolveAgentColorsTest, FfaViewerEnemyOverrideAtHundredRecoloursAnotherMercFully) {
+    ColorSettings const s = settings(ColorScheme::k_override, {}, sideAll(k_mix_b));
+    ColorViewer const ffa{0, 0};
+    ResolvedColors const all_b{k_mix_b, k_mix_b, k_mix_b};
+    EXPECT_EQ(resolveAgentColors(s, ffa, human(5, k_merc_team)), all_b);
+    EXPECT_EQ(resolveAgentColors(s, ffa, bot(6, k_merc_team)), all_b);
+}
+
+TEST(ResolveTeamColorsTest, TeamZeroIsTheMercTripleUnderDefaultAndCanonical) {
+    ResolvedColors const merc{k_merc_colors.team, k_merc_colors.player, k_merc_colors.effect};
+    for (ColorScheme s : {ColorScheme::k_default, ColorScheme::k_canonical}) {
+        EXPECT_EQ(resolveTeamColors(settings(s), k_viewer, k_merc_team), merc);
+        EXPECT_EQ(resolveTeamColors(settings(s), ColorViewer{0, 0}, k_merc_team), merc);
+    }
+}
+
+TEST(ColorPaletteTest, NonNumberedIdsShareTeamZerosSlotForEverySchemeAndViewer) {
+    for (ColorScheme scheme : k_all_schemes) {
+        ColorSettings const s = settings(scheme, sideAll(k_mix_a), sideAll(k_mix_b));
+        for (ColorViewer v : {k_viewer, ColorViewer{0, 0}}) {
+            ColorPalette const p = buildColorPalette(s, v);
+            EXPECT_EQ(paletteTeam(p, k_spectator_team), paletteTeam(p, 0));
+            EXPECT_EQ(paletteTeam(p, k_out_of_range_team), paletteTeam(p, 0));
+        }
+    }
+}
+
+TEST(ColorPaletteTest, DefaultConstructedTeamZeroIsMerc) {
+    EXPECT_EQ(ColorPalette{}.teams[0], canon(k_merc_team));
+    EXPECT_EQ(canonicalPaletteTeams()[0], canon(k_merc_team));
+}
+
+TEST(ColorPaletteSmokeTest, CanonicalFfaPaletteDrawsABotMercAsTheMercTriple) {
+    ColorPalette const palette =
+        buildColorPalette(ColorSettings{.scheme = ColorScheme::k_canonical}, ColorViewer{0, 0});
+    ResolvedColors const& team = paletteTeam(palette, k_merc_team);
+    EXPECT_EQ(paletteAgent(palette, ColorIdentity{7, k_merc_team, std::nullopt, std::nullopt}),
+              team);
+    EXPECT_EQ(team, canon(k_merc_team));
+    std::string const merc = teamDisplayName(k_merc_team);
+    EXPECT_FALSE(merc.empty());
+    for (std::uint8_t t = 1; t <= k_max_teams; ++t) EXPECT_NE(merc, teamDisplayName(t));
 }
 
 }  // namespace
