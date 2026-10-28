@@ -20,7 +20,7 @@ Plans, in merge order: tutorial-course-fixes, then the armory and the developer'
 - D12: Config-domain-split round 1 closed two confirmed contract gaps (parseGameConfigDomain's error per foreign line naming key and both domains; loadGameConfigFromDomains' stale doc) plus stale names; headers, names and one test assertion only, not counted against the budget; no tester follow-up, since the tester's tests already pin the newly documented behaviour.
 - D13: Issue 26-09-19-11 item (b) closed by the plan's loader decision (a cross-domain line warns, the rest of its domain applies); issue 26-09-19-10 retitled to the new section position.
 
-- D29 (developer's word after the run): thin-weapon-rail lowers `k_hold_gun_min` to 0.005 without re-running the hold search. Measured with the report mode: light/arm/grapple at +10° had a 0.016 gun share on main and 0.009 with the 20 mm rail. The value 0.005 is mine; the developer asked only for a lower floor.
+- D29 (developer's word after the run): thin-weapon-rail lowers `k_hold_gun_min` to 0.008 without re-running the hold search. Measured with the report mode: light/arm/grapple at +10° had a 0.016 gun share on main and 0.009 with the 20 mm rail. The value is mine, 0.008, since the developer asked only for a lower floor. 0.005 would have orphaned the gun residuals listed between 0.005 and 0.01, which the test requires to sit under the floor, so the gun residuals listed at 0.008 or above are deleted from `hold_table.hpp` (bookkeeping, no search).
 
 ## Open points for the developer
 
