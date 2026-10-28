@@ -1403,7 +1403,8 @@ class Renderer3d final : public Renderer {
             // The flags themselves: home/dropped/flying draw at the pole base (flagPoseAt); a
             // carried one draws at its holder's held pose (heldFlagPose), ego included -- in first
             // person the patch is what the player sees. A holder not found among the drawn agents
-            // (a stale snapshot mid-transition) skips that one flag.
+            // (a stale snapshot mid-transition) skips that one flag. The patch glows (k_bright) in
+            // its team's effect colour in every phase.
             for (std::size_t flag_index = 0; flag_index < s.flags.size(); ++flag_index) {
                 FlagState const& flag = s.flags[flag_index];
                 FlagPose pose;
@@ -1443,7 +1444,8 @@ class Renderer3d final : public Renderer {
                                               toMillimetersF64(k_flag_patch_mm) * 0.5,
                                               toMillimetersF64(k_flag_patch_mm) * 0.5};
                 m_entity->addOrientedBox(toVec3(pose.patch_center), patch_half_extents, tbar_axis,
-                                         toVec3(pose.patch_normal), up, patch_color);
+                                         toVec3(pose.patch_normal), up, patch_color,
+                                         render::glowForAlpha(render::GlowLevel::k_bright, 1.0F));
             }
             // The tutorial course's own active checkpoint: a translucent, world-axis-aligned box.
             // addOrientedBox/addTranslucentOrientedBox pair half_extents_mm's (x, y, z) with
