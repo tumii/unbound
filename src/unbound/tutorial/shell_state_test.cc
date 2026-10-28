@@ -279,6 +279,78 @@ TEST(TutorialShellPopupTest, ADismissedKindNeverReturnsButTheOtherKindStillShows
     EXPECT_EQ(shell.currentPopup()->kind, ui::TutorialPopupKind::k_grenades);
 }
 
+bool dismissedIn(TutorialShell const& shell, ui::TutorialPopupKind kind) {
+    return shell.appState().popups_dismissed[static_cast<std::size_t>(kind)];
+}
+
+TEST(TutorialShellPopupTest, PopupsDismissedTurnsTrueExactlyWhenADismissIsTaken) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_protector);
+    std::int64_t const t0 = 2'000;
+    shell.update(view, at(t0));
+    for (std::size_t k = 0; k < ui::k_tutorial_popup_kind_count; ++k) {
+        EXPECT_FALSE(shell.appState().popups_dismissed[k]) << k;
+    }
+
+    shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns - 1, /*dismissed=*/true));
+    EXPECT_FALSE(dismissedIn(shell, ui::TutorialPopupKind::k_protector)) << "ignored dismiss";
+
+    shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    for (std::size_t k = 0; k < ui::k_tutorial_popup_kind_count; ++k) {
+        EXPECT_EQ(shell.appState().popups_dismissed[k],
+                  k == static_cast<std::size_t>(ui::TutorialPopupKind::k_protector))
+            << k;
+    }
+
+    // Stays true while the view keeps reporting it, and after it stops.
+    shell.update(view, at(t0 + 2 * ui::k_tutorial_popup_min_open_ns));
+    EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_protector));
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    SessionView empty = view;
+    empty.tutorial->popup.reset();
+    shell.update(empty, at(t0 + 3 * ui::k_tutorial_popup_min_open_ns));
+    EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_protector));
+}
+
+TEST(TutorialShellPopupTest, EveryKindCanBeShownAndDismissedOnce) {
+    TutorialShell shell;
+    std::int64_t t = 0;
+    for (std::size_t k = 0; k < ui::k_tutorial_popup_kind_count; ++k) {
+        auto const kind = static_cast<ui::TutorialPopupKind>(k);
+        SessionView const view = popupView(kind);
+        shell.update(view, at(t));
+        ASSERT_TRUE(shell.currentPopup().has_value()) << k;
+        EXPECT_EQ(shell.currentPopup()->kind, kind);
+        t += ui::k_tutorial_popup_min_open_ns;
+        shell.update(view, at(t, /*dismissed=*/true));
+        EXPECT_FALSE(shell.currentPopup().has_value()) << k;
+        EXPECT_TRUE(dismissedIn(shell, kind)) << k;
+        t += 1;
+    }
+}
+
+TEST(TutorialShellPopupTest, ANewKindAfterADismissalWaitsItsOwnMinimumOpenTime) {
+    TutorialShell shell;
+    std::int64_t const t0 = 0;
+    SessionView const first = popupView(ui::TutorialPopupKind::k_shock_payload);
+    shell.update(first, at(t0));
+    shell.update(first, at(t0 + 5 * ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    ASSERT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_shock_payload));
+
+    std::int64_t const t1 = t0 + 6 * ui::k_tutorial_popup_min_open_ns;
+    SessionView const second = popupView(ui::TutorialPopupKind::k_arm_weapons);
+    shell.update(second, at(t1));
+    ASSERT_TRUE(shell.currentPopup().has_value());
+    EXPECT_EQ(shell.currentPopup()->kind, ui::TutorialPopupKind::k_arm_weapons);
+    EXPECT_FALSE(shell.popupDismissible());
+    shell.update(second, at(t1 + ui::k_tutorial_popup_min_open_ns - 1, /*dismissed=*/true));
+    EXPECT_TRUE(shell.currentPopup().has_value());
+    EXPECT_FALSE(dismissedIn(shell, ui::TutorialPopupKind::k_arm_weapons));
+    shell.update(second, at(t1 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_arm_weapons));
+}
+
 TEST(TutorialShellPopupTest, DialogOpenIsTheOrOfTheNameDialogAndThePopup) {
     TutorialShell shell;
     SessionView view = activeTutorialView();  // awaiting a name, no popup
