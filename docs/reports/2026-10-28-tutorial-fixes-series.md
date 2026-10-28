@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D16, O4
+Next: D19, O4
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -59,3 +59,11 @@ Booths are glowing floor outlines (pads gone) with a model each; armour first on
 MERGED b8e4207, 491 tests + 2 smoke.
 
 Checklist: STATUS touched: tutorial bullet (armory, popups, flag purge), maps bullet (sign prefix), trims for the cap; issues touched: 26-09-22-00 closed by the coder (no dangling link), nit-26-10-26-22 (a) (g), low-26-10-27-10 (h), nit-26-10-26-23 (b) reworded, low-26-10-28-02 filed with link; PLAYTEST touched: P-MOD-28, P-MAP-31 added, P-MOD-26 tag line; KEYS unchanged: no bindings; MAP unchanged: headers modified only, none added, moved or deleted; plan deleted; worktree deregistration below; journal in the worktree folded into this log (niche controller, D10).
+
+### configure-navigation
+
+The configure panel has a top bar (home with the shield mark, play, record, settings, loadouts, info) with sub-tab rows over fourteen pages; info embeds `GET /info?embedded` in a frame without its wordmark; the tutorial lock applies from start-up. Unverified: no browser opened and the script never parsed (issue 26-10-28-03); a brace count balances. The info frame does not resize when the status line grows while info is open (reviewer nit).
+
+MERGED 653ed4b, 491 tests + 2 smoke.
+
+Checklist: STATUS touched: browser panel bullet (plus trims for the cap); issues touched: low-26-10-28-03 filed with link; 26-09-07-15, 26-08-04-06, 26-09-30-40 unchanged; PLAYTEST touched: P-CFG-21; KEYS unchanged; MAP unchanged: no header added, moved or deleted (`logo_svg.hpp` gains a constant); plan deleted; worktree deregistration below; no journal.
