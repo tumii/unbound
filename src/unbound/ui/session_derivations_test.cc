@@ -453,7 +453,7 @@ TEST(EventLogFromTest, AnOutOfRangeWeaponByteCarriesNoWeaponTint) {
 // colour (not just team 2, the case AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAgent
 // WinsOverTint above already covers); a team that is not numbered (0, "no team") resolves
 // to white instead, per this header's own doc.
-TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndAnUnknownTeamIsWhite) {
+TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndTeamZeroIsMercs) {
     for (std::uint8_t team = 1; team <= k_max_teams; ++team) {
         MatchEventData event;
         event.kind = MatchEventKind::k_flag_taken;
@@ -488,9 +488,10 @@ TEST(EventLogFromTest, EveryNumberedTeamResolvesTheFlagColourAndAnUnknownTeamIsW
     }
     ASSERT_NE(flag_segment, nullptr);
     ASSERT_TRUE(flag_segment->color.has_value());
-    EXPECT_EQ(flag_segment->color->r, 255);
-    EXPECT_EQ(flag_segment->color->g, 255);
-    EXPECT_EQ(flag_segment->color->b, 255);
+    Color const merc = paletteTeam(ColorPalette{}, 0).effect;
+    EXPECT_EQ(flag_segment->color->r, merc.r);
+    EXPECT_EQ(flag_segment->color->g, merc.g);
+    EXPECT_EQ(flag_segment->color->b, merc.b);
 }
 
 // A melee kill's untinted weapon segment draws in the line's own tone colour: nullopt.

@@ -371,7 +371,7 @@ inline constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // --- Spawn zones (map overview) --------------------------------------------
 // The picker paints every authored spawn zone (world/spawn_zone.hpp) in its
 // team's resolved effect colour (`paletteTeam(palette, zone_team).effect`; an
-// UNBOUND zone, team 0, takes the no-team effect colour).
+// UNBOUND zone, team 0, takes MERC's effect colour).
 // A zone the viewer may not spawn in (zoneServesTeam) still draws -- where the
 // other team comes up is map knowledge -- but sunk toward the dark overview
 // ground by this factor, so the zones that ARE yours read first.

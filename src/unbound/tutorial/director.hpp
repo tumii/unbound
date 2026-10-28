@@ -253,8 +253,8 @@ class TutorialDirector {
     ///   boss {k_boss_agent_id, std::string(k_boss_name), body Color{200,40,40,255}, effect
     ///   Color{255,90,60,255}}, then the six target bots in k_scripted_agents order with their
     ///   roster names and the boss's colours; uid 0 for all. The same for every call over the run.
-    /// \detail The tutor's grey is team_palette's own "no team" hue (an engineering choice): it
-    ///   never has a body, so its tag exists only to name its chat lines. The boss is a real
+    /// \detail The tutor's grey is an engineering choice: it never has a body, so its tag exists
+    /// only to name its chat lines. The boss is a real
     ///   playing agent whose score row comes from the server's stats; its tag gives it name and
     ///   colours.
     [[nodiscard]] std::vector<AgentIdentity> rosterIdentities() const;

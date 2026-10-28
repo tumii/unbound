@@ -121,7 +121,7 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
             if (auto_selected) ImGui::PopStyleColor();
         }
 
-        // Column 1: one team button per row (or the single teamless "F1: play"). Column 2: spectate
+        // Column 1: one team button per row (or the single teamless `F1: MERC`). Column 2: spectate
         // in row 1, nothing below.
         int const team_rows = funnel.team_count > 0 ? funnel.team_count : 1;
         if (ImGui::BeginTable("funnel_teams", 2)) {
@@ -135,9 +135,8 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
                 if (team_selected) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
                 }
-                std::string const label =
-                    team == 0 ? std::string("F1: play")
-                              : "F" + std::to_string(team) + ": " + std::string(k_team_names[team]);
+                std::string const label = "F" + std::to_string(team == k_merc_team ? 1 : team) +
+                                          ": " + teamDisplayName(team);
                 ImGui::PushID(0x100 + team);
                 if (ImGui::Button(label.c_str(), ImVec2(120.0f, 0.0f)) && actions.request_team) {
                     actions.request_team(team);
