@@ -1,5 +1,11 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+# Read by the logo generator's tests in //tools/logo.
+exports_files(
+    ["logo_svg.hpp"],
+    visibility = ["//tools/logo:__pkg__"],
+)
+
 # The browser-served config UI (plan item 14): a tiny loopback-only HTTP
 # server embedding the page; the browser edits the same `key = value` text as
 # unbound.cfg and "Save & Start" returns control to the native game. The later
