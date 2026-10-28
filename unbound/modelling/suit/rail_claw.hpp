@@ -37,12 +37,13 @@ struct RailClawGeometry {
 };
 
 /// \brief The claw set for an arm of `segment_radius` (`r`) on a rail of half section `q`:
-///   `jaw_half = (r/6, r*2/5, q.up + r*2/5)`; `saddle_half = (q.right + 2*jaw_half.right, 2*r,
-///   r*2/5)`; `saddle_offset = (0, 0, -saddle_half.up)`; `jaw_offset = (±(q.right +
-///   jaw_half.right), ±(saddle_half.forward - jaw_half.forward), q.up - saddle_half.up)` in the
-///   order right-front, right-rear, left-front, left-rear (right `+`, front `+`); `hub_radius =
-///   2*saddle_half.up`; `hub_offset = (0, 0, -2*saddle_half.up)`. Every triple is (right, forward,
-///   up). Integer arithmetic, quotients truncated in the order written; `q.forward` is not read.
+///   `jaw_half = (r/6, r*2/5, q.up + r*2/5)`; `saddle_half = (max(q.right + 2*jaw_half.right,
+///   handGripper(r).hub_radius + jaw_half.right), 2*r, r*2/5)`; `saddle_offset = (0, 0,
+///   -saddle_half.up)`; `jaw_offset = (±(q.right + jaw_half.right), ±(saddle_half.forward -
+///   jaw_half.forward), q.up - saddle_half.up)` in the order right-front, right-rear, left-front,
+///   left-rear (right `+`, front `+`); `hub_radius = 2*saddle_half.up`; `hub_offset = (0, 0,
+///   -2*saddle_half.up)`. Every triple is (right, forward, up). Integer arithmetic, quotients
+///   truncated in the order written; `q.forward` is not read.
 /// \detail Consequences (static_asserted for r = `k_utility_arm_segment_radius`, q =
 ///   `k_weapon_rail_half_section`): every jaw's inner face lies on a rail side face
 ///   (`|jaw_offset.right| - jaw_half.right == q.right`); the jaws span from the saddle's bottom
@@ -53,14 +54,17 @@ struct RailClawGeometry {
 ///   (`|jaw_offset.forward| + jaw_half.forward == saddle_half.forward`); the saddle is wider than
 ///   the rail (`saddle_half.right > q.right`) and wider than `handGripper(r)`'s hub
 ///   (`saddle_half.right > handGripper(r).hub_radius`). The equalities hold for every `r` and
-///   `q`; the two widths depend on the values. Pure, constexpr.
+///   `q`; the saddle is at least the gripper hub's radius plus a jaw wider than the arm's centre
+///   line, and wider than the rail, by construction. Pure, constexpr.
 /// \pre `segment_radius > 0`; `q.right > 0`, `q.up > 0`.
 [[nodiscard]] constexpr RailClawGeometry railClaw(MilliMeterI32 segment_radius,
                                                   FrameOffsetMm const& q) {
     FrameOffsetMm const jaw_half{.right = segment_radius / 6,
                                  .forward = segment_radius * 2 / 5,
                                  .up = q.up + (segment_radius * 2 / 5)};
-    FrameOffsetMm const saddle_half{.right = q.right + (2 * jaw_half.right),
+    MilliMeterI32 const clamp_width = q.right + (2 * jaw_half.right);
+    MilliMeterI32 const hub_width = handGripper(segment_radius).hub_radius + jaw_half.right;
+    FrameOffsetMm const saddle_half{.right = clamp_width > hub_width ? clamp_width : hub_width,
                                     .forward = 2 * segment_radius,
                                     .up = segment_radius * 2 / 5};
     MilliMeterI32 const jaw_right = q.right + jaw_half.right;

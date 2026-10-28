@@ -228,11 +228,7 @@ TEST(HoldCoverResidualTest, EveryResidualBreaksItsRuleAtAGridPitch) {
         EXPECT_LE(r.pitch_deg, 89);
         EXPECT_TRUE(r.pitch_deg % 5 == 0 || std::abs(r.pitch_deg) == 89) << r.pitch_deg;
         EXPECT_NEAR(r.value * 1000.0, std::round(r.value * 1000.0), 1e-6) << r.value;
-        if (r.kind == HoldResidualKind::k_cover) {
-            EXPECT_GE(r.value, 0.300 - 1e-12);
-        } else {
-            EXPECT_LE(r.value, 0.010 + 1e-12);
-        }
+        if (r.kind == HoldResidualKind::k_cover) EXPECT_GE(r.value, 0.300 - 1e-12);
     }
 }
 
