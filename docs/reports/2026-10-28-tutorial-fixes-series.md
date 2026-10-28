@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D21, O4
+Next: D22, O4
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -75,3 +75,11 @@ Drop has one spawn zone per team, the outer fifth of the play circle on its side
 MERGED ffdf159, 491 tests + 2 smoke.
 
 Checklist: STATUS touched: maps bullet (drop); issues touched: 26-09-30-28 loses `SPAWN_DIAGONAL_M` and the stale test-header point; PLAYTEST touched: P-MAP-32; KEYS unchanged; MAP unchanged: no header added, moved or deleted; plan deleted; worktree deregistration below; no journal.
+
+### left-hand-look
+
+The wrist laser is a 20x10x30 mm stud in the player colour on the back of the left hand, the beam from its front face (issue 26-10-26-09 closed); the shotgun break reload keeps the left fist, back of the hand up, through the whole reload; the hands scene script gained a shotgun-reload block. No art critic (D3); P-ARM-26 carries the looks. The plan's "bottom face centre is P + u*c" omits the forward offset; code and Doxygen have it right.
+
+MERGED ca15725, 491 tests + 2 smoke.
+
+Checklist: STATUS touched: wrist laser bullet, arm bullet (arm guns), slice-frame bullet wording, trims for the cap; issues touched: 26-10-26-09 closed by the coder (no dangling link), 26-09-30-09 (a) dropped; PLAYTEST touched: P-ARM-26 added, P-ARM-13 stud wording; KEYS unchanged; MAP unchanged: no header added, moved or deleted; plan deleted; worktree deregistration below; no journal.
