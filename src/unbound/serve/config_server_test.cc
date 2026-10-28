@@ -1898,6 +1898,55 @@ TEST(ConfigServerDefaultGuardTest, PostConfigChangingADefaultDomainIs409AndWrite
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
 }
 
+TEST(ConfigServerDefaultGuardTest, PostConfig409ListsTheNewDomainsInCanonicalOrder) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_409_new_domains");
+    GameConfig const original = loadGameConfigNamedSet(config_dir, "default");
+    GameConfig edited = original;
+    edited.replay_ring = !edited.replay_ring;
+    edited.master_volume_percent = edited.master_volume_percent / 2;
+    edited.kill_cam = !edited.kill_cam;
+    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";
+    std::string listed;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (!domainDiffers(domain, edited, original)) continue;
+        if (!listed.empty()) listed += ", ";
+        listed += configSectionName(domain);
+    }
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find(listed + " changed"), std::string::npos) << listed << "\n"
+                                                                          << *rejected;
+    });
+}
+
+TEST(ConfigServerTest, RecordingDomainNamedConfigRoundTripsAndRejectsAGameKey) {
+    std::string const config_dir = tempConfigDir("config_server_test_recording_roundtrip");
+    GameConfig flipped;
+    flipped.replay_ring = !flipped.replay_ring;
+    std::string const body = serializeGameConfigDomain(ConfigSection::k_recording, flipped);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/configs/recording/x", body);
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
+        auto const read_back = httpRequest(port, "GET", "/configs/recording/x");
+        ASSERT_TRUE(read_back.has_value());
+        EXPECT_NE(read_back->find("200 OK"), std::string::npos);
+        std::string const response_body = read_back->substr(read_back->find("\r\n\r\n") + 4);
+        DomainParseResult const parsed =
+            parseGameConfigDomain(ConfigSection::k_recording, response_body);
+        ASSERT_TRUE(parsed.ok());
+        EXPECT_FALSE(domainDiffers(ConfigSection::k_recording, parsed.config, flipped));
+
+        auto const rejected =
+            httpRequest(port, "POST", "/configs/recording/y", "kill_cam = false\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("400"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("kill_cam"), std::string::npos) << *rejected;
+    });
+}
+
 TEST(ConfigServerDefaultGuardTest, PostConfig409NamesEveryChangedDefaultDomainInOrder) {
     std::string const config_dir = seededConfigDir("config_server_test_config_409_two");
     GameConfig edited = loadGameConfigNamedSet(config_dir, "default");

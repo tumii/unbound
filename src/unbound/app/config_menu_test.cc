@@ -264,20 +264,66 @@ TEST(ConfigMenuFieldAppliesLiveTest, TheCueSoundPercentsAreLive) {
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
-        if (field.key == "master_volume_percent") continue;
-        if (field.key == "hit_sound_percent") continue;
-        if (field.key == "hit_confirm_sound_percent") continue;
-        if (field.key == "getting_hit_sound_percent") continue;
-        if (field.key == "voice_line_sound_percent") continue;
         if (field.key == "window_mode") continue;
         if (field.key == "suit_model") continue;
         if (field.key == "body_motion") continue;
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
-        if (field.key == "first_person_tilt_percent") continue;
         if (field.key == "self_view") continue;
-        if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
+    }
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, RenderModeAndWindowWidthNeedARelaunch) {
+    int found = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "render_mode" && field.key != "window_width") continue;
+        ++found;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
+        EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_EQ(found, 2);
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, WholeSoundAndRecordingDomainsAreLive) {
+    int sound = 0;
+    int recording = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_sound) {
+            ++sound;
+        } else if (field.section == ConfigSection::k_recording) {
+            ++recording;
+        } else {
+            continue;
+        }
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_GT(sound, 0);
+    EXPECT_GT(recording, 0);
+}
+
+// The game domain splits by key: colours, speed unit, kill-cam, tilt and FOV are live; view mode,
+// third-person cameras and spectator flight need a relaunch.
+TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewModeThirdAndSpectatorKeys) {
+    bool saw_live = false;
+    bool saw_restart = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != ConfigSection::k_game) continue;
+        bool const restart = field.key == "view_mode" || field.key.starts_with("third_") ||
+                             field.key.starts_with("spectator_");
+        EXPECT_EQ(fieldAppliesLive(field), !restart) << field.key;
+        (restart ? saw_restart : saw_live) = true;
+    }
+    EXPECT_TRUE(saw_live);
+    EXPECT_TRUE(saw_restart);
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "view_mode" || field.key == "third_2_side_m" ||
+            field.key == "spectator_fly_boost") {
+            EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
+        }
+        if (field.key == "speed_unit" || field.key == "kill_cam" || field.key == "color_scheme") {
+            EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+        }
     }
 }
 

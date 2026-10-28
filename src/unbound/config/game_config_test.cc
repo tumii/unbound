@@ -12,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -1130,6 +1131,68 @@ TEST(GameConfigTest, ConfigSectionNameRoundTrips) {
         EXPECT_EQ(*round, section);
     }
     EXPECT_FALSE(configSectionFromName("nonsense").has_value());
+    EXPECT_FALSE(configSectionFromName("audio").has_value());
+    EXPECT_FALSE(configSectionFromName("").has_value());
+}
+
+TEST(GameConfigTest, AllConfigSectionsAreNineDistinctTokensInCanonicalOrder) {
+    std::vector<std::string_view> names;
+    for (ConfigSection const section : allConfigSections()) {
+        names.push_back(configSectionName(section));
+    }
+    std::vector<std::string_view> const canonical = {
+        "player", "game", "graphics", "sound", "hud", "input", "loadouts", "recording", "server"};
+    EXPECT_EQ(names, canonical);
+}
+
+// Keys the ConfigSection doc assigns to the game, sound and recording domains, plus a few that
+// stayed behind in player and graphics.
+TEST(GameConfigTest, MovedKeysLiveInTheirDocumentedDomain) {
+    std::map<std::string_view, ConfigSection> const expected = {
+        {"player_name", ConfigSection::k_player},
+        {"tutorial_completed", ConfigSection::k_player},
+        {"color_scheme", ConfigSection::k_game},
+        {"color_own_team", ConfigSection::k_game},
+        {"color_enemy_projectile_percent", ConfigSection::k_game},
+        {"speed_unit", ConfigSection::k_game},
+        {"kill_cam", ConfigSection::k_game},
+        {"fov_deg", ConfigSection::k_game},
+        {"view_mode", ConfigSection::k_game},
+        {"first_person_tilt_percent", ConfigSection::k_game},
+        {"third_2_side_m", ConfigSection::k_game},
+        {"spectator_fly_boost", ConfigSection::k_game},
+        {"window_width", ConfigSection::k_graphics},
+        {"render_mode", ConfigSection::k_graphics},
+        {"master_volume_percent", ConfigSection::k_sound},
+        {"hit_sound_percent", ConfigSection::k_sound},
+        {"client_record_replays", ConfigSection::k_recording},
+        {"replay_ring", ConfigSection::k_recording},
+        {"spectator_rewind_buffer", ConfigSection::k_recording},
+    };
+    std::map<std::string_view, ConfigSection> found;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (expected.contains(field.key)) found[field.key] = field.section;
+    }
+    EXPECT_EQ(found, expected);
+}
+
+TEST(GameConfigTest, AGameOrSoundKeyInPlayerTextIsAnErrorNamingKeyAndBothDomains) {
+    std::vector<std::pair<std::string, ConfigSection>> const cases = {
+        {"kill_cam = false", ConfigSection::k_game},
+        {"master_volume_percent = 10", ConfigSection::k_sound}};
+    for (auto const& [line, home] : cases) {
+        SCOPED_TRACE(line);
+        std::string const key = line.substr(0, line.find(' '));
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_player, "player_name = Zed\n" + line + "\n");
+        ASSERT_EQ(result.errors.size(), 1u);
+        std::string const& error = result.errors[0];
+        EXPECT_NE(error.find(key), std::string::npos) << error;
+        EXPECT_NE(error.find(configSectionName(ConfigSection::k_player)), std::string::npos)
+            << error;
+        EXPECT_NE(error.find(configSectionName(home)), std::string::npos) << error;
+        EXPECT_EQ(result.config.player_name, "Zed");
+    }
 }
 
 TEST(GameConfigTest, IsValidConfigNameGrammar) {
@@ -2302,14 +2365,64 @@ TEST(LoadGameConfigNamedSetTest, ACrossDomainLineWarnsAndTheRestOfThatDomainAppl
     GameConfig const custom = namedSetCustomConfig();
     writeNamedSet(dir, "ada", custom);
     writeText(dir + "/" + domainFileName("ada", ConfigSection::k_input),
-              "mouse_dpi = 1600\nwindow_width = 999\n");
+              "window_width = 999\nmouse_dpi = 800\nkill_cam = false\nbind_jump = F9, \n");
 
     std::vector<std::string> warnings;
     GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
-    EXPECT_FALSE(warnings.empty());
-    EXPECT_EQ(loaded.mouse_dpi, 1600);
-    EXPECT_EQ(loaded.window_width, 1600);  // the graphics domain is untouched
+    // One warning per foreign line (a graphics key and a game key), each naming its key.
+    ASSERT_EQ(warnings.size(), 2u);
+    EXPECT_NE(warnings[0].find("window_width"), std::string::npos) << warnings[0];
+    EXPECT_NE(warnings[1].find("kill_cam"), std::string::npos) << warnings[1];
+    // The in-domain lines before and after the foreign ones still apply.
+    EXPECT_EQ(loaded.mouse_dpi, 800);
+    EXPECT_EQ(loaded.bind_jump.primary, "F9");
+    // A foreign line sets nothing: its own domain keeps the value of its own file.
+    EXPECT_EQ(loaded.window_width, custom.window_width);
+    EXPECT_EQ(loaded.kill_cam, custom.kill_cam);
     EXPECT_EQ(loaded.player_name, "Ada");
+}
+
+TEST(LoadGameConfigNamedSetTest, AMissingGameSoundOrRecordingFileYieldsThatDomainsDefaults) {
+    for (ConfigSection const domain :
+         {ConfigSection::k_game, ConfigSection::k_sound, ConfigSection::k_recording}) {
+        SCOPED_TRACE(configSectionName(domain));
+        std::string const dir = freshNamedSetDir("named_set_missing_new_domain");
+        GameConfig custom = namedSetCustomConfig();
+        custom.kill_cam = !GameConfig{}.kill_cam;
+        custom.master_volume_percent = GameConfig{}.master_volume_percent / 2;
+        custom.replay_ring = !GameConfig{}.replay_ring;
+        writeNamedSet(dir, "ada", custom);
+        std::filesystem::remove(dir + "/" + domainFileName("ada", domain));
+
+        std::vector<std::string> warnings;
+        GameConfig const loaded = loadGameConfigNamedSet(dir, "ada", &warnings);
+        EXPECT_FALSE(warnings.empty());
+        for (ConfigSection const other : allConfigSections()) {
+            GameConfig const want = other == domain ? GameConfig{} : custom;
+            EXPECT_FALSE(domainDiffers(other, loaded, want)) << configSectionName(other);
+        }
+    }
+}
+
+TEST(EnsureNamedConfigFilesTest, ASetFromBeforeTheSplitGetsOnlyTheThreeNewDomains) {
+    std::string const dir = freshNamedSetDir("ensure_named_old_six");
+    GameConfig const custom = namedSetCustomConfig();
+    std::vector<ConfigSection> const added = {ConfigSection::k_game, ConfigSection::k_sound,
+                                              ConfigSection::k_recording};
+    std::map<std::string, std::string> written;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (std::find(added.begin(), added.end(), domain) != added.end()) continue;
+        std::string const file = domainFileName("ada", domain);
+        written[file] = serializeGameConfigDomain(domain, custom);
+        writeText(dir + "/" + file, written[file]);
+    }
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "ada"), 3);
+    std::map<std::string, std::string> after = snapshotDir(dir);
+    for (auto const& [file, text] : written) EXPECT_EQ(after[file], text) << file;
+    for (ConfigSection const domain : added) {
+        EXPECT_TRUE(after.contains(domainFileName("ada", domain))) << configSectionName(domain);
+    }
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "ada"), 0);
 }
 
 TEST(LoadGameConfigNamedSetTest, AnUnknownKeyWarnsAndKeepsOnlyThatFieldsDefault) {
