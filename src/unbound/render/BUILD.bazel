@@ -2745,6 +2745,8 @@ cc_test(
     deps = [
         ":api",
         ":entity_effects",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/kinematics:weapon_pose",
