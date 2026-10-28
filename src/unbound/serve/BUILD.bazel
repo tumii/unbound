@@ -6,7 +6,7 @@ exports_files(
     visibility = ["//tools/logo:__pkg__"],
 )
 
-# The browser-served config UI (plan item 14): a tiny loopback-only HTTP
+# The browser-served config UI: a tiny loopback-only HTTP
 # server embedding the page; the browser edits the same `key = value` text as
 # unbound.cfg and "Save & Start" returns control to the native game. The later
 # lobby/HUD-configuration web UIs extend this same seam.

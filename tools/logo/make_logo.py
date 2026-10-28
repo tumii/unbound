@@ -193,7 +193,11 @@ def place_centered(cx, cy, deg, letter):
 
 def path_point(t):
     r"""\brief The point and letter turn at arc length t along the letter path.
-    \detail t = 0 is the bottom; t < 0 runs up the left arm, t > 0 up the right one.
+    \detail The letter path is two vertical arms at x = PATH_LEFT_X and x = PATH_RIGHT_X
+    joined below by a half circle of radius (PATH_RIGHT_X - PATH_LEFT_X) / 2 whose lowest point
+    is at y = PATH_BOTTOM_Y; the circle's centre is ((PATH_LEFT_X + PATH_RIGHT_X) / 2,
+    PATH_BOTTOM_Y - (PATH_RIGHT_X - PATH_LEFT_X) / 2), where the arms meet the half circle.
+    t = 0 is the bottom; t < 0 runs up the left arm, t > 0 up the right one.
     The turn keeps a letter's top facing the inside of the U."""
     radius = (PATH_RIGHT_X - PATH_LEFT_X) / 2
     cx, cy = (PATH_LEFT_X + PATH_RIGHT_X) / 2, PATH_BOTTOM_Y - radius
@@ -258,6 +262,8 @@ _TRANSFORM_RE = re.compile(
 def apply_transform(points, tf):
     r"""\brief Points mapped by a transform of the form produced by transform()."""
     m = _TRANSFORM_RE.fullmatch(tf.strip())
+    if m is None:
+        raise ValueError(f"transform not of the form translate(x y) rotate(deg): {tf!r}")
     tx, ty, deg = float(m.group(1)), float(m.group(2)), float(m.group(3))
     out = []
     for x, y in points:
@@ -270,10 +276,14 @@ def glyph_points(letter, transform):
     r"""\brief Samples, no more than 0.5 units apart, of the glyph's stroke centre line after
     `transform`.
     \pre letter is one of "o", "n", "u", "b", "d", "U"; anything else raises KeyError.
-    \detail For "U" the centre line is the bowl (radius CAP_W/2) and both legs up to their
+    \pre `transform` has the form "translate(<x> <y>) rotate(<deg>)"; anything else raises
+    ValueError.
+    \detail The samples follow the glyph's centre-line pieces in turn, consecutive samples
+    within a piece no more than 0.5 apart; between pieces the walk may jump. A glyph of N pieces
+    has at most N - 1 jumps; N is 1 for "o", 2 for "b" and "d", 3 for "n", "u" and "U".
+    For "U" the centre line is the bowl (radius CAP_W/2) and both legs up to their
     tops (left: CAP_LEFT; right: the spike corner's y); the spikes are not sampled.
-    The clear gap between two placed glyphs is the minimum sample distance minus STROKE.
-    `transform` has the form "translate(<x> <y>) rotate(<deg>)"."""
+    The clear gap between two placed glyphs is the minimum sample distance minus STROKE."""
     points = []
     for piece in glyph_pieces(letter):
         points += sample_piece(piece)
@@ -321,7 +331,8 @@ def _cap_u_spikes():
 def cap_u_spikes():
     r"""\brief The capital U's spike points in letter space (baseline y = 0, left leg centre
     line x = 0): "corner", "cross_r", "apex_r", "base_r", "base_l_low", "base_l_high", "apex_l".
-    \detail The axis runs from "corner" through the left spike's base centre, parallel to the
+    \detail The axis runs from "corner" through the left spike's base centre (the midpoint
+    of "base_l_low" and "base_l_high"), parallel to the
     line from d's centre to b's centre. "base_l_low" is (STROKE/2, -CAP_W/2). "corner" has
     x = CAP_W + STROKE/2. |apex_r - apex_l| divided by the axis length between the legs'
     inner sides equals (D - 2*(ASCENDER - R + STROKE/2)) / D, D the b-d centre distance.
@@ -464,16 +475,22 @@ def top_controls(g):
 
 
 def shield_outline_points():
-    r"""\brief Samples, no more than 0.5 units apart, of the shield outline, each tagged
-    "top", "side" or "bottom"."""
+    r"""\brief Samples of the shield outline as one closed walk, each tagged "top", "side" or
+    "bottom".
+    \detail The walk runs along the top edge from left to right, down the right side, along the
+    right bottom curve to the tip, up the left bottom curve, and up the left side back to the
+    start. Consecutive samples, the last and the first included, are no more than 0.5 units
+    apart."""
     g = shield_geometry()
     hs = g["right"] - g["cx"]
+    right, left = bottom_controls(g["cx"], hs, g["side_end"], g["tip"])
     out = [(x, y, "top") for x, y in sample_curve(quad, top_controls(g))]
-    for x, y0 in (("right", "top_right"), ("left", "top_left")):
-        out += [(px, py, "side") for px, py in
-                sample_piece(("line", (g[x], g[y0]), (g[x], g["side_end"])))]
-    for controls in bottom_controls(g["cx"], hs, g["side_end"], g["tip"]):
-        out += [(x, y, "bottom") for x, y in sample_curve(cubic, controls)]
+    out += [(x, y, "side") for x, y in
+            sample_piece(("line", (g["right"], g["top_right"]), (g["right"], g["side_end"])))]
+    out += [(x, y, "bottom") for x, y in sample_curve(cubic, right)]
+    out += [(x, y, "bottom") for x, y in reversed(sample_curve(cubic, left))]
+    out += [(x, y, "side") for x, y in
+            sample_piece(("line", (g["left"], g["side_end"]), (g["left"], g["top_left"])))]
     return out
 
 
