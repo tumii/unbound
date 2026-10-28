@@ -43,9 +43,9 @@ between the stem tips of `b` and `d` as a fraction of their centre distance.
 
 The word and the icons are standalone SVGs for the browser panel's top bar,
 drawn with a thicker outline (SMALL_OUTLINE) so it stays visible at small
-sizes. The icons are filled with currentColor, except the record icon's centre dot, which is
-always #e05555. Every SVG prefixes all of its
-ids with its own prefix, so several of them can share one page.
+sizes. The icons are filled with currentColor, except the record icon's centre dot, which
+is always #e05555. Every SVG prefixes all of its ids with its own prefix, so several of
+them can share one page.
 
 Outputs:
   docs/art/logo/unbound_logo.svg   the full logo (shield and word)
@@ -654,7 +654,9 @@ ICON_PATHS = {
     "info": ["M 0 15 L 0 -1", "M 0 -14 l 0 0.01"],
 }
 
+# Centre-line paths drawn apart from ICON_PATHS in ICON_ACCENT_FILL, by icon name.
 ICON_ACCENT_PATHS = {"record": ["M 0 0 l 0 0.01"]}
+# Fixed fill of the accent paths, the same in every state of the element holding the icon.
 ICON_ACCENT_FILL = "#e05555"
 
 
@@ -663,10 +665,12 @@ def icon_svg(name):
     \pre name in ICON_NAMES; anything else raises KeyError.
     \detail viewBox "-24 -24 48 48"; root <svg> carries aria-hidden="true", no aria-label;
     ids prefixed "icon-<name>-"; the visible outline of ICON_PATHS[name] is a rect filled
-    with currentColor, so it takes the colour of the element holding the icon.
+    with currentColor, through mask "icon-<name>-m", so it takes the colour of the element
+    holding the icon.
     Icons listed in ICON_ACCENT_PATHS add a second rect, through its own mask
     "icon-<name>-am", for those paths with the fixed fill ICON_ACCENT_FILL in every state.
-    The record icon is the ring in currentColor and the centre dot in #e05555.
+    The record icon is the ring in currentColor and the centre dot in #e05555; the dot is
+    a round dot at the icon origin (0, 0), drawn with the same stroke widths as the ring.
     The loadouts icon is a lowercase "l": one vertical stem from y -15 to 15 with round caps."""
     prefix = f"icon-{name}"
     box = 'x="-24" y="-24" width="48" height="48"'
