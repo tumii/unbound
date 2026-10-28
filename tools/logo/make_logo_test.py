@@ -259,15 +259,83 @@ class SvgTest(unittest.TestCase):
             has = m.ICON_ACCENT_FILL in text or f"icon-{n}-am" in text
             self.assertEqual(has, n == "record", n)
 
-    def test_loadouts_is_one_round_capped_path_with_a_foot(self):
+    def _loadouts_centre_line(self):
+        """Sampled points of the one loadouts path in the mask and its end direction."""
         root = ET.fromstring(m.icon_svg("loadouts"))
         mask = next(k for k in root.iter(f"{SVG}mask") if k.get("id") == "icon-loadouts-m")
         paths = list(mask.iter(f"{SVG}path"))
         self.assertTrue(paths)
+        ds = {p.get("d") for p in paths}
+        self.assertEqual(len(ds), 1, "one centre line, drawn as outline and inner stroke")
         for path in paths:
             self.assertEqual(path.get("stroke-linecap"), "round")
-            self.assertEqual(path.get("d").count("M"), 1)
-            self.assertIn("A", path.get("d"))
+        tokens = re.findall(r"[MLHVA]|-?\d+(?:\.\d+)?", ds.pop())
+        self.assertEqual(tokens.count("M"), 1, "one subpath")
+        points, cur, direction, i = [], None, None, 0
+        while i < len(tokens):
+            cmd = tokens[i]
+            args = tokens[i + 1:]
+            if cmd == "M":
+                cur = (float(args[0]), float(args[1]))
+                points.append(cur)
+                i += 3
+            elif cmd == "L":
+                nxt = (float(args[0]), float(args[1]))
+                direction = (nxt[0] - cur[0], nxt[1] - cur[1])
+                cur = nxt
+                points.append(cur)
+                i += 3
+            elif cmd == "A":
+                rx, ry = float(args[0]), float(args[1])
+                self.assertAlmostEqual(rx, ry, msg="circular arc")
+                large, sweep = int(float(args[3])), int(float(args[4]))
+                nxt = (float(args[5]), float(args[6]))
+                mx, my = (cur[0] + nxt[0]) / 2, (cur[1] + nxt[1]) / 2
+                dx, dy = nxt[0] - cur[0], nxt[1] - cur[1]
+                half = math.hypot(dx, dy) / 2
+                h = math.sqrt(max(rx * rx - half * half, 0.0))
+                ux, uy = -dy / (2 * half), dx / (2 * half)
+                sign = 1 if large != sweep else -1
+                cx, cy = mx + sign * h * ux, my + sign * h * uy
+                a0 = math.atan2(cur[1] - cy, cur[0] - cx)
+                a1 = math.atan2(nxt[1] - cy, nxt[0] - cx)
+                delta = a1 - a0
+                if sweep and delta < 0:
+                    delta += 2 * math.pi
+                if not sweep and delta > 0:
+                    delta -= 2 * math.pi
+                for k in range(1, 65):
+                    a = a0 + delta * k / 64
+                    points.append((cx + rx * math.cos(a), cy + rx * math.sin(a)))
+                s = 1 if sweep else -1
+                direction = (-s * math.sin(a1), s * math.cos(a1))
+                cur = nxt
+                i += 8
+            else:
+                self.fail(f"unexpected path command {cmd}")
+        return points, direction
+
+    def test_loadouts_is_one_round_capped_path_from_top_to_bottom(self):
+        points, _ = self._loadouts_centre_line()
+        self.assertAlmostEqual(points[0][1], -15, places=6)
+        self.assertAlmostEqual(min(y for _, y in points), -15, places=6)
+        self.assertAlmostEqual(max(y for _, y in points), 15, places=6)
+
+    def test_loadouts_starts_with_a_vertical_stem(self):
+        points, _ = self._loadouts_centre_line()
+        self.assertAlmostEqual(points[1][0], points[0][0], places=6)
+        self.assertGreater(points[1][1], points[0][1])
+
+    def test_loadouts_foot_ends_at_the_bottom_pointing_right(self):
+        points, direction = self._loadouts_centre_line()
+        self.assertAlmostEqual(points[-1][1], 15, places=6)
+        self.assertGreater(direction[0], 0)
+        self.assertAlmostEqual(direction[1] / math.hypot(*direction), 0, places=6)
+
+    def test_loadouts_centre_line_bbox_is_centred_on_x_zero(self):
+        points, _ = self._loadouts_centre_line()
+        xs = [x for x, _ in points]
+        self.assertAlmostEqual(min(xs) + max(xs), 0, places=6)
 
     def test_unknown_icon_raises_key_error(self):
         with self.assertRaises(KeyError):
