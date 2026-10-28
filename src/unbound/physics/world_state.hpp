@@ -205,6 +205,10 @@ struct WorldStepTiming {
 ///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
 ///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
 ///   velocities at the produced tick.
+/// \detail The marker pass first sets every agent's `look.laser_mark`: for an agent with armor > 0
+///   and laserShown, the agent_id of castLaserRay(the pass's agents, map, its own id, eyePoint,
+///   aimDirFromViewAngles, k_marker_laser_range_mm, k_marker_laser_solid_step_mm); empty for every
+///   other agent. All casts read the agents as the pass found them. Then the marker turrets step.
 /// \todo ISSUE 26-09-03-04 Complete stepMine, stepWorld and projectile-resolution Doxygen
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,

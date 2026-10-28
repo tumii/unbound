@@ -771,6 +771,8 @@ void putLook(Bytes& b, AgentLook const& look) {
     putBool(b, look.laser_on);
     putBool(b, look.large_laser_off);
     putNanos(b, look.laser_warmup_ns);
+    putBool(b, look.laser_mark.has_value());
+    if (look.laser_mark.has_value()) putU64(b, *look.laser_mark);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
@@ -780,6 +782,9 @@ AgentLook getLook(Reader& r) {
     look.laser_on = r.boolean();
     look.large_laser_off = r.boolean();
     look.laser_warmup_ns = getNanos(r);
+    std::uint8_t const mark_raw = r.u8();
+    if (mark_raw > 1) throw std::runtime_error("deserialize: bad laser_mark");
+    if (mark_raw == 1) look.laser_mark = r.u64();
     return look;
 }
 

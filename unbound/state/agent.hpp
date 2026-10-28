@@ -57,6 +57,12 @@ struct AgentLook {
     ///   freshly spawned state. Written by step() via `nextLaserWarmup`; `laserShown` and
     ///   `ballisticAimApplies` require it at the cap.
     NanosecondI64 laser_warmup_ns = 0 * ns;
+    /// The agent this agent's wrist laser rests on this tick: the first agent hit by its laser
+    ///   ray (any team; never itself), empty while the laser is not shown (`laserShown`), the
+    ///   agent is dead, or the ray ends on a solid or nothing. Written by stepWorld's marker pass
+    ///   from this tick's post-step agents; replicated, so every viewer and the server read the
+    ///   same mark.
+    std::optional<std::uint64_t> laser_mark;
 };
 
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces and skis,
