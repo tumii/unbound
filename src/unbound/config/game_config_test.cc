@@ -2152,7 +2152,9 @@ TEST(GameConfigTest, ModeRulesFromConfigAppliesCtfOvertimeMinToCtfOnlyZeroInclud
         config.game_mode = mode;
         for (int const minutes : {-1, 7}) {
             config.ctf_overtime_min = minutes;
-            EXPECT_EQ(modeRulesFromConfig(config).overtime_min, 0) << mode;
+            EXPECT_EQ(modeRulesFromConfig(config).overtime_min,
+                      rulesFor(*modeKindFromName(mode)).overtime_min)
+                << mode;
         }
     }
 }

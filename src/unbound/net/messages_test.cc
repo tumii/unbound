@@ -1004,7 +1004,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLa
     EXPECT_EQ(got.winner_team, 2);
 
     std::vector<std::byte> bad_kind = captured_datagram;
-    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_map_end) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -1064,7 +1064,7 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
     EXPECT_EQ(team_got.value, -99);
 
     std::vector<std::byte> bad_kind = encodeMatchEvent(team_joined);
-    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_map_end) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -1085,7 +1085,7 @@ TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
     EXPECT_EQ(thrown_got.detail, 1);
 
     std::vector<std::byte> bad_kind = thrown_datagram;
-    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_map_end) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 

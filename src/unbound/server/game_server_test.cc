@@ -1439,7 +1439,7 @@ std::unique_ptr<GameServer> serverWithTeamKillCounts(int team1_kills, int team2_
     for (int i = 0; i < team2_kills; ++i) add_victim(2);
 
     auto server = std::make_unique<GameServer>(makeFlatMap(), initial, 128);
-    server->setModeRules(rulesFor(ModeKind::k_tdm));
+    server->setModeRules(rulesFor(ModeKind::k_control));
     for (int t = 0; t < 10; ++t) server->tick();
     return server;
 }
@@ -4321,9 +4321,9 @@ TEST(GameServerOvertimeTest, OvertimeClearsOnResetWorld) {
     EXPECT_EQ(server.overtime(), OvertimeKind::k_none) << "/map goes through here";
 }
 
-TEST(GameServerOvertimeTest, EveryPresetButCtfHasNoOvertime) {
+TEST(GameServerOvertimeTest, EveryPresetButCtfAndTdmHasNoOvertime) {
     for (ModeKind const kind : k_all_mode_kinds) {
-        if (kind == ModeKind::k_ctf) {
+        if (kind == ModeKind::k_ctf || kind == ModeKind::k_tdm) {
             EXPECT_NE(rulesFor(kind).overtime_min, 0);
         } else {
             EXPECT_EQ(rulesFor(kind).overtime_min, 0) << "mode " << static_cast<int>(kind);
