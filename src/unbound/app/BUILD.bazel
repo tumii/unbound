@@ -1960,7 +1960,7 @@ cc_test(
         ":agent_path_cache",
         ":preview_overlays",
         ":world_overlays",
-        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/testing:map_fixtures",
