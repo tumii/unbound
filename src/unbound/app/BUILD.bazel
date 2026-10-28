@@ -454,6 +454,7 @@ cc_library(
     hdrs = ["overlays_worker.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_path_cache",
         ":ballistic_tilt",
         ":live_profile",
         ":world_overlays",
@@ -1985,6 +1986,7 @@ cc_test(
     name = "overlays_worker_test",
     srcs = ["overlays_worker_test.cc"],
     deps = [
+        ":agent_path_cache",
         ":ballistic_tilt",
         ":overlays_worker",
         ":world_overlays",
