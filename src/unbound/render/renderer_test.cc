@@ -251,6 +251,24 @@ TEST(MatchBannerTest, AContinuousMatchWonByATeamReadsWonLostOver) {
     EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
 }
 
+TEST(MatchBannerTest, ATeamlessMatchWonByATopScorerReadsWonForItAndOverForTheRest) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;
+    event.subject_agent = 3;
+    event.winner_team = 0;
+    constexpr MatchBannerViewer k_winner{3, 0};
+    constexpr MatchBannerViewer k_other{4, 0};
+    EXPECT_EQ(matchBannerFor(event, k_winner).kind, MatchBannerKind::k_match_won);
+    EXPECT_EQ(matchBannerFor(event, k_other).kind, MatchBannerKind::k_match_over);
+    EXPECT_EQ(matchBannerFor(event, k_spectator).kind, MatchBannerKind::k_match_over);
+}
+
+TEST(MatchBannerTest, ATeamlessMatchWithASharedTopScoreIsADraw) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_match_end;  // subject 0, winner_team 0
+    EXPECT_EQ(matchBannerFor(event, MatchBannerViewer{4, 0}).kind, MatchBannerKind::k_match_draw);
+}
+
 TEST(MatchBannerTest, ARoundBasedMatchEndWithASubjectKeepsWonForTheSubject) {
     MatchEventData event;
     event.kind = MatchEventKind::k_match_end;
