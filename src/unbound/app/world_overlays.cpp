@@ -129,8 +129,11 @@ std::vector<OverlayTubeGeometry> buildTrackedTubes(WorldOverlayInputs const& inp
             Vec3<Length>{agent.live.body.position.x, agent.live.body.position.y,
                          agent.live.body.position.z} +
             Vec3<Length>{0.0 * mm, 0.0 * mm, half_height};
-        auto const first_clear = std::ranges::find_if(
-            path.centers,
+        auto const nearest = magnitude(path.centers[1] - start) < magnitude(path.centers[0] - start)
+                                 ? std::next(path.centers.begin())
+                                 : path.centers.begin();
+        auto const first_clear = std::find_if(
+            nearest, path.centers.end(),
             [&](Vec3<Length> const& center) { return magnitude(center - start) >= clearance; });
         if (std::distance(first_clear, path.centers.end()) < 2) continue;
         path.centers.erase(path.centers.begin(), first_clear);
