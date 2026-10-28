@@ -1,6 +1,6 @@
 # Run log: tutorial fixes series (2026-10-28)
 
-Next: D29, O6
+Next: D30, O6
 
 Plans, in merge order: tutorial-course-fixes, then the armory and the developer's eight plans committed mid-run.
 
@@ -20,12 +20,14 @@ Plans, in merge order: tutorial-course-fixes, then the armory and the developer'
 - D12: Config-domain-split round 1 closed two confirmed contract gaps (parseGameConfigDomain's error per foreign line naming key and both domains; loadGameConfigFromDomains' stale doc) plus stale names; headers, names and one test assertion only, not counted against the budget; no tester follow-up, since the tester's tests already pin the newly documented behaviour.
 - D13: Issue 26-09-19-11 item (b) closed by the plan's loader decision (a cross-domain line warns, the rest of its domain applies); issue 26-09-19-10 retitled to the new section position.
 
+- D29 (developer's word after the run): thin-weapon-rail lowers `k_hold_gun_min` to 0.005 without re-running the hold search. Measured with the report mode: light/arm/grapple at +10° had a 0.016 gun share on main and 0.009 with the 20 mm rail. The value 0.005 is mine; the developer asked only for a lower floor.
+
 ## Open points for the developer
 
-- O1: Screenshots need the scene viewer outside the sandbox, which auto mode refuses this run. Allow it (or run `generated/sv/<slug>/shots.sh` yourself) if you want art-critic passes on unattended runs.
+- O1 (resolved: my invocation, not a missing permission; `settings.local.json` already allows and un-sandboxes `bazel-bin/tools/scene_viewer/scene_viewer *`, but I ran it through a wrapper script with an absolute path, which matches neither rule): Screenshots need the scene viewer outside the sandbox. Allow it (or run `generated/sv/<slug>/shots.sh` yourself) if you want art-critic passes on unattended runs.
 - O2: Half-pipe bowl exit (issue high-26-10-28-00) needs a planner pass: a larger or shallower end bowl than the groove's section, or a ramped end.
 - O3: Worktree removal fails with "Device or resource busy" (sandboxed and unsandboxed); `.claude/worktrees/` holds 25 stale directories and `git branch` three old `worktree-agent-*` branches (a2aa7e84, a5221ce7, aafe7bf0). Remove them from your own shell.
-- O5: Thin-weapon-rail: decide between regenerating the hold table with the 20 mm rail (`tools/arm_layout search --hold`, new `hold_table.hpp`; recommended, the tool exists and the table is derived data) and lowering `k_hold_gun_min`; then set the plan back to ready with that step added. The branch is kept; its worktree directory is `.claude/worktrees/agent-afdff2c66e9032015`.
+- O5 (decided, D29): Thin-weapon-rail: decide between regenerating the hold table with the 20 mm rail (`tools/arm_layout search --hold`, new `hold_table.hpp`; recommended, the tool exists and the table is derived data) and lowering `k_hold_gun_min`; then set the plan back to ready with that step added. The branch is kept; its worktree directory is `.claude/worktrees/agent-afdff2c66e9032015`.
 - O6: The overlay path cache's saving is unmeasured (issue 26-10-28-04); decide whether a tracked-agent bench scenario or the laser-cast and tilt costs come first.
 
 ## Plans
