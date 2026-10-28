@@ -125,13 +125,17 @@ struct CourseMarker {
     RenderColor color;
 };
 
-/// \brief A booth item turning in the world (3D only): `weapon` drawn from its held parts, or,
-///   when `suit` is set, that suit's capsule standing with its centre at `center_mm`. World
+/// \brief A booth item turning in the world (3D only): `weapon` drawn as its figure
+///   (render/course_prop.hpp's coursePropFigure), or, when `suit` is set, that suit's capsule
+///   standing with its centre at `center_mm`; plus the booth's glowing floor outline. World
 ///   millimetres. Never solid and never in the sim.
 struct CourseProp {
     Vec3d center_mm;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
     std::optional<suit::SuitType> suit;
+    /// \brief Half extents (x, y) of the booth's floor outline and the floor's z, world mm; the
+    ///   outline is drawn only when both half extents are > 0.
+    double outline_half_x_mm = 0.0, outline_half_y_mm = 0.0, floor_z_mm = 0.0;
 };
 
 /// \brief A glowing disc in the world (3D only): a flat cylinder 0.1 m high centred on

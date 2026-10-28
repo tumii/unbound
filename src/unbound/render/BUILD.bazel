@@ -2451,6 +2451,7 @@ cc_library(
         "//unbound/game:arm",
         "//unbound/game:deployable",
         "//unbound/game:loadout",
+        "//unbound/kinematics:deployable",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:rope",
         "//unbound/kinematics:suit",
