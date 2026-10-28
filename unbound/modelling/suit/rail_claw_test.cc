@@ -30,6 +30,13 @@ void expectClampEqualities(MilliMeterI32 r, FrameOffsetMm const& q) {
     }
     EXPECT_EQ(c.saddle_offset.up + c.saddle_half.up, 0 * mm) << r_mm;
     EXPECT_EQ(c.hub_offset.up + c.hub_radius, 0 * mm) << r_mm;
+    EXPECT_GT(c.saddle_half.right, q.right) << "wider than the rail, r " << r_mm;
+    EXPECT_GE(c.saddle_half.right, handGripper(r).hub_radius + c.jaw_half.right)
+        << "wider than the hub, r " << r_mm;
+    for (FrameOffsetMm const& jaw : c.jaw_offset) {
+        EXPECT_LE(absMm(jaw.right) + c.jaw_half.right, c.saddle_half.right)
+            << "jaw inside the saddle, r " << r_mm;
+    }
 }
 
 TEST(RailClawTest, ConsequencesHoldForTheUtilityArmOnTheRail) {
@@ -44,9 +51,11 @@ TEST(RailClawTest, ConsequencesHoldForTheUtilityArmOnTheRail) {
 TEST(RailClawTest, EqualitiesHoldForOtherRadiiAndSections) {
     std::vector<FrameOffsetMm> const sections{
         k_weapon_rail_half_section,
-        FrameOffsetMm{.right = 23 * mm, .forward = 0 * mm, .up = 7 * mm},
+        FrameOffsetMm{.right = 10 * mm, .forward = 0 * mm, .up = 7 * mm},
+        FrameOffsetMm{.right = 20 * mm, .forward = 0 * mm, .up = 10 * mm},
+        FrameOffsetMm{.right = 40 * mm, .forward = 0 * mm, .up = 10 * mm},
         FrameOffsetMm{.right = 61 * mm, .forward = 0 * mm, .up = 15 * mm}};
-    for (int const r : {13, 35, 50, 77}) {
+    for (int const r : {13, 20, 35, 50, 77}) {
         for (FrameOffsetMm const& q : sections) expectClampEqualities(r * mm, q);
     }
 }
