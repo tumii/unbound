@@ -4,6 +4,7 @@
 import argparse
 import sys
 
+# ISSUE 26-10-28-03 Embedded page scripts are never parsed
 TERMINATOR = ')HTML"'
 
 
