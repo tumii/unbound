@@ -363,7 +363,8 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   - k_placed: addDeployableModel of a DeployableState of kind k_protector_turret
 ///     (k_protector), k_marker_turret (k_marker) or k_mine (payload weapon::payload, not
 ///     hovering), its own half extents and full hit points, in a frame at `prop.center_mm`
-///     turning like coursePropEnvelope's (the turret aimed along its forward), both owner colours
+///     in coursePropEnvelope(prop, now_ns)'s turning frame with the deployable's own half
+///     extents in place of the envelope's (the turret aimed along its forward), both owner colours
 ///     k_course_prop_outline_color;
 ///   - k_none: nothing.
 ///   Then every bar of coursePropOutline(prop) as an opaque box in k_course_prop_outline_color

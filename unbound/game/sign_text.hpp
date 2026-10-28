@@ -34,8 +34,8 @@ inline constexpr std::size_t k_sign_wrap_columns = 14;
 ///   Each non-ASCII UTF-8 sequence of a table string becomes one space; any other byte outside
 ///   0x20..0x7E becomes a space too. Pure.
 /// \pre content.source == k_text implies non-empty text; a name source's non-empty `text` is
-///   printable ASCII without '\n'; the weapon sources imply weapon !=
-///   k_none and a valid weapon; the suit sources imply a valid suit (< k_count).
+///   printable ASCII without '\n'; a stats source's `text` is empty; the weapon sources imply
+///   weapon != k_none and a valid weapon; the suit sources imply a valid suit (< k_count).
 [[nodiscard]] std::vector<std::string> signLines(SignContent const& content);
 
 }  // namespace game

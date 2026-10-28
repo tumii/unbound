@@ -179,27 +179,27 @@ class TutorialDirector {
     ///   with an ego body (or which is the first tick after a director (re)spawn) is queued for the
     ///   next beforeTick, in booths() order. So re-entering queues it again, and a booth that
     ///   becomes live while the ego already stands in it counts as entered (the first k_booths tick
-    ///   with the ego on a pad; the light armour booth on the tick after a suit change away from
-    ///   light). Row hints: during a technique row, the first tick the ego is grounded inside the
-    ///   target zone with the latch clear (after this tick's update) latches the row hint; during
-    ///   k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at or below
-    ///   k_bowl_hint_energy_fraction of describe(its suit).energy latches it. While latched,
-    ///   view().hint is the row's `hint` (placeholders left for the shell); it takes precedence
-    ///   over the valley line and the "Stuck?" line and clears on phase entry. Without a latched
-    ///   row hint, view().hint is the valley line ("You are in the valley...") during k_gap once
-    ///   the valley hint was shown, else "Stuck? {respawn} restarts the section." in every phase
-    ///   from k_gap on (k_gap included, k_done too), else empty. Completing a phase whose target
-    ///   zone has a linked spawn zone (CourseMap::respawn_after) moves the respawn anchor there and
-    ///   returns the respawn tools to the active row's unless a booth set them (the respawn suit
-    ///   stays); when that row is `pickable`, the spawn zone also joins pickableSpawnZones().
-    ///   During k_gap, standing grounded inside the "valley" zone for k_valley_stuck_ticks
-    ///   consecutive ticks shows the valley hint. Every phase entry queues that phase's message as
-    ///   a tutor line; entering the step after the k_name_answered row first queues "Nice to meet
-    ///   you, <name>!" (name, or "friend" when empty). Popups: entering a row with `Step::popup`
-    ///   raises that kind; applying a booth (not refused, beforeTick) raises boothPopup(booth)
-    ///   when set; raising a kind not raised before this run appends it to the popup queue,
-    ///   raising it again does nothing; view().popup is the popup of the queue's front (title and
-    ///   body key-substituted, free of `{`), nullopt when the queue is empty.
+    ///   with the ego in a booth zone; the light armour booth on the tick after a suit change away
+    ///   from light). Row hints: during a technique row, the first tick the ego is grounded inside
+    ///   the target zone with the latch clear (after this tick's update) latches the row hint;
+    ///   during k_leg_c, the first tick the ego is grounded inside the "bowl" zone with energy at
+    ///   or below k_bowl_hint_energy_fraction of describe(its suit).energy latches it. While
+    ///   latched, view().hint is the row's `hint` (placeholders left for the shell); it takes
+    ///   precedence over the valley line and the "Stuck?" line and clears on phase entry. Without a
+    ///   latched row hint, view().hint is the valley line ("You are in the valley...") during k_gap
+    ///   once the valley hint was shown, else "Stuck? {respawn} restarts the section." in every
+    ///   phase from k_gap on (k_gap included, k_done too), else empty. Completing a phase whose
+    ///   target zone has a linked spawn zone (CourseMap::respawn_after) moves the respawn anchor
+    ///   there and returns the respawn tools to the active row's unless a booth set them (the
+    ///   respawn suit stays); when that row is `pickable`, the spawn zone also joins
+    ///   pickableSpawnZones(). During k_gap, standing grounded inside the "valley" zone for
+    ///   k_valley_stuck_ticks consecutive ticks shows the valley hint. Every phase entry queues
+    ///   that phase's message as a tutor line; entering the step after the k_name_answered row
+    ///   first queues "Nice to meet you, <name>!" (name, or "friend" when empty). Popups: entering
+    ///   a row with `Step::popup` raises that kind; applying a booth (not refused, beforeTick)
+    ///   raises boothPopup(booth) when set; raising a kind not raised before this run appends it to
+    ///   the popup queue, raising it again does nothing; view().popup is the popup of the queue's
+    ///   front (title and body key-substituted, free of `{`), nullopt when the queue is empty.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 
