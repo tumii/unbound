@@ -393,6 +393,21 @@ cc_test(
 # header-only shape as :mouselook_pitch, so main.cpp and any test can use it without pulling in a
 # render backend.
 
+# Other agents' predicted paths kept across ticks (the overlays worker's path cache).
+cc_library(
+    name = "agent_path_cache",
+    srcs = ["agent_path_cache.cpp"],
+    hdrs = ["agent_path_cache.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/preview",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+    ],
+)
+
 # The large weapon drawn tilted onto its ballistic
 # launch, solved at most once per sim tick, and the crosshair's launch elevation.
 cc_library(
@@ -439,6 +454,7 @@ cc_library(
     hdrs = ["overlays_worker.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_path_cache",
         ":ballistic_tilt",
         ":live_profile",
         ":world_overlays",
@@ -539,6 +555,7 @@ cc_library(
     hdrs = ["world_overlays.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":agent_path_cache",
         ":preview_overlays",
         "//src/unbound/animation:human_arm",
         "//src/unbound/physics:sim",
@@ -1940,8 +1957,10 @@ cc_test(
     name = "world_overlays_test",
     srcs = ["world_overlays_test.cc"],
     deps = [
+        ":agent_path_cache",
         ":preview_overlays",
         ":world_overlays",
+        "//src/unbound/physics:sim",
         "//src/unbound/render:api",
         "//src/unbound/render:entity_visual_tuning",
         "//src/unbound/testing:map_fixtures",
@@ -1955,6 +1974,7 @@ cc_test(
         "//unbound/game:knowledge",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:wrist_laser",
+        "//unbound/kinematics:tuning",
         "//unbound/state:agent",
         "//unbound/state:deployable",
         "//unbound/state:knowledge",
@@ -1969,6 +1989,7 @@ cc_test(
     name = "overlays_worker_test",
     srcs = ["overlays_worker_test.cc"],
     deps = [
+        ":agent_path_cache",
         ":ballistic_tilt",
         ":overlays_worker",
         ":world_overlays",
@@ -2152,6 +2173,23 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:rules",
         "//unbound/structure:structure_primitive",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "agent_path_cache_test",
+    srcs = ["agent_path_cache_test.cc"],
+    deps = [
+        ":agent_path_cache",
+        "//src/unbound/preview",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:vec3",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/test_support:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -7,7 +7,10 @@ namespace unbound::app {
 OverlaysWorker::JobWork::JobWork(profile::ThreadProfile* profile) : m_profile(profile) {}
 
 OverlaysResult OverlaysWorker::JobWork::operator()(OverlaysJob&& job) {
-    if (m_last_epoch.has_value() && *m_last_epoch != job.epoch) m_tilts.reset();
+    if (m_last_epoch.has_value() && *m_last_epoch != job.epoch) {
+        m_tilts.reset();
+        m_paths.reset();
+    }
     m_last_epoch = job.epoch;
     WorldOverlayParts parts;
     {
@@ -24,7 +27,7 @@ OverlaysResult OverlaysWorker::JobWork::operator()(OverlaysJob&& job) {
             inputs.presentation = job.presentation.get();
             inputs.knowledge = job.knowledge.has_value() ? &*job.knowledge : nullptr;
             inputs.lasered_agent = job.lasered_agent;
-            parts = buildWorldOverlayParts(inputs);
+            parts = buildWorldOverlayParts(inputs, &m_paths);
         }
         {
             profile::Scope const scope("overlays.tilts");
