@@ -1,0 +1,195 @@
+// Smoke scenario, through stepWorld as the app runs it: a heavy shooter holds the trigger of one
+// slot weapon at a resting target of each suit on a flat floor, both agents anchored in place, aim
+// point and view both on the target's capsule centre, the trigger pressed every tick
+// (semi-automatic rows fire on a press), and the measured first-shot tick, per-hit damage and kill
+// tick match the weapon_ttk model.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/tuning.hpp"
+#include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/weapon_ttk.hpp"
+#include "unbound/state/agent.hpp"
+#include "unbound/state/controls.hpp"
+#include "unbound/state/events.hpp"
+#include "unbound/state/rules.hpp"
+
+namespace unbound {
+namespace {
+
+using weapon::WeaponType;
+
+constexpr std::uint64_t k_shooter = 5;
+constexpr std::uint64_t k_target = 9;
+constexpr int k_max_ticks = 3000;
+
+PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+PlayerState* findAgent(WorldState& w, std::uint64_t id) {
+    for (PlayerState& a : w.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+PlayerState makeAgent(std::uint64_t id, suit::SuitType suit, Loadout const& loadout,
+                      Vec3Point<ExactLength> at) {
+    PlayerState a;
+    a.spawn.agent_id = id;
+    a.spawn.suit_type = suit;
+    a.spawn.loadout.weapons = loadout.weapons;
+    a.live.vitals.energy = suit::describe(suit).energy;
+    a.live.vitals.armor = suit::describe(suit).armor;
+    a.live.body.grounded = true;
+    a.live.body.position = at;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        a.live.slots.magazine_rounds[i] = magazineRounds(loadout.weapons[i]);
+    }
+    return a;
+}
+
+// A heavy loadout holding only the melee blade and `w` in the first numbered slot it fits.
+std::optional<std::pair<Loadout, InventorySlot>> heavyLoadoutWith(WeaponType w) {
+    Loadout loadout;
+    loadout.suit = suit::SuitType::k_heavy;
+    loadout.weapons.fill(WeaponType::k_none);
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                     InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        if (!weaponFitsLoadout(loadout, slot, w)) continue;
+        loadout.weapons[static_cast<std::size_t>(slot)] = w;
+        return std::pair{loadout, slot};
+    }
+    return std::nullopt;
+}
+
+struct Measured {
+    std::optional<int> first_fire;
+    std::optional<int> first_damage;
+    std::optional<int> kill;
+};
+
+// Holds fire with `w` at a fresh `suit` and checks every non-lethal hit against directHit(w).
+Measured holdFireAt(WeaponType w, suit::SuitType suit) {
+    Measured out;
+    std::optional<std::pair<Loadout, InventorySlot>> const setup = heavyLoadoutWith(w);
+    if (!setup) {
+        ADD_FAILURE() << "no heavy slot fits";
+        return out;
+    }
+    DirectHit const hit = *directHit(w);
+    bool const exploding = extension<weapon::Explosion>(w) != nullptr;
+    GameMap const map = flatFloor();
+    ExactLength const half_gap = (exploding ? 5'000 : 1'500) * mm;
+    PlayerState shooter = makeAgent(k_shooter, suit::SuitType::k_heavy, setup->first,
+                                    Vec3Point<ExactLength>{-half_gap, 0 * mm, 0 * mm});
+    shooter.live.slots.current = static_cast<std::uint8_t>(setup->second);
+    Loadout target_loadout;
+    target_loadout.suit = suit;
+    PlayerState const target =
+        makeAgent(k_target, suit, target_loadout, Vec3Point<ExactLength>{half_gap, 0 * mm, 0 * mm});
+    WorldState world;
+    // A free-heading world: a clamped session projects the round onto its slice, which drops the
+    // muzzle's sideways offset from the launch speed.
+    world.rules.constraint = freeHeading();
+    world.agents.push_back(shooter);
+    world.agents.push_back(target);
+
+    PlayerInputState in;
+    in.controls.aim_target =
+        Vec3Point<ExactLength>{target.live.body.position.x, target.live.body.position.y,
+                               target.live.body.position.z + suit::describe(suit).height / 2};
+    Vec3<Length> const eye = eyePoint(shooter);
+    in.controls.view_pitch =
+        pitchToQuantum(std::atan2((suit::describe(suit).height / 2 - eye.z).numerical_value_in(mm),
+                                  (target.live.body.position.x - eye.x).numerical_value_in(mm)));
+    in.controls.fire_held = true;
+    in.intents.fire_pressed = true;
+
+    for (int t = 0; t < k_max_ticks; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        PlayerInputState idle;
+        idle.controls.tick = in.controls.tick;
+        wi.agent_inputs.push_back(AgentInput(idle));
+        WorldStepEvents events;
+        world = stepWorld(world, wi, map, nullptr, &events);
+        for (FireEvent const& f : events.fires) {
+            if (f.owner == k_shooter && !out.first_fire) out.first_fire = t;
+        }
+        PlayerState* const victim = findAgent(world, k_target);
+        bool const dead = victim == nullptr || victim->live.vitals.armor <= 0;
+        for (DamageEvent const& d : events.damage) {
+            if (d.target_agent != k_target) continue;
+            if (!out.first_damage) out.first_damage = t;
+            if (dead) continue;
+            if (d.source == DamageSource::k_explosion) {
+                EXPECT_EQ(d.amount, hit.blast_hp) << "tick " << t;
+            } else {
+                EXPECT_EQ(d.source, DamageSource::k_projectile) << "tick " << t;
+                // Gravity adds a little speed to a falling round in flight, which can round its
+                // hit up by one.
+                EXPECT_NEAR(d.amount, hit.impact_hp, 1) << "tick " << t;
+            }
+        }
+        if (dead) {
+            out.kill = t;
+            return out;
+        }
+        PlayerState* const anchored_shooter = findAgent(world, k_shooter);
+        if (anchored_shooter == nullptr) return out;
+        anchored_shooter->live.body.position = shooter.live.body.position;
+        anchored_shooter->live.body.velocity = shooter.live.body.velocity;
+        victim->live.body.position = target.live.body.position;
+        victim->live.body.velocity = target.live.body.velocity;
+    }
+    return out;
+}
+
+TEST(WeaponTtkSimTest, EverySlotRowKillsEverySuitOnTheModelledTick) {
+    for (weapon::WeaponDescription const& weapon : weapon::k_weapons) {
+        if (!isSlotDamageRow(weapon.type)) continue;
+        // Unarmed at point-blank: the shell arms only after its arm delay.
+        if (weapon.type == WeaponType::k_mortar) continue;
+        for (suit::SuitDescription const& suit : suit::k_suits) {
+            SCOPED_TRACE(std::string(weapon.name) + " vs " + std::string(suit.name));
+            Measured const m = holdFireAt(weapon.type, suit.type);
+            ASSERT_TRUE(m.first_fire.has_value());
+            ASSERT_TRUE(m.first_damage.has_value());
+            ASSERT_TRUE(m.kill.has_value());
+            std::int64_t const first_shot = *shotTick(weapon.type, 0);
+            EXPECT_EQ(*m.first_fire, first_shot) << "expected first shot tick " << first_shot;
+            int const flight = *m.first_damage - *m.first_fire;
+            std::int64_t const expected =
+                timeToKill(weapon.type, suit.type)->numerical_value_in(ns) / k_physics_tick_ns;
+            EXPECT_EQ(*m.kill - flight, expected) << "kill tick " << *m.kill << ", flight ticks "
+                                                  << flight << ", expected TTK ticks " << expected;
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
