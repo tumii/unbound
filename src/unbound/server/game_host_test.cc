@@ -1968,8 +1968,9 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     GameHost host(
         map, initial, &link.server(),
         [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
-    host.setModeRules(rulesFor(ModeKind::k_tdm));  // team_count 2, kills scoring, friendly fire off
-    ASSERT_TRUE(host.requestLocalTeam(1));         // the ego joins the ally's team
+    host.setModeRules(
+        rulesFor(ModeKind::k_control));     // team_count 2, kills scoring, no friendly fire
+    ASSERT_TRUE(host.requestLocalTeam(1));  // the ego joins the ally's team
 
     for (int t = 0; t < 10; ++t) host.tick();
 
@@ -1997,7 +1998,7 @@ TEST(GameHostTest, TeamModeSuppressesFriendlyFireScoresPerTeamAndBroadcastsIt) {
     // broadcast (k_match_state) must carry it plus the mode's own team_count
     // -- not a client's local config guess.
     MatchStateData const state = host.matchState();
-    EXPECT_EQ(state.mode, ModeKind::k_tdm);
+    EXPECT_EQ(state.mode, ModeKind::k_control);
     EXPECT_EQ(state.team_count, 2);
     EXPECT_GE(state.team_scores[1], 1);
     EXPECT_EQ(state.team_scores[2], 0);
