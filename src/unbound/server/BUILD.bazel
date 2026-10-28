@@ -249,6 +249,7 @@ cc_test(
     deps = [
         ":game_host",
         ":server_command",
+        "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/client:game_client",
         "//src/unbound/net",
@@ -264,6 +265,7 @@ cc_test(
         "//src/unbound/world:chat_rate",
         "//unbound/game:game_mode",
         "//unbound/game:match_event",
+        "//unbound/game:match_phase",
         "//unbound/game:voice_line",
         "//unbound/common:suit",
         "//unbound/common:types",
@@ -276,6 +278,7 @@ cc_test(
         "//unbound/state:agent_identity",
         "//unbound/state:controls",
         "//unbound/state:events",
+        "//unbound/state:match",
         "//unbound/state:projectile",
         "//unbound/state:rules",
         "//unbound/state:world",

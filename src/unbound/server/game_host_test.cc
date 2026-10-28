@@ -6,6 +6,7 @@
 #include <exception>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -14,6 +15,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
@@ -31,6 +33,7 @@
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_event.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/game/voice_line.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -39,6 +42,7 @@
 #include "unbound/state/agent_identity.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/events.hpp"
+#include "unbound/state/match.hpp"
 #include "unbound/state/projectile.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/state/world.hpp"
@@ -4319,6 +4323,237 @@ TEST(GameHostTest, CtfCaptureSmokeEveryJoinerReceivesTheMapSummary) {
     });
     ASSERT_NE(fastest, s.awards.end());
     EXPECT_EQ(fastest->agent_id, a.agent_id);
+}
+
+// ============================================================================
+// Forfeit and the k_lives spawn refusal through the host
+// ============================================================================
+
+void tickHost(GameHost& host, LoopbackLink& link, std::vector<TestClient*> const& clients) {
+    link.advance();
+    host.poll();
+    host.tick();
+    for (TestClient* c : clients) pumpClient(*c);
+}
+
+bool localHeard(std::vector<ChatLine> const& lines, std::string_view text) {
+    return std::any_of(lines.begin(), lines.end(),
+                       [&](ChatLine const& l) { return l.text == text; });
+}
+
+bool isDuelistIn(MatchState const& match, std::uint64_t id) {
+    std::size_t const slots = std::min<std::size_t>(match.rules.team_count, match.queue.size());
+    return std::find(match.queue.begin(), match.queue.begin() + static_cast<std::ptrdiff_t>(slots),
+                     id) != match.queue.begin() + static_cast<std::ptrdiff_t>(slots);
+}
+
+ModeRules hostDuelRules(std::int32_t warmup_s) {
+    ModeRules rules = rulesFor(ModeKind::k_duel);
+    rules.warmup_s = warmup_s;
+    rules.intermission_s = 1;
+    rules.time_limit_s = 0;
+    rules.match_limit = 0;
+    rules.map_time_limit_s = 0;
+    return rules;
+}
+
+TEST(GameHostForfeitTest, ALocalSpectateRequestOfAWarmupDuelistIsAnAcceptedForfeit) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostDuelRules(600));
+    TestClient a{&link.client()};
+    TestClient c{&second_link};
+    a.agent_id = handshakeOn(host, link, *a.link);
+    c.agent_id = handshakeOn(host, link, *c.link);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    tickHost(host, link, {&a, &c});
+    ASSERT_EQ(host.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(isDuelistIn(host.match(), k_ego_agent_id)) << "setup: the ego holds a slot";
+
+    EXPECT_FALSE(host.requestLocalSpectate()) << "a duelist's spectate is a forfeit";
+    tickHost(host, link, {&a, &c});
+    EXPECT_FALSE(isDuelistIn(host.match(), k_ego_agent_id));
+    EXPECT_TRUE(isDuelistIn(host.match(), c.agent_id));
+    EXPECT_EQ(host.localTeam(), k_spectator_team);
+}
+
+TEST(GameHostForfeitTest, ALiveDuelistsSpectateRequestIsRefusedWithThePrivateLine) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostDuelRules(1));
+    TestClient a{&link.client()};
+    a.agent_id = handshakeOn(host, link, *a.link);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    for (int t = 0; t < 2000 && host.match().phase != MatchPhase::k_live; ++t) {
+        if (!hasAgent(host.state(), k_ego_agent_id)) {
+            host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+        }
+        tickHost(host, link, {&a});
+    }
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live);
+    (void)host.takeLocalChat();
+
+    EXPECT_FALSE(host.requestLocalSpectate());
+    EXPECT_TRUE(localHeard(host.takeLocalChat(), k_forfeit_refused_line));
+    EXPECT_TRUE(isDuelistIn(host.match(), k_ego_agent_id));
+    EXPECT_TRUE(hasAgent(host.state(), k_ego_agent_id)) << "a refused forfeit keeps the body";
+
+    EXPECT_FALSE(host.requestForfeit(a.agent_id));
+    for (int t = 0; t < 50 && !clientHeard(a, std::string(k_forfeit_refused_line)); ++t) {
+        tickHost(host, link, {&a});
+    }
+    EXPECT_TRUE(clientHeard(a, std::string(k_forfeit_refused_line)));
+    EXPECT_TRUE(isDuelistIn(host.match(), a.agent_id));
+}
+
+TEST(GameHostForfeitTest, ASpectateRequestOutsideARoundBasedModeIsAPlainSpectate) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(rulesFor(ModeKind::k_tdm));
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    host.tick();
+    EXPECT_TRUE(host.requestLocalSpectate());
+    EXPECT_EQ(host.localTeam(), k_spectator_team);
+}
+
+TEST(GameHostLivesTest, TheLocalRespawnOfATeamOutOfLivesIsRefusedWithTheLine) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    ASSERT_EQ(rules.scoring, ScoringKind::k_lives);
+    rules.score_limit = 1;
+    rules.warmup_s = 0;
+    rules.time_limit_s = 0;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    TestClient ally{&link.client()};
+    TestClient enemy{&second_link};
+    ally.agent_id = handshakeWithTeamPick(host, link, *ally.link, ally.stream, 1);
+    enemy.agent_id = handshakeWithTeamPick(host, link, *enemy.link, enemy.stream, 2);
+    ASSERT_NE(enemy.agent_id, k_unspawned_agent_id);
+    if (!hasAgent(host.state(), k_ego_agent_id)) {
+        host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    }
+    for (int t = 0; t < 10; ++t) tickHost(host, link, {&ally, &enemy});
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live);
+
+    ASSERT_TRUE(host.killLocal());
+    tickHost(host, link, {&ally, &enemy});
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live) << "the ally still stands for team 1";
+    ASSERT_EQ(host.match().team_scores[1], 0);
+    (void)host.takeLocalChat();
+
+    host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    EXPECT_FALSE(hasAgent(host.state(), k_ego_agent_id));
+    EXPECT_TRUE(localHeard(host.takeLocalChat(),
+                           spawnRefusalLine(SpawnRefusal{SpawnRefusalKind::k_no_lives, 1})));
+}
+
+// ============================================================================
+// Smoke: a duel map through the host
+// ============================================================================
+
+// The plan's map scenario through GameHost as the app drives it: a duel with score_limit 1,
+// match_limit 2 and one-second clocks; A and C are wire joiners, the listen host's own player is B
+// (the host's killLocal is the one entry point that kills a player). B joins the ladder behind A,
+// C behind B. A beats B (B to the back), C forfeits in the next warmup (B takes the slot back), A
+// beats B again: the map ends with k_map_end for A with two set wins, and every joiner receives
+// exactly one k_map summary.
+TEST(GameHostSmokeTest, ADuelMapEndsAfterTwoSetsWithAForfeitBetween) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& c_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    ModeRules rules = rulesFor(ModeKind::k_duel);
+    rules.score_limit = 1;
+    rules.match_limit = 2;
+    rules.warmup_s = 1;
+    rules.intermission_s = 1;
+    rules.time_limit_s = 0;
+    rules.map_time_limit_s = 0;
+    host.setModeRules(rules);
+    host.spectateLocal();  // B steps aside so A takes the ladder front
+
+    TestClient a{&link.client()};
+    TestClient c{&c_link};
+    a.agent_id = handshakeOn(host, link, *a.link);
+    ASSERT_NE(a.agent_id, k_unspawned_agent_id);
+    ASSERT_TRUE(host.requestLocalTeam(1));  // B joins behind A
+    c.agent_id = handshakeOn(host, link, *c.link);
+    ASSERT_NE(c.agent_id, k_unspawned_agent_id);
+    std::vector<TestClient*> const clients{&a, &c};
+
+    std::vector<MatchEventData> events;
+    bool forfeited = false;
+    int sets_won = 0;
+    bool map_ended = false;
+    for (int t = 0; t < 6000 && !map_ended; ++t) {
+        MatchState const& m = host.match();
+        if (isDuelistIn(m, k_ego_agent_id) && !hasAgent(host.state(), k_ego_agent_id) &&
+            m.phase != MatchPhase::k_live) {
+            host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+        }
+        for (TestClient* client : clients) {
+            if (isDuelistIn(m, client->agent_id) && !hasAgent(host.state(), client->agent_id)) {
+                client->link->send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+            }
+        }
+        if (sets_won == 1 && !forfeited && m.phase == MatchPhase::k_warmup &&
+            isDuelistIn(m, c.agent_id)) {
+            ASSERT_TRUE(host.requestForfeit(c.agent_id));
+            forfeited = true;
+        }
+        if (m.phase == MatchPhase::k_live && hasAgent(host.state(), k_ego_agent_id) &&
+            isDuelistIn(m, k_ego_agent_id)) {
+            ASSERT_TRUE(host.killLocal());
+        }
+        tickHost(host, link, clients);
+        for (MatchEventData const& e : host.matchEvents()) {
+            events.push_back(e);
+            if (e.kind == MatchEventKind::k_match_end) ++sets_won;
+            if (e.kind == MatchEventKind::k_map_end) map_ended = true;
+        }
+    }
+    ASSERT_TRUE(map_ended);
+    EXPECT_TRUE(forfeited) << "C never held a slot in the second warmup";
+
+    std::vector<std::uint64_t> set_winners;
+    for (MatchEventData const& e : events) {
+        if (e.kind == MatchEventKind::k_match_end) set_winners.push_back(e.subject_agent);
+    }
+    EXPECT_EQ(set_winners, (std::vector<std::uint64_t>{a.agent_id, a.agent_id}));
+    auto const map_end = std::find_if(events.begin(), events.end(), [](MatchEventData const& e) {
+        return e.kind == MatchEventKind::k_map_end;
+    });
+    ASSERT_NE(map_end, events.end());
+    EXPECT_EQ(map_end->subject_agent, a.agent_id);
+    EXPECT_EQ(map_end->value, 2);
+
+    for (int t = 0; t < 100; ++t) tickHost(host, link, clients);  // reliable streams catch up
+    for (TestClient const* client : clients) {
+        std::size_t maps = 0;
+        for (MatchSummary const& s : client->summaries) {
+            if (s.kind == MatchSummaryKind::k_map) ++maps;
+        }
+        EXPECT_EQ(maps, 1u) << "joiner " << client->agent_id;
+    }
 }
 
 }  // namespace
