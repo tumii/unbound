@@ -2,8 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/render/session_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -348,6 +353,89 @@ TEST(ResetFunnelForModeTest, PutsTheFunnelOnTheTeamStepWithTheNewCount) {
     EXPECT_FALSE(funnel.watching);
     EXPECT_FALSE(funnel.auto_pending);
     EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+}
+
+// -- isLocalDuelist / spectateActionWord / teamOutOfLives -------------------------------------
+
+MatchViewState duelView(std::vector<std::uint64_t> queue, std::uint64_t local) {
+    MatchViewState m;
+    m.mode = ModeKind::k_duel;
+    m.round_based = true;
+    m.team_count = 2;
+    m.queue = std::move(queue);
+    m.local_agent_id = local;
+    return m;
+}
+
+TEST(JoinFlowTest, TheLocalPlayerInADuelistSlotIsADuelistAndForfeits) {
+    for (std::uint64_t const local : {std::uint64_t{4}, std::uint64_t{6}}) {
+        MatchViewState const m = duelView({4, 6, 8}, local);
+        EXPECT_TRUE(isLocalDuelist(m));
+        EXPECT_EQ(spectateActionWord(m), "forfeit");
+    }
+}
+
+TEST(JoinFlowTest, AWaitingOrAbsentLocalPlayerIsNoDuelistAndSpectates) {
+    for (std::uint64_t const local : {std::uint64_t{8}, std::uint64_t{99}}) {
+        MatchViewState const m = duelView({4, 6, 8}, local);
+        EXPECT_FALSE(isLocalDuelist(m));
+        EXPECT_EQ(spectateActionWord(m), "spectate");
+    }
+}
+
+TEST(JoinFlowTest, NobodyIsADuelistInAModeThatIsNotRoundBased) {
+    MatchViewState m = duelView({4, 6}, 4);
+    m.round_based = false;
+    m.mode = ModeKind::k_tdm;
+    EXPECT_FALSE(isLocalDuelist(m));
+    EXPECT_EQ(spectateActionWord(m), "spectate");
+}
+
+TEST(JoinFlowTest, AShortLadderStillSlotsItsEntrants) {
+    MatchViewState const m = duelView({4}, 4);
+    EXPECT_TRUE(isLocalDuelist(m));
+}
+
+// A mode whose preset scores k_lives, in `phase`: team 1 out of lives, team 2 with one left.
+MatchViewState livesView(MatchPhase phase) {
+    MatchViewState m;
+    m.mode = ModeKind::k_tdm;
+    m.phase = phase;
+    m.team_count = 2;
+    m.team_scores[1] = 0;
+    m.team_scores[2] = 1;
+    return m;
+}
+
+TEST(JoinFlowTest, ATeamIsOutOfLivesAtZeroInALiveKLivesMatch) {
+    ASSERT_EQ(rulesFor(ModeKind::k_tdm).scoring, ScoringKind::k_lives);
+    MatchViewState const m = livesView(MatchPhase::k_live);
+    EXPECT_TRUE(teamOutOfLives(m, 1));
+    EXPECT_FALSE(teamOutOfLives(m, 2)) << "lives left";
+}
+
+TEST(JoinFlowTest, NoTeamIsOutOfLivesOutsideLive) {
+    for (MatchPhase const phase : {MatchPhase::k_warmup, MatchPhase::k_intermission}) {
+        EXPECT_FALSE(teamOutOfLives(livesView(phase), 1));
+    }
+}
+
+TEST(JoinFlowTest, NoTeamIsOutOfLivesUnderAnotherScoringKind) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (rulesFor(kind).scoring == ScoringKind::k_lives) continue;
+        MatchViewState m = livesView(MatchPhase::k_live);
+        m.mode = kind;
+        EXPECT_FALSE(teamOutOfLives(m, 1)) << static_cast<int>(kind);
+    }
+}
+
+TEST(JoinFlowTest, OnlyNumberedTeamsCanBeOutOfLives) {
+    MatchViewState m = livesView(MatchPhase::k_live);
+    m.team_scores[0] = 0;
+    m.team_scores[3] = 0;
+    EXPECT_FALSE(teamOutOfLives(m, 0));
+    EXPECT_FALSE(teamOutOfLives(m, 3));
+    EXPECT_FALSE(teamOutOfLives(m, k_spectator_team));
 }
 
 }  // namespace
