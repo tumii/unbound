@@ -1454,7 +1454,8 @@ namespace detail {
 ///     the put-back are the "Melee" rule below.
 ///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the
 ///   planned
-///     point `X(p)`, `f = G.forward`, `u = -G.up`, `k_fist`; the wrist `X(p) - f * o` is clamped
+///     point `X(p)`, `f = G.forward`, `u = -G.up` for `k_pistol_magazine` and `u = G.up` for
+///     `k_shotgun_break`, `k_fist`; the wrist `X(p) - f * o` is clamped
 ///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
 ///     `f * o`.
 ///
@@ -1562,20 +1563,24 @@ namespace detail {
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
 ///   is the left target the rules above give (the ready target for the side-arm pistol), `K(p)`
-///   the `k_reload` target of the planned point `X(p)`: for `k_pistol_magazine` `X(p) =
-///   detail::pistolMagazineCenter(G, p)` (the magazine's centre, `pistolMagazinePose`), or
-///   `triggerGripPoint(G, k_pistol)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
-///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
-///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the planned
-///   point where its wrist is within reach, else the wrist is at the arm's full reach toward
-///   `X(p) - f * o` (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold
-///   was `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead
-///   of the usual left hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for
-///   `p < 0.2` and `(p - 0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E`
-///   the solved elbow), so the arm equals the ready pose at `p = 0` and returns to it
-///   continuously: no elbow jump. In those blend windows the two segment lengths may differ from
-///   the suit's by the ready pose's own offset from a two-bone solve (no numeric bound is
-///   promised); the wrist is still the solved one. The right arm is unchanged by a reload.
+///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
+///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
+///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, p)`
+///   (the magazine's centre, `pistolMagazinePose`), or `triggerGripPoint(G, k_pistol)` (seated)
+///   from `p = 0.8` on; for `k_shotgun_break` `X(p) = detail::shotgunBreechPoint(G,
+///   detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())` (the centre of the broken
+///   barrels' rear faces, `shotgunBreakRad`). The palm is on the planned point where its wrist is
+///   within reach, else the wrist is at the arm's full reach toward `X(p) - f * o` (the magazine
+///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready`, the reload arm
+///   bends toward `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its
+///   elbow is blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2`
+///   for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm
+///   equals the ready pose at `p = 0` and returns to it continuously: no elbow jump. In those blend
+///   windows the two segment lengths may differ from the suit's by the ready pose's own offset from
+///   a two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
+///   `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows, where
+///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
+///   the grip follows the blend. The right arm is unchanged by a reload.
 ///
 ///   Melee. The arms are first solved by every rule above with no melee rule; the left arm is
 ///   then overridden. Let `L_h` be that left arm (the hold arm, with its hold and grip), `Fb =
@@ -1855,8 +1860,10 @@ namespace detail {
         }
         Vec3<Length> const wrist = detail::clampedToReach(
             ready_left.shoulder, point - reload_held.forward * to_palm, reach);
-        HandTarget const on = detail::handFromWrist(suit, wrist, reload_held.forward,
-                                                    -reload_held.up, HandGrip::k_fist);
+        bool const shotgun = reload->kind == ReloadKind::k_shotgun_break;
+        HandTarget const on =
+            detail::handFromWrist(suit, wrist, reload_held.forward,
+                                  shotgun ? reload_held.up : -reload_held.up, HandGrip::k_fist);
         if (left_hold == HandHold::k_ready) {
             left_hint = detail::readyElbowHint(ready_left, left_hint);
             ready_elbow_share = progress < k_reload_hand_in ? 1.0 - (progress / k_reload_hand_in)
@@ -1871,6 +1878,9 @@ namespace detail {
             left = on;
         } else {
             left = blend(on, normal, (progress - k_reload_hand_out) / (1.0 - k_reload_hand_out));
+        }
+        if (shotgun) {
+            left.grip = HandGrip::k_fist;
         }
     }
     HumanArmPoses arms =
@@ -1930,27 +1940,30 @@ namespace detail {
     return arms;
 }
 
-/// \brief The laser box on the back of `state`'s left hand, built into the suit and drawn for
+/// \brief Half extents (right, up, forward) of the wrist laser stud on the back of the left hand:
+///   20 mm wide, 10 mm high, 30 mm long.
+inline constexpr Vec3<Length> k_wrist_laser_half_extents{10.0 * mm, 5.0 * mm, 15.0 * mm};
+
+/// \brief The laser stud on the back of `state`'s left hand, built into the suit and drawn for
 ///   every agent.
 /// \pre as `humanArmPoses`.
 /// \detail With `L = humanArmPoses(state, aim, now, motion).left`,
 ///   `P = palmCenter(state.spawn.suit_type, L)`, `f = L.hand_forward`, `u = L.hand_up`, `(a, b, c)
-///   = suitHand(suit).palm_half`, `t` the hand's digit half thickness (every digit's) and `ar` the
-///   forearm's radius at the elbow grown by the full inflation (`forearm_radius.start + inflation`
-///   of the suit's body proportions, a clearance envelope at or outside the drawn forearm):
-///   `forward = f`, `up = u`, `right = cross(f, u)` (so `up == cross(right, forward)`, orthonormal
-///   within 1e-9); half extents `(ar * 3/10, ar / 5, ar / 2)` (right, up, forward); centre `P + u *
-///   (c + ar / 5) + f * (b + t - ar / 2)`. So its bottom face lies on the palm's top face (the back
-///   of the hand, `u * c` above `P`) and its front face centre is `P + u * (c + ar / 5) + f * (b +
-///   t)`, in the plane `b + t` ahead of the palm centre, the closed hand's foremost plane.
-///   Clearance promise: while the left arm is the pointed laser arm (hold `k_laser` at its final
-///   target: `slotSwitchProgress(state, now) == 1`, `meleeSwingProgress(state)` not a value `< 1`
-///   and `meleeStowProgress(state)` not a value `< 1`) and `aim.target` is at least 0.5 m from
+///   = suitHand(suit).palm_half`, `t` the hand's digit half thickness (every digit's) and `h =
+///   k_wrist_laser_half_extents`: `forward = f`, `up = u`, `right = cross(f, u)` (so `up ==
+///   cross(right, forward)`, orthonormal within 1e-9); half extents `h` (right, up, forward);
+///   centre `P + u * (c + h.y) + f * (b + t - h.z)`. So its bottom face centre is `P + u * c + f *
+///   (b + t - h.z)`, on the palm's top face (the back of the hand: the bottom face lies in the
+///   plane `u = c` about `P`), and its front face centre is `P + u * (c + h.y) + f * (b + t)`, in
+///   the plane `b + t` ahead of the palm centre, the closed hand's foremost plane. Clearance
+///   promise: while the left arm is the pointed laser arm (hold `k_laser` at its final target:
+///   `slotSwitchProgress(state, now) == 1`, `meleeSwingProgress(state)` not a value `< 1` and
+///   `meleeStowProgress(state)` not a value `< 1`) and `aim.target` is at least 0.5 m from
 ///   `eyePoint(state)`, the segment from `wristLaserPoint` to `aim.target` enters no box of the
 ///   left hand (`humanHandPoses`), for every suit, every carrier and every pitch in [-45, 45]
 ///   degrees. Why: the pointed hand is `k_fist` with `f = aim.frame`, so every hand box lies at or
-///   below `u = c` and at or behind `f = b + t` about `P`; the beam starts `ar / 5` above `u = c`
-///   on that front plane, and a target ahead of it (positive `f` component of the beam) never comes
+///   below `u = c` and at or behind `f = b + t` about `P`; the beam starts `h.y` above `u = c` on
+///   that front plane, and a target ahead of it (positive `f` component of the beam) never comes
 ///   back behind the plane, while a close target behind it lies above the hand (the eye sits above
 ///   the left shoulder the arm points from, so the beam's `u` stays above `c`). No promise in the
 ///   transient states (a switch in progress, a melee swing or put-back), for a closer target, or
@@ -1972,21 +1985,20 @@ namespace detail {
     HandGeometry const& hand = suitHand(state.spawn.suit_type);
     Vec3<double> const forward = left.hand_forward;
     Vec3<double> const up = left.hand_up;
-    BodyProportions const& proportions = suitGeometry(state.spawn.suit_type).body_proportions;
-    Length const r = MilliMeterF64{proportions.forearm_radius.start + proportions.inflation};
+    Vec3<Length> const h = k_wrist_laser_half_extents;
     Length const palm_top = MilliMeterF64{hand.palm_half.up};
     Length const front = MilliMeterF64{hand.palm_half.forward +
                                        hand.digits[toUnderlying(Digit::k_index)].half_thickness};
-    return WeaponBoxPose{.center = palmCenter(state.spawn.suit_type, left) +
-                                   up * (palm_top + r * (1.0 / 5.0)) + forward * (front - r * 0.5),
+    return WeaponBoxPose{.center = palmCenter(state.spawn.suit_type, left) + up * (palm_top + h.y) +
+                                   forward * (front - h.z),
                          .forward = forward,
                          .right = cross(forward, up),
                          .up = up,
-                         .half_extents = Vec3<Length>{r * (3.0 / 10.0), r * (1.0 / 5.0), r * 0.5}};
+                         .half_extents = h};
 }
 
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now,
-///   motion)`, `center + forward * half_extents.z`, i.e. `P + u * (c + ar / 5) + f * (b + t)` in
+///   motion)`, `center + forward * half_extents.z`, i.e. `P + u * (c + h.y) + f * (b + t)` in
 ///   `wristLaserBox`'s symbols. While the left arm is the pointed laser arm (not mid-switch, not
 ///   mid-swing, no put-back running) and `aim.target` is at least 0.5 m from `eyePoint(state)`, the
 ///   segment from here to `aim.target` enters no box of the left hand for every suit, carrier and
