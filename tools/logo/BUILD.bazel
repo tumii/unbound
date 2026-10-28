@@ -1,0 +1,38 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+# The logo generator: the committed SVGs and logo_svg.hpp are exactly what
+# make_logo.py writes.
+py_test(
+    name = "make_logo_check_test",
+    srcs = ["make_logo.py"],
+    args = ["--check"],
+    data = [
+        "//docs/art/logo:unbound_logo.svg",
+        "//docs/art/logo:unbound_mark.svg",
+        "//src/unbound/serve:logo_svg.hpp",
+    ],
+    legacy_create_init = False,
+    main = "make_logo.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The generator's construction rules, tested from its docstrings.
+py_test(
+    name = "make_logo_test",
+    srcs = [
+        "make_logo.py",
+        "make_logo_test.py",
+    ],
+    data = [
+        "//docs/art/logo:unbound_logo.svg",
+        "//docs/art/logo:unbound_mark.svg",
+        "//src/unbound/serve:logo_svg.hpp",
+    ],
+    legacy_create_init = False,
+    main = "make_logo_test.py",
+    # A Linux-side authoring tool: the Windows box (no Python) skips it as
+    # incompatible rather than failing `bazel test //...`.
+    target_compatible_with = ["@platforms//os:linux"],
+)

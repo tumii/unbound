@@ -25,10 +25,8 @@ header.top { position:sticky; top:0; z-index:5; background:rgba(20,20,30,0.94);
              backdrop-filter:blur(6px); border-bottom:1px solid var(--line); }
 header.top .bar { max-width:1100px; margin:0 auto; padding:0.5em 16px; display:flex;
                   align-items:center; gap:1.2em; flex-wrap:wrap; }
-.wordmark { font:italic 800 1.55em/1 var(--sans); letter-spacing:0.04em; text-decoration:none;
-            background:linear-gradient(100deg, var(--accent) 0%, var(--cyan) 55%, #e8fff0 100%);
-            -webkit-background-clip:text; background-clip:text; color:transparent;
-            filter:drop-shadow(0 0 6px rgba(56,230,240,0.35)); padding:0.1em 0.15em 0.15em 0; }
+.wordmark { display:inline-flex; align-items:center; text-decoration:none; }
+.wordmark svg { display:block; height:36px; width:auto; }
 .wordmark:hover { filter:drop-shadow(0 0 10px rgba(56,230,240,0.6)); }
 nav.tabs { display:flex; gap:0.3em; flex-wrap:wrap; flex:1; }
 nav.tabs a { font-family:var(--mono); color:var(--dim); text-decoration:none; padding:0.35em 0.8em;
@@ -198,7 +196,7 @@ html.embedded .wordmark { display:none; }
 </head>
 <body>
 <header class="top"><div class="bar">
-  <a class="wordmark" href="#home" aria-label="Unbound, home">Unbound</a>
+  <a class="wordmark" href="#home" aria-label="Unbound, home"><!--__LOGO_WORD_SVG__--></a>
   <nav class="tabs">
     <a href="#gameplay" data-page="gameplay">gameplay</a>
     <a href="#equipment" data-page="equipment">equipment</a>

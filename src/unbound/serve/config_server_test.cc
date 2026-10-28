@@ -1,5 +1,6 @@
 #include "src/unbound/serve/config_server.hpp"
 
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -9,6 +10,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -545,6 +547,99 @@ TEST(ConfigServerTest, PageHasExactlyOneLogoMarkInsideTheHomePage) {
         EXPECT_GT(logo, home);
         std::size_t const next_page = page->find("class=\"page", home + 1);
         EXPECT_LT(logo, next_page) << "the mark sits inside page-home";
+    });
+}
+
+namespace {
+// Checks that `content` holds exactly one inline <svg ...>...</svg> with aria-hidden="true"
+// and no aria-label="unbound", and nothing else but whitespace, no character reference.
+void expectOnlyOneHiddenSvg(std::string const& content, std::string const& what) {
+    std::size_t const first = content.find("<svg");
+    ASSERT_NE(first, std::string::npos) << what;
+    EXPECT_EQ(content.find("<svg", first + 1), std::string::npos) << what << ": one <svg>";
+    std::string const tag = content.substr(first, content.find('>', first) - first + 1);
+    EXPECT_NE(tag.find("aria-hidden=\"true\""), std::string::npos) << what << ": " << tag;
+    EXPECT_EQ(tag.find("aria-label=\"unbound\""), std::string::npos) << what << ": " << tag;
+    std::size_t const end = content.find("</svg>", first);
+    ASSERT_NE(end, std::string::npos) << what;
+    std::string const rest = content.substr(0, first) + content.substr(end + 6);
+    for (char const c : rest) {
+        EXPECT_TRUE(std::isspace(static_cast<unsigned char>(c)))
+            << what << ": text '" << rest << "'";
+        if (!std::isspace(static_cast<unsigned char>(c))) break;
+    }
+    EXPECT_EQ(content.find("&#"), std::string::npos) << what << ": character reference";
+}
+
+// The content of the element whose start tag holds `marker`, up to the first `close`.
+std::string contentAfter(std::string const& page, std::string const& marker,
+                         std::string const& close) {
+    std::size_t const pos = page.find(marker);
+    if (pos == std::string::npos) return {};
+    std::size_t const open_end = page.find('>', pos);
+    std::size_t const end = page.find(close, open_end);
+    if (open_end == std::string::npos || end == std::string::npos) return {};
+    return page.substr(open_end + 1, end - open_end - 1);
+}
+
+// Every id="..." value in `page` that occurs more than once.
+std::vector<std::string> duplicateIds(std::string const& page) {
+    std::set<std::string> seen;
+    std::vector<std::string> dups;
+    std::string const key = " id=\"";
+    for (std::size_t pos = page.find(key); pos != std::string::npos;
+         pos = page.find(key, pos + 1)) {
+        std::size_t const start = pos + key.size();
+        std::string const id = page.substr(start, page.find('"', start) - start);
+        if (!seen.insert(id).second) dups.push_back(id);
+    }
+    return dups;
+}
+}  // namespace
+
+// The wordmark link and each section button hold one hidden inline SVG and nothing else
+// (config_server.hpp's GET / navigation doc).
+TEST(ConfigServerTest, PageNavItemsHoldOnlyOneHiddenSvg) {
+    std::string const config_dir = tempConfigDir("config_server_test_nav_svgs");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::string const home = contentAfter(*page, "id=\"nav-home\"", "</a>");
+        expectOnlyOneHiddenSvg(home, "nav-home");
+        for (char const* section : {"play", "record", "settings", "loadouts", "info"}) {
+            std::string const button =
+                contentAfter(*page, std::string("id=\"nav-") + section + "\"", "</button>");
+            expectOnlyOneHiddenSvg(button, std::string("nav-") + section);
+        }
+    });
+}
+
+// No id value occurs twice in the panel page.
+TEST(ConfigServerTest, PageIdsAreUnique) {
+    std::string const config_dir = tempConfigDir("config_server_test_page_ids");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_TRUE(duplicateIds(*page).empty()) << ::testing::PrintToString(duplicateIds(*page));
+    });
+}
+
+// The info page's wordmark holds one hidden inline SVG and no text; its ids are unique
+// (config_server.hpp's GET /info doc).
+TEST(ConfigServerTest, InfoPageWordmarkIsOneHiddenSvgAndIdsAreUnique) {
+    std::string const config_dir = tempConfigDir("config_server_test_info_wordmark");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/info");
+        ASSERT_TRUE(page.has_value());
+        // The element carrying class `wordmark` (not the CSS selector).
+        std::size_t pos = page->find("class=\"wordmark");
+        ASSERT_NE(pos, std::string::npos);
+        std::string const tag = tagAround(*page, pos);
+        std::string const name = tag.substr(1, tag.find_first_of(" >") - 1);
+        std::string const content =
+            contentAfter(page->substr(pos), "class=\"wordmark", "</" + name + ">");
+        expectOnlyOneHiddenSvg(content, "wordmark");
+        EXPECT_TRUE(duplicateIds(*page).empty()) << ::testing::PrintToString(duplicateIds(*page));
     });
 }
 

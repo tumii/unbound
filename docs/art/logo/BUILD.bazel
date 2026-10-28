@@ -1,0 +1,8 @@
+# The generated logo SVGs, read by the generator's tests in //tools/logo.
+exports_files(
+    [
+        "unbound_logo.svg",
+        "unbound_mark.svg",
+    ],
+    visibility = ["//tools/logo:__pkg__"],
+)
