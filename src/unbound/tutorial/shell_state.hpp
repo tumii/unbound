@@ -87,6 +87,7 @@ struct TutorialShellActions {
 ///   update that reports it, and a `popup_dismissed` is taken only when that update's `now_ns` is
 ///   at least `ui::k_tutorial_popup_min_open_ns` past first sight (an earlier dismiss is ignored
 ///   and the popup stays). A dismissed kind never returns, even if the view keeps reporting it.
+///   popups_dismissed (appState): true for every kind whose popup_dismissed was taken this run.
 class TutorialShell {
    public:
     /// \brief Advances the state machine one frame and returns what `main.cpp` must do about it.
@@ -121,7 +122,8 @@ class TutorialShell {
     ///   loadout gate open;
     ///   view/key_names/loadout_picks/pending_loadout/third_port/third_ports_enabled from the
     ///   last update (inside or outside
-    ///   the tutorial).
+    ///   the tutorial); popups_dismissed true for every kind whose popup_dismissed was taken this
+    ///   run.
     [[nodiscard]] TutorialAppState appState() const;
 
     /// \brief True while the last update's view (inside the tutorial) awaited a name and no
@@ -130,7 +132,6 @@ class TutorialShell {
 
     /// \brief The last update's view popup, unless one of that kind was already dismissed this
     ///   run (nullopt outside the tutorial).
-    /// \todo ISSUE 26-09-22-00 Tutorial popup hidden after one tick when blocker group dies early
     [[nodiscard]] std::optional<ui::TutorialPopup> currentPopup() const;
 
     /// \brief Whether a popup_dismissed now would be taken: the current popup has been shown
@@ -155,7 +156,7 @@ class TutorialShell {
     Loadout m_pending_loadout = defaultLoadout(suit::SuitType::k_light);
     std::optional<ui::TutorialPopup> m_view_popup;
     std::optional<std::int64_t> m_popup_first_seen_ns;
-    std::array<bool, 2> m_popup_dismissed{};
+    std::array<bool, ui::k_tutorial_popup_kind_count> m_popup_dismissed{};
     std::int64_t m_now_ns = 0;
     TutorialViewKind m_view = TutorialViewKind::k_side_2d;
     ui::TutorialKeyNames m_key_names;

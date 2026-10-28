@@ -2451,6 +2451,7 @@ cc_library(
         "//unbound/game:arm",
         "//unbound/game:deployable",
         "//unbound/game:loadout",
+        "//unbound/kinematics:deployable",
         "//unbound/kinematics:jet_ground_effect",
         "//unbound/kinematics:rope",
         "//unbound/kinematics:suit",
@@ -2744,6 +2745,8 @@ cc_test(
     deps = [
         ":api",
         ":entity_effects",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/kinematics:weapon_pose",

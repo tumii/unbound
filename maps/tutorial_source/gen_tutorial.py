@@ -168,13 +168,28 @@ LCG_MUL = 1103515245
 LCG_ADD = 12345
 LCG_MOD = 1 << 31
 BOOTH_PAD = 2.5
-BOOTH_PAD_H = 0.1
 BOOTH_ZONE_H = 3.0
 BOOTH_COLOR = [0.85, 0.65, 0.2, 1.0]
-BOOTH_X0 = -16.0
 BOOTH_FLOOR_INSET = 13.0
 BOOTH_DX = 6.0
-BOOTH_ROWS_Y = (-30.0, -38.0, -46.0)
+CLUSTER_PAYLOADS = ("explosive", "impulse", "shock", "rubber")
+CLUSTER_ROWS = ("ground_mine_%s", "mine_%s", "grenade_sticky_%s", "grenade_impact_%s",
+                "grenade_bouncy_%s")
+CLUSTER_Y0 = -30.0
+CLUSTER_DY = 8.0
+MELEE_ROW = {"melee": "impulse", "shock_lance": "shock"}
+WEST_LINE_INSET = 4.0
+WEST_LINE_Y0 = -30.0
+WEST_LINE_DY = 6.0
+WEST_LINE_BOOTHS = ["protector", "marker", "railgun", "grapple"]
+ARM_BOOTH_PREFIX = "arm_"
+ARM_TAG_PREFIX = "UTILITY ARM:"
+PIPE_EXTENSION = 2.0
+NICHE_X = (-8.0, -5.0)
+NICHE_DEPTH = 2.5
+NICHE_FLOOR_Z = 35.5
+NICHE_H = 2.5
+NICHE_WALL = 0.5
 STAND_W = 1.4
 STAND_DEPTH = 0.6
 STAND_H = 1.1
@@ -183,10 +198,6 @@ TAG_H = 0.32
 TAG_BACK = 1.2
 TAG_Z = 3.0
 TAG_RANGE = 60.0
-TAG_BLOCK_HALF = 0.85
-TAG_VIEW_DIST = 20.0
-TAG_EYE_H = 1.7
-TAG_ROW_GAP = 0.2
 STATS_H = 0.06
 STATS_Z = 0.75
 STATS_FACE_GAP = 0.03
@@ -197,19 +208,15 @@ LETTER_H = 6.0
 LETTER_COLOR = [0.9, 0.9, 0.95, 1.0]
 LETTER_E_INSET = (8.0, 4.0)
 LETTER_A_BOTTOM = TOP_Z + 40.0
-ARM_KINDS = ("explosive", "impulse", "shock", "rubber")
 SIZED_WEAPONS = ("chaingun", "disc_launcher", "shuriken_launcher", "impaler", "impaler_ex",
                  "grenade_launcher")
 BOOTH_FLOORS = [
-    (0, ["pistol", "shotgun", "thumper", "ball_launcher"]),
-    (1, [w + "_s" for w in SIZED_WEAPONS] + ["suit_light"]),
-    (2, [w + "_m" for w in SIZED_WEAPONS] + ["suit_medium"]),
-    (3, [w + "_l" for w in SIZED_WEAPONS] + ["mortar", "boom_blaster", "suit_heavy"]),
+    (0, ["pistol", "shotgun", "thumper"]),
+    (1, ["suit_light"] + [w + "_s" for w in SIZED_WEAPONS]),
+    (2, ["suit_medium"] + [w + "_m" for w in SIZED_WEAPONS]),
+    (3, ["suit_heavy"] + [w + "_l" for w in SIZED_WEAPONS] + ["mortar", "boom_blaster"]),
 ]
-GROUND_BOOTHS = [["melee", "shock_lance", "railgun", "grapple", "protector", "marker"],
-                 ["grenade_%s_%s" % (m, k) for m in ("impact", "bouncy", "sticky")
-                  for k in ARM_KINDS],
-                 ["%s_%s" % (m, k) for m in ("mine", "ground_mine") for k in ARM_KINDS]]
+NICHE_BOOTH = "ball_launcher"
 PIPE_MOUTH_ZONE = (66.0, 72.0, -15.0, -9.0)
 PIPE_MOUTH_ZONE_H = 6.0
 TOP_FLOOR_ZONE = (-12.0, -5.0, -24.0, -19.0)
@@ -980,7 +987,8 @@ def sw_building():
     """The SW building: north, east, south and west walls WALL_T thick from SW_WALL_Z0 to
     SW_ROOF_Z (south and west along the map border), the north wall open only at the tunnel mouth
     (x TUNNEL_X +- TUNNEL_HALF_W, z below TUNNEL_FLOOR_Z + TUNNEL_H, its floor the terrain),
-    the east wall open only at PIPE_OPENING, a roof over the whole site and one 1 m slab per
+    and at the niche opening (x NICHE_X, z NICHE_FLOOR_Z to + NICHE_H; the wall stands below and
+    above it), the east wall open only at PIPE_OPENING, a roof over the whole site and one 1 m slab per
     floor_quarters() entry spanning its x range and STRIP_Y up to its top, styled
     STRIP_FLOOR_STYLE (a teal fill and light outline that set the floors' edges off the grey
     walls)."""
@@ -991,7 +999,10 @@ def sw_building():
     tz1 = TUNNEL_FLOOR_Z + TUNNEL_H
     out = [
         box(x_map0, tx0, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
-        box(tx1, SW_X1, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(tx1, NICHE_X[0], SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(NICHE_X[1], SW_X1, SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
+        box(NICHE_X[0], NICHE_X[1], SW_Y1 - WALL_T, SW_Y1, SW_WALL_Z0, NICHE_FLOOR_Z),
+        box(NICHE_X[0], NICHE_X[1], SW_Y1 - WALL_T, SW_Y1, NICHE_FLOOR_Z + NICHE_H, SW_ROOF_Z),
         box(tx0, tx1, SW_Y1 - WALL_T, SW_Y1, tz1, SW_ROOF_Z),
         box(wx0, SW_X1, y_map0, oy[0], SW_WALL_Z0, SW_ROOF_Z),
         box(wx0, SW_X1, oy[1], SW_Y1, SW_WALL_Z0, SW_ROOF_Z),
@@ -1004,6 +1015,24 @@ def sw_building():
     for x0, x1, top in floor_quarters():
         out.append(dict(box(x0, x1, STRIP_Y[0], STRIP_Y[1], top - 1, top), **STRIP_FLOOR_STYLE))
     return out
+
+
+def niche():
+    """The alcove outside the SW building's north wall behind the niche opening: a floor box (x
+    NICHE_X[0] - NICHE_WALL to SW_X1, y SW_Y1 to SW_Y1 + NICHE_DEPTH + NICHE_WALL, NICHE_WALL
+    thick under NICHE_FLOOR_Z), a roof box over the same plan NICHE_WALL thick from NICHE_FLOOR_Z +
+    NICHE_H, and its west (x NICHE_X[0] - NICHE_WALL to NICHE_X[0]), east (x NICHE_X[1] to SW_X1)
+    and back (y SW_Y1 + NICHE_DEPTH to + NICHE_WALL) walls over the floor-to-roof span."""
+    x0, x1 = NICHE_X[0] - NICHE_WALL, SW_X1
+    y0, y1 = SW_Y1, SW_Y1 + NICHE_DEPTH + NICHE_WALL
+    z0, z1 = NICHE_FLOOR_Z, NICHE_FLOOR_Z + NICHE_H
+    return [
+        box(x0, x1, y0, y1, z0 - NICHE_WALL, z0),
+        box(x0, x1, y0, y1, z1, z1 + NICHE_WALL),
+        box(x0, NICHE_X[0], y0, y1, z0, z1),
+        box(NICHE_X[1], x1, y0, y1, z0, z1),
+        box(NICHE_X[0], NICHE_X[1], SW_Y1 + NICHE_DEPTH, y1, z0, z1),
+    ]
 
 
 def floor_quarters():
@@ -1173,6 +1202,26 @@ def leaky_pipe():
     return out
 
 
+def pipe_extension():
+    """The leaky pipe's level continuation into the SW building: one arc of plan length
+    PIPE_EXTENSION continuing the pipe's plan direction past PIPE_B, its axis at PIPE_B's z (no
+    slope), radius PIPE_R, thickness PIPE_WALL, sweeping PIPE_SWEEP_DEG with its open quarter at 6
+    o'clock (leaky_pipe's rule), rounded at the gap's lips. Its open floor lies on the top floor's
+    slab; its closed top can be stood on."""
+    ax, ay, _ = PIPE_A
+    bx, by, bz = PIPE_B
+    plan = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / plan, (by - ay) / plan
+    yaw = round(math.degrees(math.atan2(by - ay, bx - ax)) - 90.0, 6)
+    open_deg = (180.0 - 30.0 * 6) % 360.0
+    half = PIPE_EXTENSION / 2
+    return {"kind": "arc", "center_mm": [mm(bx + ux * half), mm(by + uy * half), mm(bz)],
+            "yaw_deg": yaw, "length_mm": mm(PIPE_EXTENSION), "slope": 0.0,
+            "radius_mm": mm(PIPE_R), "thickness_mm": mm(PIPE_WALL),
+            "sweep_start_deg": (open_deg + 45.0) % 360.0, "sweep_deg": PIPE_SWEEP_DEG,
+            "edge": "rounded"}
+
+
 # ISSUE 26-10-27-12 Pipe dash leftovers: hole legibility, the pipe's gaps, dash detection
 def pipe_catch_ramp():
     """A ramp in the hole's downhill end, under the axis: a box yawed with the pipe,
@@ -1198,44 +1247,65 @@ def pipe_catch_ramp():
 
 
 def booths():
-    """(name, centre x, centre y, floor top) per booth: per strip floor (top to large) its weapons
-    from BOOTH_FLOOR_INSET west of the floor's east edge, BOOTH_DX apart westward on STRIP_Y's
-    middle, then that floor's suit booth; then the ground rows BOOTH_ROWS_Y from BOOTH_X0
-    westward."""
+    """(name, centre x, centre y, floor top, facing) per booth, facing "south", "east" or None.
+    Per strip floor (top to large) its booths (BOOTH_FLOORS: the armour first) from
+    BOOTH_FLOOR_INSET west of the floor's east edge, BOOTH_DX apart westward on STRIP_Y's middle,
+    facing south. Then the ground cluster under the medium floor, facing south: one column per
+    CLUSTER_PAYLOADS entry west to east, BOOTH_DX apart and centred on the medium floor's x
+    middle, one row per CLUSTER_ROWS entry north to south from CLUSTER_Y0, CLUSTER_DY apart
+    (each row west to east); then the melee row one CLUSTER_DY further south, each MELEE_ROW
+    weapon in its payload's column. Then the west line, facing east, WEST_LINE_INSET east of
+    the hall's west wall from WEST_LINE_Y0 southward WEST_LINE_DY apart: WEST_LINE_BOOTHS, then
+    ARM_BOOTH_PREFIX + each SIZED_WEAPONS entry + "_s". Last the niche booth NICHE_BOOTH in the
+    north wall's alcove (centre NICHE_X's middle, SW_Y1 + NICHE_DEPTH / 2, floor NICHE_FLOOR_Z),
+    facing None."""
     quarters = floor_quarters()
     row_y = (STRIP_Y[0] + STRIP_Y[1]) / 2
     out = []
     for q, names in BOOTH_FLOORS:
         _, x1, top = quarters[q]
-        out += [(n, x1 - BOOTH_FLOOR_INSET - BOOTH_DX * k, row_y, top)
+        out += [(n, x1 - BOOTH_FLOOR_INSET - BOOTH_DX * k, row_y, top, "south")
                 for k, n in enumerate(names)]
-    for y, names in zip(BOOTH_ROWS_Y, GROUND_BOOTHS):
-        out += [(n, BOOTH_X0 - BOOTH_DX * k, y, LOWLAND_Z) for k, n in enumerate(names)]
-    return out
-
-
-def booth_pads():
-    """A BOOTH_PAD square pad BOOTH_PAD_H tall on its floor's top, coloured BOOTH_COLOR, per
-    booth."""
-    h = BOOTH_PAD / 2
-    out = []
-    for _, cx, cy, top in booths():
-        pad = box(cx - h, cx + h, cy - h, cy + h, top, top + BOOTH_PAD_H)
-        pad["fill_color"] = BOOTH_COLOR
-        out.append(pad)
+    mx0, mx1, _ = quarters[2]
+    col_x = {p: (mx0 + mx1) / 2 + (c - (len(CLUSTER_PAYLOADS) - 1) / 2) * BOOTH_DX
+             for c, p in enumerate(CLUSTER_PAYLOADS)}
+    for r, pattern in enumerate(CLUSTER_ROWS):
+        y = CLUSTER_Y0 - r * CLUSTER_DY
+        out += [(pattern % p, col_x[p], y, LOWLAND_Z, "south") for p in CLUSTER_PAYLOADS]
+    melee_y = CLUSTER_Y0 - len(CLUSTER_ROWS) * CLUSTER_DY
+    out += [(n, col_x[p], melee_y, LOWLAND_Z, "south") for n, p in MELEE_ROW.items()]
+    west = WEST_LINE_BOOTHS + [ARM_BOOTH_PREFIX + w + "_s" for w in SIZED_WEAPONS]
+    wx = HALL_X[0] + WEST_LINE_INSET
+    out += [(n, wx, WEST_LINE_Y0 - WEST_LINE_DY * k, LOWLAND_Z, "east")
+            for k, n in enumerate(west)]
+    out.append((NICHE_BOOTH, (NICHE_X[0] + NICHE_X[1]) / 2, SW_Y1 + NICHE_DEPTH / 2,
+                NICHE_FLOOR_Z, None))
     return out
 
 
 def stand_y(cy):
-    """The centre y of a booth's stand: north of the pad by STAND_GAP."""
+    """The centre y of a south-facing booth's stand: north of the booth by STAND_GAP."""
     return cy + BOOTH_PAD / 2 + STAND_GAP + STAND_DEPTH / 2
 
 
+def stand_x(cx):
+    """The centre x of an east-facing booth's stand: west of the booth by STAND_GAP."""
+    return cx - BOOTH_PAD / 2 - STAND_GAP - STAND_DEPTH / 2
+
+
 def booth_stands():
-    """A STAND_W x STAND_DEPTH lectern STAND_H tall on its floor's top behind (north of) each
-    booth's pad."""
-    return [box(cx - STAND_W / 2, cx + STAND_W / 2, stand_y(cy) - STAND_DEPTH / 2,
-                stand_y(cy) + STAND_DEPTH / 2, top, top + STAND_H) for _, cx, cy, top in booths()]
+    """A STAND_W x STAND_DEPTH lectern STAND_H tall on its floor's top per booth with a facing, on
+    the side away from the hall's view: north of a south-facing booth, west of an east-facing
+    one."""
+    out = []
+    for _, cx, cy, top, facing in booths():
+        if facing == "south":
+            out.append(box(cx - STAND_W / 2, cx + STAND_W / 2, stand_y(cy) - STAND_DEPTH / 2,
+                           stand_y(cy) + STAND_DEPTH / 2, top, top + STAND_H))
+        elif facing == "east":
+            out.append(box(stand_x(cx) - STAND_DEPTH / 2, stand_x(cx) + STAND_DEPTH / 2,
+                           cy - STAND_W / 2, cy + STAND_W / 2, top, top + STAND_H))
+    return out
 
 
 def sign(content, x, y, z, height, color, yaw_deg=None, max_distance=None):
@@ -1253,39 +1323,30 @@ def sign(content, x, y, z, height, color, yaw_deg=None, max_distance=None):
 
 
 def booth_content(name, show):
-    """A booth's sign content: its suit (suit_<x> booths) or weapon, with show name or stats."""
+    """A booth's sign content: its suit (suit_<x> booths) or weapon (the ARM_BOOTH_PREFIX
+    stripped), with show name or stats; an arm booth's name tag adds "prefix": ARM_TAG_PREFIX."""
     if name.startswith("suit_"):
         return {"suit": name[len("suit_"):], "show": show}
+    if name.startswith(ARM_BOOTH_PREFIX):
+        content = {"weapon": name[len(ARM_BOOTH_PREFIX):], "show": show}
+        if show == "name":
+            content["prefix"] = ARM_TAG_PREFIX
+        return content
     return {"weapon": name, "show": show}
 
 
 def tag_y(cy):
-    """The y of a booth's name tag: TAG_BACK north of its pad."""
+    """The y of a south-facing booth's name tag: TAG_BACK north of its zone."""
     return cy + BOOTH_PAD / 2 + TAG_BACK
-
-
-def ground_tag_zs():
-    """{row y: name tag centre z} for the ground rows BOOTH_ROWS_Y. The southmost row's tags
-    stand TAG_Z over the ground; each row farther north stands so high that, seen from TAG_EYE_H
-    over the ground TAG_VIEW_DIST south of the southmost row's tags, its tag blocks (TAG_BLOCK_HALF
-    half height, room for three lines) clear the nearer row's by TAG_ROW_GAP."""
-    rows = sorted(BOOTH_ROWS_Y)
-    eye_y = tag_y(rows[0]) - TAG_VIEW_DIST
-    eye_z = LOWLAND_Z + TAG_EYE_H
-    out = {rows[0]: LOWLAND_Z + TAG_Z}
-    for near, far in zip(rows, rows[1:]):
-        slope = (out[near] + TAG_BLOCK_HALF - eye_z) / (tag_y(near) - eye_y)
-        bottom = eye_z + slope * (tag_y(far) - eye_y) + TAG_ROW_GAP
-        out[far] = bottom + TAG_BLOCK_HALF
-    return out
 
 
 def signs():
     """The map's signs: the course letters A-D over their pillars above the stoppers (A's
     bottom at LETTER_A_BOTTOM, clear of leg A's walls on the sight line from the roof spawn), E over the
     roof's south-east part, F over the leaky pipe's middle (LETTER_H, turning to the camera); per
-    booth a name tag on the wall behind it (the ground rows' at ground_tag_zs) and a stats block on its stand's south face, both
-    facing south."""
+    booth with a facing a name tag TAG_Z above its floor TAG_BACK behind its zone and a stats
+    block STATS_FACE_GAP off its stand's face toward the booth, both facing the booth's way
+    (south: yaw SIGN_YAW_SOUTH; east: yaw 0)."""
     out = []
     for letter, p in zip("ABCD", PILLARS):
         cx, cy = p["center"]
@@ -1297,13 +1358,20 @@ def signs():
                     TOP_Z + LETTER_H, LETTER_H, LETTER_COLOR))
     fx, fy, fz = (lerp(a, b, 0.5) for a, b in zip(PIPE_A, PIPE_B))
     out.append(sign({"text": "F"}, fx, fy, fz + PIPE_R + LETTER_H, LETTER_H, LETTER_COLOR))
-    ground_zs = ground_tag_zs()
-    for name, cx, cy, top in booths():
-        z = ground_zs[cy] if top == LOWLAND_Z and cy in ground_zs else top + TAG_Z
-        out.append(sign(booth_content(name, "name"), cx, tag_y(cy), z, TAG_H, BOOTH_COLOR, SIGN_YAW_SOUTH, TAG_RANGE))
-        out.append(sign(booth_content(name, "stats"), cx,
-                        stand_y(cy) - STAND_DEPTH / 2 - STATS_FACE_GAP, top + STATS_Z, STATS_H,
-                        STATS_COLOR, SIGN_YAW_SOUTH, STATS_RANGE))
+    for name, cx, cy, top, facing in booths():
+        if facing == "south":
+            tag_xy, stats_xy, yaw = ((cx, tag_y(cy)),
+                                     (cx, stand_y(cy) - STAND_DEPTH / 2 - STATS_FACE_GAP),
+                                     SIGN_YAW_SOUTH)
+        elif facing == "east":
+            tag_xy, stats_xy, yaw = ((cx - BOOTH_PAD / 2 - TAG_BACK, cy),
+                                     (stand_x(cx) + STAND_DEPTH / 2 + STATS_FACE_GAP, cy), 0.0)
+        else:
+            continue
+        out.append(sign(booth_content(name, "name"), tag_xy[0], tag_xy[1], top + TAG_Z, TAG_H,
+                        BOOTH_COLOR, yaw, TAG_RANGE))
+        out.append(sign(booth_content(name, "stats"), stats_xy[0], stats_xy[1], top + STATS_Z,
+                        STATS_H, STATS_COLOR, yaw, STATS_RANGE))
     return out
 
 
@@ -1348,11 +1416,11 @@ def pillars():
 
 def structures():
     """Every structure record: the old step and house, the East building, pillars A-D with their
-    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the leaky pipe and its catch ramp, the booth pads and stands, the
-    tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
+    stoppers, leg A's walls, leg E's orbs, the rubber pads, the SW building, the niche, the leaky pipe, its catch ramp and its extension,
+    the booth stands, the tunnel's side walls, its mouth lintel, its half pipe and its walkways."""
     return ([old_box(OLD_STEP), old_box(OLD_HOUSE)] + east_building() + pillars() +
-            leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() +
-            leaky_pipe() + [pipe_catch_ramp()] + booth_pads() + booth_stands() + tunnel_walls() + [mouth_lintel()] + half_pipe()
+            leg_a_walls() + leg_e_orbs() + rubber_pads() + sw_building() + niche() +
+            leaky_pipe() + [pipe_catch_ramp()] + [pipe_extension()] + booth_stands() + tunnel_walls() + [mouth_lintel()] + half_pipe()
             + tunnel_floor())
 
 
@@ -1399,7 +1467,7 @@ def pipe_hole_zone():
 def zones():
     """Every course zone: the strip's old zones, gap, valley, the room entries and rooms,
     grenade_targets, boss, balcony_north, roof, roof_edge, the pillars, bowl, then one
-    booth_<name> per booths() entry over its pad (span floor top to + BOOTH_ZONE_H), pipe_mouth on
+    booth_<name> per booths() entry, a BOOTH_PAD square about its centre (span floor top to + BOOTH_ZONE_H), pipe_mouth on
     the roof's edge at the pipe's mouth (TOP_Z to + PIPE_MOUTH_ZONE_H) and top_floor (the top
     floor slab to + TOP_FLOOR_ZONE_H), tunnel_entrance (inside the SW building at the tunnel
     mouth, TUNNEL_FLOOR_Z to + TUNNEL_H), volcano_bottom (VOLCANO_BOTTOM_R about CRATER_C, same
@@ -1442,7 +1510,7 @@ def zones():
     out.append(course("bowl", poly(BOWL_ZONE["x"][0], BOWL_ZONE["x"][1], BOWL_ZONE["y"][0],
                                    BOWL_ZONE["y"][1]), BOWL_ZONE["z"][0], BOWL_ZONE["z"][1]))
     h = BOOTH_PAD / 2
-    for name, cx, cy, top in booths():
+    for name, cx, cy, top, _ in booths():
         out.append(course("booth_" + name, poly(cx - h, cx + h, cy - h, cy + h), top,
                           top + BOOTH_ZONE_H))
     out.append(course("pipe_mouth", poly(*PIPE_MOUTH_ZONE), TOP_Z, TOP_Z + PIPE_MOUTH_ZONE_H))

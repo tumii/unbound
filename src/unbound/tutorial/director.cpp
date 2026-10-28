@@ -12,10 +12,12 @@
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/marker.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
+#include "unbound/game/shock.hpp"
 #include "unbound/kinematics/tuning.hpp"
 
 namespace unbound::tutorial {
@@ -72,25 +74,76 @@ std::string replaceAll(std::string text, std::string_view token, std::string con
 /// \brief The popup of kind `kind`, numbers formatted from the constants and keys substituted
 ///   from `key_names`.
 ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames const& key_names) {
-    if (kind == ui::TutorialPopupKind::k_shield) {
-        std::string const body = replaceAll(
-            "Your shield takes damage first. It starts to regenerate after {S} s without being "
-            "hit; hitpoints never come back. Your disc launcher on {slot2} hits much harder than "
-            "the pistol. Weapons you are not holding reload slower, and switching is instant, so "
-            "keep both loaded.",
-            "{S}", std::to_string(wholeSeconds(k_shield_regen_delay)));
-        return ui::TutorialPopup{ui::TutorialPopupKind::k_shield, "SHIELDS",
-                                 ui::substituteKeyNames(body, key_names)};
+    std::string title;
+    std::string body;
+    switch (kind) {
+        case ui::TutorialPopupKind::k_shield:
+            title = "SHIELDS";
+            body = replaceAll(
+                "Your shield takes damage first. It starts to regenerate after {S} s without being "
+                "hit; hitpoints never come back. Your disc launcher on {slot2} hits much harder "
+                "than the pistol. Weapons you are not holding reload slower, and switching is "
+                "instant, so keep both loaded.",
+                "{S}", std::to_string(wholeSeconds(k_shield_regen_delay)));
+            break;
+        case ui::TutorialPopupKind::k_grenades:
+            title = "GRENADES";
+            body =
+                "Your suit's arm throws grenades. Hold {throw} to charge, release to throw. You "
+                "carry {N}; they regrow one at a time, {R} s each.";
+            body = replaceAll(
+                std::move(body), "{N}",
+                std::to_string(static_cast<int>(suit::describe(suit::SuitType::k_light).grenades)));
+            body = replaceAll(std::move(body), "{R}",
+                              std::to_string(wholeSeconds(k_grenade_reload_ns)));
+            break;
+        case ui::TutorialPopupKind::k_shock_payload:
+            title = "SHOCK";
+            body =
+                "Shock weapons -- the shock lance, shock grenades and shock mines -- overcharge "
+                "whoever they hit for {S} s: no energy regeneration and no arm, and the hit costs "
+                "them {P} % of their energy as armour. An overcharged flag carrier drops the flag "
+                "where they are, without a push.";
+            body =
+                replaceAll(std::move(body), "{S}", std::to_string(wholeSeconds(k_overcharge_ns)));
+            body = replaceAll(std::move(body), "{P}",
+                              std::to_string(k_shock_damage_percent_of_energy));
+            break;
+        case ui::TutorialPopupKind::k_impulse_payload:
+            title = "IMPULSE";
+            body =
+                "Impulse rounds do half the damage of explosive ones but push just as hard: move "
+                "enemies around, or yourself. A direct hit with a thrown impulse grenade or mine "
+                "knocks a carried flag loose and sends it flying.";
+            break;
+        case ui::TutorialPopupKind::k_protector:
+            title = "PROTECTOR";
+            body =
+                "The protector turret shoots down slow enemy rounds near it: grenades, discs, "
+                "mortar shells. It takes every grenade slot, so only the heavy suit carries one; "
+                "set it down with {throw}. Stepping onto this booth makes the heavy target bot set "
+                "down its own -- see what still gets through.";
+            break;
+        case ui::TutorialPopupKind::k_marker: {
+            title = "MARKER";
+            double const range_m = extension<weapon::Marker>(weapon::WeaponType::k_marker)
+                                       ->range.numerical_value_in(m);
+            body = replaceAll(
+                "The marker turret locks its laser on the nearest enemy it can see within {R} m "
+                "and keeps them marked, so your whole team sees where they are. Set it down with "
+                "{throw}.",
+                "{R}", std::to_string(static_cast<std::int64_t>(range_m)));
+            break;
+        }
+        case ui::TutorialPopupKind::k_arm_weapons:
+            title = "ARM WEAPONS";
+            body =
+                "The rail gun, the grappling hook and the guns along the west wall replace your "
+                "grenade arm, and an arm holding one cannot carry a flag. When you head into the "
+                "tunnel to the volcano, your arm goes back to grenades.";
+            break;
     }
-    std::string body =
-        "Your suit's arm throws grenades. Hold {throw} to charge, release to throw. You carry "
-        "{N}; they regrow one at a time, {R} s each.";
-    body = replaceAll(
-        std::move(body), "{N}",
-        std::to_string(static_cast<int>(suit::describe(suit::SuitType::k_light).grenades)));
-    body = replaceAll(std::move(body), "{R}", std::to_string(wholeSeconds(k_grenade_reload_ns)));
-    return ui::TutorialPopup{ui::TutorialPopupKind::k_grenades, "GRENADES",
-                             ui::substituteKeyNames(body, key_names)};
+    return ui::TutorialPopup{kind, std::move(title), ui::substituteKeyNames(body, key_names)};
 }
 
 /// \brief How far from the heavy bot's anchor toward +x it places its protector, mm.
@@ -131,6 +184,7 @@ TutorialDirector::TutorialDirector(double respawn_delay_s, GameMap const* map)
     : m_respawn_delay_s(respawn_delay_s), m_map(map), m_course(resolveCourseMap(*map)) {
     m_respawn_spawn_zone = m_course.start_spawn;
     m_booth_inside.assign(booths().size(), false);
+    if (step(m_phase).popup.has_value()) raisePopup(*step(m_phase).popup);
     rebuildView();
 }
 
@@ -299,7 +353,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         suit::SuitType const suit = ego->spawn.suit_type;
         Booth const& booth = booths()[index];
         bool applied = false;
-        if (booth.kind == BoothKind::k_weapon) {
+        if (booth.kind != BoothKind::k_suit) {
             BoothResult const result = boothEquip(booth, suit, set, slot);
             if (result.refusal == BoothRefusal::k_needs_medium) {
                 m_tutor_lines.push_back("The " + std::string(suit::name(suit)) +
@@ -312,7 +366,8 @@ void TutorialDirector::applyBooths(GameServer& server) {
                           "large-weapons floor."
                         : "Only the heavy suit carries large weapons. The heavy armour is on this "
                           "floor.");
-            } else if (weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_arm) {
+            } else if (booth.kind == BoothKind::k_arm_weapon ||
+                       weapon::category(booth.weapon) == weapon::WeaponCategoryType::k_arm) {
                 if (slot == k_arm_slot) {
                     (void)server.setAgentWeapons(0, ego->spawn.loadout.weapons,
                                                  defaultSpawnSlot(ego->spawn.loadout.weapons));
@@ -329,6 +384,7 @@ void TutorialDirector::applyBooths(GameServer& server) {
         }
         if (!applied) continue;
         m_booth_used = true;
+        if (std::optional<ui::TutorialPopupKind> const kind = boothPopup(booth)) raisePopup(*kind);
         for (PlayerState const& a : server.state().agents) {
             if (a.spawn.agent_id != 0) continue;
             std::array<weapon::WeaponType, k_inventory_slot_count> tools = a.spawn.loadout.weapons;
@@ -368,7 +424,17 @@ void TutorialDirector::notePick(double x_mm, double y_mm, Loadout const& loadout
 
 // ISSUE 26-10-27-05 Tutorial finale: leftovers from review and art critique
 void TutorialDirector::ensureFlagArm(GameServer& server) {
-    if (m_completed || (m_phase != Phase::k_grab && m_phase != Phase::k_capture)) return;
+    if (m_completed ||
+        (m_phase != Phase::k_volcano && m_phase != Phase::k_grab && m_phase != Phase::k_capture)) {
+        return;
+    }
+    if (m_respawn_tools.has_value()) {
+        weapon::WeaponType& stored = m_respawn_tools->weapons[k_arm_slot];
+        if (stored != weapon::WeaponType::k_none &&
+            !game::armCanHandleFlag(game::armItemForWeapon(stored))) {
+            stored = weapon::WeaponType::k_none;
+        }
+    }
     PlayerState const* const ego = agentById(server.state(), 0);
     if (ego == nullptr || game::armCanHandleFlag(ego->live.arm.item)) return;
     if (ego->live.slots.current == k_arm_slot) {
@@ -414,7 +480,17 @@ void TutorialDirector::queueEntryLines(Phase phase) {
         ui::substituteKeyNames(step(phase).message, m_last_app_state.key_names));
 }
 
+void TutorialDirector::raisePopup(ui::TutorialPopupKind kind) {
+    auto const index = static_cast<std::size_t>(kind);
+    if (m_popup_raised[index]) return;
+    m_popup_raised[index] = true;
+    m_popup_queue.push_back(kind);
+}
+
 void TutorialDirector::beforeTick(GameServer& server, TutorialAppState const& app_state) {
+    std::erase_if(m_popup_queue, [&](ui::TutorialPopupKind kind) {
+        return app_state.popups_dismissed[static_cast<std::size_t>(kind)];
+    });
     m_last_app_state = app_state;
     if (!m_started) {
         m_started = true;
@@ -572,6 +648,7 @@ void TutorialDirector::advancePhase() {
     m_phase = static_cast<Phase>(static_cast<std::uint8_t>(m_phase) + 1);
     if (m_phase == Phase::k_done) m_completed = true;
     queueEntryLines(m_phase);
+    if (step(m_phase).popup.has_value()) raisePopup(*step(m_phase).popup);
     if (step(m_phase).entry != EntryEffect::k_none) m_pending_phase_entry = true;
 }
 
@@ -818,6 +895,9 @@ void TutorialDirector::rebuildView() {
         prop.center_x_mm = 0.5 * (box.min_x_mm + box.max_x_mm);
         prop.center_y_mm = 0.5 * (box.min_y_mm + box.max_y_mm);
         prop.center_z_mm = span.min_mm + k_booth_prop_height_mm;
+        prop.half_x_mm = 0.5 * (box.max_x_mm - box.min_x_mm);
+        prop.half_y_mm = 0.5 * (box.max_y_mm - box.min_y_mm);
+        prop.floor_z_mm = span.min_mm;
         prop.is_suit = booth.kind == BoothKind::k_suit;
         prop.weapon = static_cast<std::uint8_t>(booth.weapon);
         prop.suit = static_cast<std::uint8_t>(booth.suit);
@@ -839,7 +919,9 @@ void TutorialDirector::rebuildView() {
         m_view.glows.push_back(glow);
     }
     m_view.popup = std::nullopt;
-    if (row.popup.has_value()) m_view.popup = popupFor(*row.popup, m_last_app_state.key_names);
+    if (!m_popup_queue.empty()) {
+        m_view.popup = popupFor(m_popup_queue.front(), m_last_app_state.key_names);
+    }
 }
 
 }  // namespace unbound::tutorial

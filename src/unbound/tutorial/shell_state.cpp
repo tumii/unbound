@@ -106,7 +106,8 @@ TutorialAppState TutorialShell::appState() const {
                             m_loadout_picks,
                             m_pending_loadout,
                             m_third_port,
-                            m_third_ports_enabled};
+                            m_third_ports_enabled,
+                            m_popup_dismissed};
 }
 
 bool TutorialShell::nameDialogOpen() const {

@@ -151,15 +151,18 @@ struct LayerImage {
 /// "text" (a string: non-empty, printable ASCII and '\n' only), "weapon" (a weapon token,
 /// `weapon::weaponFromName`, not "none") or "suit" (`suit::suitFromName`); a weapon or suit entry
 /// also needs "show": "name" or "stats" (source k_weapon_name/k_weapon_stats,
-/// k_suit_name/k_suit_stats), a text entry takes no "show". Then required "position_mm" [x, y, z]
-/// (the block's centre) and "height_mm" (number), optional "yaw_deg" (degrees CCW from +x, stored
-/// in `yaw_rad`; absent = faces the camera), "color" ([r, g, b, a] in [0, 1], default opaque
-/// white) and "max_distance_mm" (default 0). Failures read `manifest.signs[<i>]: <reason>`:
-/// "needs exactly one of text, weapon, suit", "text is empty", "text holds a character outside
-/// printable ASCII", "unknown weapon \"<t>\"", "unknown suit \"<t>\"", "show must be name or
-/// stats" (missing, or any other value), "unknown field \"<key>\"" (including "show" on a text
-/// entry), or a missing-field / wrong-type message; height, distance and position are checked by
-/// bakeMap. A top-level "skybox" object
+/// k_suit_name/k_suit_stats), a text entry takes no "show". A weapon or suit entry with "show":
+/// "name" may carry "prefix" (a string, into `SignContent::text`: the sign's first line). Then
+/// required "position_mm" [x, y, z] (the block's centre) and "height_mm" (number), optional
+/// "yaw_deg" (degrees CCW from +x, stored in `yaw_rad`; absent = faces the camera), "color" ([r, g,
+/// b, a] in [0, 1], default opaque white) and "max_distance_mm" (default 0). Failures read
+/// `manifest.signs[<i>]: <reason>`: "needs exactly one of text, weapon, suit", "text is empty",
+/// "text holds a character outside printable ASCII", "unknown weapon \"<t>\"", "unknown suit
+/// \"<t>\"", "show must be name or stats" (missing, or any other value), "unknown field \"<key>\""
+/// (including "show" or "prefix" on a text entry), "prefix needs show name" (a prefix on a stats
+/// entry), "prefix is empty", "prefix holds a character outside printable ASCII" ('\n' included),
+/// "prefix is longer than <k_sign_wrap_columns> characters", or a missing-field / wrong-type
+/// message; height, distance and position are checked by bakeMap. A top-level "skybox" object
 /// (optional; absent leaves `spec.skybox` empty) is read as
 /// `{ "equirect": <path>, "face_size": <int, default 512>,
 /// "yaw_deg": <number, default 0> }`; a missing "equirect", a "face_size"
@@ -400,7 +403,9 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// in the authored (pre-flip/rotate) frame. `map.signs = spec.signs` (never mirror-expanded), each
 /// validated before transformMapOrientation, failing `manifest.signs[<i>]: <reason>` with the
 /// first that applies: a k_text sign's text empty ("text is empty") or holding a byte outside
-/// printable ASCII other than '\n' ("text holds a character outside printable ASCII"); a weapon
+/// printable ASCII other than '\n' ("text holds a character outside printable ASCII"); a name
+/// sign's non-empty text failing parseManifest's prefix rules (the same "prefix ..." reasons); a
+/// stats sign with non-empty text ("stats sign carries text"); a weapon
 /// source with weapon k_none or out of range ("unknown weapon \"<byte>\""); a suit source with a
 /// suit out of range ("unknown suit \"<byte>\""); height_mm not > 0 ("height_mm must be > 0");
 /// max_distance_mm not >= 0 ("max_distance_mm must be >= 0"); |x_mm| or |y_mm| beyond the
@@ -583,7 +588,8 @@ void writeHeightmapPng(std::string const& path, LayerImage const& image);
 /// ("capture"/"course"), owner, name and z_span; each spawn zone with its footprint, team, zone
 /// link and z_span, unmirrored (default placement, no "mirror" key); each objective verbatim.
 /// Signs export 1:1 in map order as "signs" entries (serializeManifest writes the content key,
-/// "show" for a weapon or suit, "position_mm", "height_mm", "yaw_deg" when set (yaw_rad in
+/// "show" for a weapon or suit, "prefix" for a weapon or suit name sign with non-empty text,
+/// "position_mm", "height_mm", "yaw_deg" when set (yaw_rad in
 /// degrees), "color" and "max_distance_mm"); re-baking the export gives back the same signs, the
 /// yaw within floating-point rounding of the degree conversion.
 /// \throws std::runtime_error on failure.

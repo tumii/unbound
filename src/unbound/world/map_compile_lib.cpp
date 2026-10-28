@@ -25,6 +25,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/sign_text.hpp"
 
 namespace unbound {
 namespace {
@@ -478,6 +479,22 @@ void validateSignText(std::size_t index, std::string const& text) {
     }
 }
 
+// A name sign's prefix line: non-empty, printable ASCII without '\n', at most k_sign_wrap_columns
+// characters.
+void validateSignPrefix(std::size_t index, std::string const& prefix) {
+    if (prefix.empty()) failSign(index, "prefix is empty");
+    for (char const c : prefix) {
+        auto const byte = static_cast<unsigned char>(c);
+        if (byte < 0x20U || byte > 0x7EU) {
+            failSign(index, "prefix holds a character outside printable ASCII");
+        }
+    }
+    if (prefix.size() > k_sign_wrap_columns) {
+        failSign(index,
+                 "prefix is longer than " + std::to_string(k_sign_wrap_columns) + " characters");
+    }
+}
+
 // One "signs" entry: exactly one of text/weapon/suit (weapon and suit with "show"), the text
 // block's centre, cap height and the optional yaw, colour and draw distance.
 MapSign parseSign(json const& j, std::size_t index) {
@@ -491,9 +508,9 @@ MapSign parseSign(json const& j, std::size_t index) {
     }
     for (auto const& [key, value] : j.items()) {
         bool const known = key == "text" || key == "weapon" || key == "suit" ||
-                           (key == "show" && !has_text) || key == "position_mm" ||
-                           key == "height_mm" || key == "yaw_deg" || key == "color" ||
-                           key == "max_distance_mm";
+                           (key == "show" && !has_text) || (key == "prefix" && !has_text) ||
+                           key == "position_mm" || key == "height_mm" || key == "yaw_deg" ||
+                           key == "color" || key == "max_distance_mm";
         if (!known) failSign(index, "unknown field \"" + key + "\"");
     }
     std::string const ctx = "manifest.signs[" + std::to_string(index) + "]";
@@ -526,6 +543,11 @@ MapSign parseSign(json const& j, std::size_t index) {
             if (!t.has_value()) failSign(index, "unknown suit \"" + token + "\"");
             out.content.source = stats ? SignSource::k_suit_stats : SignSource::k_suit_name;
             out.content.suit = *t;
+        }
+        if (j.contains("prefix")) {
+            if (stats) failSign(index, "prefix needs show name");
+            out.content.text = readString(j.at("prefix"), (ctx + ".prefix").c_str());
+            validateSignPrefix(index, out.content.text);
         }
     }
     double pos[3];
@@ -1651,6 +1673,12 @@ void validateSigns(GameMap const& map) {
                 }
                 break;
         }
+        bool const name_sign = sign.content.source == SignSource::k_weapon_name ||
+                               sign.content.source == SignSource::k_suit_name;
+        bool const stats_sign = sign.content.source == SignSource::k_weapon_stats ||
+                                sign.content.source == SignSource::k_suit_stats;
+        if (name_sign && !sign.content.text.empty()) validateSignPrefix(i, sign.content.text);
+        if (stats_sign && !sign.content.text.empty()) failSign(i, "stats sign carries text");
         if (!(sign.height_mm > 0.0)) failSign(i, "height_mm must be > 0");
         if (!(sign.max_distance_mm >= 0.0)) failSign(i, "max_distance_mm must be >= 0");
         if (std::abs(sign.x_mm) > half_w_mm || std::abs(sign.y_mm) > half_h_mm) {
@@ -1966,6 +1994,9 @@ json signToJson(MapSign const& sign) {
             j["show"] = sign.content.source == SignSource::k_suit_stats ? "stats" : "name";
             break;
     }
+    bool const name_sign = sign.content.source == SignSource::k_weapon_name ||
+                           sign.content.source == SignSource::k_suit_name;
+    if (name_sign && !sign.content.text.empty()) j["prefix"] = sign.content.text;
     j["position_mm"] = {sign.x_mm, sign.y_mm, sign.z_mm};
     j["height_mm"] = sign.height_mm;
     if (sign.yaw_rad.has_value()) j["yaw_deg"] = *sign.yaw_rad / k_deg_to_rad;
