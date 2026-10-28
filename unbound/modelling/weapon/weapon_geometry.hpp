@@ -856,11 +856,11 @@ inline namespace modelling {
 }
 
 /// \brief The rail cross-section every rail-carried gun shares (`weaponRail`): half width `right`
-///   40 mm and half thickness `up` 10 mm (`forward` unused, 0). Engineering: the same rail
-///   sits under every gun a robot arm carries, so one claw set fits all; its full width (80 mm) is
-///   about 60 % of the large envelope's 130 mm half width; thin.
+///   20 mm and half thickness `up` 10 mm (`forward` unused, 0). Engineering: the same rail
+///   sits under every gun a robot arm carries, so one claw set fits all; its full width (40 mm) is
+///   about 30 % of the large envelope's 130 mm half width; a thin slide.
 inline constexpr FrameOffsetMm k_weapon_rail_half_section{
-    .right = 40 * mm, .forward = 0 * mm, .up = 10 * mm};
+    .right = 20 * mm, .forward = 0 * mm, .up = 10 * mm};
 
 /// \brief The rail under `type` carried by `carrier`, as a `k_box` part in the weapon frame.
 ///   Engaged exactly when `carrierRidesRail(carrier)` and `type` is a rail gun: category
