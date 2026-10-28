@@ -154,7 +154,7 @@ TEST(ParseModelShotTextTest, FlagTeamWords) {
 }
 
 TEST(ParseModelShotTextTest, TeamWords) {
-    EXPECT_EQ(parsedOk("team = none").team, 0);
+    EXPECT_EQ(parsedOk("team = merc").team, 0);
     EXPECT_EQ(parsedOk("team = core").team, 1);
     EXPECT_EQ(parsedOk("team = deep").team, 2);
     EXPECT_EQ(parseError("team = 2"), "line 1: invalid team '2'");
