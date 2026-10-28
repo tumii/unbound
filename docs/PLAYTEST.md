@@ -44,7 +44,7 @@ Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
   - Joiner sees barrel track shots.
 - P-WPN-02 Mines: light, grenade chassis = ground_mine, F.
   - Orange disc ~0.7 m ahead; the placer walks out of a fresh mine without detonating it (fails today: ISSUE 26-09-07-18 (c)); a teammate or enemy stepping in then out detonates it as they leave; standing on it or pistol shot detonates; two mines 1 m apart chain in one tick.
-  - Hover mine (chassis = mine): arcs, hangs after 1 s, explodes as you jet away; over the yellow bounds grid vanishes on settling, no blast.
+  - Hover mine (chassis = mine): arcs, hangs after 1 s, explodes as you jet away; over the bounds grid vanishes on settling, no blast.
   - Chaingun on a bouncing grenade detonates it.
   - Blast ignoring `friendly_fire` for placer's teammates (by design) reads right?
   - Mine too visible from 40 m+ (orange at 22 m)? Turret reads as a turret?
@@ -334,6 +334,7 @@ Settings: local roam, 3D, bots on, 720p and 1080p, third person (Z); `suit_model
 - P-REN-32 Rubber patch on walls (a building's inside corner, Sticky + Rubber into the corner; then a burst beside a pillar seen head-on): floor and both walls painted near the corner; the pillar face toward the burst painted, its far side not. Wrong: walls unpainted, far side painted.
 - P-REN-33 Rubber patch in 2D (2D view, a burst in the slice): pink circle of the burst sphere's cut with a blinking rim, gone at 5 s; a burst off the slice by more than 2 m draws nothing.
 
+- P-REN-34 Purple bounds, glowing flags (3D, glow 100, 1280x720): `./play --host` on `drop`, walk to the boundary: a purple grid fades in (Wrong: yellow, or no grid). `/mode ctf` on a map with flags: both flag patches glow softly in team colours from across the map; carrying your flag in first person the patch glows without washing out the view (Wrong: no glow; Over: a bloom halo larger than the patch that hides the carrier).
 ## HUD HUD and UI
 Settings: local `./play`, default `hud` config (delete the personal hud file so the default seeds), 720p and 1080p, both backends unless stated.
 
@@ -736,8 +737,8 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MAP-02 Spawn zones on rolling_hills, cave, testbed: the picker's zone overlay draws rolling_hills north/south squares and cave NW/SE triangles correctly in BOTH backends; cave triangles sit on walkable floor; testbed's six circles feel spread, not cramped.
 - P-MAP-03 `play_bounds` (local copy of `maps/testbed_source/testbed.json` with `"play_bounds": { "x_mm": [-20000, 20000], "y_mm": [-20000, 20000] }`, rebuild maps): terrain beyond +-20 m still drawn, you cannot cross it, map-select shows the yellow rectangle inside the terrain and refuses a click outside with "OUTSIDE THE PLAY AREA".
   - Add `"color": [0.2, 0.9, 1.0, 0.8], "grid_spacing_mm": 2000`: cyan 2 m grid. Revert afterwards.
-- P-MAP-04 Drop map (`./play --map drop`, roam, 3D): ski/jet into the round wall at shallow and steep angles all around incl. due west: stop at the yellow grid wall and glide along it, square cells, no seam (wrong: bumps, inward push; Over: sticky).
-  - 2D: two vertical yellow crossing lines with ticks, you stop there, frustums are trapezoids, spheres circles; side view skiing along the wall stays inside.
+- P-MAP-04 Drop map (`./play --map drop`, roam, 3D): ski/jet into the round wall at shallow and steep angles all around incl. due west: stop at the purple grid wall and glide along it, square cells, no seam (wrong: bumps, inward push; Over: sticky).
+  - 2D: two vertical crossing lines in the bounds colour with ticks, you stop there, frustums are trapezoids, spheres circles; side view skiing along the wall stays inside.
   - Stand on a 1.5 m ring tower top with each suit and a corner tower top; ski down a corner tower's side and grab it: solid flat tops, skiable sides (wrong: fall through, jitter, stuck).
   - 3 m sphere over the peak: you slide off where the flank steepens, no sinking or facet-catching.
 - P-MAP-05 Drop look and spawns: blue ripples, grey towers, red rims, towers plunge into terrain, outer ring rises toward E/W and inner toward N/S, wall cutting corner tower tops reads right?
