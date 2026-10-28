@@ -353,18 +353,50 @@ def weapon_group(weapon):
     return 'arm'
 
 
+def per_shot(w):
+    """One direct hit: `6 × 42` for a multi-pellet row, `impact + blast` (with the sticky delay)
+    for an exploding row, `impact + shock` for the shock lance, else the impact."""
+    if w['payload'] == 'shock' and w['category'] == 'melee':
+        return f'{w["impact_hp"]} + shock'
+    if w['pellets'] > 1 and w['impact_hp']:
+        return f'{w["pellets"]}&nbsp;&times;&nbsp;{w["impact_hp"]}'
+    if w['blast_hp'] > 0 and w['impact_hp']:
+        delay = f' ({number(w["blast_delay_s"])}&nbsp;s)' if w['blast_delay_s'] > 0 else ''
+        return f'{w["impact_hp"]} + {w["blast_hp"]}{delay}'
+    return str(w['impact_hp']) if w['impact_hp'] else ''
+
+
+def ttk(index):
+    """The time-to-kill cell for the suit at `index`: `0.67 s (2)`, `(2)` without a time, else
+    blank."""
+    def cell(w):
+        seconds, hits = w['ttk_s'][index], w['to_kill'][index]
+        if seconds >= 0:
+            return f'{seconds:.2f}&nbsp;s ({hits})'
+        return f'({hits})' if hits > 0 else ''
+    return cell
+
+
+def knockback(w):
+    """The direct hit's push plus the blast's, whichever are non-zero."""
+    parts = [number(v, 0) for v in (w['hit_impulse'], w['blast_push']) if v > 0]
+    return ' + '.join(parts) + '&nbsp;N&middot;s' if parts else ''
+
+
 WEAPON_COLUMNS = (
+    ('dps', lambda w: number(w['dps'], 0) if w['dps'] else ''),
+    ('per shot', per_shot),
+    ('TTK L', ttk(0)),
+    ('TTK M', ttk(1)),
+    ('TTK H', ttk(2)),
     ('slot', lambda w: SIZE_LABELS.get(w['category'], w['category'])),
     ('fire rate', lambda w: f'{number(1 / w["cooldown_s"], 1)}/s' if w['cooldown_s'] else ''),
     ('velocity', lambda w: f'{number(w["speed_kmh"], 0)}&nbsp;km/h' if w['speed_kmh'] else ''),
     ('magazine', lambda w: f'{w["magazine"]} / {number(w["reload_s"])}&nbsp;s'
      if w['magazine'] else ''),
     ('spin-up', lambda w: f'{number(w["spinup_s"])}&nbsp;s' if w['spinup_s'] else ''),
-    ('pellets', lambda w: str(w['pellets']) if w['pellets'] > 1 else ''),
     ('blast', lambda w: f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''),
-    ('blast dmg', lambda w: number(w['blast_hp'], 0) if w['blast_hp'] else ''),
-    ('hit impulse', lambda w: f'{number(w["hit_impulse"], 0)}&nbsp;kg&middot;m/s'
-     if w['hit_impulse'] else ''),
+    ('knockback', knockback),
 )
 
 
@@ -431,7 +463,10 @@ def render_grenades(weapons):
                 cells.append('<td class="dim">&ndash;</td>')
                 continue
             blast = f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''
-            damage = f' &middot; {number(w["blast_hp"], 0)}&nbsp;dmg' if w['blast_hp'] else ''
+            damage = ''
+            if w['payload'] != 'rubber':
+                shock = ' + shock' if w['payload'] == 'shock' else ''
+                damage = f' &middot; {w["blast_hp"]}&nbsp;dmg{shock}'
             cells.append(f'<td>{blast}{damage}</td>')
         body.append(f'<tr><th>{esc(display[c])}</th>{"".join(cells)}</tr>')
     thrown = [w for w in rows if w['speed_kmh']]
