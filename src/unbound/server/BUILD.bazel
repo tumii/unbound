@@ -129,6 +129,7 @@ cc_library(
         ":chat_commands",
         ":game_server",
         ":server_command",
+        "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/net",
         "//src/unbound/net:game_events",
