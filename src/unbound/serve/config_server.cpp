@@ -599,10 +599,23 @@ std::string const& pageHtml() {
         std::string const marker = "/*__OVERVIEW_PROJECTILE_RGB__*/";
         std::size_t const pos = text.find(marker);
         if (pos != std::string::npos) text.replace(pos, marker.size(), overviewProjectileRgbJs());
-        std::string const logo_marker = "<!--__LOGO_MARK_SVG__-->";
-        std::size_t const logo_pos = text.find(logo_marker);
-        if (logo_pos != std::string::npos)
-            text.replace(logo_pos, logo_marker.size(), k_logo_mark_svg);
+        struct SvgMarker {
+            std::string_view marker;
+            char const* svg;
+        };
+        std::array<SvgMarker, 7> const svg_markers = {{
+            {"<!--__LOGO_MARK_SVG__-->", k_logo_mark_svg},
+            {"<!--__LOGO_WORD_SVG__-->", k_logo_word_svg},
+            {"<!--__ICON_PLAY_SVG__-->", k_icon_play_svg},
+            {"<!--__ICON_RECORD_SVG__-->", k_icon_record_svg},
+            {"<!--__ICON_SETTINGS_SVG__-->", k_icon_settings_svg},
+            {"<!--__ICON_LOADOUTS_SVG__-->", k_icon_loadouts_svg},
+            {"<!--__ICON_INFO_SVG__-->", k_icon_info_svg},
+        }};
+        for (SvgMarker const& entry : svg_markers) {
+            std::size_t const svg_pos = text.find(entry.marker);
+            if (svg_pos != std::string::npos) text.replace(svg_pos, entry.marker.size(), entry.svg);
+        }
         return text;
     }();
     return k_page_html;
