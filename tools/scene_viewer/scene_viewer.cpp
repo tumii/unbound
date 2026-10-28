@@ -930,7 +930,8 @@ int main(int argc, char** argv) {
             case SceneMenu::k_map_select: {
                 unbound::app::FunnelPanelActions const no_op_actions;
                 float const panel_h = unbound::app::drawFunnelPanel(
-                    join_funnel, config, /*selected_loadout=*/std::nullopt, ui_w, no_op_actions);
+                    join_funnel, unbound::MatchViewState{}, config,
+                    /*selected_loadout=*/std::nullopt, ui_w, no_op_actions);
                 float const anchor_y = unbound::ui::joinPromptAnchorY(
                     /*loadout_panel_shown=*/true, panel_h,
                     unbound::render::k_loadout_panel_margin_px,

@@ -55,7 +55,8 @@ void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const
 
 /// \brief Confirms a spawn at `point` facing `direction`: publishRespawn with
 ///   death.had_real_spawn; a published one is noted with the death module (noteRespawnPublished)
-///   and app_mode becomes k_playing.
+///   and app_mode becomes k_playing. Publishes nothing (and changes nothing) while the view has
+///   no body and ui::teamOutOfLives(view.match, the funnel's team, 0 when none is picked).
 /// \pre As publishRespawn.
 void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
                     FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
@@ -84,7 +85,9 @@ void chooseSavedLoadout(FunnelState& state, DeathState& death, SessionView const
 ///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
 ///   - PickTeam: ui::pickTeam; an accepted pick issues TeamRequest{team}.
 ///   - AutoTeam: ui::requestAutoTeam and a TeamRequest with auto_pick.
-///   - Spectate: ui::pickWatch and a TeamRequest with spectate.
+///   - Spectate: a TeamRequest with spectate, after ui::pickWatch unless
+///     ui::isLocalDuelist(view.match) (a duelist's request is a forfeit: the funnel does not
+///     park watching; the server's promotion moves the player to spectators).
 ///   - RespawnKey: waiting -> on the spawn screen, or in play with no body held, the picks end,
 ///     app_mode becomes k_playing and the release fires (releaseSpawn) when the view says it is
 ///     ready, else it latches (death.spawn_release_latched); in play with a held body nothing

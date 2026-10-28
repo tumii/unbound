@@ -115,7 +115,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":bodiless_kind",
+        "//src/unbound/render:api",
         "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
         "//unbound/common:suit",
     ],
 )

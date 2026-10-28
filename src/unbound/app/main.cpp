@@ -1637,8 +1637,8 @@ int main(int argc, char** argv) {
                 open_settings_menu,
                 !tutorial_active};
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
-                shell.funnel.join_funnel, config, shell.funnel.pending_loadout_index, ui_w,
-                funnel_panel_actions);
+                shell.funnel.join_funnel, view->match, config, shell.funnel.pending_loadout_index,
+                ui_w, funnel_panel_actions);
         }
 
         // The join funnel's prompt: a fixed top-right window stacked directly under the Loadout
