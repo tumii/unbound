@@ -169,7 +169,6 @@ INSTANTIATE_TEST_SUITE_P(EveryHoldClass, HoldContinuityTest,
                              return std::to_string(static_cast<int>(info.param));
                          });
 
-// The ball launcher is a side-arm: every suit's hand-held hold sets cover it.
 // A listed residual relaxes its rule: a cover residual lies above the ceiling, a gun residual
 // below the visibility floor.
 TEST(HoldResidualTest, EveryResidualBreaksTheRuleItRelaxes) {
@@ -182,6 +181,7 @@ TEST(HoldResidualTest, EveryResidualBreaksTheRuleItRelaxes) {
     }
 }
 
+// The ball launcher is a side-arm: every suit's hand-held hold sets cover it.
 TEST(HoldGunSetTest, TheBallLauncherIsInEveryHandHeldSet) {
     for (suit::SuitType const suit : k_suits) {
         EXPECT_FALSE(holdGunSet(suit, HoldClass::k_side_arm).empty()) << suit::name(suit);
