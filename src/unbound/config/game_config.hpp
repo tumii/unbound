@@ -286,6 +286,13 @@ struct GameConfig {
     std::string game_mode = "roam";
     int team_count = 0;
     int score_limit = 0;
+    // Round-based modes: matches (duel sets) per map, ModeRules::match_limit. 0 keeps the preset,
+    // -1 turns the limit off, N > 0 overrides. Range -1..100.
+    int match_limit = 0;
+    // Round-based modes: seconds a map runs before the map verdict decides it,
+    // ModeRules::map_time_limit_s. 0 keeps the preset, -1 turns the map clock off, N > 0
+    // overrides. Range -1..86400.
+    int map_time_limit_s = 0;
     int time_limit_s = 0;
     int warmup_s = 0;
     int intermission_s = 0;
@@ -897,7 +904,8 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   every explicitly-set option applied on top.
 /// \detail A zero option means "keep the preset's own value" (the fields default to 0, and 0 is
 ///   also roam's own value everywhere), so only a deliberate non-zero overrides; friendly_fire
-///   reads the same way -- 1 turns it on, 0 leaves the preset alone.
+///   reads the same way -- 1 turns it on, 0 leaves the preset alone. match_limit and
+///   map_time_limit_s: N > 0 overrides, -1 sets the rule to 0 (off), 0 keeps the preset.
 [[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
 
 /// \brief The domain token `section` serializes as in the schema, file suffixes and active.cfg

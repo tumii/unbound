@@ -27,6 +27,11 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     ModeRules rules = rulesFor(kind);
     if (config.team_count > 0) rules.team_count = static_cast<std::uint8_t>(config.team_count);
     if (config.score_limit > 0) rules.score_limit = static_cast<std::uint32_t>(config.score_limit);
+    if (config.match_limit > 0) rules.match_limit = static_cast<std::uint32_t>(config.match_limit);
+    if (config.match_limit < 0) rules.match_limit = 0;
+    if (config.map_time_limit_s > 0)
+        rules.map_time_limit_s = static_cast<std::uint32_t>(config.map_time_limit_s);
+    if (config.map_time_limit_s < 0) rules.map_time_limit_s = 0;
     if (config.time_limit_s > 0)
         rules.time_limit_s = static_cast<std::uint32_t>(config.time_limit_s);
     if (config.warmup_s > 0) rules.warmup_s = static_cast<std::uint32_t>(config.warmup_s);
