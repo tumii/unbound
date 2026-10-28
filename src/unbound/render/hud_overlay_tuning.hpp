@@ -134,8 +134,7 @@ constexpr float k_scoreboard_block_gap_px = 8.0f;
 // Outline thickness of the per-block frame drawn after EndTable().
 constexpr float k_scoreboard_frame_thickness_px = 1.5f;
 // The team-name row's full-row background wash, tinted from the block's team effect colour
-// at this alpha -- low enough
-// that the row still reads as a wash, not a solid team-colored bar.
+// at this alpha -- low enough that the row still reads as a wash, not a solid team-colored bar.
 constexpr int k_scoreboard_name_row_bg_alpha = 60;
 // Total row's background highlight, distinct from the RowBg zebra striping.
 constexpr ImU32 k_scoreboard_total_row_bg_color = IM_COL32(255, 255, 255, 30);
