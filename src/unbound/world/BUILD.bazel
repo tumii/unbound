@@ -561,6 +561,7 @@ cc_test(
     ],
     deps = [
         "//unbound/game:game_mode",
+        "//unbound/game:sign_text",
         ":map_compile_lib",
         ":structure_contains",
         ":world",
