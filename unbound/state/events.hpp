@@ -107,6 +107,11 @@ struct DamageEvent {
     ///   (`damageYawToward`, physics/physics_world.hpp); empty otherwise. Presentation only: the
     ///   step folds it into the target's `PresentationSample::damage_yaw`.
     std::optional<std::uint16_t> source_yaw;
+    /// \brief The round that delivered this hit: `ProjectileSpawn::id` of the impacting round for a
+    ///   k_projectile hit, of the exploding round for a k_explosion hit from a round's blast, of
+    ///   the shockwave part for a shockwave push; 0 for melee, environment, collision and a mine's
+    ///   blast.
+    std::uint64_t projectile_id = 0;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.
