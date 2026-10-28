@@ -21,7 +21,6 @@ namespace unbound {
 inline namespace common {
 
 /// \brief `t`'s launch speed in mm/s, as the double the projectile spawn math works in.
-/// \todo ISSUE 26-09-03-05 Recompute the TTK table from weapon_table.hpp
 [[nodiscard]] constexpr double launchSpeedMmPerSecond(weapon::WeaponType t) {
     return static_cast<double>(weapon::describe(t).launch_speed.numerical_value_in(mm / s));
 }
