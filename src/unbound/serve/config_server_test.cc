@@ -414,6 +414,134 @@ TEST(ConfigServerTest, PageEmbedsTheInfoPageInAFrame) {
         ASSERT_TRUE(plain.has_value());
         ASSERT_TRUE(embedded.has_value());
         EXPECT_EQ(*plain, *embedded);
+        auto const other = httpRequest(port, "GET", "/info?x=1");
+        ASSERT_TRUE(other.has_value());
+        EXPECT_EQ(*plain, *other) << "GET /info ignores any query string";
+    });
+}
+
+// The embedded info page hides its wordmark under an `embedded` class set from the query
+// (config_server.hpp's GET /info doc; the selector is the plan's test contract).
+TEST(ConfigServerTest, InfoPageHidesItsWordmarkWhenEmbedded) {
+    std::string const config_dir = tempConfigDir("config_server_test_info_embedded");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/info");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("html.embedded .wordmark"), std::string::npos);
+        EXPECT_NE(page->find("embedded"), page->find("html.embedded .wordmark"))
+            << "the page also checks its query for `embedded`";
+    });
+}
+
+namespace {
+// The whole start tag around position `pos` of `page`.
+std::string tagAround(std::string const& page, std::size_t pos) {
+    std::size_t const open = page.rfind('<', pos);
+    std::size_t const close = page.find('>', pos);
+    if (open == std::string::npos || close == std::string::npos) return {};
+    return page.substr(open, close - open + 1);
+}
+}  // namespace
+
+// The top bar holds the wordmark, the five section buttons and the player plate in order
+// (config_server.hpp's GET / navigation doc).
+TEST(ConfigServerTest, PageTopBarHoldsTheSectionButtonsInOrder) {
+    std::string const config_dir = tempConfigDir("config_server_test_nav_order");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const topbar = page->find("id=\"topbar\"");
+        ASSERT_NE(topbar, std::string::npos);
+        std::size_t last = topbar;
+        for (char const* id : {"nav-home", "nav-play", "nav-record", "nav-settings", "nav-loadouts",
+                               "nav-info", "player-plate"}) {
+            std::size_t const pos = page->find(std::string("id=\"") + id + "\"");
+            ASSERT_NE(pos, std::string::npos) << id;
+            EXPECT_GT(pos, last) << id << " out of order";
+            last = pos;
+        }
+        EXPECT_NE(tagAround(*page, page->find("id=\"nav-home\"")).find("<a"), std::string::npos)
+            << "nav-home is a link";
+    });
+}
+
+// Each section button names its section in `data-section` and has a non-empty title.
+TEST(ConfigServerTest, PageSectionButtonsCarryTheirSectionAndATitle) {
+    std::string const config_dir = tempConfigDir("config_server_test_nav_sections");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        for (char const* section : {"play", "record", "settings", "loadouts", "info"}) {
+            std::size_t const pos = page->find(std::string("id=\"nav-") + section + "\"");
+            ASSERT_NE(pos, std::string::npos) << section;
+            std::string const tag = tagAround(*page, pos);
+            EXPECT_NE(tag.find(std::string("data-section=\"") + section + "\""), std::string::npos)
+                << tag;
+            std::size_t const title = tag.find("title=\"");
+            ASSERT_NE(title, std::string::npos) << tag;
+            EXPECT_NE(tag[title + 7], '"') << "empty title: " << tag;
+        }
+    });
+}
+
+// All fourteen pages exist; every page but home and info has a sub-tab button.
+TEST(ConfigServerTest, PageHasFourteenPagesAndSubTabsForAllButHomeAndInfo) {
+    std::string const config_dir = tempConfigDir("config_server_test_pages");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        for (char const* name : {"connect", "tutorial", "host", "replays", "recording", "game",
+                                 "graphics", "sound", "hud", "input", "loadouts", "model"}) {
+            EXPECT_NE(page->find(std::string("id=\"page-") + name + "\""), std::string::npos)
+                << name;
+            EXPECT_NE(page->find(std::string("data-page=\"") + name + "\""), std::string::npos)
+                << name;
+        }
+        for (char const* name : {"home", "info"}) {
+            EXPECT_NE(page->find(std::string("id=\"page-") + name + "\""), std::string::npos)
+                << name;
+            EXPECT_EQ(page->find(std::string("data-page=\"") + name + "\""), std::string::npos)
+                << name << " has no sub-tab";
+        }
+    });
+}
+
+// The home page holds the page's only <svg> labelled "unbound" (the shield mark).
+TEST(ConfigServerTest, PageHasExactlyOneLogoMarkInsideTheHomePage) {
+    std::string const config_dir = tempConfigDir("config_server_test_logo_mark");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        int count = 0;
+        std::size_t logo = std::string::npos;
+        for (std::size_t pos = page->find("<svg"); pos != std::string::npos;
+             pos = page->find("<svg", pos + 1)) {
+            std::size_t const close = page->find('>', pos);
+            if (page->substr(pos, close - pos).find("aria-label=\"unbound\"") !=
+                std::string::npos) {
+                ++count;
+                logo = pos;
+            }
+        }
+        EXPECT_EQ(count, 1);
+        std::size_t const home = page->find("id=\"page-home\"");
+        ASSERT_NE(home, std::string::npos);
+        ASSERT_NE(logo, std::string::npos);
+        EXPECT_GT(logo, home);
+        std::size_t const next_page = page->find("id=\"page-", home + 1);
+        EXPECT_LT(logo, next_page) << "the mark sits inside page-home";
+    });
+}
+
+// Player and effect colours are labelled "player color" / "effect color"; no "suit colour".
+TEST(ConfigServerTest, PageLabelsColoursAsPlayerAndEffectColor) {
+    std::string const config_dir = tempConfigDir("config_server_test_color_wording");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("player color"), std::string::npos);
+        EXPECT_NE(page->find("effect color"), std::string::npos);
+        EXPECT_EQ(page->find("suit colour"), std::string::npos);
     });
 }
 
