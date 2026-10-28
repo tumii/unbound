@@ -98,6 +98,7 @@ cc_library(
         "//unbound/game:match_phase",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
+        "//unbound/state:match_stats",
         "//unbound/state:agent_identity",
         "//unbound/state:agent_presentation",
         "//unbound/state:debug",

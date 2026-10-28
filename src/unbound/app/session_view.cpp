@@ -147,6 +147,22 @@ void SessionViewBuilder::resetRounds() {
     ++m_view.round_epoch;
 }
 
+void SessionViewBuilder::setMatchSummary(MatchSummary summary, std::int64_t received_at_ns) {
+    bool const is_map = summary.kind == MatchSummaryKind::k_map;
+    auto tag = std::make_shared<MatchSummaryTag const>(
+        MatchSummaryTag{std::move(summary), received_at_ns});
+    if (is_map) {
+        m_view.map_summary = std::move(tag);
+    } else {
+        m_view.match_summary = std::move(tag);
+    }
+}
+
+void SessionViewBuilder::clearMatchSummaries() {
+    m_view.match_summary.reset();
+    m_view.map_summary.reset();
+}
+
 void SessionViewBuilder::resetRoundsAbove(std::uint64_t epoch) {
     m_round_ledger.reset();
     m_view.round_epoch = std::max(m_view.round_epoch, epoch) + 1;
