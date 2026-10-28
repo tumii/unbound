@@ -46,23 +46,25 @@ enum class CoursePropFigure : std::uint8_t {
 ///   k_protector, k_marker and every weapon whose behavior is k_placed (ground mines);
 ///   k_grenade for every other weapon::isArmThrowable weapon (impact, bouncy, sticky
 ///   grenades); k_gun for every other weapon (slot guns, melee weapons, railgun, grapple), each
-///   with heldGunHalfExtents > 0 on every axis. Pure.
+///   with detail::heldGunHalfExtents > 0 on every axis. Pure.
 [[nodiscard]] CoursePropFigure coursePropFigure(CourseProp const& prop);
 
 /// \brief The prop's weapon envelope at `now_ns`: centre prop.center_mm; up +z; forward
 ///   (cos a, sin a, 0) with a = 2 pi * (now_ns mod k_course_prop_period_ns) /
 ///   k_course_prop_period_ns (a in [0, 2 pi)); right = cross(forward, up); half_extents =
-///   heldGunHalfExtents(prop.weapon) * k_course_prop_scale. Pure.
-/// \pre coursePropFigure(prop) == k_gun; now_ns >= 0.
+///   detail::heldGunHalfExtents(prop.weapon) * k_course_prop_scale (zero for k_none and every
+///   arm item but the grapple, so a non-gun figure gets the same turning frame with zero half
+///   extents). Pure.
+/// \pre now_ns >= 0.
 [[nodiscard]] WeaponBoxPose coursePropEnvelope(CourseProp const& prop, std::int64_t now_ns);
 
 /// \brief The prop's drawn parts at `now_ns`: weaponPartPoses(E1, prop.weapon, 0, 0, 0,
 ///   weapon::category(prop.weapon)) for E1 = coursePropEnvelope(prop, now_ns) with its held
-///   (unscaled) half extents heldGunHalfExtents(prop.weapon), every part then scaled by
+///   (unscaled) half extents detail::heldGunHalfExtents(prop.weapon), every part then scaled by
 ///   k_course_prop_scale about the envelope centre (centre offset, half_extents and corner_radius
 ///   times the scale; axes unchanged). So the parts are the held weapon's own, k_course_prop_scale
 ///   times as large, turning with the envelope. Pure.
-/// \pre As coursePropEnvelope.
+/// \pre coursePropFigure(prop) == k_gun; now_ns >= 0.
 [[nodiscard]] WeaponPartPoses coursePropParts(CourseProp const& prop, std::int64_t now_ns);
 
 /// \brief One axis-aligned bar of a booth's floor outline, world mm.

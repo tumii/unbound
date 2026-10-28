@@ -126,14 +126,13 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
             break;
         case ui::TutorialPopupKind::k_marker: {
             title = "MARKER";
-            constexpr double k_mm_per_m = 1000.0;
-            double const range_mm = extension<weapon::Marker>(weapon::WeaponType::k_marker)
-                                        ->range.numerical_value_in(mm);
+            double const range_m = extension<weapon::Marker>(weapon::WeaponType::k_marker)
+                                       ->range.numerical_value_in(m);
             body = replaceAll(
                 "The marker turret locks its laser on the nearest enemy it can see within {R} m "
                 "and keeps them marked, so your whole team sees where they are. Set it down with "
                 "{throw}.",
-                "{R}", std::to_string(static_cast<std::int64_t>(range_mm / k_mm_per_m)));
+                "{R}", std::to_string(static_cast<std::int64_t>(range_m)));
             break;
         }
         case ui::TutorialPopupKind::k_arm_weapons:
