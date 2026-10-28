@@ -6,7 +6,6 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
-#include <optional>
 #include <string>
 
 #include "src/unbound/render/hud_overlay_tuning.hpp"
