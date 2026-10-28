@@ -27,7 +27,7 @@ Plans, in merge order: tutorial-course-fixes, then the armory and the developer'
 - O1 (resolved: my invocation, not a missing permission; `settings.local.json` already allows and un-sandboxes `bazel-bin/tools/scene_viewer/scene_viewer *`, but I ran it through a wrapper script with an absolute path, which matches neither rule): Screenshots need the scene viewer outside the sandbox. Allow it (or run `generated/sv/<slug>/shots.sh` yourself) if you want art-critic passes on unattended runs.
 - O2: Half-pipe bowl exit (issue high-26-10-28-00) needs a planner pass: a larger or shallower end bowl than the groove's section, or a ramped end.
 - O3: Worktree removal fails with "Device or resource busy" (sandboxed and unsandboxed); `.claude/worktrees/` holds 25 stale directories and `git branch` three old `worktree-agent-*` branches (a2aa7e84, a5221ce7, aafe7bf0). Remove them from your own shell.
-- O5 (decided, D29): Thin-weapon-rail: decide between regenerating the hold table with the 20 mm rail (`tools/arm_layout search --hold`, new `hold_table.hpp`; recommended, the tool exists and the table is derived data) and lowering `k_hold_gun_min`; then set the plan back to ready with that step added. The branch is kept; its worktree directory is `.claude/worktrees/agent-afdff2c66e9032015`.
+- O5 (decided, D29, merged 4f1530d): Thin-weapon-rail: decide between regenerating the hold table with the 20 mm rail (`tools/arm_layout search --hold`, new `hold_table.hpp`; recommended, the tool exists and the table is derived data) and lowering `k_hold_gun_min`; then set the plan back to ready with that step added. The branch is kept; its worktree directory is `.claude/worktrees/agent-afdff2c66e9032015`.
 - O6: The overlay path cache's saving is unmeasured (issue 26-10-28-04); decide whether a tracked-agent bench scenario or the laser-cast and tilt costs come first.
 
 ## Plans
@@ -103,6 +103,14 @@ The overlays worker keeps each tracked or lasered agent's predicted path and reb
 MERGED f75256b (deps fix eef2520, D28), 492 tests + 2 smoke.
 
 Checklist: STATUS touched: previews bullet (20 Hz paths), trims for the cap; issues touched: low-26-10-28-04 filed with link; PLAYTEST touched: P-VIS-09; KEYS unchanged; MAP unchanged in text: new header `app/agent_path_cache.hpp` sits in the app module next to `world_overlays.hpp` (MAP names app's key headers only); plan deleted; worktree deregistration below; no journal.
+
+### thin-weapon-rail (merged after the run, on the developer's floor decision)
+
+The rail under robot-carried guns is 40 mm wide, and the claw saddle stays at least hub plus a jaw wide. The hold gun-share floor is 0.008 (D29), and three stale gun residuals are dropped; the kernel hash is unchanged. The tester's two review findings (a misplaced comment, a stale `<= 0.010` test literal) were fixed in one round. The reviewer_low nit (the thin-rail case of `SaddleWidthIsTheLargerOfClampAndHubWidths` relies on the hub term winning at the swept radii) is left as is. The tester notes that `hold_table_test.cc` still compares cover residuals to the literal 0.300.
+
+MERGED 4f1530d, 492 tests + 2 smoke, gates green.
+
+Checklist: STATUS touched (utility arm bullet: rail width, hold rules); issues unchanged (nothing deferred); PLAYTEST touched (P-ARM-27); KEYS unchanged (no bindings); MAP unchanged (no header added or moved); plan deleted; worktree and branch removed below; journals none.
 
 ## Points of attention
 
