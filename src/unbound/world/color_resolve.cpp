@@ -8,11 +8,6 @@
 namespace unbound {
 namespace {
 
-/// \brief `team_id`'s canonical triple, or `k_no_team_colors` for a team that is not numbered.
-TeamColors canonOf(std::uint8_t team_id) {
-    return canonicalTeamColors(team_id).value_or(k_no_team_colors);
-}
-
 /// \brief The override side `relation` picks from `settings`; nullopt for neutral.
 std::optional<SideOverrides> sideFor(ColorSettings const& settings, ColorRelation relation) {
     switch (relation) {
@@ -53,16 +48,14 @@ ColorRelation teamRelation(ColorViewer viewer, std::uint8_t team_id) {
 
 ResolvedColors resolveAgentColors(ColorSettings const& settings, ColorViewer viewer,
                                   ColorIdentity const& who) {
-    TeamColors const canon = canonOf(who.team_id);
+    TeamColors const canon = canonicalTeamColors(who.team_id);
     ResolvedColors resolved{canon.team, who.player.value_or(canon.player),
                             who.effect.value_or(canon.effect)};
     if (settings.scheme == ColorScheme::k_default) return resolved;
-    if (isNumberedTeam(who.team_id)) {
-        resolved.player =
-            who.player ? mixPercent(canon.player, *who.player, k_canonical_own_player_percent)
-                       : canon.player;
-        resolved.effect = canon.effect;
-    }
+    resolved.player = who.player
+                          ? mixPercent(canon.player, *who.player, k_canonical_own_player_percent)
+                          : canon.player;
+    resolved.effect = canon.effect;
     if (settings.scheme == ColorScheme::k_canonical) return resolved;
     std::optional<SideOverrides> const side =
         sideFor(settings, colorRelation(viewer, who.agent_id, who.team_id));
@@ -71,7 +64,7 @@ ResolvedColors resolveAgentColors(ColorSettings const& settings, ColorViewer vie
 
 ResolvedColors resolveTeamColors(ColorSettings const& settings, ColorViewer viewer,
                                  std::uint8_t team_id) {
-    TeamColors const canon = canonOf(team_id);
+    TeamColors const canon = canonicalTeamColors(team_id);
     ResolvedColors const resolved{canon.team, canon.player, canon.effect};
     if (settings.scheme != ColorScheme::k_override) return resolved;
     std::optional<SideOverrides> const side = sideFor(settings, teamRelation(viewer, team_id));

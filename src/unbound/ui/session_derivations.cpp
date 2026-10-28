@@ -87,9 +87,9 @@ std::optional<ResolvedColors> feedAgentColors(std::uint64_t agent_id,
 
 // ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_weapon` ->
 // weaponHue(tint_value)'s r, g, b bytes exactly (unbound/common/weapon/projectile_palette.hpp;
-// the raw weapon::WeaponType byte); `k_team` -> paletteTeam(palette, tint_value).effect for a
-// numbered team, white otherwise (0 or the spectator sentinel); `k_none` -> nullopt (the line's
-// own tone colour).
+// the raw weapon::WeaponType byte); `k_team` -> paletteTeam(palette, tint_value).effect for every
+// value (team 0, the spectator sentinel and out-of-range ids read MERC's); `k_none` -> nullopt
+// (the line's own tone colour).
 std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value,
                                          ColorPalette const& palette) {
     switch (tint) {
@@ -101,7 +101,6 @@ std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_val
             return SegmentColor{c.r, c.g, c.b};
         }
         case SegmentTint::k_team: {
-            if (!isNumberedTeam(tint_value)) return SegmentColor{255, 255, 255};
             return toSegmentColor(paletteTeam(palette, tint_value).effect);
         }
         case SegmentTint::k_none:

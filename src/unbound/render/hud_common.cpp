@@ -6,7 +6,6 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
-#include <optional>
 #include <string>
 
 #include "src/unbound/render/hud_overlay_tuning.hpp"
@@ -215,13 +214,8 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
             // after the gap row above.
             ImVec2 const top_left = ImGui::GetCursorScreenPos();
 
-            std::optional<SDL_FColor> const team_hue =
-                block.has_team && isNumberedTeam(block.team_id)
-                    ? std::optional<SDL_FColor>(
-                          opaqueSdlColor(paletteTeam(palette, block.team_id).effect))
-                    : std::nullopt;
-            ImU32 const frame_color =
-                team_hue ? imColorFromFColor(*team_hue) : k_scoreboard_neutral_color;
+            SDL_FColor const team_hue = opaqueSdlColor(paletteTeam(palette, block.team_id).effect);
+            ImU32 const frame_color = imColorFromFColor(team_hue);
 
             for (ui::ScoreboardRow const& row : block.rows) {
                 switch (row.kind) {
@@ -229,19 +223,11 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
                         ImGui::TableNextRow();
                         ImGui::TableSetBgColor(
                             ImGuiTableBgTarget_RowBg0,
-                            team_hue ? imColorFromFColor(*team_hue, k_scoreboard_name_row_bg_alpha)
-                                     : IM_COL32(200, 200, 210, k_scoreboard_name_row_bg_alpha));
+                            imColorFromFColor(team_hue, k_scoreboard_name_row_bg_alpha));
                         ImGui::TableSetColumnIndex(0);
-                        if (team_hue.has_value()) {
-                            SDL_FColor const hue = *team_hue;
-                            std::string const name(k_team_names[block.team_id]);
-                            ImGui::TextColored(ImVec4(hue.r, hue.g, hue.b, 1.0f), "%s",
-                                               name.c_str());
-                        } else if (block.has_team) {
-                            ImGui::Text("team %u", static_cast<unsigned>(block.team_id));
-                        } else {
-                            ImGui::TextUnformatted("no team");
-                        }
+                        std::string const name = teamDisplayName(block.team_id);
+                        ImGui::TextColored(ImVec4(team_hue.r, team_hue.g, team_hue.b, 1.0f), "%s",
+                                           name.c_str());
                         break;
                     }
                     case ui::ScoreboardRowKind::k_header: {

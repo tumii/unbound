@@ -2383,17 +2383,19 @@ const modelPresets = {
 };
 let modelRendering = false;
 // The model page's own loadout (the spec's loadout token keys) and in-hand slot, apart from the
-// config `values`. The team words mirror world/team_palette.hpp's k_team_names[1..2].
+// config `values`. The team words mirror world/team_palette.hpp's k_team_names[0..2]; the flag
+// words name the two flag-owning teams or none.
 const modelLoadoutKeys = ['melee', 'weapon_1', 'weapon_2', 'weapon_3', 'weapon_4', 'arm_item',
                           'grenade_chassis', 'grenade_payload', 'arm_weapon'];
-const modelTeams = [['none', 'none'], ['core', 'CORE'], ['deep', 'DEEP']];
+const modelTeamOptions = [['merc', 'MERC'], ['core', 'CORE'], ['deep', 'DEEP']];
+const modelFlagOptions = [['none', 'none'], ['core', 'CORE'], ['deep', 'DEEP']];
 let modelLoadout = null;
 let modelInHand = 'default';
 function fillModelTeamSelects() {
-  for (const id of ['model-team', 'model-flag']) {
+  for (const [id, options] of [['model-team', modelTeamOptions], ['model-flag', modelFlagOptions]]) {
     const select = document.getElementById(id);
     if (select.options.length > 0) continue;
-    for (const [value, label] of modelTeams) {
+    for (const [value, label] of options) {
       const option = document.createElement('option');
       option.value = value;
       option.textContent = label;
@@ -2507,7 +2509,7 @@ function modelSpecText() {
     ['mesh_armor', field('model-mesh-armor')],
     ...modelLoadoutKeys.map(key => [key, (modelLoadout && modelLoadout[key]) || 'default']),
     ['in_hand', modelInHand],
-    ['team', field('model-team') || 'none'],
+    ['team', field('model-team') || 'merc'],
     ['flag', field('model-flag') || 'none'],
     ['body_color', field('model-body-color').replace('#', '').toUpperCase()],
     ['effect_color', field('model-effect-color').replace('#', '').toUpperCase()],

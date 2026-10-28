@@ -11,13 +11,12 @@
 
 namespace unbound {
 
-/// \brief The canonical triple of every team slot: `canonicalTeamColors(t)` for numbered `t`,
-///   `k_no_team_colors` at index 0, as `ResolvedColors`.
+/// \brief The canonical triple of every team slot, `canonicalTeamColors(t)` as `ResolvedColors`
+///   (index 0 is MERC).
 [[nodiscard]] constexpr std::array<ResolvedColors, k_max_teams + 1> canonicalPaletteTeams() {
     std::array<ResolvedColors, k_max_teams + 1> teams{};
     for (std::size_t t = 0; t < teams.size(); ++t) {
-        TeamColors const c =
-            canonicalTeamColors(static_cast<std::uint8_t>(t)).value_or(k_no_team_colors);
+        TeamColors const c = canonicalTeamColors(static_cast<std::uint8_t>(t));
         teams[t] = ResolvedColors{c.team, c.player, c.effect};
     }
     return teams;
@@ -25,9 +24,9 @@ namespace unbound {
 
 /// \brief The frame's resolved colours for one viewer: everything a renderer, the HUD or ui needs
 ///   to colour a team-owned thing, an agent or a round without interpreting the scheme.
-/// \detail `teams[t]` is `resolveTeamColors(settings, viewer, t)` for every numbered `t`;
-///   `teams[0]` serves every team that is not numbered (0, the spectator sentinel, out of range),
-///   which all resolve alike. A default-constructed palette equals
+/// \detail `teams[t]` is `resolveTeamColors(settings, viewer, t)` for every `t` in
+///   0..k_max_teams; `teams[0]` (MERC) also serves every id that is not numbered (the spectator
+///   sentinel, out of range), which all resolve alike. A default-constructed palette equals
 ///   `buildColorPalette(ColorSettings{}, ColorViewer{})`: the canonical triples, no overrides.
 struct ColorPalette {
     ColorSettings settings;  ///< the settings it was built from
@@ -45,8 +44,8 @@ struct ColorPalette {
 bool refreshColorPalette(ColorPalette& palette, ColorSettings const& settings, ColorViewer viewer);
 
 /// \brief Team `team_id`'s resolved roles: `palette.teams[team_id]` for a numbered team, else
-///   `palette.teams[0]`. Equals `resolveTeamColors(palette.settings, palette.viewer, team_id)`
-///   for a palette built by `buildColorPalette`.
+///   `palette.teams[0]` (MERC). Equals `resolveTeamColors(palette.settings, palette.viewer,
+///   team_id)` for a palette built by `buildColorPalette`.
 [[nodiscard]] ResolvedColors const& paletteTeam(ColorPalette const& palette, std::uint8_t team_id);
 
 /// \brief `who`'s roles: `resolveAgentColors(palette.settings, palette.viewer, who)`.

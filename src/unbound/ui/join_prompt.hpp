@@ -88,7 +88,7 @@ inline constexpr char const* k_spawn_bounds_refusal_text =
                               "CHOOSE YOUR TEAM",
                               has_teams ? k_team_keys_hint : k_play_key_hint,
                               has_teams ? "or click a team in the Loadout panel, F5 auto-joins"
-                                        : "or click Play in the Loadout panel",
+                                        : "or click MERC in the Loadout panel",
                               k_spectate_key_hint,
                               "watch instead",
                               JoinPromptTone::k_step};

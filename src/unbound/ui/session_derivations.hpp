@@ -103,9 +103,9 @@ struct ChatOverlayLine {
 ///   (`unbound/common/weapon/projectile_palette.hpp`; `tint_value` is the raw `weapon::WeaponType`
 ///   byte; `ui::eventLogLineFor` never emits a `k_weapon` tint for a byte
 ///   `>= weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
-///   `paletteTeam(palette, tint_value).effect` for a numbered team, white for any other value;
-///   for `k_none`, `nullopt`, the line's own tone colour. A `k_team_joined` line names its team
-///   with `k_team_names`.
+///   `paletteTeam(palette, tint_value).effect` for every value (team 0, the spectator sentinel and
+///   out-of-range ids read MERC's effect); for `k_none`, `nullopt`, the line's own tone colour. A
+///   `k_team_joined` line names its team with `k_team_names` (team 0: "MERC").
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(
     std::vector<MatchEventTag> const& events, std::vector<AgentIdentity> const& roster,
     std::span<PlayerState const> others,

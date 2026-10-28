@@ -152,7 +152,7 @@ struct SideView {};
 struct ChooseLoadout {
     int index = 1;
 };
-/// \brief A team key of the funnel: ask for team `team` (0 is the no-team team).
+/// \brief A team key of the funnel: ask for team `team` (0 is MERC, the teamless modes' team).
 struct PickTeam {
     std::uint8_t team = 0;
 };

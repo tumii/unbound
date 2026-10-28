@@ -25,7 +25,7 @@
 //   grenade_payload  a loadout token [a-z0-9_]+                      default
 //   arm_weapon       a loadout token [a-z0-9_]+                      default
 //   in_hand       default | melee | weapon_1..weapon_4 | arm         default
-//   team          none | core | deep                                 none
+//   team          merc | core | deep                                 merc
 //   flag          none | core | deep (carries that team's flag)      none
 //   body_color    RRGGBB or #RRGGBB, hex digits of either case       FFFFFF
 //   effect_color  RRGGBB or #RRGGBB                                  00FFFF
@@ -73,8 +73,8 @@ struct ModelShotSpec {
     std::array<std::string, 9> loadout_tokens{"default", "default", "default", "default", "default",
                                               "default", "default", "default", "default"};
     ModelInHand in_hand = ModelInHand::k_default;
-    U8 team = 0;        ///< 0 none, 1 core, 2 deep (parsed from none | core | deep)
-    int flag_team = 0;  ///< 0 none, 1 core, 2 deep (parsed from none | core | deep)
+    U8 team = 0;        ///< 0 MERC, 1 CORE, 2 DEEP (parsed from merc | core | deep)
+    int flag_team = 0;  ///< 0 no flag, 1 CORE, 2 DEEP (parsed from none | core | deep)
     std::array<int, 3> body_color{255, 255, 255};
     std::array<int, 3> effect_color{0, 255, 255};
     double look_yaw_deg = 0.0;
@@ -100,7 +100,8 @@ struct ModelShotSpec {
 /// \brief The child's argv for `spec`: `--<key>` followed by its value for every key in table
 ///   order (22 keys, 44 tokens), values printed so parseModelShotArgs returns an equal spec.
 /// \detail suit and suit_model as their words, mesh_armor "on"/"off", loadout tokens as stored,
-///   in_hand, team and flag as their words, integers in decimal,
+///   in_hand as its word, team as its team word (merc | core | deep), flag as its flag
+///   word (none | core | deep), integers in decimal,
 ///   colours as uppercase RRGGBB without '#', doubles with `%.17g`, points as three `%.17g`
 ///   values joined by ','. Never contains `--out`.
 /// \pre `spec.team` and `spec.flag_team` are in [0, 2] and `spec.in_hand` is a named enumerator
