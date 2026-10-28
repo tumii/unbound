@@ -624,6 +624,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                 RubberPatch{explosion.position, explosion.source_weapon, next.tick});
         }
         next.explosions.push_back(explosion);
+        for (std::size_t e = first; e < damage_out->size(); ++e) {
+            (*damage_out)[e].projectile_id = p.spawn.id;
+        }
         if (!struck.has_value()) continue;
         auto const target = std::ranges::find(
             next.agents, *struck, [](PlayerState const& agent) { return agent.spawn.agent_id; });
