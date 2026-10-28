@@ -1454,7 +1454,8 @@ namespace detail {
 ///     the put-back are the "Melee" rule below.
 ///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the
 ///   planned
-///     point `X(p)`, `f = G.forward`, `u = -G.up`, `k_fist`; the wrist `X(p) - f * o` is clamped
+///     point `X(p)`, `f = G.forward`, `u = -G.up` for `k_pistol_magazine` and `u = G.up` for
+///     `k_shotgun_break`, `k_fist`; the wrist `X(p) - f * o` is clamped
 ///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
 ///     `f * o`.
 ///
@@ -1562,20 +1563,24 @@ namespace detail {
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
 ///   `K(p)` for `0.2 <= p < 0.8` and `blend(K(p), N, (p - 0.8) / 0.2)` for `p >= 0.8`, where `N`
 ///   is the left target the rules above give (the ready target for the side-arm pistol), `K(p)`
-///   the `k_reload` target of the planned point `X(p)`: for `k_pistol_magazine` `X(p) =
-///   detail::pistolMagazineCenter(G, p)` (the magazine's centre, `pistolMagazinePose`), or
-///   `triggerGripPoint(G, k_pistol)` (seated) from `p = 0.8` on; for `k_shotgun_break` `X(p) =
-///   detail::shotgunBreechPoint(G, detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())`
-///   (the centre of the broken barrels' rear faces, `shotgunBreakRad`). The palm is on the planned
-///   point where its wrist is within reach, else the wrist is at the arm's full reach toward
-///   `X(p) - f * o` (the magazine sticks out of that fist, `pistolMagazinePose`). When `N`'s hold
-///   was `k_ready`, the reload arm bends toward `detail::readyElbowHint(ready left arm)` instead
-///   of the usual left hint, and its elbow is blended toward the ready elbow by `1 - p / 0.2` for
-///   `p < 0.2` and `(p - 0.8) / 0.2` for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E`
-///   the solved elbow), so the arm equals the ready pose at `p = 0` and returns to it
-///   continuously: no elbow jump. In those blend windows the two segment lengths may differ from
-///   the suit's by the ready pose's own offset from a two-bone solve (no numeric bound is
-///   promised); the wrist is still the solved one. The right arm is unchanged by a reload.
+///   the `k_reload` target of the planned point `X(p)` with `forward = G.forward` and grip
+///   `k_fist`, `up = -G.up` (palm up) for `k_pistol_magazine` and `up = +G.up` (back of the hand
+///   up) for `k_shotgun_break`: for `k_pistol_magazine` `X(p) = detail::pistolMagazineCenter(G, p)`
+///   (the magazine's centre, `pistolMagazinePose`), or `triggerGripPoint(G, k_pistol)` (seated)
+///   from `p = 0.8` on; for `k_shotgun_break` `X(p) = detail::shotgunBreechPoint(G,
+///   detail::shotgunBreakShare(p) * detail::shotgunBreakMaxRad())` (the centre of the broken
+///   barrels' rear faces, `shotgunBreakRad`). The palm is on the planned point where its wrist is
+///   within reach, else the wrist is at the arm's full reach toward `X(p) - f * o` (the magazine
+///   sticks out of that fist, `pistolMagazinePose`). When `N`'s hold was `k_ready`, the reload arm
+///   bends toward `detail::readyElbowHint(ready left arm)` instead of the usual left hint, and its
+///   elbow is blended toward the ready elbow by `1 - p / 0.2` for `p < 0.2` and `(p - 0.8) / 0.2`
+///   for `p >= 0.8` (`elbow = E + (ready_elbow - E) * share`, `E` the solved elbow), so the arm
+///   equals the ready pose at `p = 0` and returns to it continuously: no elbow jump. In those blend
+///   windows the two segment lengths may differ from the suit's by the ready pose's own offset from
+///   a two-bone solve (no numeric bound is promised); the wrist is still the solved one. For
+///   `k_shotgun_break` the left grip is `k_fist` for every `p` (also in the blend windows, where
+///   the blend alone would show `N`'s grip for the first and last share); for `k_pistol_magazine`
+///   the grip follows the blend. The right arm is unchanged by a reload.
 ///
 ///   Melee. The arms are first solved by every rule above with no melee rule; the left arm is
 ///   then overridden. Let `L_h` be that left arm (the hold arm, with its hold and grip), `Fb =
@@ -1855,8 +1860,10 @@ namespace detail {
         }
         Vec3<Length> const wrist = detail::clampedToReach(
             ready_left.shoulder, point - reload_held.forward * to_palm, reach);
-        HandTarget const on = detail::handFromWrist(suit, wrist, reload_held.forward,
-                                                    -reload_held.up, HandGrip::k_fist);
+        bool const shotgun = reload->kind == ReloadKind::k_shotgun_break;
+        HandTarget const on =
+            detail::handFromWrist(suit, wrist, reload_held.forward,
+                                  shotgun ? reload_held.up : -reload_held.up, HandGrip::k_fist);
         if (left_hold == HandHold::k_ready) {
             left_hint = detail::readyElbowHint(ready_left, left_hint);
             ready_elbow_share = progress < k_reload_hand_in ? 1.0 - (progress / k_reload_hand_in)
@@ -1871,6 +1878,9 @@ namespace detail {
             left = on;
         } else {
             left = blend(on, normal, (progress - k_reload_hand_out) / (1.0 - k_reload_hand_out));
+        }
+        if (shotgun) {
+            left.grip = HandGrip::k_fist;
         }
     }
     HumanArmPoses arms =
