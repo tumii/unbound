@@ -133,6 +133,7 @@ cc_library(
         "//src/unbound/server:game_server",
         "//src/unbound/server:server_command",
         "//src/unbound/rules:slice_wars",
+        "//src/unbound/rules:spawn_gate",
         "//src/unbound/rules:spawn_select",
         "//src/unbound/shell:connect_progress",
         "//src/unbound/shell:playback_command",
