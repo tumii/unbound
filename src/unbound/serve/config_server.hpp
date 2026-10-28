@@ -78,11 +78,11 @@ struct ModelRenderResult {
 //                                 `title`), then `player-plate`. Pages are elements
 //                                 `page-<name>` for home, connect, tutorial, host, replays,
 //                                 recording, game, graphics, sound, hud, input, loadouts,
-//                                 model, info; sub-tab buttons carry `data-page="<name>"` for
-//                                 every page but home and info. The page opens on connect.
-//                                 `page-home` holds the logo's shield mark (an <svg> with
-//                                 aria-label="unbound"), the page's only <svg> with that label;
-//                                 the word logo is not on the page. `page-info` holds the
+//                                 model, info, each carrying class `page`; sub-tab buttons carry
+//                                 `data-page="<name>"` for every page but home and info. The page
+//                                 opens on connect. `page-home` holds the logo's shield mark (an
+//                                 <svg> with aria-label="unbound"), the page's only <svg> with that
+//                                 label; the word logo is not on the page. `page-info` holds the
 //                                 iframe `info-frame`, whose src becomes "/info?embedded" when
 //                                 the info page is first opened; the page carries that literal
 //                                 text. Player and effect colours have no row outside
@@ -97,9 +97,12 @@ struct ModelRenderResult {
 //                                 weapon stats from the game's tables), engine, visuals,
 //                                 story, the original design sheets with their accepted
 //                                 deviations marked, developer blog. Static: the same bytes as
-//                                 the build's standalone info.html. With a query string
-//                                 containing `embedded`, the page hides its wordmark; the
-//                                 bytes served are the same.
+//                                 the build's standalone info.html. The served page reads its
+//                                 own location: when the query string has a parameter named
+//                                 `embedded` (any position, any or no value), its script adds
+//                                 class `embedded` to the `html` element, and the CSS rule
+//                                 `html.embedded .wordmark` hides the wordmark; the bytes
+//                                 served are the same with or without the query.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the nine active domain files as one blob)
 //   POST /config                 replace all nine active domain files from one
