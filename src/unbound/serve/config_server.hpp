@@ -35,7 +35,7 @@ struct ModelRenderResult {
 ///   the file exists.
 [[nodiscard]] bool isReplayFileName(std::string_view name);
 
-/// \brief The Play tab's answer to a server query: three lines, each ending in '\n':
+/// \brief The connect page's answer to a server query: three lines, each ending in '\n':
 ///   "full: <server_name>" when serverFull(info), else "online: <server_name>"; then
 ///   "map: <map_name>"; then "players: <player_count>/<max_players>" (decimal). Pure.
 [[nodiscard]] std::string serverInfoText(ServerInfoData const& info);
@@ -43,10 +43,11 @@ struct ModelRenderResult {
 // The browser-served config UI: the binary embeds this tiny HTTP server, the
 // browser edits per-domain config text (configs/<name>.<domain>.cfg) against
 // a config DIRECTORY, and a start action hands control back to the native
-// binary. The page is tabbed (player / settings / hud / bindings / loadouts / model /
-// play / serve / replays); bindings capture real key/mouse presses in the browser and
-// store SDL scancode names; the Play tab can query a running server's
-// name/map/player-count (the out-of-band k_server_info protocol).
+// binary. The page has five sections, each with its pages: play (connect / tutorial / host),
+// record (replays / recording), settings (game / graphics / sound / hud / input), loadouts
+// (loadouts / model) and info, plus a home page; input bindings capture real key/mouse
+// presses in the browser and store SDL scancode names; the connect page can query a running
+// server's name/map/player-count (the out-of-band k_server_info protocol).
 //
 // Endpoints:
 //   GET  /                       the config UI page (config_page/config_page.html, embedded at
@@ -57,26 +58,51 @@ struct ModelRenderResult {
 //                                 ascending order, rows joined by ", ", each channel a decimal
 //                                 0-255 equal to that kind's projectileHue(kind) byte
 //                                 (unbound/common/weapon/projectile_palette.hpp), then "];".
-//                                 The hud tab has three kind buttons with ids
+//                                 The hud page has three kind buttons with ids
 //                                 `hud-kind-player`, `hud-kind-spectator` and
 //                                 `hud-kind-crosshair`; the crosshair editor is the element
 //                                 with id `crosshair-panel`. The crosshair kind shows only that
 //                                 panel; each HUD kind shows the HUD file bar (`cfg-hud`), its
 //                                 help text, preview, undo button and rows, and hides the panel.
 //                                 An `advanced options` checkbox with id `advanced-toggle`
-//                                 follows the tab buttons; rows of fields whose schema entry has
+//                                 ends the sub-tab row; rows of fields whose schema entry has
 //                                 "advanced":true carry the class `advanced` and show only while
 //                                 it is ticked (they stay in the DOM either way); the tick
 //                                 persists in the browser's localStorage key `unbound.advanced`
 //                                 ('1' on, '0' off, absent = off) and is never a config value.
-//                                 The logo carries a link with id `info-link` to /info that
-//                                 opens in a new tab (target="_blank").
-//   GET  /info                   the info page (embedded HTML, served as text/html;
+//                                 Navigation: a top bar `topbar` holds, in this order, the
+//                                 wordmark link `nav-home` (text "Unbound"), the section
+//                                 buttons `nav-play`, `nav-record`, `nav-settings`,
+//                                 `nav-loadouts`, `nav-info` (each with a `data-section` of
+//                                 play / record / settings / loadouts / info and a non-empty
+//                                 `title`), then `player-plate`. Pages are elements
+//                                 `page-<name>` for home, connect, tutorial, host, replays,
+//                                 recording, game, graphics, sound, hud, input, loadouts,
+//                                 model, info, each carrying class `page`; sub-tab buttons carry
+//                                 `data-page="<name>"` for every page but home and info. The page
+//                                 opens on connect. `page-home` holds the logo's shield mark (an
+//                                 <svg> with aria-label="unbound"), the page's only <svg> with that
+//                                 label; the word logo is not on the page. `page-info` holds the
+//                                 iframe `info-frame`, whose src becomes "/info?embedded" when
+//                                 the info page is first opened; the page carries that literal
+//                                 text. Player and effect colours have no row outside
+//                                 `player-menu` and `setup-wizard`; both label them
+//                                 "player color" and "effect color", and the page contains no
+//                                 "suit colour". The tutorial_completed row renders in
+//                                 `form-tutorial`; `btn-play-local`, `btn-play-host` and
+//                                 `btn-play-connect` are disabled until it reads 1.
+//   GET  /info                   (any query string ignored) the info page (embedded HTML,
+//                                 served as text/html;
 //                                 charset=utf-8): landing, gameplay, equipment (suit and
 //                                 weapon stats from the game's tables), engine, visuals,
 //                                 story, the original design sheets with their accepted
 //                                 deviations marked, developer blog. Static: the same bytes as
-//                                 the build's standalone info.html.
+//                                 the build's standalone info.html. The served page reads its
+//                                 own location: when the query string has a parameter named
+//                                 `embedded` (any position, any or no value), its script adds
+//                                 class `embedded` to the `html` element, and the CSS rule
+//                                 `html.embedded .wordmark` hides the wordmark; the bytes
+//                                 served are the same with or without the query.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the nine active domain files as one blob)
 //   POST /config                 replace all nine active domain files from one
@@ -302,7 +328,7 @@ struct ModelRenderResult {
 //                                 image/png, read from disk on every request; 404 text/plain
 //                                 "no model view\n" before the first successful render or
 //                                 when the file cannot be read.
-//   GET  /                       (in addition) a "model" tab after "loadouts" that builds the
+//   GET  /                       (in addition) a "model" page after "loadouts" that builds the
 //                                 spec text from its fields and posts it to /model_view: the
 //                                 suit, the loadout card's own rows and option filters for that
 //                                 suit (reset to the suit's default_loadout on a suit change),
