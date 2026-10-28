@@ -61,16 +61,13 @@ inline constexpr int k_vision_rays_per_agent = 4;
                                   Vec3<double> const& to_mm);
 
 /// \brief Ids of the enemies a laser of `side` rests on in `world`, ascending, no duplicates.
-/// \pre every agent's `spawn.suit_type` valid and `live.slots.current < k_inventory_slot_count`.
-/// \detail (a) every non-subject agent with `armor > 0` and `laserShown(agent)`: the
-///   `castLaserRay(world.agents, map, agent_id, eyePoint(agent), aimDirFromViewAngles(agent),
-///   k_marker_laser_range_mm, k_marker_laser_solid_step_mm)` hit's agent; (b) every
+/// \detail (a) every non-subject agent with `armor > 0`: its `look.laser_mark`; (b) every
 ///   `k_marker_turret` deployable with `hitpoints > 0`, `marked_agent` set and belonging to the
 ///   side (numbered side: `spawn.team_id == side.team_id`; teamless side: `spawn.owner ==
 ///   side.agent_id`): its `marked_agent`. An id counts only when it names an agent of
-///   `world.agents` with `armor > 0` that is a subject of `side`. Pure.
+///   `world.agents` with `armor > 0` that is a subject of `side`. Pure; casts no ray.
 [[nodiscard]] std::vector<std::uint64_t> laserTrackedAgents(WorldState const& world,
-                                                            GameMap const& map, KnowledgeSide side);
+                                                            KnowledgeSide side);
 
 /// \brief One knowledge update of `prev.side` at `world.tick`.
 /// \pre `world.tick >= prev.updated_at`; every agent's `spawn.suit_type` valid and
@@ -80,7 +77,7 @@ inline constexpr int k_vision_rays_per_agent = 4;
 ///   with `armor > 0`, ascending id (an absent or dead enemy's entry is dropped; a new one starts
 ///   from `{gathered 0, no track, seen false}`). Per entry, with `floor = sphereQuarters(...) *
 ///   k_info_quarter_duration`:
-///   1. id in `laserTrackedAgents(world, map, side)` -> `tracked_until = world.tick +
+///   1. id in `laserTrackedAgents(world, side)` -> `tracked_until = world.tick +
 ///      k_laser_track_duration`;
 ///   2. tracked (`tracked_until > world.tick`) -> `gathered = k_info_gathered_max`;
 ///      else `seen` -> `min(max, gathered + dt)`; else `max(0, gathered - dt)`;
