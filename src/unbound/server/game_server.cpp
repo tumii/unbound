@@ -261,6 +261,20 @@ void GameServer::assignSpectator(std::uint64_t agent_id) {
     std::ignore = actOnMatch(AssignSpectator{agent_id});
 }
 
+std::optional<SpawnRefusal> GameServer::spawnRefusalFor(std::uint64_t agent_id) const {
+    return spawnRefusal(m_match, m_world, agent_id, teamOf(agent_id));
+}
+
+bool GameServer::forfeit(std::uint64_t agent_id) { return actOnMatch(Forfeit{agent_id}).accepted; }
+
+bool GameServer::isDuelist(std::uint64_t agent_id) const {
+    if (!roundBased(m_match)) return false;
+    std::size_t const slots = std::min<std::size_t>(m_match.rules.team_count, m_match.queue.size());
+    return std::find(m_match.queue.begin(),
+                     m_match.queue.begin() + static_cast<std::ptrdiff_t>(slots),
+                     agent_id) != m_match.queue.begin() + static_cast<std::ptrdiff_t>(slots);
+}
+
 std::uint8_t GameServer::teamOf(std::uint64_t agent_id) const {
     return unbound::teamOf(m_match, agent_id);
 }
@@ -473,8 +487,9 @@ void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> cons
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
-    if (teamOf(agent_id) == k_spectator_team) return;  // a spectator is never spawned
-    if (isEliminated(agent_id)) return;                // out for the rest of the round
+    if (teamOf(agent_id) == k_spectator_team) return;   // a spectator is never spawned
+    if (isEliminated(agent_id)) return;                 // out for the rest of the round
+    if (spawnRefusalFor(agent_id).has_value()) return;  // e.g. the team is out of lives
     if (!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)) {
         for (DeployableState& d : m_world.deployables) {
             if (d.spawn.kind == DeployableKind::k_mine && d.spawn.owner == agent_id &&
@@ -850,8 +865,11 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
     }
     m_match_summaries.clear();
     for (MatchEventData& event : m_match_events) {
-        if (event.kind != MatchEventKind::k_match_end) continue;
-        if (!roundBased(m_match) && m_match.rules.team_count == 0) {
+        if (event.kind != MatchEventKind::k_match_end && event.kind != MatchEventKind::k_map_end) {
+            continue;
+        }
+        if (event.kind == MatchEventKind::k_match_end && !roundBased(m_match) &&
+            m_match.rules.team_count == 0) {
             event.subject_agent = matchTopScorer();
         }
         m_match_summaries.push_back(buildMatchSummary(event));
@@ -912,7 +930,9 @@ std::uint64_t GameServer::matchTopScorer() const {
 
 MatchSummary GameServer::buildMatchSummary(MatchEventData const& event) {
     MatchSummary summary;
-    summary.kind = roundBased(m_match) ? MatchSummaryKind::k_match : MatchSummaryKind::k_map;
+    summary.kind = roundBased(m_match) && event.kind == MatchEventKind::k_match_end
+                       ? MatchSummaryKind::k_match
+                       : MatchSummaryKind::k_map;
     summary.mode = m_match.rules.kind;
     summary.round_index = event.round_index;
     summary.tick = m_world.tick;
