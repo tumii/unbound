@@ -94,16 +94,13 @@ TEST(ConfigMenuSaveAsNameTest, TypedTextWins) {
 
 TEST(ConfigMenuSaveAsNameTest, BothEmptyStaysEmpty) { EXPECT_EQ(resolveSaveAsName("", ""), ""); }
 
-// master_volume_percent must apply live despite living in the otherwise
-// restart-only `graphics` domain (most other graphics fields -- window size,
-// render backend, view mode -- still need a relaunch; window_mode and the
-// fov_* fields are the domain's other live exceptions, see below). It is an
+// master_volume_percent applies live with the rest of the sound domain. It is an
 // INT slider in whole percent: a [0,1] float made the menu's drag widget snap
 // between silent and full.
-TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
+TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveInTheSoundSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "master_volume_percent") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_EQ(field.section, ConfigSection::k_sound);
         EXPECT_TRUE(fieldAppliesLive(field));
         EXPECT_EQ(widgetKindForField(field.spec), ConfigWidgetKind::k_slider_int);
         return;
@@ -111,12 +108,12 @@ TEST(ConfigMenuFieldAppliesLiveTest, MasterVolumeIsLiveDespiteGraphicsSection) {
     FAIL() << "master_volume_percent missing from the descriptor table";
 }
 
-// All five fov_* fields apply live, despite living in the otherwise restart-only
-// `graphics` domain.
+// All five fov_* fields apply live, despite living in the partly restart-only
+// `game` domain.
 TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     int found = 0;
     for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.section != ConfigSection::k_graphics || !field.key.starts_with("fov_")) continue;
+        if (field.section != ConfigSection::k_game || !field.key.starts_with("fov_")) continue;
         ++found;
         EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
     }
@@ -185,11 +182,11 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
 }
 
 // first_person_tilt_percent is read off `config` into every frame's
-// scene: a live graphics field, shown without the advanced tick.
-TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGraphicsField) {
+// scene: a live game field, shown without the advanced tick.
+TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGameField) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "first_person_tilt_percent") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_EQ(field.section, ConfigSection::k_game);
         EXPECT_TRUE(fieldAppliesLive(field));
         EXPECT_TRUE(fieldShownInMenu(field, false));
         return;
@@ -267,25 +264,71 @@ TEST(ConfigMenuFieldAppliesLiveTest, TheCueSoundPercentsAreLive) {
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
-        if (field.key == "master_volume_percent") continue;
-        if (field.key == "hit_sound_percent") continue;
-        if (field.key == "hit_confirm_sound_percent") continue;
-        if (field.key == "getting_hit_sound_percent") continue;
-        if (field.key == "voice_line_sound_percent") continue;
         if (field.key == "window_mode") continue;
         if (field.key == "suit_model") continue;
         if (field.key == "body_motion") continue;
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
-        if (field.key == "first_person_tilt_percent") continue;
         if (field.key == "self_view") continue;
-        if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
 }
 
-// respawn_delay_s is the `server` domain's live exception, same shape as
-// master_volume_percent's `graphics` exception: local play and a listen-host
+TEST(ConfigMenuFieldAppliesLiveTest, RenderModeAndWindowWidthNeedARelaunch) {
+    int found = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "render_mode" && field.key != "window_width") continue;
+        ++found;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
+        EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_EQ(found, 2);
+}
+
+TEST(ConfigMenuFieldAppliesLiveTest, WholeSoundAndRecordingDomainsAreLive) {
+    int sound = 0;
+    int recording = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section == ConfigSection::k_sound) {
+            ++sound;
+        } else if (field.section == ConfigSection::k_recording) {
+            ++recording;
+        } else {
+            continue;
+        }
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_GT(sound, 0);
+    EXPECT_GT(recording, 0);
+}
+
+// The game domain splits by key: colours, speed unit, kill-cam, tilt and FOV are live; view mode,
+// third-person cameras and spectator flight need a relaunch.
+TEST(ConfigMenuFieldAppliesLiveTest, GameDomainIsLiveExceptViewModeThirdAndSpectatorKeys) {
+    bool saw_live = false;
+    bool saw_restart = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.section != ConfigSection::k_game) continue;
+        bool const restart = field.key == "view_mode" || field.key.starts_with("third_") ||
+                             field.key.starts_with("spectator_");
+        EXPECT_EQ(fieldAppliesLive(field), !restart) << field.key;
+        (restart ? saw_restart : saw_live) = true;
+    }
+    EXPECT_TRUE(saw_live);
+    EXPECT_TRUE(saw_restart);
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == "view_mode" || field.key == "third_2_side_m" ||
+            field.key == "spectator_fly_boost") {
+            EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
+        }
+        if (field.key == "speed_unit" || field.key == "kill_cam" || field.key == "color_scheme") {
+            EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+        }
+    }
+}
+
+// respawn_delay_s is a `server` domain live exception, same shape as window_mode's
+// `graphics` exception: local play and a listen-host
 // read it off `config` at confirm time (app/main.cpp), even though the rest
 // of `server` needs a restart/rejoin to take effect.
 TEST(ConfigMenuFieldAppliesLiveTest, RespawnDelayIsLiveDespiteServerSection) {

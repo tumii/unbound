@@ -118,7 +118,6 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
     config.window_height = height;
     config.window_mode = std::string(windowModeToken(mode));
     config.render_mode = "3d";
-    config.view_mode = "first";
     switch (detail) {
         case DetailLevel::k_low:
             config.glow_percent = 0;

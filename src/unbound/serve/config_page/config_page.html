@@ -139,7 +139,7 @@ an attach, no down-jet. Advanced: the default bindings.</p>
 <label><input type="checkbox" id="advanced-toggle"> advanced options</label>
 
 <div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
-<div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
+<div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-game"></div><div id="form-game"></div><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div><div class="cfgbar" id="cfg-sound"></div><div id="form-sound"></div></div>
 <div class="tab" id="tab-hud">
 <div class="cfgbar" id="cfg-hud"></div>
 <p class="dim" id="hud-help">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
@@ -245,6 +245,8 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 <input type="range" id="replay-slider" min="0" max="0" step="1" value="0" style="flex:1;margin:0 0.8em" oninput="requestReplayFrame()">
 <span id="replay-time">0:00 / 0:00</span></div>
 </div>
+<div class="cfgbar" id="cfg-recording"></div>
+<div id="form-recording"></div>
 </div>
 
 <button class="action" onclick="save()">Save</button>
@@ -253,11 +255,16 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 <pre id="status"></pre>
 
 <script>
-// Domain -> tab id; a domain with no dedicated tab lands in settings, so
-// future fields (and keys the schema doesn't know) are never lost.
-const domainTab = { graphics: 'settings', input: 'bindings', player: 'player',
-                     server: 'serve', hud: 'hud', loadouts: 'loadouts' };
-function tabFor(section) { return domainTab[section] || 'settings'; }
+// Domain -> tab id, in the canonical domain order; the order of active.cfg lines and cfg bars.
+const domainTab = { player: 'player', game: 'settings', graphics: 'settings', sound: 'settings',
+                    hud: 'hud', input: 'bindings', loadouts: 'loadouts', recording: 'replays',
+                    server: 'serve' };
+// Domain -> the element its field rows go into; a key the schema doesn't know lands in
+// form-settings, so it is never lost.
+const domainForm = { player: 'form-player', game: 'form-game', graphics: 'form-settings',
+                     sound: 'form-sound', hud: 'form-hud', input: 'form-bindings',
+                     loadouts: 'form-loadouts', recording: 'form-recording',
+                     server: 'form-serve' };
 
 let schema = { fields: [] };  // key -> {section, kind, min, max, choices, default}
 let fieldsByKey = {};
@@ -1253,15 +1260,7 @@ async function load() {
     values[key] = t.slice(eq + 1).trim();
     keyOrder.push(key);
   }
-  const forms = {
-    player: document.getElementById('form-player'),
-    settings: document.getElementById('form-settings'),
-    serve: document.getElementById('form-serve'),
-    bindings: document.getElementById('form-bindings'),
-    loadouts: document.getElementById('form-loadouts'),
-    hud: document.getElementById('form-hud'),
-  };
-  for (const tab in forms) forms[tab].innerHTML = '';
+  for (const domain in domainForm) document.getElementById(domainForm[domain]).innerHTML = '';
   for (const key of keyOrder) {
     const field = fieldsByKey[key];
     if (field && field.hidden) continue;
@@ -1270,7 +1269,7 @@ async function load() {
     // The loadouts tab renders its own two-column cards below (renderLoadoutsTab), reading the
     // same `values`/`fieldsByKey` this loop fills but laying them out itself.
     if (section === 'loadouts') continue;
-    const parent = forms[field ? tabFor(section) : 'settings'];
+    const parent = document.getElementById(field ? domainForm[section] : 'form-settings');
     if (kind === 'keybind') makeBindRow(parent, key, values[key]);
     else if (kind === 'enum') makeSelectRow(parent, field, key, values[key]);
     else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
@@ -1360,8 +1359,7 @@ function renderDomainForm(domain) {
     renderLoadoutsTab();
     return;
   }
-  const formId = { graphics: 'form-settings', input: 'form-bindings', player: 'form-player',
-                    server: 'form-serve', hud: 'form-hud' }[domain];
+  const formId = domainForm[domain];
   if (!formId) return;
   const parent = document.getElementById(formId);
   parent.innerHTML = '';
@@ -2620,7 +2618,12 @@ async function savePlayerEdit() {
     effect_color: document.getElementById('player-edit-effect').value.toUpperCase(),
   };
   const seen = {};
-  const lines = text.split('\n').map(line => {
+  const lines = text.split('\n').filter(line => {
+    const eq = line.indexOf('=');
+    if (eq < 0 || line.trim().startsWith('#')) return true;
+    const field = fieldsByKey[line.slice(0, eq).trim()];
+    return !field || field.section === 'player';
+  }).map(line => {
     const eq = line.indexOf('=');
     if (eq < 0 || line.trim().startsWith('#')) return line;
     const key = line.slice(0, eq).trim();

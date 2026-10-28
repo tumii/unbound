@@ -45,7 +45,7 @@ inline constexpr char const* k_setup_display_range_text =
 ///   or empty, is false.
 [[nodiscard]] bool firstStartNeeded(std::string const& dir);
 
-/// \brief Creates a fresh player set and makes it active for all six domains.
+/// \brief Creates a fresh player set and makes it active for all nine domains.
 /// \detail Starts from loadGameConfigNamedSet(dir, "default"), sets player_name = `name`
 ///   with surrounding whitespace (space, tab, CR, LF, VT, FF) trimmed, player_color/effect_color
 ///   from the channels, and player_uid = generatePlayerUid(). The slug is uniqueConfigName(dir,
@@ -65,7 +65,7 @@ inline constexpr char const* k_setup_display_range_text =
 
 /// \brief `config` with the display step's answers applied (graphics and hud domains only).
 /// \detail Sets window_width = `width`, window_height = `height` and window_mode =
-///   windowModeToken(`mode`); for every level render_mode = "3d" and view_mode = "first".
+///   windowModeToken(`mode`); for every level render_mode = "3d"; view_mode is left as it was.
 ///   Per level:
 ///   - k_low: glow_percent 0, suit_model "capsule", death_debris "off";
 ///   - k_medium: glow_percent = GameConfig{}.glow_percent, suit_model "body", death_debris "on";
@@ -98,10 +98,10 @@ inline constexpr char const* k_setup_display_range_text =
 ///   isValidConfigName, is not protected, and `dir`/`<config_name>.player.cfg` is a regular file.
 [[nodiscard]] bool isKnownPlayer(std::string const& dir, std::string const& config_name);
 
-/// \brief Makes `config_name` the active set for all six domains.
+/// \brief Makes `config_name` the active set for all nine domains.
 /// \detail Returns false, writing nothing, when !isKnownPlayer(dir, config_name). Otherwise
 ///   fills in missing domain files (ensureNamedConfigFiles), then writes active.cfg
-///   (writeActiveSelectionForName), and returns true exactly when afterwards all six
+///   (writeActiveSelectionForName), and returns true exactly when afterwards all nine
 ///   `<config_name>.<domain>.cfg` exist and readActiveSelection(dir) maps every domain to
 ///   `config_name`. A false from a failed write may leave domain files or a partial active.cfg
 ///   behind.

@@ -136,14 +136,14 @@ TEST(FovCommandsFromLevelsTest, EveryNonFovActionSetLeavesAllFlagsFalse) {
 // Schema pin: the config descriptors carry the same hard bounds as render/fov.hpp.
 // --------------------------------------------------------------------------
 
-TEST(FovSchemaPinTest, TheThreeDegreeFieldsShareTheHardBoundsAndTheGraphicsSection) {
+TEST(FovSchemaPinTest, TheThreeDegreeFieldsShareTheHardBoundsAndTheGameSection) {
     int found = 0;
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "fov_min_deg" && field.key != "fov_deg" && field.key != "fov_max_deg") {
             continue;
         }
         ++found;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
+        EXPECT_EQ(field.section, ConfigSection::k_game) << field.key;
         auto const* int_field = std::get_if<IntField>(&field.spec);
         ASSERT_NE(int_field, nullptr) << field.key << " is not an IntField";
         EXPECT_EQ(int_field->min, render::k_fov_hard_min_deg) << field.key;
@@ -155,7 +155,7 @@ TEST(FovSchemaPinTest, TheThreeDegreeFieldsShareTheHardBoundsAndTheGraphicsSecti
 TEST(FovSchemaPinTest, StepDegreeFieldRangeIsOneToOneHundred) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "fov_step_deg") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_EQ(field.section, ConfigSection::k_game);
         auto const* int_field = std::get_if<IntField>(&field.spec);
         ASSERT_NE(int_field, nullptr);
         EXPECT_EQ(int_field->min, 1);
@@ -168,7 +168,7 @@ TEST(FovSchemaPinTest, StepDegreeFieldRangeIsOneToOneHundred) {
 TEST(FovSchemaPinTest, TransitionMsFieldRangeIsZeroToFiveThousand) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.key != "fov_transition_ms") continue;
-        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_EQ(field.section, ConfigSection::k_game);
         auto const* int_field = std::get_if<IntField>(&field.spec);
         ASSERT_NE(int_field, nullptr);
         EXPECT_EQ(int_field->min, 0);
