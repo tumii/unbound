@@ -147,7 +147,7 @@ TEST(DefaultConfigFileTest, InputDomainSchemaDefaultsRoundTripEmptyBindingsWithN
     EXPECT_TRUE(result.config.bind_weapon_slot_arm.primary.empty());
 }
 
-// The shipped graphics file sets the twelve third-person port keys to the
+// The shipped game file sets the twelve third-person port keys to the
 // schema defaults (parsed over a base with every port scrambled), and the input file carries the
 // four direct view bindings empty.
 TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameConfig) {
@@ -164,7 +164,7 @@ TEST(DefaultConfigFileTest, ThirdPersonPortKeysAndViewBindingsDefaultLikeGameCon
         scrambled.*m = GameConfig{}.*m + 0.125;
     }
     DomainParseResult const graphics = parseGameConfigDomain(
-        ConfigSection::k_graphics, readFile(defaultCfgPath(ConfigSection::k_graphics)), scrambled);
+        ConfigSection::k_game, readFile(defaultCfgPath(ConfigSection::k_game)), scrambled);
     ASSERT_TRUE(graphics.ok());
     GameConfig const d{};
     EXPECT_EQ(graphics.config.third_1_enabled, d.third_1_enabled);

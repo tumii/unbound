@@ -79,7 +79,7 @@ cc_test(
     ],
 )
 
-# A player's display name -> saved-config name, uniquing against a dir, and the six-domain install
+# A player's display name -> saved-config name, uniquing against a dir, and the every-domain install
 # of a player's own config set.
 cc_library(
     name = "player_set",

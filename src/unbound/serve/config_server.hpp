@@ -78,8 +78,8 @@ struct ModelRenderResult {
 //                                 deviations marked, developer blog. Static: the same bytes as
 //                                 the build's standalone info.html.
 //   GET  /config                 merged current-selection text (convenience:
-//                                 the six active domain files as one blob)
-//   POST /config                 replace all six active domain files from one
+//                                 the nine active domain files as one blob)
+//   POST /config                 replace all nine active domain files from one
 //                                 blob; responds with parse warnings, then one
 //                                 "<key>: <message>" line per HUD grammar error
 //                                 of the player layout (hud_element_N) and the
@@ -107,7 +107,7 @@ struct ModelRenderResult {
 //   GET  /configs                JSON {domain: [discovered names...]}
 //   GET  /configs/<domain>/<name>   that saved config's raw text; 404 if the
 //                                 name/domain is invalid or the file is absent
-//   GET  /configs/active          JSON {domain: active name} with all six
+//   GET  /configs/active          JSON {domain: active name} with all nine
 //                                 keys, from readActiveSelection (a missing
 //                                 entry reads "default")
 //   POST /configs/<domain>/default  403, body "default is read-only; save
@@ -327,7 +327,7 @@ class ConfigServer {
     /// \brief The bound loopback port -- the OS-assigned one if the constructor was given 0.
     std::uint16_t port() const;
 
-    /// \brief Serves the panel against `config_dir` (the six-domain config directory, e.g.
+    /// \brief Serves the panel against `config_dir` (the nine-domain config directory, e.g.
     ///   "configs").
     /// \detail Every start action is handed to `launch` (which spawns a game/server instance and
     ///   returns a one-line status shown in the browser); serving continues until the page's quit

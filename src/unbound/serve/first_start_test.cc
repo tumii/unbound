@@ -305,7 +305,7 @@ TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
             EXPECT_EQ(out.window_height, 1080);
             EXPECT_EQ(out.window_mode, windowModeToken(mode));
             EXPECT_EQ(out.render_mode, "3d");
-            EXPECT_EQ(out.view_mode, "first");
+            EXPECT_EQ(out.view_mode, input.view_mode);
             switch (level) {
                 case DetailLevel::k_low:
                     EXPECT_EQ(out.glow_percent, 0);
@@ -324,6 +324,16 @@ TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
                     break;
             }
         }
+    }
+}
+
+TEST(ApplyDisplaySetupTest, ThirdPersonViewModeStaysForEveryLevel) {
+    GameConfig input = customized();
+    input.view_mode = "third";
+    for (DetailLevel const level :
+         {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
+        GameConfig const out = applyDisplaySetup(input, 1280, 720, WindowMode::k_windowed, level);
+        EXPECT_EQ(out.view_mode, "third");
     }
 }
 
