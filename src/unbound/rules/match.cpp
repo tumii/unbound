@@ -588,6 +588,7 @@ void MatchCall::step(WorldStepEvents const& events) {
         return;
     }
     // ISSUE 26-10-17-06 Warmup kills and captures carry into the live score
+    // ISSUE 26-10-28-12 A teamless match's score limit counts every player's kills together
     if (m.rules.scoring == ScoringKind::k_kills) {
         for (DeathEvent const& e : events.deaths) {
             if (e.killer == e.victim) continue;

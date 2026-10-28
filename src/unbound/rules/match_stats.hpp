@@ -30,6 +30,7 @@ inline constexpr NanosecondI64 k_damage_window = 3'000'000'000 * ns;
 ///   k_deployable_protector or k_deployable_marker; true for every other weapon (pistol, shotgun
 ///   per pellet, ball launcher, chainguns, discs, shurikens, impalers, grenade launchers, mortar,
 ///   railgun, the non-rubber grenades). k_protector (turret rounds) is false. Pure.
+/// \todo ISSUE 26-10-28-14 Match stats: ground-mine wording and the memory-clear name
 [[nodiscard]] bool countsForAccuracy(weapon::WeaponType weapon);
 
 /// \brief What one fold reads: the world before and after the step, the step's events, and the
