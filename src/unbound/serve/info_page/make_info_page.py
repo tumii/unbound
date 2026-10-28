@@ -362,7 +362,7 @@ WEAPON_COLUMNS = (
     ('spin-up', lambda w: f'{number(w["spinup_s"])}&nbsp;s' if w['spinup_s'] else ''),
     ('pellets', lambda w: str(w['pellets']) if w['pellets'] > 1 else ''),
     ('blast', lambda w: f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''),
-    ('blast dmg', lambda w: number(w['blast_damage'], 0) if w['blast_damage'] else ''),
+    ('blast dmg', lambda w: number(w['blast_hp'], 0) if w['blast_hp'] else ''),
     ('hit impulse', lambda w: f'{number(w["hit_impulse"], 0)}&nbsp;kg&middot;m/s'
      if w['hit_impulse'] else ''),
 )
@@ -431,7 +431,7 @@ def render_grenades(weapons):
                 cells.append('<td class="dim">&ndash;</td>')
                 continue
             blast = f'{number(w["blast_radius_m"], 1)}&nbsp;m' if w['blast_radius_m'] else ''
-            damage = f' &middot; {number(w["blast_damage"], 0)}&nbsp;dmg' if w['blast_damage'] else ''
+            damage = f' &middot; {number(w["blast_hp"], 0)}&nbsp;dmg' if w['blast_hp'] else ''
             cells.append(f'<td>{blast}{damage}</td>')
         body.append(f'<tr><th>{esc(display[c])}</th>{"".join(cells)}</tr>')
     thrown = [w for w in rows if w['speed_kmh']]
