@@ -347,6 +347,13 @@ class GameHost {
     ///   released it -- only for a joiner that had an agent id.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
+    /// \brief GameServer::matchSummaries() of the most recent tick(). Each is also encoded once,
+    ///   fed to the record feed and sent on the reliable stream of EVERY joiner, with or without
+    ///   an agent id (a bodiless spectator gets it too), in the same tick.
+    [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
+        return m_server.matchSummaries();
+    }
+
     /// Connected joiners, spawned or still choosing a spawn.
     [[nodiscard]] std::size_t joinerCount() const { return m_joiners.size(); }
     /// The agent ids of the joiners that have spawned, in join order.
@@ -412,11 +419,11 @@ class GameHost {
     ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
     ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks);
     ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
-    ///     `matchEvents()` entry, and the tick's `toNetEvents(events())` followed by
-    ///     `bounceNetEvents(events().bounces)` as k_game_events batches (at most
-    ///     k_max_game_events_per_message each, stamped with `mapGeneration()`; none for a tick with
-    ///     neither); the k_bounce events reach the record feed only: no joiner's game-event stream
-    ///     ever carries one;
+    ///     `matchEvents()` entry, one k_match_summary per `matchSummaries()` entry, and the tick's
+    ///     `toNetEvents(events())` followed by `bounceNetEvents(events().bounces)` as k_game_events
+    ///     batches (at most k_max_game_events_per_message each, stamped with `mapGeneration()`;
+    ///     none for a tick with neither); the k_bounce events reach the record feed only: no
+    ///     joiner's game-event stream ever carries one;
     ///   - one k_chat_line per line `deliverChat` routes, whatever its scope or recipients (never
     ///     private command replies or other `deliverPrivateChat` lines, nor the recent chat a Hello
     ///     replays to one joiner);

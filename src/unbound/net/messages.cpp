@@ -1,6 +1,7 @@
 #include "src/unbound/net/messages.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <stdexcept>
 #include <utility>
@@ -467,6 +468,205 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram) 
         scores.push_back(s);
     }
     return scores;
+}
+
+namespace {
+
+/// \brief Appends `value`'s `bytes` low bytes little-endian.
+void putLe(std::vector<std::byte>& out, std::uint64_t value, int bytes) {
+    for (int i = 0; i < bytes; ++i) {
+        out.push_back(static_cast<std::byte>((value >> (8 * i)) & 0xFFU));
+    }
+}
+
+/// \brief Appends one byte.
+void putByte(std::vector<std::byte>& out, std::uint8_t value) {
+    out.push_back(static_cast<std::byte>(value));
+}
+
+/// \brief Appends a StatHighlight: u8 set, i64 value, i64 tick ns, u64 other_agent.
+void putHighlight(std::vector<std::byte>& out, StatHighlight const& highlight) {
+    putByte(out, highlight.set ? 1U : 0U);
+    putLe(out, static_cast<std::uint64_t>(highlight.value), 8);
+    putLe(out, static_cast<std::uint64_t>(toNanos(highlight.tick)), 8);
+    putLe(out, highlight.other_agent, 8);
+}
+
+/// \brief A bounds-checked little-endian reader over a k_match_summary datagram.
+struct SummaryReader {
+    std::vector<std::byte> const& bytes;
+    std::size_t pos = 1;
+
+    /// \brief The next `count` bytes as a little-endian integer; throws when truncated.
+    std::uint64_t le(int count) {
+        if (bytes.size() - pos < static_cast<std::size_t>(count)) {
+            throw std::runtime_error("net message: truncated match summary");
+        }
+        std::uint64_t value = 0;
+        for (int i = 0; i < count; ++i) {
+            value |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(bytes[pos++])) << (8 * i);
+        }
+        return value;
+    }
+    /// \brief The next byte.
+    std::uint8_t u8() { return static_cast<std::uint8_t>(le(1)); }
+    /// \brief The next eight bytes as a signed value.
+    std::int64_t i64() { return static_cast<std::int64_t>(le(8)); }
+    /// \brief The next highlight (see putHighlight).
+    StatHighlight highlight() {
+        StatHighlight h;
+        h.set = u8() != 0;
+        h.value = i64();
+        h.tick = tickFromNanos(i64());
+        h.other_agent = le(8);
+        return h;
+    }
+};
+
+/// \brief Throws the bad-summary error unless `ok`.
+void requireSummary(bool ok) {
+    if (!ok) throw std::runtime_error("net message: bad match summary");
+}
+
+/// \brief The seven highlights of a MatchStatsRow, in declaration order.
+std::array<StatHighlight*, 7> highlightsOf(MatchStatsRow& row) {
+    return {&row.fastest_grab,       &row.slowest_grab,       &row.quickest_conversion,
+            &row.longest_conversion, &row.longest_midair_hit, &row.longest_midair_kill,
+            &row.best_damage_window};
+}
+
+/// \brief The twelve counts of a MatchStatsRow, in declaration order.
+std::array<std::int64_t*, 12> countsOf(MatchStatsRow& row) {
+    return {&row.assists,
+            &row.grabs,
+            &row.capture_assists,
+            &row.carrier_kills,
+            &row.carrier_assists,
+            &row.spotted_carriers,
+            &row.damage_on_defense,
+            &row.damage_on_offense,
+            &row.kills_near_enemy_flag,
+            &row.kills_near_own_flag,
+            &row.kills_after_own_grab,
+            &row.kills_after_enemy_grab};
+}
+
+}  // namespace
+
+std::vector<std::byte> encodeMatchSummary(MatchSummary const& summary) {
+    std::vector<std::byte> out;
+    putByte(out, static_cast<std::uint8_t>(summary.kind));
+    putByte(out, static_cast<std::uint8_t>(summary.mode));
+    putLe(out, summary.round_index, 4);
+    putLe(out, static_cast<std::uint64_t>(toNanos(summary.tick)), 8);
+    putLe(out, summary.winner_agent, 8);
+    putByte(out, summary.winner_team);
+    for (std::int64_t const score : summary.team_scores) {
+        putLe(out, static_cast<std::uint64_t>(score), 8);
+    }
+    putByte(out, static_cast<std::uint8_t>(summary.rows.size()));
+    for (SummaryRow const& row : summary.rows) {
+        putLe(out, row.agent_id, 8);
+        putShortString(out, row.name, k_max_player_name_bytes);
+        putByte(out, row.team_id);
+        putByte(out, row.present ? 1U : 0U);
+        PlayerStats const& base = row.base;
+        for (std::int64_t const value :
+             {base.kills, base.deaths, base.damage_dealt, base.damage_taken}) {
+            putLe(out, static_cast<std::uint64_t>(value), 8);
+        }
+        putLe(out, static_cast<std::uint32_t>(base.top_speed_mm_s), 4);
+        for (std::int64_t const value : {base.captures, base.returns, base.midairs}) {
+            putLe(out, static_cast<std::uint64_t>(value), 8);
+        }
+        MatchStatsRow stats = row.stats;
+        for (std::int64_t const* count : countsOf(stats)) {
+            putLe(out, static_cast<std::uint64_t>(*count), 8);
+        }
+        for (StatHighlight const* highlight : highlightsOf(stats)) putHighlight(out, *highlight);
+        putByte(out, static_cast<std::uint8_t>(stats.accuracy.size()));
+        for (auto const& [weapon, accuracy] : stats.accuracy) {
+            putByte(out, static_cast<std::uint8_t>(weapon));
+            putLe(out, static_cast<std::uint64_t>(accuracy.fired), 8);
+            putLe(out, static_cast<std::uint64_t>(accuracy.hit), 8);
+        }
+        putByte(out, static_cast<std::uint8_t>(row.role));
+    }
+    putByte(out, static_cast<std::uint8_t>(summary.awards.size()));
+    for (Award const& award : summary.awards) {
+        putByte(out, static_cast<std::uint8_t>(award.kind));
+        putLe(out, award.agent_id, 8);
+        putLe(out, static_cast<std::uint64_t>(award.value), 8);
+        putHighlight(out, award.moment);
+    }
+    return withType(MessageType::k_match_summary, std::move(out));
+}
+
+MatchSummary decodeMatchSummary(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_match_summary);
+    SummaryReader in{datagram};
+    MatchSummary summary;
+    std::uint8_t const kind = in.u8();
+    requireSummary(kind < 2);
+    summary.kind = static_cast<MatchSummaryKind>(kind);
+    std::uint8_t const mode = in.u8();
+    requireSummary(mode < k_all_mode_kinds.size());
+    summary.mode = static_cast<ModeKind>(mode);
+    summary.round_index = static_cast<std::uint32_t>(in.le(4));
+    summary.tick = tickFromNanos(in.i64());
+    summary.winner_agent = in.le(8);
+    summary.winner_team = in.u8();
+    for (std::int64_t& score : summary.team_scores) score = in.i64();
+    std::uint8_t const row_count = in.u8();
+    requireSummary(row_count <= k_max_summary_rows);
+    summary.rows.reserve(row_count);
+    for (std::uint8_t r = 0; r < row_count; ++r) {
+        SummaryRow row;
+        row.agent_id = in.le(8);
+        std::uint8_t const name_length = in.u8();
+        requireSummary(name_length <= k_max_player_name_bytes);
+        for (std::uint8_t c = 0; c < name_length; ++c)
+            row.name.push_back(static_cast<char>(in.u8()));
+        row.team_id = in.u8();
+        row.present = in.u8() != 0;
+        row.base.kills = in.i64();
+        row.base.deaths = in.i64();
+        row.base.damage_dealt = in.i64();
+        row.base.damage_taken = in.i64();
+        row.base.top_speed_mm_s = static_cast<std::int32_t>(static_cast<std::uint32_t>(in.le(4)));
+        row.base.captures = in.i64();
+        row.base.returns = in.i64();
+        row.base.midairs = in.i64();
+        for (std::int64_t* count : countsOf(row.stats)) *count = in.i64();
+        for (StatHighlight* highlight : highlightsOf(row.stats)) *highlight = in.highlight();
+        std::uint8_t const entries = in.u8();
+        for (std::uint8_t e = 0; e < entries; ++e) {
+            std::uint8_t const weapon = in.u8();
+            requireSummary(weapon < static_cast<std::uint8_t>(weapon::WeaponType::k_count));
+            WeaponAccuracy accuracy;
+            accuracy.fired = in.i64();
+            accuracy.hit = in.i64();
+            requireSummary(accuracy.hit <= accuracy.fired);
+            row.stats.accuracy[static_cast<weapon::WeaponType>(weapon)] = accuracy;
+        }
+        std::uint8_t const role = in.u8();
+        requireSummary(role < 3);
+        row.role = static_cast<PlayerRole>(role);
+        summary.rows.push_back(std::move(row));
+    }
+    std::uint8_t const award_count = in.u8();
+    summary.awards.reserve(award_count);
+    for (std::uint8_t a = 0; a < award_count; ++a) {
+        Award award;
+        std::uint8_t const award_kind = in.u8();
+        requireSummary(award_kind < k_award_kind_count);
+        award.kind = static_cast<AwardKind>(award_kind);
+        award.agent_id = in.le(8);
+        award.value = in.i64();
+        award.moment = in.highlight();
+        summary.awards.push_back(award);
+    }
+    return summary;
 }
 
 std::vector<std::byte> encodeServerInfoRequest() {
