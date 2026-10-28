@@ -27,7 +27,7 @@ constexpr ColorScheme k_all_schemes[] = {ColorScheme::k_default, ColorScheme::k_
                                          ColorScheme::k_override};
 
 ResolvedColors canon(std::uint8_t team) {
-    TeamColors const c = canonicalTeamColors(team).value_or(k_no_team_colors);
+    TeamColors const c = canonicalTeamColors(team);
     return ResolvedColors{c.team, c.player, c.effect};
 }
 

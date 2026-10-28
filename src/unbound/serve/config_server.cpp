@@ -558,11 +558,11 @@ std::string queryGameServer(std::string const& address, int default_port) {
 }
 
 // The browser watch view's own colour: world/team_palette.hpp's canonical effect colour of the team
-// (k_no_team_colors.effect for team 0 and any other team that is not numbered), rendered
+// (MERC's for team 0 and every id that is not numbered), rendered
 // "#rrggbb" -- the canonical colours the HUD minimap's rings and the spawn zones draw, never a
 // second table.
 std::string overviewAgentColorHex(std::uint8_t team_id) {
-    Color const c = canonicalTeamColors(team_id).value_or(k_no_team_colors).effect;
+    Color const c = canonicalTeamColors(team_id).effect;
     char buf[8];
     std::snprintf(buf, sizeof(buf), "#%02x%02x%02x", static_cast<unsigned>(c.r),
                   static_cast<unsigned>(c.g), static_cast<unsigned>(c.b));

@@ -798,8 +798,8 @@ TEST(SkateparkMapTest, EachTowerGridIsTintedTowardItsTeam) {
                 return dr * dr + dg * dg + db * db;
             };
             std::uint8_t const other = team == 1 ? 2 : 1;
-            EXPECT_LT(distance_sq(canonicalTeamColors(team)->effect),
-                      distance_sq(canonicalTeamColors(other)->effect))
+            EXPECT_LT(distance_sq(canonicalTeamColors(team).effect),
+                      distance_sq(canonicalTeamColors(other).effect))
                 << "team " << int{team} << "'s grid leans toward its own effect colour";
         }
         EXPECT_GT(pieces, 0);

@@ -24,7 +24,8 @@ inline constexpr int k_canonical_own_player_percent = 25;
 [[nodiscard]] ColorRelation teamRelation(ColorViewer viewer, std::uint8_t team_id);
 
 /// \brief `who`'s three roles as `viewer` sees them under `settings`.
-/// \detail C = `canonicalTeamColors(who.team_id)`, or `k_no_team_colors` when nullopt.
+/// \detail C = `canonicalTeamColors(who.team_id)` (MERC's triple for team 0 and for every id that
+///   is not a numbered team).
 ///   k_default: team C.team; player `who.player` else C.player; effect `who.effect` else C.effect.
 ///   k_canonical, numbered team: team C.team; player `mixPercent(C.player, *who.player,
 ///   k_canonical_own_player_percent)` (C.player when `who.player` is nullopt); effect C.effect.
@@ -37,8 +38,9 @@ inline constexpr int k_canonical_own_player_percent = 25;
                                                 ColorIdentity const& who);
 
 /// \brief Team `team_id`'s own roles (flag, zone, HUD, team marks) as `viewer` sees them.
-/// \detail C as in resolveAgentColors. k_default and k_canonical: C. k_override: C with each role
-///   mixed by the side `teamRelation(viewer, team_id)` picks (neutral: C).
+/// \detail C as in resolveAgentColors (MERC's triple for every id that is not numbered).
+///   k_default and k_canonical: C. k_override: C with each role mixed by the side
+///   `teamRelation(viewer, team_id)` picks (neutral: C).
 [[nodiscard]] ResolvedColors resolveTeamColors(ColorSettings const& settings, ColorViewer viewer,
                                                std::uint8_t team_id);
 
