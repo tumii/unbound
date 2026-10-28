@@ -489,11 +489,11 @@ def render_timeline(entries):
     return {'TIMELINE': '\n'.join(out), 'MILESTONE_COUNT': str(len(entries))}
 
 
-def logo_svg(hpp_path):
+def logo_svg(hpp_path, name):
     text = pathlib.Path(hpp_path).read_text(encoding='utf-8')
-    match = re.search(r'k_logo_svg =\s*R"SVG\((.*?)\)SVG"', text, re.S)
+    match = re.search(re.escape(name) + r' =\s*R"SVG\((.*?)\)SVG"', text, re.S)
     if not match:
-        sys.exit(f'{hpp_path}: no k_logo_svg R"SVG(...)SVG" literal')
+        sys.exit(f'{hpp_path}: no {name} R"SVG(...)SVG" literal')
     return match.group(1)
 
 
@@ -530,7 +530,8 @@ def build(args):
     stats = json.loads(pathlib.Path(args.stats).read_text(encoding='utf-8'))
     sheets = [p for p in args.design if p.endswith('.csv')]
     notes = [p for p in args.design if pathlib.Path(p).name.startswith('deviation-')]
-    values = {'LOGO_SVG': logo_svg(args.logo_hpp)}
+    values = {'LOGO_SVG': logo_svg(args.logo_hpp, 'k_logo_svg'),
+              'LOGO_WORD_SVG': logo_svg(args.logo_hpp, 'k_logo_word_svg')}
     values.update(render_stats(stats))
     values.update(render_design(sheets, notes, args.strict))
     values.update(render_timeline(timeline))

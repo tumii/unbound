@@ -8,10 +8,8 @@ h1 { font-size:1.3em; color:#8fd6a0; }
         --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 #topbar { position:sticky; top:0; z-index:15; display:flex; align-items:center; gap:1.2em;
           padding:0.5em 0; background:rgba(20,20,30,0.94); border-bottom:1px solid #2e2e42; }
-.wordmark { font:italic 800 1.55em/1 var(--sans); letter-spacing:0.04em; text-decoration:none;
-            background:linear-gradient(100deg, var(--accent) 0%, var(--cyan) 55%, #e8fff0 100%);
-            -webkit-background-clip:text; background-clip:text; color:transparent;
-            filter:drop-shadow(0 0 6px rgba(56,230,240,0.35)); padding:0.1em 0.15em 0.15em 0; }
+.wordmark { display:inline-flex; align-items:center; text-decoration:none; }
+.wordmark svg { display:block; height:36px; width:auto; }
 .wordmark:hover { filter:drop-shadow(0 0 10px rgba(56,230,240,0.6)); }
 #sections { margin-left:auto; display:flex; gap:0.3em; }
 #sections button, #subnav .subtabs button { font-family:monospace; color:#8a8aa0;
@@ -20,9 +18,8 @@ h1 { font-size:1.3em; color:#8fd6a0; }
 #sections button { font-size:1.25em; min-width:2.4em; padding:0.2em 0.4em; }
 #sections button:hover, #subnav .subtabs button:hover { border-color:#2e2e42; }
 #sections button.active, #subnav .subtabs button.active { background:#2a5c3a; color:#dfe; }
-.rec-dot { color:#e05555; }
-.info-i { display:inline-block; width:1.4em; height:1.4em; line-height:1.3em; box-sizing:border-box;
-          border:1px solid currentColor; border-radius:50%; font-size:0.8em; text-align:center; }
+#sections button svg { display:block; width:24px; height:24px; }
+#sections #nav-record, #sections #nav-record.active { color:#e05555; }
 #subnav { display:flex; align-items:center; gap:0.3em; padding:0.5em 0; }
 #subnav .subtabs { display:none; gap:0.3em; }
 #subnav .subtabs.active { display:flex; }
@@ -88,13 +85,13 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 </style></head>
 <body>
 <header id="topbar">
-<a id="nav-home" class="wordmark" href="#" aria-label="unbound, home">Unbound</a>
+<a id="nav-home" class="wordmark" href="#" aria-label="unbound, home"><!--__LOGO_WORD_SVG__--></a>
 <nav id="sections">
-<button id="nav-play" data-section="play" title="play" aria-label="play">&#9654;&#xFE0E;</button>
-<button id="nav-record" data-section="record" title="replays" aria-label="replays"><span class="rec-dot">&#9679;</span></button>
-<button id="nav-settings" data-section="settings" title="settings" aria-label="settings">&#9881;&#xFE0E;</button>
-<button id="nav-loadouts" data-section="loadouts" title="loadouts" aria-label="loadouts">&#9876;&#xFE0E;</button>
-<button id="nav-info" data-section="info" title="about unbound" aria-label="about unbound"><span class="info-i">i</span></button>
+<button id="nav-play" data-section="play" title="play" aria-label="play"><!--__ICON_PLAY_SVG__--></button>
+<button id="nav-record" data-section="record" title="replays" aria-label="replays"><!--__ICON_RECORD_SVG__--></button>
+<button id="nav-settings" data-section="settings" title="settings" aria-label="settings"><!--__ICON_SETTINGS_SVG__--></button>
+<button id="nav-loadouts" data-section="loadouts" title="loadouts" aria-label="loadouts"><!--__ICON_LOADOUTS_SVG__--></button>
+<button id="nav-info" data-section="info" title="about unbound" aria-label="about unbound"><!--__ICON_INFO_SVG__--></button>
 </nav>
 <div id="player-plate" onclick="togglePlayerMenu()">no player</div>
 <div id="player-menu">

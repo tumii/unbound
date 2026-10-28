@@ -71,26 +71,32 @@ struct ModelRenderResult {
 //                                 persists in the browser's localStorage key `unbound.advanced`
 //                                 ('1' on, '0' off, absent = off) and is never a config value.
 //                                 Navigation: a top bar `topbar` holds, in this order, the
-//                                 wordmark link `nav-home` (text "Unbound"), the section
-//                                 buttons `nav-play`, `nav-record`, `nav-settings`,
+//                                 wordmark link `nav-home` (aria-label "unbound, home"; its
+//                                 only content is one inline <svg> with aria-hidden="true"
+//                                 drawing the word "Unbound" in the logo's glyphs, no text),
+//                                 the section buttons `nav-play`, `nav-record`, `nav-settings`,
 //                                 `nav-loadouts`, `nav-info` (each with a `data-section` of
-//                                 play / record / settings / loadouts / info and a non-empty
-//                                 `title`), then `player-plate`. Pages are elements
+//                                 play / record / settings / loadouts / info, a non-empty
+//                                 `title` and `aria-label`, and as its only content one inline
+//                                 <svg> with aria-hidden="true" in the logo's glyph style: no
+//                                 text, no character reference), then `player-plate`. No `id`
+//                                 value occurs twice in the served page, the inline SVGs' ids
+//                                 included. Pages are elements
 //                                 `page-<name>` for home, connect, tutorial, host, replays,
 //                                 recording, game, graphics, sound, hud, input, loadouts,
 //                                 model, info, each carrying class `page`; sub-tab buttons carry
 //                                 `data-page="<name>"` for every page but home and info. The page
 //                                 opens on connect. `page-home` holds the logo's shield mark (an
 //                                 <svg> with aria-label="unbound"), the page's only <svg> with that
-//                                 label; the word logo is not on the page. `page-info` holds the
-//                                 iframe `info-frame`, whose src becomes "/info?embedded" when
-//                                 the info page is first opened; the page carries that literal
-//                                 text. Player and effect colours have no row outside
-//                                 `player-menu` and `setup-wizard`; both label them
-//                                 "player color" and "effect color", and the page contains no
-//                                 "suit colour". The tutorial_completed row renders in
-//                                 `form-tutorial`; `btn-play-local`, `btn-play-host` and
-//                                 `btn-play-connect` are disabled until it reads 1.
+//                                 label; the full logo (shield and word) is not on the page.
+//                                 `page-info` holds the iframe `info-frame`, whose src becomes
+//                                 "/info?embedded" when the info page is first opened; the page
+//                                 carries that literal text. Player and effect colours have no row
+//                                 outside `player-menu` and `setup-wizard`; both label them "player
+//                                 color" and "effect color", and the page contains no "suit
+//                                 colour". The tutorial_completed row renders in `form-tutorial`;
+//                                 `btn-play-local`, `btn-play-host` and `btn-play-connect` are
+//                                 disabled until it reads 1.
 //   GET  /info                   (any query string ignored) the info page (embedded HTML,
 //                                 served as text/html;
 //                                 charset=utf-8): landing, gameplay, equipment (suit and
@@ -103,6 +109,9 @@ struct ModelRenderResult {
 //                                 class `embedded` to the `html` element, and the CSS rule
 //                                 `html.embedded .wordmark` hides the wordmark; the bytes
 //                                 served are the same with or without the query.
+//                                 The wordmark (class `wordmark`) holds one inline <svg> with
+//                                 aria-hidden="true" drawing the word in the logo's glyphs and
+//                                 no text. No `id` value occurs twice in the page.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the nine active domain files as one blob)
 //   POST /config                 replace all nine active domain files from one
