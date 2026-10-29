@@ -177,6 +177,7 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/state:agent",
         "//unbound/state:match",
         "//unbound/state:world",
