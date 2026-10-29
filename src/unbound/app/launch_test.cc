@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/serve/model_shot_spec.hpp"
@@ -44,6 +46,47 @@ TEST(PanelChildrenTest, ReplayModeAnswersWatchingTheFile) {
     children.stopAll(k_panel_child_stop_grace);
 }
 
+StartAction actionOf(StartAction::Mode mode, std::string address = {}) {
+    StartAction action;
+    action.mode = mode;
+    action.address = std::move(address);
+    return action;
+}
+
+TEST(LaunchArgsTest, HostAndServeModesEmitTheirFlags) {
+    EXPECT_EQ(launchArgs(actionOf(StartAction::Mode::k_host)), std::vector<std::string>{"--host"});
+    EXPECT_EQ(launchArgs(actionOf(StartAction::Mode::k_serve)),
+              std::vector<std::string>{"--serve"});
+}
+
+TEST(LaunchArgsTest, ConnectWithoutAPortPassesTheAddressAlone) {
+    EXPECT_EQ(launchArgs(actionOf(StartAction::Mode::k_connect, "10.0.0.7")),
+              (std::vector<std::string>{"--connect", "10.0.0.7"}));
+}
+
+TEST(LaunchArgsTest, ConnectWithAPortSplitsIntoConnectAndPort) {
+    EXPECT_EQ(launchArgs(actionOf(StartAction::Mode::k_connect, "10.0.0.7:4000")),
+              (std::vector<std::string>{"--connect", "10.0.0.7", "--port", "4000"}));
+}
+
+// The split is at the LAST ':', so an IPv6-looking address keeps its inner colons.
+TEST(LaunchArgsTest, ConnectSplitsAtTheLastColon) {
+    EXPECT_EQ(launchArgs(actionOf(StartAction::Mode::k_connect, "fe80::1:4000")),
+              (std::vector<std::string>{"--connect", "fe80::1", "--port", "4000"}));
+}
+
+TEST(LaunchArgsTest, ReplayPassesAnAbsolutePathEndingInTheFileName) {
+    StartAction action = actionOf(StartAction::Mode::k_replay);
+    action.replay_file = "19700101-000000-cave-server-low.ubreplay";
+    std::vector<std::string> const args = launchArgs(action);
+    ASSERT_EQ(args.size(), 2u);
+    EXPECT_EQ(args[0], "--replay");
+    std::string const tail = "/" + action.replay_file;
+    ASSERT_GE(args[1].size(), tail.size());
+    EXPECT_EQ(args[1].substr(args[1].size() - tail.size()), tail);
+    EXPECT_TRUE(std::filesystem::path(args[1]).is_absolute()) << args[1];
+}
+
 // renderModelShot's outcome mapping, driven by a fake child: a shell script that ignores its
 // argv and exits with a fixed code (or sleeps past the timeout).
 std::string tmpDir() {
@@ -56,6 +99,87 @@ std::string fakeChild(std::string const& name, std::string const& body) {
     std::ofstream(path) << "#!/bin/sh\n" << body << "\n";
     std::filesystem::permissions(path, std::filesystem::perms::owner_all);
     return path;
+}
+
+// PanelChildren against fake children: shell scripts in TEST_TMPDIR as `self_path`.
+bool startsWith(std::string const& s, std::string const& prefix) {
+    return s.compare(0, prefix.size(), prefix) == 0;
+}
+
+bool endsWithPid(std::string const& status) {
+    std::size_t const open = status.rfind("(pid ");
+    if (open == std::string::npos || status.back() != ')') return false;
+    std::string const digits = status.substr(open + 5, status.size() - open - 6);
+    return !digits.empty() && digits.find_first_not_of("0123456789") == std::string::npos;
+}
+
+TEST(PanelChildrenTest, AMissingSelfPathIsALaunchFailureAndKeepsNothing) {
+    PanelChildren children;
+    EXPECT_EQ(children.launch("/nonexistent/unbound-client", actionOf(StartAction::Mode::k_local)),
+              "launch failed");
+    EXPECT_EQ(children.runningCount(), 0u);
+}
+
+TEST(PanelChildrenTest, TwoLaunchesAreBothCountedWithTheirStatusLines) {
+    std::string const script = fakeChild("panel_sleep.sh", "sleep 30");
+    PanelChildren children;
+    std::string const play = children.launch(script, actionOf(StartAction::Mode::k_local));
+    std::string const serve = children.launch(script, actionOf(StartAction::Mode::k_serve));
+    EXPECT_TRUE(startsWith(play, "launched --play")) << play;
+    EXPECT_TRUE(endsWithPid(play)) << play;
+    EXPECT_TRUE(startsWith(serve, "launched --serve")) << serve;
+    EXPECT_TRUE(endsWithPid(serve)) << serve;
+    EXPECT_EQ(children.runningCount(), 2u);
+    children.stopAll(k_panel_child_stop_grace);
+    EXPECT_EQ(children.runningCount(), 0u);
+}
+
+TEST(PanelChildrenTest, StopAllEndsChildrenThatExitOnTerminateWithinTheGrace) {
+    std::string const script = fakeChild("panel_sleep_term.sh", "sleep 30");
+    PanelChildren children;
+    (void)children.launch(script, actionOf(StartAction::Mode::k_local));
+    (void)children.launch(script, actionOf(StartAction::Mode::k_serve));
+    ASSERT_EQ(children.runningCount(), 2u);
+    std::chrono::milliseconds const grace{3'000};
+    auto const start = std::chrono::steady_clock::now();
+    children.stopAll(grace);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, grace + std::chrono::seconds{1});
+    EXPECT_EQ(children.runningCount(), 0u);
+}
+
+TEST(PanelChildrenTest, StopAllKillsAChildThatIgnoresTerminateAfterTheGrace) {
+    std::string const script =
+        fakeChild("panel_trap_term.sh", "trap '' TERM\nwhile :; do sleep 1; done");
+    PanelChildren children;
+    (void)children.launch(script, actionOf(StartAction::Mode::k_local));
+    ASSERT_EQ(children.runningCount(), 1u);
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});  // let the trap install
+    std::chrono::milliseconds const grace{300};
+    auto const start = std::chrono::steady_clock::now();
+    children.stopAll(grace);
+    auto const elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_GE(elapsed, grace);
+    EXPECT_LT(elapsed, grace + std::chrono::seconds{2});
+    EXPECT_EQ(children.runningCount(), 0u);
+}
+
+TEST(PanelChildrenTest, StopAllWithNothingRunningReturnsAtOnce) {
+    PanelChildren children;
+    auto const start = std::chrono::steady_clock::now();
+    children.stopAll(std::chrono::seconds{5});
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds{1});
+    EXPECT_EQ(children.runningCount(), 0u);
+}
+
+TEST(PanelChildrenTest, AChildThatExitsByItselfIsDroppedFromTheCount) {
+    std::string const script = fakeChild("panel_exit.sh", "exit 0");
+    PanelChildren children;
+    (void)children.launch(script, actionOf(StartAction::Mode::k_local));
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+    while (children.runningCount() != 0 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+    EXPECT_EQ(children.runningCount(), 0u);
 }
 
 std::string shotOut(std::string const& leaf) { return tmpDir() + "/render_" + leaf + "/shot.png"; }
