@@ -487,9 +487,12 @@ void GameServer::rejectAll(std::uint64_t agent_id, std::vector<AgentAction> cons
 }
 
 void GameServer::resetAgent(std::uint64_t agent_id, PlayerState state) {
-    if (teamOf(agent_id) == k_spectator_team) return;   // a spectator is never spawned
-    if (isEliminated(agent_id)) return;                 // out for the rest of the round
-    if (spawnRefusalFor(agent_id).has_value()) return;  // e.g. the team is out of lives
+    // A spectator is never spawned.
+    if (teamOf(agent_id) == k_spectator_team) return;
+    // Out for the rest of the round.
+    if (isEliminated(agent_id)) return;
+    // Refused by the spawn gate, e.g. a k_lives team out of lives.
+    if (spawnRefusalFor(agent_id).has_value()) return;
     if (!armCarriesMines(state.live.arm.item, state.spawn.arm_weapon)) {
         for (DeployableState& d : m_world.deployables) {
             if (d.spawn.kind == DeployableKind::k_mine && d.spawn.owner == agent_id &&

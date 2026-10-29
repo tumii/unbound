@@ -101,7 +101,8 @@ struct ForgetAgent {
 };
 /// \brief Match action: a duelist gives up its slot during warmup (rules in applyMatchAction's
 ///   "Forfeit"); refused (accepted false, nothing changes) unless the mode is round-based, the
-///   phase is warmup and the agent is one of the first team_count ladder entries.
+///   phase is warmup, the agent is one of the first team_count ladder entries and at least one
+///   entrant waits behind the duelists to take the slot.
 struct Forfeit {
     std::uint64_t agent_id = 0;
 };
@@ -264,11 +265,12 @@ struct MatchStep {
 ///   - LeaveQueue: removed from the ladder and the eliminations; the team record stays.
 ///   - RecordTeam: team recorded (team 0 erases the record); no event, no edit.
 ///   - ForgetAgent: the team record erased; no event, no edit.
-///   - Forfeit: accepted iff the mode is round-based, the phase is warmup and the agent is one
-///     of the first team_count ladder entries; then it moves to the ladder's back and nothing
-///     else changes (the next stepMatch's warmup promotion re-slots the ladder: the forfeiter is
-///     AssignSpectator'd, the newcomer announced with k_up_next). Refused: accepted false,
-///     next == prev, no edits.
+///   - Forfeit: accepted iff the mode is round-based, the phase is warmup, the agent is one
+///     of the first team_count ladder entries and the ladder has more than team_count entries
+///     (someone waits to take the slot; with only the duelists it is refused); then it moves to the
+///     ladder's back and nothing else changes (the next stepMatch's warmup promotion re-slots the
+///     ladder: the forfeiter is AssignSpectator'd, the newcomer announced with k_up_next). Refused:
+///     accepted false, next == prev, no edits.
 [[nodiscard]] MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
                                          MatchContext const& ctx);
 
