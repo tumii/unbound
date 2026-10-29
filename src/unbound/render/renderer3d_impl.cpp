@@ -244,7 +244,7 @@ class Renderer3d final : public Renderer {
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_ui(render::uiViewport(width, height)),
+          m_ui(render::uiViewport(width, height, render::k_ui_scale_percent_neutral)),
           m_map_camera_fit(render::makeMapSelectCamera(map, height, m_ui.scale, width)),
           m_map_camera(m_map_camera_fit) {
         m_gpu.emplace(window);

@@ -2065,7 +2065,7 @@ std::vector<std::pair<float, float>> oddLogicalViewports() {
     std::vector<std::pair<float, float>> out{
         {1280.0f, 720.0f}, {1366.0f, 768.0f}, {1280.0f, 1024.0f}};
     for (auto const& [pw, ph] : {std::pair{2560, 1080}, std::pair{1152, 864}}) {
-        UiViewport const ui = uiViewport(pw, ph);
+        UiViewport const ui = uiViewport(pw, ph, k_ui_scale_percent_neutral);
         out.emplace_back(ui.width, ui.height);
     }
     return out;

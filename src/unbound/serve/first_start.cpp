@@ -141,7 +141,8 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (members[i] != nullptr) lines[i] = config.*members[i];
     }
-    render::UiViewport const ui = render::uiViewport(width, height);
+    render::UiViewport const ui =
+        render::uiViewport(width, height, render::k_ui_scale_percent_neutral);
     render::HudFit const fit = render::fitHudLines(lines, ui.width, ui.height);
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (members[i] != nullptr) config.*members[i] = fit.lines[i];

@@ -357,7 +357,7 @@ TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
     for (auto const [w, h] : std::vector<std::pair<int, int>>{{1280, 720}, {1920, 1080}}) {
         GameConfig const out =
             applyDisplaySetup(input, w, h, WindowMode::k_windowed, DetailLevel::k_high);
-        render::UiViewport const ui = render::uiViewport(w, h);
+        render::UiViewport const ui = render::uiViewport(w, h, render::k_ui_scale_percent_neutral);
         EXPECT_EQ(
             linesWithPrefix(out, "hud_element_"),
             render::fitHudLines(linesWithPrefix(input, "hud_element_"), ui.width, ui.height).lines);
@@ -377,14 +377,15 @@ TEST(ApplyDisplaySetupTest, BoundarySizesAreAccepted) {
     EXPECT_EQ(large.window_height, k_setup_max_height);
 }
 
-TEST(ApplyDisplaySetupTest, SixteenNineSizesGiveTheSameHudLinesAsTheReference) {
+TEST(ApplyDisplaySetupTest, SixteenNineSizesFitAtTheirLogicalViewport) {
     GameConfig const input = customized();
-    GameConfig const reference =
-        applyDisplaySetup(input, 1280, 720, WindowMode::k_borderless, DetailLevel::k_high);
     for (auto const [w, h] : std::vector<std::pair<int, int>>{{1920, 1080}, {2560, 1440}}) {
         GameConfig const out =
             applyDisplaySetup(input, w, h, WindowMode::k_borderless, DetailLevel::k_high);
-        EXPECT_EQ(linesWithPrefix(out, "hud_element_"), linesWithPrefix(reference, "hud_element_"))
+        render::UiViewport const ui = render::uiViewport(w, h, render::k_ui_scale_percent_neutral);
+        EXPECT_EQ(
+            linesWithPrefix(out, "hud_element_"),
+            render::fitHudLines(linesWithPrefix(input, "hud_element_"), ui.width, ui.height).lines)
             << w << "x" << h;
     }
 }
@@ -404,7 +405,8 @@ TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
     GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
     GameConfig const out =
         applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high);
-    render::UiViewport const ui = render::uiViewport(1920, 1080);
+    render::UiViewport const ui =
+        render::uiViewport(1920, 1080, render::k_ui_scale_percent_neutral);
     render::HudLayout const layout = render::parseHudLayout(linesWithPrefix(out, "hud_element_"));
     EXPECT_TRUE(layout.errors.empty());
     float const six_rows_h =

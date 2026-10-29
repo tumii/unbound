@@ -1350,8 +1350,8 @@ int main(int argc, char** argv) {
 
         // 3. Routes: ImGui and the binding capture see the raw events in
         // order; the hot-reloaded hud domain lands in the config.
-        unbound::render::UiViewport const ui =
-            unbound::render::uiViewport(window_width, window_height);
+        unbound::render::UiViewport const ui = unbound::render::uiViewport(
+            window_width, window_height, unbound::render::k_ui_scale_percent_neutral);
         int const ui_w = static_cast<int>(ui.width);
         int const ui_h = static_cast<int>(ui.height);
         for (std::size_t event_index = 0; event_index < out.routes.size(); ++event_index) {

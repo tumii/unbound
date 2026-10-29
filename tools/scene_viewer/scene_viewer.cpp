@@ -902,8 +902,8 @@ int main(int argc, char** argv) {
 
         if (want_screenshot) renderer.requestScreenshot();
         renderer.beginFrame();
-        unbound::render::UiViewport const ui =
-            unbound::render::uiViewport(script.width, script.height);
+        unbound::render::UiViewport const ui = unbound::render::uiViewport(
+            script.width, script.height, unbound::render::k_ui_scale_percent_neutral);
         int const ui_w = static_cast<int>(ui.width);
         int const ui_h = static_cast<int>(ui.height);
         switch (script.menu) {
