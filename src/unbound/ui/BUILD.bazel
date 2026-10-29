@@ -241,6 +241,23 @@ cc_library(
 )
 
 cc_test(
+    name = "match_summary_layout_test",
+    srcs = ["match_summary_layout_test.cc"],
+    deps = [
+        ":match_summary_layout",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:accuracy",
+        "//unbound/game:game_mode",
+        "//unbound/state:match_stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "scoreboard_layout_test",
     srcs = ["scoreboard_layout_test.cc"],
     deps = [
