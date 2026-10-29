@@ -1,11 +1,16 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
 // ordered path -- team, then loadout, then spawn point -- before anything may
@@ -220,6 +225,32 @@ struct FunnelReopen {
 ///   real caller, but answering false keeps it total).
 [[nodiscard]] constexpr bool usesSpectatorCameras(bool has_body, BodilessKind kind) {
     return !has_body && kind == BodilessKind::k_watching;
+}
+
+/// \brief Whether the local player is a current duelist: `match.round_based` and
+///   `match.local_agent_id` is among the first `match.team_count` entries of `match.queue`. Pure.
+[[nodiscard]] inline bool isLocalDuelist(MatchViewState const& match) {
+    if (!match.round_based) return false;
+    std::size_t const slots = std::min<std::size_t>(match.team_count, match.queue.size());
+    for (std::size_t i = 0; i < slots; ++i) {
+        if (match.queue[i] == match.local_agent_id) return true;
+    }
+    return false;
+}
+
+/// \brief The spectate button's action word: "forfeit" when isLocalDuelist(match), else
+///   "spectate". Pure.
+[[nodiscard]] inline std::string_view spectateActionWord(MatchViewState const& match) {
+    return isLocalDuelist(match) ? "forfeit" : "spectate";
+}
+
+/// \brief Whether `team` has no lives left: rulesFor(match.mode).scoring == k_lives,
+///   match.phase == k_live, team in [1, match.team_count] and match.team_scores[team] == 0. Pure.
+[[nodiscard]] inline bool teamOutOfLives(MatchViewState const& match, std::uint8_t team) {
+    if (rulesFor(match.mode).scoring != ScoringKind::k_lives) return false;
+    if (match.phase != MatchPhase::k_live) return false;
+    if (team == 0 || team > match.team_count || team >= match.team_scores.size()) return false;
+    return match.team_scores[team] == 0;
 }
 
 }  // namespace unbound::ui

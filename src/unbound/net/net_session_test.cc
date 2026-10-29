@@ -1121,6 +1121,7 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
     rules.team_count = 2;
     rules.flag_return_s = 4;  // fast and deterministic, but generous enough to observe the
                               // flag settle (k_dropped) before it times out
+    rules.warmup_s = 600;     // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     // Exactly on team 1's stand, feet already on the ground (no fall to contaminate the later
@@ -1245,6 +1246,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     // Exactly on team 1's stand -- an enemy (team 2) of that flag.
@@ -1351,6 +1353,7 @@ TEST(NetSessionTest, JoinerGrabsThenDiesAndItsWireOrderIsFlagTakenThenFlagDroppe
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     host.setModeRules(rules);
 
     link.client().send(encodeHello());
