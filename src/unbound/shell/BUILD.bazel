@@ -98,6 +98,7 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
+        "//src/unbound/ui:match_summary_layout",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/render:api",
         "//src/unbound/world",
@@ -988,6 +989,7 @@ cc_library(
     hdrs = ["match_summary.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cameras",
         ":session_datums",
         "//src/unbound/render:api",
         "//unbound/game:match_phase",

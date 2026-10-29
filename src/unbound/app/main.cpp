@@ -1475,10 +1475,14 @@ int main(int argc, char** argv) {
                 labels.match_summary->summary,
                 unbound::render::speedUnitFromToken(config.speed_unit)
                     .value_or(unbound::render::SpeedUnit::k_kmh));
-            static_cast<void>(unbound::app::drawMatchSummaryScreen(
-                summary_layout, labels.match_summary_focused, std::nullopt,
-                labels.highlights_allowed, unbound::app::bindingKeyLabel(config.bind_match_summary),
-                shell.palette, ui_w, ui_h));
+            if (std::optional<unbound::app::HighlightPick> const pick =
+                    unbound::app::drawMatchSummaryScreen(
+                        summary_layout, labels.match_summary_focused, labels.rewind_first_tick,
+                        labels.highlights_allowed,
+                        unbound::app::bindingKeyLabel(config.bind_match_summary), shell.palette,
+                        ui_w, ui_h)) {
+                next_panel_actions.highlight_pick = *pick;
+            }
         }
 
         // The modal settings menu, drawn before the HUD so it always sits on top. A domain LOAD
@@ -1958,6 +1962,11 @@ int main(int argc, char** argv) {
         }
         if (labels.loadout_notice.has_value()) {
             drawLoadoutNotice(labels.loadout_notice->text, labels.loadout_notice->alpha);
+        }
+        // The way back to the summary while a highlight replays.
+        if (labels.highlight_hint) {
+            unbound::app::drawHighlightHint(
+                unbound::app::bindingKeyLabel(config.bind_match_summary), ui_w, ui_h);
         }
         // The KILLCAM label while one runs, and the SPAWN NOW button (or its countdown) on the
         // spawn screen while the body waits for it, in the local team's hue.

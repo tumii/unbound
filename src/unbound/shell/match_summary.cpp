@@ -20,7 +20,8 @@ void observeMatchSummaries(MatchSummaryScreenState& state, SessionView const& vi
         state = MatchSummaryScreenState{};
         state.map_name = view.session.map_name;
     }
-    if (view.killcam.active || (view.replay_playback.active && view.replay_playback.live)) {
+    if (view.highlight.active || view.killcam.active ||
+        (view.replay_playback.active && view.replay_playback.live)) {
         return;
     }
     bool const new_match = view.match_summary != nullptr &&
@@ -72,6 +73,19 @@ bool matchSummaryDrawn(MatchSummaryScreenState const& state, SummaryDrawGates co
     return state.open && state.shown != nullptr && !gates.tab_held && !gates.settings_open &&
            !gates.loadout_screen_open && !gates.chat_open && !gates.after_death_view &&
            !gates.highlight_active && gates.app_mode == AppMode::k_playing;
+}
+
+CameraRequest highlightCameraRequest(MatchSummaryScreenState& state, SessionView const& view) {
+    CameraRequest request;
+    if (view.highlight.active && !state.highlight_shown) {
+        request.kind = CameraRequest::Kind::k_enter_killcam;
+        request.killcam_viewer = view.highlight.viewer_id;
+        state.highlight_shown = true;
+    } else if (!view.highlight.active && state.highlight_shown) {
+        request.kind = CameraRequest::Kind::k_leave_killcam;
+        state.highlight_shown = false;
+    }
+    return request;
 }
 
 }  // namespace unbound::shell

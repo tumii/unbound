@@ -297,6 +297,7 @@ class Frame {
         context.tutorial_loadout_screen =
             m_session.tutorial_active &&
             (tutorial_view.gates.loadout_screen || tutorial_view.completed);
+        context.highlight_active = m_view.highlight.active;
         context.team_count = m_s.funnel.join_funnel.team_count;
         context.window_width = m_in.window_width;
         context.window_height = m_in.window_height;
@@ -443,6 +444,9 @@ class Frame {
                 } else if constexpr (std::is_same_v<T, CloseMatchSummary>) {
                     closeMatchSummary(m_s.match_summary);
                     m_panels.match_summary_focused = m_s.match_summary.focused;
+                } else if constexpr (std::is_same_v<T, LeaveHighlight>) {
+                    issue(m_s.request_ids, m_out.requests,
+                          KillCamRequest{0, KillCamRequestKind::k_skip});
                 }
             },
             command);
@@ -465,6 +469,11 @@ class Frame {
                       ChatRequest{0, m_s.routing.chat_scope, *m_in.panel_actions.chat_send});
                 m_s.routing.chat_input_open = false;
             }
+        }
+        if (m_in.panel_actions.highlight_pick.has_value()) {
+            ui::HighlightPick const& pick = *m_in.panel_actions.highlight_pick;
+            issue(m_s.request_ids, m_out.requests,
+                  KillCamRequest{0, KillCamRequestKind::k_highlight, pick.agent_id, pick.tick});
         }
         m_out.routes.reserve(m_in.events.size());
         m_voice_masked_keys = m_s.routing.voice_menu_keys;
@@ -562,8 +571,11 @@ class Frame {
         watch_context.funnel_watching = m_s.funnel.join_funnel.watching;
         watch_context.supports_mouselook = m_in.supports_mouselook;
         if (m_spectator_click) watch_context.click_ray = m_spectator_click_ray;
-        WatchOutput const watch_out = updateWatching(
-            m_s.cameras, m_frame_in, killcamCameraRequest(m_s.death, m_view), watch_context);
+        CameraRequest watch_request = killcamCameraRequest(m_s.death, m_view);
+        CameraRequest const highlight_request = highlightCameraRequest(m_s.match_summary, m_view);
+        if (watch_request.kind == CameraRequest::Kind::k_none) watch_request = highlight_request;
+        WatchOutput const watch_out =
+            updateWatching(m_s.cameras, m_frame_in, watch_request, watch_context);
         if (watch_out.watch_started) startWatching(m_s.funnel, m_s.screen);
         LookContext look_context;
         look_context.app_mode = m_s.screen.app_mode;
@@ -783,11 +795,14 @@ class Frame {
         summary_gates.chat_open = m_s.routing.chat_input_open;
         summary_gates.app_mode = m_s.screen.app_mode;
         summary_gates.after_death_view = death.killcam_on || death.death_zoom.has_value();
+        summary_gates.highlight_active = m_view.highlight.active;
         if (matchSummaryDrawn(m_s.match_summary, summary_gates)) {
             labels.match_summary = m_s.match_summary.shown;
         }
         labels.match_summary_focused = m_s.match_summary.focused;
         labels.highlights_allowed = !m_session.replay_mode && match.phase != MatchPhase::k_live;
+        labels.rewind_first_tick = m_view.rewind_first_tick;
+        labels.highlight_hint = m_view.highlight.active;
         labels.chat_own_team =
             cameras.spectating && !death.killcam_on && !death.death_zoom.has_value()
                 ? k_spectator_team

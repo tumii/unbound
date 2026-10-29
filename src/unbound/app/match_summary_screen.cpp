@@ -31,6 +31,12 @@ constexpr float k_accuracy_font_scale = 0.85f;
 constexpr float k_awards_height = 150.0f;
 /// \brief Text colour of an absent player.
 constexpr ImVec4 k_absent_color{0.55f, 0.55f, 0.55f, 1.0f};
+/// \brief Distance of the highlight hint's baseline above the viewport's bottom edge, logical px.
+constexpr float k_hint_baseline_above_bottom = 48.0f;
+/// \brief Padding of the highlight hint's backdrop around its text, logical px.
+constexpr float k_hint_padding = 6.0f;
+/// \brief Alpha of the highlight hint's dark backdrop.
+constexpr int k_hint_backdrop_alpha = 160;
 /// \brief Text colour of the footer hint.
 constexpr ImVec4 k_hint_color{0.75f, 0.75f, 0.75f, 1.0f};
 
@@ -225,6 +231,26 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
     ImGui::TextColored(k_hint_color, "%s", hint.c_str());
     ImGui::End();
     return pick;
+}
+
+std::string highlightHintText(std::string_view key_label) {
+    std::string const label = key_label.empty() ? std::string("unbound") : std::string(key_label);
+    return "Esc / " + label + " / click: back to summary";
+}
+
+void drawHighlightHint(std::string_view key_label, int window_width, int window_height) {
+    std::string const text = highlightHintText(key_label);
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    ImVec2 const size = ImGui::CalcTextSize(text.c_str());
+    float const baseline_y =
+        viewport->Pos.y + static_cast<float>(window_height) - k_hint_baseline_above_bottom;
+    ImVec2 const min{viewport->Pos.x + ((static_cast<float>(window_width) - size.x) * 0.5f),
+                     baseline_y - size.y};
+    ImDrawList* const draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(ImVec2{min.x - k_hint_padding, min.y - k_hint_padding},
+                        ImVec2{min.x + size.x + k_hint_padding, baseline_y + k_hint_padding},
+                        IM_COL32(0, 0, 0, k_hint_backdrop_alpha));
+    draw->AddText(min, IM_COL32(255, 255, 255, 255), text.c_str());
 }
 
 }  // namespace unbound::app
