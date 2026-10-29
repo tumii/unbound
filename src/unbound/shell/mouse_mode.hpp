@@ -12,7 +12,6 @@ struct MouseOwners {
     bool config_menu_open = false;
     bool loadout_screen_open = false;
     bool chat_open = false;
-    bool key_picker_open = false;
     bool tutorial_dialog_open = false;
     /// F5's debug spectate is on (CameraState::debug_spectate): the player's own spectator
     /// cameras keep the capture.
@@ -30,7 +29,7 @@ struct MouseOwners {
 };
 
 /// \brief Whether SDL relative mouse mode should be on: every modal (settings, loadout, chat,
-///   key picker, tutorial dialog) releases the mouse; outside `k_playing` (map/spawn screen,
+///   tutorial dialog) releases the mouse; outside `k_playing` (map/spawn screen,
 ///   connecting) it is released; while playing with no modal open it is captured by the player's
 ///   own debug spectate (`fly_active && !spectating`), a mouselook view of a player with a body
 ///   (`view_mode != k_side && has_body`), or a spectator holding the look button
@@ -38,8 +37,7 @@ struct MouseOwners {
 ///   cursor. Pure.
 [[nodiscard]] inline bool wantsRelativeMouse(MouseOwners const& owners) {
     bool const modal_open = owners.config_menu_open || owners.loadout_screen_open ||
-                            owners.chat_open || owners.key_picker_open ||
-                            owners.tutorial_dialog_open;
+                            owners.chat_open || owners.tutorial_dialog_open;
     if (modal_open || owners.app_mode != AppMode::k_playing) return false;
     return (owners.fly_active && !owners.spectating) ||
            (owners.view_mode != ViewMode::k_side && owners.has_body) || owners.spectator_look_held;

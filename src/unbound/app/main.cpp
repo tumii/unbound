@@ -38,7 +38,6 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_pump.hpp"
-#include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/knowledge_worker.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/live_profile.hpp"
@@ -905,10 +904,6 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    // The key walkthrough's own state; opened by the shell on the
-    // rising edge of tutorial_view.awaiting_keys (see TutorialShellActions::open_key_picker).
-    unbound::app::KeyPickerState key_picker;
-
     // The physics thread depends on the net role: local single-player, listen-
     // server host, or a client joining a remote host. All three feed the same
     // render buffers, so the main loop below is identical for every mode.
@@ -1258,7 +1253,6 @@ int main(int argc, char** argv) {
         // The tutorial's shell-side one-shot latches and the config writes they trigger.
         if (tutorial_front.has_value()) {
             unbound::app::TutorialFrameFacts const facts{
-                key_picker.stage == unbound::app::KeyPickerStage::k_done,
                 !render3d ? unbound::tutorial::TutorialViewKind::k_side_2d
                 : shell.cameras.view_mode == unbound::ViewMode::k_side
                     ? unbound::tutorial::TutorialViewKind::k_side_3d
@@ -1276,7 +1270,7 @@ int main(int argc, char** argv) {
                     ? static_cast<std::uint8_t>(shell.cameras.mouselook_view)
                     : std::uint8_t{0},
                 unbound::shell::thirdPortsEnabled(config)};
-            if (tutorial_front->update(*view, facts, config_dir, &config, &key_picker)) {
+            if (tutorial_front->update(*view, facts, config_dir, &config)) {
                 apply_bindings();
             }
         }
@@ -1287,8 +1281,6 @@ int main(int argc, char** argv) {
         pump_panels.settings_open = config_menu.open;
         pump_panels.settings_capturing = config_menu.capturing.has_value();
         pump_panels.loadout_screen_open = loadout_screen.open;
-        pump_panels.key_walkthrough_capturing = unbound::app::keyPickerCapturing(key_picker);
-        pump_panels.key_walkthrough_open = unbound::app::keyPickerOpen(key_picker);
         pump_panels.tutorial_dialog_open =
             tutorial_front.has_value() && tutorial_front->dialogOpen();
         unbound::app::FramePump frame_pump =
@@ -1349,7 +1341,7 @@ int main(int argc, char** argv) {
         phase.emplace("main.shell");
         unbound::shell::ShellOutputs out = unbound::shell::stepShell(shell, frame);
 
-        // 3. Routes: ImGui, the key walkthrough and the binding capture see the raw events in
+        // 3. Routes: ImGui and the binding capture see the raw events in
         // order; the hot-reloaded hud domain lands in the config.
         unbound::render::UiViewport const ui =
             unbound::render::uiViewport(window_width, window_height);
@@ -1361,10 +1353,6 @@ int main(int argc, char** argv) {
             if (route.forward_to_imgui) {
                 SDL_Event const ui_event = unbound::app::uiScaledMouseEvent(raw_event, ui.scale);
                 ImGui_ImplSDL3_ProcessEvent(&ui_event);
-            }
-            if (route.consumer == unbound::shell::RouteConsumer::k_key_walkthrough) {
-                static_cast<void>(
-                    unbound::app::feedKeyPickerEvent(&key_picker, &config, raw_event));
             }
             if (route.consumer == unbound::shell::RouteConsumer::k_binding_capture &&
                 unbound::app::feedConfigMenuEvent(&config_menu, &config, raw_event)) {
@@ -1679,19 +1667,6 @@ int main(int argc, char** argv) {
         // The tutorial checklist panel; the pressed-keys overlay is the `keymap` HUD element.
         if (tutorial_active) {
             unbound::render::drawTutorialPanel(tutorial_view, tutorial_key_names, ui_w, ui_h);
-        }
-
-        // The tutorial's key-setup walkthrough; drawKeyPickerPanel draws nothing while
-        // `key_picker` is idle or done.
-        {
-            unbound::app::KeyPickerActions const key_picker_actions{
-                [&](bool choose_own) {
-                    unbound::app::keyPickerAnswerOffer(&key_picker, &config, choose_own);
-                },
-                [&](bool set_rest) {
-                    unbound::app::keyPickerAnswerOfferRest(&key_picker, set_rest);
-                }};
-            unbound::app::drawKeyPickerPanel(key_picker, config, ui_w, ui_h, key_picker_actions);
         }
 
         // The tutorial's WELCOME dialog and teaching popups, over the modal dim; their results

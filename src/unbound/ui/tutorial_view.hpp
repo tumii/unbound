@@ -89,11 +89,15 @@ enum class TutorialPopupKind : std::uint8_t {
     k_impulse_payload,
     k_protector,
     k_marker,
-    k_arm_weapons
+    k_arm_weapons,
+    /// The boom blaster booth's popup, titled "BOOM BLASTER"; its body names the boom blaster's
+    /// range, extension<weapon::Shockwave>(weapon::WeaponType::k_boom_blaster)->range, in whole
+    /// metres rounded down.
+    k_boom_blaster
 };
 
 /// \brief Number of TutorialPopupKind values.
-inline constexpr std::size_t k_tutorial_popup_kind_count = 7;
+inline constexpr std::size_t k_tutorial_popup_kind_count = 8;
 
 /// \brief A teaching popup: shown by the shell until dismissed, once per kind per run.
 struct TutorialPopup {
@@ -202,10 +206,6 @@ struct TutorialView {
     ///   its title and body key-substituted and free of `{`; nullopt when none is pending. A kind
     ///   is raised at most once per run.
     std::optional<TutorialPopup> popup;
-    /// \brief True exactly while the active phase is k_keys: the shell opens the key
-    ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
-    ///   finishes. Mirrors `awaiting_name`'s contract for the name dialog.
-    bool awaiting_keys = false;
     /// \brief Whether team scores and team tables show: the k_teams unlock (true once
     ///   completed). While false in a tutorial session the shell hides the score element and
     ///   draws the scoreboard as one table.

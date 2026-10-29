@@ -108,8 +108,6 @@ struct PanelFlags {
     bool settings_open = false;
     bool settings_capturing = false;
     bool loadout_screen_open = false;
-    bool key_walkthrough_capturing = false;
-    bool key_walkthrough_open = false;
     bool tutorial_dialog_open = false;
 };
 

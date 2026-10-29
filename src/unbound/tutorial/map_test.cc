@@ -730,27 +730,15 @@ std::vector<StructurePrimitive> legAWalls() {
     return walls;
 }
 
-/// \brief Whether wall `w` lies west of the leg A walls' mean x (its rider face is then its east
-///   face).
-bool westOfLegAMidline(StructurePrimitive const& w) {
+TEST(TutorialMapLegsTest, OneFlyingWallWestOfPillarAReachingAlongsideIt) {
     std::vector<StructurePrimitive> const walls = legAWalls();
-    double sum = 0.0;
-    for (StructurePrimitive const& v : walls) sum += v.center_x_mm;
-    return w.center_x_mm < sum / static_cast<double>(walls.size());
-}
-
-TEST(TutorialMapLegsTest, TwoFlyingWallsFirstEastThenWestOverlapOneMetre) {
-    std::vector<StructurePrimitive> const walls = legAWalls();
-    ASSERT_EQ(walls.size(), 2U);
-    for (StructurePrimitive const& w : walls) {
-        EXPECT_GT(w.half_z_mm, 0.0) << "the top lies above the lower edge";
-        EXPECT_GE(w.center_z_mm - w.half_z_mm, k_top_z_mm + 5000.0);
-    }
-    EXPECT_FALSE(westOfLegAMidline(walls[0]));
-    EXPECT_TRUE(westOfLegAMidline(walls[1]));
-    double const south_north_end = walls[0].center_y_mm + walls[0].half_y_mm;
-    double const north_south_end = walls[1].center_y_mm - walls[1].half_y_mm;
-    EXPECT_NEAR(south_north_end - north_south_end, 1000.0, 1.0);
+    ASSERT_EQ(walls.size(), 1U);
+    StructurePrimitive const& w = walls[0];
+    RegionAabbMm const a = zoneBox("pillar_a");
+    EXPECT_GT(w.half_z_mm, 0.0) << "the top lies above the lower edge";
+    EXPECT_GE(w.center_z_mm - w.half_z_mm, k_top_z_mm + 5000.0);
+    EXPECT_LT(w.center_x_mm + w.half_x_mm, a.min_x_mm) << "east face west of pillar A";
+    EXPECT_GT(w.center_y_mm + w.half_y_mm, a.min_y_mm - 5000.0) << "reaches alongside pillar A";
 }
 
 /// \brief The leg E orbs: spheres centred above TOP_Z.
@@ -835,14 +823,6 @@ TEST(TutorialMapLegsTest, ASpawnZoneIsLinkedToTheRoofEdge) {
                             [&](SpawnZone const& s) { return s.zone_index == index; }));
 }
 
-TEST(TutorialMapLegsTest, TheRoofZoneEndsAtTheEastMostLegAWall) {
-    std::vector<StructurePrimitive> const walls = legAWalls();
-    ASSERT_FALSE(walls.empty());
-    double east = walls.front().center_x_mm + walls.front().half_x_mm;
-    for (StructurePrimitive const& w : walls) east = std::max(east, w.center_x_mm + w.half_x_mm);
-    EXPECT_NEAR(zoneBox("roof").max_x_mm, east, 1.0);
-}
-
 /// \brief The spawn zone linked to the course zone `name`, or null.
 SpawnZone const* spawnZoneFor(std::string_view name) {
     auto const index = static_cast<std::int32_t>(&zoneNamed(name) - tutorialMap().zones.data());
@@ -917,39 +897,35 @@ TEST(TutorialMapLegsTest, TheRoofEdgeSpawnZoneComesBeforeTheRoofsThatHoldsIt) {
 // The rider starts 1 m off the rider face drifting north along it and 2 m/s toward it: the side
 // key alone gives an airborne body no sideways speed, so without the drift no wall is reached.
 // Every suit locks, so the legs can be redone in any suit.
-TEST(TutorialMapPhysicsTest, EveryLegAWallLocksARiderOfEverySuitDriftingAlongAndTowardIt) {
+TEST(TutorialMapPhysicsTest, TheLegAWallLocksARiderOfEverySuitDriftingAlongAndTowardItsEastFace) {
     std::vector<StructurePrimitive> const walls = legAWalls();
-    ASSERT_EQ(walls.size(), 2U);
+    ASSERT_EQ(walls.size(), 1U);
+    StructurePrimitive const& w = walls[0];
+    double const face_x = w.center_x_mm + w.half_x_mm;
     for (suit::SuitType const suit : k_suits) {
-        for (std::size_t i = 0; i < walls.size(); ++i) {
-            StructurePrimitive const& w = walls[i];
-            bool const west = westOfLegAMidline(w);
-            double const face_x = west ? w.center_x_mm + w.half_x_mm : w.center_x_mm - w.half_x_mm;
-            course_dims::Maneuver m;
-            m.suit = suit;
-            m.airborne = true;
-            m.feet_x_mm = std::llround(face_x + (west ? 1000.0 : -1000.0));
-            m.feet_y_mm = std::llround(w.center_y_mm - w.half_y_mm + 1000.0);
-            m.feet_z_mm = std::llround(w.center_z_mm - w.half_z_mm + 2000.0);
-            m.start_vy_mm_s = 10000;
-            m.start_vx_mm_s = west ? -2000 : 2000;
-            m.yaw = yawToQuantum(std::numbers::pi / 2);
-            m.max_ticks = 100;
-            std::vector<course_dims::Sample> const samples = course_dims::runScripted(
-                tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
-                    PlayerInputState in;
-                    in.controls.view_yaw = m.yaw;
-                    in.controls.move_forward = true;
-                    in.controls.ski_held = true;
-                    in.controls.attach_held = true;
-                    in.controls.move_left = west;
-                    in.controls.move_right = !west;
-                    return in;
-                });
-            EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
-                                    [](course_dims::Sample const& s) { return s.ski_locked; }))
-                << "wall " << i << " suit " << static_cast<int>(suit);
-        }
+        course_dims::Maneuver m;
+        m.suit = suit;
+        m.airborne = true;
+        m.feet_x_mm = std::llround(face_x + 1000.0);
+        m.feet_y_mm = std::llround(w.center_y_mm - w.half_y_mm + 1000.0);
+        m.feet_z_mm = std::llround(w.center_z_mm - w.half_z_mm + 2000.0);
+        m.start_vy_mm_s = 10000;
+        m.start_vx_mm_s = -2000;
+        m.yaw = yawToQuantum(std::numbers::pi / 2);
+        m.max_ticks = 100;
+        std::vector<course_dims::Sample> const samples = course_dims::runScripted(
+            tutorialMap(), m, [&](std::int32_t, course_dims::Sample const&) {
+                PlayerInputState in;
+                in.controls.view_yaw = m.yaw;
+                in.controls.move_forward = true;
+                in.controls.ski_held = true;
+                in.controls.attach_held = true;
+                in.controls.move_left = true;
+                return in;
+            });
+        EXPECT_TRUE(std::any_of(samples.begin(), samples.end(),
+                                [](course_dims::Sample const& s) { return s.ski_locked; }))
+            << "suit " << static_cast<int>(suit);
     }
 }
 
