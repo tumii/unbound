@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+
 // ui/tutorial_view.hpp's own pure functions: substituteKeyNames' placeholder grammar.
 namespace unbound::ui {
 namespace {
@@ -167,6 +169,14 @@ TEST(SubstituteKeyNamesTest, ForwardPlaceholderTakesTheForwardName) {
     TutorialKeyNames names = sampleNames();
     names.forward = "W";
     EXPECT_EQ(substituteKeyNames("Hold {forward} along it.", names), "Hold W along it.");
+}
+
+// tutorialPopupOffersQuit: the course-end popup alone offers a Quit answer.
+TEST(TutorialPopupOffersQuitTest, OnlyTheCompletePopupOffersQuit) {
+    for (std::size_t k = 0; k < k_tutorial_popup_kind_count; ++k) {
+        auto const kind = static_cast<TutorialPopupKind>(k);
+        EXPECT_EQ(tutorialPopupOffersQuit(kind), kind == TutorialPopupKind::k_complete) << k;
+    }
 }
 
 }  // namespace

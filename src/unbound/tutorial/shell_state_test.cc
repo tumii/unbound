@@ -243,6 +243,92 @@ bool dismissedIn(TutorialShell const& shell, ui::TutorialPopupKind kind) {
     return shell.appState().popups_dismissed[static_cast<std::size_t>(kind)];
 }
 
+// -- the completion popup's Quit answer ---------------------------------------------------------
+
+ShellEvents quitAt(std::int64_t now_ns, bool dismissed = false) {
+    ShellEvents events = at(now_ns, dismissed);
+    events.popup_quit = true;
+    return events;
+}
+
+TEST(TutorialShellQuitTest, AQuitOutsideTheTutorialDoesNothing) {
+    TutorialShell shell;
+    SessionView view;
+    view.tutorial = std::nullopt;
+    TutorialShellActions const actions = shell.update(view, quitAt(0));
+    EXPECT_FALSE(actions.quit_game);
+    EXPECT_TRUE(allFalse(actions));
+}
+
+TEST(TutorialShellQuitTest, AQuitBeforeTheMinimumOpenTimeIsIgnored) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_complete);
+    std::int64_t const t0 = 1'000;
+    shell.update(view, at(t0));
+    EXPECT_FALSE(shell.update(view, quitAt(t0 + ui::k_tutorial_popup_min_open_ns - 1)).quit_game);
+    ASSERT_TRUE(shell.currentPopup().has_value());
+    EXPECT_EQ(shell.currentPopup()->kind, ui::TutorialPopupKind::k_complete);
+    EXPECT_FALSE(dismissedIn(shell, ui::TutorialPopupKind::k_complete));
+}
+
+// Exactly k_tutorial_popup_min_open_ns after first sight counts as dismissible.
+TEST(TutorialShellQuitTest, AQuitAtTheMinimumOpenTimeIsTakenOnce) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_complete);
+    std::int64_t const t0 = 1'000;
+    shell.update(view, at(t0));
+    EXPECT_TRUE(shell.update(view, quitAt(t0 + ui::k_tutorial_popup_min_open_ns)).quit_game);
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_complete));
+    EXPECT_FALSE(shell.update(view, quitAt(t0 + 2 * ui::k_tutorial_popup_min_open_ns)).quit_game);
+}
+
+TEST(TutorialShellQuitTest, AQuitOnAKindThatDoesNotOfferQuitIsIgnored) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_shield);
+    std::int64_t const t0 = 1'000;
+    shell.update(view, at(t0));
+    EXPECT_FALSE(shell.update(view, quitAt(t0 + ui::k_tutorial_popup_min_open_ns)).quit_game);
+    ASSERT_TRUE(shell.currentPopup().has_value());
+    EXPECT_EQ(shell.currentPopup()->kind, ui::TutorialPopupKind::k_shield);
+    EXPECT_FALSE(dismissedIn(shell, ui::TutorialPopupKind::k_shield));
+}
+
+TEST(TutorialShellQuitTest, QuitAndDismissTogetherQuit) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_complete);
+    std::int64_t const t0 = 1'000;
+    shell.update(view, at(t0));
+    TutorialShellActions const actions =
+        shell.update(view, quitAt(t0 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    EXPECT_TRUE(actions.quit_game);
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_complete));
+}
+
+TEST(TutorialShellQuitTest, ADismissOnTheCompletePopupRoamsOnWithoutQuitting) {
+    TutorialShell shell;
+    SessionView const view = popupView(ui::TutorialPopupKind::k_complete);
+    std::int64_t const t0 = 1'000;
+    shell.update(view, at(t0));
+    TutorialShellActions const actions =
+        shell.update(view, at(t0 + ui::k_tutorial_popup_min_open_ns, /*dismissed=*/true));
+    EXPECT_FALSE(actions.quit_game);
+    EXPECT_FALSE(shell.currentPopup().has_value());
+    EXPECT_TRUE(dismissedIn(shell, ui::TutorialPopupKind::k_complete));
+}
+
+// The k_complete popup arrives with the first completed view: the completion is written on that
+// first call.
+TEST(TutorialShellQuitTest, TheFirstCompletedViewWithTheCompletePopupWritesCompletion) {
+    TutorialShell shell;
+    SessionView view = popupView(ui::TutorialPopupKind::k_complete);
+    view.tutorial->completed = true;
+    TutorialShellActions const first = shell.update(view, at(1'000));
+    EXPECT_TRUE(first.write_completion);
+    EXPECT_FALSE(first.quit_game);
+}
+
 TEST(TutorialShellPopupTest, PopupsDismissedTurnsTrueExactlyWhenADismissIsTaken) {
     TutorialShell shell;
     SessionView const view = popupView(ui::TutorialPopupKind::k_protector);

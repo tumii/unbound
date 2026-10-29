@@ -625,6 +625,66 @@ TEST(ConfigServerTest, PageIdsAreUnique) {
     });
 }
 
+// The quit control sits once in the top bar, after the player plate; the actions row holds none.
+TEST(ConfigServerTest, PageQuitButtonSitsOnceInTheTopBarAfterThePlayerPlate) {
+    std::string const config_dir = tempConfigDir("config_server_test_panel_quit");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::string const quit_id = "id=\"panel-quit\"";
+        std::size_t const quit = page->find(quit_id);
+        ASSERT_NE(quit, std::string::npos);
+        EXPECT_EQ(page->find(quit_id, quit + 1), std::string::npos) << "panel-quit occurs twice";
+        std::size_t const plate = page->find("id=\"player-plate\"");
+        ASSERT_NE(plate, std::string::npos);
+        EXPECT_GT(quit, plate);
+        std::size_t const header_end = page->find("</header>");
+        ASSERT_NE(header_end, std::string::npos);
+        EXPECT_LT(quit, header_end);
+        std::string const tag = tagAround(*page, quit);
+        EXPECT_NE(tag.find("aria-label=\"quit panel\""), std::string::npos) << tag;
+        EXPECT_NE(tag.find("title=\"quit panel\""), std::string::npos) << tag;
+    });
+}
+
+TEST(ConfigServerTest, PageActionsRowHoldsNoQuitControl) {
+    std::string const config_dir = tempConfigDir("config_server_test_actions_no_quit");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        std::size_t const actions = page->find("id=\"actions\"");
+        ASSERT_NE(actions, std::string::npos);
+        std::size_t const open = page->rfind('<', actions);
+        std::size_t const name_end = page->find_first_of(" >", open);
+        std::string const tag_name = page->substr(open + 1, name_end - open - 1);
+        std::size_t const close = page->find("</" + tag_name + ">", actions);
+        ASSERT_NE(close, std::string::npos);
+        std::string const body = page->substr(actions, close - actions);
+        EXPECT_EQ(body.find("quitPanel("), std::string::npos) << body;
+    });
+}
+
+TEST(ConfigServerTest, PageCarriesTheQuitConfirmAndTheClosedText) {
+    std::string const config_dir = tempConfigDir("config_server_test_quit_texts");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("Quit the panel? This also closes every game and server started from "
+                             "it."),
+                  std::string::npos);
+        EXPECT_NE(page->find("You can close this tab."), std::string::npos);
+    });
+}
+
+TEST(ConfigServerTest, PageRefreshesOnVisibilityChange) {
+    std::string const config_dir = tempConfigDir("config_server_test_visibility");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("visibilitychange"), std::string::npos);
+    });
+}
+
 // The info page's wordmark holds one hidden inline SVG and no text; its ids are unique
 // (config_server.hpp's GET /info doc).
 TEST(ConfigServerTest, InfoPageWordmarkIsOneHiddenSvgAndIdsAreUnique) {
