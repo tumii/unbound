@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_python//python:defs.bzl", "py_binary")
 
 # Read by the logo generator's tests in //tools/logo.
 exports_files(
@@ -41,6 +42,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
         "//src/unbound/render:hud_layout",
         "//src/unbound/config:loadout_config",
@@ -81,7 +83,7 @@ genrule(
         "info.html",
         "info_page_html.hpp",
     ],
-    cmd = "python3 $(location info_page/make_info_page.py) --strict" +
+    cmd = "$(execpath :make_info_page) --strict" +
           " --template $(location info_page/info_page.html)" +
           " --timeline $(location info_page/timeline.json)" +
           " --logo-hpp $(location logo_svg.hpp)" +
@@ -89,7 +91,13 @@ genrule(
           " --design $(locations //guidance:design_docs)" +
           " --out-html $(location info.html)" +
           " --out-hpp $(location info_page_html.hpp)",
-    tools = ["info_page/make_info_page.py"],
+    tools = [":make_info_page"],
+)
+
+py_binary(
+    name = "make_info_page",
+    srcs = ["info_page/make_info_page.py"],
+    main = "info_page/make_info_page.py",
 )
 
 # The configure page (GET /), embedded verbatim as k_config_page_html.
@@ -97,10 +105,16 @@ genrule(
     name = "config_page",
     srcs = ["config_page/config_page.html"],
     outs = ["config_page_html.hpp"],
-    cmd = "python3 $(location config_page/embed_html.py)" +
+    cmd = "$(execpath :embed_html)" +
           " --in $(location config_page/config_page.html)" +
           " --out $@ --name k_config_page_html",
-    tools = ["config_page/embed_html.py"],
+    tools = [":embed_html"],
+)
+
+py_binary(
+    name = "embed_html",
+    srcs = ["config_page/embed_html.py"],
+    main = "config_page/embed_html.py",
 )
 
 # The model viewer's shot description: the panel's text form and the client's --model-shot argv.
@@ -170,6 +184,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/overview",
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
         "//src/unbound/replay:codec",
         "//src/unbound/replay:format",

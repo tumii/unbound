@@ -11,6 +11,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 
 // The RFC 6455 transport behind the Channel interface: non-blocking handshake

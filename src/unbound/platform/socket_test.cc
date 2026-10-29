@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "src/unbound/net/udp_channel.hpp"
+#include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 
 namespace unbound::platform {

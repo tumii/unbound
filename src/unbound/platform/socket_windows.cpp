@@ -1,9 +1,10 @@
-// WIN32_LEAN_AND_MEAN (from :socket_types' defines) keeps <windows.h> from
-// pulling in the legacy <winsock.h> that would otherwise clash with
-// <winsock2.h>, so the two may appear in either order; <windows.h> is needed
-// here for FormatMessageA/LocalFree.
+// socket_os.hpp first: it sets NOMINMAX and WIN32_LEAN_AND_MEAN before any
+// Windows header, and WIN32_LEAN_AND_MEAN keeps <windows.h> from pulling in the
+// legacy <winsock.h> that would clash with <winsock2.h>.
+#include "src/unbound/platform/socket_os.hpp"
+
+// <windows.h> is needed here for FormatMessageA/LocalFree.
 #include <windows.h>
-#include <winsock2.h>
 
 // These three need <winsock2.h> already included (a separate include block so
 // clang-format's alphabetical sort never hoists them above it).
