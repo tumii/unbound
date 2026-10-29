@@ -2849,5 +2849,55 @@ TEST(GameConfigTest, MaxRenderFpsNonFiniteKeepsTheDefaultWithOneNote) {
     }
 }
 
+// ui_scale_percent is an integer in [k_min_ui_scale_percent, k_max_ui_scale_percent], default
+// 100; out-of-range or non-integer values keep the default and warn.
+TEST(GameConfigTest, UiScalePercentDefaultsTo100AndParsesBothBounds) {
+    EXPECT_EQ(GameConfig{}.ui_scale_percent, 100);
+    for (int const edge : {k_min_ui_scale_percent, k_max_ui_scale_percent}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("ui_scale_percent = " + std::to_string(edge) + "\n", &warnings)
+                      .ui_scale_percent,
+                  edge);
+        EXPECT_TRUE(warnings.empty()) << edge;
+    }
+}
+
+TEST(GameConfigTest, UiScalePercentOutOfRangeOrNonIntegerWarnsAndKeepsTheDefault) {
+    for (std::string const bad :
+         {std::to_string(k_min_ui_scale_percent - 1), std::to_string(k_max_ui_scale_percent + 1),
+          std::string("abc"), std::string("1.5")}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("ui_scale_percent = " + bad + "\n", &warnings).ui_scale_percent,
+                  GameConfig{}.ui_scale_percent)
+            << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
+TEST(GameConfigTest, UiScalePercentRoundTripsThroughSerializeGameConfig) {
+    for (int const value : {k_min_ui_scale_percent, 125, k_max_ui_scale_percent}) {
+        GameConfig custom;
+        custom.ui_scale_percent = value;
+        std::vector<std::string> warnings;
+        GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+        EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+        EXPECT_EQ(round.ui_scale_percent, value);
+    }
+}
+
+TEST(GameConfigTest, UiScalePercentDescriptorIsAGraphicsIntWithTheDocumentedRange) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "ui_scale_percent") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_FALSE(field.advanced);
+        IntField const* spec = std::get_if<IntField>(&field.spec);
+        ASSERT_NE(spec, nullptr);
+        EXPECT_EQ(spec->min, k_min_ui_scale_percent);
+        EXPECT_EQ(spec->max, k_max_ui_scale_percent);
+        return;
+    }
+    FAIL() << "ui_scale_percent missing from the descriptor table";
+}
+
 }  // namespace
 }  // namespace unbound

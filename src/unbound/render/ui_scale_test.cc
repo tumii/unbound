@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 // uiViewport's contract: the scale follows the square root of the reference ratio above it, capped
 // by the largest step multiple not above the ratio; the logical size truncates back to the
@@ -98,6 +100,37 @@ TEST(UiViewportTest, ScaleNeverDecreasesWhenASideOrThePercentGrows) {
                 EXPECT_GE(uiViewport(w + 37, h, p).scale, s) << w << "x" << h;
                 EXPECT_GE(uiViewport(w, h + 23, p).scale, s) << w << "x" << h;
                 EXPECT_GE(uiViewport(w, h, p + 25).scale, s) << w << "x" << h;
+            }
+        }
+    }
+}
+
+TEST(UiViewportTest, APercentBelowNeutralShrinksTheScaleAtLargeDrawablesButNotBelowOneStep) {
+    for (auto const [w, h] :
+         std::vector<std::pair<int, int>>{{1920, 1080}, {2560, 1440}, {3840, 2160}}) {
+        EXPECT_LT(uiViewport(w, h, 50).scale, uiViewport(w, h, k_ui_scale_percent_neutral).scale)
+            << w << "x" << h;
+    }
+    EXPECT_GE(uiViewport(1280, 720, 50).scale, k_ui_scale_step);
+}
+
+TEST(UiViewportTest, BelowTheReferenceTheScaleIsTheCapAtNeutral) {
+    for (auto const [w, h] : std::vector<std::pair<int, int>>{
+             {640, 360}, {1152, 864}, {1000, 700}, {1279, 720}, {320, 180}}) {
+        float const cap =
+            k_ui_scale_step * static_cast<float>(std::max(1, std::min(w / 320, h / 180)));
+        EXPECT_FLOAT_EQ(uiViewport(w, h, k_ui_scale_percent_neutral).scale, cap) << w << "x" << h;
+    }
+}
+
+TEST(UiViewportTest, ScaleNeverDecreasesAcrossEveryPercentUpToTheTop) {
+    for (int w = 320; w <= 3840; w += 97) {
+        for (int h = 180; h <= 2160; h += 61) {
+            float prev = 0.0f;
+            for (int p : {50, 75, 100, 125, 150, 200}) {
+                float const s = uiViewport(w, h, p).scale;
+                EXPECT_GE(s, prev) << w << "x" << h << " " << p;
+                prev = s;
             }
         }
     }

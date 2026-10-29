@@ -409,13 +409,12 @@ TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
 // Smoke: the 1080p display step on the shipped default set (what a new player set starts from),
 // then the HUD the app lays out at that screen's logical viewport (weapons backdrop at a heavy's
 // six rows).
-TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
+void expectShippedHudHasNoOverlapAfterDisplaySetup(int w, int h, int percent) {
+    SCOPED_TRACE(std::to_string(w) + "x" + std::to_string(h) + " at " + std::to_string(percent));
     GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
     GameConfig const out =
-        applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high,
-                          render::k_ui_scale_percent_neutral);
-    render::UiViewport const ui =
-        render::uiViewport(1920, 1080, render::k_ui_scale_percent_neutral);
+        applyDisplaySetup(shipped, w, h, WindowMode::k_borderless, DetailLevel::k_high, percent);
+    render::UiViewport const ui = render::uiViewport(w, h, percent);
     render::HudLayout const layout = render::parseHudLayout(linesWithPrefix(out, "hud_element_"));
     EXPECT_TRUE(layout.errors.empty());
     float const six_rows_h =
@@ -456,6 +455,43 @@ TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
             bool const overlap =
                 p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
             EXPECT_FALSE(overlap) << a.name << " overlaps " << b.name;
+        }
+    }
+}
+
+TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
+    expectShippedHudHasNoOverlapAfterDisplaySetup(1920, 1080, render::k_ui_scale_percent_neutral);
+}
+
+// Smoke: the same check at 4K, at the neutral percent and at half of it (a larger logical
+// viewport).
+TEST(ApplyDisplaySetupTest, SmokeFourKHudHasNoOverlapAtNeutralAndHalfPercent) {
+    expectShippedHudHasNoOverlapAfterDisplaySetup(3840, 2160, render::k_ui_scale_percent_neutral);
+    expectShippedHudHasNoOverlapAfterDisplaySetup(3840, 2160, 50);
+}
+
+TEST(ApplyDisplaySetupTest, UiScalePercentIsStoredAsGiven) {
+    for (int const p : {k_min_ui_scale_percent, 75, render::k_ui_scale_percent_neutral, 125,
+                        k_max_ui_scale_percent}) {
+        GameConfig const out = applyDisplaySetup(GameConfig{}, 1920, 1080, WindowMode::k_windowed,
+                                                 DetailLevel::k_medium, p);
+        EXPECT_EQ(out.ui_scale_percent, p);
+    }
+}
+
+TEST(ApplyDisplaySetupTest, HudLinesFitTheLogicalViewportOfTheGivenPercent) {
+    GameConfig const input = customized();
+    for (int const p : {50, render::k_ui_scale_percent_neutral, 150}) {
+        GameConfig const out =
+            applyDisplaySetup(input, 3840, 2160, WindowMode::k_borderless, DetailLevel::k_high, p);
+        render::UiViewport const ui = render::uiViewport(3840, 2160, p);
+        EXPECT_EQ(
+            linesWithPrefix(out, "hud_element_"),
+            render::fitHudLines(linesWithPrefix(input, "hud_element_"), ui.width, ui.height).lines)
+            << p;
+        for (ConfigSection const domain :
+             domainsExcept({ConfigSection::k_graphics, ConfigSection::k_hud})) {
+            EXPECT_FALSE(domainDiffers(domain, out, input)) << configSectionName(domain);
         }
     }
 }

@@ -809,5 +809,16 @@ TEST(OpenConfigMenuTest, ClosesTheQuitConfirmAndKeepsHosting) {
     }
 }
 
+// The UI scale is fixed at launch: fieldAppliesLive's \detail lists it among the graphics keys that
+// need a relaunch.
+TEST(ConfigMenuFieldAppliesLiveTest, UiScalePercentNeedsARelaunch) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "ui_scale_percent") continue;
+        EXPECT_FALSE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "ui_scale_percent missing from the descriptor table";
+}
+
 }  // namespace
 }  // namespace unbound::app
