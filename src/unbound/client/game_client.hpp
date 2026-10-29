@@ -138,8 +138,10 @@ class GameClient {
     ///   local ticks.
     /// \detail Remote agents step with default controls, so their laser would read as not shown;
     ///   every remote agent's `look.laser_mark` is therefore the one of the last applied snapshot
-    ///   (empty before the first snapshot and for an agent absent from it), carried through every
-    ///   predicted and replayed tick. Only the local agent's mark is predicted by stepWorld.
+    ///   (empty for an agent absent from it), carried through every predicted and replayed tick.
+    ///   Before any snapshot has been applied, state() holds the constructor's `initial` world
+    ///   with its marks as given until the first predict(), which clears every remote mark. Only
+    ///   the local agent's mark is predicted by stepWorld.
     WorldState const& state() const { return m_world; }
 
     /// \brief The world of the newest applySnapshot call as passed in (before the reconciliation

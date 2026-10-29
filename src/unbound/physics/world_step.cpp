@@ -471,9 +471,10 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(round);
     }
 
-    // The marker pass: every alive marker turret picks the closest visible
-    // hostile agent in range from this tick's post-step agents, turns toward it and marks whichever
-    // hostile agent its beam rests on.
+    // The marker pass: every alive agent with its laser shown records the agent its laser rests
+    // on (all queries read this tick's post-step agents before any mark is written); then every
+    // alive marker turret picks the closest visible hostile agent in range, turns toward it and
+    // marks whichever hostile agent its beam rests on.
     std::vector<std::optional<std::uint64_t>> laser_marks(next.agents.size());
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState const& agent = next.agents[i];
