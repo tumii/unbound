@@ -27,7 +27,6 @@ namespace unbound::shell {
 enum class RouteConsumer : std::uint8_t {
     k_none,             ///< nobody past ImGui (or not even ImGui, see EventRoute)
     k_quit,             ///< the window's close request
-    k_key_walkthrough,  ///< the capturing key walkthrough (app feeds it the raw event)
     k_binding_capture,  ///< the settings menu's keybind capture (app feeds it the raw event)
     k_chat_field,       ///< the open chat field (ImGui's text field has it)
     k_dialog,           ///< an open tutorial dialog (ImGui has it)
@@ -254,9 +253,8 @@ struct RoutingState {
 ///   spawn_release_ready; "no kill-cam shown" tests killcam_on only; "any playback" is
 ///   replay_playback_active; "the after-death view" is killcam_on || death_zoom_active; "ImGui
 ///   wanting the mouse" is in.imgui.want_capture_mouse and "ImGui text input" is
-///   in.imgui.want_text_input. "No panel open" means panels.key_walkthrough_open,
-///   panels.settings_open and panels.loadout_screen_open are all false; "neither panel open"
-///   means settings_open and loadout_screen_open are both false (the walkthrough not tested).
+///   in.imgui.want_text_input. "No panel open" and "neither panel open" both mean
+///   panels.settings_open and panels.loadout_screen_open are both false.
 ///   panels.tutorial_dialog_open is never one of these panels: it acts only in k_start.
 struct RouteContext {
     PanelFlags panels;
@@ -367,7 +365,7 @@ struct EventRoute {
 /// \brief Whether the voice menu may be open: app_mode k_playing; not in a replay
 ///   (in.session->replay_mode) and no playback (replay_playback_active, live_playback); not
 ///   spectating and not in debug spectate; no after-death view (killcam_on, death_zoom_active);
-///   no panel open (key walkthrough, settings, loadout screen) and no tutorial dialog; the chat
+///   no panel open (settings, loadout screen) and no tutorial dialog; the chat
 ///   field closed (state.chat_input_open). Pure.
 /// \pre in.session is non-null.
 [[nodiscard]] bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
@@ -381,10 +379,9 @@ void beginRouteFrame(RoutingState& state);
 ///   context.play_release_bindings are non-null.
 /// \detail The handlers, in order (each `continue`s to the next unless it says it ends the event):
 ///   - k_start: first, a key up removes its key from voice_menu_keys, whichever later handler
-///     (chat field, dialog, walkthrough, ...) consumes it. A QuitEvent goes to k_quit and ends. A
+///     (chat field, dialog, ...) consumes it. A QuitEvent goes to k_quit and ends. A
 ///     text event after a chat key opened the field this frame has forward_to_imgui false, consumer
-///     k_none, and ends. A capturing key walkthrough (panels.key_walkthrough_capturing) takes every
-///     event (k_key_walkthrough, no command). An open chat field takes key downs and ups, text and
+///     k_none, and ends. An open chat field takes key downs and ups, text and
 ///     button downs (k_chat_field); Escape down closes it (chat_input_open false, CloseChat). An
 ///     open tutorial dialog takes the same kinds except an Escape down (k_dialog, no command).
 ///   - k_voice_menu: a key up goes on (k_start already released it). While the
@@ -396,7 +393,7 @@ void beginRouteFrame(RoutingState& state);
 ///     non-repeat key down (no letter, or VoiceMenuMiss) closes the menu and goes on. Button,
 ///     motion, wheel and text events go on and leave the menu as it is. Captured events have
 ///     consumer k_shell. A key is added to voice_menu_keys at most once.
-///   - k_chat_open: a chat or team-chat key down, outside a replay and with no walkthrough,
+///   - k_chat_open: a chat or team-chat key down, outside a replay and with no
 ///     settings menu or loadout screen open. During the after-death view the press goes through
 ///     classifyKillCamInput (no HUD, no button, body_held = body_waiting): anything but k_skip ends
 ///     the event without a command, k_skip gives KillCamSkip and resumes at k_chat_open_after_skip,
@@ -421,33 +418,33 @@ void beginRouteFrame(RoutingState& state);
 ///     the body is ready); a left press on the button with the body ready and the mouse not
 ///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
 ///     SpawnNow (ready) or LatchSpawnRelease and goes on.
-///   - k_loadout_escape: Escape down on the open loadout screen, no walkthrough open, ends the
+///   - k_loadout_escape: Escape down on the open loadout screen ends the
 ///   event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_spawn_screen_escape: Escape down on the spawn screen with no panel open ends the event
 ///     (SpawnScreenExit{k_escape} unless a repeat).
-///   - k_open_menu: the menu key down, not a repeat, no walkthrough open, loadout screen closed:
+///   - k_open_menu: the menu key down, not a repeat, loadout screen closed:
 ///   CloseSettings or
 ///     OpenSettings.
 ///   - k_loadout_screen: the loadout key down outside a replay, outside the tutorial or with
-///     tutorial_loadout_screen, no walkthrough open, settings closed: ToggleLoadoutScreen; a
+///     tutorial_loadout_screen, settings closed: ToggleLoadoutScreen; a
 ///     repeat gives nothing.
-///   - k_loadout_rows: keys 1-9 down on the open loadout screen, no walkthrough open, settings
+///   - k_loadout_rows: keys 1-9 down on the open loadout screen, settings
 ///     closed: SelectLoadoutRow.
 ///   - k_screenshot: the screenshot key down: Screenshot.
-///   - k_replay_keys: outside a replay, no walkthrough open, no ImGui text input, a non-repeat
+///   - k_replay_keys: outside a replay, no ImGui text input, a non-repeat
 ///   down: ReplayKey per
 ///     matching replay binding.
-///   - k_time_scale: local play, no walkthrough open, a non-repeat down: TimeScaleKey per matching
+///   - k_time_scale: local play, a non-repeat down: TimeScaleKey per matching
 ///   time-scale binding.
 ///   - k_playback: in a replay or while live_playback (a live rewind buffer plays outside a
-///     replay), no walkthrough open, settings closed, no ImGui text input, a non-repeat down:
+///     replay), settings closed, no ImGui text input, a non-repeat down:
 ///     PlaybackKey per matching playback binding, in this order: time_faster k_faster,
 ///     time_slower k_slower, time_reset k_reset, time_pause k_toggle_pause, replay_back k_back,
 ///     replay_forward k_forward, replay_start k_start, replay_end k_end; `shift` is Shift held.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
-///   - k_tutorial_respawn: the respawn key down in the tutorial, no walkthrough, settings closed,
+///   - k_tutorial_respawn: the respawn key down in the tutorial, settings closed,
 ///     not a repeat: SuicideKey.
 ///   - k_respawn: the respawn key down, not a repeat, outside a replay and the tutorial, no panel
 ///     open, not connecting: RespawnKey.
@@ -492,7 +489,7 @@ void beginRouteFrame(RoutingState& state);
 ///   - k_right_release: any right release: MapPanEnd.
 ///   - k_left_release: any left release: ScrubRelease.
 ///   - k_map_pan: a motion while map_pan_active: MapPan with the motion's delta; ends.
-///   Every handler with a walkthrough gate reads panels.key_walkthrough_open. A handler that
+///   A handler that
 ///   gives commands returns them with `resume` at the next handler, except where the list says
 ///   it ends. The consumer is k_shell for any event that reaches k_chat_open. Pure apart from
 ///   `state`.

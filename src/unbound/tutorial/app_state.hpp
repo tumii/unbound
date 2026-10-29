@@ -9,8 +9,8 @@
 #include "unbound/game/loadout.hpp"
 
 // What the shell tells the tutorial director every frame: the view kind on screen, the player's
-// name once given, the current key names, whether the key walkthrough is done, and the loadout
-// screen's visit and picks.
+// name once given, the current key names, and the loadout screen's visit and
+// picks.
 namespace unbound::tutorial {
 
 /// \brief The view kind the shell is showing, published to the director every frame.
@@ -25,9 +25,6 @@ struct TutorialAppState {
     bool name_answered = false;
     std::string player_name;
     ui::TutorialKeyNames key_names;
-    /// \brief Set by the shell the frame the key walkthrough finished AND the player's own
-    ///   config was written to disk; stays true. The k_keys phase's completion rule.
-    bool keys_configured = false;
     /// \brief Set by the shell the first frame the loadout screen closes after having been open;
     ///   stays true. The k_loadout phase's completion rule.
     bool loadout_screen_visited = false;

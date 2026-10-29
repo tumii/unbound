@@ -203,10 +203,6 @@ struct TutorialView {
     ///   its title and body key-substituted and free of `{`; nullopt when none is pending. A kind
     ///   is raised at most once per run.
     std::optional<TutorialPopup> popup;
-    /// \brief True exactly while the active phase is k_keys: the shell opens the key
-    ///   walkthrough (app/key_picker.hpp) on the rising edge and keeps it open until it
-    ///   finishes. Mirrors `awaiting_name`'s contract for the name dialog.
-    bool awaiting_keys = false;
     /// \brief Whether team scores and team tables show: the k_teams unlock (true once
     ///   completed). While false in a tutorial session the shell hides the score element and
     ///   draws the scoreboard as one table.

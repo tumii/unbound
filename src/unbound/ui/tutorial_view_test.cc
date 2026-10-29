@@ -116,13 +116,6 @@ TEST(TutorialViewTest, DefaultConstructionHidesEnergyAndHealthBarsAndIsNotAwaiti
     EXPECT_FALSE(view.awaiting_name);
 }
 
-// awaiting_keys mirrors awaiting_name's own contract: not set before a
-// director has ever run.
-TEST(TutorialViewTest, DefaultConstructionIsNotAwaitingKeys) {
-    TutorialView const view;
-    EXPECT_FALSE(view.awaiting_keys);
-}
-
 // -- tutorialNameFromInput -----------------------------------------------------------------------
 
 TEST(TutorialNameFromInputTest, TrimsSurroundingWhitespace) {

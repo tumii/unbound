@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/shell/session_datums.hpp"
@@ -24,11 +23,10 @@
 namespace unbound::app {
 
 /// \brief One frame's facts the tutorial front end needs beside the published SessionView.
-/// \detail `key_walkthrough_finished`: the key picker's stage is k_done this frame. `view`: the
-///   view the shell renders (k_side_2d in the 2D backend, else side/third/first by the 3D view
+/// \detail `view`: the view the shell renders (k_side_2d in the 2D backend, else side/third/first
+/// by the 3D view
 ///   mode). `now_ns`: monotonic frame time, non-decreasing across calls.
 struct TutorialFrameFacts {
-    bool key_walkthrough_finished = false;
     tutorial::TutorialViewKind view = tutorial::TutorialViewKind::k_side_2d;
     ui::TutorialKeyNames key_names;
     std::int64_t now_ns = 0;
@@ -74,18 +72,13 @@ class TutorialFrontEnd {
     ///     configNameFromPlayerName(name)). On success that slug becomes the run's config set
     ///     ("[tutorial] config '<slug>' is now active"); on failure "[tutorial] could not write
     ///     config '<slug>' -- this session only". Either way `*config` becomes the fresh set.
-    ///   open_key_picker: keyPickerBegin(key_picker).
-    ///   save_keys: the input domain of `*config` is saved into the run's config set when there is
-    ///     one ("[tutorial] keys saved into config '<slug>'"), else "[tutorial] no config of your
-    ///     own -- keys apply for this session only".
     ///   write_completion: config->tutorial_completed = 1, then the player domain is saved into
     ///     the run's config set when there is one; "[tutorial] complete -- free play unlocked".
-    /// \return true iff install_player_config or save_keys fired this frame (the caller
-    ///   re-applies its bindings).
-    /// \pre begin returned no problem; `config` and `key_picker` non-null.
+    /// \return true iff install_player_config fired this frame (the caller re-applies its
+    ///   bindings).
+    /// \pre begin returned no problem; `config` non-null.
     [[nodiscard]] bool update(SessionView const& view, TutorialFrameFacts const& facts,
-                              std::string const& config_dir, GameConfig* config,
-                              KeyPickerState* key_picker);
+                              std::string const& config_dir, GameConfig* config);
 
     /// \brief TutorialShell::dialogOpen of this run.
     [[nodiscard]] bool dialogOpen() const;

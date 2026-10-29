@@ -521,7 +521,6 @@ class Frame {
         owners.config_menu_open = m_panels.settings_open;
         owners.loadout_screen_open = m_panels.loadout_screen_open;
         owners.chat_open = m_s.routing.chat_input_open;
-        owners.key_picker_open = m_panels.key_walkthrough_open;
         owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         owners.fly_active = cameras.debug_spectate;
         owners.spectating = cameras.spectating;
@@ -560,7 +559,6 @@ class Frame {
         look_context.chat_input_open = m_s.routing.chat_input_open;
         look_context.panels.settings_open = m_panels.settings_open;
         look_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
-        look_context.panels.key_walkthrough_open = m_panels.key_walkthrough_open;
         look_context.supports_mouselook = m_in.supports_mouselook;
         look_context.relative_mouse = m_relative_mouse;
         look_context.mouse_dx = mode_switched ? 0.0F : m_in.mouse_dx;
@@ -578,7 +576,6 @@ class Frame {
         controls_context.chat_input_open = m_s.routing.chat_input_open;
         controls_context.panels.settings_open = m_panels.settings_open;
         controls_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
-        controls_context.panels.key_walkthrough_open = m_panels.key_walkthrough_open;
         controls_context.panels.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         controls_context.view_mode = m_s.cameras.view_mode;
         controls_context.look =
@@ -649,7 +646,6 @@ class Frame {
         step_context.chat_input_open = m_s.routing.chat_input_open;
         step_context.panels.settings_open = m_panels.settings_open;
         step_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
-        step_context.panels.key_walkthrough_open = m_panels.key_walkthrough_open;
         step_context.supports_mouselook = m_in.supports_mouselook;
         step_context.look_held = m_spectator_look_held;
         step_context.relative_mouse = m_relative_mouse;

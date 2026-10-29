@@ -71,8 +71,8 @@ bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
     return context.app_mode == AppMode::k_playing && !in.session->replay_mode &&
            !context.replay_playback_active && !context.live_playback && !context.spectating &&
            !context.debug_spectate && !context.killcam_on && !context.death_zoom_active &&
-           !panels.key_walkthrough_open && !panels.settings_open && !panels.loadout_screen_open &&
-           !panels.tutorial_dialog_open && !state.chat_input_open;
+           !panels.settings_open && !panels.loadout_screen_open && !panels.tutorial_dialog_open &&
+           !state.chat_input_open;
 }
 
 void beginRouteFrame(RoutingState& state) { state.chat_opened_this_frame = false; }
@@ -95,8 +95,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
     bool const text_input = std::holds_alternative<TextInputEvent>(event);
     bool const alt = key_event != nullptr && (key_event->mods & k_mod_alt) != 0;
     bool const shift = key_event != nullptr && (key_event->mods & k_mod_shift) != 0;
-    bool const walkthrough_open = panels.key_walkthrough_open;
-    bool const no_panel = !walkthrough_open && !panels.settings_open && !panels.loadout_screen_open;
+    bool const no_panel = !panels.settings_open && !panels.loadout_screen_open;
     bool const after_death_view = context.killcam_on || context.death_zoom_active;
     bool const playing = context.app_mode == AppMode::k_playing;
     bool const on_spawn_screen = context.app_mode == AppMode::k_birds_eye_select_spawn;
@@ -132,9 +131,6 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     RouteStep step;
                     step.forward_to_imgui = false;
                     return step;
-                }
-                if (panels.key_walkthrough_capturing) {
-                    return fired(RouteConsumer::k_key_walkthrough, {}, std::nullopt);
                 }
                 if (state.chat_input_open && (key_down || key_up || text_input || button_down)) {
                     if (key_down && key_event->key == k_key_escape) {
@@ -305,8 +301,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 break;
             }
             case RouteStage::k_loadout_escape: {
-                if (!walkthrough_open && panels.loadout_screen_open && key_down &&
-                    key_event->key == k_key_escape) {
+                if (panels.loadout_screen_open && key_down && key_event->key == k_key_escape) {
                     bool const imgui_owns_escape = in.imgui.popup_open || in.imgui.want_text_input;
                     if (!key_event->repeat && !imgui_owns_escape) {
                         return fired(RouteConsumer::k_shell, {CloseLoadoutScreen{}}, std::nullopt);
@@ -330,7 +325,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_open_menu: {
                 stage = RouteStage::k_loadout_screen;
-                if (!walkthrough_open && !panels.loadout_screen_open && fresh_down &&
+                if (!panels.loadout_screen_open && fresh_down &&
                     matches(bindings.open_menu, key_event->key)) {
                     if (panels.settings_open) {
                         return fired(RouteConsumer::k_shell, {CloseSettings{}}, stage);
@@ -341,7 +336,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_loadout_screen: {
                 stage = RouteStage::k_loadout_rows;
-                if (!session.replay_mode && !walkthrough_open &&
+                if (!session.replay_mode &&
                     (!session.tutorial_active || context.tutorial_loadout_screen) &&
                     !panels.settings_open && fresh_key(bindings.loadout_screen)) {
                     return fired(RouteConsumer::k_shell, {ToggleLoadoutScreen{}}, stage);
@@ -350,8 +345,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_loadout_rows: {
                 stage = RouteStage::k_screenshot;
-                if (!walkthrough_open && !panels.settings_open && panels.loadout_screen_open &&
-                    key_down) {
+                if (!panels.settings_open && panels.loadout_screen_open && key_down) {
                     std::vector<ShellCommand> commands;
                     for (int row = 1; row <= 9; ++row) {
                         if (isDigitKey(key_event->key, row))
@@ -372,8 +366,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_replay_keys: {
                 stage = RouteStage::k_time_scale;
-                if (!session.replay_mode && !walkthrough_open && !in.imgui.want_text_input &&
-                    fresh_down) {
+                if (!session.replay_mode && !in.imgui.want_text_input && fresh_down) {
                     std::vector<ShellCommand> commands;
                     if (matches(bindings.replay_record, key_event->key)) {
                         commands.emplace_back(ReplayKey{ReplayRequestKind::k_toggle_recording});
@@ -389,7 +382,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_time_scale: {
                 stage = RouteStage::k_playback;
-                if (session.local_play && !walkthrough_open && fresh_down) {
+                if (session.local_play && fresh_down) {
                     // ISSUE 26-09-29-18 Time-scale keys in text fields and time-scale nits
                     std::vector<ShellCommand> commands;
                     if (matches(bindings.time_faster, key_event->key)) {
@@ -412,8 +405,8 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_playback: {
                 stage = RouteStage::k_window_mode;
-                if ((session.replay_mode || context.live_playback) && !walkthrough_open &&
-                    !panels.settings_open && !in.imgui.want_text_input && fresh_down) {
+                if ((session.replay_mode || context.live_playback) && !panels.settings_open &&
+                    !in.imgui.want_text_input && fresh_down) {
                     std::vector<ShellCommand> commands;
                     auto const add = [&](ResolvedKey const& binding, PlaybackKeyKind kind) {
                         if (matches(binding, key_event->key)) {
@@ -453,7 +446,7 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
             }
             case RouteStage::k_tutorial_respawn: {
                 stage = RouteStage::k_respawn;
-                if (!walkthrough_open && session.tutorial_active && !panels.settings_open &&
+                if (session.tutorial_active && !panels.settings_open &&
                     fresh_key(bindings.respawn)) {
                     return fired(RouteConsumer::k_shell, {SuicideKey{}}, stage);
                 }

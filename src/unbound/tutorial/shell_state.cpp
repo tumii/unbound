@@ -62,16 +62,6 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
         m_popup_first_seen_ns.reset();
     }
 
-    if (tutorial_view.awaiting_keys && !m_key_picker_opened) {
-        m_key_picker_opened = true;
-        actions.open_key_picker = true;
-    }
-
-    if (events.key_walkthrough_finished && !m_keys_configured) {
-        m_keys_configured = true;
-        actions.save_keys = true;
-    }
-
     // ISSUE 26-10-27-04 Tutorial loadout step: leftovers from review
     bool const loadout_gate_open = tutorial_view.gates.loadout_screen || tutorial_view.completed;
     if (!loadout_gate_open) {
@@ -101,7 +91,6 @@ TutorialAppState TutorialShell::appState() const {
                             m_name_answered,
                             m_player_name,
                             m_key_names,
-                            m_keys_configured,
                             m_loadout_screen_visited,
                             m_loadout_picks,
                             m_pending_loadout,

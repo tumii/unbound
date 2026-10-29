@@ -802,7 +802,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/world:team_palette",
-        ":key_picker",
         "//src/unbound/config:loadout_config",
         "//src/unbound/tutorial:shell_state",
         "//src/unbound/config",
@@ -1028,8 +1027,7 @@ cc_test(
 )
 
 # The event-to-binding-name half of a keybind capture: one SDL event in,
-# assign/clear/cancel/none out. Shared by config_menu's capture widget and
-# the tutorial's key_picker walkthrough.
+# assign/clear/cancel/none out. Used by config_menu's capture widget.
 cc_library(
     name = "binding_capture",
     srcs = ["binding_capture.cpp"],
@@ -1045,32 +1043,6 @@ cc_test(
     srcs = ["binding_capture_test.cc"],
     deps = [
         ":binding_capture",
-        "//third_party/sdl3",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-# The tutorial's key-setup walkthrough: a stage machine over GameConfig's input domain plus one
-# SDL event at a time. No rendering of its own -- app:shell_panels draws it.
-cc_library(
-    name = "key_picker",
-    srcs = ["key_picker.cpp"],
-    hdrs = ["key_picker.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":binding_capture",
-        "//src/unbound/config",
-        "//third_party/sdl3",
-    ],
-)
-
-cc_test(
-    name = "key_picker_test",
-    srcs = ["key_picker_test.cc"],
-    deps = [
-        ":key_picker",
-        "//src/unbound/config",
         "//third_party/sdl3",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -1234,7 +1206,6 @@ cc_binary(
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
         "//src/unbound/shell:hud_weapon_keys",
-        ":key_picker",
         "//src/unbound/shell:killcam",
         ":launch",
         "//src/unbound/config:loadout_config",
@@ -2103,7 +2074,6 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":config_menu",
-        ":key_picker",
         ":shell_panels",
         "//src/unbound/config",
         "//src/unbound/config:player_set",
@@ -2126,7 +2096,6 @@ cc_test(
     srcs = ["tutorial_front_test.cc"],
     data = ["//maps:tutorial_fpsmap"],
     deps = [
-        ":key_picker",
         ":tutorial_front",
         "//src/unbound/config",
         "//src/unbound/shell:session_datums",

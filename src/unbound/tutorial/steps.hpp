@@ -22,7 +22,7 @@ namespace unbound::tutorial {
 ///   melee), k_fire (the pistol arrives), k_shoot_box (entry_2's box), k_shielded/k_disc
 ///   (entry_3's shielded box, the shield popup at k_disc), k_grenades (the targets behind room 3's
 ///   wall, the grenade popup), k_arena (entry_4 opens; target zone room_4), k_boss, the three view
-///   phases, k_keys (the key walkthrough), k_balcony (out of room 4 onto the north balcony),
+///   phases, k_balcony (out of room 4 onto the north balcony),
 ///   k_roof (the marker over the roof edge), k_leg_a..k_leg_e (the five 3D movement legs: wall
 ///   ride to A, blast jump to B, ski to C, rubber bounce to D, grapple back to the roof), k_map
 ///   (pick a restart spot and a suit on the map screen), k_pipe (the pipe's mouth on the roof),
@@ -52,7 +52,6 @@ enum class Phase : std::uint8_t {
     k_view_3d,
     k_view_third,
     k_view_first,
-    k_keys,
     k_balcony,
     k_roof,
     k_leg_a,
@@ -74,7 +73,7 @@ enum class Phase : std::uint8_t {
 };
 
 /// \brief Number of `Phase` values.
-inline constexpr std::size_t k_phase_count = 39;
+inline constexpr std::size_t k_phase_count = 38;
 
 /// \brief How the active step completes; TutorialDirector::afterTick evaluates it once per tick.
 /// \detail k_never: never (k_done). k_name_answered: TutorialAppState::name_answered.
@@ -92,8 +91,7 @@ inline constexpr std::size_t k_phase_count = 39;
 ///   k_view_not_side_2d / k_view_first: TutorialAppState::view. k_view_third: every port enabled
 ///   in TutorialAppState::third_ports_enabled has been on screen (view k_third with that
 ///   third_port) on some tick since the step's entry; no enabled port at all holds at once.
-///   k_keys_configured:
-///   TutorialAppState::keys_configured. k_group_meleed: every block of `blocker_group` destroyed;
+///   k_group_meleed: every block of `blocker_group` destroyed;
 ///   while the step is active, each ego MeleeSwingEvent that meleeReachesBlock reports for a live
 ///   block of that group marks it, and the next beforeTick removes it
 ///   (GameServer::removeDeployable) and marks it destroyed -- the tutor acting outside the rules,
@@ -122,7 +120,6 @@ enum class CompletionRule : std::uint8_t {
     k_view_not_side_2d,
     k_view_third,
     k_view_first,
-    k_keys_configured,
     /// Every block of `blocker_group` destroyed; while active, the tutor removes a live block of
     /// that group that an ego melee swing reaches (meleeReachesBlock).
     k_group_meleed,
@@ -466,14 +463,6 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .task_group = 5,
      .weapons = steps_detail::k_w2,
      .spawn_slot = 1},
-    {.phase = Phase::k_keys,
-     .task = "Set up your keys",
-     .message = "Last thing: your controls. Keep the recommended keys, or press your own -- "
-                "{chat} still opens chat if you want to say something.",
-     .rule = CompletionRule::k_keys_configured,
-     .task_group = 5,
-     .weapons = steps_detail::k_w2,
-     .spawn_slot = 1},
     {.phase = Phase::k_balcony,
      .task = "Go out onto the balcony",
      .message = "Head out through the north door onto the balcony.",
@@ -753,7 +742,7 @@ static_assert(k_steps.size() == k_phase_count && stepsInPhaseOrder(),
 }
 
 /// \brief The checklist group of `phase`, step(phase).task_group: 0 = k_name..k_step; 1 = k_ski,
-///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_keys; 6 =
+///   k_bowl_exit; 2 = k_building; 3 = k_gap; 4 = k_melee..k_arena; 5 = k_boss..k_view_first; 6 =
 ///   k_balcony, k_roof; 7 = k_leg_a..k_leg_e, k_map; 8 = k_pipe, k_armory, k_booths, k_bots,
 ///   k_loadout; 9 = k_tunnel, k_volcano, k_grab, k_capture; k_done shares 9. Pure.
 [[nodiscard]] constexpr std::uint8_t taskGroup(Phase phase) { return step(phase).task_group; }

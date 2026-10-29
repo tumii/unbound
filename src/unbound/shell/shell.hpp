@@ -192,7 +192,7 @@ struct ShellOutputs {
 ///      chat draft, replay, time-scale and playback keys, window mode, suicide, map view, HUD
 ///      press, spectator click, scrub end), then as one batch to the cameras (applyCameraCommands).
 ///      The panel flags follow the panel commands within the frame (a loadout key right after N
-///      reads the rows openLoadoutScreen seeds, loadoutFromConfig); the key walkthrough's and the
+///      reads the rows openLoadoutScreen seeds, loadoutFromConfig); the
 ///      binding capture's own effects arrive next frame (the app feeds them the routed events).
 ///   3. After the events: an open voice menu closes when voiceMenuAllowed fails on the live
 ///      state (RoutingState::voice_menu_keys kept); the relative mouse mode

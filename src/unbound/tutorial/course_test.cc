@@ -123,12 +123,8 @@ TEST(WeaponsForPhaseTest, PistolAndDiscLauncherFromDiscOnNeverABallLauncher) {
     }
     EXPECT_EQ(spawnSlotForPhase(Phase::k_disc), 2);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_grenades), 1);
-    EXPECT_EQ(spawnSlotForPhase(Phase::k_keys), 1);
+    EXPECT_EQ(spawnSlotForPhase(Phase::k_view_first), 1);
     EXPECT_EQ(spawnSlotForPhase(Phase::k_done), 2);
-}
-
-TEST(WeaponsForPhaseTest, KKeysEqualsKViewFirst) {
-    EXPECT_EQ(weaponsForPhase(Phase::k_keys), weaponsForPhase(Phase::k_view_first));
 }
 
 // -- meleeVisibleForPhase / armVisibleForPhase ---------------------------------------------------
@@ -175,13 +171,11 @@ TEST(PhaseCountTest, CountsEveryPhaseThroughKDone) {
     EXPECT_EQ(k_phase_count, static_cast<std::size_t>(Phase::k_done) + 1);
 }
 
-// k_keys sits right after k_view_first, k_balcony right after k_keys, k_map right after k_leg_e,
-// then k_pipe, k_armory, k_booths, k_bots, k_loadout and k_done.
-TEST(PhaseOrderTest, KKeysThenTheLegsThenTheMapThenTheArmoryThenTheFinaleThenKDone) {
-    EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_keys),
-              static_cast<std::uint8_t>(Phase::k_view_first) + 1);
+// k_balcony sits right after k_view_first, k_map right after k_leg_e, then k_pipe, k_armory,
+// k_booths, k_bots, k_loadout and k_done.
+TEST(PhaseOrderTest, KBalconyThenTheLegsThenTheMapThenTheArmoryThenTheFinaleThenKDone) {
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_balcony),
-              static_cast<std::uint8_t>(Phase::k_keys) + 1);
+              static_cast<std::uint8_t>(Phase::k_view_first) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_map),
               static_cast<std::uint8_t>(Phase::k_leg_e) + 1);
     EXPECT_EQ(static_cast<std::uint8_t>(Phase::k_pipe),
