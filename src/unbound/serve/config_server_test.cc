@@ -2658,6 +2658,21 @@ TEST(SetupRoutesTest, PostSetupDisplayWithABadUiScalePercentIs400AndWritesNothin
     });
 }
 
+TEST(SetupRoutesTest, PostSetupDisplayWithABadUiScaleAndABadSizeAnswersBadSetup) {
+    std::string const config_dir = firstStartDir("config_server_test_setup_display_ui_scale_size");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
+        auto const before = snapshotConfigFiles(config_dir);
+        auto const rejected = httpRequest(
+            port, "POST", "/setup/display",
+            "width=1279\nheight=720\nwindow_mode=windowed\ndetail=high\nui_scale_percent=" +
+                std::to_string(k_max_ui_scale_percent + 1) + "\n");
+        EXPECT_EQ(statusOf(rejected), 400);
+        EXPECT_EQ(responseBody(rejected), "bad setup\n");
+        EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+    });
+}
+
 TEST(SetupRoutesTest, PageCarriesTheUiScaleSelect) {
     std::string const config_dir = firstStartDir("config_server_test_setup_page_ui_scale");
     withPanel(config_dir, [&](std::uint16_t port) {
