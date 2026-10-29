@@ -302,7 +302,9 @@ struct ModelRenderResult {
 //                                 domains saved to it; 200 "saved\n"; 400 "bad setup\n" on a
 //                                 malformed body, which includes a ui_scale_percent that is not
 //                                 an integer in [k_min_ui_scale_percent,
-//                                 k_max_ui_scale_percent]; 400
+//                                 k_max_ui_scale_percent] (the percent is checked first, so
+//                                 its error answers "bad setup\n" even when the size is also
+//                                 out of range); 400
 //                                 first_start.hpp's k_setup_display_range_text for a size
 //                                 outside its k_setup_* bounds; 409 "no player
 //                                 selected\n" when the active player name is protected (a body

@@ -110,6 +110,9 @@ render:backend_2d -> render:map_view
 render:backend_2d -> render:entity_visual_tuning
 render:backend_2d -> render:hover_mine_pose
 render:backend_2d -> render:hud
+# The 2D backend sets HudState::crosshair_anchor_override (a render::HudPoint) and hides the OS
+# cursor only while the layout has an enabled crosshair (render::hasEnabledCrosshair).
+render:backend_2d -> render:hud_layout
 render:backend_2d -> render:hud_common
 render:backend_2d -> render:melee_trail
 render:backend_2d -> render:minimap_layout

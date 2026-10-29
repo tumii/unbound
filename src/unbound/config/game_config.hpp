@@ -41,7 +41,9 @@ struct GameConfig {
     // Applies live.
     bool vsync = true;
     // Percent of the automatic UI scale; restart-to-apply. It cannot raise the scale above the one
-    // that keeps a 1280x720 logical viewport, so at 1280x720 values above 100 change nothing.
+    // that keeps a 1280x720 logical viewport, so at 1280x720 values above 100 change nothing. Not
+    // an advanced field. A value outside [k_min_ui_scale_percent, k_max_ui_scale_percent] or not an
+    // integer keeps the default (100) and warns.
     int ui_scale_percent = 100;
     // Master audio gain as a PERCENT, 0 (silent) to 100 (full), scaling the
     // sound thread's final mixed output -- an integer so the menu's drag widget

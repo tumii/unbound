@@ -279,7 +279,7 @@ struct HudState {
     ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
     ///   (`render::crosshairOffsetYPx`), 0 otherwise. The 3D backend fills it from its FrameScene
     ///   (`crosshair_launch_elevation_rad`); `buildHudState` leaves it 0. The rings drawn with the
-    ///   crosshair (overcharge, hurt) stay at the element's own centre (crosshair_anchor_override).
+    ///   crosshair (the hurt ring) stay at the element's own centre (crosshair_anchor_override).
     float crosshair_offset_y_px = 0.0f;
     /// \brief Where the `crosshair` element centres this frame instead of its layout anchor, in
     ///   logical px (render::crosshairCentre); std::nullopt = the anchor. The 2D backend sets it
