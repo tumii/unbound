@@ -1540,7 +1540,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             last_processed_request_id = respawn.request_id;
         } else if (std::optional<SpawnRefusal> const refusal =
                        respawn.request_id != last_processed_request_id
-                           ? server.spawnRefusalFor(k_ego_agent_id)
+                           ? server.spawnRefusalFor(k_ego_agent_id, server.teamOf(k_ego_agent_id),
+                                                    respawn.initial_state.spawn.suit_type)
                            : std::nullopt) {
             last_processed_request_id = respawn.request_id;
             local_server_line(spawnRefusalLine(*refusal));

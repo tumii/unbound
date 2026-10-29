@@ -166,6 +166,12 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
         joiner->spawn_marker = marker;
     }
     m_spawn_markers_dirty = true;
+    if (std::optional<SpawnRefusal> const refusal =
+            m_server.spawnRefusalFor(agent_id, m_server.teamOf(agent_id), request->loadout.suit)) {
+        std::string const line = spawnRefusalLine(*refusal);
+        deliverPrivateChat(agent_id, std::span<std::string const>(&line, 1));
+        return;
+    }
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
 }
 
@@ -361,8 +367,12 @@ void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string con
     }
     Joiner* const joiner = joinerForAgent(agent);
     if (joiner == nullptr) return;
+    sendServerLines(*joiner, lines);
+}
+
+void GameHost::sendServerLines(Joiner& joiner, std::span<std::string const> lines) {
     for (std::string const& line : lines) {
-        joiner->reliable.send(
+        joiner.reliable.send(
             encodeChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line}));
     }
 }
@@ -518,7 +528,8 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
         spawn = m_spawn_factory(loadout, point.x_mm, point.y_mm);
         spawn.spawn.hold_until_release = hold_until_release;
     }
-    if (std::optional<SpawnRefusal> const refusal = m_server.spawnRefusalFor(k_ego_agent_id)) {
+    if (std::optional<SpawnRefusal> const refusal = m_server.spawnRefusalFor(
+            k_ego_agent_id, m_server.teamOf(k_ego_agent_id), spawn.spawn.suit_type)) {
         std::string const line = spawnRefusalLine(*refusal);
         deliverPrivateChat(k_ego_agent_id, std::span<std::string const>(&line, 1));
         return;
@@ -642,7 +653,16 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
                 request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
             m_spawn_markers_dirty = true;
-            if (!request.reserve_only) {
+            std::optional<SpawnRefusal> const refusal =
+                request.reserve_only
+                    ? std::nullopt
+                    : m_server.spawnRefusalFor(joiner->agent_id, team, request.loadout.suit);
+            if (refusal) {
+                std::string const line = spawnRefusalLine(*refusal);
+                sendServerLines(*joiner, std::span<std::string const>(&line, 1));
+                m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
+                                                   m_server.state(), m_map_generation));
+            } else if (!request.reserve_only) {
                 PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
                 if (!joiner->agent_id) {
                     // The identity (and its uid, if any) usually arrives before the
@@ -667,10 +687,6 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     // spectators until a warmup promotes it.
                     m_server.joinQueue(*joiner->agent_id);
                     sendTeamBacklog(*joiner);
-                } else if (std::optional<SpawnRefusal> const refusal =
-                               m_server.spawnRefusalFor(*joiner->agent_id)) {
-                    std::string const line = spawnRefusalLine(*refusal);
-                    deliverPrivateChat(*joiner->agent_id, std::span<std::string const>(&line, 1));
                 } else {
                     spawn.spawn.hold_until_release = request.hold_until_release;
                     m_server.resetAgent(*joiner->agent_id, std::move(spawn));  // respawn: keep id
