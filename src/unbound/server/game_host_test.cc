@@ -4658,10 +4658,10 @@ TEST(GameHostSuitCapTest, AnIdlessDuelJoinerAskingLightGetsTheLineAndNoId) {
     std::size_t const bodies_before = host.state().agents.size();
 
     TestClient a{&link.client()};
-    EXPECT_EQ(joinAsking(host, link, a, std::nullopt, suit::SuitType::k_light),
+    EXPECT_EQ(joinAsking(host, link, a, std::uint8_t{1}, suit::SuitType::k_light),
               k_unspawned_agent_id);
-    EXPECT_TRUE(clientHeard(a, suitFullLine(0, suit::SuitType::k_light, 0)))
-        << "an id-less joiner without a team pick asks for team 0";
+    EXPECT_TRUE(clientHeard(a, suitFullLine(1, suit::SuitType::k_light, 0)))
+        << "an id-less joiner asks for its funnel team";
     EXPECT_EQ(host.state().agents.size(), bodies_before) << "no body was built";
 }
 

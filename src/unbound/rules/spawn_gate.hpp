@@ -32,12 +32,14 @@ struct SpawnRefusal {
 ///     match.rules.team_count], match.team_scores[team_id] == 0, and `agent_id` is set and has no
 ///     body in `world` (a living agent's re-spawn in place is never refused; an empty
 ///     `agent_id` never matches this rule).
-///   - k_suit_full (team_id, suit, cap = suitCap(thirds, n)) when
-///     `!suitCapAllows(thirds, n, others)` with thirds = match.rules.suit_cap_thirds[suit],
-///     n = teamPopulation(match, world, team_id) + 1 unless the requester has a body on
-///     `team_id` or is a ladder entrant (in match.queue) recorded on `team_id` without a body,
-///     and others = bodies in `world` with spawn.team_id == team_id and spawn.suit_type == suit,
-///     the requester's own body excluded. thirds 3 never refuses.
+///   - k_suit_full (team_id, suit, cap = suitCap(thirds, n)), only for a team the mode plays
+///     (team_id in [1, match.rules.team_count], or team_id == 0 while team_count == 0; never
+///     k_spectator_team, never team 0 in a team mode), when `!suitCapAllows(thirds, n, others)`
+///     with thirds = match.rules.suit_cap_thirds[suit], n = teamPopulation(match, world, team_id) +
+///     1 unless the requester has a body on `team_id` or is a ladder entrant (in match.queue)
+///     recorded on `team_id` without a body, and others = bodies in `world` with spawn.team_id ==
+///     team_id and spawn.suit_type == suit, the requester's own body excluded. thirds 3 never
+///     refuses.
 ///   Otherwise nullopt. Pure.
 [[nodiscard]] std::optional<SpawnRefusal> spawnRefusal(MatchState const& match,
                                                        WorldState const& world,

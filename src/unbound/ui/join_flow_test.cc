@@ -132,9 +132,9 @@ TEST(JoinFlowTest, ATeamCountChangeDropsAPickTheModeHasNotGot) {
 TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamWithoutAnAnnouncement) {
     MatchViewState const match;
     for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
-        EXPECT_TRUE(suitAllowedForTeam(match, team, suit::SuitType::k_light, 0));
-        EXPECT_TRUE(suitAllowedForTeam(match, team, suit::SuitType::k_medium, 0));
-        EXPECT_TRUE(suitAllowedForTeam(match, team, suit::SuitType::k_heavy, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, std::nullopt, team, suit::SuitType::k_light, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, std::nullopt, team, suit::SuitType::k_medium, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, std::nullopt, team, suit::SuitType::k_heavy, 0));
     }
 }
 
@@ -467,12 +467,12 @@ MatchViewState heavyCappedAtOneThird(std::uint8_t population_of_team_1) {
 }
 
 TEST(SuitAllowedForTeamTest, ALocalPlayerOnTheTeamIsAlreadyInThePopulation) {
-    // population 3 with the local player in it: n = 3.
+    // population 3 with the local player's body in it: n = 3.
     MatchViewState m = heavyCappedAtOneThird(3);
     m.local_team = 1;
     std::size_t const cap = suitCap(1, 3);
-    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap - 1));
-    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::uint8_t{1}, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::uint8_t{1}, 1, suit::SuitType::k_heavy, cap));
 }
 
 TEST(SuitAllowedForTeamTest, APlayerNotOnTheTeamCountsOneMore) {
@@ -481,22 +481,22 @@ TEST(SuitAllowedForTeamTest, APlayerNotOnTheTeamCountsOneMore) {
     m.local_team = 2;
     std::size_t const cap = suitCap(1, 4);
     ASSERT_GT(cap, suitCap(1, 3)) << "test setup: the extra player must change the cap";
-    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap - 1));
-    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap));
 }
 
 TEST(SuitAllowedForTeamTest, AnUncappedSuitIsAllowedHoweverFull) {
     MatchViewState const m = heavyCappedAtOneThird(2);
-    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_light, 50));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_light, 50));
 }
 
 TEST(SuitAllowedForTeamTest, AClosedSuitIsNeverAllowed) {
     MatchViewState m;
     m.suit_cap_thirds = {0, 3, 0};
     m.team_population[1] = 1;
-    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_light, 0));
-    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, 0));
-    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_medium, 0));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_light, 0));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, 0));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_medium, 0));
 }
 
 }  // namespace

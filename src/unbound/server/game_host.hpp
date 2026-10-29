@@ -115,7 +115,9 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
 ///     k_unspawned_agent_id when it has no id), as for any spawn request. A ladder promotion's
 ///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
-///     id or k_ego_agent_id.
+///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
+///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
+///     ego's last respawnLocal), recorded whether that request was refused or not.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is

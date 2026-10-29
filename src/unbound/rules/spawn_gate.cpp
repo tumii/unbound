@@ -38,6 +38,10 @@ std::optional<SpawnRefusal> suitFullRefusal(MatchState const& match, WorldState 
                                             std::uint8_t team_id, suit::SuitType suit) {
     std::uint8_t const thirds = match.rules.suit_cap_thirds[static_cast<std::size_t>(suit)];
     if (thirds >= k_suit_cap_unlimited) return std::nullopt;
+    bool const played = match.rules.team_count == 0
+                            ? team_id == 0
+                            : team_id >= 1 && team_id <= match.rules.team_count;
+    if (!played) return std::nullopt;
     auto const is_requester = [&](PlayerState const& a) {
         return agent_id.has_value() && a.spawn.agent_id == *agent_id;
     };
