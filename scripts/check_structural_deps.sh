@@ -2,8 +2,8 @@
 # Structural dependency assertions that a package-level rules file (scripts/dependency_rules.txt)
 # can't express: label existence, intra-target reachability, and specific deps()/rdeps() membership.
 # Run by scripts/dependency-graph.sh --check (chained after depgraph.py's own --check), or by hand.
-# Each assertion is one `bazel query`; the first that fails prints its name and the query's own
-# output, then exits 1. Exits 0 when every assertion holds.
+# Most assertions are one `bazel query`; the include and genrule assertions are greps over the
+# tracked sources. The first that fails prints its name and the offending output, then exits 1. Exits 0 when every assertion holds.
 #
 # usage: scripts/check_structural_deps.sh
 set -eu
@@ -240,6 +240,30 @@ if ! out=$(bazel query 'deps(//unbound/profile/...) intersect (//src/... + //unb
 fi
 if [ -n "$out" ]; then
     fail "deps(//unbound/profile/...) contains no first-party label outside //unbound/profile" "$out"
+fi
+
+# 17. OS socket and windows headers stay behind platform/: a tracked file under src/ or unbound/
+# that includes one must be a .cpp under src/unbound/platform/, or platform/socket_os.hpp itself,
+# so no public header drags <winsock2.h> and its `near`/`far`/`min`/`max` macros into includers.
+os_headers='windows\.h|winsock2\.h|ws2tcpip\.h|iphlpapi\.h|sys/socket\.h|netinet/in\.h|netinet/tcp\.h|arpa/inet\.h'
+out=$(git ls-files 'src/**' 'unbound/**' | xargs grep -nE "^[[:space:]]*#[[:space:]]*include[[:space:]]*[<\"]($os_headers)[>\"]" 2>/dev/null \
+    | grep -vE '^[^:]*src/unbound/platform/[^:/]*\.cpp:|^[^:]*src/unbound/platform/socket_os\.hpp:' || true)
+if [ -n "$out" ]; then
+    fail "os-headers-in-platform: OS socket/windows headers are included only by platform/*.cpp and platform/socket_os.hpp" "$out"
+fi
+
+# 18. socket_os.hpp is for translation units only: every includer is a .cpp or .cc file.
+out=$(git ls-files 'src/**' 'unbound/**' | xargs grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*"[^"]*socket_os\.hpp"' 2>/dev/null \
+    | grep -vE '^[^:]*\.(cpp|cc):' || true)
+if [ -n "$out" ]; then
+    fail "socket-os-from-cpp-only: socket_os.hpp is included only from .cpp and .cc files" "$out"
+fi
+
+# 19. a genrule runs its tool through a py_binary/sh_binary or a toolchain, never a bare host
+# interpreter (absent on a Windows host).
+out=$(git ls-files '*BUILD.bazel' '*.bzl' | xargs grep -nE 'cmd *= *"(python3?|bash|sh|perl) ' 2>/dev/null || true)
+if [ -n "$out" ]; then
+    fail "no-bare-interpreter-in-genrule: no genrule cmd starts with python3, python, bash, sh or perl" "$out"
 fi
 
 echo "check_structural_deps.sh: all structural assertions pass"
