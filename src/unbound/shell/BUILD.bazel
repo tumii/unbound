@@ -1230,3 +1230,11 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The render loop's per-frame wait for the max_render_fps cap.
+cc_library(
+    name = "frame_pacing",
+    hdrs = ["frame_pacing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/unbound/config"],
+)
