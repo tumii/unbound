@@ -2184,6 +2184,24 @@ cc_test(
     ],
 )
 
+# The shipped input layout end to end through hudKeyLabels, hudKeyLevelsFromActionLevels and
+# keymapCaps.
+cc_test(
+    name = "keymap_defaults_smoke_test",
+    srcs = ["keymap_defaults_smoke_test.cc"],
+    data = ["//configs:default_cfgs"],
+    deps = [
+        "//src/unbound/config",
+        "//src/unbound/input:keymap",
+        "//src/unbound/render:api",
+        "//src/unbound/render:keycaps",
+        "//src/unbound/shell:hud_state",
+        "//src/unbound/shell:hud_weapon_keys",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The loadout screen's default key agrees across GameConfig, configs/default.input.cfg and the
 # join prompt's hint.
 cc_test(
