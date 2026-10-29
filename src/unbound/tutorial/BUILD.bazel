@@ -201,7 +201,7 @@ cc_test(
 )
 
 # What the shell tells the director every frame: view kind, the player's name, key names, the
-# key walkthrough's completion, the loadout screen's visit and picks.
+# loadout screen's visit and picks.
 cc_library(
     name = "app_state",
     hdrs = ["app_state.hpp"],

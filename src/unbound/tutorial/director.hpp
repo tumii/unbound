@@ -200,6 +200,8 @@ class TutorialDirector {
     ///   raises boothPopup(booth) when set; raising a kind not raised before this run appends it to
     ///   the popup queue, raising it again does nothing; view().popup is the popup of the queue's
     ///   front (title and body key-substituted, free of `{`), nullopt when the queue is empty.
+    ///   The k_boom_blaster body names extension<weapon::Shockwave>(k_boom_blaster)->range in
+    ///   whole metres, rounded down.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 

@@ -23,9 +23,9 @@
 namespace unbound::app {
 
 /// \brief One frame's facts the tutorial front end needs beside the published SessionView.
-/// \detail `view`: the view the shell renders (k_side_2d in the 2D backend, else side/third/first
-/// by the 3D view
-///   mode). `now_ns`: monotonic frame time, non-decreasing across calls.
+/// \detail `view`: the view the shell renders (k_side_2d in the 2D backend, else
+///   side/third/first by the 3D view mode). `now_ns`: monotonic frame time, non-decreasing across
+///   calls.
 struct TutorialFrameFacts {
     tutorial::TutorialViewKind view = tutorial::TutorialViewKind::k_side_2d;
     ui::TutorialKeyNames key_names;

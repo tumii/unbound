@@ -418,34 +418,30 @@ void beginRouteFrame(RoutingState& state);
 ///     the body is ready); a left press on the button with the body ready and the mouse not
 ///     relative gives SpawnNow and ends; in play an event requestsSpawnRelease accepts gives
 ///     SpawnNow (ready) or LatchSpawnRelease and goes on.
-///   - k_loadout_escape: Escape down on the open loadout screen ends the
-///   event, closing it
+///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
 ///   - k_spawn_screen_escape: Escape down on the spawn screen with no panel open ends the event
 ///     (SpawnScreenExit{k_escape} unless a repeat).
-///   - k_open_menu: the menu key down, not a repeat, loadout screen closed:
-///   CloseSettings or
+///   - k_open_menu: the menu key down, not a repeat, loadout screen closed: CloseSettings or
 ///     OpenSettings.
 ///   - k_loadout_screen: the loadout key down outside a replay, outside the tutorial or with
-///     tutorial_loadout_screen, settings closed: ToggleLoadoutScreen; a
-///     repeat gives nothing.
-///   - k_loadout_rows: keys 1-9 down on the open loadout screen, settings
-///     closed: SelectLoadoutRow.
+///     tutorial_loadout_screen, settings closed: ToggleLoadoutScreen; a repeat gives nothing.
+///   - k_loadout_rows: keys 1-9 down on the open loadout screen, settings closed:
+///     SelectLoadoutRow.
 ///   - k_screenshot: the screenshot key down: Screenshot.
-///   - k_replay_keys: outside a replay, no ImGui text input, a non-repeat
-///   down: ReplayKey per
+///   - k_replay_keys: outside a replay, no ImGui text input, a non-repeat down: ReplayKey per
 ///     matching replay binding.
-///   - k_time_scale: local play, a non-repeat down: TimeScaleKey per matching
-///   time-scale binding.
+///   - k_time_scale: local play, a non-repeat down: TimeScaleKey per matching time-scale
+///     binding.
 ///   - k_playback: in a replay or while live_playback (a live rewind buffer plays outside a
-///     replay), settings closed, no ImGui text input, a non-repeat down:
-///     PlaybackKey per matching playback binding, in this order: time_faster k_faster,
-///     time_slower k_slower, time_reset k_reset, time_pause k_toggle_pause, replay_back k_back,
-///     replay_forward k_forward, replay_start k_start, replay_end k_end; `shift` is Shift held.
+///     replay), settings closed, no ImGui text input, a non-repeat down: PlaybackKey per matching
+///     playback binding, in this order: time_faster k_faster, time_slower k_slower, time_reset
+///     k_reset, time_pause k_toggle_pause, replay_back k_back, replay_forward k_forward,
+///     replay_start k_start, replay_end k_end; `shift` is Shift held.
 ///   - k_window_mode: F11 or Alt+Enter down, not a repeat: CycleWindowMode.
 ///   - k_pixel_size: a pixel-size event differing from the window size: WindowResized.
-///   - k_tutorial_respawn: the respawn key down in the tutorial, settings closed,
-///     not a repeat: SuicideKey.
+///   - k_tutorial_respawn: the respawn key down in the tutorial, settings closed, not a repeat:
+///     SuicideKey.
 ///   - k_respawn: the respawn key down, not a repeat, outside a replay and the tutorial, no panel
 ///     open, not connecting: RespawnKey.
 ///   - k_map: the map key down, not a repeat, outside a replay, outside the tutorial or with

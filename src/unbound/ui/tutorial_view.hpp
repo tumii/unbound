@@ -90,6 +90,9 @@ enum class TutorialPopupKind : std::uint8_t {
     k_protector,
     k_marker,
     k_arm_weapons,
+    /// The boom blaster booth's popup, titled "BOOM BLASTER"; its body names the boom blaster's
+    /// range, extension<weapon::Shockwave>(weapon::WeaponType::k_boom_blaster)->range, in whole
+    /// metres rounded down.
     k_boom_blaster
 };
 
