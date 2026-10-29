@@ -5,9 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include <variant>
 
-#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -22,21 +20,6 @@ namespace {
 // The wide Auto button's width: 2 * the 120 px team/spectate column width plus ImGui's default
 // item spacing (8 px), so it spans exactly both columns of the table below it.
 constexpr float k_funnel_auto_button_w_px = 248.0f;
-
-// The key currently bound to `config_key` in `config` -- primary else secondary else
-// "(unbound)" -- or "(unbound)" if `config_key` names no BindingField at all.
-std::string currentKeyLabel(GameConfig const& config, std::string_view config_key) {
-    for (FieldDescriptor const& field : fieldDescriptors()) {
-        if (field.key != config_key) continue;
-        if (auto const* binding_field = std::get_if<BindingField>(&field.spec)) {
-            GameConfig::Binding const& binding = config.*(binding_field->member);
-            if (!binding.primary.empty()) return binding.primary;
-            if (!binding.secondary.empty()) return binding.secondary;
-        }
-        break;
-    }
-    return "(unbound)";
-}
 
 }  // namespace
 
@@ -196,65 +179,6 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
     float const height = ImGui::GetWindowHeight();
     ImGui::End();
     return height;
-}
-
-void drawKeyPickerPanel(KeyPickerState const& state, GameConfig const& config, int window_width,
-                        int window_height, KeyPickerActions const& actions) {
-    if (!keyPickerOpen(state)) return;
-    ImGui::SetNextWindowPos(
-        ImVec2(static_cast<float>(window_width) * 0.5f, static_cast<float>(window_height) * 0.5f),
-        ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::Begin("CONTROLS", nullptr,
-                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
-                     ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
-    ImGui::TextUnformatted("CONTROLS");
-    ImGui::Separator();
-
-    if (state.stage == KeyPickerStage::k_offer) {
-        ImGui::TextUnformatted("Keep the recommended keys, or choose your own?");
-        if (ImGui::Button("Keep the recommended keys") && actions.answer_offer) {
-            actions.answer_offer(false);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Choose my own keys") && actions.answer_offer) {
-            actions.answer_offer(true);
-        }
-    } else if (state.stage == KeyPickerStage::k_offer_rest) {
-        std::string const question =
-            "Set the remaining " + std::to_string(keyPickerExtras().size()) + " keys too?";
-        ImGui::TextUnformatted(question.c_str());
-        if (ImGui::Button("Set them") && actions.answer_offer_rest) {
-            actions.answer_offer_rest(true);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Keep the defaults") && actions.answer_offer_rest) {
-            actions.answer_offer_rest(false);
-        }
-    } else if (state.stage == KeyPickerStage::k_essentials ||
-               state.stage == KeyPickerStage::k_rest) {
-        KeyPickerStep const* step = keyPickerCurrentStep(state);
-        std::size_t const count = state.stage == KeyPickerStage::k_essentials
-                                      ? keyPickerEssentials().size()
-                                      : keyPickerExtras().size();
-        if (step != nullptr) {
-            ImGui::TextUnformatted(std::string(step->title).c_str());
-            ImGui::TextWrapped("%s", std::string(step->detail).c_str());
-            std::string const current = "Currently: " + currentKeyLabel(config, step->config_key);
-            ImGui::TextUnformatted(current.c_str());
-            std::string const progress =
-                std::to_string(state.index + 1) + " / " + std::to_string(count);
-            ImGui::TextUnformatted(progress.c_str());
-            ImGui::TextWrapped(
-                "Press a key or mouse button. Escape keeps the current one, Backspace goes "
-                "back.");
-            if (!state.stolen_from.empty()) {
-                std::string const stolen_note = "(taken from " + state.stolen_from + ")";
-                ImGui::TextUnformatted(stolen_note.c_str());
-            }
-        }
-    }
-
-    ImGui::End();
 }
 
 namespace {

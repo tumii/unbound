@@ -13,21 +13,20 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/loadout.hpp"
 
-// shell_state.hpp's own Doxygen: TutorialShell::update's four independent, monotonic one-shot
-// latches (name dialog confirm, key-picker open, key-walkthrough-finished save, completion
-// write), the "no action ever fires outside the tutorial" rule, and appState()'s own mirror of the
-// latched name/keys-configured state plus the last update call's view/key_names.
+// shell_state.hpp's own Doxygen: TutorialShell::update's independent, monotonic one-shot
+// latches (name dialog confirm, completion write), the "no action ever fires outside the tutorial"
+// rule, and appState()'s own mirror of the latched name state plus the last update call's
+// view/key_names.
 namespace unbound::tutorial {
 namespace {
 
 bool allFalse(TutorialShellActions const& actions) {
-    return !actions.install_player_config.has_value() && !actions.open_key_picker &&
-           !actions.save_keys && !actions.write_completion;
+    return !actions.install_player_config.has_value() && !actions.write_completion;
 }
 
 SessionView activeTutorialView() {
     SessionView view;
-    view.tutorial = ui::TutorialView{};  // active, awaiting the name, not yet keys/completed
+    view.tutorial = ui::TutorialView{};  // active, awaiting the name, not yet completed
     view.tutorial->awaiting_name = true;
     return view;
 }
@@ -42,7 +41,6 @@ TEST(TutorialShellTest, NoActionEverFiresWhenTheViewHasNoTutorial) {
 
     ShellEvents events;
     events.name_confirmed = NameDialogResult{"Alice", {}, {}};
-    events.key_walkthrough_finished = true;
 
     EXPECT_TRUE(allFalse(shell.update(view, events)));
 }
@@ -69,37 +67,6 @@ TEST(TutorialShellTest, NameIsCapturedOnceFromTheFirstAcceptedConfirmAndNeverAga
     EXPECT_EQ(shell.appState().player_name, "Alice");
 }
 
-TEST(TutorialShellTest, OpenKeyPickerFiresOnceOnTheRisingEdgeOfAwaitingKeys) {
-    TutorialShell shell;
-    SessionView view = activeTutorialView();
-
-    view.tutorial->awaiting_keys = true;
-    EXPECT_TRUE(shell.update(view, ShellEvents{}).open_key_picker);
-
-    // Still true the next call -- the latch has already tripped.
-    EXPECT_FALSE(shell.update(view, ShellEvents{}).open_key_picker);
-
-    // Even if awaiting_keys later drops and rises again, the one-shot latch never re-fires.
-    view.tutorial->awaiting_keys = false;
-    EXPECT_FALSE(shell.update(view, ShellEvents{}).open_key_picker);
-    view.tutorial->awaiting_keys = true;
-    EXPECT_FALSE(shell.update(view, ShellEvents{}).open_key_picker);
-}
-
-TEST(TutorialShellTest, SaveKeysFiresOnceWhenTheKeyWalkthroughFinishes) {
-    TutorialShell shell;
-    SessionView const view = activeTutorialView();
-
-    ShellEvents finished;
-    finished.key_walkthrough_finished = true;
-    TutorialShellActions const first = shell.update(view, finished);
-    EXPECT_TRUE(first.save_keys);
-    EXPECT_TRUE(shell.appState().keys_configured);
-
-    TutorialShellActions const second = shell.update(view, finished);
-    EXPECT_FALSE(second.save_keys) << "the latch must not re-fire on a later frame";
-}
-
 TEST(TutorialShellTest, WriteCompletionFiresOnceWhenTheDirectorsViewReportsCompleted) {
     TutorialShell shell;
     SessionView view = activeTutorialView();
@@ -112,8 +79,8 @@ TEST(TutorialShellTest, WriteCompletionFiresOnceWhenTheDirectorsViewReportsCompl
     EXPECT_FALSE(second.write_completion) << "the latch must not re-fire on a later frame";
 }
 
-// The four latches are independent: tripping one must not trip -- or block -- any other.
-TEST(TutorialShellTest, TheFourLatchesFireIndependently) {
+// The latches are independent: tripping one must not trip -- or block -- the other.
+TEST(TutorialShellTest, TheLatchesFireIndependently) {
     TutorialShell shell;
     SessionView view = activeTutorialView();
 
@@ -121,19 +88,12 @@ TEST(TutorialShellTest, TheFourLatchesFireIndependently) {
     named.name_confirmed = NameDialogResult{"Alice", {}, {}};
     TutorialShellActions const name_only = shell.update(view, named);
     EXPECT_TRUE(name_only.install_player_config.has_value());
-    EXPECT_FALSE(name_only.open_key_picker);
-    EXPECT_FALSE(name_only.save_keys);
     EXPECT_FALSE(name_only.write_completion);
 
-    view.tutorial->awaiting_keys = true;
     view.tutorial->completed = true;
-    ShellEvents finished;
-    finished.key_walkthrough_finished = true;
-    TutorialShellActions const rest = shell.update(view, finished);
+    TutorialShellActions const rest = shell.update(view, ShellEvents{});
     EXPECT_FALSE(rest.install_player_config.has_value())
         << "already latched, must not re-fire alongside the rest";
-    EXPECT_TRUE(rest.open_key_picker);
-    EXPECT_TRUE(rest.save_keys);
     EXPECT_TRUE(rest.write_completion);
 }
 
@@ -536,15 +496,10 @@ TEST(TutorialShellAdoptPlayerTest, OtherLatchesStillFireOnceEach) {
     TutorialShell shell;
     shell.adoptPlayer("Adopted");
     SessionView view = activeTutorialView();
-    view.tutorial->awaiting_keys = true;
     view.tutorial->completed = true;
-    ShellEvents finished;
-    finished.key_walkthrough_finished = true;
-    TutorialShellActions const first = shell.update(view, finished);
-    EXPECT_TRUE(first.open_key_picker);
-    EXPECT_TRUE(first.save_keys);
+    TutorialShellActions const first = shell.update(view, ShellEvents{});
     EXPECT_TRUE(first.write_completion);
-    TutorialShellActions const second = shell.update(view, finished);
+    TutorialShellActions const second = shell.update(view, ShellEvents{});
     EXPECT_TRUE(allFalse(second));
 }
 

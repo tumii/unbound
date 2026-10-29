@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 
-#include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/session_types.hpp"
@@ -89,27 +88,6 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
                       GameConfig const& config, std::optional<int> selected_loadout,
                       std::array<bool, 3> const& suit_open, int window_width,
                       FunnelPanelActions const& actions);
-
-/// \brief What the key walkthrough's buttons do. Each may be empty (the button draws, a click
-///   is a no-op) so tools/scene_viewer can submit the window without a live picker.
-struct KeyPickerActions {
-    std::function<void(bool choose_own)> answer_offer;
-    std::function<void(bool set_rest)> answer_offer_rest;
-};
-
-/// \brief Submits the tutorial's key-walkthrough window: a centred, auto-sized modal titled
-///   "CONTROLS".
-/// \detail k_offer draws the question plus two buttons, "Keep the recommended keys" and "Choose
-///   my own keys" (-> `actions.answer_offer(false/true)`). k_offer_rest draws "Set the remaining
-///   <n> keys too?" plus "Set them" / "Keep the defaults" (-> `actions.answer_offer_rest`).
-///   k_essentials and k_rest draw the step's title, its detail line, the key currently bound to
-///   it (from `config`, primary else secondary else "(unbound)"), a "<i> / <n>" progress line,
-///   "Press a key or mouse button. Escape keeps the current one, Backspace goes back.", and
-///   `state.stolen_from`'s note ("taken from <title>") when non-empty. k_idle and k_done draw
-///   nothing. Takes input (the two question stages need clicks), unlike the other panels here.
-/// \pre window_width > 0 && window_height > 0.
-void drawKeyPickerPanel(KeyPickerState const& state, GameConfig const& config, int window_width,
-                        int window_height, KeyPickerActions const& actions);
 
 /// \brief The name dialog's edit state, owned by main.cpp for the dialog's lifetime.
 /// \detail `name` is the edit buffer (k_tutorial_name_max_bytes + 1 bytes, NUL-terminated);

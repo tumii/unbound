@@ -29,13 +29,17 @@ tutorial::TutorialChannels TutorialFrontEnd::channels() {
 }
 
 bool TutorialFrontEnd::update(SessionView const& view, TutorialFrameFacts const& facts,
-                              std::string const& config_dir, GameConfig* config,
-                              KeyPickerState* key_picker) {
-    tutorial::ShellEvents const events{
-        m_name_confirmed,    m_popup_dismissed,        facts.key_walkthrough_finished,
-        facts.view,          facts.key_names,          facts.loadout_screen_open,
-        facts.loadout_picks, facts.pending_loadout,    facts.now_ns,
-        facts.third_port,    facts.third_ports_enabled};
+                              std::string const& config_dir, GameConfig* config) {
+    tutorial::ShellEvents const events{m_name_confirmed,
+                                       m_popup_dismissed,
+                                       facts.view,
+                                       facts.key_names,
+                                       facts.loadout_screen_open,
+                                       facts.loadout_picks,
+                                       facts.pending_loadout,
+                                       facts.now_ns,
+                                       facts.third_port,
+                                       facts.third_ports_enabled};
     m_name_confirmed.reset();
     m_popup_dismissed = false;
     tutorial::TutorialShellActions const actions = m_shell.update(view, events);
@@ -62,16 +66,6 @@ bool TutorialFrontEnd::update(SessionView const& view, TutorialFrameFacts const&
         }
         *config = fresh;
         rebind = true;
-    }
-    if (actions.open_key_picker) keyPickerBegin(key_picker);
-    if (actions.save_keys) {
-        rebind = true;
-        if (m_config_name.has_value()) {
-            saveConfigDomain(config_dir, ConfigSection::k_input, *m_config_name, *config);
-            std::printf("[tutorial] keys saved into config '%s'\n", m_config_name->c_str());
-        } else {
-            std::printf("[tutorial] no config of your own -- keys apply for this session only\n");
-        }
     }
     if (actions.write_completion) {
         config->tutorial_completed = 1;

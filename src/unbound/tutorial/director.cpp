@@ -612,8 +612,6 @@ bool TutorialDirector::phaseComplete(std::optional<PlayerState> const& ego) cons
         }
         case CompletionRule::k_view_first:
             return m_last_app_state.view == TutorialViewKind::k_first;
-        case CompletionRule::k_keys_configured:
-            return m_last_app_state.keys_configured;
         case CompletionRule::k_loadout_visited:
             return m_last_app_state.loadout_screen_visited;
         case CompletionRule::k_spawn_picked:
@@ -865,7 +863,6 @@ void TutorialDirector::rebuildView() {
     m_view.hide_melee = !has(Unlock::k_melee_row);
     m_view.hide_arm = !has(Unlock::k_arm_row);
     m_view.awaiting_name = row.rule == CompletionRule::k_name_answered;
-    m_view.awaiting_keys = row.rule == CompletionRule::k_keys_configured;
     m_view.show_energy_bar = has(Unlock::k_energy_bar);
     m_view.show_health_bars = has(Unlock::k_health_bars);
     m_view.show_teams = has(Unlock::k_teams);

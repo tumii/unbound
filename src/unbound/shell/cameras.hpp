@@ -107,7 +107,7 @@ struct CameraCommandOutput {
 struct LookContext {
     AppMode app_mode = AppMode::k_playing;
     bool chat_input_open = false;
-    PanelFlags panels;  ///< settings, loadout screen and key walkthrough
+    PanelFlags panels;  ///< settings and loadout screen
     bool supports_mouselook = false;
     bool relative_mouse = false;  ///< relative mouse mode is applied
     float mouse_dx = 0.0F;        ///< relative mouse motion since the last read (px)
@@ -344,7 +344,7 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 /// \pre `in.view` and `in.config` are non-null.
 /// \detail Frame time since last_spectator_ns, capped at k_max_camera_dt_s (0 on the first call).
 ///   With the spectator cameras on (spectatorCamerasOn) on a mouselook backend: the held keys
-///   (when no settings, loadout screen, chat or key walkthrough is open), the motion while the
+///   (when no settings, loadout screen or chat is open), the motion while the
 ///   look button is held with relative mouse on, and the spectator's wheel notches drive
 ///   ui::SpectatorCamera::step over spectatorTargets toward `destination`; the follow,
 ///   last_followed_id and spectator_look_yaw follow the frame, which is returned.

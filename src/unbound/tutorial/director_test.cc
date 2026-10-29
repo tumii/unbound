@@ -472,10 +472,6 @@ void completeActivePhase(Harness& h) {
             h.app_state.view = TutorialViewKind::k_first;
             h.tick();
             return;
-        case Phase::k_keys:
-            h.app_state.keys_configured = true;
-            h.tick();
-            return;
         case Phase::k_map: {
             RegionPoint const roof = planShapeAnchorMm(
                 spawnZone(*tutorialCourse().respawn_after[static_cast<std::size_t>(Phase::k_leg_e)])
@@ -1672,13 +1668,13 @@ TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenThePipeLeavesTheCourseOpen)
     EXPECT_FALSE(h.director.view().completed);
 }
 
-// -- Smoke: k_keys through k_done, a death on every leg ----------------------------------------
+// -- Smoke: k_view_first through k_done, a death on every leg -----------------------------------
 
-TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm) {
+TEST(TutorialDirectorLegsTest, FromViewFirstThroughDoneEachLegOnceWithItsAnchorAndArm) {
     Harness h;
-    advanceTo(h, tutorial::Phase::k_keys);
+    advanceTo(h, tutorial::Phase::k_view_first);
     if (HasFatalFailure()) return;
-    std::size_t const keys_index = h.visited.size() - 1;
+    std::size_t const first_index = h.visited.size() - 1;
     for (int guard = 0; guard < 32 && !h.director.view().completed; ++guard) {
         tutorial::Phase const phase = h.director.phase();
         if (phase >= tutorial::Phase::k_leg_a && phase <= tutorial::Phase::k_leg_e) {
@@ -1701,9 +1697,9 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
     }
     ASSERT_TRUE(h.director.view().completed);
     std::vector<tutorial::Phase> const legs(
-        h.visited.begin() + static_cast<std::ptrdiff_t>(keys_index), h.visited.end());
+        h.visited.begin() + static_cast<std::ptrdiff_t>(first_index), h.visited.end());
     std::vector<tutorial::Phase> expected;
-    for (int p = static_cast<int>(tutorial::Phase::k_keys);
+    for (int p = static_cast<int>(tutorial::Phase::k_view_first);
          p <= static_cast<int>(tutorial::Phase::k_done); ++p) {
         expected.push_back(static_cast<tutorial::Phase>(p));
     }
@@ -3154,9 +3150,9 @@ TEST(TutorialDirectorRespawnTest, ARespawnFacesTheActiveRowsFaceZone) {
 
 TEST(TutorialDirectorRespawnTest, ARespawnInARowWithoutAFaceZoneHasNoYaw) {
     Harness h;
-    advanceTo(h, tutorial::Phase::k_keys);
+    advanceTo(h, tutorial::Phase::k_view_first);
     if (HasFatalFailure()) return;
-    ASSERT_FALSE(tutorial::faceZoneName(tutorial::Phase::k_keys).has_value());
+    ASSERT_FALSE(tutorial::faceZoneName(tutorial::Phase::k_view_first).has_value());
     dieAndRespawn(h);
     if (HasFatalFailure()) return;
     EXPECT_FALSE(h.director.view().respawn_yaw_rad.has_value());

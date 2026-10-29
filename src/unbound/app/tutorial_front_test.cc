@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -37,8 +36,7 @@ SessionView awaitingNameView() {
 
 bool updateOnce(TutorialFrontEnd& front, SessionView const& view) {
     GameConfig config;
-    KeyPickerState picker;
-    return front.update(view, TutorialFrameFacts{}, ::testing::TempDir(), &config, &picker);
+    return front.update(view, TutorialFrameFacts{}, ::testing::TempDir(), &config);
 }
 
 TEST(TutorialFrontEndTest, BeginOnAMapWithoutCourseZonesReportsProblems) {
@@ -76,8 +74,7 @@ TEST(TutorialFrontEndTest, NonProtectedActivePlayerNeverOpensTheNameDialog) {
 tutorial::TutorialAppState publishedAfter(TutorialFrontEnd& front, SessionView const& view,
                                           TutorialFrameFacts const& facts) {
     GameConfig config;
-    KeyPickerState picker;
-    (void)front.update(view, facts, ::testing::TempDir(), &config, &picker);
+    (void)front.update(view, facts, ::testing::TempDir(), &config);
     front.publishAppState();
     return front.channels().app_in->read();
 }

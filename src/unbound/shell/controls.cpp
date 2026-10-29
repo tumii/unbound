@@ -55,8 +55,7 @@ ControlsOutput updateControls(ControlsState& state, FrameInputs const& in,
     ControlsOutput out;
     out.input_live =
         app::simInputLive(context.app_mode, context.panels.settings_open, context.chat_input_open,
-                          context.panels.loadout_screen_open, context.panels.key_walkthrough_open,
-                          context.panels.tutorial_dialog_open);
+                          context.panels.loadout_screen_open, context.panels.tutorial_dialog_open);
     ActionLevels levels = out.input_live ? in.levels : ActionLevels{};
     dropKeyLevels(*in.input_bindings, context.masked_keys, &levels);
 

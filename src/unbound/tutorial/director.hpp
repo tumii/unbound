@@ -139,7 +139,7 @@ class TutorialDirector {
     ///   hit); k_boss on the boss's death; k_view_3d on any view other than k_side_2d; k_view_third
     ///   once every enabled port (app_state.third_ports_enabled) was shown (view k_third with
     ///   that third_port) on a tick since its entry (no enabled port: at once); k_view_first on
-    ///   view k_first; k_keys on app_state.keys_configured;
+    ///   view k_first;
     ///   k_balcony, k_roof and k_leg_c in their target zones; k_leg_a, k_leg_b, k_leg_d and
     ///   k_leg_e (the technique rules) in their target zones with the technique latch set, where
     ///   each tick of such a row the latch becomes nextTechniqueLatch(latch,
