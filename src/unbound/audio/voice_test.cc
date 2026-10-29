@@ -29,6 +29,26 @@ TEST(LoopVoiceTest, AttackHasNoDiscontinuity) {
     EXPECT_LT(max_step, 0.05F);
 }
 
+// The attach hum sits under the ski loop and the jet: its steady-state peak is the lowest.
+TEST(LoopVoiceTest, AttachHumIsQuieterThanSkiAndJet) {
+    auto steady_peak = [](LoopKind kind) {
+        LoopVoice voice(kind, 44'100);
+        voice.setPlacement({1.0F, 1.0F});
+        int const frames = 22'050;
+        std::vector<float> out(2u * static_cast<std::size_t>(frames), 0.0F);
+        voice.render(&out, frames);
+        float peak = 0.0F;
+        for (int i = frames / 2; i < frames; ++i) {
+            peak = std::max(peak, std::abs(out[2 * static_cast<std::size_t>(i)]));
+        }
+        return peak;
+    };
+    float const attach = steady_peak(LoopKind::k_attach);
+    EXPECT_GT(attach, 0.0F);
+    EXPECT_LT(attach, steady_peak(LoopKind::k_ski));
+    EXPECT_LT(attach, steady_peak(LoopKind::k_jet));
+}
+
 // A fly-by of the launchers' shell has the thrown grenade's timbre: rendered alike, the two voices
 // produce the same samples.
 TEST(LoopVoiceTest, LauncherShellFlybyHasTheGrenadesTimbre) {
