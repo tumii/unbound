@@ -1511,8 +1511,10 @@ TEST(BoothPopupTest, EveryBoothFollowsTheDocumentedRule) {
             bool const to_arm = b.kind == BoothKind::k_arm_weapon ||
                                 weapon::category(w) == weapon::WeaponCategoryType::k_arm;
             ArmItem const item = armItemForWeapon(w);
-            if (w == W::k_shock_lance ||
-                (throwable && weapon::payload(w) == weapon::PayloadType::k_shock)) {
+            if (b.kind == BoothKind::k_weapon && w == W::k_boom_blaster) {
+                expected = PK::k_boom_blaster;
+            } else if (w == W::k_shock_lance ||
+                       (throwable && weapon::payload(w) == weapon::PayloadType::k_shock)) {
                 expected = PK::k_shock_payload;
             } else if (throwable && weapon::payload(w) == weapon::PayloadType::k_impulse) {
                 expected = PK::k_impulse_payload;

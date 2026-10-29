@@ -13,6 +13,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/marker.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -142,6 +143,17 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
                 "grenade arm, and an arm holding one cannot carry a flag. When you head into the "
                 "tunnel to the volcano, your arm goes back to grenades.";
             break;
+        case ui::TutorialPopupKind::k_boom_blaster: {
+            title = "BOOM BLASTER";
+            double const range_m = extension<weapon::Shockwave>(weapon::WeaponType::k_boom_blaster)
+                                       ->range.numerical_value_in(m);
+            body = replaceAll(
+                "The boom blaster fires a wave of pure force that grows as it flies, out to {R} m. "
+                "It throws enemies, flags and rounds around and does next to no damage. Shoot the "
+                "floor right at your feet to boom-jump.",
+                "{R}", std::to_string(static_cast<std::int64_t>(range_m)));
+            break;
+        }
     }
     return ui::TutorialPopup{kind, std::move(title), ui::substituteKeyNames(body, key_names)};
 }
