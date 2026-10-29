@@ -6,8 +6,7 @@ namespace unbound {
 
 namespace {
 
-LayerRgba rimFor(LayerRgba const& fill, LayerRgba const& outline) {
-    if (outline.a > 0.0f) return outline;
+LayerRgba rimFor(LayerRgba const& fill) {
     return {fill.r * k_overview_structure_rim_darken, fill.g * k_overview_structure_rim_darken,
             fill.b * k_overview_structure_rim_darken, 1.0f};
 }
@@ -26,7 +25,7 @@ OverviewStructures buildOverviewStructures(GameMap const& map) {
         OverviewStructure out;
         out.corners = footprint.corners;
         out.fill = structure.style.fill_color;
-        out.rim = rimFor(structure.style.fill_color, structure.style.outline_color);
+        out.rim = rimFor(structure.style.fill_color);
         result.push_back(out);
     }
     return result;
