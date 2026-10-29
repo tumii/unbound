@@ -2802,3 +2802,13 @@ cc_library(
     hdrs = ["present_mode.hpp"],
     visibility = ["//visibility:public"],
 )
+
+cc_test(
+    name = "present_mode_test",
+    srcs = ["present_mode_test.cc"],
+    deps = [
+        ":present_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

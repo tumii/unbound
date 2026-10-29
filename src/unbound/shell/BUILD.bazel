@@ -1238,3 +1238,14 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = ["//src/unbound/config"],
 )
+
+cc_test(
+    name = "frame_pacing_test",
+    srcs = ["frame_pacing_test.cc"],
+    deps = [
+        ":frame_pacing",
+        "//src/unbound/config",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

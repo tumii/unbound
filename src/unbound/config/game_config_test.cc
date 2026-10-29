@@ -2792,5 +2792,53 @@ TEST(GameConfigTest, EachOutOfRangeLineAddsItsOwnNote) {
     GTEST_SKIP() << "no bounded IntField";
 }
 
+TEST(GameConfigTest, VsyncParsesBothTokens) {
+    for (bool const value : {true, false}) {
+        std::vector<std::string> warnings;
+        GameConfig const config =
+            parseGameConfig(std::string("vsync = ") + (value ? "true" : "false") + "\n", &warnings);
+        EXPECT_EQ(config.vsync, value);
+        EXPECT_TRUE(warnings.empty()) << value;
+    }
+}
+
+TEST(GameConfigTest, VsyncRoundTripsThroughTheGraphicsDomain) {
+    for (bool const value : {true, false}) {
+        GameConfig custom;
+        custom.vsync = value;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.vsync, value);
+    }
+}
+
+TEST(GameConfigTest, MaxRenderFpsDescriptorRangeIsTheFrameCapBounds) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "max_render_fps") continue;
+        DoubleField const* spec = std::get_if<DoubleField>(&field.spec);
+        ASSERT_NE(spec, nullptr);
+        EXPECT_EQ(spec->min, k_min_render_fps);
+        EXPECT_EQ(spec->max, k_max_render_fps);
+        return;
+    }
+    FAIL() << "max_render_fps missing from the descriptor table";
+}
+
+TEST(GameConfigTest, MaxRenderFpsAcceptsBothBoundsAndRejectsAboveTheTop) {
+    for (double const edge : {k_min_render_fps, k_max_render_fps}) {
+        std::vector<std::string> warnings;
+        GameConfig const config =
+            parseGameConfig("max_render_fps = " + std::to_string(edge) + "\n", &warnings);
+        EXPECT_EQ(config.max_render_fps, edge);
+        EXPECT_TRUE(warnings.empty()) << edge;
+    }
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("max_render_fps = 500\n", &warnings);
+    EXPECT_EQ(config.max_render_fps, GameConfig{}.max_render_fps);
+    EXPECT_EQ(warnings.size(), 1u);
+}
+
 }  // namespace
 }  // namespace unbound
