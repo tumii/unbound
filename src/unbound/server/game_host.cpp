@@ -235,8 +235,7 @@ MatchStateData GameHost::matchState() const {
 }
 
 SimRulesData GameHost::simRules() const {
-    return SimRulesData{m_server.match().phase, m_server.state().rules.friendly_fire,
-                        m_server.state().rules.shockwave_damage_percent};
+    return SimRulesData{m_server.match().phase, m_server.state().rules.friendly_fire};
 }
 
 void GameHost::deliverChat(ChatLine const& line) {

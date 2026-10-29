@@ -143,7 +143,6 @@ void GameServer::applyEdits(std::vector<WorldEdit> const& edits) {
                 } else if constexpr (std::is_same_v<Edit, SetMatchSessionRules>) {
                     m_world.rules.friendly_fire = e.friendly_fire;
                     m_world.rules.flag_return_ns = e.flag_return_ns;
-                    m_world.rules.shockwave_damage_percent = e.shockwave_damage_percent;
                 }
             },
             edit);

@@ -38,7 +38,6 @@ ModeRules modeRulesFromConfig(GameConfig const& config) {
     if (config.intermission_s > 0)
         rules.intermission_s = static_cast<std::uint32_t>(config.intermission_s);
     if (config.friendly_fire != 0) rules.friendly_fire = true;
-    rules.shockwave_damage_percent = static_cast<std::uint8_t>(config.shockwave_damage_percent);
     std::array<int, 3> const suit_caps{config.suit_cap_light, config.suit_cap_medium,
                                        config.suit_cap_heavy};
     for (std::size_t s = 0; s < suit_caps.size(); ++s) {

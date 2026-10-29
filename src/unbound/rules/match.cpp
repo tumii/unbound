@@ -195,8 +195,7 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.sudden_death_spent = false;
     m.overtime_start_tick = tickFromNanos(0);
     m_out.edits.emplace_back(SetMatchSessionRules{
-        rules.friendly_fire, static_cast<std::int64_t>(rules.flag_return_s) * 1'000'000'000 * ns,
-        rules.shockwave_damage_percent});
+        rules.friendly_fire, static_cast<std::int64_t>(rules.flag_return_s) * 1'000'000'000 * ns});
 
     GameMap const& map = m_ctx.map;
     m.zone_owners.resize(map.zones.size());
