@@ -844,7 +844,7 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 
 // Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief). Element 14 (index 13) is the `keys` keymap, bottom-right with `set=auto`. Element 11
+// \brief). Element 14 (index 13) is the `keys` keymap, bottom-centre with `set=auto`. Element 11
 // (index 10) is the one `crosshair` element, the only crosshair line. Score/compass/announce follow
 // `keys`, after all of these indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
@@ -2356,6 +2356,51 @@ TEST(HasEnabledCrosshairTest, EnabledNonCrosshairElementsOnlyCountAsNone) {
     layout.elements.push_back(parsedOrFail("type=fps anchor=top-left offset=8,8"));
     layout.elements.push_back(parsedOrFail("type=ping anchor=top-right offset=-8,8"));
     EXPECT_FALSE(hasEnabledCrosshair(layout));
+}
+
+// -- the keymap element `keys` in the shipped file and the schema seed ------------------------
+
+HudElement const* keymapNamedKeys(HudLayout const& layout) {
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_keymap && e.name == "keys") return &e;
+    }
+    return nullptr;
+}
+
+void expectKeysElementPlacement(std::array<std::string, 64> const& lines) {
+    HudLayout const layout = parseHudLayout(lines);
+    EXPECT_TRUE(layout.errors.empty());
+    HudElement const* keys = keymapNamedKeys(layout);
+    ASSERT_NE(keys, nullptr);
+    EXPECT_TRUE(keys->enabled);
+    EXPECT_EQ(keys->anchor, HudAnchor::k_bottom);
+    EXPECT_EQ(keys->offset_x, 0.0f);
+    EXPECT_EQ(keys->offset_y, -60.0f);
+    EXPECT_EQ(keys->width, 414.0f);
+    EXPECT_EQ(keys->height, 92.0f);
+    EXPECT_EQ(keys->keyset, HudKeySet::k_auto);
+}
+
+TEST(KeymapElementTest, ShippedFileCarriesTheKeysElementBottomCentreAtNineByTwoSize) {
+    expectKeysElementPlacement(fileHudLines());
+}
+
+TEST(KeymapElementTest, SchemaSeedCarriesTheKeysElementBottomCentreAtNineByTwoSize) {
+    expectKeysElementPlacement(defaultHudLines());
+}
+
+TEST(KeymapElementTest, ShippedKeysRectIntersectsNoOtherSizedElementAt1280x720) {
+    HudLayout const layout = parseHudLayout(fileHudLines());
+    HudElement const* keys = keymapNamedKeys(layout);
+    ASSERT_NE(keys, nullptr);
+    HudRect const k = resolveHudRect(*keys, 1280.0f, 720.0f, 0.0f, 0.0f);
+    for (HudElement const& e : layout.elements) {
+        if (&e == keys || !e.enabled || e.width <= 0.0f || e.height <= 0.0f) continue;
+        HudRect const r = resolveHudRect(e, 1280.0f, 720.0f, 0.0f, 0.0f);
+        bool const overlap =
+            k.x < r.x + r.w && r.x < k.x + k.w && k.y < r.y + r.h && r.y < k.y + k.h;
+        EXPECT_FALSE(overlap) << "keys overlaps " << e.name;
+    }
 }
 
 }  // namespace

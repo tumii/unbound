@@ -29,28 +29,27 @@ namespace unbound::app {
 ///   again whenever a binding changes (same lifetime as `apply_bindings` in app/main.cpp).
 [[nodiscard]] HudWeaponKeyLabels hudWeaponKeyLabels(GameConfig const& config);
 
-/// \brief Reads `config`'s movement/jet/ski/attach/fire bindings into a `HudKeyLabels` (the
-///   `keymap` HUD element's key-name row).
-/// \detail `move_left/move_right/move_forward/move_back/attach/fire` are each that binding's
-///   primary name, else secondary, else empty (unbound). `jump` prefers the composite
-///   `bind_up_jump`, falling back to the elemental `bind_jump`, and finally to `bind_up_jump_jet`
-///   when both are empty; `ski` is the `bind_up_jump`-style two-level rule over
-///   `bind_ski_down`/`bind_ski` (no `bind_up_jump_jet` fallback). `jet` reads `bind_jet`, falling
-///   back to `bind_up_jump_jet` when `bind_jet`'s primary AND secondary are both empty -- so a
-///   player who binds only `bind_up_jump_jet` (the one composite that includes jet) sees the same
-///   key under both the UP and JET caps. Pure.
+/// \brief Reads `config`'s bindings into a `HudKeyLabels` (the `keymap` HUD element's key names).
+/// \detail A binding's label is its primary name, else its secondary, else empty (unbound). Each
+///   cap takes the label of the first BOUND binding in its list, most specialized first (an
+///   elemental before a two-action composite before `bind_up_jump_jet`): `up` = `bind_up`,
+///   `bind_up_jump`, `bind_up_jump_jet`; `jump` = `bind_jump`, `bind_up_jump`, `bind_up_jump_jet`;
+///   `down` = `bind_down`, `bind_ski_down`; `ski` = `bind_ski`, `bind_ski_down`; `jet` =
+///   `bind_jet`, `bind_up_jump_jet`; empty when none of its list is bound. `move_left/move_right/
+///   move_forward/move_back/fire/reload/mark` are the labels of `bind_move_left/move_right/
+///   move_forward/move_back/fire/reload/marker_laser`. A set bound only through a composite shows
+///   that key on every cap the composite feeds. `bind_attach` is not read. Pure.
 [[nodiscard]] HudKeyLabels hudKeyLabels(GameConfig const& config);
 
 /// \brief Reads `config`'s bindings into a `ui::TutorialKeyNames` (the tutorial panel's
 ///   placeholder substitution table).
-/// \detail `left/right/fire/forward` take `bind_move_left/move_right/fire/move_forward`
-///   directly (primary, else secondary); `jet` takes `bind_jet`, else `bind_up_jump_jet`'s label
-///   (the rule of `hudKeyLabels`'s `jet`); `up`/`down` use the same composite-then-elemental rule
-///   as `hudKeyLabels`'s `jump`/`ski`; `slot1`/`slot2` take `bind_weapon_slot_1/2`; `respawn` takes
-///   `bind_respawn`; `side_view` takes `bind_toggle_slice_view`; `toggle_view` takes
-///   `bind_toggle_view`; `chat` takes `bind_chat`; `throw_grenade` takes `bind_throw`; `melee`
-///   takes `bind_melee`; `map` takes `bind_map`; `loadout` takes
-///   `bind_loadout_screen`. Pure.
+/// \detail `up` = `hudKeyLabels(config).jump` (the tutorial's `{up}` is the jump key), `down` =
+///   `hudKeyLabels(config).ski` (`{down}` is the ski key), `jet` = `hudKeyLabels(config).jet`;
+///   `left/right/fire/forward` take `bind_move_left/move_right/fire/move_forward`, `slot1`/`slot2`
+///   `bind_weapon_slot_1/2`, `respawn` `bind_respawn`, `side_view` `bind_toggle_slice_view`,
+///   `toggle_view` `bind_toggle_view`, `chat` `bind_chat`, `throw_grenade` `bind_throw`, `melee`
+///   `bind_melee`, `map` `bind_map`, `loadout` `bind_loadout_screen` (each primary, else
+///   secondary, else empty). Pure.
 [[nodiscard]] ui::TutorialKeyNames tutorialKeyNames(GameConfig const& config);
 
 }  // namespace unbound::app

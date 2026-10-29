@@ -182,7 +182,7 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     EXPECT_NE(schema->find(R"("key":"mouse_cm_per_360","section":"input","kind":"double",)"
                            R"("min":1,"max":200,"default":30)"),
               std::string::npos);
-    EXPECT_NE(schema->find(R"("default":"Up, Left Ctrl")"), std::string::npos);
+    EXPECT_NE(schema->find(R"("default":"E, Mouse X2")"), std::string::npos);
 
     // Save an edit (with one typo: the warning must come back, and the file
     // must be written regardless -- load warns-and-defaults on the bad key). The stray "xh_0"

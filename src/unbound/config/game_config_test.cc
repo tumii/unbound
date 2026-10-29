@@ -57,8 +57,8 @@ TEST(GameConfigTest, EmptyTextYieldsDefaults) {
     EXPECT_EQ(config.window_height, 720);
     EXPECT_EQ(config.player_name, "player");
     EXPECT_TRUE(config.bind_jump.primary.empty());
-    EXPECT_EQ(config.bind_up_jump.primary, "Up");
-    EXPECT_EQ(config.bind_up_jump.secondary, "Left Ctrl");
+    EXPECT_EQ(config.bind_up_jump.primary, GameConfig{}.bind_up_jump.primary);
+    EXPECT_EQ(config.bind_up_jump.secondary, GameConfig{}.bind_up_jump.secondary);
     EXPECT_TRUE(warnings.empty());
 }
 
@@ -131,7 +131,7 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_move_back.primary, "Down");
     EXPECT_EQ(config.net_port, 12345);
     // Untouched keys keep their defaults.
-    EXPECT_EQ(config.bind_ski_down.primary, "Down");
+    EXPECT_EQ(config.bind_ski.primary, GameConfig{}.bind_ski.primary);
 }
 
 // The kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
@@ -392,12 +392,12 @@ TEST(GameConfigTest, BindThrowDefaultsToFAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// The melee (E, "always ready") binding, default E,
+// The melee ("always ready") binding, default E with the second thumb button,
 // independent of bind_fire/bind_throw.
 TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("", &warnings).bind_melee.primary, "E");
-    EXPECT_TRUE(parseGameConfig("", &warnings).bind_melee.secondary.empty());
+    EXPECT_EQ(parseGameConfig("", &warnings).bind_melee.secondary, "Mouse X2");
 
     GameConfig const config = parseGameConfig("bind_melee = V, Keypad 2\n", &warnings);
     EXPECT_EQ(config.bind_melee.primary, "V");
@@ -405,14 +405,14 @@ TEST(GameConfigTest, BindMeleeDefaultsToEAndParsesAnOverride) {
     EXPECT_TRUE(warnings.empty());
 }
 
-// The trajectory preview (C) and marker laser (V) bindings, both held
+// The trajectory preview and marker laser bindings, both held
 // keys by default.
 TEST(GameConfigTest, PreviewBindingsAndTogglesDefaultAndParse) {
     std::vector<std::string> warnings;
     GameConfig const defaults = parseGameConfig("", &warnings);
     EXPECT_EQ(defaults.bind_trajectory_preview.primary, "Left Alt");
     EXPECT_TRUE(defaults.bind_trajectory_preview.secondary.empty());
-    EXPECT_EQ(defaults.bind_marker_laser.primary, "Left Shift");
+    EXPECT_EQ(defaults.bind_marker_laser.primary, "Mouse Middle");
     EXPECT_TRUE(defaults.bind_marker_laser.secondary.empty());
     EXPECT_FALSE(defaults.trajectory_preview_toggle);
     EXPECT_FALSE(defaults.marker_laser_toggle);
@@ -676,8 +676,8 @@ TEST(GameConfigTest, FovDefaultsMatchTheHeaderConstantsAndBindings) {
     EXPECT_EQ(defaults.fov_max_deg, 110);
     EXPECT_EQ(defaults.fov_step_deg, 5);
     EXPECT_EQ(defaults.fov_transition_ms, 100);
-    EXPECT_EQ(defaults.bind_fov_hold_in.primary, "Mouse Middle");
-    EXPECT_TRUE(defaults.bind_fov_hold_in.secondary.empty());
+    EXPECT_TRUE(defaults.bind_fov_hold_in.primary.empty());
+    EXPECT_EQ(defaults.bind_fov_hold_in.secondary, "Mouse X1");
     EXPECT_TRUE(defaults.bind_fov_hold_out.primary.empty());
     EXPECT_TRUE(defaults.bind_fov_hold_out.secondary.empty());
     EXPECT_TRUE(defaults.bind_fov_step_in.primary.empty());

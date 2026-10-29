@@ -40,20 +40,21 @@ namespace unbound::app {
 /// \brief This frame's `HudKeyLevels` off the sampled `ActionLevels`, for the `keymap` HUD
 ///   element -- render:api may not depend on `input`, so this is the one place the two
 ///   vocabularies cross.
-/// \detail Field by field: `move_left/right/forward/back`, `jet`, `attach` read
-///   `InputAction::k_move_left/k_move_right/k_move_forward/k_move_back/k_jet/k_attach` directly.
-///   `jump` is `k_jump || k_up_jump` and `ski` is `k_ski || k_ski_down` -- the same composite-or-
-///   elemental sources `hudKeyLabels` (shell/hud_weapon_keys.cpp) uses for those two caps'
-///   bound-key labels, so a default install (whose bindings live entirely on the composite
-///   `bind_up_jump`/ `bind_ski_down`, see configs/default.input.cfg) lights the cap while held
-///   instead of staying dark forever. Every other action is ignored. Pure.
+/// \detail Lit by effect: `up` = `k_up || k_up_jump || k_up_jump_jet`; `jump` = `k_jump ||
+///   k_up_jump || k_up_jump_jet`; `down` = `k_down || k_ski_down`; `ski` = `k_ski || k_ski_down`;
+///   `jet` = `k_jet || k_up_jump_jet`; `move_left/right/forward/back` = `k_move_left/
+///   k_move_right/k_move_forward/k_move_back`; `fire` = `k_fire`; `reload` = `k_reload`; `mark` =
+///   `k_marker_laser`. Every other action (`k_attach`, `k_throw`, melee, weapon, view, FOV and
+///   trajectory keys) is ignored. Pure.
 [[nodiscard]] HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels);
 
 /// \brief `HudKeyLevels` off a `PlayerInputState`, for a caller that drives the sim without the
 ///   key mapper (tools/scene_viewer's scripted input).
-/// \detail `move_left/right/forward/back` copy the same-named fields; `jump = jump_pressed`,
-///   `ski = ski_held`, `jet = jet_held`, `attach = attach_held`. `thrust_z`, `dash_pressed`, fire/
-///   throw/switch edges and the view angles have no key cap and are ignored. A default-constructed
+/// \detail By effect, as far as the input shows it: `up = controls.thrust_z > 0`, `jump =
+///   intents.jump_pressed`, `down = controls.thrust_z < 0`, `ski = controls.ski_held`, `jet =
+///   controls.jet_held`, `move_*` copy the same-named controls, `fire = controls.fire_held`,
+///   `reload = intents.reload_pressed`, `mark = controls.laser_held`. `attach_held`,
+///   `dash_pressed`, throw/switch edges and the view angles are ignored. A default-constructed
 ///   input yields all-false levels. Pure.
 [[nodiscard]] HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input);
 

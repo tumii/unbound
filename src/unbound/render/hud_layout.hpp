@@ -366,7 +366,7 @@ struct HudFit {
 ///   least 1280x720 (any aspect), and also unfitted at any such viewport, no two enabled sized
 ///   elements that share no group intersect, with every weapons backdrop panel taken at the
 ///   height of the edge rule above. The
-///   GameConfig schema's own hud_element defaults (one right-hand `speed` bar, keys bottom-right)
+///   GameConfig schema's own hud_element defaults (one right-hand `speed` bar)
 ///   are outside this guarantee: neither a bar named `speed` nor `keys` is fitted.
 /// \pre viewport_w > 0 && viewport_h > 0.
 [[nodiscard]] HudFit fitHudLines(std::array<std::string, 64> const& lines, float viewport_w,
@@ -452,14 +452,14 @@ struct CrosshairSet {
 ///   it; a `weapons` group of one backdrop panel and the `weapons` element bottom-right; chat
 ///   top-left, below the minimap; ONE `crosshair` element named `crosshair` at center with
 ///   `file=default`; a disabled `debug_vectors` top-right below fps/ping; an enabled 180x180
-///   `minimap` top-left; a `keymap` named `keys` bottom-right (`set=auto`), 16px left of the
-///   weapons box; the central `score` bar (team scores + match clock); the bottom `compass`
-///   navigation bar; the top-centre `announce` flag feed (content-sized, no `size=`); and
-///   `eventlog` top-right, under the `score` bar -- every one carrying a `name=`; lines 19..64
-///   empty. Parses with zero errors. These are the GameConfig schema seed (hud_element_1..64's
-///   literal defaults), not the shipped configs/default.hud.cfg: they are not pre-fitted to any
-///   viewport (only chat and eventlog carry the 1280x720-fitted lines of that file) and are not
-///   covered by fitHudLines' no-overlap guarantee.
+///   `minimap` top-left; a `keymap` named `keys` bottom-centre above the compass (`set=auto`); the
+///   central `score` bar (team scores + match clock); the bottom `compass` navigation bar; the
+///   top-centre `announce` flag feed (content-sized, no `size=`); and `eventlog` top-right, under
+///   the `score` bar -- every one carrying a `name=`; lines 19..64 empty. Parses with zero errors.
+///   These are the GameConfig schema seed (hud_element_1..64's literal defaults), not the shipped
+///   configs/default.hud.cfg: they are not pre-fitted to any viewport (only chat and eventlog carry
+///   the 1280x720-fitted lines of that file) and are not covered by fitHudLines' no-overlap
+///   guarantee.
 [[nodiscard]] std::array<std::string, 64> defaultHudLines();
 
 /// \brief The shipped voice-menu element line, the same as configs/default.hud.cfg's.

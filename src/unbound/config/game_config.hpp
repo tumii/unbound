@@ -373,31 +373,30 @@ struct GameConfig {
         std::string secondary;
     };
     // ISSUE 26-09-30-30 Left/Right are both move keys and 5 s seek in live/replay watching
-    Binding bind_move_left{"Left", "A"};
-    Binding bind_move_right{"Right", "D"};
+    Binding bind_move_left{"A", "Left"};
+    Binding bind_move_right{"D", "Right"};
     // Free-heading second movement axis (unclamped sim mode; ignored by the 2D
     // slice sim). Defaults W/S.
     Binding bind_move_forward{"W", ""};
     Binding bind_move_back{"S", ""};
     // Elemental bindings: each names one action the key mapper composes into
-    // commands (input/keymap.hpp). Unbound by default -- the shipped feel
-    // comes from the composite bindings below instead, so binding one of
-    // these is an opt-in toward a fully custom layout.
+    // commands (input/keymap.hpp). The shipped layout binds the elemental down
+    // (Left Ctrl, jet down) and ski (Space, ski and, with attach_mode = hold,
+    // attach) apart, so a skier who jets is not pulled down.
     Binding bind_up{"", ""};
-    Binding bind_down{"", ""};
+    Binding bind_down{"Left Ctrl", ""};
     Binding bind_jump{"", ""};
-    Binding bind_ski{"", ""};
+    Binding bind_ski{"Space", ""};
     Binding bind_attach{"", ""};
     // Mouse Right only: W belongs to bind_move_forward (a W default here would
     // make holding forward also flip the jet modifier in free-heading mode).
     Binding bind_jet{"Mouse Right", ""};
     // Composite bindings: each expands to more than one elemental action in
-    // the key mapper. These two carry today's default feel forward exactly
-    // (bind_ski_down = ski + down, bind_up_jump = jump + up); bind_up_jump_jet
-    // is the third composite (jump on the ground/attached, jet + up airborne)
-    // and is unbound by default so it doesn't fight the first two.
-    Binding bind_ski_down{"Down", "Space"};
-    Binding bind_up_jump{"Up", "Left Ctrl"};
+    // the key mapper (bind_ski_down = ski + down, bind_up_jump = jump + up,
+    // bind_up_jump_jet = jump on the ground/attached, jet + up airborne). Only
+    // bind_up_jump (Left Shift) is bound by default.
+    Binding bind_ski_down{"", ""};
+    Binding bind_up_jump{"Left Shift", ""};
     Binding bind_up_jump_jet{"", ""};
     Binding bind_fire{"Mouse Left", ""};
     // The arm's throw: spins up on press, launches a
@@ -406,7 +405,8 @@ struct GameConfig {
     Binding bind_throw{"F", ""};
     // The melee attack: a direct-use, "always ready" swing, independent of
     // current_slot -- fire (left mouse) with the melee slot equipped swings too.
-    Binding bind_melee{"E", ""};
+    // E, or the second thumb button.
+    Binding bind_melee{"E", "Mouse X2"};
     // Manual magazine reload: only meaningful for the equipped slot while it holds a
     // magazine weapon whose rounds are short of a full magazine and no reload is already running.
     Binding bind_reload{"R", ""};
@@ -443,18 +443,19 @@ struct GameConfig {
     Binding bind_weapon_last{"Q", ""};
     // FOV keys (shell/fov_input.hpp): hold_in/out are levels (release returns to the stepped
     // value); step/min/max/reset are presses. The unbound mouse wheel steps the FOV in first
-    // person without any binding.
-    Binding bind_fov_hold_in{"Mouse Middle", ""};
+    // person without any binding. Hold-in defaults to the first thumb button as second binding,
+    // aim-down-sights style.
+    Binding bind_fov_hold_in{"", "Mouse X1"};
     Binding bind_fov_hold_out{"", ""};
     Binding bind_fov_step_in{"", ""};
     Binding bind_fov_step_out{"", ""};
     Binding bind_fov_min{"", ""};
     Binding bind_fov_max{"", ""};
     Binding bind_fov_reset{"", ""};
-    // Left Alt shows the own 2 s trajectory tube, Left Shift shines the marker laser.
+    // Left Alt shows the own 2 s trajectory tube, the middle mouse button shines the marker laser.
     // Both are held keys unless their toggle below turns them into press-to-toggle.
     Binding bind_trajectory_preview{"Left Alt", ""};
-    Binding bind_marker_laser{"Left Shift", ""};
+    Binding bind_marker_laser{"Mouse Middle", ""};
     bool trajectory_preview_toggle = false;
     bool marker_laser_toggle = false;
     // Whether the down action (elemental bind_down, or bind_ski_down while
@@ -462,17 +463,17 @@ struct GameConfig {
     // untouched.
     bool jet_down_enabled = true;
     // The ski action (bind_ski, or bind_ski_down) also engages attachment,
-    // so a single key skis and grabs together (today's feel).
+    // so a single key skis and grabs together.
     bool attach_with_ski = true;
     // A held movement direction into a nearby face engages attachment with
     // no key at all.
     bool attach_with_direction = false;
-    // "side" (the default): with ski held near a steep face, the side key toward the face
+    // "side": with ski held near a steep face, the side key toward the face
     // latches attach_held and the key away from it releases it (attach_with_ski and
-    // attach_with_direction are not read). "hold": attach_held tracks the engage signal directly.
-    // "toggle": the engage signal's rising edge flips a latch that also clears itself the
-    // moment the ego stops being attached (input/keymap.hpp's KeyMapper).
-    std::string attach_mode = "side";
+    // attach_with_direction are not read). "hold" (the default): attach_held tracks the engage
+    // signal directly. "toggle": the engage signal's rising edge flips a latch that also clears
+    // itself the moment the ego stops being attached (input/keymap.hpp's KeyMapper).
+    std::string attach_mode = "hold";
     // How large a window between two jet-key presses still counts as a
     // double-tap (triggering a dash), milliseconds.
     int dash_double_tap_ms = 300;
@@ -595,7 +596,7 @@ struct GameConfig {
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
         "border=1 team_border=1 team_bg=1";
     std::string hud_element_14 =
-        "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=230,90 set=auto";
+        "type=keymap name=keys anchor=bottom offset=0,-60 size=414,92 set=auto";
     std::string hud_element_15 =
         "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
         "team_border=1 team_bg=1";

@@ -64,28 +64,39 @@ std::string crosshairNameFromLayout(render::HudLayout const& layout) {
 
 HudKeyLevels hudKeyLevelsFromActionLevels(ActionLevels const& levels) {
     auto const at = [&](InputAction action) { return levels[static_cast<std::size_t>(action)]; };
+    bool const up_jump = at(InputAction::k_up_jump);
+    bool const up_jump_jet = at(InputAction::k_up_jump_jet);
+    bool const ski_down = at(InputAction::k_ski_down);
     HudKeyLevels keys;
+    keys.up = at(InputAction::k_up) || up_jump || up_jump_jet;
+    keys.jump = at(InputAction::k_jump) || up_jump || up_jump_jet;
+    keys.down = at(InputAction::k_down) || ski_down;
+    keys.ski = at(InputAction::k_ski) || ski_down;
+    keys.jet = at(InputAction::k_jet) || up_jump_jet;
     keys.move_left = at(InputAction::k_move_left);
     keys.move_right = at(InputAction::k_move_right);
     keys.move_forward = at(InputAction::k_move_forward);
     keys.move_back = at(InputAction::k_move_back);
-    keys.jump = at(InputAction::k_jump) || at(InputAction::k_up_jump);
-    keys.ski = at(InputAction::k_ski) || at(InputAction::k_ski_down);
-    keys.jet = at(InputAction::k_jet);
-    keys.attach = at(InputAction::k_attach);
+    keys.fire = at(InputAction::k_fire);
+    keys.reload = at(InputAction::k_reload);
+    keys.mark = at(InputAction::k_marker_laser);
     return keys;
 }
 
 HudKeyLevels hudKeyLevelsFromInput(PlayerInputState const& input) {
     HudKeyLevels keys;
+    keys.up = input.controls.thrust_z > 0;
+    keys.jump = input.intents.jump_pressed;
+    keys.down = input.controls.thrust_z < 0;
+    keys.ski = input.controls.ski_held;
+    keys.jet = input.controls.jet_held;
     keys.move_left = input.controls.move_left;
     keys.move_right = input.controls.move_right;
     keys.move_forward = input.controls.move_forward;
     keys.move_back = input.controls.move_back;
-    keys.jump = input.intents.jump_pressed;
-    keys.ski = input.controls.ski_held;
-    keys.jet = input.controls.jet_held;
-    keys.attach = input.controls.attach_held;
+    keys.fire = input.controls.fire_held;
+    keys.reload = input.intents.reload_pressed;
+    keys.mark = input.controls.laser_held;
     return keys;
 }
 
