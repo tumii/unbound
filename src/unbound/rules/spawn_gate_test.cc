@@ -235,5 +235,26 @@ TEST(SpawnGateSuitTest, TheFullLineNamesSuitTeamAndCap) {
         "Heavy is full on CORE (2 of 2)");
 }
 
+TEST(SpawnGateSuitTest, TheSpectatorTeamAndTeamZeroInATeamModeAreNeverSuitFull) {
+    MatchState m = capped();
+    m.rules.suit_cap_thirds = {0, 0, 0};
+    for (std::uint8_t const team : {std::uint8_t{0}, k_spectator_team}) {
+        EXPECT_FALSE(
+            spawnRefusal(m, WorldState{}, std::nullopt, team, SuitType::k_heavy).has_value())
+            << int{team};
+    }
+}
+
+TEST(SpawnGateSuitTest, TeamZeroIsCappedWhenTheModeHasNoTeams) {
+    MatchState m;
+    m.rules.team_count = 0;
+    m.rules.suit_cap_thirds = {3, 0, 3};
+    std::optional<SpawnRefusal> const r =
+        spawnRefusal(m, WorldState{}, std::nullopt, 0, SuitType::k_medium);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_EQ(r->kind, SpawnRefusalKind::k_suit_full);
+    EXPECT_FALSE(spawnRefusal(m, WorldState{}, std::nullopt, 0, SuitType::k_light).has_value());
+}
+
 }  // namespace
 }  // namespace unbound

@@ -4708,6 +4708,29 @@ TEST(GameHostSuitCapTest, APromotedDuelistWhoseRequestWasHeavyGetsTheLineAndNoBo
     EXPECT_FALSE(hasAgent(d.host.state(), d.c.agent_id));
 }
 
+// The listen host's own player in a medium-only duel: a bodiless ego asking light or heavy
+// through respawnLocal gets the line locally and no body; medium spawns.
+TEST(GameHostSuitCapTest, TheEgosRespawnInAClosedDuelSuitIsRefusedWithTheLine) {
+    WireDuel d(600);
+    d.tick();
+    ASSERT_TRUE(isDuelistIn(d.host.match(), k_ego_agent_id)) << "setup: the ego holds a slot";
+    ASSERT_TRUE(d.host.killLocal());
+    for (int t = 0; t < 5 && hasAgent(d.host.state(), k_ego_agent_id); ++t) d.tick();
+    ASSERT_FALSE(hasAgent(d.host.state(), k_ego_agent_id));
+    std::uint8_t const team = d.host.match().teams.at(k_ego_agent_id);
+    (void)d.host.takeLocalChat();
+
+    for (suit::SuitType const s : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
+        d.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id, s), Vec3d{1.0, 0.0, 0.0}, false);
+        EXPECT_TRUE(localHeard(d.host.takeLocalChat(), suitFullLine(team, s, 0)))
+            << static_cast<int>(s);
+        EXPECT_FALSE(hasAgent(d.host.state(), k_ego_agent_id)) << static_cast<int>(s);
+    }
+    d.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id, suit::SuitType::k_medium),
+                        Vec3d{1.0, 0.0, 0.0}, false);
+    EXPECT_TRUE(hasAgent(d.host.state(), k_ego_agent_id));
+}
+
 ModeRules hostTdmRules() {
     ModeRules rules = rulesFor(ModeKind::k_tdm);
     rules.suit_cap_thirds = {3, 2, 1};  // set here, not read from the preset
@@ -4739,6 +4762,26 @@ TEST(GameHostSuitCapTest, TheSecondHeavyOfATwoPlayerTdmTeamIsRefused) {
     EXPECT_EQ(joinAsking(host, link, second, 1, suit::SuitType::k_heavy), k_unspawned_agent_id);
     EXPECT_TRUE(clientHeard(second, suitFullLine(1, suit::SuitType::k_heavy, 1)));
     EXPECT_FALSE(heardAnyFullLine(first));
+}
+
+// A bot's body counts toward its team's cap like any other body.
+TEST(GameHostSuitCapTest, AHeavyBotFillsATwoPlayerTeamsHeavySlot) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostTdmRules());
+    ASSERT_TRUE(host.requestLocalTeam(2));
+    PlayerState bot = makeAgent(-3000.0, 5000.0, 0, suit::SuitType::k_heavy);
+    bot.spawn.team_id = 1;
+    std::uint64_t const bot_id = host.addBot(bot);
+    host.tick();
+    ASSERT_EQ(host.match().teams.at(bot_id), 1) << "setup: the bot plays on team 1";
+
+    TestClient joiner{&link.client()};
+    EXPECT_EQ(joinAsking(host, link, joiner, 1, suit::SuitType::k_heavy), k_unspawned_agent_id);
+    EXPECT_TRUE(clientHeard(joiner, suitFullLine(1, suit::SuitType::k_heavy, 1)));
 }
 
 // ============================================================================

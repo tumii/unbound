@@ -916,7 +916,8 @@ TEST_F(FunnelTest, ChooseLoadoutRefusesAClosedSuitAndChangesNothing) {
         chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_medium)));
 }
 
-// Team 1 of two (the local player in it), heavy at one third: one heavy fits.
+// The bodiless, id-less local player and one teammate on team 1 (n = 2 + 1), heavy at one
+// third: one heavy fits.
 TEST_F(FunnelTest, ChooseLoadoutRefusesASuitWhoseCapTeammatesAlreadyFill) {
     m_funnel.join_funnel.team = 1;
     auto view = freshView();

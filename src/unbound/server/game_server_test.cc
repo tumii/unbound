@@ -10,8 +10,10 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -5402,6 +5404,18 @@ TEST(GameServerSuitCapTest, ALivingAgentReAskingItsOwnCappedSuitIsAllowed) {
     f.server.resetAgent(f.b, makeAgent(4000.0, 0.0, 0, suit::SuitType::k_heavy));
     EXPECT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy);
     EXPECT_TRUE(hasAgent(f.server.state(), f.b));
+}
+
+TEST(GameServerSuitCapTest, MatchStateDataCarriesTheCapsAndEveryTeamsPopulation) {
+    CappedLivesMatch f;
+    MatchStateData const data = f.server.matchStateData();
+    EXPECT_EQ(data.suit_cap_thirds, f.server.modeRules().suit_cap_thirds);
+    for (std::uint8_t t = 0; t <= k_max_teams; ++t) {
+        EXPECT_EQ(data.team_population[t], teamPopulation(f.server.match(), f.server.state(), t))
+            << int{t};
+    }
+    EXPECT_EQ(data.team_population[1], 1);
+    EXPECT_EQ(data.team_population[2], 2);
 }
 
 ModeRules warmDuelRules() {
