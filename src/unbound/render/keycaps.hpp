@@ -19,10 +19,8 @@ namespace unbound::render {
 /// \brief One drawn key cap: a headline (centred) and a secondary line (lower-left, small), its
 ///   lit state and its grid cell.
 /// \detail Which one names the bound key and which one names the action differs by set (see
-///   `keymapCaps`): k_free puts the bound key in `label` (so the glyph never lies about a
-///   rebound key) and a short action tag in `key_name`; k_slice puts the direction/action word
-///   in `label` and the bound key in `key_name`. `drawKeycaps` itself is agnostic -- it only
-///   draws `label` big and `key_name` small, clipped and shortened to fit either way.
+///   `keymapCaps`); `drawKeycaps` itself is agnostic -- it only draws `label` big and `key_name`
+///   small, clipped and shortened to fit either way.
 struct Keycap {
     std::string_view label;
     std::string_view key_name;
@@ -44,42 +42,28 @@ struct Keycap {
 ///   text a caller put in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is
 ///   never drawn running into a neighbouring cap.
 /// \pre `cap_px > 0`; `gap_px >= 0`; `draw_list` non-null.
-/// \todo ISSUE 26-09-15-05 ATT keycap renders empty when bind_attach is unbound
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
                  std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color);
 
 /// \brief The cap list for a `keymap` element's set. Pure.
-/// \detail k_free is a 5x2 grid in three visual groups (draft "have the clear navigation cluster
-///   and the 'combined' keys clearly split visually"): group 0 -- UP (0, 0), DOWN (0, 1); group
-///   1 -- FWD (2, 0), LEFT (1, 1), BACK (2, 1), RIGHT (3, 1); group 2 -- JET (4, 0), ATT (4, 1).
-///   `label` is the ACTUALLY BOUND key (`labels.jump/ski/move_forward/move_left/move_back/
-///   move_right/jet/attach`), so a rebound action never shows a lying WASD-shaped glyph;
-///   `key_name` is a short, static action tag (UP/DOWN/FWD/LEFT/BACK/RIGHT/JET/ATT). k_slice: an
-///   inverted T plus jet -- UP at (1, 0); LEFT (0, 1), DOWN (1, 1), RIGHT (2, 1); JET (3, 1), the
-///   one capped element in its own group 1 (every other slice cap is group 0, the same visual
-///   split JET gets in k_free); `label` is the direction/action word (a layout position, not a
-///   specific key, so it never lies regardless of binding), `key_name` is the bound key from
-///   `labels.jump/move_left/ski/move_right/jet`. Lit from `levels` (UP from `levels.jump`, DOWN
-///   from `levels.ski` in k_free).
+/// \detail Both sets use one 9x2 grid; columns 2 and 6 hold no cap and are the visual split.
+///   Cells (col, row) and tags: UP (0,0), JUMP (1,0), FWD (4,0), FIRE (7,0), JET (8,0); DOWN
+///   (0,1), SKI (1,1), LEFT (3,1), BACK (4,1), RIGHT (5,1), RELOAD (7,1), MARK (8,1). k_free
+///   draws all twelve with `label` = the bound key (`labels.<field>`) and `key_name` = the tag;
+///   k_slice draws the same cells except FWD and BACK (ten caps) with `label` = the tag and
+///   `key_name` = the bound key. Every cap is lit from the `levels` field of the same name (UP
+///   `up`, JUMP `jump`, DOWN `down`, SKI `ski`, JET `jet`, LEFT/RIGHT/FWD/BACK `move_left/
+///   move_right/move_forward/move_back`, FIRE `fire`, RELOAD `reload`, MARK `mark`). No two caps
+///   share a cell.
 /// \pre `set != HudKeySet::k_auto` (resolve through `resolveKeySet` first); given `k_auto` anyway
 ///   it behaves as `k_free` (a documented fallback, not an error).
 [[nodiscard]] std::vector<Keycap> keymapCaps(HudKeySet set, HudKeyLevels const& levels,
                                              HudKeyLabels const& labels);
 
-/// \brief Grid columns x rows a set occupies (k_free 5x2, k_slice 4x2). Pure.
+/// \brief Grid columns x rows a set occupies: 9x2 for k_free and k_slice. Pure.
 /// \pre `set != HudKeySet::k_auto` (resolve through `resolveKeySet` first); given `k_auto` anyway
 ///   it behaves as `k_free` (a documented fallback, not an error).
-[[nodiscard]] constexpr std::pair<int, int> keymapGrid(HudKeySet set) {
-    switch (set) {
-        case HudKeySet::k_free:
-            return {5, 2};
-        case HudKeySet::k_slice:
-            return {4, 2};
-        case HudKeySet::k_auto:
-            return {5, 2};
-    }
-    return {5, 2};
-}
+[[nodiscard]] constexpr std::pair<int, int> keymapGrid(HudKeySet /*set*/) { return {9, 2}; }
 
 /// \brief The concrete set `set` draws as this frame.
 /// \detail `k_free`/`k_slice` return themselves regardless of `slice_view`; `k_auto` returns

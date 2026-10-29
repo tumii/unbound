@@ -85,39 +85,46 @@ struct NetworkPing {
     double rtt_ms = 0.0;
 };
 
-/// \brief The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up
-///   as keycaps: elemental movement, jump, ski, jet, attach.
-/// \detail A render:api-owned mirror of input/keymap.hpp's ActionLevels/InputAction --
-///   render:api may not depend on `input` (HudState lives here, not in an upstream package) --
-///   filled by the app each frame from the same ActionLevels sampleActions() already produces.
+/// \brief Which of the `keymap` HUD element's caps are lit this frame (render/keycaps.hpp's
+///   `keymapCaps`, one field per cap).
+/// \detail Lit by effect: a field is true while any held action has that cap's effect, the
+///   elemental action or any composite that includes it (`app::hudKeyLevelsFromActionLevels`
+///   in shell/hud_state.hpp lists the sources), so one composite can light several caps. A
+///   render:api-owned mirror of input/keymap.hpp's ActionLevels, since render:api may not depend
+///   on `input`.
 struct HudKeyLevels {
+    bool up = false;    ///< UP: jet up
+    bool jump = false;  ///< JUMP
+    bool down = false;  ///< DOWN: jet down
+    bool ski = false;   ///< SKI
+    bool jet = false;   ///< JET
     bool move_left = false;
     bool move_right = false;
     bool move_forward = false;
     bool move_back = false;
-    bool jump = false;
-    bool ski = false;
-    bool jet = false;
-    bool attach = false;
+    bool fire = false;    ///< FIRE
+    bool reload = false;  ///< RELOAD
+    bool mark = false;    ///< MARK: the marker laser key
 };
 
-/// \brief Display names for the keys the `keymap` HUD element's caps show under each action
-///   label (render/keycaps.hpp's `Keycap::key_name`), one per `HudKeyLevels` field plus `fire`.
-/// \detail Filled by `app::hudKeyLabels` (shell/hud_weapon_keys.hpp) from `GameConfig`: primary
-///   binding, else secondary, else empty (drawn as no key-name at all). `jump` reads the
-///   composite `bind_up_jump` when bound, else the elemental `bind_jump`; `ski` reads
-///   `bind_ski_down` when bound, else `bind_ski` -- the same "prefer the composite" rule as the
-///   ordinary WASD caps.
+/// \brief Display names for the keys the `keymap` HUD element's caps show, one per
+///   `HudKeyLevels` field.
+/// \detail Filled by `app::hudKeyLabels` (shell/hud_weapon_keys.hpp) from `GameConfig`: each
+///   cap names the most specialized bound binding with that cap's effect; an empty field means
+///   nothing is bound and draws no key name.
 struct HudKeyLabels {
+    std::string up;
+    std::string jump;
+    std::string down;
+    std::string ski;
+    std::string jet;
     std::string move_left;
     std::string move_right;
     std::string move_forward;
     std::string move_back;
-    std::string jump;
-    std::string ski;
-    std::string jet;
-    std::string attach;
     std::string fire;
+    std::string reload;
+    std::string mark;
 };
 
 /// \brief Display names for the keys bound to weapon selection, for the `weapons` HUD element's
