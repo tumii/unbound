@@ -124,6 +124,13 @@ std::string tempConfigDir(char const* name) {
     return dir;
 }
 
+// True when the response's status line ("HTTP/1.x <code> ...") carries `code`; the body is not
+// searched, since it may echo paths that contain any digit run.
+bool hasStatus(std::string const& response, std::string const& code) {
+    std::string const line = response.substr(0, response.find("\r\n"));
+    return line.starts_with("HTTP/") && line.find(" " + code + " ") != std::string::npos;
+}
+
 TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     std::string const config_dir = tempConfigDir("config_server_test_dir");
 
@@ -213,10 +220,10 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
     // that keeps the panel serving.
     auto const missing = httpRequest(port, "GET", "/nope");
     ASSERT_TRUE(missing.has_value());
-    EXPECT_NE(missing->find("404"), std::string::npos);
+    EXPECT_TRUE(hasStatus(*missing, "404")) << *missing;
     auto const bad_start = httpRequest(port, "POST", "/start", "fly me to the moon");
     ASSERT_TRUE(bad_start.has_value());
-    EXPECT_NE(bad_start->find("400"), std::string::npos);
+    EXPECT_TRUE(hasStatus(*bad_start, "400")) << *bad_start;
 
     // The Play tab's server query against a dead port comes back "offline"
     // (nobody answers the k_server_info_request), not an error or a hang.
@@ -310,7 +317,7 @@ TEST(ConfigServerTest, CrosshairPostRefusesTheProtectedDefaultName) {
         std::string const body = "type=line group=default anchor=center offset=0,0\n";
         auto const refused = httpRequest(port, "POST", "/crosshairs/default", body);
         ASSERT_TRUE(refused.has_value());
-        EXPECT_NE(refused->find("403"), std::string::npos) << *refused;
+        EXPECT_TRUE(hasStatus(*refused, "403")) << *refused;
 
         auto const allowed = httpRequest(port, "POST", "/crosshairs/mine", body);
         ASSERT_TRUE(allowed.has_value());
@@ -352,13 +359,13 @@ TEST(ConfigServerTest, ConfigPostNeverWritesDefaultDomainFiles) {
         auto const changed =
             httpRequest(port, "POST", "/config", text + "\nplayer_name = Overwriter\n");
         ASSERT_TRUE(changed.has_value());
-        EXPECT_NE(changed->find("409"), std::string::npos) << *changed;
+        EXPECT_TRUE(hasStatus(*changed, "409")) << *changed;
         EXPECT_NE(changed->find("default is read-only"), std::string::npos) << *changed;
         EXPECT_EQ(snapshot(), before);
 
         auto const same = httpRequest(port, "POST", "/config", text);
         ASSERT_TRUE(same.has_value());
-        EXPECT_EQ(same->find("409"), std::string::npos) << *same;
+        EXPECT_TRUE(hasStatus(*same, "200")) << *same;
         EXPECT_EQ(snapshot(), before);
     });
 }
@@ -1092,7 +1099,7 @@ TEST(ConfigServerTest, GetAnAbsentCrosshairIs404NamingNotFound) {
     withPanel(config_dir, [&](std::uint16_t port) {
         auto const missing = httpRequest(port, "GET", "/crosshairs/absent");
         ASSERT_TRUE(missing.has_value());
-        EXPECT_NE(missing->find("404"), std::string::npos);
+        EXPECT_TRUE(hasStatus(*missing, "404")) << *missing;
         EXPECT_NE(missing->find("not found"), std::string::npos) << *missing;
     });
 }
