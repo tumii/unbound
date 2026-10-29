@@ -51,11 +51,11 @@ namespace {
 
 class Renderer2d final : public Renderer {
    public:
-    Renderer2d(SDL_Window* window, GameMap const& map, int width, int height)
+    Renderer2d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent)
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_ui(render::uiViewport(width, height, render::k_ui_scale_percent_neutral)) {
+          m_ui(render::uiViewport(width, height, ui_scale_percent)) {
         m_renderer = SDL_CreateRenderer(window, nullptr);
         if (m_renderer == nullptr) {
             throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
@@ -449,9 +449,10 @@ class Renderer2d final : public Renderer {
 
 }  // namespace
 
-std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width,
-                                           int height) {
-    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), map, width, height);
+std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height,
+                                           int ui_scale_percent) {
+    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), map, width, height,
+                                        ui_scale_percent);
 }
 
 }  // namespace unbound

@@ -16,6 +16,10 @@ namespace unbound {
 inline constexpr double k_min_render_fps = 30.0;
 inline constexpr double k_max_render_fps = 360.0;
 
+/// \brief The `ui_scale_percent` descriptor's range (render::uiViewport's `scale_percent`).
+inline constexpr int k_min_ui_scale_percent = 50;
+inline constexpr int k_max_ui_scale_percent = 200;
+
 // User configuration, read at launch. This module is deliberately SDL-free
 // and sim-free: key bindings are stored as SDL scancode NAMES (strings like
 // "A", "Left Ctrl") and resolved to real scancodes at the app edge (main.cpp),
@@ -36,6 +40,9 @@ struct GameConfig {
     // Vertical sync for presentation; off lets max_render_fps exceed the display's refresh rate.
     // Applies live.
     bool vsync = true;
+    // Percent of the automatic UI scale; restart-to-apply. It cannot raise the scale above the one
+    // that keeps a 1280x720 logical viewport, so at 1280x720 values above 100 change nothing.
+    int ui_scale_percent = 100;
     // Master audio gain as a PERCENT, 0 (silent) to 100 (full), scaling the
     // sound thread's final mixed output -- an integer so the menu's drag widget
     // steps in whole percent instead of snapping across a [0,1] float range.

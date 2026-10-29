@@ -106,7 +106,7 @@ SDL_Event uiScaledMouseEvent(SDL_Event const& event, float ui_scale) {
 }
 
 FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels, bool backend_3d,
-                    bool supports_mouselook, WorldPicker const& pick_world,
+                    bool supports_mouselook, int ui_scale_percent, WorldPicker const& pick_world,
                     CursorRayer const& cursor_ray, SDL_Window* window) {
     FramePump pump;
     SDL_Event event;
@@ -129,8 +129,8 @@ FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels, bool b
     int pixel_width = 0;
     int pixel_height = 0;
     SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
-    render::UiViewport const ui = render::uiViewport(
-        std::max(1, pixel_width), std::max(1, pixel_height), render::k_ui_scale_percent_neutral);
+    render::UiViewport const ui =
+        render::uiViewport(std::max(1, pixel_width), std::max(1, pixel_height), ui_scale_percent);
     inputs.display_width = ui.width;
     inputs.display_height = ui.height;
     inputs.ui_scale = ui.scale;

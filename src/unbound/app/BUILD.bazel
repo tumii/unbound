@@ -1104,6 +1104,7 @@ cc_library(
     deps = [
         ":screenshot_writer",
         "//src/unbound/render:imgui_ui_scale",
+        "//src/unbound/render:ui_scale",
         "//src/unbound/render:api",
         "//src/unbound/world",
         "//src/unbound/world:color_palette",
