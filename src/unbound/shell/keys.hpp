@@ -128,6 +128,7 @@ struct ResolvedKey {
 struct ShellBindings {
     ResolvedKey open_menu;
     ResolvedKey loadout_screen;
+    ResolvedKey match_summary;
     ResolvedKey chat;
     ResolvedKey chat_team;
     ResolvedKey voice_menu;
