@@ -32,7 +32,7 @@ Keycap const* findAt(std::vector<Keycap> const& caps, int col, int row) {
     return nullptr;
 }
 
-// -- k_free: the 5x2, three-group layout ---------------------------------------------
+// -- k_free: the 5x2 layout ---------------------------------------------
 //   Up            Forward              Jet
 //   Down   Left   Back      Right      Attach
 
@@ -49,30 +49,28 @@ TEST(KeymapCapsTest, FreeSetHasEightCapsAtTheDocumentedGridCells) {
 
 // k_free's `label` is the ACTUALLY BOUND key (so a rebound action never shows a lying WASD-shaped
 // glyph) and `key_name` is a short, static action tag -- the reverse of k_slice's own convention
-// (see keymapCaps' own doc). `group` splits the navigation cluster (0) from the "combined" keys
-// (1: FWD/LEFT/BACK/RIGHT) from JET/ATT (2).
+// (see keymapCaps' own doc).
 TEST(KeymapCapsTest, FreeSetLabelsAndKeyNamesMatchTheDocumentedCells) {
     HudKeyLabels const labels = sampleLabels();
     HudKeyLevels levels;
     std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_free, levels, labels);
 
     struct Cell {
-        int col, row, group;
+        int col, row;
         std::string_view label;
         char const* key_name;
     };
     std::vector<Cell> const cells = {
-        {0, 0, 0, labels.jump, "UP"},        {0, 1, 0, labels.ski, "DOWN"},
-        {1, 1, 1, labels.move_left, "LEFT"}, {2, 0, 1, labels.move_forward, "FWD"},
-        {2, 1, 1, labels.move_back, "BACK"}, {3, 1, 1, labels.move_right, "RIGHT"},
-        {4, 0, 2, labels.jet, "JET"},        {4, 1, 2, labels.attach, "ATT"},
+        {0, 0, labels.jump, "UP"},        {0, 1, labels.ski, "DOWN"},
+        {1, 1, labels.move_left, "LEFT"}, {2, 0, labels.move_forward, "FWD"},
+        {2, 1, labels.move_back, "BACK"}, {3, 1, labels.move_right, "RIGHT"},
+        {4, 0, labels.jet, "JET"},        {4, 1, labels.attach, "ATT"},
     };
     for (Cell const& cell : cells) {
         Keycap const* c = findAt(caps, cell.col, cell.row);
         ASSERT_NE(c, nullptr) << cell.key_name;
         EXPECT_EQ(c->label, cell.label) << cell.key_name;
         EXPECT_EQ(c->key_name, cell.key_name);
-        EXPECT_EQ(c->group, cell.group) << cell.key_name;
     }
 }
 
@@ -131,13 +129,6 @@ TEST(KeymapCapsTest, SliceSetLabelsAndKeyNamesMatchTheDocumentedCells) {
     EXPECT_EQ(right->key_name, labels.move_right);
     EXPECT_EQ(jet->label, "JET");
     EXPECT_EQ(jet->key_name, labels.jet);
-    // JET alone splits off into its own visual group; every other slice cap stays in the default
-    // group.
-    EXPECT_EQ(jet->group, 1);
-    EXPECT_EQ(up->group, 0);
-    EXPECT_EQ(left->group, 0);
-    EXPECT_EQ(down->group, 0);
-    EXPECT_EQ(right->group, 0);
 }
 
 TEST(KeymapCapsTest, SliceSetLitFollowsLevelsFieldByField) {

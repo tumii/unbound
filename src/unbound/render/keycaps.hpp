@@ -29,15 +29,12 @@ struct Keycap {
     bool lit = false;
     int col = 0;
     int row = 0;
-    /// \brief Visual group; drawKeycaps shifts a cap right by `group * group_gap_px`.
-    int group = 0;
 };
 
 /// \brief Draws `caps` as `cap_px` squares on a grid whose (0, 0) cell's top-left is `origin`,
-///   `gap_px` between cells, plus `group_gap_px` extra x-shift per `Keycap::group` (0 = no
-///   split); a lit cap fills `lit_color` with dark text, an unlit one dark grey with light text;
-///   `key_name` is drawn at 9 px in the cap's lower-left corner when `show_key_names` and
-///   non-empty, the label at 12 px centred.
+///   `gap_px` between cells; a lit cap fills `lit_color` with dark text, an unlit one dark grey
+///   with light text; `key_name` is drawn at 9 px in the cap's lower-left corner when
+///   `show_key_names` and non-empty, the label at 12 px centred.
 /// \detail Both strings are clipped to their own cap's square and, when they do not fit at their
 ///   drawn font size, shortened: a common long key name (e.g. "Mouse Right") is first replaced by
 ///   its short form (`shortKeyName`-equivalent table, internal); if it still overflows, its font
@@ -46,11 +43,10 @@ struct Keycap {
 ///   ellipsis that itself does not fit draws nothing rather than garbage. This applies to whichever
 ///   text a caller put in `label`/`key_name` (see `Keycap`'s own doc) -- a long bound key name is
 ///   never drawn running into a neighbouring cap.
-/// \pre `cap_px > 0`; `group_gap_px >= 0`; `draw_list` non-null.
+/// \pre `cap_px > 0`; `gap_px >= 0`; `draw_list` non-null.
 /// \todo ISSUE 26-09-15-05 ATT keycap renders empty when bind_attach is unbound
 void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_px,
-                 float group_gap_px, std::span<Keycap const> caps, bool show_key_names,
-                 ImU32 lit_color);
+                 std::span<Keycap const> caps, bool show_key_names, ImU32 lit_color);
 
 /// \brief The cap list for a `keymap` element's set. Pure.
 /// \detail k_free is a 5x2 grid in three visual groups (draft "have the clear navigation cluster

@@ -1188,17 +1188,11 @@ void drawKeymapElement(render::HudRect const& rect, render::HudElement const& e,
     render::HudKeySet const resolved_set = render::resolveKeySet(e.keyset, slice_view);
     auto const [cols, rows] = render::keymapGrid(resolved_set);
     constexpr float k_cell_gap = 2.0f;
-    // Two half-cap-wide group gaps (draft "clearly split visually") are budgeted as one extra
-    // column's worth of width: bootstrap cap_px off (cols + 1) columns to size the group gap,
-    // then size the real cap_px against the width the group gaps actually consume.
-    float const cap_px_bootstrap = rect.w / static_cast<float>(cols + 1);
-    float const group_gap_px = 0.5f * cap_px_bootstrap;
-    float const cap_px = std::min((rect.w - 2.0f * group_gap_px) / static_cast<float>(cols),
-                                  rect.h / static_cast<float>(rows)) -
-                         k_cell_gap;
+    float const cap_px =
+        std::min(rect.w / static_cast<float>(cols), rect.h / static_cast<float>(rows)) - k_cell_gap;
     std::vector<render::Keycap> const caps = render::keymapCaps(resolved_set, levels, labels);
     render::drawKeycaps(ImGui::GetBackgroundDrawList(), ImVec2(rect.x, rect.y), cap_px, k_cell_gap,
-                        group_gap_px, caps, e.keys, colorU32(e.color));
+                        caps, e.keys, colorU32(e.color));
 }
 
 // A camera-independent, fixed orthographic front view (x = screen right, z = screen up, y/depth
@@ -2352,9 +2346,9 @@ void drawDeathPrompt(HudState const& hud_state) {
     float const row_centre_y = row_top + (cap_px * 0.5f);
     float x = prompt.x + ((prompt.width - row_width) * 0.5f);
     auto const draw_group = [&](std::string const& key, char const* label, ImVec2 label_size) {
-        render::Keycap const cap{key, "", true, 0, 0, 0};
-        render::drawKeycaps(draw_list, ImVec2(x, row_top), cap_px, 0.0f, 0.0f, std::span(&cap, 1),
-                            false, k_cap_color);
+        render::Keycap const cap{key, "", true, 0, 0};
+        render::drawKeycaps(draw_list, ImVec2(x, row_top), cap_px, 0.0f, std::span(&cap, 1), false,
+                            k_cap_color);
         x += cap_px + k_cap_label_gap_px;
         addTextWithHalo(draw_list, ImVec2(x, row_centre_y - (label_size.y * 0.5f)), k_text_color,
                         label, label_px);
