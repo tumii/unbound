@@ -410,6 +410,14 @@ Settings: local `./play`, default `hud` config (delete the personal hud file so 
   - Wrong: the grid overlaps the compass, status or weapons box; a cap reads ATT; a tag is cut ("LShi…"). A player set that keeps the old 230x90 rect cuts every tag (issue 26-10-29-15).
   - Combined keys: in the menu set `bind_ski = ` and `bind_down = `, keep `bind_ski_down = Space`: DOWN and SKI both read Space and holding Space lights both. Then `bind_ski = J`: SKI reads J, DOWN still Space. Wrong: a caption stays on the combined key while its elemental is bound.
   - The respawn/map prompt keycaps still read whole (unphotographed).
+- P-HUD-30 Match summary, TDM (`./play --host` plus a joiner (`./play --connect <host IP>`), bots on, 3D, `spectator_rewind_buffer` on; each at 1280x720 and 1920x1080 windowed with a PrintScreen of each layout (unphotographed by the scene viewer); server `game_mode tdm`, `score_limit 3`):
+  - When a team runs out the screen opens by itself on both machines without taking the mouse: "MATCH OVER" in the winner's colour, one block per team with name and score, columns Kills to Taken/death, top and flop accuracy under players with 10+ rounds of a weapon, awards at the bottom, every award visible.
+  - Passive: moving and looking work; Tab shows the live board while held. N: cursor appears, screen dims. It closes when the next match goes live.
+  - Wrong: no screen, it grabs the mouse while passive, it stays during live play. Over: it reopens by itself after you close it in the same intermission. Layout: headers or accuracy lines clipped (issue 26-10-29-21 (f)).
+- P-HUD-31 Match summary, CTF (same setup, `game_mode ctf`, `score_limit 1`): Role column OFF / DEF / FLX, columns Kills to Spotted, no "Flag" anywhere, no accuracy lines, CTF awards (grab speeds in your speed unit, conversions as m:ss.t).
+- P-HUD-32 Match summary, duel (`game_mode duel`, `score_limit 1`, `match_limit 2`): after each set two cards "SET n", winner starred; after the second set "MAP OVER", one table, awards.
+- P-HUD-33 Match summary without a buffer: local `./play` (bots, tdm `score_limit 3`) and a joiner with `spectator_rewind_buffer` off: the screen shows, awards are never clickable (tooltip "replay not available"). `./play --replay` of a recorded TDM match: the summary appears passively near the end, N focuses it, awards not clickable.
+- P-HUD-34 Match summary for a spectator: a third client joins and stays spectating (F8); the same screen opens at the match end, N works, and highlights play from its own buffer.
 ## VIS Enemy information (sensors, sight, lasers)
 Settings: `./play --host`, `game_mode = ctf`, map `katabatic_t2` (any two-stand map), `bots = 2`, `bot_team = 2`, you on team 1, 3D, default HUD with minimap; 720p and 1080p.
 
@@ -716,6 +724,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-14 Replay presentation: `/record start high`, do the P-NET-11 actions against a bot, stop, `./play --replay replays/<file>`: the same dash flash, shield shell, damage ring direction, swap motion, spin direction and flying hook as live; scrub back over a dash: the flash shows again (Wrong: effects missing in playback, or stuck on after the scrub). A format 1 recording is rejected with an error, not played.
 - P-REP-15 Rubber in replays (record a rubber throw, play back at 25 %): patch paint and blink as live, bounce on it as live.
 - P-REP-16 Replay plumes: on the host `/record start`, repeat P-NET-19 with a joiner, `/record stop`, then `./play --replay replays/<file>`: plumes point as live, for both agents (Wrong: straight down for everyone). A recording from before snapshot format 70 is refused with an error.
+- P-REP-17 Award highlight (P-HUD-30 setup, on the focused screen): click "Longest midair kill" (or any award with a moment).
+  - The view switches to that player's first person 3 s before, slows into the moment, ends shortly after, and the screen is back. A bottom-centre line "Esc / N / click: back to summary" stays readable over sky and terrain at both sizes and goes with the highlight.
+  - Escape, N or a left click during it leave at once; N afterwards closes the summary. Rebind `bind_match_summary`: the line names the new key.
+  - Check both with a body (the host in intermission) and as a spectator: the view is the winner's, your live body is not drawn in the recorded world. Your own HUD stays up with a body (issue 26-10-29-21 (a)): judge it.
+  - CTF: "Fastest grab" shows the grabber's view of the grab. Count and ratio awards are not clickable.
+  - Wrong: wrong moment or player, the K/M death prompt, or the game thinking you died.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 

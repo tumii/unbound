@@ -28,6 +28,7 @@ using HighlightPick = ui::HighlightPick;
 ///   is a button, every other line text, with the tooltip "replay not available" on a line that
 ///   has a moment. Returns the clicked award's {agent_id, moment tick}, else nullopt.
 /// \pre An ImGui frame is open.
+/// \todo ISSUE 26-10-29-21 Match summary screen follow-ups
 std::optional<HighlightPick> drawMatchSummaryScreen(
     ui::MatchSummaryLayout const& layout, bool focused, std::optional<TickPoint> rewind_first_tick,
     bool highlights_allowed, std::string_view key_label, ColorPalette const& palette,
