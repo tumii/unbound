@@ -424,16 +424,18 @@ int main(int argc, char** argv) {
         std::string const url = "http://127.0.0.1:" + std::to_string(config_server.port()) + "/";
         std::printf("[config] launcher at %s\n", url.c_str());
         unbound::platform::openUrl(url);
+        unbound::app::PanelChildren panel_children;
         config_server.servePanel(
             config_dir,
-            [&self_path](unbound::StartAction const& action) {
-                return launchGameProcess(self_path, action);
+            [&self_path, &panel_children](unbound::StartAction const& action) {
+                return panel_children.launch(self_path, action);
             },
             {}, {},
             [&self_path, &config_dir](unbound::ModelShotSpec const& spec) {
                 return unbound::app::renderModelShot(self_path, config_dir, spec,
                                                      unbound::app::modelViewPngPath());
             });
+        panel_children.stopAll(unbound::app::k_panel_child_stop_grace);
         return 0;
     }
     std::vector<std::string> config_warnings;
@@ -980,6 +982,7 @@ int main(int argc, char** argv) {
     // (bind_loadout_screen, default N): modal ImGui panels the shell opens and closes through its
     // panel commands.
     unbound::app::ConfigMenuState config_menu;
+    config_menu.hosting = net.mode == NetMode::k_host;
     unbound::app::LoadoutScreen loadout_screen;
     // Publishes each set request of `requests` to its session channel.
     // ISSUE 26-10-17-05 Requests of one frame apply in the session's read order
@@ -1273,9 +1276,10 @@ int main(int argc, char** argv) {
                     ? static_cast<std::uint8_t>(shell.cameras.mouselook_view)
                     : std::uint8_t{0},
                 unbound::shell::thirdPortsEnabled(config)};
-            if (tutorial_front->update(*view, facts, config_dir, &config)) {
-                apply_bindings();
-            }
+            unbound::app::TutorialFrameResult const tutorial_frame =
+                tutorial_front->update(*view, facts, config_dir, &config);
+            if (tutorial_frame.rebind) apply_bindings();
+            if (tutorial_frame.quit_game) running = false;
         }
 
         // 1. Pump: this frame's events and every pump-time value the shell reads.
@@ -1463,11 +1467,14 @@ int main(int argc, char** argv) {
         bool open_hud_browser = false;
         bool open_loadout_screen_from_menu = false;
         unbound::app::TimeScale menu_time_scale = time_scale;
+        bool quit_game = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, shell.reload.hud_layout.errors,
                                          &open_hud_browser, &open_loadout_screen_from_menu,
-                                         &menu_time_scale, net.mode == NetMode::k_local)) {
+                                         &menu_time_scale, net.mode == NetMode::k_local,
+                                         &quit_game)) {
             apply_bindings();
         }
+        if (quit_game) running = false;
         if (menu_time_scale != time_scale) {
             time_scale = menu_time_scale;
             time_scale_buffer.publish(time_scale);

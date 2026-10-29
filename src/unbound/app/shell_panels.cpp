@@ -235,8 +235,8 @@ std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState
          byteChannel(state->effect_rgb[2])}};
 }
 
-bool drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible, int window_width,
-                       int window_height) {
+TutorialPopupChoice drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible,
+                                      int window_width, int window_height) {
     centreNextWindow(window_width, window_height);
     ImGui::Begin("##tutorial_popup", nullptr,
                  ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
@@ -247,11 +247,21 @@ bool drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible, int win
     ImGui::TextUnformatted(popup.body.c_str());
     ImGui::PopTextWrapPos();
     ImGui::BeginDisabled(!dismissible);
-    bool const clicked = ImGui::Button("Got it");
+    bool quit_clicked = false;
+    bool dismiss_clicked = false;
+    if (ui::tutorialPopupOffersQuit(popup.kind)) {
+        dismiss_clicked = ImGui::Button("Roam on");
+        ImGui::SameLine();
+        quit_clicked = ImGui::Button("Quit");
+    } else {
+        dismiss_clicked = ImGui::Button("Got it");
+    }
     ImGui::EndDisabled();
-    bool const dismissed = dismissible && (clicked || enterPressed());
     ImGui::End();
-    return dismissed;
+    if (!dismissible) return TutorialPopupChoice::k_none;
+    if (quit_clicked) return TutorialPopupChoice::k_quit;
+    if (dismiss_clicked || enterPressed()) return TutorialPopupChoice::k_dismiss;
+    return TutorialPopupChoice::k_none;
 }
 
 }  // namespace unbound::app

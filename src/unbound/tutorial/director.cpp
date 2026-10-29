@@ -154,6 +154,12 @@ ui::TutorialPopup popupFor(ui::TutorialPopupKind kind, ui::TutorialKeyNames cons
                 "{R}", std::to_string(static_cast<std::int64_t>(range_m)));
             break;
         }
+        case ui::TutorialPopupKind::k_complete:
+            title = "TUTORIAL COMPLETE";
+            body =
+                "You brought the flag home -- free play is unlocked. Roam on to keep practising on "
+                "this map, or quit the game. Quit is also in the Escape menu.";
+            break;
     }
     return ui::TutorialPopup{kind, std::move(title), ui::substituteKeyNames(body, key_names)};
 }

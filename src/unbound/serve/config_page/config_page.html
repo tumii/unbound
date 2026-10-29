@@ -70,6 +70,9 @@ p.dim { color:#778; }
                padding:0.5em; min-width:14em; display:none; z-index:20; }
 #player-menu.open { display:block; }
 #player-menu .entry { display:block; width:100%; text-align:left; margin:0.15em 0; }
+.panel-quit { background:none; border:1px solid transparent; padding:0.2em; cursor:pointer; }
+.panel-quit:hover { border-color:#ff4d4d; }
+.panel-quit svg { display:block; width:22px; height:22px; }
 #player-edit { display:none; margin-top:0.5em; }
 #player-edit.open { display:block; }
 #setup-wizard { position:fixed; inset:0; background:#14141ef2; display:none; z-index:30;
@@ -93,6 +96,7 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <button id="nav-info" data-section="info" title="about unbound" aria-label="about unbound"><!--__ICON_INFO_SVG__--></button>
 </nav>
 <div id="player-plate" onclick="togglePlayerMenu()">no player</div>
+<button id="panel-quit" class="panel-quit" title="quit panel" aria-label="quit panel" onclick="quitPanel()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19" stroke="#ff4d4d" stroke-width="3" stroke-linecap="round" fill="none"/></svg></button>
 <div id="player-menu">
 <div id="player-menu-list"></div>
 <button class="small entry" onclick="openSetupWizard()">New player&hellip;</button>
@@ -277,7 +281,6 @@ with the map and rules above. Terminate it from the terminal.</p>
 
 <div id="actions">
 <button class="action" onclick="save()">Save</button>
-<button class="small" onclick="quitPanel()">quit panel</button>
 <button class="action" id="setup-resume" onclick="showSetupStep('setup-step-tutorial')">Finish setup</button>
 </div>
 <pre id="status"></pre>
@@ -1272,7 +1275,8 @@ function makeBindRow(parent, key, value) {
   parent.append(row);
 }
 
-async function load() {
+// Reloads everything the page holds from disk but the crosshair editor.
+async function loadConfigState() {
   schema = await (await fetch('/schema')).json();
   fieldsByKey = {};
   for (const field of schema.fields) fieldsByKey[field.key] = field;
@@ -1319,16 +1323,58 @@ async function load() {
   await loadConfigsList();
   for (const domain of domains) renderCfgBar(domain);
 
+  await loadLoadoutTables();
+  renderLoadoutsTab();
+  hookTutorialLock();
+}
+// Builds the crosshair editor from disk.
+async function loadCrosshairEditor() {
   await loadCrosshairSelectors();
   await loadCrosshairsList();
   await crosshairLoad('default');
   renderCrosshairCfgBar();
   setupCrosshairPreviewClick();
-
-  await loadLoadoutTables();
-  renderLoadoutsTab();
-  hookTutorialLock();
 }
+async function load() {
+  await loadConfigState();
+  await loadCrosshairEditor();
+}
+// Re-reads what a game the panel launched may have saved: everything when the page holds no
+// unsaved domain edits, else only a tutorial_completed of 1 in the active player set.
+let refreshInFlight = false;
+async function refreshFromDisk() {
+  if (refreshInFlight) return;
+  if (document.getElementById('setup-wizard').classList.contains('open')) return;
+  refreshInFlight = true;
+  try {
+    if (domains.every(d => serializeDomain(d) === loadedText[d])) {
+      await loadConfigState();
+      await loadPlayers();
+      return;
+    }
+    const r = await fetch('/configs/player/' + encodeURIComponent(activeSelection.player));
+    if (r.ok) {
+      const completed = (await r.text()).split('\n').some(line => {
+        const eq = line.indexOf('=');
+        return eq >= 0 && line.slice(0, eq).trim() === 'tutorial_completed' &&
+               line.slice(eq + 1).trim() === '1';
+      });
+      if (completed && values.tutorial_completed !== '1') {
+        values.tutorial_completed = '1';
+        const field = document.getElementById('k_tutorial_completed');
+        if (field) field.value = '1';
+        refreshPlayButtons();
+      }
+    }
+    await loadPlayers();
+  } finally {
+    refreshInFlight = false;
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshFromDisk();
+});
+window.addEventListener('focus', refreshFromDisk);
 
 // GET /configs: domain -> discovered names (defaults union saves), so every
 // selector offers exactly what's on disk.
@@ -2318,8 +2364,9 @@ function toggleReplayPlay() {
   }, replayStepMs);
 }
 async function quitPanel() {
+  if (!confirm('Quit the panel? This also closes every game and server started from it.')) return;
   await fetch('/start', { method: 'POST', body: 'quit' });
-  document.body.innerHTML = '<h1>panel closed.</h1>';
+  document.body.innerHTML = '<h1>Panel closed.</h1><p>You can close this tab.</p>';
 }
 // Pages per top-bar section; the first one opens when the section has no remembered page.
 const sectionPages = { play: ['connect', 'tutorial', 'host'], record: ['replays', 'recording'],
