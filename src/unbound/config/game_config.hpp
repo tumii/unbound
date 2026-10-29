@@ -373,8 +373,8 @@ struct GameConfig {
         std::string secondary;
     };
     // ISSUE 26-09-30-30 Left/Right are both move keys and 5 s seek in live/replay watching
-    Binding bind_move_left{"Left", "A"};
-    Binding bind_move_right{"Right", "D"};
+    Binding bind_move_left{"A", "Left"};
+    Binding bind_move_right{"D", "Right"};
     // Free-heading second movement axis (unclamped sim mode; ignored by the 2D
     // slice sim). Defaults W/S.
     Binding bind_move_forward{"W", ""};

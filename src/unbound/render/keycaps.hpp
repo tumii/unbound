@@ -63,7 +63,9 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
 /// \brief Grid columns x rows a set occupies: 9x2 for k_free and k_slice. Pure.
 /// \pre `set != HudKeySet::k_auto` (resolve through `resolveKeySet` first); given `k_auto` anyway
 ///   it behaves as `k_free` (a documented fallback, not an error).
-[[nodiscard]] constexpr std::pair<int, int> keymapGrid(HudKeySet /*set*/) { return {9, 2}; }
+[[nodiscard]] constexpr std::pair<int, int> keymapGrid([[maybe_unused]] HudKeySet set) {
+    return {9, 2};
+}
 
 /// \brief The concrete set `set` draws as this frame.
 /// \detail `k_free`/`k_slice` return themselves regardless of `slice_view`; `k_auto` returns
