@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D24, O6
+Next: D27, O6
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -30,6 +30,9 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D21: Left the stale `.git/config.lock` (2026-10-28 20:49, empty, read-only) alone; git warns on every branch delete.
 - D22: Ski-terminal-speed round 1 was tests only (the 45° slope runs the plan requires, plus test nits); I checked the diff (brackets unchanged, 45° added) instead of a re-review. Counted.
 - D23: To fit the air drag bullet under the STATUS cap I compressed match, duel, profiling, laser and debris wording; the wrist laser's beam origin and `debrisAt` are no longer named there.
+- D24: Default-keymap round 1 made `bind_move_left`/`_right` default to `A, Left` / `D, Right`: the plan's acceptance criteria require the LEFT/RIGHT caps to read A/D, which the art critic caught and the reviewer missed. The round's production diff (two defaults, one parameter) was checked by me, not re-reviewed; the tester's new direct caption test pins it. Counted.
+- D25: Player sets keeping the old 230x90 keymap rect cut every caption (viewer shot); the plan excludes migration, so it is issue 26-10-29-15, not a fix round.
+- D26: KEYS.md's tutorial "Key setup" paragraph is deleted (the tutorial has no key step); leg A's attach line now reads "hold ski near the wall".
 ## Open points for the developer
 
 - O1: `guidance/deviation-boom-blaster-push-only.md` still describes the boom blaster as push-only with a damage toggle; it now always deals 10 % of the blunt rule's hitpoints per push. The wording is yours to update (human-owned).
@@ -120,6 +123,14 @@ MERGED 3b2b309, 506 tests + 2 smoke.
 
 Checklist: STATUS touched: movement (air drag bullet), trims (D23); issues unchanged: nothing deferred; PLAYTEST touched: P-MOV-14..18; KEYS unchanged: no bindings; MAP unchanged: headers modified only, one test target; plan deleted; worktree and branch removed; no journal.
 
+### default-keymap
+
+New defaults: Left Shift jumps and jets up (`bind_up_jump`), Left Ctrl jets down, Space skis and holds the attach (`attach_mode = hold`), middle mouse shines the laser, thumb X1 zooms, thumb X2 swings melee, A/D lead the side keys. The keymap HUD is a 9x2 grid bottom-centre above the compass (414x92), lit by effect and captioned by the most specialized bound binding; the ATT cap and issue 26-09-15-05 are gone. Reviewer: test gaps filled in round 1 (elemental over composite on UP/DOWN and more); art critic: mergeable, should-fix A/D (D24); taste: UP and JUMP both read LShift (the plan's rule), the grid covers the suit in third person, tags about 7 px at 720p.
+
+MERGED 78e7a9b, 508 tests + 2 smoke.
+
+Checklist: STATUS touched: wall lock (hold default), match HUD keymap, trims; issues touched: 26-09-15-05 closed by the coder, low-26-10-29-15 filed with link, nit-26-10-29-14 (c) added; PLAYTEST touched: P-MOV-13, P-HUD-03, P-MOD-36, the zoom step, P-VGS-05 rewritten, P-CFG-28/29, P-MOV-19, P-HUD-29, P-MOD-39, P-WIN-06 added; KEYS touched: move, composites, ski, jet down, attach, melee, zoom, laser, wizard paragraph, tutorial key-setup paragraph deleted (D26); MAP unchanged: headers modified only, two test targets; plan deleted; worktree and branch removed; no journal.
+
 ## Points of attention
 
 - Gate output read through `tail` hides failures: `dependency-graph.sh` prints a FAIL line before its last PASS lines, and the render-fps-cap coder and reviewer both reported it green. Briefs now ask agents to grep the full output; the agent files' gate wording could say so.
@@ -131,3 +142,4 @@ Checklist: STATUS touched: movement (air drag bullet), trims (D23); issues uncha
 - From inside `EnterWorktree` the session cannot write the main checkout's `generated/` with the file tools, and `SendMessage` cannot resume an agent whose worktree the session stands in: keep scene scripts in the worktree's `generated/` and copy them over, and `ExitWorktree` before every resume.
 - The tester's path guard forbids non-test helper headers, so a shared test helper (a `testonly` library) needs a coder round.
 - A coder's hand-back can go missing after a resume; read the branch (`git log`) and run the gate yourself instead of waiting.
+- The reviewer judged acceptance criteria against tests and code but missed one the screenshots showed (A/D captions); the art critic's picture check against the plan's stated results is worth keeping even when a plan looks code-only.
