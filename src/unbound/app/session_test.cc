@@ -1247,7 +1247,9 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
     PlayerState const spawn_a = makeSpawnState(map, 0.0, 0.0, loadout_a, 0 * ns);
     PlayerState const spawn_b = makeSpawnState(map, 10.0, 0.0, loadout_b, 0 * ns);
     Slice const slice;
-    ModeRules const duel = rulesFor(ModeKind::k_duel);
+    // Both loadouts must be spawnable here: the duel preset caps light and heavy to none.
+    ModeRules duel = rulesFor(ModeKind::k_duel);
+    duel.suit_cap_thirds = {3, 3, 3};
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;
@@ -1310,7 +1312,9 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     PlayerState const spawn_a = makeSpawnState(map, 0.0, 0.0, loadout_a, 0 * ns);
     PlayerState const spawn_b = makeSpawnState(map, 10.0, 0.0, loadout_b, 0 * ns);
     Slice const slice;
-    ModeRules const duel = rulesFor(ModeKind::k_duel);
+    // Both loadouts must be spawnable here: the duel preset caps light and heavy to none.
+    ModeRules duel = rulesFor(ModeKind::k_duel);
+    duel.suit_cap_thirds = {3, 3, 3};
 
     LatchedInputBuffer input_buffer;
     SnapshotBuffer<SessionView> session_view_buffer;

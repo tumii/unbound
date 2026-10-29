@@ -696,17 +696,52 @@ TEST(MessagesTest, MatchStateOvertimeRoundTripsEveryKind) {
     }
 }
 
-// The overtime byte follows mode_changes, the last field, so it is the datagram's last byte.
+TEST(MessagesTest, MatchStateSuitCapsAndTeamPopulationsRoundTrip) {
+    MatchStateData state;
+    state.suit_cap_thirds = {0, 2, 1};
+    for (std::size_t t = 0; t < state.team_population.size(); ++t) {
+        state.team_population[t] = static_cast<std::uint8_t>(t * 3 + 1);
+    }
+    state.team_population.back() = 255;
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(round.suit_cap_thirds, state.suit_cap_thirds);
+    EXPECT_EQ(round.team_population, state.team_population);
+}
+
+// The three cap bytes sit right before the team populations, the last field.
+TEST(MessagesTest, MatchStateDecodeRejectsASuitCapByteAboveThree) {
+    MatchStateData state;
+    state.suit_cap_thirds = {3, 3, 3};
+    std::vector<std::byte> const good = encodeMatchState(state);
+    std::size_t const caps_at =
+        good.size() - state.team_population.size() - state.suit_cap_thirds.size();
+    for (std::size_t i = 0; i < 3; ++i) {
+        ASSERT_EQ(good[caps_at + i], std::byte{3}) << "test setup: cap byte " << i;
+        std::vector<std::byte> ok = good;
+        ok[caps_at + i] = std::byte{0};
+        EXPECT_NO_THROW(static_cast<void>(decodeMatchState(ok))) << i;
+        for (int const bad : {4, 255}) {
+            std::vector<std::byte> msg = good;
+            msg[caps_at + i] = static_cast<std::byte>(bad);
+            EXPECT_THROW(static_cast<void>(decodeMatchState(msg)), std::runtime_error)
+                << i << " " << bad;
+        }
+    }
+}
+
+// The overtime byte follows mode_changes; only the suit caps and team populations come after it.
 TEST(MessagesTest, MatchStateDecodeRejectsAnOvertimeByteAtOrPastTheKindCount) {
     MatchStateData state;
     state.overtime = OvertimeKind::k_flag_held;
     std::vector<std::byte> good = encodeMatchState(state);
+    std::size_t const overtime_at =
+        good.size() - 1 - state.suit_cap_thirds.size() - state.team_population.size();
     ASSERT_EQ(decodeMatchState(good).overtime, OvertimeKind::k_flag_held);
-    ASSERT_EQ(good.back(), static_cast<std::byte>(OvertimeKind::k_flag_held))
-        << "test setup: the overtime byte must be the last one";
+    ASSERT_EQ(good[overtime_at], static_cast<std::byte>(OvertimeKind::k_flag_held))
+        << "test setup: the overtime byte must sit before the trailing fields";
     for (std::size_t const bad : {k_overtime_kind_count, std::size_t{255}}) {
         std::vector<std::byte> msg = good;
-        msg.back() = static_cast<std::byte>(bad);
+        msg[overtime_at] = static_cast<std::byte>(bad);
         EXPECT_THROW(decodeMatchState(msg), std::runtime_error) << bad;
     }
 }
@@ -1004,7 +1039,7 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLa
     EXPECT_EQ(got.winner_team, 2);
 
     std::vector<std::byte> bad_kind = captured_datagram;
-    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_map_end) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -1064,7 +1099,7 @@ TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDeta
     EXPECT_EQ(team_got.value, -99);
 
     std::vector<std::byte> bad_kind = encodeMatchEvent(team_joined);
-    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_map_end) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 
@@ -1085,7 +1120,7 @@ TEST(MessagesTest, MatchEventRoundTripsFlagDroppedAndRejectsAKindPastTheLast) {
     EXPECT_EQ(thrown_got.detail, 1);
 
     std::vector<std::byte> bad_kind = thrown_datagram;
-    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_overtime) + 1);
+    bad_kind[1] = static_cast<std::byte>(static_cast<std::uint8_t>(MatchEventKind::k_map_end) + 1);
     EXPECT_THROW(decodeMatchEvent(bad_kind), std::runtime_error);
 }
 

@@ -286,6 +286,13 @@ struct GameConfig {
     std::string game_mode = "roam";
     int team_count = 0;
     int score_limit = 0;
+    // Round-based modes: matches (duel sets) per map, ModeRules::match_limit. 0 keeps the preset,
+    // -1 turns the limit off, N > 0 overrides. Range -1..100.
+    int match_limit = 0;
+    // Round-based modes: seconds a map runs before the map verdict decides it,
+    // ModeRules::map_time_limit_s. 0 keeps the preset, -1 turns the map clock off, N > 0
+    // overrides. Range -1..86400.
+    int map_time_limit_s = 0;
     int time_limit_s = 0;
     int warmup_s = 0;
     int intermission_s = 0;
@@ -296,6 +303,12 @@ struct GameConfig {
     // 0..100: the share of the force-to-damage rule a shockwave push also deals
     // (ModeRules::shockwave_damage_percent, SessionRules::shockwave_damage_percent); 0 = push only.
     int shockwave_damage_percent = 0;
+    // ModeRules::suit_cap_thirds per suit: the share of a team, in thirds (0..3), that may field
+    // the suit. -1 keeps the mode's preset; unlike the other mode keys, 0 is meaningful here (the
+    // suit is closed). Range -1..3.
+    int suit_cap_light = -1;
+    int suit_cap_medium = -1;
+    int suit_cap_heavy = -1;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
     // ModeRules::flag_return_s, SessionRules::flag_return_ns. Defaults to the one
     // value every mode preset shares (60s; no mode overrides it); 0 in a
@@ -897,7 +910,10 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   every explicitly-set option applied on top.
 /// \detail A zero option means "keep the preset's own value" (the fields default to 0, and 0 is
 ///   also roam's own value everywhere), so only a deliberate non-zero overrides; friendly_fire
-///   reads the same way -- 1 turns it on, 0 leaves the preset alone.
+///   reads the same way -- 1 turns it on, 0 leaves the preset alone. match_limit and
+///   map_time_limit_s: N > 0 overrides, -1 sets the rule to 0 (off), 0 keeps the preset.
+///   suit_cap_light, suit_cap_medium, suit_cap_heavy: 0..3 set suit_cap_thirds at that suit's
+///   index (0 closes the suit), -1 keeps the preset.
 [[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
 
 /// \brief The domain token `section` serializes as in the schema, file suffixes and active.cfg

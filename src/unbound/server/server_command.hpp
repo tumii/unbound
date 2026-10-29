@@ -47,6 +47,11 @@ struct MoveTeamCommand {
     std::uint8_t team = 0;
 };
 
+/// \brief Give up the sender's duel slot during warmup (`/forfeit`).
+struct ForfeitCommand {
+    std::uint64_t agent_id = 0;  ///< the sender
+};
+
 /// \brief Start or stop the server's replay recording (`/record`).
 struct RecordCommand {
     enum class Action : std::uint8_t { k_start, k_stop };
@@ -57,7 +62,7 @@ struct RecordCommand {
 /// \brief One resolved chat command, executed by the session thread between ticks.
 using ServerCommand =
     std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
-                 SpectateCommand, MoveTeamCommand, RecordCommand>;
+                 SpectateCommand, MoveTeamCommand, RecordCommand, ForfeitCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).

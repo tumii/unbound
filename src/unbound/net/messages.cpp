@@ -9,6 +9,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/game/suit_cap.hpp"
 
 namespace unbound {
 
@@ -887,6 +888,12 @@ std::vector<std::byte> encodeMatchState(MatchStateData const& state) {
     }
     putU32le(payload, state.mode_changes);
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(state.overtime)));
+    for (std::uint8_t const thirds : state.suit_cap_thirds) {
+        payload.push_back(static_cast<std::byte>(thirds));
+    }
+    for (std::uint8_t const population : state.team_population) {
+        payload.push_back(static_cast<std::byte>(population));
+    }
     return withType(MessageType::k_match_state, std::move(payload));
 }
 
@@ -924,6 +931,12 @@ MatchStateData decodeMatchState(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: invalid overtime kind");
     }
     state.overtime = static_cast<OvertimeKind>(overtime);
+    for (std::uint8_t& thirds : state.suit_cap_thirds) {
+        thirds = u8();
+        if (thirds > k_suit_cap_unlimited)
+            throw std::runtime_error("net message: invalid suit cap");
+    }
+    for (std::uint8_t& population : state.team_population) population = u8();
     return state;
 }
 
@@ -1057,7 +1070,7 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
         throw std::runtime_error("net message: truncated match event");
     std::size_t pos = 1;
     auto const kind = static_cast<std::uint8_t>(datagram[pos++]);
-    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_overtime))
+    if (kind > static_cast<std::uint8_t>(MatchEventKind::k_map_end))
         throw std::runtime_error("net message: bad match event kind");
     MatchEventData event;
     event.kind = static_cast<MatchEventKind>(kind);

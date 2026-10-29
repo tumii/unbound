@@ -494,6 +494,21 @@ TEST(KickCommandTest, AMultiWordNeedleIsJoinedWithSingleSpaces) {
 
 // --- /spec --------------------------------------------------------------------------------
 
+// --- /forfeit -----------------------------------------------------------------------------
+
+TEST(ForfeitCommandTest, YieldsAForfeitForTheSenderWithNoLinesWhateverTheArgs) {
+    for (std::vector<std::string> const& args :
+         {std::vector<std::string>{}, std::vector<std::string>{"x"}}) {
+        CommandContext context = modeContext(ModeKind::k_duel);
+        context.sender = 42;
+        CommandReply const reply = runChatCommand(cmd("forfeit", args), context);
+        EXPECT_TRUE(reply.lines.empty());
+        ASSERT_TRUE(reply.command.has_value());
+        ASSERT_TRUE(std::holds_alternative<ForfeitCommand>(*reply.command));
+        EXPECT_EQ(std::get<ForfeitCommand>(*reply.command).agent_id, 42u);
+    }
+}
+
 TEST(SpecCommandTest, NoArgsGiveUsage) {
     expectRefusal(runChatCommand(cmd("spec"), modeContext(ModeKind::k_tdm)),
                   "usage: /spec <player>");

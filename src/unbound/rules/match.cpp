@@ -1,6 +1,7 @@
 #include "src/unbound/rules/match.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <concepts>
 #include <tuple>
@@ -81,6 +82,8 @@ class MatchCall {
     std::uint8_t chooseAutoTeam(std::vector<std::uint8_t> const& reserved);
     /// \brief JoinQueue.
     void joinQueue(std::uint64_t agent_id);
+    /// \brief Forfeit; returns whether it was accepted.
+    bool forfeit(std::uint64_t agent_id);
 
    private:
     MatchState& match() { return next(); }
@@ -103,8 +106,19 @@ class MatchCall {
     [[nodiscard]] OvertimeKind currentOvertimeVerdict(bool sudden_death_spent) const;
     void enterOvertime(OvertimeKind kind);
     void applyOvertimeVerdict(OvertimeKind verdict);
-    void endContinuousMatch();
+    [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> standings() const;
+    [[nodiscard]] std::array<std::int64_t, k_max_teams + 1> verdictScores() const;
+    [[nodiscard]] bool teamOut(std::uint8_t team) const;
+    [[nodiscard]] std::optional<std::uint8_t> livesRemainingTeam() const;
+    void endContinuousMatch(std::optional<std::uint8_t> winner_override = std::nullopt);
+    void finishRound(std::uint64_t winner, std::uint8_t winner_team);
     void endRoundIfDecided();
+    [[nodiscard]] bool mapLevel() const;
+    void endMap(std::uint64_t winner);
+    void recordMatchEnd(std::uint64_t winner);
+    [[nodiscard]] bool advanceMapClock();
+    void resetMap();
+    void goLive();
     void sliceWarsRoundEndReset(std::uint8_t front);
     void sliceWarsHandleCapture(std::uint64_t holder);
     void announceStep(WorldStepEvents const& events);
@@ -171,11 +185,12 @@ void MatchCall::setModeRules(ModeRules const& rules) {
     m.phase_start_tick = m_now;
     m.round_start_tick = m_now;
     m.round_index = 0;
-    m.team_scores.fill(0);
+    m.team_scores = startingScores(rules);
     m.eliminated.clear();
     m.pending_events.clear();
     m.match_over = false;
     m.match_winner = 0;
+    resetMap();
     m.overtime = OvertimeKind::k_none;
     m.sudden_death_spent = false;
     m.overtime_start_tick = tickFromNanos(0);
@@ -264,6 +279,17 @@ void MatchCall::joinQueue(std::uint64_t agent_id) {
     if (roundBasedNow()) assignSpectator(agent_id);
 }
 
+bool MatchCall::forfeit(std::uint64_t agent_id) {
+    MatchState& m = match();
+    if (!roundBasedNow() || m.phase != MatchPhase::k_warmup) return false;
+    std::vector<std::uint64_t> const slots = duelists();
+    if (std::ranges::find(slots, agent_id) == slots.end()) return false;
+    if (m.queue.size() <= static_cast<std::size_t>(m.rules.team_count)) return false;
+    std::erase(m.queue, agent_id);
+    m.queue.push_back(agent_id);
+    return true;
+}
+
 void MatchCall::promoteFromQueue() {
     std::vector<std::uint64_t> const queue = match().queue;
     std::size_t const slots = std::min<std::size_t>(match().rules.team_count, queue.size());
@@ -315,6 +341,7 @@ void MatchCall::beginRound() {
 
 std::vector<CarriedFlag> MatchCall::carriedFlags() const {
     std::vector<CarriedFlag> carried;
+    if (m_out.next.rules.scoring == ScoringKind::k_lives) return carried;
     for (FlagState const& flag : m_ctx.world.flags) {
         if (flag.live.phase != FlagPhase::k_carried) continue;
         carried.push_back(CarriedFlag{flag.spawn.team_id, teamOf(m_out.next, flag.live.holder)});
@@ -325,8 +352,9 @@ std::vector<CarriedFlag> MatchCall::carriedFlags() const {
 OvertimeKind MatchCall::currentOvertimeVerdict(bool sudden_death_spent) const {
     std::vector<CarriedFlag> const carried = carriedFlags();
     MatchState const& m = m_out.next;
-    return overtimeVerdict(OvertimeInputs{m.team_scores, m.rules.team_count, carried,
-                                          m.rules.overtime_min, sudden_death_spent});
+    std::array<std::int64_t, k_max_teams + 1> const scores = verdictScores();
+    return overtimeVerdict(OvertimeInputs{scores, m.rules.team_count, carried, m.rules.overtime_min,
+                                          sudden_death_spent});
 }
 
 // ISSUE 26-09-28-23 CTF overtime test gaps and stale client overtime state
@@ -347,22 +375,61 @@ void MatchCall::applyOvertimeVerdict(OvertimeKind verdict) {
     }
 }
 
-void MatchCall::endContinuousMatch() {
+std::array<std::int64_t, k_max_teams + 1> MatchCall::standings() const {
+    std::array<std::int64_t, k_max_teams + 1> out{};
+    MatchState const& m = m_out.next;
+    for (std::uint8_t team = 1; team <= m.rules.team_count && team < out.size(); ++team) {
+        if (population(team) == 0) continue;
+        auto const bodies = std::ranges::count_if(
+            m_roster, [&](RosterBody const& body) { return body.team_id == team; });
+        out[team] = m.team_scores[team] + static_cast<std::int64_t>(bodies);
+    }
+    return out;
+}
+
+std::array<std::int64_t, k_max_teams + 1> MatchCall::verdictScores() const {
+    if (m_out.next.rules.scoring == ScoringKind::k_lives) return standings();
+    return m_out.next.team_scores;
+}
+
+bool MatchCall::teamOut(std::uint8_t team) const {
+    return m_out.next.team_scores[team] == 0 &&
+           std::ranges::none_of(m_roster,
+                                [&](RosterBody const& body) { return body.team_id == team; });
+}
+
+// ISSUE 26-10-29-01 Team lives without numbered teams end the match at once
+std::optional<std::uint8_t> MatchCall::livesRemainingTeam() const {
+    MatchState const& m = m_out.next;
+    std::size_t standing = 0;
+    std::uint8_t remaining = 0;
+    for (std::uint8_t team = 1; team <= m.rules.team_count && team < m.team_scores.size(); ++team) {
+        if (teamOut(team)) continue;
+        ++standing;
+        remaining = team;
+    }
+    if (standing > 1) return std::nullopt;
+    return remaining;
+}
+
+void MatchCall::endContinuousMatch(std::optional<std::uint8_t> winner_override) {
+    std::array<std::int64_t, k_max_teams + 1> const scores = verdictScores();
     enterPhase(MatchPhase::k_intermission);
     MatchState& m = match();
     ++m.round_index;
     m.overtime = OvertimeKind::k_none;
     std::uint8_t winner_team = 0;
     bool shared = false;
-    for (std::uint8_t team = 1; team <= m.rules.team_count && team < m.team_scores.size(); ++team) {
-        if (winner_team == 0 || m.team_scores[team] > m.team_scores[winner_team]) {
+    for (std::uint8_t team = 1; team <= m.rules.team_count && team < scores.size(); ++team) {
+        if (winner_team == 0 || scores[team] > scores[winner_team]) {
             winner_team = team;
             shared = false;
-        } else if (m.team_scores[team] == m.team_scores[winner_team]) {
+        } else if (scores[team] == scores[winner_team]) {
             shared = true;
         }
     }
     if (shared) winner_team = 0;
+    if (winner_override) winner_team = *winner_override;
     m_out.events.push_back(
         MatchEventData{MatchEventKind::k_match_end, m.round_index, 0, 0, winner_team});
 }
@@ -407,13 +474,20 @@ void MatchCall::endRoundIfDecided() {
 
     std::uint64_t const winner = survivors.size() == 1 ? survivors.front() : 0;
     std::uint8_t const winner_team = winner != 0 ? teamOf(m, winner) : 0;
+    finishRound(winner, winner_team);
+}
+
+void MatchCall::finishRound(std::uint64_t winner, std::uint8_t winner_team) {
+    MatchState& m = match();
     if (winner_team != 0 && winner_team < m.team_scores.size()) m.team_scores[winner_team] += 1;
     ++m.round_index;
     m_out.events.push_back(
         MatchEventData{MatchEventKind::k_round_end, m.round_index, winner, 0, winner_team});
-    m.match_over = winner_team != 0 && m.rules.score_limit > 0 &&
-                   m.team_scores[winner_team] >= static_cast<std::int64_t>(m.rules.score_limit);
-    if (m.match_over) {
+    bool const set_won =
+        winner_team != 0 && m.rules.score_limit > 0 &&
+        m.team_scores[winner_team] >= static_cast<std::int64_t>(m.rules.score_limit);
+    if (set_won) {
+        m.match_over = true;
         m.match_winner = winner;
         m_out.events.push_back(
             MatchEventData{MatchEventKind::k_match_end, m.round_index, winner, 0, winner_team});
@@ -427,6 +501,80 @@ void MatchCall::endRoundIfDecided() {
             sliceWarsFrontOf(m.zone_owners).value_or(sliceWarsInitialFront(zone_count));
         sliceWarsRoundEndReset(sliceWarsFrontAfterRound(current_front, zone_count, winner_team));
     }
+    if (set_won) recordMatchEnd(winner);
+}
+
+bool MatchCall::mapLevel() const {
+    ModeRules const& rules = m_out.next.rules;
+    return roundBasedNow() && (rules.match_limit > 0 || rules.map_time_limit_s > 0);
+}
+
+void MatchCall::recordMatchEnd(std::uint64_t winner) {
+    if (!mapLevel()) return;
+    MatchState& m = match();
+    ++m.matches_played;
+    if (winner != 0) ++m.match_wins[winner];
+    bool const limit_reached = m.rules.match_limit > 0 && m.matches_played >= m.rules.match_limit;
+    if (!m.map_deciding && !limit_reached) return;
+    MapVerdict const verdict = mapVerdict(m);
+    if (verdict.play_out) {
+        m.map_deciding = true;
+        return;
+    }
+    endMap(verdict.winner);
+}
+
+void MatchCall::endMap(std::uint64_t winner) {
+    MatchState& m = match();
+    m.map_over = true;
+    m.map_deciding = false;
+    m.map_winner = winner;
+    m.match_over = true;
+    m.match_winner = winner;
+    if (m.phase != MatchPhase::k_intermission) enterPhase(MatchPhase::k_intermission);
+    auto const wins = m.match_wins.find(winner);
+    MatchEventData event{MatchEventKind::k_map_end, m.round_index, winner, 0, teamOf(m, winner)};
+    event.value = wins != m.match_wins.end() ? static_cast<std::int32_t>(wins->second) : 0;
+    m_out.events.push_back(event);
+}
+
+bool MatchCall::advanceMapClock() {
+    MatchState& m = match();
+    if (!mapLevel() || m.rules.map_time_limit_s == 0 || m.map_over || m.map_deciding) {
+        return false;
+    }
+    if (ticksBetween(m.map_start_tick, m_now) < secondsToTicks(m.rules.map_time_limit_s)) {
+        return false;
+    }
+    MapVerdict const verdict = mapVerdict(m);
+    if (verdict.play_out) {
+        m.map_deciding = true;
+        return false;
+    }
+    if (m.phase == MatchPhase::k_live) {
+        finishRound(0, 0);
+    } else {
+        enterPhase(MatchPhase::k_intermission);
+    }
+    endMap(verdict.winner);
+    return true;
+}
+
+void MatchCall::resetMap() {
+    MatchState& m = match();
+    m.map_start_tick = m_now;
+    m.matches_played = 0;
+    m.match_wins.clear();
+    m.map_over = false;
+    m.map_deciding = false;
+    m.map_winner = 0;
+}
+
+void MatchCall::goLive() {
+    MatchState& m = match();
+    m.team_scores = startingScores(m.rules);
+    if (!roundBasedNow()) m_out.edits.emplace_back(ResetFlags{});
+    beginRound();
 }
 
 void MatchCall::announceStep(WorldStepEvents const& events) {
@@ -491,12 +639,13 @@ void MatchCall::announceStep(WorldStepEvents const& events) {
 
 void MatchCall::advanceClock() {
     MatchState& m = match();
+    if (advanceMapClock()) return;
     switch (m.phase) {
         case MatchPhase::k_warmup:
             if (roundBasedNow()) promoteFromQueue();
             if (phaseTicks() >= secondsToTicks(m.rules.warmup_s) && !m_roster.empty() &&
                 (!roundBasedNow() || duelistsPresent())) {
-                beginRound();
+                goLive();
             }
             break;
         case MatchPhase::k_live: {
@@ -511,8 +660,15 @@ void MatchCall::advanceClock() {
                 endRoundIfDecided();
                 break;
             }
+            if (m.rules.scoring == ScoringKind::k_lives) {
+                if (std::optional<std::uint8_t> const remaining = livesRemainingTeam()) {
+                    endContinuousMatch(remaining);
+                    break;
+                }
+            }
             bool const score_reached =
-                m.rules.scoring != ScoringKind::k_none && m.rules.score_limit > 0 &&
+                m.rules.scoring != ScoringKind::k_none && m.rules.scoring != ScoringKind::k_lives &&
+                m.rules.score_limit > 0 &&
                 std::ranges::any_of(m.team_scores, [&](std::int64_t score) {
                     return score >= static_cast<std::int64_t>(m.rules.score_limit);
                 });
@@ -528,7 +684,7 @@ void MatchCall::advanceClock() {
                     }
                     break;
                 case OvertimeKind::k_sudden_death:
-                    if (!scoresTied(m.team_scores, m.rules.team_count)) {
+                    if (!scoresTied(verdictScores(), m.rules.team_count)) {
                         endContinuousMatch();
                         break;
                     }
@@ -559,13 +715,14 @@ void MatchCall::advanceClock() {
                 m.match_winner = 0;
             }
             enterPhase(MatchPhase::k_warmup);
-            m.team_scores.fill(0);
+            m.team_scores = startingScores(m.rules);
             if (roundBasedNow()) {
                 rotateQueue(m.match_winner);
                 m.match_winner = 0;
                 m.match_over = false;
                 m.round_index = 0;
             }
+            if (m.map_over) resetMap();
             if (m.slice_wars_active) {
                 std::uint8_t const front = sliceWarsInitialFront(m_ctx.map.zones.size());
                 m.zone_owners = sliceWarsZoneOwners(m_ctx.map.zones.size(), front);
@@ -587,7 +744,6 @@ void MatchCall::step(WorldStepEvents const& events) {
         m.phase_start_tick = m_now;
         return;
     }
-    // ISSUE 26-10-17-06 Warmup kills and captures carry into the live score
     // ISSUE 26-10-28-12 A teamless match's score limit counts every player's kills together
     if (m.rules.scoring == ScoringKind::k_kills) {
         for (DeathEvent const& e : events.deaths) {
@@ -600,6 +756,13 @@ void MatchCall::step(WorldStepEvents const& events) {
         for (FlagEvent const& e : events.flags) {
             if (e.kind != FlagEventKind::k_captured) continue;
             if (e.agent_team < m.team_scores.size()) m.team_scores[e.agent_team] += 1;
+        }
+    }
+    if (m.rules.scoring == ScoringKind::k_lives && m.phase == MatchPhase::k_live) {
+        for (DeathEvent const& e : events.deaths) {
+            std::uint8_t const team = teamOf(m, e.victim);
+            if (team == 0 || team > m.rules.team_count || team >= m.team_scores.size()) continue;
+            if (m.team_scores[team] > 0) m.team_scores[team] -= 1;
         }
     }
     if (roundBasedNow() && m.phase == MatchPhase::k_live) {
@@ -654,6 +817,8 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
                 }
             } else if constexpr (std::is_same_v<Action, ForgetAgent>) {
                 call.next().teams.erase(a.agent_id);
+            } else if constexpr (std::is_same_v<Action, Forfeit>) {
+                accepted = call.forfeit(a.agent_id);
             }
         },
         action);
@@ -666,6 +831,59 @@ MatchStep applyMatchAction(MatchState const& prev, MatchAction const& action,
     MatchStep out = call.take();
     out.team_id = team_id;
     return out;
+}
+
+std::array<std::int64_t, k_max_teams + 1> startingScores(ModeRules const& rules) {
+    std::array<std::int64_t, k_max_teams + 1> scores{};
+    if (rules.scoring != ScoringKind::k_lives) return scores;
+    for (std::size_t team = 1; team <= rules.team_count && team < scores.size(); ++team) {
+        scores[team] = static_cast<std::int64_t>(rules.score_limit);
+    }
+    return scores;
+}
+
+std::array<std::int64_t, k_max_teams + 1> livesStandings(MatchState const& match,
+                                                         WorldState const& world) {
+    std::array<std::int64_t, k_max_teams + 1> out{};
+    for (std::uint8_t team = 1; team <= match.rules.team_count && team < out.size(); ++team) {
+        if (teamPopulation(match, world, team) == 0) continue;
+        auto const bodies = std::ranges::count_if(
+            world.agents, [&](PlayerState const& a) { return a.spawn.team_id == team; });
+        out[team] = match.team_scores[team] + static_cast<std::int64_t>(bodies);
+    }
+    return out;
+}
+
+MapVerdict mapVerdict(MatchState const& match) {
+    std::vector<std::uint64_t> candidates;
+    for (auto const& entry : match.match_wins) candidates.push_back(entry.first);
+    for (std::uint64_t const id : match.queue) {
+        if (std::ranges::find(candidates, id) == candidates.end()) candidates.push_back(id);
+    }
+    if (candidates.empty()) return MapVerdict{};
+    auto const wins_of = [&](std::uint64_t id) -> std::uint32_t {
+        auto const it = match.match_wins.find(id);
+        return it != match.match_wins.end() ? it->second : 0;
+    };
+    std::uint32_t best = 0;
+    for (std::uint64_t const id : candidates) best = std::max(best, wins_of(id));
+    std::vector<std::uint64_t> leaders;
+    for (std::uint64_t const id : candidates) {
+        if (wins_of(id) == best) leaders.push_back(id);
+    }
+    if (leaders.size() == 1) return MapVerdict{false, leaders.front()};
+    std::size_t const slots = std::min<std::size_t>(match.rules.team_count, match.queue.size());
+    auto const ladder_index = [&](std::uint64_t id) {
+        return static_cast<std::size_t>(std::ranges::find(match.queue, id) - match.queue.begin());
+    };
+    if (std::ranges::all_of(leaders, [&](std::uint64_t id) { return ladder_index(id) < slots; })) {
+        return MapVerdict{true, 0};
+    }
+    std::uint64_t const winner =
+        *std::ranges::min_element(leaders, [&](std::uint64_t a, std::uint64_t b) {
+            return std::pair{ladder_index(a), a} < std::pair{ladder_index(b), b};
+        });
+    return MapVerdict{false, winner};
 }
 
 std::uint8_t teamOf(MatchState const& match, std::uint64_t agent_id) {
@@ -711,6 +929,14 @@ std::int64_t phaseEndsNs(MatchState const& match, TickPoint now) {
                     secondsToTicks(static_cast<std::uint32_t>(match.rules.overtime_min) * 60U);
                 std::int64_t const remaining = std::max<std::int64_t>(
                     0, overtime_ticks - ticksBetween(match.overtime_start_tick, now));
+                return toNanos(now) + remaining * k_physics_tick_ns;
+            }
+            if (roundBased(match) && match.rules.time_limit_s == 0 &&
+                match.rules.map_time_limit_s > 0 && !match.map_over) {
+                if (match.map_deciding) return 0;
+                std::int64_t const remaining =
+                    std::max<std::int64_t>(0, secondsToTicks(match.rules.map_time_limit_s) -
+                                                  ticksBetween(match.map_start_tick, now));
                 return toNanos(now) + remaining * k_physics_tick_ns;
             }
             duration_s = match.rules.time_limit_s;
