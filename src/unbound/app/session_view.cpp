@@ -32,6 +32,12 @@ void SessionViewBuilder::setLocalPlayer(LocalPlayerView const& local) {
 
 void SessionViewBuilder::setKillCam(KillCamView killcam) { m_view.killcam = killcam; }
 
+void SessionViewBuilder::setHighlight(HighlightView highlight) { m_view.highlight = highlight; }
+
+void SessionViewBuilder::setRewindFirstTick(std::optional<TickPoint> tick) {
+    m_view.rewind_first_tick = tick;
+}
+
 void SessionViewBuilder::setLocalDeath(LocalDeathView local_death) {
     m_view.local_death = local_death;
 }
