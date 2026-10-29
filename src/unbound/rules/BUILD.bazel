@@ -150,6 +150,37 @@ cc_library(
     ],
 )
 
+# Whether the server refuses an agent a body now (a k_lives team out of lives), and its line.
+cc_library(
+    name = "spawn_gate",
+    srcs = ["spawn_gate.cpp"],
+    hdrs = ["spawn_gate.hpp"],
+    deps = [
+        "//src/unbound/world:team_palette",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:match",
+        "//unbound/state:world",
+    ],
+)
+
+cc_test(
+    name = "spawn_gate_test",
+    srcs = ["spawn_gate_test.cc"],
+    deps = [
+        ":spawn_gate",
+        "//src/unbound/world:team_palette",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/state:agent",
+        "//unbound/state:match",
+        "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "match_test",
     srcs = ["match_test.cc"],

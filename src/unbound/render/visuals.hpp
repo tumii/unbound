@@ -650,6 +650,8 @@ enum class MatchBannerKind : std::uint8_t {
     k_eliminated,
     k_opponent_down,
     k_overtime,
+    k_map_won,
+    k_map_over,
 };
 
 inline constexpr SDL_FColor k_banner_neutral_color{1.0f, 1.0f, 1.0f, 1.0f};
@@ -703,6 +705,8 @@ struct MatchBannerViewer {
 ///   in `k_banner_neutral_color` to every viewer; any other k_match_end shows "MATCH WON" to the
 ///   viewer that is its non-zero subject or on its winner team, "MATCH LOST" to another viewer on
 ///   a numbered team, "MATCH OVER" to the rest.
+///   k_map_end shows "MAP WON" in `k_banner_good_color` to the viewer that is its non-zero
+///   subject, "MAP OVER" in `k_banner_neutral_color` to everyone else.
 [[nodiscard]] inline constexpr MatchBanner matchBannerFor(MatchEventData const& event,
                                                           MatchBannerViewer const& viewer) {
     bool const own_team = isNumberedTeam(viewer.team_id);
@@ -762,6 +766,11 @@ struct MatchBannerViewer {
             break;
         case MatchEventKind::k_overtime:
             return MatchBanner{MatchBannerKind::k_overtime, k_banner_alert_color, "OVERTIME"};
+        case MatchEventKind::k_map_end:
+            if (subject_is_viewer && event.subject_agent != 0) {
+                return MatchBanner{MatchBannerKind::k_map_won, k_banner_good_color, "MAP WON"};
+            }
+            return MatchBanner{MatchBannerKind::k_map_over, k_banner_neutral_color, "MAP OVER"};
     }
     return MatchBanner{};
 }

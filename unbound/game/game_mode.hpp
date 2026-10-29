@@ -72,11 +72,14 @@ inline constexpr std::array<ModeKind, 9> k_all_mode_kinds{
 }
 
 /// \brief How a score_limit is reached.
+/// \detail k_lives: `team_scores` hold each team's lives left; score_limit is the lives a team
+///   starts a live phase with; deaths in live lower them (rules/match.hpp).
 enum class ScoringKind : std::uint8_t {
     k_none,
     k_kills,
     k_rounds,
     k_captures,
+    k_lives,
 };
 
 /// \brief Whether a death ends a round for that agent (k_round_based,
@@ -145,18 +148,24 @@ struct ModeRules {
     std::uint8_t shockwave_damage_percent = 0;
     /// Overtime after the live clock: -1 sudden death without a clock, 0 no overtime of any kind
     /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
-    /// Presets: 5 for k_ctf, 0 for every other mode.
+    /// Presets: 5 for k_ctf, -1 for k_tdm, 0 for every other mode.
     std::int32_t overtime_min = 0;
+    /// Round-based modes: matches (duel sets) per map; 0 = no limit. Preset: 5 for k_duel, 0 for
+    /// every other mode.
+    std::uint32_t match_limit = 0;
+    /// Round-based modes: seconds the map runs before mapVerdict decides it; 0 = no map clock.
+    /// Preset: 1200 for k_duel, 0 for every other mode.
+    std::uint32_t map_time_limit_s = 0;
     [[nodiscard]] bool operator==(ModeRules const&) const = default;
 };
 
 /// \brief Named preset per mode.
 /// \detail roam is today's free play unchanged: 0 teams, no scoring, no
 /// round, no clock. duel is 1v1: two duelist teams, round-based, first to
-/// score_limit rounds -- its spectator queue sits on k_spectator_team,
-/// which is never counted in team_count. k_slice_wars is duel's ladder with a
-/// moving front (rules/slice_wars.hpp) and score_limit 0. The rest have
-/// no server logic yet.
+/// score_limit rounds per set, match_limit sets or map_time_limit_s per map -- its spectator queue
+/// sits on k_spectator_team, which is never counted in team_count. k_slice_wars is duel's ladder
+/// with a moving front (rules/slice_wars.hpp) and score_limit 0. tdm counts team lives (k_lives,
+/// score_limit lives per team, untimed sudden death on a tie). The rest have no server logic yet.
 [[nodiscard]] constexpr ModeRules rulesFor(ModeKind kind) {
     switch (kind) {
         case ModeKind::k_roam:
@@ -177,11 +186,13 @@ struct ModeRules {
                 .team_count = 2,
                 .scoring = ScoringKind::k_rounds,
                 .life = LifeKind::k_round_based,
-                .score_limit = 10,
+                .score_limit = 6,
                 .time_limit_s = 0,
                 .warmup_s = 10,
                 .intermission_s = 5,
                 .friendly_fire = false,
+                .match_limit = 5,
+                .map_time_limit_s = 1200,
             };
         // Team-duel: like duel, but the survivor keeps their hitpoints and a
         // downed player is replaced by the next teammate in line.
@@ -215,13 +226,14 @@ struct ModeRules {
             return ModeRules{
                 .kind = ModeKind::k_tdm,
                 .team_count = 2,
-                .scoring = ScoringKind::k_kills,
+                .scoring = ScoringKind::k_lives,
                 .life = LifeKind::k_continuous,
                 .score_limit = 50,
                 .time_limit_s = 600,
                 .warmup_s = 10,
                 .intermission_s = 10,
                 .friendly_fire = false,
+                .overtime_min = -1,
             };
         // Symmetrical bases, base-to-base travel time ~30s; matches run up
         // to about half an hour.

@@ -15,6 +15,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <unordered_set>
 #include <utility>
@@ -45,6 +46,7 @@
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/rules/slice_wars.hpp"
+#include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/server/bot_roster.hpp"
@@ -57,6 +59,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/score_rules.hpp"
@@ -777,6 +780,8 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     std::array<std::string, 1> const lines{sanitizeChatText(line)};
                     target.host.deliverPrivateChat(pending.from_agent, lines);
                 }
+            } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
+                std::ignore = target.host.requestForfeit(command.agent_id);
             }
         },
         pending.command);
@@ -1469,6 +1474,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                         watching_by_choice = false;
                         force_local_move("you were moved to " + teamDisplayName(command.team));
                     }
+                } else if constexpr (std::is_same_v<Command, ForfeitCommand>) {
+                    if (!server.forfeit(command.agent_id)) {
+                        local_server_line(std::string(k_forfeit_refused_line));
+                    }
                 }
             },
             server_command);
@@ -1529,6 +1538,12 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         } else if (respawn.request_id != last_processed_request_id &&
                    (session_team == k_spectator_team || respawn.reserve_only)) {
             last_processed_request_id = respawn.request_id;
+        } else if (std::optional<SpawnRefusal> const refusal =
+                       respawn.request_id != last_processed_request_id
+                           ? server.spawnRefusalFor(k_ego_agent_id)
+                           : std::nullopt) {
+            last_processed_request_id = respawn.request_id;
+            local_server_line(spawnRefusalLine(*refusal));
         } else if (respawn.request_id != last_processed_request_id) {
             last_processed_request_id = respawn.request_id;
             last_spawn_state = respawn.initial_state;  // what a promotion respawns us at
@@ -1597,8 +1612,13 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         TeamRequest const team_request = team_buffer->read();
         if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
             last_team_request_id = team_request.request_id;
-            watching_by_choice = team_request.spectate;
-            if (team_request.spectate) {
+            bool const forfeiting = team_request.spectate && server.isDuelist(k_ego_agent_id);
+            if (!forfeiting) watching_by_choice = team_request.spectate;
+            if (forfeiting) {
+                if (!server.forfeit(k_ego_agent_id)) {
+                    local_server_line(std::string(k_forfeit_refused_line));
+                }
+            } else if (team_request.spectate) {
                 server.assignSpectator(k_ego_agent_id);
             } else if (team_request.auto_pick) {
                 (void)server.assignAutoTeam(k_ego_agent_id);
@@ -1992,7 +2012,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     // The host's own ego joins bodiless like anyone else: makeWorld's ego is
     // removed again here and the join funnel (team -> loadout -> spawn) is what
     // builds the first body.
-    host.requestLocalSpectate();
+    host.spectateLocal();
     host.setLocalIdentity(toAgentIdentity(local_identity, k_ego_agent_id));
     // Server-browser visibility: answered out-of-band at the transport, so a
     // Play-tab query never touches the served session. The host counts as a
@@ -2143,7 +2163,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             last_team_request_id = team_request.request_id;
             watching_by_choice = team_request.spectate;
             if (team_request.spectate) {
-                host.requestLocalSpectate();
+                watching_by_choice = host.requestLocalSpectate();
             } else if (team_request.auto_pick) {
                 (void)host.requestLocalAutoTeam();
             } else {
@@ -3213,7 +3233,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             TeamRequest const team_request = team_buffer->read();
             if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
                 last_team_request_id = team_request.request_id;
-                watching_by_choice = team_request.spectate;
+                watching_by_choice =
+                    team_request.spectate && !ui::isLocalDuelist(session_view.current().match);
                 TeamRequestData data;
                 data.kind = team_request.spectate    ? TeamRequestKind::k_spectate
                             : team_request.auto_pick ? TeamRequestKind::k_auto_team

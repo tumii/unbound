@@ -60,6 +60,9 @@ inline constexpr int k_stale_takeover_ticks = 100;
 ///   change, sim rules also on a phase flip). A lost datagram heals itself within this bound.
 inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
+/// \brief The private line a refused forfeit (outside warmup) answers with.
+inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible during warmup";
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -92,6 +95,22 @@ inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 ///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
 ///     with no relevance filter, in event order, in k_game_events batches of at most
 ///     k_game_events_per_datagram events.
+///   - Ladder entry: the constructor registers the host's own ego (when the initial world has a
+///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
+///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
+///     gives it an id, after its pending funnel team is applied), never on Hello; so after the
+///     ego the ladder holds joiners in the order of their first spawn. In a round-based mode
+///     joinQueue lands every new entrant in spectators until a warmup promotes it.
+///   - Spectate as forfeit: a joiner with an id whose k_team_request{k_spectate} arrives while
+///     GameServer::isDuelist holds for it goes to requestForfeit instead of assignSpectator.
+///     Accepted (warmup, someone waiting behind the duelists): it moves to the ladder's back and
+///     the next tick's promotion spectates it. Refused: that joiner alone gets
+///     k_forfeit_refused_line privately; its slot, team and body are kept.
+///   - Spawn refusal: a non-reserve_only SpawnRequest from a joiner with an id for which
+///     GameServer::spawnRefusalFor has a value (a k_lives team at 0 lives, live phase, no body)
+///     gives no body: that joiner gets spawnRefusalLine privately, resetAgent is not called; the
+///     spawn marker is still recorded and broadcast and the Welcome is still sent, as for any
+///     spawn request. A first spawn (no id yet) is never refused.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -124,7 +143,9 @@ class GameHost {
     ///   recorded last spawn request never asks for the hold, so a promotion replay (spawnPromoted)
     ///   spawns unheld. Reservation and last-spawn-request are remembered even while the ego is a
     ///   spectator (a later promotion replays them). Keeps the rest of the world (bots, joiners)
-    ///   intact -- so the host dying doesn't disturb anyone.
+    ///   intact -- so the host dying doesn't disturb anyone. Not reserve_only with
+    ///   GameServer::spawnRefusalFor(k_ego_agent_id) set: the reservation is still recorded, the
+    ///   ego gets spawnRefusalLine privately and no body.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
@@ -172,7 +193,18 @@ class GameHost {
     [[nodiscard]] bool requestLocalTeam(std::uint8_t team_id) {
         return m_server.assignTeam(k_ego_agent_id, team_id);
     }
-    void requestLocalSpectate() { m_server.assignSpectator(k_ego_agent_id); }
+    /// \brief The host's own spectate request: requestForfeit(k_ego_agent_id) while the ego is a
+    ///   current duelist (GameServer::isDuelist), else GameServer::assignSpectator. Returns
+    ///   whether it was a plain spectate (false: it was handled as a forfeit, accepted or not).
+    bool requestLocalSpectate();
+
+    /// \brief Moves the host's ego to spectators unconditionally (GameServer::assignSpectator,
+    ///   never a forfeit): the bodiless start of a listen host.
+    void spectateLocal() { m_server.assignSpectator(k_ego_agent_id); }
+
+    /// \brief A forfeit request from `agent_id` (the ego included): GameServer::forfeit; refused
+    ///   -> deliverPrivateChat(agent_id, {k_forfeit_refused_line}). Returns whether accepted.
+    bool requestForfeit(std::uint64_t agent_id);
 
     /// \brief The host's own auto-join, through the same GameServer rule a
     ///   joiner's k_auto_team request uses; returns the team it lands on.

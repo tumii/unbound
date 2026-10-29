@@ -28,9 +28,11 @@ void requestAutoTeam(FunnelState& state, RequestState& ids, ShellRequests& reque
     issue(ids, requests, TeamRequest{0, 0, /*spectate=*/false, /*auto_pick=*/true});
 }
 
-/// \brief A spectate request: the funnel parks watching.
-void requestSpectate(FunnelState& state, RequestState& ids, ShellRequests& requests) {
-    ui::pickWatch(&state.join_funnel);
+/// \brief A spectate request: the funnel parks watching, except for a current duelist, whose
+///   request is a forfeit the server answers (its promotion moves the player to spectators).
+void requestSpectate(FunnelState& state, SessionView const& view, RequestState& ids,
+                     ShellRequests& requests) {
+    if (!ui::isLocalDuelist(view.match)) ui::pickWatch(&state.join_funnel);
     issue(ids, requests, TeamRequest{0, 0, /*spectate=*/true});
 }
 
@@ -78,6 +80,10 @@ void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const
 void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
                     FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
                     Vec3d const& direction, RequestState& ids, ShellRequests& requests) {
+    if (in.view != nullptr && !in.view->local.has_body &&
+        ui::teamOutOfLives(in.view->match, state.join_funnel.team.value_or(0))) {
+        return;
+    }
     if (publishRespawn(state, screen, in, context, death.had_real_spawn, point, direction, ids,
                        requests)) {
         noteRespawnPublished(death);
@@ -119,7 +125,7 @@ void applyFunnelCommand(FunnelState& state, ScreenState& screen, DeathState& dea
             } else if constexpr (std::is_same_v<T, AutoTeam>) {
                 requestAutoTeam(state, ids, requests);
             } else if constexpr (std::is_same_v<T, Spectate>) {
-                requestSpectate(state, ids, requests);
+                requestSpectate(state, *in.view, ids, requests);
             } else if constexpr (std::is_same_v<T, RespawnKey>) {
                 bool const on_spawn_screen = screen.app_mode == AppMode::k_birds_eye_select_spawn;
                 if (waiting) {
@@ -203,7 +209,7 @@ void applyFunnelPanelActions(FunnelState& state, ScreenState& screen, DeathState
     if (!in.session->tutorial_active) {
         if (actions.pick_team.has_value()) pickTeam(state, *actions.pick_team, ids, requests);
         if (actions.auto_team) requestAutoTeam(state, ids, requests);
-        if (actions.spectate) requestSpectate(state, ids, requests);
+        if (actions.spectate) requestSpectate(state, *in.view, ids, requests);
     }
     if (actions.funnel_loadout.has_value()) {
         chooseSavedLoadout(state, death, view, actions.funnel_loadout->index,

@@ -38,6 +38,12 @@ struct MatchState {
     std::vector<std::uint64_t> eliminated;        ///< out of the current round
     bool match_over = false;         ///< the current intermission ends the match, not the round
     std::uint64_t match_winner = 0;  ///< stays at the ladder's front when it rotates
+    TickPoint map_start_tick = tickFromNanos(0);        ///< the tick the current map began
+    std::uint32_t matches_played = 0;                   ///< matches (duel sets) finished this map
+    std::map<std::uint64_t, std::uint32_t> match_wins;  ///< agent id -> matches won this map
+    bool map_over = false;                              ///< the current intermission ends the map
+    std::uint64_t map_winner = 0;                       ///< the agent that won the map just ended
+    bool map_deciding = false;                   ///< mapVerdict asked to play the current set out
     std::vector<std::uint8_t> zone_owners;       ///< one per map zone, map order
     bool slice_wars_active = false;              ///< k_slice_wars on a valid layout
     std::vector<MatchEventData> pending_events;  ///< announced by the next stepMatch

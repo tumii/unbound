@@ -245,6 +245,7 @@ CommandReply dispatchCommand(ChatCommand const& command, CommandContext const& c
     if (command.name == "spec") return runSpec(command, context);
     if (command.name == "team") return runTeam(command, context);
     if (command.name == "record") return runRecord(command, context);
+    if (command.name == "forfeit") return CommandReply{{}, ForfeitCommand{context.sender}};
     return refusal("unknown command /" + command.name);
 }
 }  // namespace
@@ -292,7 +293,9 @@ std::variant<std::monostate, ChatLine, CommandReply> handleChatOrCommand(
     // could carry control bytes or exceed k_max_chat_text_bytes straight into a reply line.
     std::string const sanitized = sanitizeChatText(text);
     if (isChatCommand(sanitized)) {
-        return runChatCommand(parseChatCommand(sanitized), context);
+        CommandContext with_sender = context;
+        with_sender.sender = from_agent;
+        return runChatCommand(parseChatCommand(sanitized), with_sender);
     }
     std::optional<ChatLine> line = server.postChat(from_agent, scope, sanitized);
     if (!line) return std::monostate{};
