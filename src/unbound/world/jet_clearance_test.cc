@@ -3,12 +3,21 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
+#include <limits>
 #include <numbers>
+#include <random>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/play_bounds.hpp"
 #include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
 // clearanceAlong's contract: march from start_mm along a unit
@@ -356,6 +365,349 @@ TEST(ClearanceAlongTest, ConcurrentCallsOnOneMapGiveTheSingleThreadResults) {
     for (std::size_t i = 0; i < dirs.size(); ++i) {
         expectSameHit(a[i], expected[i]);
         expectSameHit(b[i], expected[i]);
+    }
+}
+
+// -- clearanceAlong against the full reference march ---------------------------------------------
+
+namespace {
+
+// clearanceAlong's \detail written out: every sample in order, solid iff its column or any
+// structure holds it; the first solid sample wins.
+ClearanceHit referenceMarch(GameMap const& map, Vec3<double> const& start, Vec3<double> const& dir,
+                            double range_mm, double step_mm, double probe_mm) {
+    auto solid = [&](double t) {
+        Vec3<double> const p{start.x + dir.x * t, start.y + dir.y * t, start.z + dir.z * t};
+        if (pointInSolidColumn(map, p.x * mm, p.y * mm, p.z * mm)) {
+            return true;
+        }
+        for (StructurePrimitive const& s : map.structures) {
+            if (structureContainsPoint(s, p)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (solid(probe_mm)) {
+        return {true, 0.0};
+    }
+    auto const n = static_cast<std::int64_t>(std::floor(range_mm / step_mm));
+    for (std::int64_t k = 1; k <= n; ++k) {
+        if (solid(static_cast<double>(k) * step_mm)) {
+            return {true, static_cast<double>(k) * step_mm};
+        }
+    }
+    return {false, 0.0};
+}
+
+struct MarchTally {
+    int hits = 0;
+    int misses = 0;
+    int mismatches = 0;
+};
+
+// One cast against the reference: `hit` equal, `distance_mm` bit-equal. Only the first few
+// mismatches are reported in full so a broken march does not flood the log.
+void checkCast(GameMap const& map, Vec3<double> const& start, Vec3<double> const& dir,
+               double range_mm, double step_mm, double probe_mm, MarchTally* tally) {
+    ClearanceHit const expected = referenceMarch(map, start, dir, range_mm, step_mm, probe_mm);
+    ClearanceHit const actual = clearanceAlong(map, start, dir, range_mm, step_mm, probe_mm);
+    (expected.hit ? tally->hits : tally->misses) += 1;
+    if (actual.hit != expected.hit || actual.distance_mm != expected.distance_mm) {
+        if (++tally->mismatches <= 5) {
+            ADD_FAILURE() << "start (" << start.x << ", " << start.y << ", " << start.z << ") dir ("
+                          << dir.x << ", " << dir.y << ", " << dir.z << ") range " << range_mm
+                          << " step " << step_mm << " probe " << probe_mm << ": expected hit "
+                          << expected.hit << " at " << expected.distance_mm << ", got hit "
+                          << actual.hit << " at " << actual.distance_mm;
+        }
+    }
+}
+
+Vec3<double> unit(double x, double y, double z) {
+    double const len = std::sqrt(x * x + y * y + z * z);
+    return {x / len, y / len, z / len};
+}
+
+// All octants at several pitches including 0, plus the axis directions (+-90 degree pitch among
+// them), the directions with one zero component and the cube diagonals.
+std::vector<Vec3<double>> directionFan() {
+    std::vector<Vec3<double>> dirs;
+    for (int yaw_i = 0; yaw_i < 16; ++yaw_i) {
+        double const yaw = (yaw_i + 0.37) * std::numbers::pi / 8.0;
+        for (double pitch_deg : {-60.0, -25.0, -4.0, 0.0, 4.0, 25.0, 60.0}) {
+            double const p = pitch_deg * std::numbers::pi / 180.0;
+            dirs.push_back({std::cos(p) * std::cos(yaw), std::cos(p) * std::sin(yaw), std::sin(p)});
+        }
+    }
+    for (int a = -1; a <= 1; ++a) {
+        for (int b = -1; b <= 1; ++b) {
+            for (int c = -1; c <= 1; ++c) {
+                if (a != 0 || b != 0 || c != 0) {
+                    dirs.push_back(unit(a, b, c));
+                }
+            }
+        }
+    }
+    dirs.push_back(unit(1.0, 0.0, 0.3));
+    dirs.push_back(unit(0.0, -1.0, -0.2));
+    dirs.push_back(unit(0.7, 0.2, 0.0));
+    return dirs;
+}
+
+// Every fan direction from every start, at a coarse and a fine step, with and without a probe.
+MarchTally checkFan(GameMap const& map, std::vector<Vec3<double>> const& starts, double range_mm) {
+    MarchTally tally;
+    std::vector<Vec3<double>> const dirs = directionFan();
+    for (Vec3<double> const& start : starts) {
+        for (Vec3<double> const& dir : dirs) {
+            for (double step : {250.0, 37.0}) {
+                for (double probe : {0.0, 11.0}) {
+                    checkCast(map, start, dir, range_mm, step, probe, &tally);
+                }
+            }
+        }
+    }
+    return tally;
+}
+
+// A 9 x 9 flat layer at z = 0, 2 m cells (16 m square on the origin).
+GameMap latticeFlatGround() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, 9, 9, 2000.0);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(9, 9, 2000.0, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// Starts over a fixture's footprint -- lattice vertices, mid-squares, edge midpoints and arbitrary
+// points -- at each of `heights`.
+std::vector<Vec3<double>> startsOver(std::vector<double> const& heights) {
+    std::vector<Vec3<double>> starts;
+    std::vector<std::pair<double, double>> const xys{{0.0, 0.0},        {2000.0, -2000.0},
+                                                     {1000.0, 1000.0},  {-3000.0, 2000.0},
+                                                     {-5321.0, 4123.7}, {3333.3, -6100.0}};
+    for (double z : heights) {
+        for (auto const& [x, y] : xys) {
+            starts.push_back({x, y, z});
+        }
+    }
+    return starts;
+}
+
+void expectBothOutcomes(MarchTally const& tally) {
+    EXPECT_EQ(tally.mismatches, 0);
+    EXPECT_GT(tally.hits, 0);
+    EXPECT_GT(tally.misses, 0);
+}
+
+}  // namespace
+
+TEST(ClearanceAlongReferenceTest, FlatGroundMatchesTheReferenceAtAndAroundTheSurface) {
+    GameMap const map = latticeFlatGround();
+    // Just below, on and just above the ground, at eye height, and high above it.
+    expectBothOutcomes(checkFan(
+        map, startsOver({-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0, 1650.0, 6000.0}), 12'000.0));
+}
+
+TEST(ClearanceAlongReferenceTest, MultiLayerColumnsMatchTheReference) {
+    for (GameMap const& map : {flatSlabWithShaft(), twoStackedGaps(), thickSlabWithShaft()}) {
+        // Under, inside and over the slabs, and up the shafts.
+        expectBothOutcomes(checkFan(
+            map, startsOver({-500.0, 1500.0, 2999.5, 3000.0, 3500.0, 4000.5, 9000.0, 45'000.0}),
+            20'000.0));
+    }
+}
+
+TEST(ClearanceAlongReferenceTest, LegacyNanHoleMatchesTheReferenceAcrossItsEdge) {
+    GameMap const map = twoStackedGapsWithLegacyHole();
+    std::vector<Vec3<double>> starts = startsOver({1500.0, 3500.0, 6000.0, 9000.0});
+    // The hole covers the west half of the grid: start on and beside its edge too.
+    for (double z : {1500.0, 4500.0, 7500.0}) {
+        starts.push_back({0.0, 0.0, z});
+        starts.push_back({-1.0, 500.0, z});
+        starts.push_back({1.0, -500.0, z});
+    }
+    expectBothOutcomes(checkFan(map, starts, 20'000.0));
+}
+
+TEST(ClearanceAlongReferenceTest, RegionsMatchTheReferenceInAndBesideTheirFootprints) {
+    for (GameMap const& map : {hillyGroundWithRoundShaft(), verticalSideCavern(),
+                               halfHeightDivider(), flatSlabWithShaft()}) {
+        expectBothOutcomes(
+            checkFan(map, startsOver({-300.0, 500.0, 1250.0, 2400.0, 3500.0, 6000.0}), 20'000.0));
+    }
+}
+
+namespace {
+
+std::vector<StructurePrimitive> everyStructureKind() {
+    std::vector<StructurePrimitive> all;
+    all.push_back(boxAt(3000, 0, 1000, 700, 500, 1000));
+    StructurePrimitive tapered = boxAt(-3000, 2000, 1500, 1000, 800, 1500);
+    tapered.yaw_rad = 0.4;
+    tapered.top_inset_neg_x_mm = 400.0;
+    tapered.top_inset_pos_y_mm = 300.0;
+    all.push_back(tapered);
+    StructurePrimitive wedge;
+    wedge.kind = StructureKind::k_wedge;
+    wedge.center_y_mm = 4000.0;
+    wedge.center_z_mm = 500.0;
+    wedge.yaw_rad = -0.7;
+    wedge.half_x_mm = 1500.0;
+    wedge.half_y_mm = 1000.0;
+    wedge.half_z_mm = 500.0;
+    all.push_back(wedge);
+    all.push_back(yawedArc());
+    StructurePrimitive frustum;
+    frustum.kind = StructureKind::k_frustum;
+    frustum.center_x_mm = -4000.0;
+    frustum.center_y_mm = -3000.0;
+    frustum.center_z_mm = 1200.0;
+    frustum.half_z_mm = 1200.0;
+    frustum.radius_mm = 1300.0;
+    frustum.top_radius_mm = 400.0;
+    all.push_back(frustum);
+    StructurePrimitive sphere;
+    sphere.kind = StructureKind::k_sphere;
+    sphere.center_x_mm = 1500.0;
+    sphere.center_y_mm = -4000.0;
+    sphere.center_z_mm = 1800.0;
+    sphere.radius_mm = 900.0;
+    all.push_back(sphere);
+    all.push_back(cornerBend());
+    StructurePrimitive bowl = cornerBend();
+    bowl.center_x_mm = -1000.0;
+    bowl.center_y_mm = -6000.0;
+    bowl.bend_radius_mm = 0.0;
+    bowl.bend_rad = 2.0 * std::numbers::pi;
+    all.push_back(bowl);
+    return all;
+}
+
+}  // namespace
+
+TEST(ClearanceAlongReferenceTest, EveryStructureKindMatchesTheReferenceAloneAndAmongFarBoxes) {
+    for (StructurePrimitive const& s : everyStructureKind()) {
+        SCOPED_TRACE(static_cast<int>(s.kind));
+        GameMap alone = latticeFlatGround();
+        alone.structures = {s};
+        std::vector<Vec3<double>> const starts{
+            {s.center_x_mm - 3500.0, s.center_y_mm + 200.0, 900.0},
+            {s.center_x_mm + 2600.0, s.center_y_mm - 2600.0, 2200.0},
+            {s.center_x_mm, s.center_y_mm, 5000.0},
+            {s.center_x_mm + 10.0, s.center_y_mm - 10.0, 400.0}};
+        expectBothOutcomes(checkFan(alone, starts, 9000.0));
+        GameMap crowded = alone;
+        crowded.structures = farBoxes();
+        crowded.structures.push_back(s);
+        expectBothOutcomes(checkFan(crowded, starts, 9000.0));
+    }
+    GameMap all = latticeFlatGround();
+    all.structures = everyStructureKind();
+    expectBothOutcomes(checkFan(all, startsOver({300.0, 1500.0, 3200.0}), 20'000.0));
+}
+
+TEST(ClearanceAlongReferenceTest, LatticeLinesVerticesAndTheMapEdgeMatchTheReference) {
+    for (GameMap const& map :
+         {latticeFlatGround(), flatSlabWithShaft(), hillyGroundWithRoundShaft()}) {
+        MarchTally tally;
+        double const half = map.width_m * 500.0;
+        double const cell = map.cell_size_m * 1000.0;
+        for (double z : {-1.0, 0.0, 1.0, 900.0, 3500.0}) {
+            for (double step : {250.0, 37.0}) {
+                for (double probe : {0.0, 11.0}) {
+                    // Along lattice lines (x or y held at a vertex coordinate), from outside the
+                    // map across it and past its far edge.
+                    for (double v : {-half, -cell, 0.0, cell, half}) {
+                        for (double pitch : {0.0, -0.05, 0.05}) {
+                            double const c = std::cos(pitch);
+                            double const sn = std::sin(pitch);
+                            checkCast(map, {v, -half - 3000.0, z}, {0.0, c, sn},
+                                      2.0 * half + 6000.0, step, probe, &tally);
+                            checkCast(map, {half + 3000.0, v, z}, {-c, 0.0, sn},
+                                      2.0 * half + 6000.0, step, probe, &tally);
+                        }
+                    }
+                    // Diagonally through lattice vertices, from outside the map past its far edge.
+                    for (Vec3<double> const& d :
+                         {unit(1, 1, 0), unit(-1, 1, 0), unit(1, 1, -0.02), unit(2, 1, 0)}) {
+                        Vec3<double> const start{-d.x * (half + 4000.0), -d.y * (half + 4000.0), z};
+                        checkCast(map, start, d, 3.0 * half + 8000.0, step, probe, &tally);
+                    }
+                    // From inside, out past each edge.
+                    for (Vec3<double> const& d :
+                         {unit(1, 0, 0), unit(0, -1, 0), unit(-1, 0.3, 0), unit(0.2, 1, -0.01)}) {
+                        checkCast(map, {1234.0, -567.0, z}, d, 2.0 * half + 10'000.0, step, probe,
+                                  &tally);
+                    }
+                }
+            }
+        }
+        expectBothOutcomes(tally);
+    }
+}
+
+TEST(ClearanceAlongReferenceTest, LayersOnDifferentGridsMatchTheReference) {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, 9, 9, 2000.0);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(9, 9, 2000.0, [](double, double) { return 0.0; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        5, 5, 4000.0, [](double x, double) { return 3000.0 + 0.1 * x; }));
+    map.layers.push_back(map_fixtures_detail::buildLayer(
+        9, 9, 2000.0, [](double, double y) { return 4500.0 + 0.05 * y; }));
+    buildRegionIndex(&map);
+    expectBothOutcomes(
+        checkFan(map, startsOver({-1.0, 0.0, 1500.0, 3200.0, 4000.0, 7000.0}), 20'000.0));
+}
+
+TEST(ClearanceAlongReferenceTest, RandomRaysOnRealMapsMatchTheReference) {
+    for (std::string const path :
+         {"maps/skatepark.fpsmap", "maps/cave.fpsmap", "maps/testbed.fpsmap"}) {
+        SCOPED_TRACE(path);
+        GameMap const map = loadMap(path);
+        ASSERT_FALSE(map.layers.empty());
+        PlayBoundsMm const bounds = effectivePlayBounds(map);
+        bool const circle = bounds.shape == PlayBoundsShape::k_circle;
+        double const min_x = circle ? bounds.center_x_mm - bounds.radius_mm : bounds.min_x_mm;
+        double const max_x = circle ? bounds.center_x_mm + bounds.radius_mm : bounds.max_x_mm;
+        double const min_y = circle ? bounds.center_y_mm - bounds.radius_mm : bounds.min_y_mm;
+        double const max_y = circle ? bounds.center_y_mm + bounds.radius_mm : bounds.max_y_mm;
+        std::mt19937 rng(20'261'028u);
+        std::uniform_real_distribution<double> unit01(0.0, 1.0);
+        std::normal_distribution<double> gauss(0.0, 1.0);
+        MarchTally tally;
+        int rays = 0;
+        while (rays < 500) {
+            double const x = min_x + unit01(rng) * (max_x - min_x);
+            double const y = min_y + unit01(rng) * (max_y - min_y);
+            if (circle &&
+                std::hypot(x - bounds.center_x_mm, y - bounds.center_y_mm) > bounds.radius_mm) {
+                continue;
+            }
+            // The ground: the top of the column's highest closed solid interval.
+            double ground = std::numeric_limits<double>::quiet_NaN();
+            for (SolidInterval const& interval : solidIntervals(map, x * mm, y * mm)) {
+                if (interval.upper.has_value()) {
+                    ground = interval.upper->height_mm.numerical_value_in(mm);
+                }
+            }
+            if (std::isnan(ground)) {
+                continue;
+            }
+            Vec3<double> const start{x, y, ground + unit01(rng) * 30'000.0};
+            Vec3<double> const dir = unit(gauss(rng), gauss(rng), gauss(rng));
+            double const range = 1.0 + unit01(rng) * 299'999.0;
+            for (double step : {250.0, 500.0}) {
+                for (double probe : {0.0, step}) {
+                    checkCast(map, start, dir, range, step, probe, &tally);
+                }
+            }
+            ++rays;
+        }
+        expectBothOutcomes(tally);
     }
 }
 

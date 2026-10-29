@@ -13,10 +13,12 @@
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -261,8 +263,90 @@ TEST(SceneInputsForTickTest, AimAtResolvesToTheTargetsCapsuleCentreAndFacesIt) {
     EXPECT_QUANTITY_EQ(expected_centre.x, aimer_input.controls.aim_target->x);
     EXPECT_QUANTITY_EQ(expected_centre.y, aimer_input.controls.aim_target->y);
     EXPECT_QUANTITY_EQ(expected_centre.z, aimer_input.controls.aim_target->z);
-    // Agent 1 sits due +y from agent 0: yaw 90 degrees faces it (yawToQuantum(atan2(dy, dx))).
-    EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    unbound::Vec3<unbound::Length> const eye = unbound::eyePoint(setup.world.agents[0]);
+    double const dx =
+        static_cast<double>(toMillimeters(expected_centre.x)) - eye.x.numerical_value_in(mm);
+    double const dy =
+        static_cast<double>(toMillimeters(expected_centre.y)) - eye.y.numerical_value_in(mm);
+    double const dz =
+        static_cast<double>(toMillimeters(expected_centre.z)) - eye.z.numerical_value_in(mm);
+    EXPECT_EQ(aimer_input.controls.view_yaw, yawToQuantum(std::atan2(dy, dx)));
+    EXPECT_EQ(aimer_input.controls.view_pitch,
+              unbound::pitchToQuantum(std::atan2(dz, std::hypot(dx, dy))));
+}
+
+namespace {
+
+// One flat layer at z = 0, 4 m cells, 81 x 81 vertices (320 m square): room for a 150 m sight
+// line on level ground.
+unbound::GameMap wideLevelMap() {
+    constexpr std::uint32_t k_n = 81;
+    constexpr double k_cell = 4000.0;
+    unbound::GameMap map;
+    unbound::map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(unbound::map_fixtures_detail::buildLayer(
+        k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    unbound::buildRegionIndex(&map);
+    return map;
+}
+
+}  // namespace
+
+// The facing rule seen end to end: the angles sceneInputsForTick gives the acting agent, applied
+// to it, put a laser ray from its eye on the target, near and far, for every suit pairing.
+TEST(SceneInputsForTickTest, AimAtFacingPutsTheEyeLaserOnTheTargetForEverySuitPair) {
+    using unbound::suit::SuitType;
+    unbound::GameMap const map = wideLevelMap();
+    double const bearing = 0.3;
+    for (SuitType acting : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+        for (SuitType target : {SuitType::k_light, SuitType::k_medium, SuitType::k_heavy}) {
+            for (double distance_mm : {6000.0, 150'000.0}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "acting " << static_cast<int>(acting) << " target "
+                             << static_cast<int>(target) << " distance " << distance_mm);
+                SceneScript script;
+                script.agents.resize(2);
+                script.agents[0].suit = acting;
+                script.agents[0].x_mm = -74'000.0;
+                script.agents[1].suit = target;
+                script.agents[1].x_mm = -74'000.0 + distance_mm * std::cos(bearing);
+                script.agents[1].y_mm = distance_mm * std::sin(bearing);
+                script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_aim_at,
+                                                     .at_ms = 0,
+                                                     .agent = 0,
+                                                     .target_agent = 1});
+                SceneSetup const setup = buildSceneSetup(script, map, GameConfig{});
+                ASSERT_EQ(setup.world.agents.size(), 2u);
+                unbound::WorldInput const input = sceneInputsForTick(script, setup.world, 0);
+                ASSERT_EQ(input.agent_inputs.size(), 2u);
+                auto const& controls = input.agent_inputs[0].controls;
+
+                PlayerState const& aimer = setup.world.agents[0];
+                Vec3Point<ExactLength> const centre = agentCapsuleCentre(setup.world.agents[1]);
+                Vec3<unbound::Length> const eye = unbound::eyePoint(aimer);
+                double const dx =
+                    static_cast<double>(toMillimeters(centre.x)) - eye.x.numerical_value_in(mm);
+                double const dy =
+                    static_cast<double>(toMillimeters(centre.y)) - eye.y.numerical_value_in(mm);
+                double const dz =
+                    static_cast<double>(toMillimeters(centre.z)) - eye.z.numerical_value_in(mm);
+                EXPECT_EQ(controls.view_yaw, yawToQuantum(std::atan2(dy, dx)));
+                EXPECT_EQ(controls.view_pitch,
+                          unbound::pitchToQuantum(std::atan2(dz, std::hypot(dx, dy))));
+
+                PlayerState turned = aimer;
+                turned.live.look.view_yaw = controls.view_yaw;
+                turned.live.look.view_pitch = controls.view_pitch;
+                unbound::LaserRayHit const hit = unbound::castLaserRay(
+                    setup.world.agents, map, aimer.spawn.agent_id, unbound::eyePoint(turned),
+                    unbound::aimDirFromYawPitch(unbound::yawFromQuantum(controls.view_yaw),
+                                                unbound::pitchFromQuantum(controls.view_pitch)),
+                    unbound::k_marker_laser_range_mm, unbound::k_marker_laser_solid_step_mm);
+                ASSERT_TRUE(hit.agent_id.has_value());
+                EXPECT_EQ(*hit.agent_id, setup.world.agents[1].spawn.agent_id);
+            }
+        }
+    }
 }
 
 TEST(SceneInputsForTickTest, WithoutAimAtUsesThePlainLookRay) {
