@@ -28,6 +28,8 @@ inline constexpr std::chrono::milliseconds k_panel_child_stop_grace{2'000};
 [[nodiscard]] std::vector<std::string> launchArgs(unbound::StartAction const& action);
 
 /// \brief Every child the configure panel launched, so the panel can stop them when it quits.
+/// \todo ISSUE 26-10-18-06 Exited panel children stay zombies until the next launch or quit
+/// \todo ISSUE 26-08-04-06 Server status tab in --configure (stop single children, restart)
 class PanelChildren {
    public:
     /// \brief Spawns `self_path` with launchArgs(action) through platform::spawnTracked and keeps

@@ -1309,6 +1309,7 @@ async function loadConfigState() {
     else if (section === 'hud') makeHudRow(parent, field, key, values[key]);
     else makeRow(parent, field, key, values[key]);
   }
+  // ISSUE 26-10-29-13 Panel refresh on focus clears the HUD editor's undo history
   hudResetUndoAndSelection();
   applyHudLayoutKind();
   renderHudPreview();
