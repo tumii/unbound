@@ -3568,5 +3568,57 @@ TEST(TutorialDirectorArmoryTest, SmokeShockGrenadeThenArmGunThenTheVolcanoTakesT
     EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
 }
 
+// Entering k_done raises the k_complete popup in the same afterTick that first reports completed;
+// no earlier phase raises it.
+TEST(TutorialDirectorTest, TheFirstCompletedViewCarriesTheCompletePopup) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
+        EXPECT_FALSE(popup.has_value() && popup->kind == ui::TutorialPopupKind::k_complete)
+            << "phase " << static_cast<int>(h.director.phase());
+        // The shell dismisses each teaching popup it is shown, as a player would.
+        if (popup.has_value()) {
+            h.app_state.popups_dismissed[static_cast<std::size_t>(popup->kind)] = true;
+        }
+        completeActivePhase(h);
+    }
+    ui::TutorialView const& view = h.director.view();
+    ASSERT_TRUE(view.completed);
+    ASSERT_TRUE(view.popup.has_value());
+    EXPECT_EQ(view.popup->kind, ui::TutorialPopupKind::k_complete);
+    EXPECT_FALSE(view.popup->title.empty());
+    EXPECT_FALSE(view.popup->body.empty());
+}
+
+// A popup still queued at k_done keeps showing first; k_complete follows once it is dismissed.
+TEST(TutorialDirectorTest, TheCompletePopupWaitsBehindAStillQueuedPopup) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
+        // Every popup but the shield's is dismissed as it shows; the shield's stays queued.
+        if (popup.has_value() && popup->kind != ui::TutorialPopupKind::k_shield) {
+            h.app_state.popups_dismissed[static_cast<std::size_t>(popup->kind)] = true;
+        }
+        completeActivePhase(h);
+    }
+    ASSERT_TRUE(h.director.view().completed);
+    ASSERT_TRUE(h.director.view().popup.has_value());
+    EXPECT_EQ(h.director.view().popup->kind, ui::TutorialPopupKind::k_shield);
+    // Dismiss whatever queued behind the shield's popup until k_complete shows.
+    for (int i = 0; i < 2 * static_cast<int>(ui::k_tutorial_popup_kind_count); ++i) {
+        std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
+        if (popup.has_value() && popup->kind == ui::TutorialPopupKind::k_complete) break;
+        if (popup.has_value()) {
+            h.app_state.popups_dismissed[static_cast<std::size_t>(popup->kind)] = true;
+        }
+        h.tick();
+    }
+    EXPECT_TRUE(h.director.view().completed);
+    ASSERT_TRUE(h.director.view().popup.has_value());
+    EXPECT_EQ(h.director.view().popup->kind, ui::TutorialPopupKind::k_complete);
+}
+
 }  // namespace
 }  // namespace unbound::tutorial

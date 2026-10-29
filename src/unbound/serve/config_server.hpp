@@ -79,7 +79,23 @@ struct ModelRenderResult {
 //                                 play / record / settings / loadouts / info, a non-empty
 //                                 `title` and `aria-label`, and as its only content one inline
 //                                 <svg> with aria-hidden="true" in the logo's glyph style: no
-//                                 text, no character reference), then `player-plate`. No `id`
+//                                 text, no character reference), then `player-plate`, then
+//                                 the button `panel-quit` (title and aria-label "quit panel";
+//                                 its only content is one inline <svg> with aria-hidden="true",
+//                                 no text). `panel-quit` occurs once, inside `topbar`; the
+//                                 `actions` element holds no quit control. Clicking it asks
+//                                 confirm() with the text "Quit the panel? This also closes
+//                                 every game and server started from it." and only on OK posts
+//                                 "quit" to /start, then replaces the page body with "Panel
+//                                 closed." and "You can close this tab.". Refresh: on a
+//                                 `visibilitychange` to visible and on window `focus` (not
+//                                 while the setup wizard is open, never two at once) the page
+//                                 re-reads its state from disk: with no unsaved domain edits,
+//                                 the config, active selection, cfg bars, loadouts tab, Play
+//                                 lock and nameplate (the crosshair editor is not reloaded);
+//                                 with unsaved edits only the active player set's
+//                                 tutorial_completed, taken when it reads 1 and never lowering
+//                                 a 1, plus the nameplate. No `id`
 //                                 value occurs twice in the served page, the inline SVGs' ids
 //                                 included. Pages are elements
 //                                 `page-<name>` for home, connect, tutorial, host, replays,
@@ -321,7 +337,9 @@ struct ModelRenderResult {
 //                                 k_replay action with replay_file = <file> (surrounding spaces
 //                                 trimmed) when <file> passes isReplayFileName and names a
 //                                 regular file in the replays directory, else answers 400
-//                                 "bad replay name". body "quit" closes the panel.
+//                                 "bad replay name". body "quit" answers "panel closed\n"
+//                                 and servePanel returns (main.cpp then stops every child the
+//                                 panel launched, app::PanelChildren::stopAll).
 //   POST /model_view             body = a model shot in parseModelShotText's text form ->
 //                                 400 text/plain with the parser's message (and a trailing
 //                                 '\n') when it does not parse, the callback not called;
@@ -352,6 +370,9 @@ struct ModelRenderResult {
 class ConfigServer {
    public:
     /// \brief Binds 127.0.0.1:`port` (0 = OS-assigned; see `port()`).
+    /// \detail The listening socket and every accepted connection are never inherited by child
+    ///   processes (platform::openTcpSocketNoInherit, platform::acceptNoInherit), so a child the
+    ///   launcher starts holds neither and a request answers as soon as the panel closes it.
     /// \throws std::runtime_error on socket failure.
     explicit ConfigServer(std::uint16_t port = 0);
     ~ConfigServer();

@@ -93,11 +93,20 @@ enum class TutorialPopupKind : std::uint8_t {
     /// The boom blaster booth's popup, titled "BOOM BLASTER"; its body names the boom blaster's
     /// range, extension<weapon::Shockwave>(weapon::WeaponType::k_boom_blaster)->range, in whole
     /// metres rounded down.
-    k_boom_blaster
+    k_boom_blaster,
+    /// The course's end, raised on entering tutorial::Phase::k_done; titled "TUTORIAL COMPLETE";
+    /// offers "Roam on" and "Quit" (tutorialPopupOffersQuit).
+    k_complete
 };
 
 /// \brief Number of TutorialPopupKind values.
-inline constexpr std::size_t k_tutorial_popup_kind_count = 8;
+inline constexpr std::size_t k_tutorial_popup_kind_count = 9;
+
+/// \brief Whether the popup of `kind` offers a Quit answer beside its dismiss: true for
+///   k_complete only. Pure.
+[[nodiscard]] constexpr bool tutorialPopupOffersQuit(TutorialPopupKind kind) {
+    return kind == TutorialPopupKind::k_complete;
+}
 
 /// \brief A teaching popup: shown by the shell until dismissed, once per kind per run.
 struct TutorialPopup {

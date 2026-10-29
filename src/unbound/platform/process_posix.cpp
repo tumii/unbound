@@ -93,6 +93,67 @@ std::optional<int> runAndWait(std::string const& exe_path, std::vector<std::stri
     return result;
 }
 
+TrackedChild::TrackedChild(std::uint64_t pid, void* handle)
+    : m_pid(pid), m_handle(handle), m_done(false) {}
+
+TrackedChild::TrackedChild(TrackedChild&& other) noexcept
+    : m_pid(other.m_pid), m_handle(other.m_handle), m_done(other.m_done) {
+    other.m_handle = nullptr;
+    other.m_done = true;
+}
+
+std::uint64_t TrackedChild::pid() const { return m_pid; }
+
+TrackedChild& TrackedChild::operator=(TrackedChild&& other) noexcept {
+    if (this == &other) return *this;
+    m_pid = other.m_pid;
+    m_handle = other.m_handle;
+    m_done = other.m_done;
+    other.m_handle = nullptr;
+    other.m_done = true;
+    return *this;
+}
+
+TrackedChild::~TrackedChild() = default;
+
+bool TrackedChild::running() {
+    if (m_done) return false;
+    int status = 0;
+    pid_t const waited = ::waitpid(static_cast<pid_t>(m_pid), &status, WNOHANG);
+    if (waited == 0) return true;
+    m_done = true;
+    return false;
+}
+
+void TrackedChild::terminate() {
+    if (!running()) return;
+    ::kill(static_cast<pid_t>(m_pid), SIGTERM);
+}
+
+void TrackedChild::kill() {
+    if (!running()) return;
+    ::kill(static_cast<pid_t>(m_pid), SIGKILL);
+    int status = 0;
+    ::waitpid(static_cast<pid_t>(m_pid), &status, 0);
+    m_done = true;
+}
+
+std::optional<TrackedChild> spawnTracked(std::string const& exe_path,
+                                         std::vector<std::string> const& args) {
+    std::vector<std::string> owned{exe_path};
+    owned.insert(owned.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    argv.reserve(owned.size() + 1);
+    for (std::string& arg : owned) argv.push_back(arg.data());
+    argv.push_back(nullptr);
+
+    pid_t pid = 0;
+    if (::posix_spawn(&pid, exe_path.c_str(), nullptr, nullptr, argv.data(), environ) != 0) {
+        return std::nullopt;
+    }
+    return TrackedChild(static_cast<std::uint64_t>(pid), nullptr);
+}
+
 void openUrl(std::string const& url) {
     (void)std::system(("xdg-open " + url + " >/dev/null 2>&1 &").c_str());
 }

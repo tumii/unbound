@@ -28,20 +28,17 @@ tutorial::TutorialChannels TutorialFrontEnd::channels() {
     return tutorial::TutorialChannels{&*m_director, &m_app_buffer};
 }
 
-bool TutorialFrontEnd::update(SessionView const& view, TutorialFrameFacts const& facts,
-                              std::string const& config_dir, GameConfig* config) {
-    tutorial::ShellEvents const events{m_name_confirmed,
-                                       m_popup_dismissed,
-                                       facts.view,
-                                       facts.key_names,
-                                       facts.loadout_screen_open,
-                                       facts.loadout_picks,
-                                       facts.pending_loadout,
-                                       facts.now_ns,
-                                       facts.third_port,
-                                       facts.third_ports_enabled};
+TutorialFrameResult TutorialFrontEnd::update(SessionView const& view,
+                                             TutorialFrameFacts const& facts,
+                                             std::string const& config_dir, GameConfig* config) {
+    tutorial::ShellEvents const events{
+        m_name_confirmed,    m_popup_dismissed,        m_popup_quit,
+        facts.view,          facts.key_names,          facts.loadout_screen_open,
+        facts.loadout_picks, facts.pending_loadout,    facts.now_ns,
+        facts.third_port,    facts.third_ports_enabled};
     m_name_confirmed.reset();
     m_popup_dismissed = false;
+    m_popup_quit = false;
     tutorial::TutorialShellActions const actions = m_shell.update(view, events);
     bool rebind = false;
     if (actions.install_player_config.has_value()) {
@@ -74,7 +71,7 @@ bool TutorialFrontEnd::update(SessionView const& view, TutorialFrameFacts const&
         }
         std::printf("[tutorial] complete -- free play unlocked\n");
     }
-    return rebind;
+    return TutorialFrameResult{rebind, actions.quit_game};
 }
 
 bool TutorialFrontEnd::dialogOpen() const { return m_shell.dialogOpen(); }
@@ -99,9 +96,10 @@ void TutorialFrontEnd::drawDialogs(GameConfig const& config, bool dim, int ui_w,
         }
     } else if (std::optional<ui::TutorialPopup> const popup = m_shell.currentPopup()) {
         if (dim) drawModalDim();
-        if (drawTutorialPopup(*popup, m_shell.popupDismissible(), ui_w, ui_h)) {
-            m_popup_dismissed = true;
-        }
+        TutorialPopupChoice const choice =
+            drawTutorialPopup(*popup, m_shell.popupDismissible(), ui_w, ui_h);
+        if (choice == TutorialPopupChoice::k_dismiss) m_popup_dismissed = true;
+        if (choice == TutorialPopupChoice::k_quit) m_popup_quit = true;
     }
 }
 

@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <optional>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/platform/paths.hpp"
@@ -9,7 +11,8 @@
 
 namespace unbound::app {
 
-std::string launchGameProcess(std::string const& self_path, unbound::StartAction const& action) {
+/// \brief The panel start action's argv; see the header.
+std::vector<std::string> launchArgs(unbound::StartAction const& action) {
     std::vector<std::string> args;
     switch (action.mode) {
         case unbound::StartAction::Mode::k_local:
@@ -46,14 +49,45 @@ std::string launchGameProcess(std::string const& self_path, unbound::StartAction
         }
     }
 
-    std::optional<std::uint64_t> const pid = platform::spawnSelf(self_path, args);
-    if (!pid.has_value()) return "launch failed";
+    return args;
+}
+
+/// \brief Reaps the exited children, then spawns and keeps the new one; see the header.
+std::string PanelChildren::launch(std::string const& self_path,
+                                  unbound::StartAction const& action) {
+    (void)runningCount();
+    std::vector<std::string> const args = launchArgs(action);
+    std::optional<platform::TrackedChild> child = platform::spawnTracked(self_path, args);
+    if (!child.has_value()) return "launch failed";
+    std::uint64_t const pid = child->pid();
+    m_children.push_back(std::move(*child));
     if (action.mode == unbound::StartAction::Mode::k_replay) {
         return "watching " + action.replay_file;
     }
     std::string label = "launched";
     for (std::string const& arg : args) label += " " + arg;
-    return label + " (pid " + std::to_string(*pid) + ")";
+    return label + " (pid " + std::to_string(pid) + ")";
+}
+
+/// \brief Drops the exited children and counts the rest; see the header.
+std::size_t PanelChildren::runningCount() {
+    std::erase_if(m_children, [](platform::TrackedChild& child) { return !child.running(); });
+    return m_children.size();
+}
+
+/// \brief Terminates, waits up to `grace`, then kills; see the header.
+/// \detail Polls every 5 ms while waiting.
+void PanelChildren::stopAll(std::chrono::milliseconds grace) {
+    constexpr auto k_poll_interval = std::chrono::milliseconds(5);
+    if (runningCount() > 0) {
+        for (platform::TrackedChild& child : m_children) child.terminate();
+        auto const deadline = std::chrono::steady_clock::now() + grace;
+        while (runningCount() > 0 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(k_poll_interval);
+        }
+        for (platform::TrackedChild& child : m_children) child.kill();
+    }
+    m_children.clear();
 }
 
 /// \brief Runs the model shot child and maps its outcome; see the header.

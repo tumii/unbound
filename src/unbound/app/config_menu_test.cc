@@ -785,5 +785,29 @@ TEST(CommitSaveAsPromptTest, ValidNameWritesPromptAndWriteDomainsOnly) {
     EXPECT_NE(std::find(names.begin(), names.end(), "foo"), names.end());
 }
 
+// -- The quit confirm ------------------------------------------------
+
+TEST(QuitConfirmTextTest, NotHostingAsksOnly) {
+    EXPECT_EQ(quitConfirmText(false), "Quit the game?");
+}
+
+TEST(QuitConfirmTextTest, HostingAlsoWarnsAboutDroppedPlayers) {
+    EXPECT_EQ(quitConfirmText(true), "Quit the game?\nPlayers connected to you will be dropped.");
+    EXPECT_EQ(quitConfirmText(true).rfind(quitConfirmText(false), 0), 0u);
+}
+
+TEST(OpenConfigMenuTest, ClosesTheQuitConfirmAndKeepsHosting) {
+    for (bool const hosting : {false, true}) {
+        ConfigMenuState menu;
+        menu.hosting = hosting;
+        menu.quit_confirm_open = true;
+        std::string const dir = tempConfigMenuDir("config_menu_quit_confirm_reopen");
+        std::filesystem::create_directories(dir);
+        openConfigMenu(&menu, dir);
+        EXPECT_FALSE(menu.quit_confirm_open);
+        EXPECT_EQ(menu.hosting, hosting);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::app

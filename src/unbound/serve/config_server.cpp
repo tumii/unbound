@@ -1259,7 +1259,7 @@ bool isReplayFileName(std::string_view name) {
 
 ConfigServer::ConfigServer(std::uint16_t port) {
     platform::initSockets();
-    m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    m_listen_fd = platform::openTcpSocketNoInherit();
     if (!platform::isValidSocket(m_listen_fd)) fail("socket");
     int const on = 1;
     ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, platform::sendBuffer(&on),
@@ -1291,7 +1291,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
     replay_panel.replays_dir = replays_dir;
     replay_panel.maps_dir = maps_dir;
     while (true) {
-        platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
+        platform::SocketHandle const fd = platform::acceptNoInherit(m_listen_fd);
         if (!platform::isValidSocket(fd)) {
             if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
             return;  // listen socket broke

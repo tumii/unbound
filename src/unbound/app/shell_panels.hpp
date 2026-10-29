@@ -110,13 +110,17 @@ std::optional<tutorial::NameDialogResult> drawTutorialNameDialog(NameDialogState
                                                                  int window_width,
                                                                  int window_height);
 
-/// \brief Submits the centred, auto-sized popup: `popup.title`, the body wrapped at 520 px and
-///   a "Got it" button below it (disabled while `dismissible` is false).
-/// \detail Returns true on the frame "Got it" is clicked or Enter is pressed while
-///   `dismissible` (the caller forwards it as ShellEvents::popup_dismissed), else false. The
-///   caller draws drawModalDim() first.
+/// \brief What the player answered on a tutorial popup this frame.
+enum class TutorialPopupChoice { k_none, k_dismiss, k_quit };
+
+/// \brief Submits the centred, auto-sized popup: `popup.title`, the body wrapped at 520 px, then
+///   "Got it" -- or, when ui::tutorialPopupOffersQuit(popup.kind), "Roam on" and "Quit" on one
+///   row; every button disabled while `dismissible` is false.
+/// \detail k_dismiss on the frame "Got it" or "Roam on" is clicked, or Enter is pressed while
+///   `dismissible`; k_quit on the frame "Quit" is clicked while `dismissible`; else k_none. The
+///   caller draws drawModalDim() first. ImGui; not unit-tested.
 /// \pre window_width > 0 && window_height > 0.
-bool drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible, int window_width,
-                       int window_height);
+TutorialPopupChoice drawTutorialPopup(ui::TutorialPopup const& popup, bool dismissible,
+                                      int window_width, int window_height);
 
 }  // namespace unbound::app
