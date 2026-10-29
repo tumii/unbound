@@ -119,7 +119,13 @@ struct ConfigMenuState {
     std::optional<std::pair<std::string, int>> capturing;
     bool show_advanced = false;  ///< the "advanced options" tick; kept for the whole run
     std::optional<SaveAsPrompt> save_prompt;  ///< the open "Save as new config" modal, if any
+    bool hosting = false;            ///< this process hosts joiners (--host); set once by main.cpp
+    bool quit_confirm_open = false;  ///< the "Quit game" confirm is up; openConfigMenu clears it
 };
+
+/// \brief The quit confirm's text: "Quit the game?" when !hosting; "Quit the game?\nPlayers
+///   connected to you will be dropped." when hosting. Pure.
+[[nodiscard]] std::string quitConfirmText(bool hosting);
 
 /// \brief Commits `menu->save_prompt`: rejects (sets its `error` non-empty, writes nothing,
 ///   returns false)
@@ -137,7 +143,8 @@ bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
                         GameConfig const& default_config);
 
 /// \brief Opens the menu: seeds active_selection/discovered_names from `config_dir`.
-/// \detail Call once on the toggle-open edge, not every frame.
+/// \detail Call once on the toggle-open edge, not every frame. Clears quit_confirm_open; hosting
+///   is kept.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
 /// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a
@@ -183,13 +190,17 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   modal "Save as new config" (the text "The default config is read-only. Name for your
 ///   changes to: <domains>", a name field, OK -> commitSaveAsPrompt, Cancel -> close with nothing
 ///   written, the in-memory edits kept); a rejection's error shows under it.
+///   Quit: a red "Quit game" button on its own row under the Save row opens a modal "Quit game"
+///   with quitConfirmText(menu->hosting), "Quit" and "Cancel". `*out_quit_game` is set true on
+///   the frame "Quit" is clicked and false on every other call (including while closed);
+///   "Cancel" closes the modal, nothing else changes.
 /// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
-///   time_scale != nullptr.
+///   time_scale != nullptr; out_quit_game != nullptr.
 /// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,
-                    TimeScale* time_scale, bool time_scale_allowed);
+                    TimeScale* time_scale, bool time_scale_allowed, bool* out_quit_game);
 
 /// \brief The settings menu's `loadouts` section hint: "Raw loadout fields. Edit them in the
 ///   loadout screen (<key>)." where `<key>` is `config.bind_loadout_screen.primary`, or

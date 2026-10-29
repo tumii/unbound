@@ -982,6 +982,7 @@ int main(int argc, char** argv) {
     // (bind_loadout_screen, default N): modal ImGui panels the shell opens and closes through its
     // panel commands.
     unbound::app::ConfigMenuState config_menu;
+    config_menu.hosting = net.mode == NetMode::k_host;
     unbound::app::LoadoutScreen loadout_screen;
     // Publishes each set request of `requests` to its session channel.
     // ISSUE 26-10-17-05 Requests of one frame apply in the session's read order
@@ -1466,11 +1467,14 @@ int main(int argc, char** argv) {
         bool open_hud_browser = false;
         bool open_loadout_screen_from_menu = false;
         unbound::app::TimeScale menu_time_scale = time_scale;
+        bool quit_game = false;
         if (unbound::app::drawConfigMenu(&config_menu, &config, shell.reload.hud_layout.errors,
                                          &open_hud_browser, &open_loadout_screen_from_menu,
-                                         &menu_time_scale, net.mode == NetMode::k_local)) {
+                                         &menu_time_scale, net.mode == NetMode::k_local,
+                                         &quit_game)) {
             apply_bindings();
         }
+        if (quit_game) running = false;
         if (menu_time_scale != time_scale) {
             time_scale = menu_time_scale;
             time_scale_buffer.publish(time_scale);
