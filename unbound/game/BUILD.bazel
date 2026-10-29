@@ -68,6 +68,11 @@ cc_library(
 )
 
 cc_library(
+    name = "accuracy",
+    hdrs = ["accuracy.hpp"],
+)
+
+cc_library(
     name = "match_phase",
     hdrs = ["match_phase.hpp"],
 )

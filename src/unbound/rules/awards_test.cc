@@ -8,6 +8,7 @@
 #include "gtest/gtest.h"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/accuracy.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/match_stats.hpp"
 
