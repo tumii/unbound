@@ -814,6 +814,16 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "match_summary_screen_test",
+    srcs = ["match_summary_screen_test.cc"],
+    deps = [
+        ":match_summary_screen",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "shell_panels",
     srcs = ["shell_panels.cpp"],
