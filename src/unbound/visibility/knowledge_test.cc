@@ -342,6 +342,15 @@ TEST(LaserTrackedAgentsTest, AMarkOnADeadOrMissingAgentTracksNothing) {
     EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
+TEST(LaserTrackedAgentsTest, AnAgentsMarkOnADeadOrMissingAgentTracksNothing) {
+    LaserScene scene(2);
+    markWithLaser(&scene.world.agents[0], 42);
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
+    markWithLaser(&scene.world.agents[0], 1);
+    scene.world.agents[1].live.vitals.armor = 0;
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
+}
+
 TEST(LaserTrackedAgentsTest, TheIdsComeSortedWithoutDuplicates) {
     LaserScene scene(2);
     scene.world.agents.push_back(agentAt(3, 2, 0, 40'000));
