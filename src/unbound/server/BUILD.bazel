@@ -208,6 +208,7 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag",
         "//unbound/kinematics:suit",
