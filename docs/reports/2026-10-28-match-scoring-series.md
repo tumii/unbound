@@ -1,8 +1,8 @@
 # Run log: match scoring series (2026-10-28)
 
-Next: D10, O4
+Next: D14, O4
 
-Plans, in merge order: laser-mark, match-stats, mode-scoring, suit-limits (a strict chain; each names the previous as a prerequisite).
+Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> laser-mark (laser-mark parked once, re-planned mid-run).
 
 ## Decisions taken without the developer
 
@@ -15,6 +15,10 @@ Plans, in merge order: laser-mark, match-stats, mode-scoring, suit-limits (a str
 - D7: Match-stats life memory is cleared whenever a live phase begins, so a death in an unfolded phase cannot leave a stale assist or carrier credit.
 - D8: No art-critic pass on match-stats: its only visible change is the MATCH DRAW banner text in the existing banner style, and the scene viewer cannot show match banners; the banner is P-MOD-29, unphotographed.
 - D9: Accepted the coder's departures: the teamless winner is set by `GameServer` after `stepMatch` (`MatchState` has no per-player score); thrown mines do not count for accuracy (their blast carries no round id). The announced winner comes from the live match table, so it can differ from the scoreboard's SCORE column, which includes warmup (issue 26-10-17-06) and earlier matches on the map; a departed top scorer can be the subject.
+- D10: The developer's new `PLAN-clearance-skip.md` and revised `PLAN-laser-mark.md` (now ready after clearance-skip, cherry-picking the parked branch) were committed with the match-stats doc commit, as found on disk. The parked laser branch is kept for that cherry-pick.
+- D11: clearance-skip runs in the second slot beside mode-scoring (its plan states disjoint files); laser-mark follows clearance-skip, suit-limits follows mode-scoring.
+- D12: clearance-skip's first bench was noise (base vs base differed 40-70 % while the mode-scoring coder built); rerun on a quiet machine with every other agent held, the tables in an empty follow-up commit rather than an amended step-2 message (no history rewrite).
+- D13 (developer's word): clearance-skip merged although criterion 4 failed on the quiet bench (`overlays.parts` flat, `knowledge.step` mean -5 to -6 %); laser-mark follows and measures its own sim gate; issue 26-10-28-04 notes that the overlays cost is not in the solid march.
 
 ## Open points for the developer
 
@@ -34,3 +38,9 @@ Parked before review: steps 1-2 implemented and green, the bench bound failed (s
 Server-recorded match and map stats with awards and the `k_match_summary` message landed, with continuous match ends announcing `k_match_end` and a MATCH DRAW banner; wrist-laser spotting is left out. One fix round (accuracy eligibility, teamless winner, life memory, `PlayerStats` equality, Doxygen gaps) closed the review; the tester covered the contract in three passes.
 MERGED fd4c4ba, 498 tests + 2 smoke.
 Checklist: STATUS touched: Game modes (match end, match stats, scoring), Netcode (reliable stream), trims to stay under 45 KB; issues touched: filed 26-10-28-12 (FFA score limit), -13 (warmup-carried flag), -14 (doc and name nits), all linked, -11 now linked; PLAYTEST touched: P-MOD-29, P-MOD-30; KEYS unchanged: no binding; MAP touched: rules `match_stats`/`awards`, state `match_stats`; plan deleted; worktree and branch removed; journals: none.
+
+### clearance-skip
+
+`clearanceAlong` skips column tests in clear squares and structure tests off the ray, bit-identical to the full march (reference tests over eight classes and three real maps); the bench aims from the eye. No fix round; the reviewer found nits only. Criterion 4 failed on a quiet machine (`overlays.parts` flat) and the developer chose to merge.
+MERGED 0fcbd8e, 498 tests + 2 smoke.
+Checklist: STATUS touched: Maps and tools (bench broad phases); issues touched: 26-10-28-04 (b) amended; PLAYTEST unchanged: bit-identical results; KEYS unchanged: no binding; MAP touched: `structure_bounds` wording; plan deleted; worktree and branch removed; journals: none (`.handover/bench*` in the removed worktree).
