@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -448,6 +449,81 @@ TEST(FoldMatchStatsStepTest, AMarkerOnAnAllyCreditsNothing) {
     markBy(sim, {marker(1, 3, 1)});
     sim.grab(1, 1);
     EXPECT_EQ(sim.row(3).spotted_carriers, 0);
+}
+
+void laserBy(Sim& sim, std::uint64_t spotter, std::optional<std::uint64_t> target) {
+    sim.step({}, [&](WorldState& after) {
+        for (PlayerState& p : after.agents) {
+            if (p.spawn.agent_id == spotter) p.live.look.laser_mark = target;
+        }
+    });
+}
+
+TEST(FoldMatchStatsStepTest, ALaserMarkedEnemyGrabbingTheSpottersFlagCountsOnceInBothTables) {
+    Sim sim;
+    laserBy(sim, 2, 1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(2).spotted_carriers, 1);
+    EXPECT_EQ(sim.tracker.map.rows.at(2).spotted_carriers, 1);
+}
+
+TEST(FoldMatchStatsStepTest, ALaserMarkClearedBeforeTheGrabStillCreditsForTheLife) {
+    Sim sim;
+    laserBy(sim, 2, 1);
+    laserBy(sim, 2, std::nullopt);
+    sim.step({});
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(2).spotted_carriers, 1);
+}
+
+TEST(FoldMatchStatsStepTest, ALaserMarkOnATeammateCreditsNothing) {
+    Sim sim;
+    laserBy(sim, 3, 1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(3).spotted_carriers, 0);
+}
+
+TEST(FoldMatchStatsStepTest, ALaserMarkedEnemyGrabbingAThirdTeamsFlagCreditsNothing) {
+    Sim sim;
+    sim.match.teams[5] = 3;
+    sim.agent(5);
+    FlagState third;
+    third.spawn.team_id = 3;
+    third.live.position = at(-k_enemy_flag_x, 0);
+    third.spawn.stand = third.live.position;
+    sim.world.flags.push_back(third);
+    laserBy(sim, 2, 1);  // team 2 marks team 1's agent, who grabs team 3's flag
+    sim.grab(1, 2);
+    EXPECT_EQ(sim.row(1).grabs, 1);
+    EXPECT_EQ(sim.row(2).spotted_carriers, 0);
+}
+
+TEST(FoldMatchStatsStepTest, ATurretAndALaserMarkByOneAgentCreditOnce) {
+    Sim sim;
+    markBy(sim, {marker(1, 2, 1)});
+    laserBy(sim, 2, 1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(2).spotted_carriers, 1);
+}
+
+TEST(FoldMatchStatsStepTest, ASecondGrabInTheSameLaserMarkedLifeIsNotSpottedAgain) {
+    Sim sim;
+    laserBy(sim, 2, 1);
+    sim.grab(1, 1);
+    sim.capture(1, 1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(2).spotted_carriers, 1);
+}
+
+TEST(FoldMatchStatsStepTest, ALaserMarkDoesNotOutliveTheMarkedLife) {
+    Sim sim;
+    laserBy(sim, 2, 1);
+    laserBy(sim, 2, std::nullopt);
+    sim.kill(4, 1);
+    sim.respawn(1);
+    sim.grab(1, 1);
+    EXPECT_EQ(sim.row(1).grabs, 1);
+    EXPECT_EQ(sim.row(2).spotted_carriers, 0);
 }
 
 // --- Role kills and damage ----------------------------------------------------------
