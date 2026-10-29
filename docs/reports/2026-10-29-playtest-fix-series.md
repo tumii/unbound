@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D27, O6
+Next: D30, O6
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -33,6 +33,9 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D24: Default-keymap round 1 made `bind_move_left`/`_right` default to `A, Left` / `D, Right`: the plan's acceptance criteria require the LEFT/RIGHT caps to read A/D, which the art critic caught and the reviewer missed. The round's production diff (two defaults, one parameter) was checked by me, not re-reviewed; the tester's new direct caption test pins it. Counted.
 - D25: Player sets keeping the old 230x90 keymap rect cut every caption (viewer shot); the plan excludes migration, so it is issue 26-10-29-15, not a fix round.
 - D26: KEYS.md's tutorial "Key setup" paragraph is deleted (the tutorial has no key step); leg A's attach line now reads "hold ski near the wall".
+- D27: The coder reported `config_server_test` failing on `main` uncached; it passes on `main` and failed only in that worktree: the test searched the whole response for "409" and the worktree's Bazel output base hash contains "409". The tester switched the file to status-line checks (one commit); no issue filed.
+- D28: One tester commit on the joiner branch (03a8a20) does not link; the next commit fixes it. Branch history is never rewritten, so it stays.
+- D29: Joiner round count 0: reviewer and critic both said mergeable on the first pass; the critic's main-checkout batch showed the local-agent plumes byte-identical to `main`.
 ## Open points for the developer
 
 - O1: `guidance/deviation-boom-blaster-push-only.md` still describes the boom blaster as push-only with a damage toggle; it now always deals 10 % of the blunt rule's hitpoints per push. The wording is yours to update (human-owned).
@@ -131,6 +134,14 @@ MERGED 78e7a9b, 508 tests + 2 smoke.
 
 Checklist: STATUS touched: wall lock (hold default), match HUD keymap, trims; issues touched: 26-09-15-05 closed by the coder, low-26-10-29-15 filed with link, nit-26-10-29-14 (c) added; PLAYTEST touched: P-MOV-13, P-HUD-03, P-MOD-36, the zoom step, P-VGS-05 rewritten, P-CFG-28/29, P-MOV-19, P-HUD-29, P-MOD-39, P-WIN-06 added; KEYS touched: move, composites, ski, jet down, attach, melee, zoom, laser, wizard paragraph, tutorial key-setup paragraph deleted (D26); MAP unchanged: headers modified only, two test targets; plan deleted; worktree and branch removed; no journal.
 
+### joiner-remote-look
+
+`AgentBody::jet_thrust_dir` (written by `step()`, never read by it, serialized; snapshot format 70, kernel hash `0x25e561b1b6c09ea7`) drives the 3D exhaust on every viewer, and `GameClient` carries each remote's whole look, jet bit and jet direction from the newest snapshot through prediction, so a joiner sees where others look and which way they jet, kill-cam and replays included. Reviewer: mergeable, nits (exhaust renormalised, an inline unit unwrap, `\pre` indents); art critic: mergeable, local plumes byte-identical to `main` (D29); the remote and replay paths are unphotographed (P-NET-18..22, P-REP-16).
+
+MERGED 600341a, 509 tests + 2 smoke.
+
+Checklist: STATUS touched: versions (snapshot 70, kernel hash, which was stale), state bullet (joiner carry), thrusters bullet, trims; issues touched: 26-10-29-16..20 filed with links, 26-09-05-00 (f) added; PLAYTEST touched: P-NET-18..22, P-REP-16; KEYS unchanged: no bindings; MAP unchanged: headers modified only, one test target; plan deleted; worktree and branch removed; no journal.
+
 ## Points of attention
 
 - Gate output read through `tail` hides failures: `dependency-graph.sh` prints a FAIL line before its last PASS lines, and the render-fps-cap coder and reviewer both reported it green. Briefs now ask agents to grep the full output; the agent files' gate wording could say so.
@@ -143,3 +154,5 @@ Checklist: STATUS touched: wall lock (hold default), match HUD keymap, trims; is
 - The tester's path guard forbids non-test helper headers, so a shared test helper (a `testonly` library) needs a coder round.
 - A coder's hand-back can go missing after a resume; read the branch (`git log`) and run the gate yourself instead of waiting.
 - The reviewer judged acceptance criteria against tests and code but missed one the screenshots showed (A/D captions); the art critic's picture check against the plan's stated results is worth keeping even when a plan looks code-only.
+- A cached green suite on one checkout says nothing about a test that depends on the checkout path; an agent's "fails on main" claim needs an uncached rerun on `main` before anyone acts on it.
+- STATUS's version block can go stale when a plan's docs list does not name it (the drag change refreshed the kernel hash without touching STATUS); check the version block on every hash or snapshot change.
