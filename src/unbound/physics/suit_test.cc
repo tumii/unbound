@@ -150,7 +150,7 @@ TEST(SuitTest, DashOverchargeOrdersSuitsByCostOverRegen) {
 // --- airDragAccel (entity.hpp): one formula over a drag coefficient. ---
 
 TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
-    PerMilliMeterF64 const air_drag = suit::describe(suit::SuitType::k_light).air_drag;
+    PerMilliMeterF64 const air_drag = suit::airDrag(suit::describe(suit::SuitType::k_light));
     Vec3<Speed> const velocity{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
     Speed const speed = magnitude(velocity);
     Vec3<Acceleration> const expected = velocity * (-air_drag * speed);
@@ -164,7 +164,7 @@ TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
 TEST(PhysicsEntityTest, AirDragAccelIsZeroAtRest) {
     Vec3<Speed> const rest{0.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
     Vec3<Acceleration> const a =
-        airDragAccel(suit::describe(suit::SuitType::k_heavy).air_drag, rest);
+        airDragAccel(suit::airDrag(suit::describe(suit::SuitType::k_heavy)), rest);
     EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.x);
     EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.y);
     EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.z);
@@ -179,7 +179,7 @@ TEST(PhysicsEntityTest, AirDragAccelIsZeroForZeroCoefficient) {
 }
 
 TEST(PhysicsEntityTest, AirDragAccelOpposesVelocityAndScalesWithSpeedSquared) {
-    PerMilliMeterF64 const c = suit::describe(suit::SuitType::k_medium).air_drag;
+    PerMilliMeterF64 const c = suit::airDrag(suit::describe(suit::SuitType::k_medium));
     Vec3<Speed> const v{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
     Vec3<Acceleration> const a = airDragAccel(c, v);
     Speed const speed = magnitude(v);
@@ -214,7 +214,7 @@ TEST(SuitTest, ThrustAccelIsThrusterForceOverMass) {
 TEST(SuitTest, GroundFrictionCoeffFollowsTheDocumentedFormula) {
     for (suit::SuitType const t : k_all_suits) {
         PerSecondF64 const expected =
-            (k_run_accel - suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed) /
+            (k_run_accel - suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed) /
             k_run_top_speed;
         EXPECT_QUANTITY_NEAR(expected, groundFrictionCoeff(t), 1e-9 * expected) << suit::name(t);
     }
@@ -222,8 +222,9 @@ TEST(SuitTest, GroundFrictionCoeffFollowsTheDocumentedFormula) {
 
 TEST(SuitTest, FrictionPlusDragAtTopSpeedBalancesRunAccel) {
     for (suit::SuitType const t : k_all_suits) {
-        Acceleration const resist = groundFrictionCoeff(t) * k_run_top_speed +
-                                    suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed;
+        Acceleration const resist =
+            groundFrictionCoeff(t) * k_run_top_speed +
+            suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed;
         EXPECT_QUANTITY_NEAR(k_run_accel, resist, 1e-9 * k_run_accel) << suit::name(t);
     }
 }

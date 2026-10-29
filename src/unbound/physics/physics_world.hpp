@@ -364,11 +364,11 @@ struct AgentStep {
 ///      `n *
 ///      skiLayerAccel(s0.distance, dot(prev velocity, n))` while `effective_skiing`; plus
 ///      `skiOmnidirectionalAccel(suit, prev velocity, n)` while `effective_skiing` with no applied
-///      command; plus air drag and the jet thrust above. Not jetting, grounded and not
-///      `effective_skiing` (walking, or ski + direction below the speed gate): `b = 1` (gravity
-///      minus its normal component on the bearing surface), `groundModeAccel(suit, v, normal, walk
-///      direction, ski_held)` and `walkDriveAccel(...)`. Leg drive is never applied while
-///      `effective_skiing`.
+///      command; plus `airDragAccel(suit::airDrag(row), prev velocity)` and the jet thrust
+///      above. Not jetting, grounded and not `effective_skiing` (walking, or ski + direction
+///      below the speed gate): `b = 1` (gravity minus its normal component on the bearing
+///      surface), `groundModeAccel(suit, v, normal, walk direction, ski_held)` and
+///      `walkDriveAccel(...)`. Leg drive is never applied while `effective_skiing`.
 ///   7. Integration: `new_v = prev velocity + accel * tick`.
 ///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, lock)`.
 ///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =

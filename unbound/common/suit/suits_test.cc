@@ -26,7 +26,7 @@ TEST(DescribeTest, EachRowKeepsTheDocumentedInvariants) {
         EXPECT_GT(d.radius, 0.0 * mm) << d.name;
         EXPECT_GT(d.energy, 0) << d.name;
         EXPECT_GT(d.energy_regen_per_second, 0) << d.name;
-        EXPECT_GT(d.air_drag, 0.0 / mm) << d.name;
+        EXPECT_GT(d.relative_air_drag, 0) << d.name;
         EXPECT_GT(d.height, 2.0 * d.radius) << d.name;
         EXPECT_GT(d.dash_energy_cost, 0) << d.name;
         EXPECT_LE(d.dash_energy_cost, d.energy) << d.name;
