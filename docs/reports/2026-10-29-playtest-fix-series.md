@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D22, O6
+Next: D24, O6
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -28,6 +28,8 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D19: Ran ui-scale's reviewer and art critic in parallel (both read-only) instead of one after the other.
 - D20: Ui-scale round 1 hid the cursor only when a crosshair group resolves, stricter than the plan's literal condition, to meet its acceptance criterion 8; the new header sentences (not advanced, out-of-range keeps the default, which 400 wins) were pinned by the tester in the same round.
 - D21: Left the stale `.git/config.lock` (2026-10-28 20:49, empty, read-only) alone; git warns on every branch delete.
+- D22: Ski-terminal-speed round 1 was tests only (the 45° slope runs the plan requires, plus test nits); I checked the diff (brackets unchanged, 45° added) instead of a re-review. Counted.
+- D23: To fit the air drag bullet under the STATUS cap I compressed match, duel, profiling, laser and debris wording; the wrist laser's beam origin and `debrisAt` are no longer named there.
 ## Open points for the developer
 
 - O1: `guidance/deviation-boom-blaster-push-only.md` still describes the boom blaster as push-only with a damage toggle; it now always deals 10 % of the blunt rule's hitpoints per push. The wording is yours to update (human-owned).
@@ -109,6 +111,14 @@ The 2D backend draws ImGui at the UI render scale, the UI scale follows the squa
 MERGED ab63a19, 505 tests + 2 smoke.
 
 Checklist: STATUS touched: UI scale bullet, frame pacing trim; issues touched: nit-26-10-29-14 filed with links; PLAYTEST touched: P-HUD-24..28; KEYS unchanged: no bindings; MAP unchanged: headers modified only; plan deleted; worktree and branch removed; no journal.
+
+### ski-terminal-speed
+
+Suit drag is now a force over mass: `airDrag(row)` = 1.5e-6/mm x relative drag 1/2/4 x 100 kg / mass, so every suit gains terminal speed (light about 15 %, medium and heavy 2x to 3x) and all share one level jet top speed; `skiTerminalSpeed` writes the slope terminal speed down, and new tests hold `step()` to it on uniform slopes (10 to 45°, omni and steered) and on the skatepark midline pipe. Kernel hash refreshed for the intended change. Reviewer: mergeable after the 45° runs (D22); nit: `groundFrictionCoeff`'s brief wraps mid-formula. No art critic (sim only).
+
+MERGED 3b2b309, 506 tests + 2 smoke.
+
+Checklist: STATUS touched: movement (air drag bullet), trims (D23); issues unchanged: nothing deferred; PLAYTEST touched: P-MOV-14..18; KEYS unchanged: no bindings; MAP unchanged: headers modified only, one test target; plan deleted; worktree and branch removed; no journal.
 
 ## Points of attention
 
