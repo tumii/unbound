@@ -47,7 +47,7 @@ TEST(BuildOverviewStructuresTest, TopExactlyAtGroundIsListedBoundary) {
     EXPECT_EQ(buildOverviewStructures(map).size(), 1u);
 }
 
-TEST(BuildOverviewStructuresTest, RimUsesOutlineWhenSet) {
+TEST(BuildOverviewStructuresTest, RimIgnoresOutlineAndDarkensFill) {
     GameMap map = flatFloor();
     StructurePrimitive s = boxAt(0.0, 0.0, 1000.0, 500.0);
     s.style.fill_color = {0.2f, 0.3f, 0.4f, 1.0f};
@@ -57,7 +57,10 @@ TEST(BuildOverviewStructuresTest, RimUsesOutlineWhenSet) {
     OverviewStructures const structures = buildOverviewStructures(map);
     ASSERT_EQ(structures.size(), 1u);
     EXPECT_EQ(structures[0].fill, s.style.fill_color);
-    EXPECT_EQ(structures[0].rim, s.style.outline_color);
+    EXPECT_EQ(structures[0].rim,
+              (LayerRgba{s.style.fill_color.r * k_overview_structure_rim_darken,
+                         s.style.fill_color.g * k_overview_structure_rim_darken,
+                         s.style.fill_color.b * k_overview_structure_rim_darken, 1.0f}));
 }
 
 TEST(BuildOverviewStructuresTest, RimDarkensFillWhenNoOutline) {
