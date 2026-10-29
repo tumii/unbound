@@ -126,12 +126,13 @@ TEST(JoinFlowTest, ATeamCountChangeDropsAPickTheModeHasNotGot) {
     EXPECT_FALSE(canRequestSpawn(funnel));
 }
 
-// The per-team loadout seam exists and answers for every suit today.
-TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamToday) {
+// Before any announcement every suit is allowed for every team.
+TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamWithoutAnAnnouncement) {
+    MatchViewState const match;
     for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
-        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_light, team));
-        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_medium, team));
-        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_heavy, team));
+        EXPECT_TRUE(suitAllowedForTeam(match, team, suit::SuitType::k_light, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, team, suit::SuitType::k_medium, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, team, suit::SuitType::k_heavy, 0));
     }
 }
 
