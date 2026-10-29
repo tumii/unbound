@@ -26,6 +26,7 @@ std::string tmpDir() {
     return tmp != nullptr ? tmp : "/tmp";
 }
 
+// ISSUE 26-10-29-11 Panel quit smoke test talks HTTP through host python3
 // One POST against 127.0.0.1:port through a python3 subprocess (this package has no socket
 // headers); the response body, or nullopt when the request failed or python3 is missing.
 std::optional<std::string> post(std::uint16_t port, std::string const& target,

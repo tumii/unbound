@@ -321,6 +321,7 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     ImGui::PushID(static_cast<int>(domain));
     ImGui::TextUnformatted("config:");
     ImGui::SameLine();
+    // ISSUE 26-10-29-12 Config menu set combo cuts long names mid-glyph
     ImGui::SetNextItemWidth(160.0f);
     std::string& active = menu->active_selection[domain];
     if (ImGui::BeginCombo("##load", active.c_str())) {

@@ -159,7 +159,8 @@ breaks the box in the first doorway; fire and slot 1 at the fire step, then the
 pistol; the disc launcher after the first hit on the shielded box, slots 2/3
 with it; the grenade throw at the grenade step in room 3; attach (ski + forward or the side key toward the wall) from leg A, after the key setup; leg D puts the rubber grenade and leg E the grapple on the arm, refilled on every respawn). The first phase asks your name in a WELCOME dialog: Enter
 confirms it (same as "Start", only with a non-blank name). The SHIELDS and
-GRENADES popups close with Enter or "Got it", not during their first second.
+GRENADES popups close with Enter or "Got it", not during their first second;
+the TUTORIAL COMPLETE popup takes Enter as "Roam on" (or click "Quit"), with the same delay.
 While a dialog or popup is open the game gets no input, Escape included.
 
 Key setup: after the three view steps a CONTROLS panel opens (cursor released,

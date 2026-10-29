@@ -32,6 +32,7 @@ std::string executablePath() {
     return path;
 }
 
+// ISSUE 26-10-29-10 Spawned children inherit the parent's sockets
 std::optional<std::uint64_t> spawnSelf(std::string const& exe_path,
                                        std::vector<std::string> const& args) {
     ignoreChildExits();
@@ -49,7 +50,6 @@ std::optional<std::uint64_t> spawnSelf(std::string const& exe_path,
     return static_cast<std::uint64_t>(pid);
 }
 
-// ISSUE 26-10-18-06 runAndWait leaves zombies of panel-launched games
 /// \brief Runs the child and waits for it; see the header.
 /// \detail Polls waitpid(WNOHANG) every 5 ms until the deadline; on timeout sends SIGKILL and
 ///   reaps the child with a blocking waitpid.
