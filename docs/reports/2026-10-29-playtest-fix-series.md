@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D30, O6
+Next: D33, O6
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -36,6 +36,9 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D27: The coder reported `config_server_test` failing on `main` uncached; it passes on `main` and failed only in that worktree: the test searched the whole response for "409" and the worktree's Bazel output base hash contains "409". The tester switched the file to status-line checks (one commit); no issue filed.
 - D28: One tester commit on the joiner branch (03a8a20) does not link; the next commit fixes it. Branch history is never rewritten, so it stays.
 - D29: Joiner round count 0: reviewer and critic both said mergeable on the first pass; the critic's main-checkout batch showed the local-agent plumes byte-identical to `main`.
+- D30: No art-critic pass on match-summary-screen: the scene viewer cannot reach the summary screen or a highlight, so there was nothing to judge; acceptance criterion 10 (fit at both sizes, 2 to 64 rows) rests on the playtest PrintScreens (P-HUD-30..34).
+- D31: Match-summary round 1 (counted) fixed two reviewer defects that came from plan wording: spectators never saw the screen (the plan's skip read every live-buffer frame as spooled past) and a highlight did not show the winner's first person for a player with a body (the plan never said how spectator cameras engage). The deleted plan's Design A3 step 2 and B4 were wrong on both points; the code and Doxygen are now the record.
+- D32: The match-summary follow-ups (replay-file highlights, picture-in-picture, grab cam, duel history and team totals, the own HUD during a highlight, two layout risks) are one issue file with items (26-10-29-21); the spool-reset and decode-retry points went to 26-09-30-37.
 ## Open points for the developer
 
 - O1: `guidance/deviation-boom-blaster-push-only.md` still describes the boom blaster as push-only with a damage toggle; it now always deals 10 % of the blunt rule's hitpoints per push. The wording is yours to update (human-owned).
@@ -142,6 +145,14 @@ MERGED 600341a, 509 tests + 2 smoke.
 
 Checklist: STATUS touched: versions (snapshot 70, kernel hash, which was stale), state bullet (joiner carry), thrusters bullet, trims; issues touched: 26-10-29-16..20 filed with links, 26-09-05-00 (f) added; PLAYTEST touched: P-NET-18..22, P-REP-16; KEYS unchanged: no bindings; MAP unchanged: headers modified only, one test target; plan deleted; worktree and branch removed; no journal.
 
+### match-summary-screen
+
+At each match or map end a per-mode summary screen opens passively (tables per team or duel cards, top and flop accuracy, awards); N focuses, closes or reopens it, Escape closes a focused one; on the focused screen a replayable award's click plays the winner's first person from 3 s before the moment out of the live rewind buffer, and Escape, N or a click leaves. Reviewer: round 1 fixed the spectator skip and the highlight camera for players with a body (D31); re-review mergeable, one low item (own HUD during a highlight). No art critic (D30).
+
+MERGED 43c909a, 513 tests + 2 smoke.
+
+Checklist: STATUS touched: match end (summary screen), kill-cam bullet (highlights), trims; issues touched: low-26-10-29-21 filed with link, 26-09-30-37 note (D32); PLAYTEST touched: P-HUD-30..34, P-REP-17; KEYS touched: `bind_match_summary` N; MAP touched: game `accuracy.hpp`, ui `match_summary_layout`, shell `match_summary.hpp`, app panel `match_summary_screen`; plan deleted; worktree and branch removed; no journal.
+
 ## Points of attention
 
 - Gate output read through `tail` hides failures: `dependency-graph.sh` prints a FAIL line before its last PASS lines, and the render-fps-cap coder and reviewer both reported it green. Briefs now ask agents to grep the full output; the agent files' gate wording could say so.
@@ -156,3 +167,5 @@ Checklist: STATUS touched: versions (snapshot 70, kernel hash, which was stale),
 - The reviewer judged acceptance criteria against tests and code but missed one the screenshots showed (A/D captions); the art critic's picture check against the plan's stated results is worth keeping even when a plan looks code-only.
 - A cached green suite on one checkout says nothing about a test that depends on the checkout path; an agent's "fails on main" claim needs an uncached rerun on `main` before anyone acts on it.
 - STATUS's version block can go stale when a plan's docs list does not name it (the drag change refreshed the kernel hash without touching STATUS); check the version block on every hash or snapshot change.
+- Plans that touch the spectator or kill-cam path need the planner to say how cameras and the live ego behave for both a bodied player and a spectator; both match-summary defects sat in that gap and no test from the plan's contract could see them.
+- STATUS is at its cap after every merge now; each landing spends a third of its time on trims. A planner or debt-critic pass that moves reference detail (tuning numbers, file lists) out of STATUS would pay for itself.
