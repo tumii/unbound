@@ -1,0 +1,134 @@
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/config/game_config.hpp"
+
+// The default input layout is named twice: the schema defaults (GameConfig{}) and the shipped
+// configs/default.input.cfg. The schema carries the designed layout, the shipped file agrees with
+// it field by field, and no key drives two of the gameplay actions.
+namespace unbound {
+namespace {
+
+using Binding = GameConfig::Binding;
+using NamedBinding = std::pair<char const*, Binding GameConfig::*>;
+
+std::string readFile(std::string const& path) {
+    std::ifstream file(path);
+    std::ostringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+void expectBinding(Binding const& actual, Binding const& expected, char const* name) {
+    EXPECT_EQ(actual.primary, expected.primary) << name;
+    EXPECT_EQ(actual.secondary, expected.secondary) << name;
+}
+
+// The bindings of the default-layout table, by name.
+std::vector<NamedBinding> tableBindings() {
+    return {
+        {"bind_up_jump", &GameConfig::bind_up_jump},
+        {"bind_down", &GameConfig::bind_down},
+        {"bind_ski", &GameConfig::bind_ski},
+        {"bind_ski_down", &GameConfig::bind_ski_down},
+        {"bind_marker_laser", &GameConfig::bind_marker_laser},
+        {"bind_fov_hold_in", &GameConfig::bind_fov_hold_in},
+        {"bind_melee", &GameConfig::bind_melee},
+        {"bind_up", &GameConfig::bind_up},
+        {"bind_jump", &GameConfig::bind_jump},
+        {"bind_attach", &GameConfig::bind_attach},
+        {"bind_up_jump_jet", &GameConfig::bind_up_jump_jet},
+        {"bind_jet", &GameConfig::bind_jet},
+        {"bind_fire", &GameConfig::bind_fire},
+        {"bind_reload", &GameConfig::bind_reload},
+    };
+}
+
+TEST(DefaultInputKeysTest, SchemaDefaultsCarryTheDesignedLayout) {
+    GameConfig const d{};
+    expectBinding(d.bind_up_jump, {"Left Shift", ""}, "bind_up_jump");
+    expectBinding(d.bind_down, {"Left Ctrl", ""}, "bind_down");
+    expectBinding(d.bind_ski, {"Space", ""}, "bind_ski");
+    expectBinding(d.bind_ski_down, {"", ""}, "bind_ski_down");
+    expectBinding(d.bind_marker_laser, {"Mouse Middle", ""}, "bind_marker_laser");
+    expectBinding(d.bind_fov_hold_in, {"", "Mouse X1"}, "bind_fov_hold_in");
+    expectBinding(d.bind_melee, {"E", "Mouse X2"}, "bind_melee");
+    expectBinding(d.bind_up, {"", ""}, "bind_up");
+    expectBinding(d.bind_jump, {"", ""}, "bind_jump");
+    expectBinding(d.bind_attach, {"", ""}, "bind_attach");
+    expectBinding(d.bind_up_jump_jet, {"", ""}, "bind_up_jump_jet");
+    expectBinding(d.bind_jet, {"Mouse Right", ""}, "bind_jet");
+    expectBinding(d.bind_fire, {"Mouse Left", ""}, "bind_fire");
+    expectBinding(d.bind_reload, {"R", ""}, "bind_reload");
+    EXPECT_EQ(d.attach_mode, "hold");
+    EXPECT_TRUE(d.attach_with_ski);
+    EXPECT_TRUE(d.jet_down_enabled);
+}
+
+TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForEveryTableField) {
+    std::string const text = readFile("configs/default.input.cfg");
+    ASSERT_FALSE(text.empty());
+    GameConfig scrambled;
+    for (auto const& [name, member] : tableBindings()) {
+        scrambled.*member = {"F12", "F11"};
+    }
+    scrambled.attach_mode = "toggle";
+    scrambled.attach_with_ski = false;
+    scrambled.jet_down_enabled = false;
+
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_input, text, scrambled);
+    ASSERT_TRUE(parsed.ok());
+    GameConfig const d{};
+    for (auto const& [name, member] : tableBindings()) {
+        expectBinding(parsed.config.*member, d.*member, name);
+    }
+    EXPECT_EQ(parsed.config.attach_mode, d.attach_mode);
+    EXPECT_EQ(parsed.config.attach_with_ski, d.attach_with_ski);
+    EXPECT_EQ(parsed.config.jet_down_enabled, d.jet_down_enabled);
+}
+
+TEST(DefaultInputKeysTest, NoDefaultKeyDrivesTwoGameplayActions) {
+    std::vector<NamedBinding> const actions = {
+        {"bind_up_jump", &GameConfig::bind_up_jump},
+        {"bind_down", &GameConfig::bind_down},
+        {"bind_ski", &GameConfig::bind_ski},
+        {"bind_jet", &GameConfig::bind_jet},
+        {"bind_fire", &GameConfig::bind_fire},
+        {"bind_marker_laser", &GameConfig::bind_marker_laser},
+        {"bind_fov_hold_in", &GameConfig::bind_fov_hold_in},
+        {"bind_melee", &GameConfig::bind_melee},
+        {"bind_trajectory_preview", &GameConfig::bind_trajectory_preview},
+        {"bind_throw", &GameConfig::bind_throw},
+        {"bind_reload", &GameConfig::bind_reload},
+        {"bind_weapon_last", &GameConfig::bind_weapon_last},
+        {"bind_toggle_view", &GameConfig::bind_toggle_view},
+        {"bind_voice_menu", &GameConfig::bind_voice_menu},
+        {"bind_move_left", &GameConfig::bind_move_left},
+        {"bind_move_right", &GameConfig::bind_move_right},
+        {"bind_move_forward", &GameConfig::bind_move_forward},
+        {"bind_move_back", &GameConfig::bind_move_back},
+        {"bind_weapon_slot_1", &GameConfig::bind_weapon_slot_1},
+        {"bind_weapon_slot_2", &GameConfig::bind_weapon_slot_2},
+        {"bind_weapon_slot_3", &GameConfig::bind_weapon_slot_3},
+        {"bind_weapon_slot_4", &GameConfig::bind_weapon_slot_4},
+    };
+    GameConfig const d{};
+    std::map<std::string, std::string> owner;
+    for (auto const& [name, member] : actions) {
+        for (std::string const& key : {(d.*member).primary, (d.*member).secondary}) {
+            if (key.empty()) {
+                continue;
+            }
+            auto const [it, inserted] = owner.emplace(key, name);
+            EXPECT_TRUE(inserted) << key << " is bound to both " << it->second << " and " << name;
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound
