@@ -217,6 +217,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/common:angle",
         ":session",
         "//src/unbound/client:game_client",
         "//src/unbound/client:remote_explosion_feed",
