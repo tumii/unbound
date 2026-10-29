@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D16, O2
+Next: D16, O3
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -25,6 +25,7 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 ## Open points for the developer
 
 - O1: `guidance/deviation-boom-blaster-push-only.md` still describes the boom blaster as push-only with a damage toggle; it now always deals 10 % of the blunt rule's hitpoints per push. The wording is yours to update (human-owned).
+- O2: The Windows build is unverified for windows-branch-intake (no Windows machine here): run P-WIN-05 (build with only `py.exe`, then `./play --configure`).
 
 ## Plans
 
@@ -75,3 +76,20 @@ A wrist-laser mark now adds the lasering agent to the marked life's spotters exa
 MERGED 0a83ffa, 504 tests + 2 smoke.
 
 Checklist: STATUS touched: match stats bullet (spotting); issues touched: 26-10-28-11 closed by the coder, nit-26-10-29-08 filed with link; PLAYTEST touched: P-MOD-36; KEYS unchanged: no bindings; MAP unchanged: headers modified only, one test target; plan deleted; worktree and branch removed below; no journal.
+
+### windows-branch-intake
+
+The branch's py_binary page-generator fix is cherry-picked (genrules no longer call a bare `python3`); its `far` rename is not taken: `platform/socket_types.hpp` is now OS-free and the OS headers and buffer adapters moved to `platform/socket_os.hpp`, included from `.cpp`/`.cc` only; three structural guards hold both rules. Linux green; Windows unverified (O2, P-WIN-05). Reviewer: mergeable; guards 17 and 19 miss capitalised header names and non-leading interpreters (issue 26-10-29-09).
+
+MERGED f8be687, 504 tests + 2 smoke.
+
+Checklist: STATUS touched: build bullet (OS headers guarded), trims to stay under the cap; issues touched: nit-26-10-29-09 filed with link, 26-09-03-07 updated (Windows cross-compile gate still open); PLAYTEST touched: P-WIN-05; KEYS unchanged: no bindings; MAP touched: platform line (`socket_types.hpp`, `socket_os.hpp`); plan deleted; worktree and branch removed below; no journal.
+
+## Points of attention
+
+- Gate output read through `tail` hides failures: `dependency-graph.sh` prints a FAIL line before its last PASS lines, and the render-fps-cap coder and reviewer both reported it green. Briefs now ask agents to grep the full output; the agent files' gate wording could say so.
+- Inserting a PLAYTEST step after a step's first line splits it from its sub-bullets; insert after the last indented line.
+- STATUS sits at its cap (45 KiB): each merge's bullet growth now costs a trim elsewhere; a planner or debt-critic pass on STATUS density would buy room.
+- The scene viewer's `--camera free` is body-relative unless `--camera-frame world`; the first tutorial shots missed the wall because of it (now in STATUS).
+- A second `bazel` in a worktree while an agent builds there kills the server ("Socket closed"); shots wait for the agent.
+- Coders sometimes write the first test themselves (attach-hum); the tester audits it, which works, but the coder agent file could restate the rule.
