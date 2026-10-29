@@ -481,7 +481,7 @@ struct GameConfig {
     // Opens/closes the in-game loadout screen (app/loadout_screen.hpp): from play or the map
     // screen, edit/select one of the nine named loadouts. While open, gameplay input and
     // mouselook capture are suppressed exactly as the settings menu's are.
-    Binding bind_loadout_screen{"N", ""};
+    Binding bind_loadout_screen{"L", ""};
     // Opens the chat input (all-chat). While it owns the keyboard, gameplay
     // input and mouselook capture are suppressed exactly as the settings menu
     // does; Escape cancels without sending.
@@ -725,7 +725,7 @@ struct GameConfig {
 
     // -- Loadouts --
     // ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
-    // Nine named loadouts (bind_loadout_screen, default N; keys 1-9 pick one on the map screen
+    // Nine named loadouts (bind_loadout_screen, default L; keys 1-9 pick one on the map screen
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only) -- and mapped
     // onto unbound/game/loadout.hpp's Loadout at the app edge (config/loadout_config.hpp). Suit
