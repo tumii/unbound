@@ -946,6 +946,119 @@ RegionPoint planShapeAnchorMm(PlanShape const& shape, std::vector<RegionPoint> c
     return {};
 }
 
+namespace {
+
+constexpr double k_region_index_slack_mm = 1.0;
+
+/// \brief An axis-aligned closed square in world millimetres.
+struct IndexSquare {
+    double min_x = 0.0;
+    double min_y = 0.0;
+    double max_x = 0.0;
+    double max_y = 0.0;
+};
+
+/// \brief Distance from (x, y) to the closed square `sq` (0 inside or on it).
+double distanceToSquare(IndexSquare const& sq, double x, double y) {
+    double const dx = std::max({sq.min_x - x, 0.0, x - sq.max_x});
+    double const dy = std::max({sq.min_y - y, 0.0, y - sq.max_y});
+    return std::hypot(dx, dy);
+}
+
+/// \brief Distance from (px, py) to the closed segment (ax, ay)-(bx, by).
+double distanceToSegment(double ax, double ay, double bx, double by, double px, double py) {
+    double const ex = bx - ax;
+    double const ey = by - ay;
+    double const len2 = ex * ex + ey * ey;
+    double t = len2 > 0.0 ? ((px - ax) * ex + (py - ay) * ey) / len2 : 0.0;
+    t = std::clamp(t, 0.0, 1.0);
+    return std::hypot(px - (ax + t * ex), py - (ay + t * ey));
+}
+
+/// \brief Sign of the cross product (b - a) x (c - a): -1, 0 or 1.
+int orientation(double ax, double ay, double bx, double by, double cx, double cy) {
+    double const v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    return (v > 0.0) - (v < 0.0);
+}
+
+/// \brief True when c, known collinear with a-b, lies within a-b's bounding box.
+bool onSegmentBox(double ax, double ay, double bx, double by, double cx, double cy) {
+    return cx >= std::min(ax, bx) && cx <= std::max(ax, bx) && cy >= std::min(ay, by) &&
+           cy <= std::max(ay, by);
+}
+
+/// \brief True when closed segments p1-p2 and q1-q2 share a point.
+bool segmentsMeet(double p1x, double p1y, double p2x, double p2y, double q1x, double q1y,
+                  double q2x, double q2y) {
+    int const o1 = orientation(p1x, p1y, p2x, p2y, q1x, q1y);
+    int const o2 = orientation(p1x, p1y, p2x, p2y, q2x, q2y);
+    int const o3 = orientation(q1x, q1y, q2x, q2y, p1x, p1y);
+    int const o4 = orientation(q1x, q1y, q2x, q2y, p2x, p2y);
+    if (o1 != o2 && o3 != o4) return true;
+    if (o1 == 0 && onSegmentBox(p1x, p1y, p2x, p2y, q1x, q1y)) return true;
+    if (o2 == 0 && onSegmentBox(p1x, p1y, p2x, p2y, q2x, q2y)) return true;
+    if (o3 == 0 && onSegmentBox(q1x, q1y, q2x, q2y, p1x, p1y)) return true;
+    return o4 == 0 && onSegmentBox(q1x, q1y, q2x, q2y, p2x, p2y);
+}
+
+/// \brief Distance from closed segment a-b to the closed square `sq` (0 when they meet).
+double segmentDistanceToSquare(IndexSquare const& sq, double ax, double ay, double bx, double by) {
+    double const xs[4] = {sq.min_x, sq.max_x, sq.max_x, sq.min_x};
+    double const ys[4] = {sq.min_y, sq.min_y, sq.max_y, sq.max_y};
+    if (distanceToSquare(sq, ax, ay) == 0.0 || distanceToSquare(sq, bx, by) == 0.0) return 0.0;
+    double best = std::min(distanceToSquare(sq, ax, ay), distanceToSquare(sq, bx, by));
+    for (int k = 0; k < 4; ++k) {
+        int const n = (k + 1) % 4;
+        if (segmentsMeet(ax, ay, bx, by, xs[k], ys[k], xs[n], ys[n])) return 0.0;
+        best = std::min(best, distanceToSegment(ax, ay, bx, by, xs[k], ys[k]));
+    }
+    return best;
+}
+
+/// \brief True when `region`'s plan shape reaches the closed square `sq`.
+/// \detail Circle: centre within radius of the square. Wall: segment within half width of it.
+///   Polygon: a polygon vertex inside the square, a square corner inside or on the polygon, or a
+///   polygon edge meeting a square edge.
+bool regionShapeReachesSquare(GameMap const& map, Region const& region, IndexSquare const& sq) {
+    switch (region.shape) {
+        case RegionShape::k_circle:
+            return distanceToSquare(sq, region.center_x_mm, region.center_y_mm) <= region.radius_mm;
+        case RegionShape::k_wall:
+            return segmentDistanceToSquare(sq, region.ax_mm, region.ay_mm, region.bx_mm,
+                                           region.by_mm) <= region.half_width_mm;
+        case RegionShape::k_polygon: {
+            std::vector<RegionPoint> const& pts = map.region_points;
+            std::uint32_t const first = region.first_point;
+            std::uint32_t const count = region.point_count;
+            for (std::uint32_t k = 0; k < count; ++k) {
+                if (distanceToSquare(sq, pts[first + k].x_mm, pts[first + k].y_mm) == 0.0) {
+                    return true;
+                }
+            }
+            PlanShape const shape = planShapeOf(region);
+            double const xs[4] = {sq.min_x, sq.max_x, sq.max_x, sq.min_x};
+            double const ys[4] = {sq.min_y, sq.min_y, sq.max_y, sq.max_y};
+            for (int c = 0; c < 4; ++c) {
+                if (pointInOrOnPlanShape(map, shape, xs[c], ys[c])) return true;
+            }
+            for (std::uint32_t k = 0; k < count; ++k) {
+                RegionPoint const& a = pts[first + k];
+                RegionPoint const& b = pts[first + (k + 1) % count];
+                for (int c = 0; c < 4; ++c) {
+                    int const n = (c + 1) % 4;
+                    if (segmentsMeet(a.x_mm, a.y_mm, b.x_mm, b.y_mm, xs[c], ys[c], xs[n], ys[n])) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
 void buildRegionIndex(GameMap* map) {
     map->region_index_ids.clear();
     if (map->layers.empty()) {
@@ -971,6 +1084,14 @@ void buildRegionIndex(GameMap* map) {
                 double const cx =
                     static_cast<double>(ix) * map->cell_size_m * 1000.0 - width_mm / 2.0;
                 if (box.min_x_mm > cx + half_cell_mm || box.max_x_mm < cx - half_cell_mm) continue;
+                bool const interior =
+                    ix > 0 && ix + 1 < grid.grid_width && iy > 0 && iy + 1 < grid.grid_height;
+                double const grown = half_cell_mm + k_region_index_slack_mm;
+                if (interior &&
+                    !regionShapeReachesSquare(*map, map->regions[r_idx],
+                                              {cx - grown, cy - grown, cx + grown, cy + grown})) {
+                    continue;
+                }
                 per_cell[static_cast<std::size_t>(iy) * grid.grid_width + ix].push_back(r_idx);
             }
         }

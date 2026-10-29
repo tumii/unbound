@@ -166,9 +166,14 @@ cc_test(
 cc_test(
     name = "region_test",
     srcs = ["region_test.cc"],
+    data = [
+        "//maps:cave_fpsmap",
+        "//maps:skatepark_fpsmap",
+    ],
     deps = [
         ":world",
         "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )

@@ -147,10 +147,15 @@ struct RegionAabbMm {
 
 /// \brief Rebuilds `map->region_index_offsets`/`region_index_ids` from
 /// `map->regions` (and `region_points`) against layer 0's grid.
-/// \detail Conservative: a cell is included whenever its square overlaps a
-/// region's AABB (regionAabbMm), even where the exact shape does not reach
-/// that cell -- a false positive costs a wasted lookup downstream, never a
-/// missed region.
+/// \detail Lattice vertex (ix, iy) stands for its square: centre (ix * cell_mm - width_m * 500,
+/// iy * cell_mm - depth_m * 500), half side cell_mm / 2. A region is listed at a vertex when its
+/// regionAabbMm overlaps that square and, for an interior vertex (0 < ix < grid_width - 1 and
+/// 0 < iy < grid_height - 1), its plan shape reaches the square grown by 1 mm on every side
+/// (circle: centre within radius of it; wall: segment within half width of it; polygon: a vertex
+/// inside it, a corner of it inside or on the polygon, or an edge crossing one of its edges).
+/// Border vertices list every region whose AABB overlaps their square. Superset of the exact
+/// overlap: every region whose shape meets a vertex's square is listed there. Ids ascending
+/// per vertex. A map without layers gets a single 0 offset.
 /// \pre Call after mutating regions/region_points; `map` is non-null.
 /// map_compile and testing/map_fixtures.hpp both do.
 void buildRegionIndex(GameMap* map);
