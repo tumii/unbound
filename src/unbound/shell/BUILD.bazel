@@ -996,6 +996,22 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "match_summary_test",
+    srcs = ["match_summary_test.cc"],
+    deps = [
+        ":cameras",
+        ":match_summary",
+        ":session_datums",
+        "//src/unbound/render:api",
+        "//unbound/common:units",
+        "//unbound/game:match_phase",
+        "//unbound/state:match_stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "mouse_mode",
     hdrs = ["mouse_mode.hpp"],
