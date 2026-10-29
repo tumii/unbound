@@ -437,7 +437,30 @@ void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
     ImGui::EndPopup();
 }
 
+/// \brief The "Quit game" modal while menu->quit_confirm_open: "Quit" sets `*out_quit_game`,
+///   "Cancel" clears quit_confirm_open.
+void drawQuitConfirm(ConfigMenuState* menu, bool* out_quit_game) {
+    if (!menu->quit_confirm_open) return;
+    char const* const title = "Quit game";
+    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted(quitConfirmText(menu->hosting).c_str());
+    if (ImGui::Button("Quit")) *out_quit_game = true;
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        menu->quit_confirm_open = false;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
 }  // namespace
+
+std::string quitConfirmText(bool hosting) {
+    std::string text = "Quit the game?";
+    if (hosting) text += "\nPlayers connected to you will be dropped.";
+    return text;
+}
 
 bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
                         GameConfig const& default_config) {
@@ -472,6 +495,7 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
         menu->discovered_names[domain] = discoverConfigNames(config_dir, domain);
     }
     menu->capturing.reset();
+    menu->quit_confirm_open = false;
 }
 
 namespace {
@@ -502,9 +526,10 @@ void drawDevelopmentSection(TimeScale* time_scale, bool allowed) {
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,
-                    TimeScale* time_scale, bool time_scale_allowed) {
+                    TimeScale* time_scale, bool time_scale_allowed, bool* out_quit_game) {
     *out_open_hud_browser = false;
     *out_open_loadout_screen = false;
+    *out_quit_game = false;
     if (!menu->open) return false;
     bool input_domain_loaded = false;
 
@@ -525,6 +550,10 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
         "writes every domain to its active file; the read-only default is skipped when "
         "unchanged, else asks for a new name. input, player identity and "
         "volume apply immediately; everything else takes effect next launch.");
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.12f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.70f, 0.16f, 0.16f, 1.0f));
+    if (ImGui::Button("Quit game")) menu->quit_confirm_open = true;
+    ImGui::PopStyleColor(2);
     ImGui::Checkbox("advanced options", &menu->show_advanced);
     ImGui::Separator();
 
@@ -613,6 +642,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
     }
     drawDevelopmentSection(time_scale, time_scale_allowed);
     drawSaveAsPrompt(menu, *config);
+    drawQuitConfirm(menu, out_quit_game);
     ImGui::End();
     return input_domain_loaded;
 }
