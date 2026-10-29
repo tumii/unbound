@@ -102,21 +102,18 @@ bool squareSkipApplies(GameMap const& map) {
     return true;
 }
 
-/// \brief Whether lattice vertex `cell` of layer 0's grid has a region-index entry.
-bool vertexHasRegions(GameMap const& map, std::size_t cell) {
-    return map.region_index_offsets.size() > cell + 1 &&
-           map.region_index_offsets[cell] < map.region_index_offsets[cell + 1];
-}
-
 /// \brief Builds the solid envelope of lattice square `(i, j)` into `envelope`.
 /// \pre `squareSkipApplies(map)`; `i + 1 < grid_width` and `j + 1 < grid_height` of layer 0.
-/// \detail Returns false when a corner vertex has a region-index entry (the square is not
-///   clear). Otherwise the envelope is the union of: z at most layer 0's highest finite corner;
-///   for each odd layer with a successor, its lowest finite corner to its successor's highest;
-///   for a trailing odd layer, z at least its lowest finite corner. Each bound is grown by
-///   `k_envelope_slack_mm`; a layer without a finite corner contributes no term; a layer with an
-///   empty grid reads 0 at every corner.
-bool buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
+/// \detail The envelope is the union of: z at most layer 0's highest finite corner; for each odd
+///   layer with a successor, its lowest finite corner to its successor's highest; for a trailing
+///   odd layer, z at least its lowest finite corner; and, for every `k_solid` region listed at one
+///   of the four corner vertices, the bound the corner heights give its span (`k_layer_gap`: both
+///   layers' lowest to highest finite corner, none when the base layer is the top one;
+///   `k_layer_offset`: the base layer's corner range plus the offsets; `k_z_span`: the span
+///   itself). `k_void` regions add nothing. Each bound is grown by `k_envelope_slack_mm`; a layer
+///   without a finite corner contributes no term; a layer with an empty grid reads 0 at every
+///   corner.
+void buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
                          std::vector<EnvelopeTerm>& envelope) {
     envelope.clear();
     std::uint32_t const width = map.layers[0].grid_width;
@@ -124,9 +121,6 @@ bool buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
                                     static_cast<std::size_t>(j) * width + i + 1,
                                     static_cast<std::size_t>(j + 1) * width + i,
                                     static_cast<std::size_t>(j + 1) * width + i + 1};
-    for (std::size_t const corner : corners) {
-        if (vertexHasRegions(map, corner)) return false;
-    }
     double constexpr k_infinity = std::numeric_limits<double>::infinity();
     auto const range = [&](std::size_t layer_index, double& lo, double& hi) {
         MapLayer const& layer = map.layers[layer_index];
@@ -163,7 +157,48 @@ bool buildSquareEnvelope(GameMap const& map, std::uint32_t i, std::uint32_t j,
             envelope.push_back({lo_l - k_envelope_slack_mm, k_infinity});
         }
     }
-    return true;
+
+    thread_local std::vector<std::uint32_t> ids;
+    ids.clear();
+    for (std::size_t const corner : corners) {
+        if (map.region_index_offsets.size() <= corner + 1) continue;
+        for (std::uint32_t k = map.region_index_offsets[corner];
+             k < map.region_index_offsets[corner + 1]; ++k) {
+            ids.push_back(map.region_index_ids[k]);
+        }
+    }
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    for (std::uint32_t const id : ids) {
+        Region const& region = map.regions[id];
+        if (region.sign != RegionSign::k_solid) continue;
+        double const z_lo = std::min(region.z_min_mm, region.z_max_mm);
+        double const z_hi = std::max(region.z_min_mm, region.z_max_mm);
+        std::size_t const b = region.base_layer;
+        switch (region.extent) {
+            case RegionExtent::k_layer_gap: {
+                double lo_b = 0.0;
+                double hi_b = 0.0;
+                double lo_n = 0.0;
+                double hi_n = 0.0;
+                if (b + 1 >= n || !range(b, lo_b, hi_b) || !range(b + 1, lo_n, hi_n)) break;
+                envelope.push_back({std::min(lo_b, lo_n) - k_envelope_slack_mm,
+                                    std::max(hi_b, hi_n) + k_envelope_slack_mm});
+                break;
+            }
+            case RegionExtent::k_layer_offset: {
+                double lo_b = 0.0;
+                double hi_b = 0.0;
+                if (b >= n || !range(b, lo_b, hi_b)) break;
+                envelope.push_back(
+                    {lo_b + z_lo - k_envelope_slack_mm, hi_b + z_hi + k_envelope_slack_mm});
+                break;
+            }
+            case RegionExtent::k_z_span:
+                envelope.push_back({z_lo - k_envelope_slack_mm, z_hi + k_envelope_slack_mm});
+                break;
+        }
+    }
 }
 
 /// \brief The column test of one march, skipping samples in clear squares.
@@ -196,9 +231,8 @@ class ColumnTester {
             m_has_square = true;
             m_square_i = i;
             m_square_j = j;
-            m_square_clear = buildSquareEnvelope(m_map, i, j, m_envelope);
+            buildSquareEnvelope(m_map, i, j, m_envelope);
         }
-        if (!m_square_clear) return false;
         for (EnvelopeTerm const& term : m_envelope) {
             if (point_mm.z >= term.lo && point_mm.z <= term.hi) return false;
         }
@@ -209,7 +243,6 @@ class ColumnTester {
     std::vector<EnvelopeTerm>& m_envelope;
     bool m_skip_applies = false;
     bool m_has_square = false;
-    bool m_square_clear = false;
     std::uint32_t m_square_i = 0;
     std::uint32_t m_square_j = 0;
 };

@@ -26,10 +26,11 @@ struct ClearanceHit {
 ///   the march only leaves out tests that cannot hold. A structure is tested only at samples on
 ///   the stretch of the march that meets its `structureBounds` grown by 1 mm per face. A
 ///   sample's column is not tested when the sample lies in a clear terrain square: inside the
-///   lattice of layer 0's grid, on a map whose layers all share that grid (or have none), with
-///   no region-index entry at the square's four corner vertices, and with the sample's z outside
-///   the solid envelope its layers' corner heights bound. Safe to call from several threads at
-///   once.
+///   lattice of layer 0's grid, on a map whose layers all share that grid (or have none), and
+///   with the sample's z outside the square's solid envelope: the bounds its layers' corner
+///   heights give the layer-parity solids, plus, for every `k_solid` region listed at one of the
+///   square's four corner vertices, the bound those heights give its span (`k_void` regions add
+///   nothing). Safe to call from several threads at once.
 [[nodiscard]] ClearanceHit clearanceAlong(GameMap const& map, Vec3<double> const& start_mm,
                                           Vec3<double> const& direction, double range_mm,
                                           double step_mm, double probe_mm);

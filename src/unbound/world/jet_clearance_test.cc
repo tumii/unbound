@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -502,6 +503,12 @@ void expectBothOutcomes(MarchTally const& tally) {
     EXPECT_GT(tally.misses, 0);
 }
 
+// For cast sets that may all hit (a horizontal cast at a solid floor's face).
+void expectMatchesWithHits(MarchTally const& tally) {
+    EXPECT_EQ(tally.mismatches, 0);
+    EXPECT_GT(tally.hits, 0);
+}
+
 }  // namespace
 
 TEST(ClearanceAlongReferenceTest, FlatGroundMatchesTheReferenceAtAndAroundTheSurface) {
@@ -708,6 +715,288 @@ TEST(ClearanceAlongReferenceTest, RandomRaysOnRealMapsMatchTheReference) {
             ++rays;
         }
         expectBothOutcomes(tally);
+    }
+}
+
+// -- regions in clear squares: the reference march over region-heavy fixtures ----------------
+
+namespace {
+
+// Ground at 0 and a slab from 3 m to 4 m, on the 9 x 9, 2 m lattice (16 m square on the origin).
+GameMap latticeSlab() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, 9, 9, 2000.0);
+    for (double h : {0.0, 3000.0, 4000.0}) {
+        map.layers.push_back(
+            map_fixtures_detail::buildLayer(9, 9, 2000.0, [h](double, double) { return h; }));
+    }
+    return map;
+}
+
+Region circleRegion(RegionSign sign, RegionExtent extent, double cx, double cy, double r) {
+    Region region;
+    region.shape = RegionShape::k_circle;
+    region.sign = sign;
+    region.extent = extent;
+    region.center_x_mm = cx;
+    region.center_y_mm = cy;
+    region.radius_mm = r;
+    return region;
+}
+
+Region zSpan(Region region, double z_min, double z_max) {
+    region.z_min_mm = z_min;
+    region.z_max_mm = z_max;
+    return region;
+}
+
+// Starts at the footprint centre and offsets inside and outside it, at each of `bounds` and
+// +-{0.5, 1, 2} mm around it, plus `extra_z`.
+std::vector<Vec3<double>> startsAtBounds(double cx, double cy, std::vector<double> const& bounds,
+                                         std::vector<double> const& extra_z) {
+    std::vector<double> zs = extra_z;
+    for (double b : bounds) {
+        for (double d : {-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0}) {
+            zs.push_back(b + d);
+        }
+    }
+    std::vector<Vec3<double>> starts;
+    for (double z : zs) {
+        for (auto const& [dx, dy] : std::vector<std::pair<double, double>>{
+                 {0.0, 0.0}, {700.0, -300.0}, {-4100.0, 1300.0}, {2950.0, 2950.0}}) {
+            starts.push_back({cx + dx, cy + dy, z});
+        }
+    }
+    return starts;
+}
+
+// Horizontal and near-horizontal casts at each bound offset straight across the footprint centre,
+// from outside the map past its far edge.
+MarchTally checkAcross(GameMap const& map, double cx, double cy,
+                       std::vector<double> const& bounds) {
+    MarchTally tally;
+    double const half = map.width_m * 500.0;
+    for (double b : bounds) {
+        for (double d : {-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0}) {
+            for (Vec3<double> const& dir : {unit(1, 0, 0), unit(0, 1, 0), unit(1, 1, 0),
+                                            unit(1, -0.4, 0), unit(1, 0, 0.0002)}) {
+                Vec3<double> const start{cx - dir.x * (half + 2000.0), cy - dir.y * (half + 2000.0),
+                                         b + d};
+                for (double step : {250.0, 37.0, 1.0}) {
+                    checkCast(map, start, dir, 2.0 * half + 4000.0, step, 0.0, &tally);
+                }
+            }
+        }
+    }
+    return tally;
+}
+
+}  // namespace
+
+TEST(ClearanceAlongReferenceTest, VoidOnlyRegionsMatchTheReferenceThroughAndOutsideTheirSpans) {
+    GameMap map = latticeFlatGround();
+    // A cavern carved under the ground (absolute span), a pocket offset from the ground surface,
+    // and a gap-extent void on a one-layer map.
+    map.regions.push_back(
+        zSpan(circleRegion(RegionSign::k_void, RegionExtent::k_z_span, 1000.0, 1000.0, 2500.0),
+              -2500.0, -800.0));
+    map.regions.push_back(zSpan(
+        circleRegion(RegionSign::k_void, RegionExtent::k_layer_offset, -3000.0, -3000.0, 1800.0),
+        -1200.0, 300.0));
+    map.regions.push_back(
+        circleRegion(RegionSign::k_void, RegionExtent::k_layer_gap, 4500.0, -4000.0, 1500.0));
+    buildRegionIndex(&map);
+    expectBothOutcomes(
+        checkFan(map, startsAtBounds(1000.0, 1000.0, {-2500.0, -800.0}, {-1600.0, 900.0, 4000.0}),
+                 12'000.0));
+    expectBothOutcomes(checkFan(
+        map, startsAtBounds(-3000.0, -3000.0, {-1200.0, 300.0}, {-600.0, 2000.0}), 12'000.0));
+    expectMatchesWithHits(checkAcross(map, 1000.0, 1000.0, {-2500.0, -800.0, 0.0}));
+    expectMatchesWithHits(checkAcross(map, -3000.0, -3000.0, {-1200.0, 300.0}));
+    expectBothOutcomes(checkFan(map, startsOver({-300.0, 0.5, 1500.0}), 12'000.0));
+}
+
+TEST(ClearanceAlongReferenceTest, SolidRegionsOfEachExtentMatchTheReferenceAtTheirSpanBounds) {
+    struct Case {
+        char const* name;
+        Region region;
+        std::vector<double> bounds;
+    };
+    std::vector<Case> const cases{
+        // Fills the air between the ground and the slab's underside.
+        {"layer gap",
+         circleRegion(RegionSign::k_solid, RegionExtent::k_layer_gap, 0.0, 0.0, 2600.0),
+         {0.0, 3000.0}},
+        {"layer offset",
+         zSpan(circleRegion(RegionSign::k_solid, RegionExtent::k_layer_offset, 1000.0, -1000.0,
+                            2200.0),
+               800.0, 1600.0),
+         {800.0, 1600.0}},
+        {"z span",
+         zSpan(circleRegion(RegionSign::k_solid, RegionExtent::k_z_span, -2000.0, 2000.0, 3100.0),
+               5000.0, 6200.0),
+         {5000.0, 6200.0}},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.name);
+        GameMap map = latticeSlab();
+        map.regions.push_back(c.region);
+        buildRegionIndex(&map);
+        double const cx = c.region.center_x_mm;
+        double const cy = c.region.center_y_mm;
+        double const mid = (c.bounds.front() + c.bounds.back()) / 2.0;
+        expectBothOutcomes(
+            checkFan(map, startsAtBounds(cx, cy, c.bounds, {mid, 3500.0, 9000.0}), 12'000.0));
+        expectMatchesWithHits(checkAcross(map, cx, cy, c.bounds));
+    }
+}
+
+TEST(ClearanceAlongReferenceTest, NestedVoidAndSolidRegionsMatchTheReference) {
+    GameMap map = latticeSlab();
+    // A solid block with a later void re-carving its middle.
+    map.regions.push_back(
+        zSpan(circleRegion(RegionSign::k_solid, RegionExtent::k_z_span, -2500.0, 0.0, 3000.0),
+              500.0, 2500.0));
+    map.regions.push_back(
+        zSpan(circleRegion(RegionSign::k_void, RegionExtent::k_z_span, -2500.0, 0.0, 1500.0), 500.0,
+              2500.0));
+    // A shaft through the slab with a later solid plug inside it.
+    map.regions.push_back(
+        circleRegion(RegionSign::k_void, RegionExtent::k_layer_gap, 3500.0, 3500.0, 2500.0));
+    map.regions.back().base_layer = 1;
+    map.regions.push_back(
+        zSpan(circleRegion(RegionSign::k_solid, RegionExtent::k_z_span, 3500.0, 3500.0, 1000.0),
+              3200.0, 3800.0));
+    buildRegionIndex(&map);
+    expectBothOutcomes(
+        checkFan(map, startsAtBounds(-2500.0, 0.0, {500.0, 2500.0}, {1500.0, 3500.0}), 12'000.0));
+    expectBothOutcomes(checkFan(
+        map, startsAtBounds(3500.0, 3500.0, {3000.0, 3200.0, 3800.0, 4000.0}, {1500.0, 6000.0}),
+        12'000.0));
+    expectMatchesWithHits(checkAcross(map, -2500.0, 0.0, {500.0, 2500.0}));
+    expectMatchesWithHits(checkAcross(map, 3500.0, 3500.0, {3000.0, 3200.0, 3800.0, 4000.0}));
+}
+
+TEST(ClearanceAlongReferenceTest, AGapRegionOnTheTopLayerMatchesTheReference) {
+    for (RegionSign sign : {RegionSign::k_solid, RegionSign::k_void}) {
+        GameMap map = latticeSlab();
+        map.regions.push_back(circleRegion(sign, RegionExtent::k_layer_gap, 0.0, 0.0, 3000.0));
+        map.regions.back().base_layer = 2;  // the top layer: no layer above it
+        buildRegionIndex(&map);
+        expectBothOutcomes(checkFan(
+            map, startsAtBounds(0.0, 0.0, {3000.0, 4000.0}, {1500.0, 6000.0, 30'000.0}), 12'000.0));
+        expectMatchesWithHits(checkAcross(map, 0.0, 0.0, {3000.0, 4000.0, 6000.0}));
+    }
+}
+
+// Starts 0.5 m to 3 m above every floor of the column (the top of each closed solid interval),
+// so stacked floors and low ground such as a canyon all get starts.
+TEST(ClearanceAlongReferenceTest, StartsAboveEveryFloorOfTheRealMapsMatchTheReference) {
+    for (std::string const path : {"maps/skatepark.fpsmap", "maps/cave.fpsmap"}) {
+        SCOPED_TRACE(path);
+        GameMap const map = loadMap(path);
+        ASSERT_FALSE(map.layers.empty());
+        PlayBoundsMm const bounds = effectivePlayBounds(map);
+        bool const circle = bounds.shape == PlayBoundsShape::k_circle;
+        double const min_x = circle ? bounds.center_x_mm - bounds.radius_mm : bounds.min_x_mm;
+        double const max_x = circle ? bounds.center_x_mm + bounds.radius_mm : bounds.max_x_mm;
+        double const min_y = circle ? bounds.center_y_mm - bounds.radius_mm : bounds.min_y_mm;
+        double const max_y = circle ? bounds.center_y_mm + bounds.radius_mm : bounds.max_y_mm;
+        std::mt19937 rng(20'261'029u);
+        std::uniform_real_distribution<double> unit01(0.0, 1.0);
+        std::normal_distribution<double> gauss(0.0, 1.0);
+        MarchTally tally;
+        int columns = 0;
+        int multi_floor_columns = 0;
+        while (columns < 300) {
+            double const x = min_x + unit01(rng) * (max_x - min_x);
+            double const y = min_y + unit01(rng) * (max_y - min_y);
+            if (circle &&
+                std::hypot(x - bounds.center_x_mm, y - bounds.center_y_mm) > bounds.radius_mm) {
+                continue;
+            }
+            int floors = 0;
+            for (SolidInterval const& interval : solidIntervals(map, x * mm, y * mm)) {
+                if (!interval.upper.has_value()) {
+                    continue;
+                }
+                ++floors;
+                double const top = interval.upper->height_mm.numerical_value_in(mm);
+                Vec3<double> const start{x, y, top + 500.0 + unit01(rng) * 2500.0};
+                for (int d = 0; d < 4; ++d) {
+                    Vec3<double> const dir = unit(gauss(rng), gauss(rng), gauss(rng));
+                    double const range = 1.0 + unit01(rng) * 60'000.0;
+                    for (double step : {250.0, 37.0}) {
+                        checkCast(map, start, dir, range, step, 0.0, &tally);
+                    }
+                }
+            }
+            if (floors > 0) {
+                ++columns;
+            }
+            if (floors > 1) {
+                ++multi_floor_columns;
+            }
+        }
+        expectBothOutcomes(tally);
+        EXPECT_GT(multi_floor_columns, 0) << "no column with more than one floor was sampled";
+    }
+}
+
+TEST(PointInSolidColumnTest, AgreesWithSolidIntervalsMembershipOnTheRealMaps) {
+    for (std::string const path : {"maps/skatepark.fpsmap", "maps/cave.fpsmap"}) {
+        SCOPED_TRACE(path);
+        GameMap const map = loadMap(path);
+        ASSERT_FALSE(map.layers.empty());
+        double lowest = std::numeric_limits<double>::infinity();
+        double highest = -std::numeric_limits<double>::infinity();
+        for (MapLayer const& layer : map.layers) {
+            for (float h : layer.heights_m) {
+                if (std::isfinite(h)) {
+                    lowest = std::min(lowest, static_cast<double>(h) * 1000.0);
+                    highest = std::max(highest, static_cast<double>(h) * 1000.0);
+                }
+            }
+        }
+        ASSERT_LT(lowest, highest);
+        double const half_w = map.width_m * 500.0;
+        double const half_d = map.depth_m * 500.0;
+        std::mt19937 rng(20'261'030u);
+        std::uniform_real_distribution<double> ux(-half_w, half_w);
+        std::uniform_real_distribution<double> uy(-half_d, half_d);
+        std::uniform_real_distribution<double> uz(lowest - 1000.0, highest + 10'000.0);
+        int checked = 0;
+        int solid = 0;
+        int mismatches = 0;
+        while (checked < 2000) {
+            double const x = ux(rng);
+            double const y = uy(rng);
+            double const z = uz(rng);
+            bool inside = false;
+            bool near_bound = false;
+            for (SolidInterval const& interval : solidIntervals(map, x * mm, y * mm)) {
+                double const lo = interval.lower.has_value()
+                                      ? interval.lower->height_mm.numerical_value_in(mm)
+                                      : -std::numeric_limits<double>::infinity();
+                double const hi = interval.upper.has_value()
+                                      ? interval.upper->height_mm.numerical_value_in(mm)
+                                      : std::numeric_limits<double>::infinity();
+                near_bound = near_bound || std::abs(z - lo) <= 1e-6 || std::abs(z - hi) <= 1e-6;
+                inside = inside || (lo <= z && z <= hi);
+            }
+            if (near_bound) {
+                continue;
+            }
+            ++checked;
+            solid += inside ? 1 : 0;
+            if (pointInSolidColumn(map, x * mm, y * mm, z * mm) != inside && ++mismatches <= 5) {
+                ADD_FAILURE() << "(" << x << ", " << y << ", " << z << "): solidIntervals says "
+                              << inside;
+            }
+        }
+        EXPECT_EQ(mismatches, 0);
+        EXPECT_GT(solid, 0);
+        EXPECT_LT(solid, checked);
     }
 }
 
