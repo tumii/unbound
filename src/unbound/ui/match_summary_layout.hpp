@@ -79,6 +79,12 @@ struct SummaryAwardLine {
     std::optional<TickPoint> moment_tick;
 };
 
+/// \brief An award the player clicked: replay `tick` from `agent_id`'s first person.
+struct HighlightPick {
+    std::uint64_t agent_id = 0;
+    TickPoint tick = tickFromNanos(0);
+};
+
 /// \brief Everything the summary screen draws.
 struct MatchSummaryLayout {
     SummaryLayoutKind kind = SummaryLayoutKind::k_table;

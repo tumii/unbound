@@ -147,6 +147,10 @@ struct FrameLabels {
     bool match_summary_focused = false;  ///< MatchSummaryScreenState::focused
     /// Award highlights may start: not a replay session and the match phase is not k_live.
     bool highlights_allowed = false;
+    /// SessionView::rewind_first_tick: the live buffer's first world tick (nullopt without one).
+    std::optional<TickPoint> rewind_first_tick;
+    /// A highlight runs (SessionView::highlight.active): the app draws the way back to the summary.
+    bool highlight_hint = false;
 };
 
 /// \brief One frame's results for the app to act on.
@@ -226,7 +230,10 @@ struct ShellOutputs {
 ///   The summary screen (observeMatchSummaries) is folded last in the frame top, before routing;
 ///   ToggleMatchSummary and CloseMatchSummary apply toggleMatchSummary / closeMatchSummary, and
 ///   panels.match_summary_focused follows the screen's focus for routing, the relative mouse and
-///   the controls.
+///   the controls. Last frame's PanelActions::highlight_pick issues KillCamRequest{0, k_highlight,
+///   agent, tick} with the panel actions; LeaveHighlight issues KillCamRequest{0, k_skip};
+///   highlightCameraRequest runs every frame and feeds updateWatching when killcamCameraRequest
+///   gives k_none.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
