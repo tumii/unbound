@@ -192,6 +192,7 @@ struct BoundaryContact {
 /// at both ends). Geometry only -- whether a returned face actually
 /// supports or grabs the body is the sim's classification job, not this
 /// probe's. Pure -- a function of (map, cylinder) only.
+/// \todo ISSUE 26-10-29-04 Region index: border-vertex and canyon coverage, membership skip rule
 std::vector<BoundaryContact> nearestBoundaries(GameMap const& map,
                                                FootprintCylinder const& cylinder);
 

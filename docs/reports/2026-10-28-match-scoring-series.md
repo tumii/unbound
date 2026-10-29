@@ -1,6 +1,6 @@
 # Run log: match scoring series (2026-10-28)
 
-Next: D23, O5
+Next: D25, O5
 
 Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> laser-mark (laser-mark parked once, re-planned mid-run).
 
@@ -28,6 +28,8 @@ Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> la
 - D20: Suit-limits round 2 (the last): the client gate also skips teams the mode does not play, matching the server after D19; without it duel greyed light and heavy for a player with no team pick.
 - D21: Suit-limits round 2 was the reviewer's own one-line fix plus a doc line; merged after the tester pinned it, without another review pass.
 - D22 (developer's word): laser-mark's numbers regenerated on an idle machine, then the findings handed to the planner session "yap" for investigation and re-planning; the branch and worktree stay until its plan is ready.
+- D23: The planner's `PLAN-region-skip` (ready) and revised laser-mark (ready after it, on the kept branch) run serially and alone: both carry quiet-machine bench criteria, and laser-mark depends on region-skip.
+- D24: Laser-mark resumed with its original coder on the kept branch (context kept) right after region-skip merged; region-skip's doc update ran beside it (docs only, no build load).
 
 ## Open points for the developer
 
@@ -66,6 +68,12 @@ Checklist: STATUS touched: Game modes (presets, keys, match, duel ladder, match 
 Per-mode suit caps (duel medium only, TDM thirds {3,2,1}, config keys) refused on the server with a private line, carried in `k_match_state` and greyed in the funnel by the same rule. Two fix rounds: the client's player count and played-team rule now mirror the server exactly (D18-D20), plus Doxygen; the tester covered the contract in three passes.
 MERGED 007c1bf, 500 tests + 2 smoke.
 Checklist: STATUS touched: Suits and loadouts (caps), trims to stay under 45 KB; issues touched: filed 26-10-29-03 (initial and team-0 bodies skip the caps), linked; PLAYTEST touched: P-MOD-34, P-MOD-35 (panel labels unphotographed); KEYS unchanged: no binding; MAP touched: game `suit_cap`; plan deleted; worktree and branch removed; journals: none.
+
+### region-skip
+
+The region index lists a region at an interior vertex only where its shape reaches, and clear squares tolerate regions by their z span; results bit-identical (kernel hash unchanged). On `skatepark_laser` `pointInPlanShape` fell from 19.3 % self to under 0.6 %; means sim 2.6 -> 1.2 ms, knowledge 6.3 -> 0.2 ms, overlays 42 -> 14 ms; bake 2.4 s. No fix round; reviewer nits only.
+MERGED 3369e31, 500 tests + 2 smoke.
+Checklist: STATUS touched: Maps and tools (bench numbers, broad phases); issues touched: 26-10-28-04 (b) resolved in place, filed nit 26-10-29-04 (test gaps, `nearestBoundaries` candidates), linked; PLAYTEST unchanged: bit-identical; KEYS unchanged; MAP touched: `buildRegionIndex`; plan deleted; worktree and branch removed; journals: none.
 
 ### laser-mark
 
