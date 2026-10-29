@@ -20,7 +20,8 @@ using HighlightPick = ui::HighlightPick;
 ///   window at most 1200 x 640 logical px with the title and the verdict (in the winning team's
 ///   effect colour, white otherwise) on top, the duel cards side by side or one framed table per
 ///   block (team name and score in its header) in a scrolling rows area, winners starred, absent
-///   players greyed, the accuracy lines under each player, the award lines, and the footer hint
+///   players greyed, the accuracy lines under each player, the award lines (an area tall enough for
+///   every line, the rows area keeping at least 60 logical px), and the footer hint
 ///   "<key_label>: details" (passive) or "<key_label> / Esc: close" (focused).
 /// \detail Passive: input-transparent, no dim, returns nullopt. Focused: drawModalDim first; an
 ///   award line for which ui::awardReplayable(line, rewind_first_tick, highlights_allowed) holds

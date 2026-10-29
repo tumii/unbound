@@ -981,7 +981,6 @@ cc_test(
     ],
 )
 
-# Relative mouse mode as a pure function of the screen state.
 # The end-of-match summary screen's open/focus/close state, its auto-open and its draw gate.
 cc_library(
     name = "match_summary",
@@ -1006,6 +1005,7 @@ cc_test(
     ],
 )
 
+# Relative mouse mode as a pure function of the screen state.
 cc_library(
     name = "mouse_mode",
     hdrs = ["mouse_mode.hpp"],
