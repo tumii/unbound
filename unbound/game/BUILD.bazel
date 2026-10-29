@@ -374,3 +374,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "suit_cap_test",
+    srcs = ["suit_cap_test.cc"],
+    deps = [
+        ":game_mode",
+        ":suit_cap",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
