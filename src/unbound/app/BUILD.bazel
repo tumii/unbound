@@ -145,6 +145,7 @@ cc_library(
         "//src/unbound/sync:serialization",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:duel_spawn",
+        "//src/unbound/ui:join_flow",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
         "//src/unbound/world:chat",

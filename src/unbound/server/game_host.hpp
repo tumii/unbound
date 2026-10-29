@@ -95,6 +95,22 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///     `toNetEvents(events())` (never the k_bounce events, which reach the record feed only),
 ///     with no relevance filter, in event order, in k_game_events batches of at most
 ///     k_game_events_per_datagram events.
+///   - Ladder entry: the constructor registers the host's own ego (when the initial world has a
+///     body for k_ego_agent_id) as the ladder's first entrant (GameServer::joinQueue); bots never
+///     enter it. A joiner enters it on its first non-reserve_only SpawnRequest (the one that
+///     gives it an id, after its pending funnel team is applied), never on Hello; so after the
+///     ego the ladder holds joiners in the order of their first spawn. In a round-based mode
+///     joinQueue lands every new entrant in spectators until a warmup promotes it.
+///   - Spectate as forfeit: a joiner with an id whose k_team_request{k_spectate} arrives while
+///     GameServer::isDuelist holds for it goes to requestForfeit instead of assignSpectator.
+///     Accepted (warmup, someone waiting behind the duelists): it moves to the ladder's back and
+///     the next tick's promotion spectates it. Refused: that joiner alone gets
+///     k_forfeit_refused_line privately; its slot, team and body are kept.
+///   - Spawn refusal: a non-reserve_only SpawnRequest from a joiner with an id for which
+///     GameServer::spawnRefusalFor has a value (a k_lives team at 0 lives, live phase, no body)
+///     gives no body: that joiner gets spawnRefusalLine privately, resetAgent is not called; the
+///     spawn marker is still recorded and broadcast and the Welcome is still sent, as for any
+///     spawn request. A first spawn (no id yet) is never refused.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is

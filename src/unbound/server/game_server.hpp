@@ -425,7 +425,8 @@ class GameServer {
     [[nodiscard]] std::optional<SpawnRefusal> spawnRefusalFor(std::uint64_t agent_id) const;
 
     /// \brief Applies the match action Forfeit{agent_id} (rules/match.hpp); returns whether it
-    ///   was accepted (round-based, warmup, `agent_id` a current duelist: it moves to the
+    ///   was accepted (round-based, warmup, `agent_id` a current duelist and the ladder longer
+    ///   than team_count, so someone waits to take the slot: it moves to the
     ///   ladder's back and the next tick's warmup promotion re-slots the ladder). Refused: nothing
     ///   changes.
     [[nodiscard]] bool forfeit(std::uint64_t agent_id);

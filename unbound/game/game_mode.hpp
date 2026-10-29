@@ -148,7 +148,7 @@ struct ModeRules {
     std::uint8_t shockwave_damage_percent = 0;
     /// Overtime after the live clock: -1 sudden death without a clock, 0 no overtime of any kind
     /// (neither sudden death nor the deciding-flag extension), N > 0 minutes of sudden death.
-    /// Presets: 5 for k_ctf, 0 for every other mode.
+    /// Presets: 5 for k_ctf, -1 for k_tdm, 0 for every other mode.
     std::int32_t overtime_min = 0;
     /// Round-based modes: matches (duel sets) per map; 0 = no limit. Preset: 5 for k_duel, 0 for
     /// every other mode.

@@ -284,6 +284,7 @@ bool MatchCall::forfeit(std::uint64_t agent_id) {
     if (!roundBasedNow() || m.phase != MatchPhase::k_warmup) return false;
     std::vector<std::uint64_t> const slots = duelists();
     if (std::ranges::find(slots, agent_id) == slots.end()) return false;
+    if (m.queue.size() <= static_cast<std::size_t>(m.rules.team_count)) return false;
     std::erase(m.queue, agent_id);
     m.queue.push_back(agent_id);
     return true;

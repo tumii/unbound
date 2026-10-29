@@ -59,6 +59,7 @@
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/tutorial/course.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
+#include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/score_rules.hpp"
@@ -3232,7 +3233,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             TeamRequest const team_request = team_buffer->read();
             if (team_request.request_id != 0 && team_request.request_id != last_team_request_id) {
                 last_team_request_id = team_request.request_id;
-                watching_by_choice = team_request.spectate;
+                watching_by_choice =
+                    team_request.spectate && !ui::isLocalDuelist(session_view.current().match);
                 TeamRequestData data;
                 data.kind = team_request.spectate    ? TeamRequestKind::k_spectate
                             : team_request.auto_pick ? TeamRequestKind::k_auto_team
