@@ -26,6 +26,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -39,6 +40,18 @@
 
 namespace unbound {
 namespace {
+
+/// \brief Whether drawHudLayout draws a crosshair this frame for `hud`: `crosshair_hud`, a
+///   crosshair set and a layout are present, the layout has an enabled `crosshair` element, and
+///   the set resolves a non-empty group for the current weapon (`currentWeapon(hud.snapshot)`
+///   when `has_player_state`, else none).
+bool drawsCrosshair(HudState const& hud) {
+    if (!hud.crosshair_hud || hud.crosshair == nullptr || hud.layout == nullptr) return false;
+    if (!render::hasEnabledCrosshair(*hud.layout)) return false;
+    std::optional<weapon::WeaponType> const weapon =
+        hud.has_player_state ? std::optional{currentWeapon(hud.snapshot)} : std::nullopt;
+    return !render::resolveCrosshairGroup(*hud.crosshair, weapon).empty();
+}
 
 [[nodiscard]] SDL_FColor toFColor(RenderColor c) { return SDL_FColor{c.r, c.g, c.b, c.a}; }
 [[nodiscard]] SDL_Color toColorU8(RenderColor c) {
@@ -212,8 +225,7 @@ class Renderer2d final : public Renderer {
                              agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
         if (!playing) drawSpawnMarkers(s);
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
-        if (hud_for_layout.crosshair_hud && hud.crosshair != nullptr && hud.layout != nullptr &&
-            render::hasEnabledCrosshair(*hud.layout) &&
+        if (drawsCrosshair(hud_for_layout) &&
             !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         }
