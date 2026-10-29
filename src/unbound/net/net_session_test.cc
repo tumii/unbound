@@ -791,7 +791,7 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     // The server announces a warmup match with friendly fire on -- exactly
     // what GameHost::simRules() would build and encodeSimRules would ship.
     SimRulesData const announced{MatchPhase::k_warmup, true};
-    client.setMatchOverride(announced.friendly_fire, announced.shockwave_damage_percent);
+    client.setMatchOverride(announced.friendly_fire);
     EXPECT_TRUE(client.state().rules.friendly_fire);
 
     server.tick();
@@ -806,27 +806,6 @@ TEST(NetSessionTest, ClientReappliesAnnouncedMatchStateAfterEverySnapshot) {
     SimRulesData const decoded = decodeSimRules(encodeSimRules(announced));
     EXPECT_EQ(decoded.phase, MatchPhase::k_warmup);
     EXPECT_TRUE(decoded.friendly_fire);
-}
-
-// SessionRules::shockwave_damage_percent is not serialized either: the sticky match override
-// carries it and applySnapshot re-applies it.
-TEST(NetSessionTest, ClientReappliesTheShockwaveDamagePercentAfterEverySnapshot) {
-    GameMap const map = makeFlatMap();
-    GameServer server(map, Slice{}, 64);
-    std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
-    GameClient client(map, ego, server.state(), 64);
-
-    SimRulesData const announced =
-        decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, false, 10}));
-    client.setMatchOverride(announced.friendly_fire, announced.shockwave_damage_percent);
-    EXPECT_EQ(client.state().rules.shockwave_damage_percent, 10);
-
-    server.tick();
-    WorldState const snapshot = deserializeWorldState(server.snapshot());
-    ASSERT_EQ(snapshot.rules.shockwave_damage_percent, 0);
-    client.applySnapshot(snapshot);
-    EXPECT_EQ(client.state().rules.shockwave_damage_percent, 10);
-    EXPECT_FALSE(client.state().rules.friendly_fire);
 }
 
 // Smoke test: a client's agent spawns as

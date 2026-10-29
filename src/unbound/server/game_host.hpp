@@ -445,9 +445,8 @@ class GameHost {
     /// Match state (mode/phase/scores/round) from the underlying GameServer -- what the
     ///   k_match_state broadcast carries.
     MatchStateData matchState() const;
-    /// The announced sim rules (match().phase + the world's friendly_fire and
-    ///   shockwave_damage_percent) -- what k_sim_rules carries; the client feeds both to
-    ///   GameClient::setMatchOverride.
+    /// The announced sim rules (match().phase + the world's friendly_fire) -- what k_sim_rules
+    ///   carries; the client feeds friendly_fire to GameClient::setMatchOverride.
     SimRulesData simRules() const;
 
     /// \brief Turns the record feed on or off (off at construction); a call that does not change
