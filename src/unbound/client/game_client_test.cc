@@ -23,6 +23,7 @@
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/suit.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -780,6 +781,222 @@ TEST(GameClientPresentationTest, APredictedHitKeepsItsStepsYawOverTheVelocityLos
     ASSERT_NE(*estimate, *predicted) << "test setup: the two yaws differ";
     client.applySnapshot(snap);
     EXPECT_EQ(shown(client, k_remote).last_damage_yaw, *predicted);
+}
+
+// ---- state(): a remote's look, jet bit and jet direction carried from the carry source --------
+
+constexpr std::uint64_t k_local = 0;
+
+PlayerState const* findAgent(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& a : world.agents) {
+        if (a.spawn.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+/// Gives `agent` a non-default look (quarter-turn yaw, pitch, aim target, warm laser, latch, a
+/// mark on the local agent) and a jetting body with grid unit direction `dir`.
+void giveLookAndJet(PlayerState& agent, Vec3<double> dir) {
+    agent.live.look.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
+    agent.live.look.view_pitch = 3000;
+    agent.live.look.aim_target = Vec3Point<ExactLength>{4000 * mm, 1500 * mm, 900 * mm};
+    agent.live.look.laser_on = true;
+    agent.live.look.laser_warmup_ns = k_laser_warmup_ns;
+    agent.live.look.large_laser_off = true;
+    agent.live.look.laser_mark = k_local;
+    agent.live.body.jetting = true;
+    agent.live.body.jet_thrust_dir = dir;
+}
+
+/// A different look: other yaw and pitch, no aim target, laser off and cold, no mark; not jetting
+/// and no direction.
+void giveOtherLookNoJet(PlayerState& agent) {
+    agent.live.look.view_yaw = yawToQuantum(std::numbers::pi);
+    agent.live.look.view_pitch = -2000;
+    agent.live.look.aim_target.reset();
+    agent.live.look.laser_on = false;
+    agent.live.look.laser_warmup_ns = 0 * ns;
+    agent.live.look.large_laser_off = false;
+    agent.live.look.laser_mark.reset();
+    agent.live.body.jetting = false;
+    agent.live.body.jet_thrust_dir = Vec3<double>{};
+}
+
+/// `got` carries `src`'s whole look, jet bit and jet direction, field by field.
+void expectCarries(WorldState const& world, std::uint64_t id, PlayerState const& src) {
+    PlayerState const* got = findAgent(world, id);
+    ASSERT_NE(got, nullptr) << id;
+    AgentLook const& a = got->live.look;
+    AgentLook const& b = src.live.look;
+    EXPECT_EQ(a.view_yaw, b.view_yaw);
+    EXPECT_EQ(a.view_pitch, b.view_pitch);
+    ASSERT_EQ(a.aim_target.has_value(), b.aim_target.has_value());
+    if (a.aim_target) {
+        EXPECT_QUANTITY_EQ(a.aim_target->x, b.aim_target->x);
+        EXPECT_QUANTITY_EQ(a.aim_target->y, b.aim_target->y);
+        EXPECT_QUANTITY_EQ(a.aim_target->z, b.aim_target->z);
+    }
+    EXPECT_EQ(a.laser_on, b.laser_on);
+    EXPECT_EQ(a.large_laser_off, b.large_laser_off);
+    EXPECT_QUANTITY_EQ(a.laser_warmup_ns, b.laser_warmup_ns);
+    EXPECT_EQ(a.laser_mark, b.laser_mark);
+    EXPECT_EQ(got->live.body.jetting, src.live.body.jetting);
+    EXPECT_EQ(got->live.body.jet_thrust_dir.x, src.live.body.jet_thrust_dir.x);
+    EXPECT_EQ(got->live.body.jet_thrust_dir.y, src.live.body.jet_thrust_dir.y);
+    EXPECT_EQ(got->live.body.jet_thrust_dir.z, src.live.body.jet_thrust_dir.z);
+}
+
+Vec3<double> const k_carried_dir{0.6, 0.0, 0.8};  // on the grid, unit, not straight up
+
+WorldState lookingPair(suit::SuitType remote_suit = suit::SuitType::k_light) {
+    WorldState w;
+    w.agents.push_back(makeAgent(0.0, 0.0, k_local));
+    w.agents.push_back(makeAgent(6000.0, 0.0, k_remote, remote_suit));
+    giveLookAndJet(w.agents.back(), k_carried_dir);
+    return w;
+}
+
+class GameClientCarrySuitTest : public ::testing::TestWithParam<suit::SuitType> {};
+
+TEST_P(GameClientCarrySuitTest, ARemoteCarriesInitialsLookJetBitAndDirectionAcrossPredicts) {
+    WorldState const initial = lookingPair(GetParam());
+    PlayerState const src = *findAgent(initial, k_remote);
+    GameClient client(makeFlatMap(), k_local, initial, 512);
+    (void)client.predict(PlayerInputState{});
+    expectCarries(client.state(), k_remote, src);
+    for (int t = 0; t < 5; ++t) (void)client.predict(PlayerInputState{});
+    expectCarries(client.state(), k_remote, src);
+}
+
+INSTANTIATE_TEST_SUITE_P(Suits, GameClientCarrySuitTest,
+                         ::testing::Values(suit::SuitType::k_light, suit::SuitType::k_medium,
+                                           suit::SuitType::k_heavy));
+
+TEST(GameClientCarryTest, RightAfterConstructionStateIsInitialAsGiven) {
+    WorldState const initial = lookingPair();
+    GameClient client(makeFlatMap(), k_local, initial, 512);
+    EXPECT_EQ(worldSignature(client.state()), worldSignature(initial));
+    for (PlayerState const& agent : initial.agents) {
+        expectCarries(client.state(), agent.spawn.agent_id, agent);
+    }
+}
+
+// A snapshot behind the client's tick (a replay of several steps): the remote carries the new
+// snapshot's values right after the call and after further predicts -- no stale jet bit or
+// direction from the old source.
+void expectSourceSwitches(bool full) {
+    GameClient client(makeFlatMap(), k_local, lookingPair(), 512);
+    for (int t = 0; t < 2; ++t) (void)client.predict(PlayerInputState{});
+    WorldState snapshot = client.state();
+    for (int t = 0; t < 4; ++t) (void)client.predict(PlayerInputState{});
+    ASSERT_LT(toNanos(snapshot.tick), toNanos(client.tick()));
+    giveOtherLookNoJet(agentIn(snapshot, k_remote));
+    PlayerState const src = agentIn(snapshot, k_remote);
+    client.applySnapshot(snapshot, full);
+    expectCarries(client.state(), k_remote, src);
+    for (int t = 0; t < 3; ++t) (void)client.predict(PlayerInputState{});
+    expectCarries(client.state(), k_remote, src);
+}
+
+TEST(GameClientCarryTest, AFullSnapshotBehindTheClientSwitchesTheCarrySource) {
+    expectSourceSwitches(/*full=*/true);
+}
+
+TEST(GameClientCarryTest, ALeanSnapshotBehindTheClientSwitchesTheCarrySource) {
+    expectSourceSwitches(/*full=*/false);
+}
+
+TEST(GameClientCarryTest, ASnapshotAtTheClientsTickSwitchesTheCarrySource) {
+    for (bool const full : {true, false}) {
+        SCOPED_TRACE(full ? "full" : "lean");
+        GameClient client(makeFlatMap(), k_local, lookingPair(), 512);
+        WorldState snapshot = nextSnapshotBase(client);
+        giveOtherLookNoJet(agentIn(snapshot, k_remote));
+        PlayerState const src = agentIn(snapshot, k_remote);
+        client.applySnapshot(snapshot, full);
+        expectCarries(client.state(), k_remote, src);
+        (void)client.predict(PlayerInputState{});
+        expectCarries(client.state(), k_remote, src);
+    }
+}
+
+TEST(GameClientCarryTest, ARemoteNewInASnapshotCarriesThatSnapshotsValues) {
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 0.0, k_local));
+    GameClient client(makeFlatMap(), k_local, initial, 512);
+    WorldState snapshot = nextSnapshotBase(client);
+    PlayerState newcomer = makeAgent(-6000.0, 0.0, /*id=*/2);
+    giveLookAndJet(newcomer, Vec3<double>{0.0, -1.0, 0.0});
+    snapshot.agents.push_back(newcomer);
+    client.applySnapshot(snapshot);
+    for (int t = 0; t < 3; ++t) (void)client.predict(PlayerInputState{});
+    expectCarries(client.state(), 2, newcomer);
+}
+
+TEST(GameClientCarryTest, ARemoteAbsentFromTheNewestSnapshotIsAbsentFromState) {
+    GameClient client(makeFlatMap(), k_local, lookingPair(), 512);
+    WorldState snapshot = nextSnapshotBase(client);
+    std::erase_if(snapshot.agents,
+                  [](PlayerState const& a) { return a.spawn.agent_id == k_remote; });
+    client.applySnapshot(snapshot);
+    EXPECT_EQ(findAgent(client.state(), k_remote), nullptr);
+    (void)client.predict(PlayerInputState{});
+    EXPECT_EQ(findAgent(client.state(), k_remote), nullptr);
+}
+
+TEST(GameClientCarryTest, TheLocalAgentsLookAndJetAreItsOwnPrediction) {
+    GameClient client(makeFlatMap(), k_local, lookingPair(), 512);
+    WorldState snapshot = nextSnapshotBase(client);
+    giveLookAndJet(agentIn(snapshot, k_local), Vec3<double>{0.0, 1.0, 0.0});
+    client.applySnapshot(snapshot);
+
+    double const yaw_b = 1.0;  // radians; differs from the snapshot's quarter turn
+    PlayerInputState in;
+    in.controls.view_yaw = yawToQuantum(yaw_b);
+    in.controls.jet_held = false;
+    (void)client.predict(in);
+    PlayerState const* local = findAgent(client.state(), k_local);
+    ASSERT_NE(local, nullptr);
+    EXPECT_EQ(local->live.look.view_yaw, yawToQuantum(yaw_b));
+    EXPECT_FALSE(local->live.body.jetting);
+    EXPECT_EQ(local->live.body.jet_thrust_dir.x, 0.0);
+    EXPECT_EQ(local->live.body.jet_thrust_dir.y, 0.0);
+    EXPECT_EQ(local->live.body.jet_thrust_dir.z, 0.0);
+}
+
+// The carry never changes motion: the remote moves exactly as stepWorld moves it on default
+// controls and no actions, though it reads as jetting.
+TEST(GameClientCarryTest, TheCarryNeverChangesARemotesMotion) {
+    GameMap const map = makeFlatMap();
+    GameClient client(map, k_local, lookingPair(), 512);
+    WorldState const snapshot = nextSnapshotBase(client);
+    ASSERT_TRUE(findAgent(snapshot, k_remote)->live.body.jetting);
+    client.applySnapshot(snapshot);
+
+    WorldState expected = snapshot;
+    int const k = 4;
+    for (int t = 1; t <= k; ++t) {
+        PlayerInputState in;
+        in.controls.move_right = true;
+        in.controls.jet_held = true;
+        PredictedTick const tick = client.predict(in);
+        WorldInput wi;
+        wi.agent_inputs = {AgentInput{tick.controls, tick.actions},
+                           AgentInput{PlayerControls{}, std::vector<AgentAction>{}}};
+        expected = stepWorld(expected, wi, map);
+    }
+    PlayerState const* got = findAgent(client.state(), k_remote);
+    PlayerState const* want = findAgent(expected, k_remote);
+    ASSERT_NE(got, nullptr);
+    ASSERT_NE(want, nullptr);
+    EXPECT_QUANTITY_EQ(got->live.body.position.x, want->live.body.position.x);
+    EXPECT_QUANTITY_EQ(got->live.body.position.y, want->live.body.position.y);
+    EXPECT_QUANTITY_EQ(got->live.body.position.z, want->live.body.position.z);
+    EXPECT_QUANTITY_EQ(got->live.body.velocity.x, want->live.body.velocity.x);
+    EXPECT_QUANTITY_EQ(got->live.body.velocity.y, want->live.body.velocity.y);
+    EXPECT_QUANTITY_EQ(got->live.body.velocity.z, want->live.body.velocity.z);
+    EXPECT_EQ(got->live.vitals.energy, want->live.vitals.energy);
+    EXPECT_EQ(worldSignature(client.state()), worldSignature(expected));
 }
 
 }  // namespace

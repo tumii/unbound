@@ -67,8 +67,6 @@ unbound::render3d::Vec3 toRenderVec3(unbound::Vec3<double> const& v) { return {v
 
 unbound::render3d::Vec3 toRenderDir(unbound::Vec3<double> const& v) { return {v.x, v.y, v.z}; }
 
-unbound::Vec3<double> toTypedVec3(unbound::Vec3d const& v) { return {v.x, v.y, v.z}; }
-
 SDL_FColor withAlpha(SDL_FColor c, float alpha) { return {c.r, c.g, c.b, alpha}; }
 
 SDL_FColor scaledRgb(SDL_FColor c, double scale) {
@@ -305,12 +303,10 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
 
 ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
                               unbound::AgentPresentation const& presentation,
-                              unbound::PlayerDebugInfo const& debug,
                               unbound::Vec3<double> const& board_up) {
     if (state.live.body.jetting) {
-        unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
-        bool const has_thrust = unbound::dot(thrust, thrust) >
-                                k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
+        unbound::Vec3<double> const thrust = state.live.body.jet_thrust_dir;
+        bool const has_thrust = unbound::dot(thrust, thrust) > 0.25;
         return ThrusterDemand{.exhaust = has_thrust ? unbound::normalized(thrust) * -1.0
                                                     : unbound::Vec3<double>{0.0, 0.0, -1.0},
                               .lit = true};
@@ -324,12 +320,11 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
 
 ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                   unbound::AgentPresentation const& presentation,
-                                  unbound::PlayerDebugInfo const& debug,
                                   unbound::WeaponAim const& aim, unbound::BodyMotion const& motion,
                                   unbound::ThrusterClearance const& clearance) {
     ThrusterPodPoses poses{.torso = unbound::torsoSkeletonPose(state, aim.frame, motion)};
     ThrusterDemand const demand =
-        thrusterDemand(state, presentation, debug,
+        thrusterDemand(state, presentation,
                        poses.torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up);
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.spawn.suit_type);
@@ -361,13 +356,12 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
-                  unbound::PlayerDebugInfo const& debug, unbound::TickPoint now,
-                  unbound::WeaponAim const& aim, SDL_FColor body_color, SDL_FColor armor_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
-                  SuitMeshTable const& meshes) {
+                  unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
+                  SDL_FColor armor_color, SDL_FColor effect_color,
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes) {
     auto const suit_index = static_cast<std::size_t>(state.spawn.suit_type);
     ThrusterPodPoses const poses =
-        thrusterPodPoses(state, presentation, debug, aim, motion, meshes.clearance[suit_index]);
+        thrusterPodPoses(state, presentation, aim, motion, meshes.clearance[suit_index]);
 
     std::array<SDL_FColor, 4> const base_palette =
         model == SuitModel::k_mesh ? suitMeshPalette(armor_color, body_color, effect_color)

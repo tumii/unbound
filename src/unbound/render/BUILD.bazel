@@ -2464,7 +2464,6 @@ cc_library(
         "//unbound/modelling:weapon",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
-        "//unbound/state:debug",
         "//unbound/state:deployable",
         "//unbound/state:flag",
     ],

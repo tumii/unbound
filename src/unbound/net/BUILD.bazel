@@ -315,6 +315,7 @@ cc_test(
         "//maps:testbed_fpsmap",
     ],
     deps = [
+        "//unbound/common:angle",
         ":game_events",
         ":messages",
         ":net",
