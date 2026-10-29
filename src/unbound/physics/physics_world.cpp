@@ -910,7 +910,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     // Aerodynamic drag always applies (even grounded), independent of
     // ground friction: quadratic in speed, suit-dependent coefficient.
-    Vec3<Acceleration> const air_drag_accel = airDragAccel(suit_row.air_drag, prev_v);
+    Vec3<Acceleration> const air_drag_accel = airDragAccel(suit::airDrag(suit_row), prev_v);
     accel = accel + air_drag_accel;
 
     // Euler integration, now dimensionally checked: Speed + Acceleration *

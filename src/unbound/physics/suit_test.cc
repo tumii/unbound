@@ -2,9 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <numbers>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
@@ -150,7 +153,7 @@ TEST(SuitTest, DashOverchargeOrdersSuitsByCostOverRegen) {
 // --- airDragAccel (entity.hpp): one formula over a drag coefficient. ---
 
 TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
-    PerMilliMeterF64 const air_drag = suit::describe(suit::SuitType::k_light).air_drag;
+    PerMilliMeterF64 const air_drag = suit::airDrag(suit::describe(suit::SuitType::k_light));
     Vec3<Speed> const velocity{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
     Speed const speed = magnitude(velocity);
     Vec3<Acceleration> const expected = velocity * (-air_drag * speed);
@@ -164,7 +167,7 @@ TEST(PhysicsEntityTest, AirDragAccelMatchesDirectFormula) {
 TEST(PhysicsEntityTest, AirDragAccelIsZeroAtRest) {
     Vec3<Speed> const rest{0.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
     Vec3<Acceleration> const a =
-        airDragAccel(suit::describe(suit::SuitType::k_heavy).air_drag, rest);
+        airDragAccel(suit::airDrag(suit::describe(suit::SuitType::k_heavy)), rest);
     EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.x);
     EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.y);
     EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), a.z);
@@ -179,7 +182,7 @@ TEST(PhysicsEntityTest, AirDragAccelIsZeroForZeroCoefficient) {
 }
 
 TEST(PhysicsEntityTest, AirDragAccelOpposesVelocityAndScalesWithSpeedSquared) {
-    PerMilliMeterF64 const c = suit::describe(suit::SuitType::k_medium).air_drag;
+    PerMilliMeterF64 const c = suit::airDrag(suit::describe(suit::SuitType::k_medium));
     Vec3<Speed> const v{3000.0 * mm / s, -1000.0 * mm / s, 500.0 * mm / s};
     Vec3<Acceleration> const a = airDragAccel(c, v);
     Speed const speed = magnitude(v);
@@ -214,7 +217,7 @@ TEST(SuitTest, ThrustAccelIsThrusterForceOverMass) {
 TEST(SuitTest, GroundFrictionCoeffFollowsTheDocumentedFormula) {
     for (suit::SuitType const t : k_all_suits) {
         PerSecondF64 const expected =
-            (k_run_accel - suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed) /
+            (k_run_accel - suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed) /
             k_run_top_speed;
         EXPECT_QUANTITY_NEAR(expected, groundFrictionCoeff(t), 1e-9 * expected) << suit::name(t);
     }
@@ -222,8 +225,9 @@ TEST(SuitTest, GroundFrictionCoeffFollowsTheDocumentedFormula) {
 
 TEST(SuitTest, FrictionPlusDragAtTopSpeedBalancesRunAccel) {
     for (suit::SuitType const t : k_all_suits) {
-        Acceleration const resist = groundFrictionCoeff(t) * k_run_top_speed +
-                                    suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed;
+        Acceleration const resist =
+            groundFrictionCoeff(t) * k_run_top_speed +
+            suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed;
         EXPECT_QUANTITY_NEAR(k_run_accel, resist, 1e-9 * k_run_accel) << suit::name(t);
     }
 }
@@ -244,6 +248,93 @@ TEST(SuitTest, EyeHeightIsTheModellingEyeHeightAboveMidHeightAndBelowCapsuleTop)
             << suit::name(t);
         EXPECT_GT(eyeHeightMm(t), suitCapsule(t).heightMm() * 0.5) << suit::name(t);
         EXPECT_LT(eyeHeightMm(t), suitCapsule(t).heightMm()) << suit::name(t);
+    }
+}
+
+// --- skiTerminalSpeed: root of a v^2 + f v = g sin(theta). ---
+
+constexpr std::array<double, 4> k_interior_slope_degrees{10.0, 20.0, 30.0, 45.0};
+
+std::array<double, 6> slopeSines() {
+    std::array<double, 6> sines{};
+    sines[0] = 0.0;
+    for (std::size_t i = 0; i < k_interior_slope_degrees.size(); ++i) {
+        sines[i + 1] = std::sin(k_interior_slope_degrees[i] * std::numbers::pi / 180.0);
+    }
+    sines[5] = 1.0;
+    return sines;
+}
+
+TEST(SkiTerminalSpeedTest, IsZeroOnLevelGroundForBothModes) {
+    for (suit::SuitType const t : k_all_suits) {
+        EXPECT_QUANTITY_EQ(0.0 * m / s, skiTerminalSpeed(t, 0.0, true)) << suit::name(t);
+        EXPECT_QUANTITY_EQ(0.0 * m / s, skiTerminalSpeed(t, 0.0, false)) << suit::name(t);
+    }
+}
+
+TEST(SkiTerminalSpeedTest, SolvesTheBalanceOfDragFrictionAndGravity) {
+    for (suit::SuitType const t : k_all_suits) {
+        PerMilliMeterF64 const a = suit::airDrag(suit::describe(t));
+        for (double const sine : slopeSines()) {
+            if (sine == 0.0) continue;
+            for (bool const omni : {true, false}) {
+                Speed const v = skiTerminalSpeed(t, sine, omni);
+                PerSecondF64 const f = omni ? k_ski_friction_coeff : 0.0 / s;
+                Acceleration const pull = k_gravity * sine;
+                Acceleration const resist = a * v * v + f * v;
+                EXPECT_GE(v, 0.0 * m / s);
+                EXPECT_QUANTITY_NEAR(pull, resist, pull * 1e-9)
+                    << suit::name(t) << " sin " << sine << " omni " << omni;
+            }
+        }
+    }
+}
+
+TEST(SkiTerminalSpeedTest, StrictlyIncreasesWithSlopeAndOmniStaysBelowSteered) {
+    for (suit::SuitType const t : k_all_suits) {
+        std::array<double, 6> const sines = slopeSines();
+        for (bool const omni : {true, false}) {
+            for (std::size_t i = 1; i < sines.size(); ++i) {
+                EXPECT_LT(skiTerminalSpeed(t, sines[i - 1], omni),
+                          skiTerminalSpeed(t, sines[i], omni))
+                    << suit::name(t) << " sin " << sines[i] << " omni " << omni;
+            }
+        }
+        for (std::size_t i = 1; i < sines.size(); ++i) {
+            EXPECT_LT(skiTerminalSpeed(t, sines[i], true), skiTerminalSpeed(t, sines[i], false))
+                << suit::name(t) << " sin " << sines[i];
+        }
+    }
+}
+
+TEST(SkiTerminalSpeedTest, SteeredOnAVerticalIsTheFreeFallTerminalSpeed) {
+    for (suit::SuitType const t : k_all_suits) {
+        Speed const free_fall = sqrt(k_gravity / suit::airDrag(suit::describe(t)));
+        Speed const v = skiTerminalSpeed(t, 1.0, false);
+        EXPECT_QUANTITY_NEAR(free_fall, v, free_fall * 1e-9) << suit::name(t);
+    }
+}
+
+TEST(SkiTerminalSpeedTest, LessDragGivesAGreaterTerminalSpeedOnEverySlope) {
+    std::array<suit::SuitType, 3> by_drag_descending = k_all_suits;
+    std::sort(by_drag_descending.begin(), by_drag_descending.end(),
+              [](suit::SuitType x, suit::SuitType y) {
+                  return suit::airDrag(suit::describe(x)) > suit::airDrag(suit::describe(y));
+              });
+    for (double const sine : slopeSines()) {
+        if (sine == 0.0) continue;
+        for (bool const omni : {true, false}) {
+            for (std::size_t i = 1; i < by_drag_descending.size(); ++i) {
+                suit::SuitType const more = by_drag_descending[i - 1];
+                suit::SuitType const less = by_drag_descending[i];
+                // The contract orders only distinct drags.
+                if (suit::airDrag(suit::describe(more)) == suit::airDrag(suit::describe(less))) {
+                    continue;
+                }
+                EXPECT_LT(skiTerminalSpeed(more, sine, omni), skiTerminalSpeed(less, sine, omni))
+                    << suit::name(more) << " vs " << suit::name(less) << " sin " << sine;
+            }
+        }
     }
 }
 

@@ -35,7 +35,9 @@ struct SuitDescription {
     I32 dash_energy_cost;  ///< energy one dash spends; its share of `energy` rises with the suit
                            ///< (see `k_suits`)
     U8 thruster_count;
-    PerMilliMeterF64 air_drag;  ///< times speed times velocity gives the drag deceleration
+    /// The suit's air drag force relative to the light suit's; the drag deceleration it causes is
+    /// `airDrag` (suits.hpp), which divides by mass. > 0.
+    U8 relative_air_drag;
     WeaponCapacity capacity;
     U8 grenades;  ///< grenade pouch size
     /// Time from a weapon-slot switch until the new slot may fire; also the swap animation's
