@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
@@ -18,6 +19,7 @@
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/killcam.hpp"
+#include "src/unbound/shell/match_summary.hpp"
 #include "src/unbound/shell/requests.hpp"
 #include "src/unbound/shell/routing.hpp"
 #include "src/unbound/shell/screen_state.hpp"
@@ -43,6 +45,7 @@ struct ShellState {
     ControlsState controls;
     AssemblyState assembly;
     RequestState request_ids;
+    MatchSummaryScreenState match_summary;
     Slice active_slice{};
     /// The resolved colours for the local viewer: built by makeShellState, refreshed by stepShell
     /// (refreshColorPalette, rebuilt only when the config's colour settings or the viewer change).
@@ -137,6 +140,13 @@ struct FrameLabels {
     std::uint8_t chat_own_team = 0;   ///< the viewer's team for the chat colours
     /// The open voice menu, ui::voiceMenuView of RoutingState::voice_menu; nullopt while closed.
     std::optional<ui::VoiceMenuView> voice_menu;
+    /// The summary screen's tag to draw: MatchSummaryScreenState::shown when matchSummaryDrawn
+    /// holds over this frame's gates (Tab held, settings, loadout screen, chat, app mode, the
+    /// after-death view), else null.
+    std::shared_ptr<MatchSummaryTag const> match_summary;
+    bool match_summary_focused = false;  ///< MatchSummaryScreenState::focused
+    /// Award highlights may start: not a replay session and the match phase is not k_live.
+    bool highlights_allowed = false;
 };
 
 /// \brief One frame's results for the app to act on.
@@ -213,6 +223,10 @@ struct ShellOutputs {
 ///      updateDeath's request and, while death.death_zoom is set, the zoom-out camera
 ///      ui::deathZoomPose(start, top view, now - started_ns), the top view being the one
 ///      assembleFrame gets), endFunnelFrame.
+///   The summary screen (observeMatchSummaries) is folded last in the frame top, before routing;
+///   ToggleMatchSummary and CloseMatchSummary apply toggleMatchSummary / closeMatchSummary, and
+///   panels.match_summary_focused follows the screen's focus for routing, the relative mouse and
+///   the controls.
 ///   5. updateHotReload (a changed spectator layout ends the HUD drags); advanceSubTick at the
 ///      frame's time scale; stepSpectatorCamera toward the follow camera on its target
 ///      (followCameraPose); the announce and event-log feeds; assembleFrame (context.match null:
