@@ -506,6 +506,14 @@ Settings: two real machines on a LAN where possible, else `--host` + `--connect 
 - P-NET-15 Kick: joiner in game, host types `/kick <joiner name>`. Correct: the joiner sees "<ip>:<port> ended the session", "you were kicked", "close the window to quit" over the frozen frame, noticeable at 720p; the Escape menu still opens; closing the window quits.
 - P-NET-16 Chat cooldown (joiner): Y, send "1", reopen at once: prefix `all (wait 1 s):` greyed, typed text kept and readable (also over bright sky or snow), Enter keeps it; after the countdown Enter sends. Send again within the next second: next wait shows 2 s. Wait more than twice the shown wait: back to 1 s. Repeat with team chat (U). Note how much the field shifts sideways when the prefix grows. Wrong: lines go out back to back. Over: a line sent right after the countdown draws "chat blocked, wait 1 s" from the server more than rarely, or the field cannot be typed into while greyed.
 - P-NET-17 Team backlog: host on team 1 (tdm) sends a team line; a friend connects, picks team 1 and spawns: the friend sees the team line after spawning. With the friend on team 2: never.
+- P-NET-18 Host look seen by a joiner (map `testbed`, tdm, bots off, 3D first person; `./play --host` plus `./play --connect <host IP>` (127.0.0.1 from a second instance is enough); `kill_cam`, `spectator_rewind_buffer` on, `respawn_delay_s` 3; opposite teams, 20 to 30 m apart). The host turns slowly once around, looks fully up and down, holds the wrist laser; repeat with the joiner in third person.
+  - Correct: head, gun and arms turn and pitch with the host, the beam points where it aims. Accepted: a fast 180° flick reads as a few steps (issue 26-10-29-16).
+  - Wrong: the host faces one world direction whatever it does. Over: it snaps between two headings at a steady rhythm.
+- P-NET-19 Plume direction seen by a joiner (same setup): the host, airborne, holds jet alone (exhaust down), with forward (backwards), with strafe left (to its right), with jet down (upwards); the plume goes out on release. Compare with the host's view of the joiner doing the same.
+  - Wrong: the exhaust always points down, or toward the thrust. Over: it swings between two directions on steady keys, or flickers.
+- P-NET-20 Kill-cam from the host's eyes (same setup): the host kills the joiner with the disc launcher from about 20 m, facing it, jetting forward. The joiner's kill-cam shows the host's first person looking at the joiner, the disc leaving toward it. Wrong: a view along a fixed world direction.
+- P-NET-21 Dedicated server, two joiners: `./play --serve`, two clients on opposite teams; repeat P-NET-18 to 20 between them.
+- P-NET-22 Teammate enemy information: host and joiner on one team, bots on; the host faces a bot at 50 m the joiner cannot see. The joiner gets the bot's corners from the host's sight. Wrong: corners only when the host faces world +x.
 
 ## MOD Server, modes, tutorial
 - P-MOD-01 Duel (`game_mode = duel`, `bots = 0`, two machines): both walk team, loadout, spawn; both get a body and the round goes live.
@@ -707,6 +715,7 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-REP-13 Kill-cam slow motion as a joiner (`--connect` to a host, killed by the host's disc): same slowdown as P-REP-12, with the slowest moment at the host's shot (Wrong: the whole kill-cam at 25 %, or no slowdown at all: the fatal round was missed, see issue 26-10-11-05).
 - P-REP-14 Replay presentation: `/record start high`, do the P-NET-11 actions against a bot, stop, `./play --replay replays/<file>`: the same dash flash, shield shell, damage ring direction, swap motion, spin direction and flying hook as live; scrub back over a dash: the flash shows again (Wrong: effects missing in playback, or stuck on after the scrub). A format 1 recording is rejected with an error, not played.
 - P-REP-15 Rubber in replays (record a rubber throw, play back at 25 %): patch paint and blink as live, bounce on it as live.
+- P-REP-16 Replay plumes: on the host `/record start`, repeat P-NET-19 with a joiner, `/record stop`, then `./play --replay replays/<file>`: plumes point as live, for both agents (Wrong: straight down for everyone). A recording from before snapshot format 70 is refused with an error.
 
 ## SHELL Frame shell (key routing, screens, cameras)
 

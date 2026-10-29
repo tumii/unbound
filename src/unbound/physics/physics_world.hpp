@@ -97,6 +97,8 @@ struct AgentStep {
 ///   constants and the derived free functions of kinematics/suit.hpp (`thrustAccel`,
 ///   `groundFrictionCoeff`, `dashImpulse`, `dashOverchargeNs`, `suitCapsule`). The returned state
 ///   keeps `prev.spawn.suit_type`.
+/// \todo ISSUE 26-10-29-20 step() contract: ego-frame axes, slice left/right sign, stored-normal
+/// rounding
 /// \pre `prev.spawn.suit_type` is a valid suit (not `k_count`); `now` is the tick this step
 ///   produces (the previous world tick plus one tick).
 /// \detail `input` holding `PlayerIntents` DECIDES this tick's actions from them (everything

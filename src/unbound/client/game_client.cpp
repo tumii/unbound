@@ -160,6 +160,7 @@ void GameClient::rememberCarried(WorldState const& source) {
     }
 }
 
+// ISSUE 26-10-29-16 Remote look steps at the snapshot rate on a joined client
 void GameClient::applyCarriedRemotes() {
     for (PlayerState& agent : m_world.agents) {
         if (agent.spawn.agent_id == m_local_agent_id) continue;

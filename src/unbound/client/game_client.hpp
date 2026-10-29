@@ -192,6 +192,7 @@ class GameClient {
     ///   hit tick), a hit's direction approximated from the velocity it lost unless the client's
     ///   own prediction produced that hit, and the ski and support values of its neutral-input
     ///   prediction. Nothing extra rides the wire.
+    /// \todo ISSUE 26-10-29-17 Remote ski dish, ski lock and attach visuals on a joined client
     [[nodiscard]] WorldPresentation const& presentation() const { return m_presentation; }
 
     TickPoint tick() const { return m_world.tick; }
