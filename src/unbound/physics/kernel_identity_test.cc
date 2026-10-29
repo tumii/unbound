@@ -47,7 +47,7 @@ namespace unbound {
 namespace {
 
 // ISSUE 26-10-25-09 The kernel identity scenario never pulls on an attached rope
-constexpr std::uint64_t k_kernel_identity_hash = 0x07b4a1fe8045f577ULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xcb6a087b247c8527ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;

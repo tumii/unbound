@@ -26,7 +26,7 @@ TEST(DescribeTest, EachRowKeepsTheDocumentedInvariants) {
         EXPECT_GT(d.radius, 0.0 * mm) << d.name;
         EXPECT_GT(d.energy, 0) << d.name;
         EXPECT_GT(d.energy_regen_per_second, 0) << d.name;
-        EXPECT_GT(d.air_drag, 0.0 / mm) << d.name;
+        EXPECT_GT(d.relative_air_drag, 0) << d.name;
         EXPECT_GT(d.height, 2.0 * d.radius) << d.name;
         EXPECT_GT(d.dash_energy_cost, 0) << d.name;
         EXPECT_LE(d.dash_energy_cost, d.energy) << d.name;
@@ -102,6 +102,55 @@ TEST(WeaponPositionCountTest, EqualsTheSumOfTheCapacityCounts) {
 TEST(WeaponPositionCountTest, StrictlyIncreasesLightMediumHeavy) {
     EXPECT_LT(weaponPositionCount(SuitType::k_light), weaponPositionCount(SuitType::k_medium));
     EXPECT_LT(weaponPositionCount(SuitType::k_medium), weaponPositionCount(SuitType::k_heavy));
+}
+
+// --- airDrag: drag force relative to the light suit, over mass. ---
+
+double ratio(PerMilliMeterF64 a, PerMilliMeterF64 b) {
+    return (a / b).numerical_value_in(mp_units::one);
+}
+
+TEST(AirDragTest, EveryRowFollowsTheDocumentedFormula) {
+    for (SuitType const t : k_all) {
+        SuitDescription const& d = describe(t);
+        PerMilliMeterF64 const expected =
+            k_air_drag_per_relative * static_cast<double>(d.relative_air_drag) *
+            (k_air_drag_reference_mass / d.mass).numerical_value_in(mp_units::one);
+        EXPECT_NEAR(ratio(airDrag(d), expected), 1.0, 1e-12) << d.name;
+        EXPECT_GT(airDrag(d), 0.0 / mm) << d.name;
+    }
+}
+
+TEST(AirDragTest, CoefficientTimesMassOverRelativeDragIsEqualAcrossRows) {
+    auto force_per_relative = [](SuitDescription const& d) {
+        return airDrag(d) * d.mass / static_cast<double>(d.relative_air_drag);
+    };
+    auto const first = force_per_relative(describe(k_all[0]));
+    for (SuitType const t : k_all) {
+        EXPECT_NEAR((force_per_relative(describe(t)) / first).numerical_value_in(mp_units::one),
+                    1.0, 1e-12)
+            << name(t);
+    }
+}
+
+TEST(AirDragTest, DoublingMassHalvesItAndDoublingRelativeDragDoublesIt) {
+    for (SuitType const t : k_all) {
+        SuitDescription heavier = describe(t);
+        heavier.mass = 2.0 * heavier.mass;
+        EXPECT_NEAR(ratio(airDrag(heavier), airDrag(describe(t))), 0.5, 1e-12) << name(t);
+        SuitDescription draggier = describe(t);
+        draggier.relative_air_drag = static_cast<U8>(2 * draggier.relative_air_drag);
+        EXPECT_NEAR(ratio(airDrag(draggier), airDrag(describe(t))), 2.0, 1e-12) << name(t);
+    }
+}
+
+TEST(AirDragTest, RelativeDragOneAtTheReferenceMassIsExactlyTheBase) {
+    for (SuitType const t : k_all) {
+        SuitDescription row = describe(t);
+        row.relative_air_drag = 1;
+        row.mass = k_air_drag_reference_mass;
+        EXPECT_EQ(airDrag(row), k_air_drag_per_relative) << name(t);
+    }
 }
 
 }  // namespace
