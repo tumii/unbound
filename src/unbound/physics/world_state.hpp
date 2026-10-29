@@ -15,12 +15,13 @@ namespace unbound {
 /// \detail A side channel that never affects the returned WorldState (the replay path passes
 ///   nullptr). `started_ns` is steady_clock since its epoch at entry (the clock profile::nowNs
 ///   reads). The nine phases are consecutive, in this order, and sum to `total_ns` exactly:
-///   solids (worldSolids), agents (agent steps, melee events, fired spawns), projectiles,
-///   collisions (melee hits, projectile, shockwave and agent collisions), tethers_mines (grapple
-///   tethers, mine pass, bounds cull), explosions (projectile blasts, mine chain, expiry),
-///   deployables (shield regen, destroyed events, prune), flags (the flag pass), finish (deaths,
-///   presentation, debug samples, agent prune). Every phase is >= 0. `agent_count` and
-///   `projectile_count` are the returned world's sizes.
+///   solids (worldSolids), agents (agent steps, melee events, fired spawns), projectiles (the
+///   marker pass, wrist-laser marks included, then the projectile step), collisions (melee hits,
+///   projectile, shockwave and agent collisions), tethers_mines (grapple tethers, mine pass, bounds
+///   cull), explosions (projectile blasts, mine chain, expiry), deployables (shield regen,
+///   destroyed events, prune), flags (the flag pass), finish (deaths, presentation, debug samples,
+///   agent prune). Every phase is >= 0. `agent_count` and `projectile_count` are the returned
+///   world's sizes.
 struct WorldStepTiming {
     std::int64_t started_ns = 0;
     std::int64_t solids_ns = 0;
@@ -205,7 +206,10 @@ struct WorldStepTiming {
 ///   tick's shot recoil) before the part's own sweep, so the targets its caught-up path met,
 ///   bounces included, are pushed at the produced tick. The recoil and the pushes both change
 ///   velocities at the produced tick.
-/// \detail The marker pass first sets every agent's `look.laser_mark`: for an agent with armor > 0
+/// \detail The marker pass runs after the agent step and before the projectile step, the damage
+///   passes and the death prune, so a surviving agent's `look.laser_mark` may name an agent that
+///   is killed and pruned later in the same tick. It first sets every agent's `look.laser_mark`:
+///   for an agent with armor > 0
 ///   and laserShown, laserRayAgent(the pass's agents, map, its own id, eyePoint,
 ///   aimDirFromViewAngles, k_marker_laser_range_mm, k_marker_laser_solid_step_mm); empty for every
 ///   other agent. All queries read the agents as the pass found them. Then the marker turrets

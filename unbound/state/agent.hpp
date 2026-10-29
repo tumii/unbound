@@ -60,8 +60,9 @@ struct AgentLook {
     /// The agent this agent's wrist laser rests on this tick: the first agent hit by its laser
     ///   ray (any team; never itself), empty while the laser is not shown (`laserShown`), the
     ///   agent is dead, or the ray ends on a solid or nothing. Written by stepWorld's marker pass
-    ///   from this tick's post-step agents; replicated, so every viewer and the server read the
-    ///   same mark.
+    ///   from this tick's post-step agents, before projectiles, damage and the death prune, so it
+    ///   may name an agent killed and pruned later in the same tick; replicated, so every viewer
+    ///   and the server read the same mark.
     std::optional<std::uint64_t> laser_mark;
 };
 

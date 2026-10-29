@@ -146,6 +146,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `AgentSpawn::team_id`, `DeployableSpawn::team_id` and
 /// `ProjectileSpawn::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
+/// a `AgentLive::look.laser_mark` presence byte other than 0/1,
 /// a decoded `AgentLive::look.view_pitch` or
 /// `AgentLive::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded

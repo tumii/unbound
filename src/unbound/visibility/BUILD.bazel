@@ -1,8 +1,8 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # What a side senses of its enemies and the knowledge update over it. Pure; reads the tracking
-# lasers from the replicated marks (laser_mark, marked_agent) and casts none. render and overview never depend on it: they read
-# //unbound/kinematics:knowledge.
+# lasers from the replicated marks (laser_mark, marked_agent) and casts none. render and
+# overview never depend on it: they read //unbound/kinematics:knowledge.
 cc_library(
     name = "knowledge",
     srcs = ["knowledge.cpp"],
