@@ -22,7 +22,9 @@ constexpr double k_smooth_ms = 10.0;
 constexpr double k_pause_ramp_ms = 5.0;
 
 constexpr double k_jet_freq_hz = 65.0;
-constexpr double k_attach_freq_hz = 110.0;
+constexpr double k_attach_freq_hz = 98.0;
+constexpr double k_attach_cutoff_hz = 350.0;
+constexpr double k_attach_gain = 0.10;
 constexpr double k_loop_amplitude = 0.25;
 constexpr double k_loop_attack_ms = 40.0;
 constexpr double k_loop_release_ms = 120.0;
@@ -191,7 +193,11 @@ double LoopVoice::nextSample(double smooth) {
         }
         case LoopKind::k_attach: {
             m_phase = advance(m_phase, k_attach_freq_hz * m_pitch, m_sample_rate);
-            return (std::sin(m_phase) * 0.7 + std::sin(m_phase * 2.0) * 0.2) * k_loop_amplitude;
+            double const raw =
+                std::sin(m_phase) + 0.35 * std::sin(2.0 * m_phase) + 0.12 * std::sin(3.0 * m_phase);
+            return m_filter.process(FilterKind::k_lowpass, raw, k_attach_cutoff_hz, 0.707,
+                                    m_sample_rate) *
+                   k_attach_gain;
         }
         case LoopKind::k_ski: {
             m_phase = advance(m_phase, k_ski_freq_hz * m_pitch, m_sample_rate);

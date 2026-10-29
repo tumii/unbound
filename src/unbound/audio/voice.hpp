@@ -63,17 +63,18 @@ class OneShotVoice {
 /// \detail Its {left,right} gain follows setPlacement per sample with a 10 ms one-pole starting
 ///   from silence. setPitchFactor sets the target pitch multiplier (tape speed magnitude x
 ///   Doppler; values <= 0 count as k_playback_rate_min), followed with the same one-pole; the
-///   attach hum additionally rises with loopPitchScale(carve_work). k_spin: setSpinLevels sets the
-///   target level of rotor 0 and rotor 1 (each clamped to [0, 1]); spinLevel(i) follows its target
-///   with the 10 ms one-pole and has no ramp of its own (the sim's state is the ramp); rotor i's
-///   pitch and gain follow spinLevel(i); only spinRotorCount(weapon) rotors sound (rotor 1 is
-///   ignored for s and m); k_spin has no attack/release envelope of its own (its gain is its rotor
-///   levels). finished(): for k_spin, releasing() and every sounding rotor's level
-///   below 1e-4; for every other kind, releasing() and the envelope at 0. spinLevel(i) is 0 for
-///   every other kind and for i >= spinRotorCount(weapon). `weapon` names the chaingun (k_spin) or
-///   the round (k_flyby, its timbre by weapon::projectile; k_launcher_grenade has k_grenade's
-///   timbre) and is ignored otherwise. attack()
-///   revives a releasing voice without resetting its phase.
+///   attach hum additionally rises with loopPitchScale(carve_work). The attach hum is a
+///   low-passed tone whose peak level is below the ski loop's and below the jet's. k_spin:
+///   setSpinLevels sets the target level of rotor 0 and rotor 1 (each clamped to [0, 1]);
+///   spinLevel(i) follows its target with the 10 ms one-pole and has no ramp of its own (the sim's
+///   state is the ramp); rotor i's pitch and gain follow spinLevel(i); only spinRotorCount(weapon)
+///   rotors sound (rotor 1 is ignored for s and m); k_spin has no attack/release envelope of its
+///   own (its gain is its rotor levels). finished(): for k_spin, releasing() and every sounding
+///   rotor's level below 1e-4; for every other kind, releasing() and the envelope at 0.
+///   spinLevel(i) is 0 for every other kind and for i >= spinRotorCount(weapon). `weapon` names the
+///   chaingun (k_spin) or the round (k_flyby, its timbre by weapon::projectile; k_launcher_grenade
+///   has k_grenade's timbre) and is ignored otherwise. attack() revives a releasing voice without
+///   resetting its phase.
 /// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 class LoopVoice {
    public:
