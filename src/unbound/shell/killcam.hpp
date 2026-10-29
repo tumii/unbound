@@ -26,6 +26,9 @@ inline constexpr NanosecondI64 k_killcam_lead_respawn_margin_ns = 1'000'000'000 
 inline constexpr std::int64_t k_death_prompt_blink_half_period_ns = 250'000'000;
 /// \brief How long after the death the kill-cam runs on (the death needs a moment on screen).
 inline constexpr std::int64_t k_killcam_tail_ns = 500'000'000;
+
+/// \brief How far before its moment a highlight starts replaying.
+inline constexpr NanosecondI64 k_highlight_lead_ns = 3'000'000'000 * ns;
 /// \brief How long the shell waits after the local body disappeared for an active kill-cam before
 ///   it lands the death as `afterDeathView` says instead (the kill event rides the reliable stream
 ///   and may trail the snapshot by a few ticks).
