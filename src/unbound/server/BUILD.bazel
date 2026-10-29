@@ -382,6 +382,29 @@ cc_test(
     ],
 )
 
+# Smoke test: a wrist-laser mark credits spotting when the marked enemy grabs the spotter's flag.
+cc_test(
+    name = "laser_spotting_smoke_test",
+    srcs = ["laser_spotting_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world",
+        "//unbound/common:angle",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "//unbound/game:match_phase",
+        "//unbound/kinematics:suit",
+        "//unbound/kinematics:weapon_pose",
+        "//unbound/state:agent",
+        "//unbound/state:controls",
+        "//unbound/state:flag",
+        "//unbound/state:match_stats",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # GameServer's voice-line admission, rate limit and recipients.
 cc_test(
     name = "game_server_voice_test",
