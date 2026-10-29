@@ -110,6 +110,67 @@ std::optional<int> runAndWait(std::string const& exe_path, std::vector<std::stri
     return result;
 }
 
+TrackedChild::TrackedChild(std::uint64_t pid, void* handle)
+    : m_pid(pid), m_handle(handle), m_done(false) {}
+
+TrackedChild::TrackedChild(TrackedChild&& other) noexcept
+    : m_pid(other.m_pid), m_handle(other.m_handle), m_done(other.m_done) {
+    other.m_handle = nullptr;
+    other.m_done = true;
+}
+
+std::uint64_t TrackedChild::pid() const { return m_pid; }
+
+TrackedChild& TrackedChild::operator=(TrackedChild&& other) noexcept {
+    if (this == &other) return *this;
+    if (m_handle != nullptr) ::CloseHandle(static_cast<HANDLE>(m_handle));
+    m_pid = other.m_pid;
+    m_handle = other.m_handle;
+    m_done = other.m_done;
+    other.m_handle = nullptr;
+    other.m_done = true;
+    return *this;
+}
+
+TrackedChild::~TrackedChild() {
+    if (m_handle != nullptr) ::CloseHandle(static_cast<HANDLE>(m_handle));
+}
+
+bool TrackedChild::running() {
+    if (m_done || m_handle == nullptr) return false;
+    if (::WaitForSingleObject(static_cast<HANDLE>(m_handle), 0) == WAIT_TIMEOUT) return true;
+    m_done = true;
+    return false;
+}
+
+void TrackedChild::terminate() {
+    if (!running()) return;
+    ::TerminateProcess(static_cast<HANDLE>(m_handle), 1);
+}
+
+void TrackedChild::kill() {
+    if (!running()) return;
+    ::TerminateProcess(static_cast<HANDLE>(m_handle), 1);
+    ::WaitForSingleObject(static_cast<HANDLE>(m_handle), INFINITE);
+    m_done = true;
+}
+
+std::optional<TrackedChild> spawnTracked(std::string const& exe_path,
+                                         std::vector<std::string> const& args) {
+    std::wstring cmd = widen(windowsCommandLine(exe_path, args));
+    std::wstring const exe = widen(exe_path);
+
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    BOOL const ok =
+        ::CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
+                         CREATE_NEW_CONSOLE | CREATE_NEW_PROCESS_GROUP, nullptr, nullptr, &si, &pi);
+    if (!ok) return std::nullopt;
+    ::CloseHandle(pi.hThread);
+    return TrackedChild(static_cast<std::uint64_t>(pi.dwProcessId), pi.hProcess);
+}
+
 void openUrl(std::string const& url) {
     ensureComInitialized();
     (void)::ShellExecuteW(nullptr, L"open", widen(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
