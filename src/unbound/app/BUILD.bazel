@@ -1367,7 +1367,6 @@ cc_test(
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
-        "//unbound/state:debug",
         "//unbound/state:events",
         "//unbound/state:rules",
         "//unbound/test_support:quantity_matchers",

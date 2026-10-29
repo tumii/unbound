@@ -33,7 +33,6 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
-#include "unbound/state/debug.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
 
@@ -241,8 +240,9 @@ struct ThrusterDemand {
 /// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
 /// \pre `board_up` unit.
 /// \detail By case, first match:
-///   - `state.live.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
-///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
+///   - `state.live.body.jetting`: lit; exhaust `-normalized(state.live.body.jet_thrust_dir)` when
+///     its squared length exceeds 0.25 (a stored unit direction, renormalized so the exhaust is
+///     unit despite the storage grid), else `(0, 0, -1)`.
 ///   - `presentation.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
 ///   `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
 ///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
@@ -255,7 +255,6 @@ struct ThrusterDemand {
 ///   call that reads it.
 [[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
                                             unbound::AgentPresentation const& presentation,
-                                            unbound::PlayerDebugInfo const& debug,
                                             unbound::Vec3<double> const& board_up);
 
 /// \brief One pod as drawn: centre (mm, world), unit exhaust axis (world), whether it fires.
@@ -274,18 +273,18 @@ struct ThrusterPodPoses {
 };
 
 /// \brief The orbs of `state` posed on the drawn torso, with the firing rule's outcome.
-/// \pre `aim.frame` unit; every field of `motion` finite; `debug` is `state`'s force breakdown of
-///   the current tick; `clearance` is `buildThrusterClearance(state.spawn.suit_type, ...)`.
+/// \pre `aim.frame` unit; every field of `motion` finite; `clearance` is
+/// `buildThrusterClearance(state.spawn.suit_type, ...)`.
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
 ///   state, aim, now, motion)` places every non-arm part on, so a pod rides its bone exactly as
 ///   the pack (on `k_chest`) and the shins do; only the heading of `aim.frame` matters, as for
 ///   `torsoSkeletonPose`. `count = suitThrusters(state.spawn.suit_type).size()`; orb `i` (`spec`,
 ///   bone `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
 ///   state.spawn.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward,
-///   F.up`; with `D = thrusterDemand(state, debug, torso.bones[k_right_foot].up)` (the foot's up is
-///   the board's) and `fires = thrusterFiring(state.spawn.suit_type, clearance, inputs,
-///   detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit, k_thruster_flame_length_mm)`,
-///   `pods[i] = {center_mm, fires[i].axis, fires[i].firing}`.
+///   F.up`; with `D = thrusterDemand(state, presentation, torso.bones[k_right_foot].up)` (the
+///   foot's up is the board's) and `fires = thrusterFiring(state.spawn.suit_type, clearance,
+///   inputs, detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit,
+///   k_thruster_flame_length_mm)`, `pods[i] = {center_mm, fires[i].axis, fires[i].firing}`.
 ///   Consequence: each chest orb's centre, expressed in
 ///   the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
 ///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
@@ -294,14 +293,13 @@ struct ThrusterPodPoses {
 ///   call that reads it.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                                 unbound::AgentPresentation const& presentation,
-                                                unbound::PlayerDebugInfo const& debug,
                                                 unbound::WeaponAim const& aim,
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
 /// \brief Thruster orbs (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
-///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, debug, aim, motion,
-///   meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
+///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, presentation, aim,
+///   motion, meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
 ///   meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb` of the suit's orb radius) with
 ///   forward `axis`, in the model's palette (`k_body`, `k_capsule`: `mannequinPalette(armor_color,
 ///   body_color)`; `k_mesh`: `suitMeshPalette(armor_color, body_color, effect_color)`) with its
@@ -320,8 +318,8 @@ struct ThrusterPodPoses {
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
 ///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso. The stalks are
 ///   static parts of the mesh-mode suit (`suitMeshDraws`); no model draws a moving mount.
-/// \pre `aim.frame` unit; every field of `motion` finite. `debug` is `state`'s force breakdown
-///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into.
+/// \pre `aim.frame` unit; every field of `motion` finite. `meshes` filled for the `EntityRenderer`
+/// drawn into.
 /// \todo ISSUE 26-09-05-00 Tune thruster flame, plume and backfire look
 /// \todo ISSUE 26-09-28-05 Jet flames pass through the suit own limbs and weapons
 /// \todo ISSUE 26-10-01-01 Close plate contract and test gaps
@@ -329,10 +327,9 @@ struct ThrusterPodPoses {
 ///   call that reads it.
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::AgentPresentation const& presentation,
-                  unbound::PlayerDebugInfo const& debug, unbound::TickPoint now,
-                  unbound::WeaponAim const& aim, SDL_FColor body_color, SDL_FColor armor_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
-                  SuitMeshTable const& meshes);
+                  unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
+                  SDL_FColor armor_color, SDL_FColor effect_color,
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot

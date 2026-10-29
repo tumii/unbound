@@ -46,11 +46,6 @@ constexpr SDL_FColor k_overcharge_shell_color{
 // kinematics/jet_ground_effect.hpp) -- instantaneous per-frame geometry.
 // Deliberately the brightest thing on an agent.
 
-// Below this thrust magnitude the direction is unreliable; fall back to straight up (the common
-// case is thrusting up) -- same threshold and fallback direction the plume uses (inverted,
-// since this names the thrust direction rather than the exhaust one).
-constexpr double k_thruster_min_thrust_mm_per_s2 = 1.0;
-
 // RGB scale of a dark orb's dish colour (the effect colour; alpha kept): with
 // `k_glow_peak_thruster_dish_idle` a faint tint.
 /// \todo ISSUE 26-10-05-07 Thruster orbs, layout search and arm-ready nits
