@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -20,8 +21,10 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -3303,6 +3306,23 @@ TEST(TutorialDirectorPopupTest, TheBoomBlasterBoothQueuesItsPopupOnce) {
     if (HasFatalFailure()) return;
     EXPECT_EQ(popupKind(h), PK::k_boom_blaster);
     expectPopupTextFreeOfBraces(h);
+    std::optional<ui::TutorialPopup> const& p = h.director.view().popup;
+    ASSERT_TRUE(p.has_value());
+    weapon::Shockwave const* row = common::extension<weapon::Shockwave>(W::k_boom_blaster);
+    ASSERT_NE(row, nullptr);
+    std::string const metres = std::to_string(
+        static_cast<long long>(std::floor(row->range.numerical_value_in(mm) / 1000.0)));
+    bool named = false;
+    for (std::size_t at = p->body.find(metres); at != std::string::npos;
+         at = p->body.find(metres, at + 1)) {
+        bool const digit_before =
+            at > 0 && std::isdigit(static_cast<unsigned char>(p->body[at - 1]));
+        std::size_t const end = at + metres.size();
+        bool const digit_after =
+            end < p->body.size() && std::isdigit(static_cast<unsigned char>(p->body[end]));
+        named = named || (!digit_before && !digit_after);
+    }
+    EXPECT_TRUE(named) << "body \"" << p->body << "\" names the row's range " << metres << " m";
     dismissPopup(h, PK::k_boom_blaster);
     EXPECT_EQ(popupKind(h), std::nullopt);
     leaveBooths(h);

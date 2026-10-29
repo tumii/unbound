@@ -259,6 +259,7 @@ cc_test(
         "//src/unbound/server:game_server",
         "//src/unbound/world",
         "//unbound/common:angle",
+        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
