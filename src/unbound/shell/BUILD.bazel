@@ -783,6 +783,7 @@ cc_test(
     srcs = ["loadout_notice_test.cc"],
     deps = [
         ":loadout_notice",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

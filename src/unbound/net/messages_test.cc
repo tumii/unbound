@@ -696,6 +696,39 @@ TEST(MessagesTest, MatchStateOvertimeRoundTripsEveryKind) {
     }
 }
 
+TEST(MessagesTest, MatchStateSuitCapsAndTeamPopulationsRoundTrip) {
+    MatchStateData state;
+    state.suit_cap_thirds = {0, 2, 1};
+    for (std::size_t t = 0; t < state.team_population.size(); ++t) {
+        state.team_population[t] = static_cast<std::uint8_t>(t * 3 + 1);
+    }
+    state.team_population.back() = 255;
+    MatchStateData const round = decodeMatchState(encodeMatchState(state));
+    EXPECT_EQ(round.suit_cap_thirds, state.suit_cap_thirds);
+    EXPECT_EQ(round.team_population, state.team_population);
+}
+
+// The three cap bytes sit right before the team populations, the last field.
+TEST(MessagesTest, MatchStateDecodeRejectsASuitCapByteAboveThree) {
+    MatchStateData state;
+    state.suit_cap_thirds = {3, 3, 3};
+    std::vector<std::byte> const good = encodeMatchState(state);
+    std::size_t const caps_at =
+        good.size() - state.team_population.size() - state.suit_cap_thirds.size();
+    for (std::size_t i = 0; i < 3; ++i) {
+        ASSERT_EQ(good[caps_at + i], std::byte{3}) << "test setup: cap byte " << i;
+        std::vector<std::byte> ok = good;
+        ok[caps_at + i] = std::byte{0};
+        EXPECT_NO_THROW(static_cast<void>(decodeMatchState(ok))) << i;
+        for (int const bad : {4, 255}) {
+            std::vector<std::byte> msg = good;
+            msg[caps_at + i] = static_cast<std::byte>(bad);
+            EXPECT_THROW(static_cast<void>(decodeMatchState(msg)), std::runtime_error)
+                << i << " " << bad;
+        }
+    }
+}
+
 // The overtime byte follows mode_changes; only the suit caps and team populations come after it.
 TEST(MessagesTest, MatchStateDecodeRejectsAnOvertimeByteAtOrPastTheKindCount) {
     MatchStateData state;
