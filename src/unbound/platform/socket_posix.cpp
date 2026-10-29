@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_os.hpp"
 
 namespace unbound::platform {
 

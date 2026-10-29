@@ -43,6 +43,7 @@ cc_library(
     deps = [
         ":fragment",
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
     ],
 )
@@ -187,6 +188,7 @@ cc_test(
         ":fragment",
         ":net",
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -361,6 +363,7 @@ cc_test(
     deps = [
         ":net",
         "//src/unbound/platform:socket",
+        "//src/unbound/platform:socket_os",
         "//src/unbound/platform:socket_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

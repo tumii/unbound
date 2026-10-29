@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 #include "src/unbound/net/fragment.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 
 namespace unbound {
