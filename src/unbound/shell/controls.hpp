@@ -72,7 +72,7 @@ struct ControlsOutput {
 ///   - A change of `in.view->local.has_body` against `prev_ego_has_body` resets the key mapper
 ///     (a key held across a spawn or death does not fire a second edge), then the flag follows.
 ///   - input_live = app::simInputLive(app_mode, panels.settings_open, chat_input_open,
-///     panels.loadout_screen_open, panels.tutorial_dialog_open).
+///     panels.loadout_screen_open || panels.match_summary_focused, panels.tutorial_dialog_open).
 ///     When it is false every level is dropped (all false) for everything below.
 ///   - dropKeyLevels(*in.input_bindings, masked_keys, &levels) before every later use of the
 ///     levels (FOV, preview and laser keys, key mapper): an action bound to a key the voice menu

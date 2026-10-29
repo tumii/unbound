@@ -23,6 +23,7 @@
 #include "src/unbound/shell/hud_weapon_keys.hpp"
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/loadout_notice.hpp"
+#include "src/unbound/shell/match_summary.hpp"
 #include "src/unbound/shell/mouse_mode.hpp"
 #include "src/unbound/shell/mouse_sensitivity.hpp"
 #include "src/unbound/shell/playback_command.hpp"
@@ -39,6 +40,7 @@
 #include "src/unbound/world/chat_rate.hpp"
 #include "src/unbound/world/color_scheme.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent.hpp"
 
@@ -253,6 +255,8 @@ class Frame {
         applyFunnelEffects();
         applyCameraEffects(beginCameraFrame(m_s.cameras, m_view, m_session, cameraContext(),
                                             m_s.request_ids, m_out.requests));
+        observeMatchSummaries(m_s.match_summary, m_view);
+        m_panels.match_summary_focused = m_s.match_summary.focused;
     }
 
     /// \brief The router's context for `routed`, from the live state.
@@ -433,6 +437,12 @@ class Frame {
                     m_out.renderer.emplace_back(MapViewDrag{c.dx, c.dy});
                 } else if constexpr (std::is_same_v<T, SayVoiceLine>) {
                     issue(m_s.request_ids, m_out.requests, VoiceRequest{0, c.call});
+                } else if constexpr (std::is_same_v<T, ToggleMatchSummary>) {
+                    toggleMatchSummary(m_s.match_summary);
+                    m_panels.match_summary_focused = m_s.match_summary.focused;
+                } else if constexpr (std::is_same_v<T, CloseMatchSummary>) {
+                    closeMatchSummary(m_s.match_summary);
+                    m_panels.match_summary_focused = m_s.match_summary.focused;
                 }
             },
             command);
@@ -520,6 +530,7 @@ class Frame {
         app::MouseOwners owners;
         owners.config_menu_open = m_panels.settings_open;
         owners.loadout_screen_open = m_panels.loadout_screen_open;
+        owners.match_summary_focused = m_panels.match_summary_focused;
         owners.chat_open = m_s.routing.chat_input_open;
         owners.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         owners.fly_active = cameras.debug_spectate;
@@ -576,6 +587,7 @@ class Frame {
         controls_context.chat_input_open = m_s.routing.chat_input_open;
         controls_context.panels.settings_open = m_panels.settings_open;
         controls_context.panels.loadout_screen_open = m_panels.loadout_screen_open;
+        controls_context.panels.match_summary_focused = m_panels.match_summary_focused;
         controls_context.panels.tutorial_dialog_open = m_panels.tutorial_dialog_open;
         controls_context.view_mode = m_s.cameras.view_mode;
         controls_context.look =
@@ -764,6 +776,18 @@ class Frame {
         if (m_s.routing.voice_menu.has_value()) {
             labels.voice_menu = ui::voiceMenuView(*m_s.routing.voice_menu);
         }
+        SummaryDrawGates summary_gates;
+        summary_gates.tab_held = keyHeld(m_in.held_keys, k_key_tab);
+        summary_gates.settings_open = m_panels.settings_open;
+        summary_gates.loadout_screen_open = m_panels.loadout_screen_open;
+        summary_gates.chat_open = m_s.routing.chat_input_open;
+        summary_gates.app_mode = m_s.screen.app_mode;
+        summary_gates.after_death_view = death.killcam_on || death.death_zoom.has_value();
+        if (matchSummaryDrawn(m_s.match_summary, summary_gates)) {
+            labels.match_summary = m_s.match_summary.shown;
+        }
+        labels.match_summary_focused = m_s.match_summary.focused;
+        labels.highlights_allowed = !m_session.replay_mode && match.phase != MatchPhase::k_live;
         labels.chat_own_team =
             cameras.spectating && !death.killcam_on && !death.death_zoom.has_value()
                 ? k_spectator_team

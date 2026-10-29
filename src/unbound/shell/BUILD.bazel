@@ -981,6 +981,19 @@ cc_test(
 )
 
 # Relative mouse mode as a pure function of the screen state.
+# The end-of-match summary screen's open/focus/close state, its auto-open and its draw gate.
+cc_library(
+    name = "match_summary",
+    srcs = ["match_summary.cpp"],
+    hdrs = ["match_summary.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session_datums",
+        "//src/unbound/render:api",
+        "//unbound/game:match_phase",
+    ],
+)
+
 cc_library(
     name = "mouse_mode",
     hdrs = ["mouse_mode.hpp"],
@@ -1112,6 +1125,7 @@ cc_library(
         ":killcam",
         "//src/unbound/config:loadout_config",
         ":loadout_notice",
+        ":match_summary",
         ":mouse_mode",
         ":mouse_sensitivity",
         ":playback_command",
@@ -1138,6 +1152,7 @@ cc_library(
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world",
         "//unbound/common:types",
+        "//unbound/game:match_phase",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
     ],

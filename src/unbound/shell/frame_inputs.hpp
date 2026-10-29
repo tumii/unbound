@@ -109,6 +109,9 @@ struct PanelFlags {
     bool settings_capturing = false;
     bool loadout_screen_open = false;
     bool tutorial_dialog_open = false;
+    /// The summary screen is focused (MatchSummaryScreenState::focused); the shell fills it from
+    /// its own state, the app leaves it false.
+    bool match_summary_focused = false;
 };
 
 /// \brief A loadout a panel picked: its row `index` (1-9), the loadout and the row's display name

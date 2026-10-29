@@ -100,6 +100,12 @@ struct OpenSettings {};
 struct CloseSettings {};
 /// \brief Open the loadout screen (seeded from the config) or close it.
 struct ToggleLoadoutScreen {};
+/// \brief The summary key: cycle the summary screen (toggleMatchSummary).
+struct ToggleMatchSummary {};
+/// \brief Escape on the focused summary screen: close it (closeMatchSummary).
+struct CloseMatchSummary {};
+/// \brief Leave the running highlight replay for live.
+struct LeaveHighlight {};
 /// \brief Keys 1-9 on the open loadout screen: select row `row` (1-9) and choose its loadout.
 struct SelectLoadoutRow {
     int row = 1;
@@ -208,16 +214,15 @@ struct SayVoiceLine {
 };
 
 /// \brief One shell action an event asks for.
-using ShellCommand =
-    std::variant<CloseChat, OpenChat, KillCamSkip, KillCamMapKey, KillCamSkipAndRelease,
-                 KillCamSpawnNow, KillCamInteract, SpawnNow, LatchSpawnRelease, CloseLoadoutScreen,
-                 SpawnScreenExit, OpenSettings, CloseSettings, ToggleLoadoutScreen,
-                 SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey, PlaybackKey,
-                 CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
-                 ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView,
-                 SideView, ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn,
-                 MapWheel, Wheel, SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress,
-                 MapRelease, MapPan, ScrubRelease, SayVoiceLine>;
+using ShellCommand = std::variant<
+    CloseChat, OpenChat, KillCamSkip, KillCamMapKey, KillCamSkipAndRelease, KillCamSpawnNow,
+    KillCamInteract, SpawnNow, LatchSpawnRelease, CloseLoadoutScreen, SpawnScreenExit, OpenSettings,
+    CloseSettings, ToggleLoadoutScreen, SelectLoadoutRow, Screenshot, ReplayKey, TimeScaleKey,
+    PlaybackKey, CycleWindowMode, WindowResized, SuicideKey, RespawnKey, MapKey,
+    ToggleDebugSpectate, ToggleDebugOverlay, SpectatorKey, ToggleView, SelectView, SideView,
+    ChooseLoadout, PickTeam, AutoTeam, Spectate, ConfirmRememberedSpawn, MapWheel, Wheel,
+    SpectatorClick, HudPress, MapPanStart, MapPanEnd, MapPress, MapRelease, MapPan, ScrubRelease,
+    SayVoiceLine, ToggleMatchSummary, CloseMatchSummary, LeaveHighlight>;
 
 /// \brief The router's own state: the chat field and the voice menu.
 /// \detail `chat_opened_this_frame` is frame-local (beginRouteFrame clears it): set when a chat
@@ -288,6 +293,8 @@ struct RouteContext {
     /// (ChooseLoadout) through: its loadout_screen gate is open or it is completed; false outside
     /// a tutorial.
     bool tutorial_loadout_screen = false;
+    /// A highlight replay runs (SessionView::highlight.active).
+    bool highlight_active = false;
     std::uint8_t team_count = 0;  ///< the server's team count (0: a teamless mode)
     int window_width = 0;         ///< the window's applied drawable width in pixels
     int window_height = 0;        ///< the window's applied drawable height in pixels
@@ -307,9 +314,11 @@ enum class RouteStage : std::uint8_t {
     k_voice_menu_open,
     k_spawn_release,
     k_loadout_escape,
+    k_summary_escape,
     k_spawn_screen_escape,
     k_open_menu,
     k_loadout_screen,
+    k_summary_key,
     k_loadout_rows,
     k_screenshot,
     k_replay_keys,
@@ -365,8 +374,9 @@ struct EventRoute {
 /// \brief Whether the voice menu may be open: app_mode k_playing; not in a replay
 ///   (in.session->replay_mode) and no playback (replay_playback_active, live_playback); not
 ///   spectating and not in debug spectate; no after-death view (killcam_on, death_zoom_active);
-///   no panel open (settings, loadout screen) and no tutorial dialog; the chat
-///   field closed (state.chat_input_open). Pure.
+///   no panel open (settings, loadout screen), the summary screen not focused
+///   (panels.match_summary_focused) and no tutorial dialog; the chat field closed
+///   (state.chat_input_open). Pure.
 /// \pre in.session is non-null.
 [[nodiscard]] bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
                                     RouteContext const& context);
@@ -420,12 +430,18 @@ void beginRouteFrame(RoutingState& state);
 ///     SpawnNow (ready) or LatchSpawnRelease and goes on.
 ///   - k_loadout_escape: Escape down on the open loadout screen ends the event, closing it
 ///     (CloseLoadoutScreen) unless a repeat or an ImGui popup or text field owns it.
+///   - k_summary_escape: with highlight_active, a non-repeat Escape down, a non-repeat summary
+///     key down (ShellBindings::match_summary) or a left button down gives LeaveHighlight and ends
+///     the event. Otherwise, with panels.match_summary_focused, Escape down ends the event,
+///     giving CloseMatchSummary unless a repeat or an ImGui popup or text field owns it.
 ///   - k_spawn_screen_escape: Escape down on the spawn screen with no panel open ends the event
 ///     (SpawnScreenExit{k_escape} unless a repeat).
 ///   - k_open_menu: the menu key down, not a repeat, loadout screen closed: CloseSettings or
 ///     OpenSettings.
 ///   - k_loadout_screen: the loadout key down outside a replay, outside the tutorial or with
 ///     tutorial_loadout_screen, settings closed: ToggleLoadoutScreen; a repeat gives nothing.
+///   - k_summary_key: the summary key down, not a repeat, settings and loadout screen closed,
+///     outside the tutorial: ToggleMatchSummary and ends; a repeat gives nothing.
 ///   - k_loadout_rows: keys 1-9 down on the open loadout screen, settings closed:
 ///     SelectLoadoutRow.
 ///   - k_screenshot: the screenshot key down: Screenshot.
@@ -498,7 +514,8 @@ void beginRouteFrame(RoutingState& state);
 /// \detail Calls beginRouteFrame, then routes each event through every step routeEventStep
 ///   gives, collecting the commands in order. Between steps only the panel flags of the context
 ///   follow the commands (OpenSettings and CloseSettings set and clear settings_open,
-///   ToggleLoadoutScreen flips and CloseLoadoutScreen clears loadout_screen_open); every other
+///   ToggleLoadoutScreen flips and CloseLoadoutScreen clears loadout_screen_open,
+///   ToggleMatchSummary flips and CloseMatchSummary clears match_summary_focused); every other
 ///   context field stays as given. One route per event, same index.
 ///   Unlike the app, which rebuilds the whole context before every step, this form freezes every
 ///   RouteContext field except panels.settings_open and panels.loadout_screen_open for the whole
