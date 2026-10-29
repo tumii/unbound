@@ -210,6 +210,32 @@ TEST_F(StepShellTest, RoutesOneEntryPerEventInOrder) {
     EXPECT_NE(out.routes[2].consumer, RouteConsumer::k_quit);
 }
 
+TEST_F(StepShellTest, HighlightHintFollowsTheViewsHighlight) {
+    auto v = view(true);
+    v->highlight.active = true;
+    v->highlight.viewer_id = 7;
+    EXPECT_TRUE(frame(v).labels.highlight_hint);
+    EXPECT_FALSE(frame(view(true)).labels.highlight_hint);
+}
+
+TEST_F(StepShellTest, RewindFirstTickIsPassedThrough) {
+    auto v = view(true);
+    v->rewind_first_tick = tickFromNanos(5'000'000'000);
+    std::optional<TickPoint> const got = frame(v).labels.rewind_first_tick;
+    ASSERT_TRUE(got.has_value());
+    EXPECT_TRUE(*got == tickFromNanos(5'000'000'000));
+    EXPECT_FALSE(frame(view(true)).labels.rewind_first_tick.has_value());
+}
+
+TEST_F(StepShellTest, HighlightsAllowedOutsideALivePhaseAndOutsideAReplay) {
+    auto v = view(true);
+    v->match.phase = MatchPhase::k_intermission;
+    EXPECT_TRUE(frame(v).labels.highlights_allowed);
+    auto live = view(true);
+    live->match.phase = MatchPhase::k_live;
+    EXPECT_FALSE(frame(live).labels.highlights_allowed);
+}
+
 TEST_F(StepShellTest, NoEventsGiveNoRoutes) { EXPECT_TRUE(frame(view(false)).routes.empty()); }
 
 TEST_F(StepShellTest, WindowModeKeyCyclesTheWindowModeOncePerPress) {
