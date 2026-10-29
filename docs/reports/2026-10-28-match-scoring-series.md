@@ -1,6 +1,6 @@
 # Run log: match scoring series (2026-10-28)
 
-Next: D22, O5
+Next: D23, O5
 
 Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> laser-mark (laser-mark parked once, re-planned mid-run).
 
@@ -27,6 +27,7 @@ Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> la
 - D19: `k_suit_full` applies only to teams the mode plays (1..team_count, or 0 when teamless), never to spectators or team 0 in a team mode, so refusal lines never read "MERC (0 of 0)" or "team 255".
 - D20: Suit-limits round 2 (the last): the client gate also skips teams the mode does not play, matching the server after D19; without it duel greyed light and heavy for a player with no team pick.
 - D21: Suit-limits round 2 was the reviewer's own one-line fix plus a doc line; merged after the tester pinned it, without another review pass.
+- D22 (developer's word): laser-mark's numbers regenerated on an idle machine, then the findings handed to the planner session "yap" for investigation and re-planning; the branch and worktree stay until its plan is ready.
 
 ## Open points for the developer
 
@@ -34,7 +35,7 @@ Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> la
 
 - O2: Laser-mark needs a revised plan: the 16-agent `skatepark_laser` bench went from sim p99 2.9 ms to 29.4 ms per tick (bound 0.5 ms), because a fixed-step 1 km march (~4000 samples) per lasering agent moved from the knowledge worker to the sim thread. Recommended: an adaptive or broad-phase solid march in `castLaserRay`/`clearanceAlong` first (it also speeds marker turrets, ballistic aim and issue 26-10-28-04 (b)). Branch `worktree-agent-a961058b3eccf32be` keeps steps 1-2, green; bench tables in its `.handover/`.
 - O3: The teamless score limit counts all players' kills together (issue high-26-10-28-12, pre-existing); arena matches end early. Needs a plan or a fix.
-- O4: Laser-mark's sim gate failed again after the clearance skip: sim p99 +6.9 and +24.2 ms on `skatepark_laser` (bound 0.5 ms; load 7-23, but the marker pass alone went from ~1 us to 12-25 ms). Each landing laser still marches ~150 m in 250 mm samples. Options: a cell-stepping (DDA) or analytic ray against the terrain and structures for the mark (cf. issue 26-09-28-20), a resolve cadence, or a looser gate. Recommended: the cell-stepping march, planned; the kept branch has steps 1-2.
+- O4: Laser-mark's sim gate failed again after the clearance skip: sim p99 +6.9 and +24.2 ms on `skatepark_laser` (bound 0.5 ms; load 7-23, but the marker pass alone went from ~1 us to 12-25 ms). Each landing laser still marches ~150 m in 250 mm samples. Options: a cell-stepping (DDA) or analytic ray against the terrain and structures for the mark (cf. issue 26-09-28-20), a resolve cadence, or a looser gate. Recommended: the cell-stepping march, planned; the kept branch has steps 1-2. Idle-machine rerun: sim p99 +6.3 ms (2.9 -> 9.3 ms, noise 0.06 ms), the cost in `clearanceAlong`'s structure plan-shape tests; handed to the planner (D22).
 
 ## Plans
 
