@@ -27,6 +27,13 @@ Settings: local roam on `maps/rolling_hills_1600x1600.fpsmap` (NW speed park), `
 - P-MOV-12 Jump with jet (any map, light suit, standing): press jump and jet on the same frame. Correct: the jump's pop, then the jet climb, visibly higher in the first frames than jet alone. Wrong: the same lift-off as jet alone. Repeat for heavy.
   - Tutorial "Dash over the wall" as light with an up-forward dash still clears it; if not, report it (the fix is a map edit, not the dash).
   - HUD shows " OC" after a dash; hovering, double-tap up: small hop, light most, heavy barely.
+- P-MOV-14 Down-pipe per suit (`./play --host`, map `skatepark`, `speed_unit kmh`): spawn light, then medium, then heavy; jet to a midline pipe's high end (the sloped pipes at x = ±350 m, high end y = ±400 m, floor 300 m), drop in, hold ski, no direction keys, no jets.
+  - Correct: at the low end all three read roughly 115 to 140 km/h, the heavy no slower than the light.
+  - Wrong: the heavy flattens out near 68 km/h halfway down. Over-corrected: any suit above 160 km/h (the frictionless limit of the 100 m drop).
+- P-MOV-15 Steered vs omni: repeat P-MOV-14 with the heavy holding forward along the pipe. Correct: a little faster than omni. Wrong: slower than omni (a loss in the edge rule).
+- P-MOV-16 Open slope, heavy: ski down a long hill on the skatepark's upper floor. Correct: speed keeps building well past running pace (36 km/h) on a 10° slope. Wrong: it stalls near running pace.
+- P-MOV-17 Heavy flight: heavy on flat ground, dash then jet forward until empty. Correct: it carries speed like a light glide (every suit now shares one level jet top speed). Judge whether heavy flight is too fast for its role (tuning, not a defect).
+- P-MOV-18 Landing cost: drop light and heavy from the same skatepark tower roof onto the upper floor, ski released, no jets. Expected: both land harder than before; the heavy lands faster and loses a larger share of its armor than the light. Judge whether that is acceptable (a fix would be its own plan).
 
 ## WPN Weapons, projectiles, deployables, grapple, flag physics
 Settings: local or `--host` + joiner, `testbed`, bots on, unless stated.
