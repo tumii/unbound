@@ -412,19 +412,16 @@ Vec3<double> const k_level_board{0.0, 0.0, 1.0};
 TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
     PlayerState state;
     state.live.body.jetting = true;
-    PlayerDebugInfo debug;
-    debug.thrust_accel = Vec3d{3000.0, 0.0, 4000.0};
-    ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, debug, k_level_board);
+    state.live.body.jet_thrust_dir = Vec3<double>{0.6, 0.0, 0.8};
+    ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{-0.6, 0.0, -0.8});
 }
 
-TEST(ThrusterDemandTest, JettingWithTinyThrustExhaustsStraightDown) {
+TEST(ThrusterDemandTest, JettingWithZeroThrustDirectionExhaustsStraightDown) {
     PlayerState state;
     state.live.body.jetting = true;
-    PlayerDebugInfo debug;
-    debug.thrust_accel = Vec3d{k_thruster_min_thrust_mm_per_s2 / 2.0, 0.0, 0.0};
-    ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, debug, k_level_board);
+    ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
@@ -438,7 +435,7 @@ TEST(ThrusterDemandTest, ALockAssistExhaustsTheBoardUpWithItsVerticalNegatedAway
     AgentPresentation presentation;
     presentation.ski_lock_assisting = true;
     state.live.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
-    ThrusterDemand const d = thrusterDemand(state, presentation, PlayerDebugInfo{}, board);
+    ThrusterDemand const d = thrusterDemand(state, presentation, board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{board.x, board.y, -board.z});
     EXPECT_LT(d.exhaust.z, 0.0);
@@ -451,7 +448,7 @@ TEST(ThrusterDemandTest, AWorldUpBoardGivesAStraightDownSteadyingExhaust) {
     state.live.body.ski_locked = true;
     AgentPresentation presentation;
     presentation.ski_lock_assisting = true;
-    ThrusterDemand const d = thrusterDemand(state, presentation, PlayerDebugInfo{}, k_level_board);
+    ThrusterDemand const d = thrusterDemand(state, presentation, k_level_board);
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
@@ -462,9 +459,8 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
     state.live.body.jetting = true;
     AgentPresentation presentation;
     presentation.ski_lock_assisting = true;
-    PlayerDebugInfo debug;
-    debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
-    ThrusterDemand const d = thrusterDemand(state, presentation, debug, Vec3<double>{0.0, s2, s2});
+    state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
+    ThrusterDemand const d = thrusterDemand(state, presentation, Vec3<double>{0.0, s2, s2});
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
@@ -472,10 +468,9 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
 TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
     PlayerState state;
     state.live.body.ski_locked = true;
-    PlayerDebugInfo debug;
-    debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
+    state.live.body.jet_thrust_dir = Vec3<double>{0.0, 0.0, 1.0};
     ThrusterDemand const d =
-        thrusterDemand(state, AgentPresentation{}, debug, Vec3<double>{0.0, 1.0, 0.0});
+        thrusterDemand(state, AgentPresentation{}, Vec3<double>{0.0, 1.0, 0.0});
     EXPECT_FALSE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
@@ -516,11 +511,10 @@ std::vector<BodyMotion> podMotions() {
     return {BodyMotion{}, leaning, striding};
 }
 
-// One pod demand: the state, its presentation and its force breakdown.
+// One pod demand: the state and its presentation.
 struct PodDemand {
     PlayerState state;
     AgentPresentation presentation;
-    PlayerDebugInfo debug;
 };
 
 // Idle (no demand), jetting up and forward, and the ski-lock steadying assist.
@@ -528,15 +522,15 @@ std::vector<PodDemand> podDemands(suit::SuitType suit) {
     PlayerState const idle = podState(suit);
     PlayerState jetting = idle;
     jetting.live.body.jetting = true;
-    PlayerDebugInfo jet_debug;
-    jet_debug.thrust_accel = Vec3d{0.0, 2000.0, 9000.0};
+    Vec3<double> const up_forward = normalized(Vec3<double>{0.0, 2000.0, 9000.0});
+    auto grid = [](double v) { return std::round(v * 10000.0) / 10000.0; };
+    jetting.live.body.jet_thrust_dir =
+        Vec3<double>{grid(up_forward.x), grid(up_forward.y), grid(up_forward.z)};
     PlayerState steadying = idle;
     steadying.live.body.ski_locked = true;
     AgentPresentation assisting;
     assisting.ski_lock_assisting = true;
-    return {{idle, AgentPresentation{}, PlayerDebugInfo{}},
-            {jetting, AgentPresentation{}, jet_debug},
-            {steadying, assisting, PlayerDebugInfo{}}};
+    return {{idle, AgentPresentation{}}, {jetting, AgentPresentation{}}, {steadying, assisting}};
 }
 
 // The pod's centre in the frame of the posed part it rides: k_backpack for a chest pod, the
@@ -562,8 +556,7 @@ TEST(ThrusterPodPosesTest, CountIsTheSuitsPodCountAndTheRestIsValueInitialised) 
     for (suit::SuitType const suit : k_pod_suits) {
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         ThrusterPodPoses const poses =
-            thrusterPodPoses(podState(suit), AgentPresentation{}, PlayerDebugInfo{}, aimAt(0, 0),
-                             BodyMotion{}, table);
+            thrusterPodPoses(podState(suit), AgentPresentation{}, aimAt(0, 0), BodyMotion{}, table);
         EXPECT_EQ(poses.count, suitThrusters(suit).size());
         for (std::size_t i = poses.count; i < poses.pods.size(); ++i) {
             EXPECT_FALSE(poses.pods[i].firing);
@@ -580,13 +573,13 @@ TEST(ThrusterPodPosesTest, EveryPodRidesItsPartRigidlyForAnyAimMotionAndDemand) 
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
         std::vector<Vec3<double>> reference;
-        for (auto const& [state, presentation, debug] : podDemands(suit)) {
+        for (auto const& [state, presentation] : podDemands(suit)) {
             for (BodyMotion const& motion : podMotions()) {
                 for (double const heading : {0.0, 90.0, 225.0}) {
                     for (double const pitch : {0.0, 60.0, -60.0}) {
                         WeaponAim const aim = aimAt(heading, pitch);
                         ThrusterPodPoses const poses =
-                            thrusterPodPoses(state, presentation, debug, aim, motion, table);
+                            thrusterPodPoses(state, presentation, aim, motion, table);
                         ASSERT_EQ(poses.count, specs.size());
                         for (std::size_t i = 0; i < specs.size(); ++i) {
                             Vec3<double> const local =
@@ -614,14 +607,14 @@ TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsTheDocumentedCompositionOnTheTor
         SCOPED_TRACE(suit::name(suit));
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
-        for (auto const& [state, presentation, debug] : podDemands(suit)) {
+        for (auto const& [state, presentation] : podDemands(suit)) {
             for (double const heading : {0.0, 90.0, 225.0}) {
                 WeaponAim const aim = aimAt(heading, 0.0);
                 ThrusterPodPoses const poses =
-                    thrusterPodPoses(state, presentation, debug, aim, BodyMotion{}, table);
+                    thrusterPodPoses(state, presentation, aim, BodyMotion{}, table);
                 SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, BodyMotion{});
                 ThrusterDemand const demand = thrusterDemand(
-                    state, presentation, debug, torso.bones[toUnderlying(Bone::k_right_foot)].up);
+                    state, presentation, torso.bones[toUnderlying(Bone::k_right_foot)].up);
                 std::vector<ThrusterPodInput> inputs;
                 for (std::size_t i = 0; i < specs.size(); ++i) {
                     Bone const bone = thrusterBone(specs[i]);
@@ -655,12 +648,10 @@ TEST(ThrusterPodPosesTest, AJettingAgentFiresSomePodAndAnIdleOneNone) {
     for (suit::SuitType const suit : k_pod_suits) {
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
         auto const demands = podDemands(suit);
-        ThrusterPodPoses const idle =
-            thrusterPodPoses(demands[0].state, demands[0].presentation, demands[0].debug,
-                             aimAt(90, 0), BodyMotion{}, table);
-        ThrusterPodPoses const jet =
-            thrusterPodPoses(demands[1].state, demands[1].presentation, demands[1].debug,
-                             aimAt(90, 0), BodyMotion{}, table);
+        ThrusterPodPoses const idle = thrusterPodPoses(demands[0].state, demands[0].presentation,
+                                                       aimAt(90, 0), BodyMotion{}, table);
+        ThrusterPodPoses const jet = thrusterPodPoses(demands[1].state, demands[1].presentation,
+                                                      aimAt(90, 0), BodyMotion{}, table);
         int lit = 0;
         for (std::size_t i = 0; i < idle.count; ++i) {
             EXPECT_FALSE(idle.pods[i].firing);

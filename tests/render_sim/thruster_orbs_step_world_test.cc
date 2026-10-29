@@ -32,7 +32,6 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/vec3.hpp"
-#include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/presentation_fold.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -41,7 +40,6 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
-#include "unbound/state/debug.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
 
@@ -97,7 +95,6 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
     }
     int lit_frames = 0;
     int dark_lit_frames = 0;
-    std::vector<AgentDebugSample> samples;
     WorldPresentation folded;
     for (int tick = 0; tick < 200; ++tick) {
         WorldInput input;
@@ -115,18 +112,17 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
         }
         WorldState const before = world;
         WorldStepEvents events;
-        world = stepWorld(world, input, map, nullptr, &events, &samples);
+        world = stepWorld(world, input, map, nullptr, &events, nullptr);
         folded = foldWorldPresentation(folded, before, world, events);
         ASSERT_EQ(world.agents.size(), k_suits.size());
         for (PlayerState const& state : world.agents) {
             SCOPED_TRACE(::testing::Message()
                          << suit::name(state.spawn.suit_type) << " tick " << tick);
-            PlayerDebugInfo const debug = agentDebugOf(samples, state.spawn.agent_id);
             WeaponAim const aim = aimOf(state, aimDirFromViewAngles(state));
             BodyMotion const motion = bodyMotionTarget(state, aim);
             AgentPresentation const presentation = presentationOf(folded, state.spawn.agent_id);
             render::ThrusterPodPoses const poses = render::thrusterPodPoses(
-                state, presentation, debug, aim, motion, clearanceOf(state.spawn.suit_type));
+                state, presentation, aim, motion, clearanceOf(state.spawn.suit_type));
             ASSERT_EQ(poses.count, suitThrusters(state.spawn.suit_type).size());
             int firing = 0;
             for (std::size_t i = 0; i < poses.count; ++i) {
@@ -136,7 +132,7 @@ TEST(ThrusterOrbsStepWorldTest, EveryFrameHasTheSuitsOrbsWithUnitAxesAndNoFlameW
                 firing += poses.pods[i].firing ? 1 : 0;
             }
             bool const lit = render::thrusterDemand(
-                                 state, presentation, debug,
+                                 state, presentation,
                                  poses.torso.bones[static_cast<std::size_t>(Bone::k_right_foot)].up)
                                  .lit;
             if (lit) {
@@ -174,7 +170,6 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
             agent.live.body.grounded = true;
             world.agents.push_back(agent);
             int fired = 0;
-            std::vector<AgentDebugSample> samples;
             WorldPresentation folded;
             for (int tick = 0; tick < 30; ++tick) {
                 WorldInput input;
@@ -188,15 +183,14 @@ TEST(ThrusterOrbsStepWorldTest, JettingEveryWayNoFlameCrossesAnOrbAndSomeOrbFire
                 input.agent_inputs.push_back(in);
                 WorldState const before = world;
                 WorldStepEvents events;
-                world = stepWorld(world, input, map, nullptr, &events, &samples);
+                world = stepWorld(world, input, map, nullptr, &events, nullptr);
                 folded = foldWorldPresentation(folded, before, world, events);
                 PlayerState const& state = world.agents.front();
-                PlayerDebugInfo const debug = agentDebugOf(samples, state.spawn.agent_id);
                 WeaponAim const aim = aimOf(state, aimDirFromViewAngles(state));
                 BodyMotion const motion = bodyMotionTarget(state, aim);
                 render::ThrusterPodPoses const poses =
                     render::thrusterPodPoses(state, presentationOf(folded, state.spawn.agent_id),
-                                             debug, aim, motion, clearanceOf(suit));
+                                             aim, motion, clearanceOf(suit));
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     if (!poses.pods[i].firing) continue;
                     ++fired;
@@ -437,12 +431,10 @@ TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
                                                                      static_cast<double>(g.up)});
                 ThrusterCheckFiring const f =
                     thrusterCheckFiring(suit, clearanceOf(suit), scene, e, k_flame);
-                PlayerDebugInfo debug;
-                debug.thrust_accel =
-                    Vec3d{-exhaust.x * 9000.0, -exhaust.y * 9000.0, -exhaust.z * 9000.0};
-                render::ThrusterPodPoses const p =
-                    render::thrusterPodPoses(scene.state, AgentPresentation{}, debug, scene.aim,
-                                             scene.motion, clearanceOf(suit));
+                PlayerState jetting = scene.state;
+                jetting.live.body.jet_thrust_dir = exhaust * -1.0;
+                render::ThrusterPodPoses const p = render::thrusterPodPoses(
+                    jetting, AgentPresentation{}, scene.aim, scene.motion, clearanceOf(suit));
                 ASSERT_EQ(f.count, p.count);
                 for (std::size_t i = 0; i < p.count; ++i) {
                     SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << pose.name

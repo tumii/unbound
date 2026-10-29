@@ -1534,10 +1534,9 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.spawn.agent_id), *m_map,
                                    effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
-                render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation,
-                                     agentDebugOf(s.agent_debug, agent.state.spawn.agent_id),
-                                     frame_tick, remote_aim, color, armor, effect, motion,
-                                     s.suit_model, m_suit_meshes);
+                render::addThrusters(*m_entity, *m_map, agent.state, agent.presentation, frame_tick,
+                                     remote_aim, color, armor, effect, motion, s.suit_model,
+                                     m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, agent.presentation, remote_aim,
@@ -1602,8 +1601,7 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
-                                     agentDebugOf(s.agent_debug, s.ego.spawn.agent_id), frame_tick,
+                render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
                                      ego_aim, player_color, player_armor_color, player_effect_color,
                                      ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
@@ -1626,9 +1624,8 @@ class Renderer3d final : public Renderer {
                     render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.spawn.agent_id), *m_map,
                                        player_effect_color,
                                        skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                    render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation,
-                                         agentDebugOf(s.agent_debug, s.ego.spawn.agent_id),
-                                         frame_tick, ego_aim, player_color, player_armor_color,
+                    render::addThrusters(*m_entity, *m_map, s.ego, s.ego_presentation, frame_tick,
+                                         ego_aim, player_color, player_armor_color,
                                          player_effect_color, ego_motion, s.suit_model,
                                          m_suit_meshes);
                     render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
