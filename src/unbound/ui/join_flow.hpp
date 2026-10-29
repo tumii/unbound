@@ -195,12 +195,14 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
 /// \pre `suit` is a valid SuitType; team <= k_max_teams; `others_in_suit` counts other agents'
 ///   bodies only (bodiesInSuit over SessionView::others); `local_body_team` is the local player's
 ///   body's team (LocalPlayerView: state.spawn.team_id while has_body), nullopt without a body.
-/// \detail `counted` mirrors the server's spawnRefusal: whether the local player is already in
-///   the announced team_population of `team`, i.e. its body is on `team` (local_body_team ==
-///   team), or it has no body, match.local_agent_id is in match.queue (a ladder entrant) and
-///   match.local_team == team. A joiner without an id (local_agent_id k_unspawned_agent_id, never
-///   in the queue) is never counted, whatever team it picked. A cap of k_suit_cap_unlimited (3)
-///   always allows, whatever n, so a default MatchViewState (no announcement yet) allows every
+/// \detail Mirrors the server's spawnRefusal (k_suit_full). A team the mode does not play
+///   (!teamPlayable(team, match.team_count): team 0 while team_count > 0, k_spectator_team)
+///   always allows. `counted` is whether the local player is already in the announced
+///   team_population of `team`: its body is on `team` (local_body_team == team), or it has no
+///   body, match.local_agent_id is in match.queue (a ladder entrant) and match.local_team ==
+///   team. A local_agent_id not in match.queue (e.g. a joiner the server has not minted an id
+///   for) is never counted without a body, whatever team it picked. A cap of k_suit_cap_unlimited
+///   (3) always allows, whatever n, so a default MatchViewState (no announcement yet) allows every
 ///   suit. Pure.
 [[nodiscard]] inline bool suitAllowedForTeam(MatchViewState const& match,
                                              std::optional<std::uint8_t> local_body_team,
@@ -208,6 +210,7 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
                                              std::size_t others_in_suit) {
     std::uint8_t const thirds = match.suit_cap_thirds[static_cast<std::size_t>(suit)];
     if (thirds >= k_suit_cap_unlimited) return true;
+    if (!teamPlayable(team, match.team_count)) return true;
     bool const counted =
         local_body_team.has_value()
             ? *local_body_team == team
