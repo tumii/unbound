@@ -651,6 +651,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
                     stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
+                        // ISSUE 26-10-29-02 A player out of team lives gets a body by rejoining or
+                        // switching team
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
                     m_server.setAuthored(*joiner->agent_id);
                     m_server.setAgentName(*joiner->agent_id, joiner->identity

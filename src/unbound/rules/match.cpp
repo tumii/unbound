@@ -398,6 +398,7 @@ bool MatchCall::teamOut(std::uint8_t team) const {
                                 [&](RosterBody const& body) { return body.team_id == team; });
 }
 
+// ISSUE 26-10-29-01 Team lives without numbered teams end the match at once
 std::optional<std::uint8_t> MatchCall::livesRemainingTeam() const {
     MatchState const& m = m_out.next;
     std::size_t standing = 0;
