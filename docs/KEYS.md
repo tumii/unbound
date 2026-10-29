@@ -45,7 +45,7 @@ Two mechanisms exist:
 | Open config menu | `bind_open_menu` | Escape |
 | Respawn key: suicide while alive (immediate zoom-out, no spawn screen); while dead, in the kill-cam, the death zoom or held in the capsule, requests the release on your remembered spot (latched until the body is ready) | `bind_respawn` | K |
 | Open the map/spawn screen, from every state (never gated in a kill-cam or the death zoom); alive and not held it opens the non-destructive re-pick | `bind_map` | M |
-| Open the loadout screen (nine loadouts; owns the keyboard, releases mouselook), in play or on the map screen | `bind_loadout_screen` | N |
+| Open the loadout screen (nine loadouts; owns the keyboard, releases mouselook), in play or on the map screen | `bind_loadout_screen` | L |
 | Chat (all) / chat (team) | `bind_chat` / `bind_chat_team` | Y / U |
 | Screenshot | `bind_screenshot` | PrintScreen |
 | Time scale faster / slower by 5 % of normal (max 400 %, min 5 %); local sessions only | `bind_time_faster` / `bind_time_slower` | Keypad + / Keypad - |
@@ -152,7 +152,7 @@ ready (a press before ready is latched).
 ## Tutorial (`./play --tutorial`, the setup wizard's "tutorial", or a launch while `tutorial_completed = 0`)
 
 The course reads your ordinary bindings and gates them per phase: K is suicide
-and respawn at the section spawn; F1-F10, N and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; N, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; Z (view toggle)
+and respawn at the section spawn; F1-F10, L and M are inert until the map step after leg E, from which M opens the spawn screen and 1-9 pick the suit there (click a pillar or the roof, then K to restart there in that suit with that leg's tools); team (F1-F5) and spectate (F8) keys and panel buttons never act in the tutorial; L, the keypad loadout keys and the settings menu's loadout button act only from the loadout step after the target bots; Z (view toggle)
 opens at the first 3D view step, X (slice/side view) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
