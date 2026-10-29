@@ -219,16 +219,59 @@ TEST(ApplyShockwavePushesTest, DamagePercentDealsItsShareOfBluntHitpointsShieldF
     EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);
 }
 
-TEST(ApplyShockwavePushesTest, DamageShareIsGatedByFriendlyFireButThePushIsNot) {
+namespace {
+std::int32_t rowShareOf(MomentumF64 j) {
+    double const share =
+        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) / 100.0;
+    return static_cast<std::int32_t>(std::llround(share * bluntHitpoints(j)));
+}
+}  // namespace
+
+TEST(ApplyShockwavePushesTest, TeammateWithFriendlyFireOnTakesTheRowsShareAndIsPushed) {
     std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
     parts[0].spawn.owner_team = 1;
     std::vector<PlayerState> agents{agentAt(7, 0, 0, 1)};
     SessionRules rules;
-    rules.friendly_fire = false;
+    rules.friendly_fire = true;
+    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    ASSERT_GT(expected, 0);
     PushOutput const r = push(parts, agents, rules);
-    EXPECT_EQ(agents[0].live.vitals.armor, 1'000);
-    EXPECT_TRUE(r.damage.empty());
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
+    ASSERT_EQ(r.damage.size(), 1U);
+    EXPECT_EQ(r.damage[0].target_agent, 7U);
+    EXPECT_EQ(r.damage[0].amount, expected);
     EXPECT_GT(agents[0].live.body.velocity.x, 0 * mm / s);
+}
+
+TEST(ApplyShockwavePushesTest, TheShootersOwnReboundDamagesItEvenWithFriendlyFireOff) {
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    parts[0].live.shockwave_hits.bounces = 1;
+    std::vector<PlayerState> agents{agentAt(k_shooter, 0)};
+    SessionRules rules;
+    rules.friendly_fire = false;
+    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    ASSERT_GT(expected, 0);
+    PushOutput const r = push(parts, agents, rules);
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000 - expected);
+    ASSERT_EQ(r.damage.size(), 1U);
+    EXPECT_EQ(r.damage[0].source_owner, k_shooter);
+    EXPECT_EQ(r.damage[0].target_agent, k_shooter);
+    EXPECT_EQ(r.damage[0].amount, expected);
+}
+
+TEST(ApplyShockwavePushesTest, AShieldThatAbsorbsTheWholeShareLeavesArmorAndReportsShieldBlocked) {
+    std::vector<ProjectileState> parts{partSweeping(-1000, 0)};
+    std::vector<PlayerState> agents{agentAt(7, 0)};
+    std::int32_t const expected = rowShareOf(shockwavePush(parts[0], now()));
+    ASSERT_GT(expected, 0);
+    std::int32_t const shield = expected + 10;
+    agents[0].live.vitals.shield = shield;
+    PushOutput const r = push(parts, agents);
+    EXPECT_EQ(agents[0].live.vitals.armor, 1'000);
+    EXPECT_EQ(agents[0].live.vitals.shield, shield - expected);
+    ASSERT_EQ(r.damage.size(), 1U);
+    EXPECT_EQ(r.damage[0].amount, expected);
+    EXPECT_TRUE(r.damage[0].shield_blocked);
 }
 
 TEST(ApplyShockwavePushesTest, SpawnHeldAndDeadAgentsAreSkipped) {
