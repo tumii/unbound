@@ -605,6 +605,7 @@ class Renderer3d final : public Renderer {
                                                                 static_cast<double>(m_ui.height)))
                 : 0.0f;
         hud_for_layout.slice_view = s.view_mode == ViewMode::k_side;
+        // ISSUE 26-10-29-18 Minimap heading of a followed remote uses its velocity
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override):
         // the ego's own mouselook yaw, only while the ego itself is the overview's viewer row (has
         // a body, not following another agent -- a followed remote has no view yaw on the wire, so

@@ -68,6 +68,7 @@ inline constexpr double k_attach_work_reference_mm_s = 1'500.0;
 ///   vitals.overcharge_remaining_ns, slots.current and slots.spin_ns become the snapshot agent's;
 ///   every other field stays `world`'s. The local agent and agents absent from `snapshot` are
 ///   unchanged; a null `snapshot` returns `world` unchanged. Pure.
+/// \todo ISSUE 26-10-29-19 Sound feed copies `jetting` the client already carries
 [[nodiscard]] WorldState withSnapshotLoopFields(WorldState world, WorldState const* snapshot,
                                                 std::uint64_t local_agent);
 
