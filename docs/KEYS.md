@@ -99,7 +99,7 @@ spectator third/freelook it dollies.
 | Join team 1-4 | F1-F4 | team modes; map/spawn screen or while watching |
 | Play (the "no team" team) | F1 | teamless modes; map/spawn screen or while watching |
 | Auto-join (server picks the team that needs a player) | F5 | team modes; map/spawn screen or while watching |
-| Spectate | F8 | map/spawn screen or while watching |
+| Spectate (a duelist in warmup: forfeit) | F8 | map/spawn screen or while watching |
 | Confirm spawn at the remembered point; with a held body, Enter (without Alt) releases it once ready | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release); a plain click faces the map centre; a press on a UI panel over the map is the panel's | LMB | map/spawn screen |
 | Pan the map (not when the press lands on a UI panel) | RMB drag | map/spawn screen |

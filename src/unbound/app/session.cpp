@@ -1580,6 +1580,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                     agent.live.arm.refill_remaining_ns = carried_pouch->refill_remaining;
                 }
             }
+            // ISSUE 26-10-29-00 A local-play respawn restarts the match
             server = GameServer(*active_map, std::move(world), k_history_capacity);
             session_view.resetRounds();
             session_view.clearMatchSummaries();
