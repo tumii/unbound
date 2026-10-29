@@ -271,7 +271,6 @@ cc_test(
     name = "jet_thrust_dir_test",
     srcs = ["jet_thrust_dir_test.cc"],
     deps = [
-        ":sim",
         ":types",
         "//src/unbound/world",
         "//unbound/common:angle",
