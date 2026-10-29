@@ -34,7 +34,7 @@ namespace unbound {
 ///   structure, u8 feature, i8 winding, i32 wrapped_urad, far_point (i32 per axis), owner_point
 ///   (i32 per axis)`; entries at or past `pivot_count` are not written and decode as
 ///   `RopePivot{}`.
-inline constexpr std::uint8_t k_snapshot_format_version = 68;
+inline constexpr std::uint8_t k_snapshot_format_version = 69;
 
 /// \brief The largest magnitude (mm) a decoded i64 length component may have: every point, offset
 ///   and length deserializeWorldState, deserializeWorldInput, deserializePlayerInput and
@@ -146,6 +146,7 @@ MovementConstraint deserializeMovementConstraint(std::vector<std::byte> const& b
 /// out-of-range team byte (the `checkedTeam` check shared by
 /// `AgentSpawn::team_id`, `DeployableSpawn::team_id` and
 /// `ProjectileSpawn::owner_team`), a `AgentLive::look.aim_target` presence byte other than 0/1,
+/// a `AgentLive::look.laser_mark` presence byte other than 0/1,
 /// a decoded `AgentLive::look.view_pitch` or
 /// `AgentLive::melee.swing_pitch` outside `[-k_pitch_quarter_turn_units,
 /// +k_pitch_quarter_turn_units]` (both share `checkedViewPitch`'s range check), a decoded

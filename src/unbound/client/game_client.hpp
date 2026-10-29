@@ -112,7 +112,9 @@ class GameClient {
     ///   (server-truth correction). When false (lean snapshot), projectiles and explosions
     ///   are preserved from the client's predicted state so own predicted shots survive across
     ///   lean applies; deployables are the snapshot's (plus the own placements the replay
-    ///   re-creates), as after a full snapshot.
+    ///   re-creates), as after a full snapshot. After every replayed step, every remote agent's
+    ///   `look.laser_mark` is reset to its value in `authoritative` (empty for an agent absent
+    ///   from it); only the local agent's mark is the replay's own.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received);
 
@@ -132,6 +134,14 @@ class GameClient {
     ///   `SessionRules::friendly_fire` and `SessionRules::shockwave_damage_percent`.
     void setMatchOverride(bool friendly_fire, std::uint8_t shockwave_damage_percent);
 
+    /// \brief The predicted world: the last snapshot advanced by the replayed and predicted
+    ///   local ticks.
+    /// \detail Remote agents step with default controls, so their laser would read as not shown;
+    ///   every remote agent's `look.laser_mark` is therefore the one of the last applied snapshot
+    ///   (empty for an agent absent from it), carried through every predicted and replayed tick.
+    ///   Before any snapshot has been applied, state() holds the constructor's `initial` world
+    ///   with its marks as given until the first predict(), which clears every remote mark. Only
+    ///   the local agent's mark is predicted by stepWorld.
     WorldState const& state() const { return m_world; }
 
     /// \brief The world of the newest applySnapshot call as passed in (before the reconciliation
@@ -186,6 +196,10 @@ class GameClient {
     // Applies the sticky match override (if set) to m_world -- see
     // setMatchOverride.
     void applyMatchOverride();
+
+    // Sets every remote m_world agent's look.laser_mark to its value in m_last_authoritative
+    // (empty when absent or before the first snapshot) -- see state().
+    void applyRemoteLaserMarks();
 
     // Writes every remembered loadout into the m_world agent with the same id -- see
     // setAgentLoadout.

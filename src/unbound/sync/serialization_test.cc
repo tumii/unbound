@@ -3151,5 +3151,53 @@ TEST(SerializationTest, RubberMineDeployableRoundTrips) {
     }
 }
 
+// AgentLook::laser_mark rides every snapshot, set and empty, lean and full.
+TEST(SerializationTest, LaserMarkRoundTripsWithAndWithoutAValueInLeanAndFullSnapshots) {
+    for (SnapshotSections const sections :
+         {SnapshotSections::k_agents_only, SnapshotSections::k_full, k_with_loadouts}) {
+        WorldState original = makeVariedWorld();
+        ASSERT_GE(original.agents.size(), 2u);
+        original.agents.front().live.look.laser_mark = original.agents.back().spawn.agent_id;
+        original.agents.back().live.look.laser_mark.reset();
+        WorldState const restored = deserializeWorldState(serializeWorldState(original, sections));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        EXPECT_EQ(restored.agents.front().live.look.laser_mark,
+                  original.agents.front().live.look.laser_mark);
+        EXPECT_FALSE(restored.agents.back().live.look.laser_mark.has_value());
+    }
+}
+
+TEST(SerializationTest, LaserMarkIdsAtTheU64ExtremesRoundTrip) {
+    for (std::uint64_t const id : {std::uint64_t{0}, ~std::uint64_t{0}}) {
+        WorldState original = makeVariedWorld();
+        original.agents.front().live.look.laser_mark = id;
+        EXPECT_EQ(deserializeWorldState(serializeWorldState(original))
+                      .agents.front()
+                      .live.look.laser_mark,
+                  std::optional<std::uint64_t>{id});
+    }
+}
+
+// The presence byte is the first byte where an empty and a set mark encode differently.
+TEST(SerializationTest, LaserMarkPresenceByteOtherThanZeroOrOneIsRejected) {
+    WorldState empty = makeVariedWorld();
+    for (PlayerState& a : empty.agents) a.live.look.laser_mark.reset();
+    WorldState set = empty;
+    set.agents.front().live.look.laser_mark = 0;
+    std::vector<std::byte> const bytes = serializeWorldState(empty);
+    std::vector<std::byte> const probe = serializeWorldState(set);
+    ASSERT_GT(probe.size(), bytes.size());
+    std::size_t presence = 0;
+    while (presence < bytes.size() && bytes[presence] == probe[presence]) ++presence;
+    ASSERT_LT(presence, bytes.size());
+    ASSERT_EQ(bytes[presence], std::byte{0});
+    ASSERT_EQ(probe[presence], std::byte{1});
+    for (std::uint8_t const bad_value : {std::uint8_t{2}, std::uint8_t{255}}) {
+        std::vector<std::byte> bad = bytes;
+        bad[presence] = std::byte{bad_value};
+        EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
 }  // namespace
 }  // namespace unbound

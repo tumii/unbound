@@ -17,6 +17,7 @@
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/grapple_step.hpp"
+#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -33,6 +34,7 @@
 #include "unbound/kinematics/explosion.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/structure/structure_primitive.hpp"
 
@@ -469,9 +471,20 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         next.projectiles.push_back(round);
     }
 
-    // The marker pass: every alive marker turret picks the closest visible
-    // hostile agent in range from this tick's post-step agents, turns toward it and marks whichever
-    // hostile agent its beam rests on.
+    // The marker pass: every alive agent with its laser shown records the agent its laser rests
+    // on (all queries read this tick's post-step agents before any mark is written); then every
+    // alive marker turret picks the closest visible hostile agent in range, turns toward it and
+    // marks whichever hostile agent its beam rests on.
+    std::vector<std::optional<std::uint64_t>> laser_marks(next.agents.size());
+    for (std::size_t i = 0; i < next.agents.size(); ++i) {
+        PlayerState const& agent = next.agents[i];
+        if (agent.live.vitals.armor <= 0 || !laserShown(agent)) continue;
+        laser_marks[i] = laserRayAgent(next.agents, map, agent.spawn.agent_id, eyePoint(agent),
+                                       aimDirFromViewAngles(agent), k_marker_laser_range_mm,
+                                       k_marker_laser_solid_step_mm);
+    }
+    for (std::size_t i = 0; i < next.agents.size(); ++i)
+        next.agents[i].live.look.laser_mark = laser_marks[i];
     for (DeployableState& marker : next.deployables) {
         if (marker.spawn.kind != DeployableKind::k_marker_turret || marker.live.hitpoints <= 0)
             continue;

@@ -20,7 +20,6 @@
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/deployable.hpp"
 #include "unbound/state/flag.hpp"
@@ -107,9 +106,8 @@ StructurePrimitive boxAt(double x_mm, double y_mm, double half_x_mm, double half
     return box;
 }
 
-void holdLaser(PlayerState* agent) {
-    agent->live.look.laser_on = true;
-    agent->live.look.laser_warmup_ns = k_laser_warmup_ns;
+void markWithLaser(PlayerState* agent, std::uint64_t target) {
+    agent->live.look.laser_mark = target;
 }
 
 AgentKnowledge const* entryOf(TeamKnowledge const& knowledge, std::uint64_t id) {
@@ -281,41 +279,39 @@ struct LaserScene {
 
 TEST(LaserTrackedAgentsTest, ASideAgentsShownLaserOnAnEnemyTracksIt) {
     LaserScene scene(2);
-    holdLaser(&scene.world.agents[0]);
-    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side), std::vector<std::uint64_t>{1});
+    markWithLaser(&scene.world.agents[0], 1);
+    EXPECT_EQ(laserTrackedAgents(scene.world, k_side), std::vector<std::uint64_t>{1});
 }
 
 TEST(LaserTrackedAgentsTest, TheSameRayOnATeammateTracksNothing) {
     LaserScene scene(1);
-    holdLaser(&scene.world.agents[0]);
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    markWithLaser(&scene.world.agents[0], 1);
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
-TEST(LaserTrackedAgentsTest, ALaserBeforeItsWarmUpTracksNothing) {
+TEST(LaserTrackedAgentsTest, ADeadSensorsMarkTracksNothing) {
     LaserScene scene(2);
-    holdLaser(&scene.world.agents[0]);
-    scene.world.agents[0].live.look.laser_warmup_ns = k_laser_warmup_ns - std::int64_t{1} * ns;
-    ASSERT_FALSE(laserShown(scene.world.agents[0]));
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    markWithLaser(&scene.world.agents[0], 1);
+    scene.world.agents[0].live.vitals.armor = 0;
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
 TEST(LaserTrackedAgentsTest, AnEnemysLaserOnTheSideTracksNothing) {
     LaserScene scene(2);
-    scene.world.agents[1].live.look.view_yaw = yawToQuantum(std::numbers::pi);
-    holdLaser(&scene.world.agents[1]);
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    markWithLaser(&scene.world.agents[1], 0);
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
 TEST(LaserTrackedAgentsTest, ASideMarkerTurretsMarkTracksItsAgent) {
     LaserScene scene(2);
     scene.world.deployables = {markerTurret(1, 1, 99, 1)};
-    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side), std::vector<std::uint64_t>{1});
+    EXPECT_EQ(laserTrackedAgents(scene.world, k_side), std::vector<std::uint64_t>{1});
 }
 
 TEST(LaserTrackedAgentsTest, AnEnemyTurretsMarkTracksNothing) {
     LaserScene scene(2);
     scene.world.deployables = {markerTurret(1, 2, 99, 1)};
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
 TEST(LaserTrackedAgentsTest, ADestroyedTurretTracksNothing) {
@@ -323,7 +319,7 @@ TEST(LaserTrackedAgentsTest, ADestroyedTurretTracksNothing) {
     DeployableState dead = markerTurret(1, 1, 99, 1);
     dead.live.hitpoints = 0;
     scene.world.deployables = {dead};
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
 TEST(LaserTrackedAgentsTest, ATeamlessSideOwnsTheTurretsItPlaced) {
@@ -331,28 +327,36 @@ TEST(LaserTrackedAgentsTest, ATeamlessSideOwnsTheTurretsItPlaced) {
     KnowledgeSide const teamless{0, 0};
     scene.world.agents[0].spawn.team_id = 0;
     scene.world.deployables = {markerTurret(1, 0, 7, 1)};
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, teamless).empty()) << "someone else's";
+    EXPECT_TRUE(laserTrackedAgents(scene.world, teamless).empty()) << "someone else's";
     scene.world.deployables = {markerTurret(1, 0, 0, 1)};
-    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, teamless), std::vector<std::uint64_t>{1});
+    EXPECT_EQ(laserTrackedAgents(scene.world, teamless), std::vector<std::uint64_t>{1});
 }
 
 TEST(LaserTrackedAgentsTest, AMarkOnADeadOrMissingAgentTracksNothing) {
     LaserScene scene(2);
     scene.world.deployables = {markerTurret(1, 1, 99, 42)};
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
     scene.world.deployables = {markerTurret(1, 1, 99, 1)};
     scene.world.agents[1].live.vitals.armor = 0;
-    EXPECT_TRUE(laserTrackedAgents(scene.world, scene.map, k_side).empty());
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
+}
+
+TEST(LaserTrackedAgentsTest, AnAgentsMarkOnADeadOrMissingAgentTracksNothing) {
+    LaserScene scene(2);
+    markWithLaser(&scene.world.agents[0], 42);
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
+    markWithLaser(&scene.world.agents[0], 1);
+    scene.world.agents[1].live.vitals.armor = 0;
+    EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }
 
 TEST(LaserTrackedAgentsTest, TheIdsComeSortedWithoutDuplicates) {
     LaserScene scene(2);
     scene.world.agents.push_back(agentAt(3, 2, 0, 40'000));
-    holdLaser(&scene.world.agents[0]);
+    markWithLaser(&scene.world.agents[0], 1);
     scene.world.deployables = {markerTurret(1, 1, 99, 3), markerTurret(2, 1, 99, 1),
                                markerTurret(3, 1, 99, 3)};
-    EXPECT_EQ(laserTrackedAgents(scene.world, scene.map, k_side),
-              (std::vector<std::uint64_t>{1, 3}));
+    EXPECT_EQ(laserTrackedAgents(scene.world, k_side), (std::vector<std::uint64_t>{1, 3}));
 }
 
 // --- stepKnowledge ---
@@ -472,7 +476,7 @@ TEST(StepKnowledgeTest, ATrackedEnemyHasFullInformationUntilTheTrackRunsOutThenD
 TEST(StepKnowledgeTest, AnAgentLaserTracksThroughStepKnowledge) {
     StepScene scene;
     scene.world.agents[1] = agentAt(1, 2, 5000, 0);
-    holdLaser(&scene.world.agents[0]);
+    markWithLaser(&scene.world.agents[0], 1);
     scene.step(0 * ns);
     EXPECT_EQ(scene.info(), (AgentInfo{k_info_quarters, true}));
     EXPECT_EQ(entryOf(scene.knowledge, 1)->tracked_until,

@@ -63,6 +63,7 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
                                 /*timing_out=*/nullptr, &events, debug_out);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     m_world = std::move(next);
+    applyRemoteLaserMarks();
     notePredictedDamage(events, m_world.tick);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
@@ -148,6 +149,21 @@ void GameClient::applyMatchOverride() {
     m_world.rules.shockwave_damage_percent = m_match_override->shockwave_damage_percent;
 }
 
+void GameClient::applyRemoteLaserMarks() {
+    for (PlayerState& agent : m_world.agents) {
+        if (agent.spawn.agent_id == m_local_agent_id) continue;
+        std::optional<std::uint64_t> mark;
+        if (m_last_authoritative.has_value()) {
+            auto const it =
+                std::ranges::find_if(m_last_authoritative->agents, [&](PlayerState const& other) {
+                    return other.spawn.agent_id == agent.spawn.agent_id;
+                });
+            if (it != m_last_authoritative->agents.end()) mark = it->live.look.laser_mark;
+        }
+        agent.live.look.laser_mark = mark;
+    }
+}
+
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received) {
     WorldState prior = std::move(m_world);
@@ -215,6 +231,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                     m_map, /*timing_out=*/nullptr, &events);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
         m_world = std::move(next);
+        applyRemoteLaserMarks();
         notePredictedDamage(events, m_world.tick);
     }
     if (!full) {
