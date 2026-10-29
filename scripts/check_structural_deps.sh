@@ -242,6 +242,7 @@ if [ -n "$out" ]; then
     fail "deps(//unbound/profile/...) contains no first-party label outside //unbound/profile" "$out"
 fi
 
+# ISSUE 26-10-29-09 Structural guards 17 and 19: spellings and shapes they miss
 # 17. OS socket and windows headers stay behind platform/: a tracked file under src/ or unbound/
 # that includes one must be a .cpp under src/unbound/platform/, or platform/socket_os.hpp itself,
 # so no public header drags <winsock2.h> and its `near`/`far`/`min`/`max` macros into includers.
