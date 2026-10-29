@@ -89,11 +89,12 @@ enum class TutorialPopupKind : std::uint8_t {
     k_impulse_payload,
     k_protector,
     k_marker,
-    k_arm_weapons
+    k_arm_weapons,
+    k_boom_blaster
 };
 
 /// \brief Number of TutorialPopupKind values.
-inline constexpr std::size_t k_tutorial_popup_kind_count = 7;
+inline constexpr std::size_t k_tutorial_popup_kind_count = 8;
 
 /// \brief A teaching popup: shown by the shell until dismissed, once per kind per run.
 struct TutorialPopup {
