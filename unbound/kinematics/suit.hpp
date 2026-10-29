@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 #include "unbound/common/suit/suits.hpp"
@@ -65,6 +66,30 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
 [[nodiscard]] constexpr PerSecondF64 groundFrictionCoeff(suit::SuitType t) {
     return (k_run_accel - suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed) /
            k_run_top_speed;
+}
+
+/// \brief The speed at which `t`, skiing straight down a uniform slope whose angle has sine
+///   `slope_sin`, stops accelerating: the non-negative root of
+///   `a * v² + f * v = k_gravity * slope_sin`, with `a = suit::airDrag(suit::describe(t))` and
+///   `f = k_ski_friction_coeff` when `omni` (ski held, no direction key) or `f = 0` when not
+///   (steered along the fall line: no friction along the ski).
+/// \pre `t` valid; `0 <= slope_sin <= 1`. Values outside are undefined (not checked).
+/// \detail On the ski layer `step()` cancels gravity's normal part and `skiLayerAccel` acts
+///   along the normal only, so along the slope only gravity's tangential part, air drag and
+///   (omni) the ski friction act. Below the result the body speeds up along the fall line, above
+///   it the body slows down. Properties:
+///   - 0 at `slope_sin == 0`, for both values of `omni`;
+///   - strictly increasing in `slope_sin`;
+///   - for `slope_sin > 0` the omni value is strictly below the steered one;
+///   - steered at `slope_sin == 1` it is the free-fall terminal speed `sqrt(k_gravity / a)`;
+///   - of two suits, the one with the smaller `airDrag` has the greater result at every
+///     `slope_sin > 0`.
+///   Pure (not constexpr: it takes a square root).
+[[nodiscard]] inline Speed skiTerminalSpeed(suit::SuitType t, double slope_sin, bool omni) {
+    double const a = suit::airDrag(suit::describe(t)).numerical_value_in(mp_units::one / mm);
+    double const f = omni ? k_ski_friction_coeff.numerical_value_in(mp_units::one / s) : 0.0;
+    double const g = k_gravity.numerical_value_in(mm / (s * s)) * slope_sin;
+    return (std::sqrt(f * f + 4.0 * a * g) - f) / (2.0 * a) * mm / s;
 }
 
 /// \brief The dash's instant velocity change along its unit direction, whose vertical component
