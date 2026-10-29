@@ -499,5 +499,49 @@ TEST(SuitAllowedForTeamTest, AClosedSuitIsNeverAllowed) {
     EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_medium, 0));
 }
 
+// A bodiless ladder entrant on the team is already in the announced population, as the server
+// counts it: n = 3 -> suitCap(1, 3).
+TEST(SuitAllowedForTeamTest, ABodilessLadderEntrantOnTheTeamIsNotCountedTwice) {
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_agent_id = 42;
+    m.queue = {7, 42};
+    m.local_team = 1;
+    std::size_t const cap = suitCap(1, 3);
+    ASSERT_LT(cap, suitCap(1, 4)) << "test setup: double counting must change the cap";
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap));
+}
+
+// After an auto-join the id-less joiner has a team but is in no population yet: n = 3 + 1. Its
+// id is not on the ladder (the unspawned id never is; ui may not name net's constant).
+TEST(SuitAllowedForTeamTest, AnIdlessJoinerWithATeamCountsOneMore) {
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_agent_id = 99;
+    m.queue = {7, 8};
+    m.local_team = 1;
+    std::size_t const cap = suitCap(1, 4);
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap));
+}
+
+// A body on another team, or a ladder entrant recorded on another team, counts one more.
+TEST(SuitAllowedForTeamTest, APlayerOfAnotherTeamCountsOneMoreBodyOrNot) {
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_agent_id = 42;
+    m.queue = {42};
+    m.local_team = 2;
+    std::size_t const cap = suitCap(1, 4);
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::uint8_t{2}, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::uint8_t{2}, 1, suit::SuitType::k_heavy, cap));
+}
+
+TEST(LocalBodyTeamTest, IsTheBodysTeamOnlyWithABody) {
+    PlayerState p;
+    p.spawn.team_id = 2;
+    EXPECT_EQ(localBodyTeam(true, p), std::optional<std::uint8_t>{2});
+    EXPECT_EQ(localBodyTeam(false, p), std::nullopt);
+}
+
 }  // namespace
 }  // namespace unbound::ui
