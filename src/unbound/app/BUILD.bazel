@@ -1203,6 +1203,7 @@ cc_binary(
         "//src/unbound/shell:follow_camera_pose",
         ":frame_pump",
         "//src/unbound/shell:frame_assembly",
+        "//src/unbound/shell:frame_pacing",
         "//src/unbound/shell:hot_reload",
         "//src/unbound/shell:hud_state",
         "//src/unbound/shell:hud_weapon_keys",

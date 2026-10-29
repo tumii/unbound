@@ -4,10 +4,12 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 
+#include <cstdio>
 #include <optional>
 #include <stdexcept>
 
 #include "src/unbound/render/glow_tuning.hpp"
+#include "src/unbound/render/present_mode.hpp"
 #include "unbound/profile/thread_profile.hpp"
 
 namespace unbound::render3d {
@@ -66,6 +68,28 @@ GpuContext::~GpuContext() {
 }
 
 void GpuContext::newFrame() { ImGui_ImplSDLGPU3_NewFrame(); }
+
+void GpuContext::setVsync(bool vsync) {
+    render::PresentMode const mode = render::presentModeFor(
+        vsync, SDL_WindowSupportsGPUPresentMode(m_device, m_window, SDL_GPU_PRESENTMODE_MAILBOX),
+        SDL_WindowSupportsGPUPresentMode(m_device, m_window, SDL_GPU_PRESENTMODE_IMMEDIATE));
+    SDL_GPUPresentMode sdl_mode = SDL_GPU_PRESENTMODE_VSYNC;
+    switch (mode) {
+        case render::PresentMode::k_vsync:
+            sdl_mode = SDL_GPU_PRESENTMODE_VSYNC;
+            break;
+        case render::PresentMode::k_mailbox:
+            sdl_mode = SDL_GPU_PRESENTMODE_MAILBOX;
+            break;
+        case render::PresentMode::k_immediate:
+            sdl_mode = SDL_GPU_PRESENTMODE_IMMEDIATE;
+            break;
+    }
+    if (!SDL_SetGPUSwapchainParameters(m_device, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+                                       sdl_mode)) {
+        std::fprintf(stderr, "[render] present mode change failed: %s\n", SDL_GetError());
+    }
+}
 
 SDL_GPUTextureFormat GpuContext::colorTargetFormat() const {
     return SDL_GetGPUSwapchainTextureFormat(m_device, m_window);

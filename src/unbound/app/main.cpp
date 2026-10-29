@@ -96,6 +96,7 @@
 #include "src/unbound/shell/follow_camera_pose.hpp"
 #include "src/unbound/shell/frame_assembly.hpp"
 #include "src/unbound/shell/frame_inputs.hpp"
+#include "src/unbound/shell/frame_pacing.hpp"
 #include "src/unbound/shell/funnel_state.hpp"
 #include "src/unbound/shell/hot_reload.hpp"
 #include "src/unbound/shell/hud_state.hpp"
@@ -467,7 +468,6 @@ int main(int argc, char** argv) {
     // drawable size, not the launch config value.
     int window_width = config.window_width;
     int window_height = config.window_height;
-    std::chrono::duration<double> const min_frame_duration{1.0 / config.max_render_fps};
     // Resolve the config's scancode names into live bindings (movement is
     // sampled per frame; weapon selects/toggles are key-down edges in the
     // event loop). Re-run whenever the config menu edits a keybind (either a
@@ -772,8 +772,11 @@ int main(int argc, char** argv) {
     // The build-time renderer factory: the shell only ever calls the leg that
     // is actually linked (the other #if is compiled out, so its symbol is never
     // referenced in a single-backend build). Each backend owns its SDL device +
-    // ImGui backend lifecycle in its ctor/dtor.
+    // ImGui backend lifecycle in its ctor/dtor. Every new backend starts with applied_vsync
+    // empty, so the frame top applies config.vsync to it before its first beginFrame.
+    std::optional<bool> applied_vsync;
     auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
+        applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
         if (want_3d) return unbound::create3dRenderer(window, map, window_width, window_height);
 #endif
@@ -1444,6 +1447,10 @@ int main(int argc, char** argv) {
         // (settings menu / loadout / chat / funnel / tutorial), then drawFrame draws the HUD +
         // world and runs ImGui::Render internally.
         phase.emplace("main.panels");
+        if (applied_vsync != config.vsync) {
+            renderer->setVsync(config.vsync);
+            applied_vsync = config.vsync;
+        }
         renderer->beginFrame();
 
         if (connecting || view->connect.refusal != unbound::ConnectRefusal::k_none) {
@@ -1944,9 +1951,12 @@ int main(int argc, char** argv) {
         }
 
         phase.emplace("main.sleep");
-        auto const frame_elapsed = std::chrono::steady_clock::now() - frame_start;
-        if (frame_elapsed < min_frame_duration) {
-            std::this_thread::sleep_for(min_frame_duration - frame_elapsed);
+        std::int64_t const frame_wait_ns = unbound::shell::frameWaitNs(
+            config.max_render_fps, std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                       std::chrono::steady_clock::now() - frame_start)
+                                       .count());
+        if (frame_wait_ns > 0) {
+            SDL_DelayPrecise(static_cast<Uint64>(frame_wait_ns));
         }
     }
 

@@ -571,6 +571,13 @@ class Renderer {
     ///   third/first-person view toggles on this.
     [[nodiscard]] virtual bool supportsMouselook() const = 0;
 
+    /// \brief Switches vertical sync for this backend's presentation: 3D picks
+    ///   render::presentModeFor(vsync, mailbox supported, immediate supported) for its swapchain;
+    ///   2D sets its SDL_Renderer's vsync (1 or disabled). A failure prints one line and keeps the
+    ///   previous mode.
+    /// \pre Called outside a frame (before beginFrame or after drawFrame returned).
+    virtual void setVsync(bool vsync) = 0;
+
     /// \brief Starts the ImGui/backend frame (NewFrame lifecycle).
     /// \pre Call before the shell draws its own ImGui (settings menu, loadout, respawn) and before
     ///   drawFrame.

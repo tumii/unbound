@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -143,7 +144,9 @@ bool parseDouble(std::string const& value, double min, double max, double* out) 
     try {
         std::size_t consumed = 0;
         double const parsed = std::stod(value, &consumed);
-        if (consumed != value.size() || parsed < min || parsed > max) return false;
+        if (consumed != value.size() || !std::isfinite(parsed) || parsed < min || parsed > max) {
+            return false;
+        }
         *out = parsed;
         return true;
     } catch (...) {
