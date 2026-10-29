@@ -244,6 +244,12 @@ struct MatchStateData {
     /// GameServer::overtime(); one byte after mode_changes; decode throws on a byte >=
     /// k_overtime_kind_count ("net message: invalid overtime kind").
     OvertimeKind overtime = OvertimeKind::k_none;
+    /// ModeRules::suit_cap_thirds (index = SuitType value); three bytes after overtime; decode
+    /// throws on a byte > 3 ("net message: invalid suit cap").
+    std::array<std::uint8_t, 3> suit_cap_thirds{3, 3, 3};
+    /// teamPopulation per team id (index 0..k_max_teams), saturated at 255; k_max_teams + 1
+    /// bytes after suit_cap_thirds.
+    std::array<std::uint8_t, k_max_teams + 1> team_population{};
 };
 
 /// \brief The announced, non-serialized sim state a client must consult to

@@ -2,8 +2,15 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <vector>
+
+#include "src/unbound/render/session_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/game/match_phase.hpp"
+#include "unbound/game/suit_cap.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -121,12 +128,13 @@ TEST(JoinFlowTest, ATeamCountChangeDropsAPickTheModeHasNotGot) {
     EXPECT_FALSE(canRequestSpawn(funnel));
 }
 
-// The per-team loadout seam exists and answers for every suit today.
-TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamToday) {
+// Before any announcement every suit is allowed for every team.
+TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamWithoutAnAnnouncement) {
+    MatchViewState const match;
     for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
-        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_light, team));
-        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_medium, team));
-        EXPECT_TRUE(suitAllowedForTeam(suit::SuitType::k_heavy, team));
+        EXPECT_TRUE(suitAllowedForTeam(match, std::nullopt, team, suit::SuitType::k_light, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, std::nullopt, team, suit::SuitType::k_medium, 0));
+        EXPECT_TRUE(suitAllowedForTeam(match, std::nullopt, team, suit::SuitType::k_heavy, 0));
     }
 }
 
@@ -348,6 +356,204 @@ TEST(ResetFunnelForModeTest, PutsTheFunnelOnTheTeamStepWithTheNewCount) {
     EXPECT_FALSE(funnel.watching);
     EXPECT_FALSE(funnel.auto_pending);
     EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_team);
+}
+
+// -- isLocalDuelist / spectateActionWord / teamOutOfLives -------------------------------------
+
+MatchViewState duelView(std::vector<std::uint64_t> queue, std::uint64_t local) {
+    MatchViewState m;
+    m.mode = ModeKind::k_duel;
+    m.round_based = true;
+    m.team_count = 2;
+    m.queue = std::move(queue);
+    m.local_agent_id = local;
+    return m;
+}
+
+TEST(JoinFlowTest, TheLocalPlayerInADuelistSlotIsADuelistAndForfeits) {
+    for (std::uint64_t const local : {std::uint64_t{4}, std::uint64_t{6}}) {
+        MatchViewState const m = duelView({4, 6, 8}, local);
+        EXPECT_TRUE(isLocalDuelist(m));
+        EXPECT_EQ(spectateActionWord(m), "forfeit");
+    }
+}
+
+TEST(JoinFlowTest, AWaitingOrAbsentLocalPlayerIsNoDuelistAndSpectates) {
+    for (std::uint64_t const local : {std::uint64_t{8}, std::uint64_t{99}}) {
+        MatchViewState const m = duelView({4, 6, 8}, local);
+        EXPECT_FALSE(isLocalDuelist(m));
+        EXPECT_EQ(spectateActionWord(m), "spectate");
+    }
+}
+
+TEST(JoinFlowTest, NobodyIsADuelistInAModeThatIsNotRoundBased) {
+    MatchViewState m = duelView({4, 6}, 4);
+    m.round_based = false;
+    m.mode = ModeKind::k_tdm;
+    EXPECT_FALSE(isLocalDuelist(m));
+    EXPECT_EQ(spectateActionWord(m), "spectate");
+}
+
+TEST(JoinFlowTest, AShortLadderStillSlotsItsEntrants) {
+    MatchViewState const m = duelView({4}, 4);
+    EXPECT_TRUE(isLocalDuelist(m));
+}
+
+// A mode whose preset scores k_lives, in `phase`: team 1 out of lives, team 2 with one left.
+MatchViewState livesView(MatchPhase phase) {
+    MatchViewState m;
+    m.mode = ModeKind::k_tdm;
+    m.phase = phase;
+    m.team_count = 2;
+    m.team_scores[1] = 0;
+    m.team_scores[2] = 1;
+    return m;
+}
+
+TEST(JoinFlowTest, ATeamIsOutOfLivesAtZeroInALiveKLivesMatch) {
+    ASSERT_EQ(rulesFor(ModeKind::k_tdm).scoring, ScoringKind::k_lives);
+    MatchViewState const m = livesView(MatchPhase::k_live);
+    EXPECT_TRUE(teamOutOfLives(m, 1));
+    EXPECT_FALSE(teamOutOfLives(m, 2)) << "lives left";
+}
+
+TEST(JoinFlowTest, NoTeamIsOutOfLivesOutsideLive) {
+    for (MatchPhase const phase : {MatchPhase::k_warmup, MatchPhase::k_intermission}) {
+        EXPECT_FALSE(teamOutOfLives(livesView(phase), 1));
+    }
+}
+
+TEST(JoinFlowTest, NoTeamIsOutOfLivesUnderAnotherScoringKind) {
+    for (ModeKind const kind : k_all_mode_kinds) {
+        if (rulesFor(kind).scoring == ScoringKind::k_lives) continue;
+        MatchViewState m = livesView(MatchPhase::k_live);
+        m.mode = kind;
+        EXPECT_FALSE(teamOutOfLives(m, 1)) << static_cast<int>(kind);
+    }
+}
+
+TEST(JoinFlowTest, OnlyNumberedTeamsCanBeOutOfLives) {
+    MatchViewState m = livesView(MatchPhase::k_live);
+    m.team_scores[0] = 0;
+    m.team_scores[3] = 0;
+    EXPECT_FALSE(teamOutOfLives(m, 0));
+    EXPECT_FALSE(teamOutOfLives(m, 3));
+    EXPECT_FALSE(teamOutOfLives(m, k_spectator_team));
+}
+
+PlayerState bodyOn(std::uint8_t team, suit::SuitType s) {
+    PlayerState p;
+    p.spawn.team_id = team;
+    p.spawn.suit_type = s;
+    return p;
+}
+
+TEST(BodiesInSuitTest, CountsOnlyThatTeamInThatSuit) {
+    std::vector<PlayerState> const bodies{
+        bodyOn(1, suit::SuitType::k_heavy), bodyOn(1, suit::SuitType::k_heavy),
+        bodyOn(1, suit::SuitType::k_light), bodyOn(2, suit::SuitType::k_heavy)};
+    EXPECT_EQ(bodiesInSuit(bodies, 1, suit::SuitType::k_heavy), 2U);
+    EXPECT_EQ(bodiesInSuit(bodies, 1, suit::SuitType::k_light), 1U);
+    EXPECT_EQ(bodiesInSuit(bodies, 1, suit::SuitType::k_medium), 0U);
+    EXPECT_EQ(bodiesInSuit(bodies, 2, suit::SuitType::k_heavy), 1U);
+    EXPECT_EQ(bodiesInSuit({}, 1, suit::SuitType::k_heavy), 0U);
+}
+
+MatchViewState heavyCappedAtOneThird(std::uint8_t population_of_team_1) {
+    MatchViewState m;
+    m.suit_cap_thirds = {3, 2, 1};
+    m.team_count = 2;
+    m.team_population[1] = population_of_team_1;
+    return m;
+}
+
+TEST(SuitAllowedForTeamTest, ALocalPlayerOnTheTeamIsAlreadyInThePopulation) {
+    // population 3 with the local player's body in it: n = 3.
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_team = 1;
+    std::size_t const cap = suitCap(1, 3);
+    EXPECT_TRUE(suitAllowedForTeam(m, std::uint8_t{1}, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::uint8_t{1}, 1, suit::SuitType::k_heavy, cap));
+}
+
+TEST(SuitAllowedForTeamTest, APlayerNotOnTheTeamCountsOneMore) {
+    // population 3 without the local player: n = 4.
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_team = 2;
+    std::size_t const cap = suitCap(1, 4);
+    ASSERT_GT(cap, suitCap(1, 3)) << "test setup: the extra player must change the cap";
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap));
+}
+
+TEST(SuitAllowedForTeamTest, AnUncappedSuitIsAllowedHoweverFull) {
+    MatchViewState const m = heavyCappedAtOneThird(2);
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_light, 50));
+}
+
+TEST(SuitAllowedForTeamTest, AClosedSuitIsNeverAllowed) {
+    MatchViewState m;
+    m.suit_cap_thirds = {0, 3, 0};
+    m.team_count = 2;
+    m.team_population[1] = 1;
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_light, 0));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, 0));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_medium, 0));
+}
+
+// A bodiless ladder entrant on the team is already in the announced population, as the server
+// counts it: n = 3 -> suitCap(1, 3).
+TEST(SuitAllowedForTeamTest, ABodilessLadderEntrantOnTheTeamIsNotCountedTwice) {
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_agent_id = 42;
+    m.queue = {7, 42};
+    m.local_team = 1;
+    std::size_t const cap = suitCap(1, 3);
+    ASSERT_LT(cap, suitCap(1, 4)) << "test setup: double counting must change the cap";
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap));
+}
+
+// After an auto-join the id-less joiner has a team but is in no population yet: n = 3 + 1. Its
+// id is not on the ladder (the unspawned id never is; ui may not name net's constant).
+TEST(SuitAllowedForTeamTest, AnIdlessJoinerWithATeamCountsOneMore) {
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_agent_id = 99;
+    m.queue = {7, 8};
+    m.local_team = 1;
+    std::size_t const cap = suitCap(1, 4);
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap));
+}
+
+// A body on another team, or a ladder entrant recorded on another team, counts one more.
+TEST(SuitAllowedForTeamTest, APlayerOfAnotherTeamCountsOneMoreBodyOrNot) {
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_agent_id = 42;
+    m.queue = {42};
+    m.local_team = 2;
+    std::size_t const cap = suitCap(1, 4);
+    EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_TRUE(suitAllowedForTeam(m, std::uint8_t{2}, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, std::uint8_t{2}, 1, suit::SuitType::k_heavy, cap));
+}
+
+TEST(LocalBodyTeamTest, IsTheBodysTeamOnlyWithABody) {
+    PlayerState p;
+    p.spawn.team_id = 2;
+    EXPECT_EQ(localBodyTeam(true, p), std::optional<std::uint8_t>{2});
+    EXPECT_EQ(localBodyTeam(false, p), std::nullopt);
+}
+
+// Teams a duel does not play (team 0, spectators) are never capped, as on the server.
+TEST(SuitAllowedForTeamTest, AnUnplayedTeamAllowsEveryClosedSuit) {
+    MatchViewState m;
+    m.suit_cap_thirds = {0, 3, 0};
+    m.team_count = 2;
+    for (std::uint8_t const team : {std::uint8_t{0}, k_spectator_team}) {
+        EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, team, suit::SuitType::k_light, 0));
+        EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, team, suit::SuitType::k_heavy, 0));
+    }
 }
 
 }  // namespace

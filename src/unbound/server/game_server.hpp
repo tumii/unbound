@@ -17,6 +17,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/match_stats.hpp"
+#include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/stats.hpp"
 #include "src/unbound/sync/state_history.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -192,6 +193,11 @@ class GameServer {
     ///   boundary, see `carriedPouchFor`) the pouch starts full (minus the trim) and
     ///   `refill_remaining_ns` is kept as given; a flag carrier's record is the empty pouch, so a
     ///   carrier's respawn starts from zero aged by the time dead. The record is not changed here.
+    ///   A third silent gate after the spectator and elimination gates:
+    ///   spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type) has a value ->
+    ///   nothing changes (a k_lives team out of lives gets no new body; a body over the team's
+    ///   suit cap is not built; a living agent's in-place re-spawn is never refused for lives,
+    ///   and its own body never counts against its suit's cap).
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
@@ -416,6 +422,26 @@ class GameServer {
     ///   dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
+    /// \brief spawnRefusal(match(), state(), agent_id, team_id, suit) (rules/spawn_gate.hpp):
+    ///   k_no_lives while `agent_id` has no body and `team_id` of a k_lives match in live has 0
+    ///   lives; else k_suit_full when one more body of `suit` on `team_id` would pass the mode's
+    ///   suit cap. For a requester that has no id yet pass nullopt and the team it will join.
+    /// \pre `suit` is a valid SuitType (not k_count).
+    [[nodiscard]] std::optional<SpawnRefusal> spawnRefusalFor(std::optional<std::uint64_t> agent_id,
+                                                              std::uint8_t team_id,
+                                                              suit::SuitType suit) const;
+
+    /// \brief Applies the match action Forfeit{agent_id} (rules/match.hpp); returns whether it
+    ///   was accepted (round-based, warmup, `agent_id` a current duelist and the ladder longer
+    ///   than team_count, so someone waits to take the slot: it moves to the
+    ///   ladder's back and the next tick's warmup promotion re-slots the ladder). Refused: nothing
+    ///   changes.
+    [[nodiscard]] bool forfeit(std::uint64_t agent_id);
+
+    /// \brief Whether `agent_id` is one of the first team_count ladder entries of a round-based
+    ///   mode (a current duelist); false in every mode that is not round-based.
+    [[nodiscard]] bool isDuelist(std::uint64_t agent_id) const;
+
     /// \brief Number of present players the server has on `team_id`.
     /// \detail present = a body in the world whose team_id == `team_id` (humans
     ///   alive, bots alive) plus every id on the ladder (queue()) with
@@ -628,6 +654,8 @@ class GameServer {
 
     /// \brief The k_match_state payload: mode and team count from modeRules(), the match phase,
     ///   phaseEndsNs(), teamScores(), roundIndex(), queue(), zoneOwners() and overtime();
+    ///   suit_cap_thirds from modeRules().suit_cap_thirds; team_population[t] =
+    ///   teamPopulation(match(), state(), t) for every t in [0, k_max_teams], saturated at 255;
     ///   mode_changes 0 (the host sets it).
     [[nodiscard]] MatchStateData matchStateData() const;
     StateHistory const& history() const { return m_history; }
@@ -671,13 +699,16 @@ class GameServer {
     /// \brief The summaries the most recent tick() produced, in event order; empty on most ticks.
     ///   winner_agent is the k_match_end subject as matchEvents() carries it (a teamless
     ///   continuous match's top scorer included).
-    /// \detail One per k_match_end of the tick: kind k_map for a continuous mode, k_match for a
-    ///   round-based one; mode = modeRules().kind; round_index, winner_agent (subject) and
+    /// \detail One per k_match_end and k_map_end of the tick, in event order: a round-based
+    ///   k_match_end -> kind k_match (match table, no awards); a continuous k_match_end or a
+    ///   k_map_end -> kind k_map (map table, awards; winner from that event); mode =
+    ///   modeRules().kind; round_index, winner_agent (subject) and
     ///   winner_team from the event; team_scores = teamScores() after the tick's stepMatch; tick =
     ///   state().tick; rows = buildSummaryRows of the kind's table (match table for k_match, map
     ///   table for k_map) with at most k_max_summary_rows rows and each id's nameOf (truncated to
     ///   k_max_player_name_bytes), teamOf and isPresent; awards = pickAwards(mode, rows) for k_map,
-    ///   empty for k_match. After a k_map summary the map table is emptied.
+    ///   empty for k_match. After a k_map summary the map table is emptied. The teamless top
+    ///   scorer rule applies to a continuous k_match_end only, never to k_map_end.
     [[nodiscard]] std::vector<MatchSummary> const& matchSummaries() const {
         return m_match_summaries;
     }

@@ -4,12 +4,15 @@
 #include <array>
 #include <exception>
 #include <optional>
+#include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/rules/spawn_gate.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
@@ -163,6 +166,12 @@ void GameHost::spawnPromoted(std::uint64_t agent_id) {
         joiner->spawn_marker = marker;
     }
     m_spawn_markers_dirty = true;
+    if (std::optional<SpawnRefusal> const refusal =
+            m_server.spawnRefusalFor(agent_id, m_server.teamOf(agent_id), request->loadout.suit)) {
+        std::string const line = spawnRefusalLine(*refusal);
+        deliverPrivateChat(agent_id, std::span<std::string const>(&line, 1));
+        return;
+    }
     m_server.resetAgent(agent_id, m_spawn_factory(request->loadout, point.x_mm, point.y_mm));
 }
 
@@ -358,8 +367,12 @@ void GameHost::deliverPrivateChat(std::uint64_t agent, std::span<std::string con
     }
     Joiner* const joiner = joinerForAgent(agent);
     if (joiner == nullptr) return;
+    sendServerLines(*joiner, lines);
+}
+
+void GameHost::sendServerLines(Joiner& joiner, std::span<std::string const> lines) {
     for (std::string const& line : lines) {
-        joiner->reliable.send(
+        joiner.reliable.send(
             encodeChatLine(ChatLine{k_server_chat_agent_id, ChatScope::k_all, line}));
     }
 }
@@ -515,7 +528,29 @@ void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool rese
         spawn = m_spawn_factory(loadout, point.x_mm, point.y_mm);
         spawn.spawn.hold_until_release = hold_until_release;
     }
+    if (std::optional<SpawnRefusal> const refusal = m_server.spawnRefusalFor(
+            k_ego_agent_id, m_server.teamOf(k_ego_agent_id), spawn.spawn.suit_type)) {
+        std::string const line = spawnRefusalLine(*refusal);
+        deliverPrivateChat(k_ego_agent_id, std::span<std::string const>(&line, 1));
+        return;
+    }
     m_server.resetAgent(k_ego_agent_id, std::move(spawn));
+}
+
+bool GameHost::requestLocalSpectate() {
+    if (m_server.isDuelist(k_ego_agent_id)) {
+        std::ignore = requestForfeit(k_ego_agent_id);
+        return false;
+    }
+    m_server.assignSpectator(k_ego_agent_id);
+    return true;
+}
+
+bool GameHost::requestForfeit(std::uint64_t agent_id) {
+    if (m_server.forfeit(agent_id)) return true;
+    std::string const line(k_forfeit_refused_line);
+    deliverPrivateChat(agent_id, std::span<std::string const>(&line, 1));
+    return false;
 }
 
 void GameHost::onHello(PeerId peer) {
@@ -618,7 +653,16 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                 static_cast<std::int64_t>(point.x_mm), static_cast<std::int64_t>(point.y_mm),
                 request.dir_x_milli, request.dir_y_milli, request.loadout.suit};
             m_spawn_markers_dirty = true;
-            if (!request.reserve_only) {
+            std::optional<SpawnRefusal> const refusal =
+                request.reserve_only
+                    ? std::nullopt
+                    : m_server.spawnRefusalFor(joiner->agent_id, team, request.loadout.suit);
+            if (refusal) {
+                std::string const line = spawnRefusalLine(*refusal);
+                sendServerLines(*joiner, std::span<std::string const>(&line, 1));
+                m_link->sendTo(peer, encodeWelcome(joiner->agent_id.value_or(k_unspawned_agent_id),
+                                                   m_server.state(), m_map_generation));
+            } else if (!request.reserve_only) {
                 PlayerState spawn = m_spawn_factory(request.loadout, point.x_mm, point.y_mm);
                 if (!joiner->agent_id) {
                     // The identity (and its uid, if any) usually arrives before the
@@ -627,6 +671,8 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                     std::uint64_t const uid = joiner->identity ? joiner->identity->uid : 0;
                     stale_uid_twin = staleUidTwin(peer, uid);
                     joiner->agent_id =
+                        // ISSUE 26-10-29-02 A player out of team lives gets a body by rejoining or
+                        // switching team
                         m_server.addAgent(std::move(spawn), uid);  // first spawn: new id
                     m_server.setAuthored(*joiner->agent_id);
                     m_server.setAgentName(*joiner->agent_id, joiner->identity
@@ -728,7 +774,10 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
                                            : std::optional<std::uint8_t>{request.team_id};
                 break;
             }
-            if (request.kind == TeamRequestKind::k_spectate) {
+            if (request.kind == TeamRequestKind::k_spectate &&
+                m_server.isDuelist(*joiner->agent_id)) {
+                std::ignore = requestForfeit(*joiner->agent_id);
+            } else if (request.kind == TeamRequestKind::k_spectate) {
                 m_server.assignSpectator(*joiner->agent_id);
             } else {
                 (void)m_server.assignTeam(*joiner->agent_id, request.team_id);

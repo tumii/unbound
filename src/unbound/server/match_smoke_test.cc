@@ -22,7 +22,7 @@ constexpr std::uint32_t k_score_limit = 2;
 constexpr int k_tick_budget = 5'000;
 
 PlayerState duelistBody(double x_mm) {
-    PlayerState p = makeAgent(x_mm, 0.0);
+    PlayerState p = makeAgent(x_mm, 0.0, 0, suit::SuitType::k_medium);
     p.live.vitals.armor = 1;
     p.live.vitals.shield = 0;
     return p;

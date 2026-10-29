@@ -1999,6 +1999,26 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
+// suit_cap_<suit>: -1 keeps the preset, 0..3 set that suit's thirds (0 closes it).
+TEST(GameConfigTest, SuitCapKeysOverrideOneSuitEachAndMinusOneKeepsThePreset) {
+    std::array<int GameConfig::*, 3> const keys{
+        &GameConfig::suit_cap_light, &GameConfig::suit_cap_medium, &GameConfig::suit_cap_heavy};
+    ModeRules const preset = rulesFor(ModeKind::k_tdm);
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        for (int const v : {-1, 0, 3}) {
+            GameConfig config;
+            config.game_mode = "tdm";
+            config.*keys[i] = v;
+            ModeRules const rules = modeRulesFromConfig(config);
+            for (std::size_t j = 0; j < keys.size(); ++j) {
+                std::uint8_t const want =
+                    (j == i && v >= 0) ? static_cast<std::uint8_t>(v) : preset.suit_cap_thirds[j];
+                EXPECT_EQ(rules.suit_cap_thirds[j], want) << i << " " << v << " " << j;
+            }
+        }
+    }
+}
+
 // shockwave_damage_percent: 0..100, default 0 (push only); out of range keeps the default with a
 // warning; modeRulesFromConfig carries it into ModeRules.
 TEST(GameConfigTest, ShockwaveDamagePercentParsesWithinZeroToHundredAndReachesModeRules) {
@@ -2152,9 +2172,47 @@ TEST(GameConfigTest, ModeRulesFromConfigAppliesCtfOvertimeMinToCtfOnlyZeroInclud
         config.game_mode = mode;
         for (int const minutes : {-1, 7}) {
             config.ctf_overtime_min = minutes;
-            EXPECT_EQ(modeRulesFromConfig(config).overtime_min, 0) << mode;
+            EXPECT_EQ(modeRulesFromConfig(config).overtime_min,
+                      rulesFor(*modeKindFromName(mode)).overtime_min)
+                << mode;
         }
     }
+}
+
+// -- match_limit / map_time_limit_s ----------------------
+
+TEST(GameConfigTest, MatchLimitAndMapClockKeepThePresetAtZero) {
+    GameConfig config;
+    config.game_mode = "duel";
+    config.match_limit = 0;
+    config.map_time_limit_s = 0;
+    ModeRules const rules = modeRulesFromConfig(config);
+    EXPECT_EQ(rules.match_limit, rulesFor(ModeKind::k_duel).match_limit);
+    EXPECT_EQ(rules.map_time_limit_s, rulesFor(ModeKind::k_duel).map_time_limit_s);
+}
+
+TEST(GameConfigTest, MatchLimitAndMapClockMinusOneTurnTheRuleOff) {
+    GameConfig config;
+    config.game_mode = "duel";
+    config.match_limit = -1;
+    config.map_time_limit_s = -1;
+    ModeRules const rules = modeRulesFromConfig(config);
+    EXPECT_EQ(rules.match_limit, 0u);
+    EXPECT_EQ(rules.map_time_limit_s, 0u);
+}
+
+TEST(GameConfigTest, MatchLimitAndMapClockPositiveOverrideThePreset) {
+    GameConfig config;
+    config.game_mode = "duel";
+    config.match_limit = 3;
+    config.map_time_limit_s = 90;
+    ModeRules const rules = modeRulesFromConfig(config);
+    EXPECT_EQ(rules.match_limit, 3u);
+    EXPECT_EQ(rules.map_time_limit_s, 90u);
+    // Each key alone leaves the other at its preset.
+    config.map_time_limit_s = 0;
+    EXPECT_EQ(modeRulesFromConfig(config).map_time_limit_s,
+              rulesFor(ModeKind::k_duel).map_time_limit_s);
 }
 
 // -- tutorial_completed ----------------------------------

@@ -1121,6 +1121,7 @@ TEST(NetSessionTest, JoinerGrabsThrowsAndTheFlagReturnsHomeOnBothSides) {
     rules.team_count = 2;
     rules.flag_return_s = 4;  // fast and deterministic, but generous enough to observe the
                               // flag settle (k_dropped) before it times out
+    rules.warmup_s = 600;     // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     // Exactly on team 1's stand, feet already on the ground (no fall to contaminate the later
@@ -1245,6 +1246,7 @@ TEST(NetSessionTest, ClientGrabsThenCapturesTheEnemyFlagWithMatchEventsAndStatsO
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     server.setModeRules(rules);
 
     // Exactly on team 1's stand -- an enemy (team 2) of that flag.
@@ -1351,6 +1353,7 @@ TEST(NetSessionTest, JoinerGrabsThenDiesAndItsWireOrderIsFlagTakenThenFlagDroppe
     rules.kind = ModeKind::k_ctf;
     rules.team_count = 2;
     rules.scoring = ScoringKind::k_captures;
+    rules.warmup_s = 600;  // the flag play stays in warmup: going live sends flags home
     host.setModeRules(rules);
 
     link.client().send(encodeHello());
@@ -2256,14 +2259,14 @@ void tickKeepingAlive(GameHost& host, LoopbackLink& link, std::vector<Channel*> 
 // the spawned Welcome carried, k_unspawned_agent_id when none arrived.
 std::uint64_t joinInRealOrder(GameHost& host, LoopbackLink& link, Channel& client,
                               AgentIdentity const& identity, std::optional<std::uint8_t> team,
-                              std::int64_t x_mm, std::vector<Channel*> const& keep_alive) {
+                              std::int64_t x_mm, std::vector<Channel*> const& keep_alive,
+                              suit::SuitType suit = suit::SuitType::k_light) {
     client.send(encodeHello());
     tickKeepingAlive(host, link, keep_alive);
     (void)client.receive();
     if (team) client.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
     client.send(encodePlayerInfo(identity));
-    client.send(
-        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), x_mm, 0}));
+    client.send(encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit), x_mm, 0}));
     for (int t = 0; t < k_stale_takeover_ticks; ++t) {
         tickKeepingAlive(host, link, keep_alive);
         for (auto const& [from, dg] : client.receive()) {
@@ -2319,7 +2322,8 @@ TEST(NetSessionTest, DuelJoinerPromotedToADuelistKeepsAPresentRow) {
     Channel& observer_link = link.addClient();
     GameHost host(
         map, initial, &link.server(),
-        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+        [](Loadout const& loadout, double x, double y) { return makeAgent(x, y, 0, loadout.suit); },
+        256, 5);
     host.setModeRules(rulesFor(ModeKind::k_duel));
     observer_link.send(encodeHello());
     tickKeepingAlive(host, link, {});
@@ -2327,7 +2331,8 @@ TEST(NetSessionTest, DuelJoinerPromotedToADuelistKeepsAPresentRow) {
     std::vector<Channel*> const alive = {&observer_link, &joiner_link};
     AgentIdentity const identity{.name = "Alice", .uid = 31};
     std::uint64_t const joiner_id =
-        joinInRealOrder(host, link, joiner_link, identity, std::nullopt, 2000, {&observer_link});
+        joinInRealOrder(host, link, joiner_link, identity, std::nullopt, 2000, {&observer_link},
+                        suit::SuitType::k_medium);
     ASSERT_NE(joiner_id, k_unspawned_agent_id);
     for (int t = 0; t < k_client_timeout_ticks && !hostHasBody(host, joiner_id); ++t) {
         tickKeepingAlive(host, link, alive);

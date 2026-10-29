@@ -1,6 +1,6 @@
 # Run log: match scoring series (2026-10-28)
 
-Next: D14, O4
+Next: D17, O5
 
 Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> laser-mark (laser-mark parked once, re-planned mid-run).
 
@@ -19,6 +19,9 @@ Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> la
 - D11: clearance-skip runs in the second slot beside mode-scoring (its plan states disjoint files); laser-mark follows clearance-skip, suit-limits follows mode-scoring.
 - D12: clearance-skip's first bench was noise (base vs base differed 40-70 % while the mode-scoring coder built); rerun on a quiet machine with every other agent held, the tables in an empty follow-up commit rather than an amended step-2 message (no history rewrite).
 - D13 (developer's word): clearance-skip merged although criterion 4 failed on the quiet bench (`overlays.parts` flat, `knowledge.step` mean -5 to -6 %); laser-mark follows and measures its own sim gate; issue 26-10-28-04 notes that the overlays cost is not in the solid march.
+- D14: Mode-scoring forfeit with only two ladder entrants is refused (nobody waits to take the slot); the plan's "accepted iff duelist" let it merely swap the duelists.
+- D15: Mode-scoring's local-play match reset on every ego respawn (pre-existing: the local respawn rebuilds the server and `setModeRules` restarts warmup) becomes an issue; the TDM lives playtest runs under `--host`. A decisive kill on the map clock's expiry tick ends the round as a draw (the plan's clock-first order), kept.
+- D16: Laser-mark parked a second time without stopping the run (nothing else in the series depends on it); branch `worktree-agent-a4748a854db21e08a` kept, its plan back to draft.
 
 ## Open points for the developer
 
@@ -26,6 +29,7 @@ Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> la
 
 - O2: Laser-mark needs a revised plan: the 16-agent `skatepark_laser` bench went from sim p99 2.9 ms to 29.4 ms per tick (bound 0.5 ms), because a fixed-step 1 km march (~4000 samples) per lasering agent moved from the knowledge worker to the sim thread. Recommended: an adaptive or broad-phase solid march in `castLaserRay`/`clearanceAlong` first (it also speeds marker turrets, ballistic aim and issue 26-10-28-04 (b)). Branch `worktree-agent-a961058b3eccf32be` keeps steps 1-2, green; bench tables in its `.handover/`.
 - O3: The teamless score limit counts all players' kills together (issue high-26-10-28-12, pre-existing); arena matches end early. Needs a plan or a fix.
+- O4: Laser-mark's sim gate failed again after the clearance skip: sim p99 +6.9 and +24.2 ms on `skatepark_laser` (bound 0.5 ms; load 7-23, but the marker pass alone went from ~1 us to 12-25 ms). Each landing laser still marches ~150 m in 250 mm samples. Options: a cell-stepping (DDA) or analytic ray against the terrain and structures for the mark (cf. issue 26-09-28-20), a resolve cadence, or a looser gate. Recommended: the cell-stepping march, planned; the kept branch has steps 1-2.
 
 ## Plans
 
@@ -44,3 +48,13 @@ Checklist: STATUS touched: Game modes (match end, match stats, scoring), Netcode
 `clearanceAlong` skips column tests in clear squares and structure tests off the ray, bit-identical to the full march (reference tests over eight classes and three real maps); the bench aims from the eye. No fix round; the reviewer found nits only. Criterion 4 failed on a quiet machine (`overlays.parts` flat) and the developer chose to merge.
 MERGED 0fcbd8e, 498 tests + 2 smoke.
 Checklist: STATUS touched: Maps and tools (bench broad phases); issues touched: 26-10-28-04 (b) amended; PLAYTEST unchanged: bit-identical results; KEYS unchanged: no binding; MAP touched: `structure_bounds` wording; plan deleted; worktree and branch removed; journals: none (`.handover/bench*` in the removed worktree).
+
+### mode-scoring
+
+Warmup scores reset at go-live with flags sent home; duels are sets with a map level (set count or clock, `k_map_end`, MAP WON / MAP OVER) and a warmup forfeit; TDM is 50 team lives with a respawn refusal at 0. One fix round (preset doc, `game_host.hpp` contract, the joining client's watching state, two-entrant forfeit refused) plus the tester's wire tests; the re-review found nits only. No art-critic pass: the new visible pieces are banner and funnel text the scene viewer cannot show (P-MOD-31..33).
+MERGED 4986ce0, 499 tests + 2 smoke.
+Checklist: STATUS touched: Game modes (presets, keys, match, duel ladder, match stats), plus trims to stay under 45 KB; issues touched: filed 26-10-29-00 (local respawn restarts the match), -01 (lives without teams), -02 (rejoin loophole), all linked; 26-10-17-06 closed by the coder; PLAYTEST touched: P-MOD-31..33 (TDM under `--host`); KEYS touched: F8 forfeit; MAP touched: rules `spawn_gate`; plan deleted; worktree and branch removed; journals: none.
+
+### laser-mark
+
+Parked twice on its sim cost gate; not merged. The second attempt (cherry-picked steps, `laserRayAgent` with capsule-first test) still costs 12-25 ms per tick in the marker pass. See O4.

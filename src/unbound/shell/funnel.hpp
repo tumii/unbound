@@ -55,15 +55,22 @@ void followSessionMap(FunnelState& state, ScreenState& screen, SessionView const
 
 /// \brief Confirms a spawn at `point` facing `direction`: publishRespawn with
 ///   death.had_real_spawn; a published one is noted with the death module (noteRespawnPublished)
-///   and app_mode becomes k_playing.
+///   and app_mode becomes k_playing. Publishes nothing (and changes nothing) while the view has
+///   no body and ui::teamOutOfLives(view.match, the funnel's team, 0 when none is picked).
+///   With a view, when ui::suitAllowedForTeam(view.match, ui::localBodyTeam of view.local, the
+///   funnel's team (0 when none), pending_loadout.suit, ui::bodiesInSuit(*view.others, that team,
+///   that suit)) is false, nothing is published: loadout_notice becomes app::suitFullText(that
+///   suit) shown at in.now_ns and the funnel is back at its loadout step
+///   (join_funnel.loadout_confirmed false).
 /// \pre As publishRespawn.
 void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
                     FrameInputs const& in, FunnelContext const& context, Vec3d const& point,
                     Vec3d const& direction, RequestState& ids, ShellRequests& requests);
 
 /// \brief Takes `loadout` (from saved row `index`, unset for a loadout with no row) for the next
-///   spawn; returns false and changes nothing when ui::suitAllowedForTeam refuses its suit for
-///   the funnel's team (team 0 when none is picked).
+///   spawn; returns false and changes nothing when ui::suitAllowedForTeam(view.match,
+///   ui::localBodyTeam of view.local, the funnel's team (0 when none is picked), its suit,
+///   ui::bodiesInSuit(*view.others, that team, that suit)) is false.
 /// \detail Sets pending_loadout and pending_loadout_index, adds one to loadout_picks, confirms the
 /// funnel's loadout step
 ///   (ui::confirmLoadout, a no-op before a team pick or while watching), and, while the view's
@@ -84,7 +91,9 @@ void chooseSavedLoadout(FunnelState& state, DeathState& death, SessionView const
 ///   death.automatic_respawn_in_flight; "alive" is the funnel's has_body and not held.
 ///   - PickTeam: ui::pickTeam; an accepted pick issues TeamRequest{team}.
 ///   - AutoTeam: ui::requestAutoTeam and a TeamRequest with auto_pick.
-///   - Spectate: ui::pickWatch and a TeamRequest with spectate.
+///   - Spectate: a TeamRequest with spectate, after ui::pickWatch unless
+///     ui::isLocalDuelist(view.match) (a duelist's request is a forfeit: the funnel does not
+///     park watching; the server's promotion moves the player to spectators).
 ///   - RespawnKey: waiting -> on the spawn screen, or in play with no body held, the picks end,
 ///     app_mode becomes k_playing and the release fires (releaseSpawn) when the view says it is
 ///     ready, else it latches (death.spawn_release_latched); in play with a held body nothing

@@ -9,6 +9,7 @@
 #include "src/unbound/app/key_picker.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/session_types.hpp"
 #include "src/unbound/shell/connect_progress.hpp"
 #include "src/unbound/tutorial/shell_state.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -76,9 +77,17 @@ struct FunnelPanelActions {
 ///   frame's window (one frame stale, the standard immediate-mode pattern; 0 on the very first
 ///   frame the window exists) -- the caller passes it to `ui::joinPromptAnchorY`. The caller
 ///   decides whether to call this at all (main.cpp's `loadout_panel_shown` gate).
+///   The spectate button reads `k_spectate_key_hint + ": " + ui::spectateActionWord(match)`
+///   ("F8: forfeit" for a current duelist). While the funnel has no body and
+///   ui::teamOutOfLives(match, the funnel's team, 0 when none is picked), one line "No lives
+///   left: watching until the match ends" stands above the loadout heading. `suit_open` (index =
+///   SuitType value) is whether the funnel's team may field each suit (the caller computes it
+///   with ui::suitAllowedForTeam over ui::bodiesInSuit of the other bodies): a loadout whose suit
+///   is closed is disabled and its label ends in " full".
 /// \pre window_width > 0; selected_loadout, if set, is in 1..9.
-float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
-                      std::optional<int> selected_loadout, int window_width,
+float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
+                      GameConfig const& config, std::optional<int> selected_loadout,
+                      std::array<bool, 3> const& suit_open, int window_width,
                       FunnelPanelActions const& actions);
 
 /// \brief What the key walkthrough's buttons do. Each may be empty (the button draws, a click

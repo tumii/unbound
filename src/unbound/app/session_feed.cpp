@@ -213,6 +213,8 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     view.round_index = state.round_index;
     view.team_count = state.team_count;
     view.overtime = state.overtime;
+    view.suit_cap_thirds = state.suit_cap_thirds;
+    view.team_population = state.team_population;
     view.queue = state.queue;
     view.zone_owners = state.zone_owners;
     view.events.assign(events.begin(), events.end());

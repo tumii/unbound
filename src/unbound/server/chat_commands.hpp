@@ -28,6 +28,7 @@ struct CommandContext {
     bool map_hosts_slice_wars = false;
     std::optional<replay::Fidelity> recording;                   ///< unset when not recording
     replay::Fidelity replay_fidelity = replay::Fidelity::k_low;  ///< the configured one
+    std::uint64_t sender = 0;  ///< the agent issuing the command (handleChatOrCommand sets it)
 };
 
 /// \brief The private answer to one command: the lines for its sender and the command to execute.
@@ -104,9 +105,11 @@ struct PlayerResolution {
 ///     RecordCommand{k_stop} and "stopping the recording". Anything else (unknown first arg, a
 ///     bad fidelity, extra args): "usage: /record [start [low|high] | stop]", checked before the
 ///     recording state. Fidelities are written as replay::fidelityName.
+///   - "forfeit": any args ignored; yields ForfeitCommand{context.sender} and no reply lines
+///     (the executor answers a refusal).
 ///   - anything else, including "": "unknown command /<name>".
-///   Exactly one of: a non-empty `lines` with no command (a refusal), or a non-empty `lines`
-///   with a command.
+///   Exactly one of: a non-empty `lines` with no command (a refusal), a non-empty `lines`
+///   with a command, or ("forfeit" only) an empty `lines` with a command.
 /// \todo ISSUE 26-09-15-15 Chat /map admin rights and stale overview after /map
 [[nodiscard]] CommandReply runChatCommand(ChatCommand const& command,
                                           CommandContext const& context);
@@ -115,7 +118,8 @@ struct PlayerResolution {
 ///   (never stored, never broadcast) or into `server`'s ordinary chat.
 /// \detail `text` is run through `sanitizeChatText` first (control bytes dropped, truncated to
 ///   k_max_chat_text_bytes). `isChatCommand` on the sanitized text then selects
-///   `parseChatCommand` + `runChatCommand(…, context)`, whose CommandReply is returned for the
+///   `parseChatCommand` + `runChatCommand(…, context)` (with context.sender = `from_agent`),
+///   whose CommandReply is returned for the
 ///   caller to deliver privately to `from_agent` alone. Otherwise this calls
 ///   `server.postChat(from_agent, scope, <sanitized text>)`: a routed ChatLine is returned for
 ///   the caller to broadcast as before, and a rejected (whitespace-only) line yields

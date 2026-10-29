@@ -524,6 +524,16 @@ TEST(EventLogLineForTest, OvertimeReturnsNulloptForEveryViewer) {
     }
 }
 
+// the banner announces the map end; the feed stays silent for every viewer.
+TEST(EventLogLineForTest, MapEndReturnsNulloptForEveryViewer) {
+    EventActors const actors{"", "", 0, 0, ""};
+    MatchEventData const event = makeEvent(MatchEventKind::k_map_end, 5, 0, 1, 0, 2);
+    for (std::uint64_t const viewer : {std::uint64_t{5}, std::uint64_t{6}}) {
+        EXPECT_FALSE(
+            eventLogLineFor(event, viewer, 1, actors, render::SpeedUnit::k_kmh).has_value());
+    }
+}
+
 // -- eventLogAlpha ----------------------------------------------------------------------------
 
 TEST(EventLogAlphaTest, HoldsAtOneThenFadesLinearlyToZeroAndClampsNegativeAgeToOne) {

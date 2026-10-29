@@ -4,6 +4,8 @@
 
 #include <string>
 
+#include "unbound/common/suit/suits.hpp"
+
 // The saved-loadout pick notice's text and its opacity over
 // time. Hold and fade are read from the header's constants, never pinned.
 namespace unbound::app {
@@ -49,6 +51,16 @@ TEST(LoadoutNoticeAlphaTest, IsMonotonicNonIncreasingAndInTheUnitInterval) {
         EXPECT_GE(alpha, 0.0F) << i;
         EXPECT_LE(alpha, 1.0F) << i;
         previous = alpha;
+    }
+}
+
+TEST(SuitFullTextTest, NamesTheSuitAndYourTeam) {
+    EXPECT_EQ(suitFullText(suit::SuitType::k_light), "Light is full on your team");
+    EXPECT_EQ(suitFullText(suit::SuitType::k_medium), "Medium is full on your team");
+    EXPECT_EQ(suitFullText(suit::SuitType::k_heavy), "Heavy is full on your team");
+    for (suit::SuitType const s :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        EXPECT_EQ(suitFullText(s), std::string(suit::displayName(s)) + " is full on your team");
     }
 }
 
