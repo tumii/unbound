@@ -2065,7 +2065,7 @@ std::vector<std::pair<float, float>> oddLogicalViewports() {
     std::vector<std::pair<float, float>> out{
         {1280.0f, 720.0f}, {1366.0f, 768.0f}, {1280.0f, 1024.0f}};
     for (auto const& [pw, ph] : {std::pair{2560, 1080}, std::pair{1152, 864}}) {
-        UiViewport const ui = uiViewport(pw, ph);
+        UiViewport const ui = uiViewport(pw, ph, k_ui_scale_percent_neutral);
         out.emplace_back(ui.width, ui.height);
     }
     return out;
@@ -2308,6 +2308,54 @@ TEST(VoiceMenuElementTest, TheShippedHudFilesElementIsTheDefault) {
     EXPECT_TRUE(found) << "configs/default.hud.cfg carries a voice_menu element";
     EXPECT_EQ(serializeHudElement(voiceMenuElement(layout)),
               serializeHudElement(parsedOrFail(k_default_voice_menu_line)));
+}
+
+// -- crosshairCentre / hasEnabledCrosshair -----------------------------------------------------
+
+TEST(CrosshairCentreTest, WithoutAnOverrideItIsTheRectAnchorPointWhateverItsSize) {
+    for (auto const [w, h] :
+         std::vector<std::pair<float, float>>{{0.0f, 0.0f}, {40.0f, 10.0f}, {-5.0f, 300.0f}}) {
+        HudPoint const c = crosshairCentre(HudRect{12.5f, -7.0f, w, h}, std::nullopt);
+        EXPECT_FLOAT_EQ(c.x, 12.5f) << w << "x" << h;
+        EXPECT_FLOAT_EQ(c.y, -7.0f) << w << "x" << h;
+    }
+}
+
+TEST(CrosshairCentreTest, ASetOverrideWinsWhateverTheRect) {
+    for (HudRect const rect :
+         {HudRect{}, HudRect{640.0f, 360.0f, 0.0f, 0.0f}, HudRect{1.0f, 2.0f, 30.0f, 40.0f}}) {
+        HudPoint const c = crosshairCentre(rect, HudPoint{900.0f, 33.25f});
+        EXPECT_FLOAT_EQ(c.x, 900.0f);
+        EXPECT_FLOAT_EQ(c.y, 33.25f);
+    }
+}
+
+TEST(HasEnabledCrosshairTest, EmptyLayoutHasNone) {
+    EXPECT_FALSE(hasEnabledCrosshair(HudLayout{}));
+}
+
+TEST(HasEnabledCrosshairTest, OnlyADisabledCrosshairCountsAsNone) {
+    HudLayout layout;
+    layout.elements.push_back(
+        parsedOrFail("type=crosshair file=default anchor=center offset=0,0 enabled=0"));
+    EXPECT_FALSE(hasEnabledCrosshair(layout));
+}
+
+TEST(HasEnabledCrosshairTest, OneEnabledCrosshairAmongOtherElementsCounts) {
+    HudLayout layout;
+    layout.elements.push_back(parsedOrFail("type=fps anchor=top-left offset=8,8"));
+    layout.elements.push_back(
+        parsedOrFail("type=crosshair file=default anchor=center offset=0,0 enabled=0"));
+    layout.elements.push_back(parsedOrFail("type=crosshair file=default anchor=center offset=0,0"));
+    layout.elements.push_back(parsedOrFail("type=ping anchor=top-right offset=-8,8"));
+    EXPECT_TRUE(hasEnabledCrosshair(layout));
+}
+
+TEST(HasEnabledCrosshairTest, EnabledNonCrosshairElementsOnlyCountAsNone) {
+    HudLayout layout;
+    layout.elements.push_back(parsedOrFail("type=fps anchor=top-left offset=8,8"));
+    layout.elements.push_back(parsedOrFail("type=ping anchor=top-right offset=-8,8"));
+    EXPECT_FALSE(hasEnabledCrosshair(layout));
 }
 
 }  // namespace

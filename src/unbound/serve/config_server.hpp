@@ -296,10 +296,15 @@ struct ModelRenderResult {
 //                                 set that cannot be written and every candidate slug taken)
 //   POST /setup/display          body lines "width=<int>", "height=<int>",
 //                                 "window_mode=windowed|borderless|fullscreen",
-//                                 "detail=low|medium|high" (same line rules) ->
-//                                 applyDisplaySetup on the active set (the player domain's
-//                                 active name), graphics and hud domains saved to it; 200
-//                                 "saved\n"; 400 "bad setup\n" on a malformed body; 400
+//                                 "detail=low|medium|high", "ui_scale_percent=<int>" (same line
+//                                 rules; all five required) -> applyDisplaySetup on the active
+//                                 set (the player domain's active name), graphics and hud
+//                                 domains saved to it; 200 "saved\n"; 400 "bad setup\n" on a
+//                                 malformed body, which includes a ui_scale_percent that is not
+//                                 an integer in [k_min_ui_scale_percent,
+//                                 k_max_ui_scale_percent] (the percent is checked first, so
+//                                 its error answers "bad setup\n" even when the size is also
+//                                 out of range); 400
 //                                 first_start.hpp's k_setup_display_range_text for a size
 //                                 outside its k_setup_* bounds; 409 "no player
 //                                 selected\n" when the active player name is protected (a body
@@ -326,7 +331,8 @@ struct ModelRenderResult {
 //                                 setup-step-keys, setup-step-tutorial, setup-keys-simplified,
 //                                 setup-keys-advanced, setup-keys-manual, setup-keys-wizard (the
 //                                 last with the `disabled` attribute), setup-tutorial-start,
-//                                 setup-tutorial-skip, player-plate, player-menu. On load it
+//                                 setup-tutorial-skip, player-plate, player-menu, setup-ui-scale
+//                                 (a <select> in setup-step-display). On load it
 //                                 asks GET /setup and opens the wizard overlay on step
 //                                 setup-step-player when "needed" is true.
 //   POST /start                  body "local" | "host" | "connect <addr>" | "serve" |

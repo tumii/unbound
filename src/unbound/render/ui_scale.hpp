@@ -20,16 +20,27 @@ struct UiViewport {
     float scale = 1.0f;                    ///< drawable pixels per logical px
 };
 
-/// \brief The UI viewport of a `pixel_width` x `pixel_height` drawable.
-/// \detail `scale = k_ui_scale_step * max(1, min(pixel_width / 320, pixel_height / 180))` in
-///   integer division: the largest multiple of the step not above
-///   `min(pixel_width / k_ui_reference_width, pixel_height / k_ui_reference_height)`, at least one
-///   step. `width` is the smallest float with `static_cast<int>(width * scale) == pixel_width`
-///   and `width >= pixel_width / scale`, likewise `height`. So for every drawable of at least
-///   320x180, `width >= k_ui_reference_width` and `height >= k_ui_reference_height`. Below that the
+/// \brief The `scale_percent` that leaves the automatic UI scale as it is (GameConfig's
+///   `ui_scale_percent` default).
+inline constexpr int k_ui_scale_percent_neutral = 100;
+
+/// \brief The UI viewport of a `pixel_width` x `pixel_height` drawable, at `scale_percent` of the
+///   automatic UI scale.
+/// \detail With `ratio = min(pixel_width / k_ui_reference_width, pixel_height /
+///   k_ui_reference_height)` (real division), `cap = k_ui_scale_step * max(1, min(pixel_width /
+///   320, pixel_height / 180))` (integer division: the largest multiple of the step not above
+///   `ratio`, at least one step) and `automatic = ratio >= 1 ? sqrt(ratio) : ratio`, `scale` is the
+///   multiple of `k_ui_scale_step` nearest to `automatic * scale_percent / 100` (a half step rounds
+///   up), clamped to `[k_ui_scale_step, cap]`. At `k_ui_scale_percent_neutral`: 1280x720 -> 1,
+///   1920x1080 -> 1.25, 2560x1440 -> 1.5, 3840x2160 -> 1.75; below the reference (`ratio < 1`) the
+///   scale is `cap` (640x360 -> 0.5, 1152x864 -> 0.75). Since `scale <= cap`, a percent above the
+///   neutral one never raises the scale past `cap` (at 1280x720 it stays 1). `width` is the
+///   smallest float with `static_cast<int>(width * scale) == pixel_width` and `width >=
+///   pixel_width / scale`, likewise `height`. So for every drawable of at least 320x180 and every
+///   percent, `width >= k_ui_reference_width` and `height >= k_ui_reference_height`; below that the
 ///   scale stays one step and the logical size may be smaller. `scale` never decreases when
-///   either argument grows. Pure.
-/// \pre pixel_width > 0 && pixel_height > 0 (otherwise undefined).
-[[nodiscard]] UiViewport uiViewport(int pixel_width, int pixel_height);
+///   `pixel_width`, `pixel_height` or `scale_percent` grows. Pure.
+/// \pre pixel_width > 0 && pixel_height > 0 && scale_percent > 0 (otherwise undefined).
+[[nodiscard]] UiViewport uiViewport(int pixel_width, int pixel_height, int scale_percent);
 
 }  // namespace unbound::render

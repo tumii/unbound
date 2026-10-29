@@ -112,11 +112,12 @@ std::optional<std::string> createPlayerSet(std::string const& dir, std::string c
 }
 
 GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMode mode,
-                             DetailLevel detail) {
+                             DetailLevel detail, int ui_scale_percent) {
     GameConfig const schema;
     config.window_width = width;
     config.window_height = height;
     config.window_mode = std::string(windowModeToken(mode));
+    config.ui_scale_percent = ui_scale_percent;
     config.render_mode = "3d";
     switch (detail) {
         case DetailLevel::k_low:
@@ -141,7 +142,7 @@ GameConfig applyDisplaySetup(GameConfig config, int width, int height, WindowMod
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (members[i] != nullptr) lines[i] = config.*members[i];
     }
-    render::UiViewport const ui = render::uiViewport(width, height);
+    render::UiViewport const ui = render::uiViewport(width, height, ui_scale_percent);
     render::HudFit const fit = render::fitHudLines(lines, ui.width, ui.height);
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (members[i] != nullptr) config.*members[i] = fit.lines[i];
