@@ -389,7 +389,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_shockwave,
          .cooldown = 1'200'000'000 * ns,
          .launch_speed = 69'444 * mm / s,
-         .lifetime = 360'000'000 * ns,
+         .lifetime = 504'000'000 * ns,
          .firing = {.pellets = 7, .profile = DamageProfile::k_none}},
         {//
          .type = WeaponType::k_railgun,

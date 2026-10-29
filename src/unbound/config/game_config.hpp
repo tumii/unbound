@@ -300,9 +300,6 @@ struct GameConfig {
     // game_config_fields.hpp): whether same-team damage is applied. Consulted
     // by the damage path; the config only carries and announces it.
     int friendly_fire = 0;
-    // 0..100: the share of the force-to-damage rule a shockwave push also deals
-    // (ModeRules::shockwave_damage_percent, SessionRules::shockwave_damage_percent); 0 = push only.
-    int shockwave_damage_percent = 0;
     // ModeRules::suit_cap_thirds per suit: the share of a team, in thirds (0..3), that may field
     // the suit. -1 keeps the mode's preset; unlike the other mode keys, 0 is meaningful here (the
     // suit is closed). Range -1..3.

@@ -604,14 +604,12 @@ std::vector<BotEntry> newBotEntries(SpawnBotsCommand const& command) {
     return entries;
 }
 
-/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire,
-///   shockwave_damage_percent and
+/// \brief The rules `/mode` applies: rulesFor(kind) with the configured friendly_fire and
 ///   flag_return_s kept, and overtime_min = ctf_overtime_min (GameConfig) when kind is k_ctf.
 ModeRules rulesForCommandedMode(ModeKind kind, ModeRules const& configured,
                                 std::int32_t ctf_overtime_min) {
     ModeRules rules = rulesFor(kind);
     rules.friendly_fire = configured.friendly_fire;
-    rules.shockwave_damage_percent = configured.shockwave_damage_percent;
     rules.flag_return_s = configured.flag_return_s;
     if (kind == ModeKind::k_ctf) rules.overtime_min = ctf_overtime_min;
     return rules;
@@ -2506,7 +2504,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_sim_rules = [&](std::vector<std::byte> const& datagram) {
         SimRulesData const r = decodeSimRules(datagram);
         announced_sim_rules = r;
-        if (client) client->setMatchOverride(r.friendly_fire, r.shockwave_damage_percent);
+        if (client) client->setMatchOverride(r.friendly_fire);
     };
     // What the connecting box shows: seconds_waiting is
     // measured from the FIRST Hello this attempt sends, not from thread start.
@@ -2528,8 +2526,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     event_generation = decodeWelcomeMapGeneration(datagram);
                     if (announced_constraint) client->setConstraintOverride(*announced_constraint);
                     if (announced_sim_rules) {
-                        client->setMatchOverride(announced_sim_rules->friendly_fire,
-                                                 announced_sim_rules->shockwave_damage_percent);
+                        client->setMatchOverride(announced_sim_rules->friendly_fire);
                     }
                     connect_progress.connected = true;
                     session_view.setConnectProgress(connect_progress);
@@ -2848,8 +2845,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Same re-arm for the sticky match override (the fresh
                         // world defaults to live/no-friendly-fire otherwise).
                         if (announced_sim_rules) {
-                            client->setMatchOverride(announced_sim_rules->friendly_fire,
-                                                     announced_sim_rules->shockwave_damage_percent);
+                            client->setMatchOverride(announced_sim_rules->friendly_fire);
                         }
                         last_applied_snapshot_ns = -1;
                         // Remote-entity state (the reliable stream's

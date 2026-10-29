@@ -490,8 +490,6 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"warmup_s", ConfigSection::k_server, IntField{&GameConfig::warmup_s, 0, 3600}},
         {"intermission_s", ConfigSection::k_server, IntField{&GameConfig::intermission_s, 0, 3600}},
         {"friendly_fire", ConfigSection::k_server, IntField{&GameConfig::friendly_fire, 0, 1}},
-        {"shockwave_damage_percent", ConfigSection::k_server,
-         IntField{&GameConfig::shockwave_damage_percent, 0, 100}},
         {"suit_cap_light", ConfigSection::k_server, IntField{&GameConfig::suit_cap_light, -1, 3}},
         {"suit_cap_medium", ConfigSection::k_server, IntField{&GameConfig::suit_cap_medium, -1, 3}},
         {"suit_cap_heavy", ConfigSection::k_server, IntField{&GameConfig::suit_cap_heavy, -1, 3}},

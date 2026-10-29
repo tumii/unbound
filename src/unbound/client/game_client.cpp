@@ -137,8 +137,8 @@ void GameClient::applyConstraintOverride() {
     if (m_constraint_override->clamped()) m_world.rules.slice = m_constraint_override->slice();
 }
 
-void GameClient::setMatchOverride(bool friendly_fire, std::uint8_t shockwave_damage_percent) {
-    m_match_override = MatchOverride{friendly_fire, shockwave_damage_percent};
+void GameClient::setMatchOverride(bool friendly_fire) {
+    m_match_override = MatchOverride{friendly_fire};
     // Takes effect immediately, same reasoning as setConstraintOverride.
     applyMatchOverride();
 }
@@ -146,7 +146,6 @@ void GameClient::setMatchOverride(bool friendly_fire, std::uint8_t shockwave_dam
 void GameClient::applyMatchOverride() {
     if (!m_match_override.has_value()) return;
     m_world.rules.friendly_fire = m_match_override->friendly_fire;
-    m_world.rules.shockwave_damage_percent = m_match_override->shockwave_damage_percent;
 }
 
 void GameClient::applyRemoteLaserMarks() {

@@ -31,9 +31,7 @@ void applyStreamRules(std::vector<std::vector<std::byte>> const& convergent, Wor
             if (type == MessageType::k_session_info) {
                 world->rules.constraint = decodeSessionInfo(datagram).constraint;
             } else if (type == MessageType::k_sim_rules) {
-                SimRulesData const rules = decodeSimRules(datagram);
-                world->rules.friendly_fire = rules.friendly_fire;
-                world->rules.shockwave_damage_percent = rules.shockwave_damage_percent;
+                world->rules.friendly_fire = decodeSimRules(datagram).friendly_fire;
             }
         } catch (std::exception const&) {
             continue;
