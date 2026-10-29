@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -328,6 +330,233 @@ TEST(RegionIndex, ShapeSpanningMultipleCellsIndexesEachOverlappedCell) {
         if (map.region_index_offsets[c + 1] > map.region_index_offsets[c]) ++hit_cells;
     }
     EXPECT_GT(hit_cells, 1u);
+}
+
+// --- region index: exact-shape tightness at interior vertices ----------------
+//
+// buildRegionIndex's contract: an interior lattice vertex lists a region only where its plan shape
+// reaches the vertex's square grown by 1 mm; a border vertex lists every region whose AABB
+// overlaps its square; the list is always a superset of the exact overlap, ids ascending.
+
+struct VertexSquare {
+    double cx_mm = 0.0;
+    double cy_mm = 0.0;
+    double half_mm = 0.0;
+    bool interior = false;
+};
+
+VertexSquare vertexSquare(GameMap const& map, std::uint32_t ix, std::uint32_t iy) {
+    MapLayer const& grid = map.layers.at(0);
+    double const cell_mm = map.cell_size_m * 1000.0;
+    return VertexSquare{
+        .cx_mm = static_cast<double>(ix) * cell_mm - map.width_m * 500.0,
+        .cy_mm = static_cast<double>(iy) * cell_mm - map.depth_m * 500.0,
+        .half_mm = cell_mm / 2.0,
+        .interior = ix > 0 && iy > 0 && ix + 1 < grid.grid_width && iy + 1 < grid.grid_height,
+    };
+}
+
+std::vector<std::uint32_t> listedAt(GameMap const& map, std::uint32_t ix, std::uint32_t iy) {
+    std::size_t const v = static_cast<std::size_t>(iy) * map.layers.at(0).grid_width + ix;
+    return {map.region_index_ids.begin() + map.region_index_offsets[v],
+            map.region_index_ids.begin() + map.region_index_offsets[v + 1]};
+}
+
+bool isListed(GameMap const& map, std::uint32_t ix, std::uint32_t iy, std::uint32_t id) {
+    for (std::uint32_t listed : listedAt(map, ix, iy)) {
+        if (listed == id) return true;
+    }
+    return false;
+}
+
+// The number of (interior vertex, region) pairs the index lists whose shape misses the vertex's
+// square grown by 1 mm (the first few reported in full).
+int countLooseInteriorEntries(GameMap const& map) {
+    int loose = 0;
+    MapLayer const& grid = map.layers.at(0);
+    for (std::uint32_t iy = 0; iy < grid.grid_height; ++iy) {
+        for (std::uint32_t ix = 0; ix < grid.grid_width; ++ix) {
+            VertexSquare const sq = vertexSquare(map, ix, iy);
+            if (!sq.interior) continue;
+            for (std::uint32_t id : listedAt(map, ix, iy)) {
+                if (!shapeOverlapsSquareExact(map.regions.at(id), map.region_points, sq.cx_mm,
+                                              sq.cy_mm, sq.half_mm + 1.0)) {
+                    if (++loose <= 5) {
+                        ADD_FAILURE() << "vertex (" << ix << ", " << iy << ") lists region " << id
+                                      << " whose shape misses its grown square";
+                    }
+                }
+            }
+        }
+    }
+    return loose;
+}
+
+std::vector<GameMap> everyRegionFixture() {
+    return {makeAllShapesMap(),
+            flatSlabWithShaft(),
+            thickSlabWithShaft(),
+            hillyGroundWithRoundShaft(),
+            convergingGap(),
+            halfHeightDivider(),
+            twoStackedGaps(),
+            verticalSideCavern(),
+            curvedFloorVerticalWall(),
+            curvedFloorHalfHeightDivider(),
+            tiltedSlabWithSolidGapWall(),
+            twoStackedGapsWithLegacyHole()};
+}
+
+TEST(RegionIndex, InteriorVerticesOfEveryFixtureListOnlyShapesReachingTheirSquare) {
+    for (GameMap const& map : everyRegionFixture()) {
+        EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+        EXPECT_EQ(countLooseInteriorEntries(map), 0);
+    }
+}
+
+TEST(RegionIndex, RealMapsFileIndexAndRebuiltIndexAreTightSupersets) {
+    for (char const* path : {"maps/skatepark.fpsmap", "maps/cave.fpsmap"}) {
+        SCOPED_TRACE(path);
+        GameMap map = loadMap(path);
+        ASSERT_FALSE(map.layers.empty());
+        ASSERT_FALSE(map.regions.empty());
+        EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+        EXPECT_EQ(countLooseInteriorEntries(map), 0);
+        buildRegionIndex(&map);
+        EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+        EXPECT_EQ(countLooseInteriorEntries(map), 0);
+    }
+}
+
+// Two flat layers on 4 m cells, 13 x 13 vertices (48 m square on the origin).
+GameMap flatFourMetreGrid() {
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, 13, 13, 4000.0);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(13, 13, 4000.0, [](double, double) { return 0.0; }));
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(13, 13, 4000.0, [](double, double) { return 3000.0; }));
+    return map;
+}
+
+Region polygonRegion(GameMap* map, std::vector<RegionPoint> const& pts) {
+    Region r;
+    r.shape = RegionShape::k_polygon;
+    r.sign = RegionSign::k_void;
+    r.extent = RegionExtent::k_layer_gap;
+    r.first_point = static_cast<std::uint32_t>(map->region_points.size());
+    r.point_count = static_cast<std::uint32_t>(pts.size());
+    map->region_points.insert(map->region_points.end(), pts.begin(), pts.end());
+    return r;
+}
+
+TEST(RegionIndex, RingPolygonIsNotListedDeepInsideItsHoleButIsOnTheRing) {
+    GameMap map = flatFourMetreGrid();
+    // Outer square +-10 m, hole +-6 m, joined by a 100 mm slit on the west side at y = 0.
+    map.regions.push_back(polygonRegion(&map, {{-10000.0, -10000.0},
+                                               {10000.0, -10000.0},
+                                               {10000.0, 10000.0},
+                                               {-10000.0, 10000.0},
+                                               {-10000.0, 50.0},
+                                               {-6000.0, 50.0},
+                                               {-6000.0, 6000.0},
+                                               {6000.0, 6000.0},
+                                               {6000.0, -6000.0},
+                                               {-6000.0, -6000.0},
+                                               {-6000.0, -50.0},
+                                               {-10000.0, -50.0}}));
+    buildRegionIndex(&map);
+    ASSERT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+
+    // Vertex (6, 6) is the origin: its square [-2, 2] m lies more than a cell inside the hole.
+    ASSERT_TRUE(vertexSquare(map, 6, 6).interior);
+    EXPECT_TRUE(listedAt(map, 6, 6).empty());
+    // On the ring: x or y at +-8 m (vertex 4 or 8).
+    for (auto const& [ix, iy] : {std::pair{8u, 6u}, std::pair{4u, 6u}, std::pair{6u, 8u},
+                                 std::pair{6u, 4u}, std::pair{4u, 4u}, std::pair{8u, 8u}}) {
+        EXPECT_TRUE(isListed(map, ix, iy, 0)) << ix << ", " << iy;
+    }
+    EXPECT_EQ(countLooseInteriorEntries(map), 0);
+}
+
+// A circle, a wall and a triangle whose bounding boxes overlap the square of the vertex at
+// (vx, vy) on flatFourMetreGrid (half side 2 m) while each shape misses it by well over 1 mm.
+void addNearMisses(GameMap* map, double vx, double vy) {
+    Region circle;
+    circle.shape = RegionShape::k_circle;
+    circle.center_x_mm = vx + 3500.0;  // the square's corner is ~2121 mm away
+    circle.center_y_mm = vy + 3500.0;
+    circle.radius_mm = 2000.0;
+    map->regions.push_back(circle);
+
+    Region wall;
+    wall.shape = RegionShape::k_wall;
+    wall.sign = RegionSign::k_solid;
+    wall.extent = RegionExtent::k_z_span;
+    wall.z_min_mm = 500.0;
+    wall.z_max_mm = 1500.0;
+    wall.ax_mm = vx + 3500.0;
+    wall.ay_mm = vy + 3500.0;
+    wall.bx_mm = vx + 5000.0;
+    wall.by_mm = vy + 5000.0;
+    wall.half_width_mm = 2000.0;
+    map->regions.push_back(wall);
+
+    // The hypotenuse x + y = 7000 (relative) passes ~2121 mm beyond the square's corner.
+    map->regions.push_back(polygonRegion(
+        map, {{vx + 1000.0, vy + 6000.0}, {vx + 6000.0, vy + 1000.0}, {vx + 6000.0, vy + 6000.0}}));
+}
+
+// Each region's AABB overlaps the vertex's square while its shape misses even the square grown
+// by 50 mm.
+void expectNearMissPremise(GameMap const& map, std::uint32_t ix, std::uint32_t iy) {
+    VertexSquare const sq = vertexSquare(map, ix, iy);
+    for (Region const& r : map.regions) {
+        RegionAabbMm const box = regionAabbMm(r, map.region_points);
+        EXPECT_TRUE(box.min_x_mm <= sq.cx_mm + sq.half_mm &&
+                    box.max_x_mm >= sq.cx_mm - sq.half_mm &&
+                    box.min_y_mm <= sq.cy_mm + sq.half_mm && box.max_y_mm >= sq.cy_mm - sq.half_mm);
+        EXPECT_FALSE(
+            shapeOverlapsSquareExact(r, map.region_points, sq.cx_mm, sq.cy_mm, sq.half_mm + 50.0));
+    }
+}
+
+TEST(RegionIndex, ShapesMissingAnInteriorVertexSquareAreNotListedThere) {
+    GameMap map = flatFourMetreGrid();
+    addNearMisses(&map, 0.0, 0.0);  // vertex (6, 6)
+    buildRegionIndex(&map);
+    ASSERT_TRUE(vertexSquare(map, 6, 6).interior);
+    expectNearMissPremise(map, 6, 6);
+    EXPECT_TRUE(listedAt(map, 6, 6).empty());
+    EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+    EXPECT_EQ(countLooseInteriorEntries(map), 0);
+}
+
+TEST(RegionIndex, ShapesMissingABorderVertexSquareAreListedThereByTheirBoundingBox) {
+    // A corner vertex and an edge vertex.
+    for (auto const& [ix, iy] : {std::pair{0u, 0u}, std::pair{0u, 6u}}) {
+        GameMap map = flatFourMetreGrid();
+        VertexSquare const sq = vertexSquare(map, ix, iy);
+        ASSERT_FALSE(sq.interior);
+        addNearMisses(&map, sq.cx_mm, sq.cy_mm);
+        buildRegionIndex(&map);
+        expectNearMissPremise(map, ix, iy);
+        EXPECT_EQ(listedAt(map, ix, iy), (std::vector<std::uint32_t>{0, 1, 2}));
+        EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
+    }
+}
+
+TEST(RegionIndex, ShapesReachingAnInteriorVertexSquareAreListedThereAscending) {
+    GameMap map = flatFourMetreGrid();
+    addNearMisses(&map, 0.0, 0.0);
+    // Pull each shape onto the vertex (6, 6) square.
+    map.regions[0].radius_mm = 2200.0;
+    map.regions[1].half_width_mm = 2200.0;
+    map.region_points[map.regions[2].first_point].x_mm = 1500.0;
+    map.region_points[map.regions[2].first_point].y_mm = 1500.0;
+    buildRegionIndex(&map);
+    EXPECT_EQ(listedAt(map, 6, 6), (std::vector<std::uint32_t>{0, 1, 2}));
+    EXPECT_TRUE(regionIndexIsSupersetOfExactOverlap(map));
 }
 
 }  // namespace
