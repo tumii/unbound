@@ -25,6 +25,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/platform/socket_types.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/recording_session.hpp"
