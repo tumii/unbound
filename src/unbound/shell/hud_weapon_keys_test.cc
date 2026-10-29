@@ -207,6 +207,106 @@ TEST(HudKeyLabelsTest, UpJumpJetAloneCaptionsUpJumpAndJet) {
     EXPECT_EQ(labels.jet, "Mouse Right");
 }
 
+TEST(HudKeyLabelsTest, UpTakesTheElementalUpAloneAndOverUpJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up = {"U", ""};
+    EXPECT_EQ(hudKeyLabels(config).up, "U");
+    config.bind_up_jump = {"Left Shift", ""};
+    EXPECT_EQ(hudKeyLabels(config).up, "U");
+}
+
+TEST(HudKeyLabelsTest, DownTakesTheElementalDownAloneAndOverSkiDown) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_down = {"Left Ctrl", ""};
+    EXPECT_EQ(hudKeyLabels(config).down, "Left Ctrl");
+    config.bind_ski_down = {"Down", ""};
+    EXPECT_EQ(hudKeyLabels(config).down, "Left Ctrl");
+}
+
+TEST(HudKeyLabelsTest, UpJumpBeatsUpJumpJetForUpAndJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"Left Shift", ""};
+    config.bind_up_jump_jet = {"Mouse Right", ""};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Left Shift");
+    EXPECT_EQ(labels.jump, "Left Shift");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+}
+
+TEST(HudKeyLabelsTest, SecondaryOnlyBindingCaptionsTheListCaps) {
+    struct Case {
+        GameConfig::Binding GameConfig::* member;
+        std::string HudKeyLabels::* field;
+        char const* name;
+    };
+    std::vector<Case> const cases = {
+        {&GameConfig::bind_up, &HudKeyLabels::up, "bind_up"},
+        {&GameConfig::bind_up_jump, &HudKeyLabels::up, "bind_up_jump/up"},
+        {&GameConfig::bind_up_jump_jet, &HudKeyLabels::up, "bind_up_jump_jet/up"},
+        {&GameConfig::bind_jump, &HudKeyLabels::jump, "bind_jump"},
+        {&GameConfig::bind_up_jump, &HudKeyLabels::jump, "bind_up_jump/jump"},
+        {&GameConfig::bind_up_jump_jet, &HudKeyLabels::jump, "bind_up_jump_jet/jump"},
+        {&GameConfig::bind_down, &HudKeyLabels::down, "bind_down"},
+        {&GameConfig::bind_ski_down, &HudKeyLabels::down, "bind_ski_down/down"},
+        {&GameConfig::bind_ski, &HudKeyLabels::ski, "bind_ski"},
+        {&GameConfig::bind_ski_down, &HudKeyLabels::ski, "bind_ski_down/ski"},
+        {&GameConfig::bind_jet, &HudKeyLabels::jet, "bind_jet"},
+        {&GameConfig::bind_up_jump_jet, &HudKeyLabels::jet, "bind_up_jump_jet/jet"},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.name);
+        GameConfig config = allBindingsUnbound();
+        config.*c.member = {"", "Keypad 7"};
+        EXPECT_EQ(hudKeyLabels(config).*c.field, "Keypad 7");
+    }
+}
+
+TEST(HudKeyLabelsTest, BindAttachChangesNoField) {
+    for (GameConfig const& base : {allBindingsUnbound(), GameConfig{}}) {
+        GameConfig with_attach = base;
+        with_attach.bind_attach = {"G", "Mouse X1"};
+        HudKeyLabels const a = hudKeyLabels(base);
+        HudKeyLabels const b = hudKeyLabels(with_attach);
+        EXPECT_EQ(a.up, b.up);
+        EXPECT_EQ(a.jump, b.jump);
+        EXPECT_EQ(a.down, b.down);
+        EXPECT_EQ(a.ski, b.ski);
+        EXPECT_EQ(a.jet, b.jet);
+        EXPECT_EQ(a.move_left, b.move_left);
+        EXPECT_EQ(a.move_right, b.move_right);
+        EXPECT_EQ(a.move_forward, b.move_forward);
+        EXPECT_EQ(a.move_back, b.move_back);
+        EXPECT_EQ(a.fire, b.fire);
+        EXPECT_EQ(a.reload, b.reload);
+        EXPECT_EQ(a.mark, b.mark);
+    }
+}
+
+TEST(HudKeyLabelsTest, ReloadAndMarkFollowTheirOneBinding) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_reload = {"T", ""};
+    config.bind_marker_laser = {"", "Mouse Middle"};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.reload, "T");
+    EXPECT_EQ(labels.mark, "Mouse Middle");
+}
+
+TEST(HudKeyLabelsTest, SchemaDefaultsGiveTheDocumentedKeyNames) {
+    HudKeyLabels const labels = hudKeyLabels(GameConfig{});
+    EXPECT_EQ(labels.up, "Left Shift");
+    EXPECT_EQ(labels.jump, "Left Shift");
+    EXPECT_EQ(labels.down, "Left Ctrl");
+    EXPECT_EQ(labels.ski, "Space");
+    EXPECT_EQ(labels.move_forward, "W");
+    EXPECT_EQ(labels.move_left, "A");
+    EXPECT_EQ(labels.move_back, "S");
+    EXPECT_EQ(labels.move_right, "D");
+    EXPECT_EQ(labels.fire, "Mouse Left");
+    EXPECT_EQ(labels.reload, "R");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+    EXPECT_EQ(labels.mark, "Mouse Middle");
+}
+
 TEST(HudKeyLabelsTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
     HudKeyLabels const labels = hudKeyLabels(allBindingsUnbound());
     EXPECT_TRUE(labels.up.empty());
