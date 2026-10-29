@@ -72,8 +72,10 @@ struct StatsStepInputs {
 ///   2f. Damage windows: for every attacker with a sample this tick, samples with
 ///      `tick <= current - k_damage_window` are dropped and the remaining sum replaces that
 ///      attacker's best_damage_window when unset or larger (tick = current, other = 0).
-///   3. Spotting: each deployable of `in.after` with `marked_agent` set adds its owner to
-///      `lives[marked].spotters` when the owner is an enemy of the marked agent.
+///   3. Spotting: each deployable of `in.after` with `marked_agent` set adds its owner, and each
+///      agent of `in.after` with `live.look.laser_mark` set adds itself, to
+///      `lives[marked].spotters` when that spotter is an enemy of the marked agent. A turret mark
+///      and a laser mark by the same agent on the same life are one spotter.
 ///   4. Flags, per FlagEvent in order. The event's flag is the lowest index i with
 ///      `spawn.team_id == flag_team` whose state matches (grabbed: `after` holder == agent;
 ///      captured/dropped/thrown: `before` holder == agent; returned: `after` k_home), else the
