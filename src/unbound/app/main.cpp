@@ -752,6 +752,7 @@ int main(int argc, char** argv) {
     // top-of-frame block (below) can detect an F11/Alt+Enter press or a config-menu edit the same
     // way it detects an identity/master-volume edit -- by diffing against the live `config` field.
     std::string local_window_mode_token = config.window_mode;
+    int const ui_scale_percent = config.ui_scale_percent;
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -780,10 +781,14 @@ int main(int argc, char** argv) {
     auto const make_renderer = [&](bool want_3d) -> std::unique_ptr<unbound::Renderer> {
         applied_vsync.reset();
 #if defined(UNBOUND_HAVE_3D)
-        if (want_3d) return unbound::create3dRenderer(window, map, window_width, window_height);
+        if (want_3d)
+            return unbound::create3dRenderer(window, map, window_width, window_height,
+                                             ui_scale_percent);
 #endif
 #if defined(UNBOUND_HAVE_2D)
-        if (!want_3d) return unbound::create2dRenderer(window, map, window_width, window_height);
+        if (!want_3d)
+            return unbound::create2dRenderer(window, map, window_width, window_height,
+                                             ui_scale_percent);
 #endif
         (void)want_3d;
         return nullptr;
@@ -1292,7 +1297,7 @@ int main(int argc, char** argv) {
             tutorial_front.has_value() && tutorial_front->dialogOpen();
         unbound::app::FramePump frame_pump =
             unbound::app::pumpFrame(now_ns, pump_panels, render3d, renderer->supportsMouselook(),
-                                    pick_world, cursor_ray, window);
+                                    ui_scale_percent, pick_world, cursor_ray, window);
         unbound::shell::FrameInputs& frame = frame_pump.inputs;
         frame.epoch_now_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(frame_start.time_since_epoch())
@@ -1350,8 +1355,8 @@ int main(int argc, char** argv) {
 
         // 3. Routes: ImGui and the binding capture see the raw events in
         // order; the hot-reloaded hud domain lands in the config.
-        unbound::render::UiViewport const ui = unbound::render::uiViewport(
-            window_width, window_height, unbound::render::k_ui_scale_percent_neutral);
+        unbound::render::UiViewport const ui =
+            unbound::render::uiViewport(window_width, window_height, ui_scale_percent);
         int const ui_w = static_cast<int>(ui.width);
         int const ui_h = static_cast<int>(ui.height);
         for (std::size_t event_index = 0; event_index < out.routes.size(); ++event_index) {

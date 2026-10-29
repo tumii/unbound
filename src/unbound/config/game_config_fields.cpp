@@ -334,6 +334,8 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"max_render_fps", ConfigSection::k_graphics,
          DoubleField{&GameConfig::max_render_fps, k_min_render_fps, k_max_render_fps}},
         {"vsync", ConfigSection::k_graphics, BoolField{&GameConfig::vsync}},
+        {"ui_scale_percent", ConfigSection::k_graphics,
+         IntField{&GameConfig::ui_scale_percent, k_min_ui_scale_percent, k_max_ui_scale_percent}},
         {"master_volume_percent", ConfigSection::k_sound,
          IntField{&GameConfig::master_volume_percent, 0, 100}},
         {"hit_sound_percent", ConfigSection::k_sound,

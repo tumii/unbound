@@ -8,6 +8,7 @@
 
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
+#include "src/unbound/render/ui_scale.hpp"
 
 namespace unbound::app {
 
@@ -35,7 +36,8 @@ std::unique_ptr<OffscreenRenderer> OffscreenRenderer::create(std::string const& 
     offscreen->m_window = window;
 #ifdef UNBOUND_HAVE_3D
     try {
-        offscreen->m_renderer = create3dRenderer(window, map, width, height);
+        offscreen->m_renderer =
+            create3dRenderer(window, map, width, height, render::k_ui_scale_percent_neutral);
     } catch (std::exception const& e) {
         std::fprintf(stderr, "%s: renderer init failed: %s\n", tag.c_str(), e.what());
     }

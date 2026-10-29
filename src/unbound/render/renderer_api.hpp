@@ -660,11 +660,15 @@ class Renderer {
 // single-backend build links exactly one; the shell guards the unlinked call
 // behind the matching UNBOUND_HAVE_2D / UNBOUND_HAVE_3D define.
 
-/// \brief Creates the 2D (SDL_Renderer) backend for `map`, sized `width` x `height`. `window` is
-///   the native SDL window handle as an opaque pointer (kept SDL-free here).
-std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height);
-/// \brief Creates the 3D (SDL_GPU) backend for `map`, sized `width` x `height`. `window` is the
-///   native SDL window handle as an opaque pointer (kept SDL-free here).
-std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height);
+/// \brief Creates the 2D (SDL_Renderer) backend for `map`, sized `width` x `height`, its UI laid
+///   out at render::uiViewport(width, height, ui_scale_percent). `window` is the native SDL window
+///   handle as an opaque pointer (kept SDL-free here).
+/// \pre width > 0 && height > 0 && ui_scale_percent > 0.
+std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height,
+                                           int ui_scale_percent);
+/// \brief Creates the 3D (SDL_GPU) backend; as create2dRenderer.
+/// \pre width > 0 && height > 0 && ui_scale_percent > 0.
+std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height,
+                                           int ui_scale_percent);
 
 }  // namespace unbound
