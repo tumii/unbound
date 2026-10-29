@@ -124,6 +124,8 @@ cc_test(
     deps = [
         ":byte_delta",
         ":serialization",
+        "//src/unbound/physics:sim",
+        "//src/unbound/world",
         "//unbound/game:game_mode",
         "//unbound/common:angle",
         "//unbound/common:extension",
