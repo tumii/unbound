@@ -9,6 +9,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/suit_cap.hpp"
+#include "unbound/state/agent.hpp"
 
 namespace unbound::ui {
 namespace {
@@ -437,6 +439,64 @@ TEST(JoinFlowTest, OnlyNumberedTeamsCanBeOutOfLives) {
     EXPECT_FALSE(teamOutOfLives(m, 0));
     EXPECT_FALSE(teamOutOfLives(m, 3));
     EXPECT_FALSE(teamOutOfLives(m, k_spectator_team));
+}
+
+PlayerState bodyOn(std::uint8_t team, suit::SuitType s) {
+    PlayerState p;
+    p.spawn.team_id = team;
+    p.spawn.suit_type = s;
+    return p;
+}
+
+TEST(BodiesInSuitTest, CountsOnlyThatTeamInThatSuit) {
+    std::vector<PlayerState> const bodies{
+        bodyOn(1, suit::SuitType::k_heavy), bodyOn(1, suit::SuitType::k_heavy),
+        bodyOn(1, suit::SuitType::k_light), bodyOn(2, suit::SuitType::k_heavy)};
+    EXPECT_EQ(bodiesInSuit(bodies, 1, suit::SuitType::k_heavy), 2U);
+    EXPECT_EQ(bodiesInSuit(bodies, 1, suit::SuitType::k_light), 1U);
+    EXPECT_EQ(bodiesInSuit(bodies, 1, suit::SuitType::k_medium), 0U);
+    EXPECT_EQ(bodiesInSuit(bodies, 2, suit::SuitType::k_heavy), 1U);
+    EXPECT_EQ(bodiesInSuit({}, 1, suit::SuitType::k_heavy), 0U);
+}
+
+MatchViewState heavyCappedAtOneThird(std::uint8_t population_of_team_1) {
+    MatchViewState m;
+    m.suit_cap_thirds = {3, 2, 1};
+    m.team_population[1] = population_of_team_1;
+    return m;
+}
+
+TEST(SuitAllowedForTeamTest, ALocalPlayerOnTheTeamIsAlreadyInThePopulation) {
+    // population 3 with the local player in it: n = 3.
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_team = 1;
+    std::size_t const cap = suitCap(1, 3);
+    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap));
+}
+
+TEST(SuitAllowedForTeamTest, APlayerNotOnTheTeamCountsOneMore) {
+    // population 3 without the local player: n = 4.
+    MatchViewState m = heavyCappedAtOneThird(3);
+    m.local_team = 2;
+    std::size_t const cap = suitCap(1, 4);
+    ASSERT_GT(cap, suitCap(1, 3)) << "test setup: the extra player must change the cap";
+    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap - 1));
+    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, cap));
+}
+
+TEST(SuitAllowedForTeamTest, AnUncappedSuitIsAllowedHoweverFull) {
+    MatchViewState const m = heavyCappedAtOneThird(2);
+    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_light, 50));
+}
+
+TEST(SuitAllowedForTeamTest, AClosedSuitIsNeverAllowed) {
+    MatchViewState m;
+    m.suit_cap_thirds = {0, 3, 0};
+    m.team_population[1] = 1;
+    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_light, 0));
+    EXPECT_FALSE(suitAllowedForTeam(m, 1, suit::SuitType::k_heavy, 0));
+    EXPECT_TRUE(suitAllowedForTeam(m, 1, suit::SuitType::k_medium, 0));
 }
 
 }  // namespace
