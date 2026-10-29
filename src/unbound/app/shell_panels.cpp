@@ -90,7 +90,8 @@ void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect) {
 
 float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
                       GameConfig const& config, std::optional<int> selected_loadout,
-                      int window_width, FunnelPanelActions const& actions) {
+                      std::array<bool, 3> const& suit_open, int window_width,
+                      FunnelPanelActions const& actions) {
     ImGui::SetNextWindowPos(
         ImVec2(static_cast<float>(window_width) - render::k_loadout_panel_margin_px,
                render::k_loadout_panel_margin_px),
@@ -171,15 +172,16 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
     ImGui::TextUnformatted(loadout_heading.c_str());
     for (int i = 1; i <= 9; ++i) {
         Loadout const loadout = loadoutFromConfig(config, i);
+        bool const open = suit_open[static_cast<std::size_t>(loadout.suit)];
         bool const selected = funnel.loadout_confirmed && selected_loadout == i;
         if (selected) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.55f, 0.90f, 1.0f));
         }
         std::string const label = std::to_string(i) + ": " + loadoutName(config, i) + " (" +
-                                  std::string(suit::displayName(loadout.suit)) + ")";
+                                  std::string(suit::displayName(loadout.suit)) + ")" +
+                                  (open ? "" : " full");
         ImGui::PushID(i);
-        ImGui::BeginDisabled(!funnel.team.has_value() ||
-                             !ui::suitAllowedForTeam(loadout.suit, funnel.team.value_or(0)));
+        ImGui::BeginDisabled(!funnel.team.has_value() || !open);
         if (ImGui::Button(label.c_str(), ImVec2(220.0f, 0.0f)) && actions.choose_loadout) {
             actions.choose_loadout(i, loadout);
         }

@@ -118,7 +118,9 @@ cc_library(
         "//src/unbound/render:api",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/common:suit",
+        "//unbound/state:agent",
     ],
 )
 
@@ -259,7 +261,9 @@ cc_test(
         "//src/unbound/render:api",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/common:suit",
+        "//unbound/state:agent",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

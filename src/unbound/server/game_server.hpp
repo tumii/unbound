@@ -193,9 +193,11 @@ class GameServer {
     ///   boundary, see `carriedPouchFor`) the pouch starts full (minus the trim) and
     ///   `refill_remaining_ns` is kept as given; a flag carrier's record is the empty pouch, so a
     ///   carrier's respawn starts from zero aged by the time dead. The record is not changed here.
-    ///   A third silent gate after the spectator and elimination gates: spawnRefusalFor(agent_id)
-    ///   has a value -> nothing changes (a k_lives team out of lives gets no new body; a living
-    ///   agent's in-place re-spawn is never refused).
+    ///   A third silent gate after the spectator and elimination gates:
+    ///   spawnRefusalFor(agent_id, teamOf(agent_id), state.spawn.suit_type) has a value ->
+    ///   nothing changes (a k_lives team out of lives gets no new body; a body over the team's
+    ///   suit cap is not built; a living agent's in-place re-spawn is never refused for lives,
+    ///   and its own body never counts against its suit's cap).
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
@@ -420,9 +422,14 @@ class GameServer {
     ///   dead and has no body in the world.
     [[nodiscard]] std::uint8_t teamOf(std::uint64_t agent_id) const;
 
-    /// \brief spawnRefusal(match(), state(), agent_id, teamOf(agent_id)) (rules/spawn_gate.hpp):
-    ///   set while `agent_id` has no body and its team of a k_lives match in live has 0 lives.
-    [[nodiscard]] std::optional<SpawnRefusal> spawnRefusalFor(std::uint64_t agent_id) const;
+    /// \brief spawnRefusal(match(), state(), agent_id, team_id, suit) (rules/spawn_gate.hpp):
+    ///   k_no_lives while `agent_id` has no body and `team_id` of a k_lives match in live has 0
+    ///   lives; else k_suit_full when one more body of `suit` on `team_id` would pass the mode's
+    ///   suit cap. For a requester that has no id yet pass nullopt and the team it will join.
+    /// \pre `suit` is a valid SuitType (not k_count).
+    [[nodiscard]] std::optional<SpawnRefusal> spawnRefusalFor(std::optional<std::uint64_t> agent_id,
+                                                              std::uint8_t team_id,
+                                                              suit::SuitType suit) const;
 
     /// \brief Applies the match action Forfeit{agent_id} (rules/match.hpp); returns whether it
     ///   was accepted (round-based, warmup, `agent_id` a current duelist and the ladder longer
@@ -647,6 +654,8 @@ class GameServer {
 
     /// \brief The k_match_state payload: mode and team count from modeRules(), the match phase,
     ///   phaseEndsNs(), teamScores(), roundIndex(), queue(), zoneOwners() and overtime();
+    ///   suit_cap_thirds from modeRules().suit_cap_thirds; team_population[t] =
+    ///   teamPopulation(match(), state(), t) for every t in [0, k_max_teams], saturated at 255;
     ///   mode_changes 0 (the host sets it).
     [[nodiscard]] MatchStateData matchStateData() const;
     StateHistory const& history() const { return m_history; }

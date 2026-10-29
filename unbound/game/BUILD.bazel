@@ -309,6 +309,12 @@ cc_test(
 cc_library(
     name = "game_mode",
     hdrs = ["game_mode.hpp"],
+    deps = ["//unbound/common:suit"],
+)
+
+cc_library(
+    name = "suit_cap",
+    hdrs = ["suit_cap.hpp"],
 )
 
 # The match-announcement taxonomy, a dependency-free leaf beside game_mode, kept apart from the
@@ -364,6 +370,18 @@ cc_test(
         "//unbound/common:sign_content",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "suit_cap_test",
+    srcs = ["suit_cap_test.cc"],
+    deps = [
+        ":game_mode",
+        ":suit_cap",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
