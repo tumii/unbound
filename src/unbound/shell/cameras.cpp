@@ -120,8 +120,7 @@ void applyWheel(CameraState& state, FrameInputs const& in, float wheel_y,
 
 /// \brief Whether a modal panel or the chat field owns the camera keys.
 bool cameraInputLive(PanelFlags const& panels, bool chat_input_open) {
-    return !panels.settings_open && !panels.loadout_screen_open && !chat_input_open &&
-           !panels.key_walkthrough_open;
+    return !panels.settings_open && !panels.loadout_screen_open && !chat_input_open;
 }
 
 /// \brief The capped frame time since `last_ns` (0 on the first call), and `last_ns` moved on.

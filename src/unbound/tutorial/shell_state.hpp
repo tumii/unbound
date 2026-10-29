@@ -13,8 +13,8 @@
 
 // The tutorial's shell half: a pure state machine over the published SessionView and the shell's
 // own one-shot events. The director (physics thread, tutorial/director.hpp) changes the world; this
-// class only decides WHEN the shell must act (install the config set, show a popup, open the key
-// walkthrough, write config) from what the director's TutorialView reports each frame.
+// class only decides WHEN the shell must act (install the config set, show a popup, write
+// config) from what the director's TutorialView reports each frame.
 namespace unbound::tutorial {
 
 /// \brief What the name dialog returned: the typed name and two colours, each channel 0..255.
@@ -33,10 +33,6 @@ struct ShellEvents {
     std::optional<NameDialogResult> name_confirmed;
     /// The player pressed Enter or "Got it" on the popup this frame.
     bool popup_dismissed = false;
-    /// True the frame the shell's own key walkthrough (app/key_picker.hpp's `KeyPickerState`)
-    /// reaches `KeyPickerStage::k_done` -- `TutorialShell` does not own that state machine itself
-    /// (it is SDL event-driven), only the decision of when to start/finish reacting to it.
-    bool key_walkthrough_finished = false;
     /// This frame's view kind (which of side-2d/side-3d/third/first the shell is rendering),
     /// mirrored into `appState()`'s `TutorialAppState::view`.
     TutorialViewKind view = TutorialViewKind::k_side_2d;
@@ -67,19 +63,13 @@ struct TutorialShellActions {
     /// Set on the one frame an accepted name_confirmed arrives: the sanitized name
     /// (tutorialNameFromInput) and the clamped colours to install as a fresh config set.
     std::optional<NameDialogResult> install_player_config;
-    /// Open the key walkthrough (`app::keyPickerBegin`) -- the rising edge of the tutorial's
-    /// `awaiting_keys` phase, once.
-    bool open_key_picker = false;
-    /// Save the input domain into the tutorial's config set -- the frame the key walkthrough
-    /// finishes, once.
-    bool save_keys = false;
     /// Write `tutorial_completed = 1` into the tutorial's config set -- the frame the director's
     /// view first reports `completed`, once.
     bool write_completion = false;
 };
 
-/// \brief The tutorial's shell-side state machine: the name dialog, the teaching popups, the key
-///   walkthrough's open/finish latch and the completion write, each action firing at most once
+/// \brief The tutorial's shell-side state machine: the name dialog, the teaching popups and the
+///   completion write, each action firing at most once
 ///   per run. Tested without SDL.
 /// \detail Outside the tutorial (`view.tutorial` nullopt) every action is empty/false and no
 ///   dialog is open. Popups: the view's popup becomes the current popup unless a popup of the
@@ -94,16 +84,13 @@ class TutorialShell {
     /// \detail Outside the tutorial: all actions empty/false, nothing latched. Inside:
     ///   `install_player_config` fires on the first accepted `name_confirmed` (the view awaits a
     ///   name, none accepted yet, the name sanitizes to a value) and latches `name_answered`;
-    ///   `open_key_picker` fires once, the first call where `view.tutorial->awaiting_keys` is
-    ///   true; `save_keys` fires once, the first call where `events.key_walkthrough_finished` is
-    ///   true, and latches `keys_configured`; `write_completion` fires once, the first call where
-    ///   `view.tutorial->completed` is true. `loadout_screen_visited` latches on the first call
-    ///   with `events.loadout_screen_open` false after a call with it true, both inside the
-    ///   tutorial with the loadout gate open (`view.tutorial->gates.loadout_screen` or
-    ///   `view.tutorial->completed`); an open seen while the gate is closed never counts, and a
-    ///   call with the gate closed forgets an earlier open. Once set it stays set.
-    ///   `popup_dismissed` is handled per the class detail, against this call's `now_ns` and the
-    ///   popup this call's view reports.
+    ///   `write_completion` fires once, the first call where `view.tutorial->completed` is true.
+    ///   `loadout_screen_visited` latches on the first call with `events.loadout_screen_open` false
+    ///   after a call with it true, both inside the tutorial with the loadout gate open
+    ///   (`view.tutorial->gates.loadout_screen` or `view.tutorial->completed`); an open seen while
+    ///   the gate is closed never counts, and a call with the gate closed forgets an earlier open.
+    ///   Once set it stays set. `popup_dismissed` is handled per the class detail, against this
+    ///   call's `now_ns` and the popup this call's view reports.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
     /// \brief Takes an existing player set's name as the tutorial's answered name, so the name
@@ -111,13 +98,13 @@ class TutorialShell {
     /// \detail Latches name_answered with player_name = `player_name` (taken verbatim, no
     ///   sanitizing). From then on, nameDialogOpen() is false and install_player_config never
     ///   fires in this run (a later name_confirmed is ignored); appState() reports name_answered
-    ///   and the name. Every other action (key walkthrough, save_keys, write_completion, popups)
+    ///   and the name. Every other action (write_completion, popups)
     ///   is unaffected. Calling it after a confirm was already accepted, or a second time,
     ///   changes nothing. May be called before the first update.
     void adoptPlayer(std::string player_name);
 
     /// \brief TutorialAppState for the director: name_answered/player_name latched from the
-    ///   accepted confirm or adoptPlayer; keys_configured latched from key_walkthrough_finished;
+    ///   accepted confirm or adoptPlayer;
     ///   loadout_screen_visited latched from the loadout screen's first open-then-close with the
     ///   loadout gate open;
     ///   view/key_names/loadout_picks/pending_loadout/third_port/third_ports_enabled from the
@@ -147,8 +134,6 @@ class TutorialShell {
     bool m_awaiting_name = false;
     bool m_name_answered = false;
     std::string m_player_name;
-    bool m_key_picker_opened = false;
-    bool m_keys_configured = false;
     bool m_completion_written = false;
     bool m_loadout_screen_was_open = false;
     bool m_loadout_screen_visited = false;

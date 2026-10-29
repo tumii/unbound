@@ -201,7 +201,7 @@ cc_test(
 )
 
 # What the shell tells the director every frame: view kind, the player's name, key names, the
-# key walkthrough's completion, the loadout screen's visit and picks.
+# loadout screen's visit and picks.
 cc_library(
     name = "app_state",
     hdrs = ["app_state.hpp"],
@@ -259,6 +259,7 @@ cc_test(
         "//src/unbound/server:game_server",
         "//src/unbound/world",
         "//unbound/common:angle",
+        "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",

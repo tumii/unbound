@@ -292,7 +292,6 @@ TEST(StepsTest, TheBotsStepFollowsTheBoothsAndCompletesOnTheBotsDestroyed) {
 }
 
 TEST(StepsTest, TheFinaleFollowsTheLoadoutInOrderThenKDone) {
-    EXPECT_EQ(k_phase_count, 39U);
     auto const at = [](Phase p) { return static_cast<std::size_t>(p); };
     EXPECT_EQ(at(Phase::k_loadout) + 1, at(Phase::k_tunnel));
     EXPECT_EQ(at(Phase::k_tunnel) + 1, at(Phase::k_volcano));

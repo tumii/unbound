@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -20,8 +21,10 @@
 #include "src/unbound/world/spawn_zone.hpp"
 #include "src/unbound/world/volume_sample.hpp"
 #include "unbound/common/angle.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -470,10 +473,6 @@ void completeActivePhase(Harness& h) {
             return;
         case Phase::k_view_first:
             h.app_state.view = TutorialViewKind::k_first;
-            h.tick();
-            return;
-        case Phase::k_keys:
-            h.app_state.keys_configured = true;
             h.tick();
             return;
         case Phase::k_map: {
@@ -1672,13 +1671,13 @@ TEST(TutorialDirectorLegsTest, LegEThenTheMapStepThenThePipeLeavesTheCourseOpen)
     EXPECT_FALSE(h.director.view().completed);
 }
 
-// -- Smoke: k_keys through k_done, a death on every leg ----------------------------------------
+// -- Smoke: k_view_first through k_done, a death on every leg -----------------------------------
 
-TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm) {
+TEST(TutorialDirectorLegsTest, FromViewFirstThroughDoneEachLegOnceWithItsAnchorAndArm) {
     Harness h;
-    advanceTo(h, tutorial::Phase::k_keys);
+    advanceTo(h, tutorial::Phase::k_view_first);
     if (HasFatalFailure()) return;
-    std::size_t const keys_index = h.visited.size() - 1;
+    std::size_t const first_index = h.visited.size() - 1;
     for (int guard = 0; guard < 32 && !h.director.view().completed; ++guard) {
         tutorial::Phase const phase = h.director.phase();
         if (phase >= tutorial::Phase::k_leg_a && phase <= tutorial::Phase::k_leg_e) {
@@ -1701,9 +1700,9 @@ TEST(TutorialDirectorLegsTest, FromKeysThroughDoneEachLegOnceWithItsAnchorAndArm
     }
     ASSERT_TRUE(h.director.view().completed);
     std::vector<tutorial::Phase> const legs(
-        h.visited.begin() + static_cast<std::ptrdiff_t>(keys_index), h.visited.end());
+        h.visited.begin() + static_cast<std::ptrdiff_t>(first_index), h.visited.end());
     std::vector<tutorial::Phase> expected;
-    for (int p = static_cast<int>(tutorial::Phase::k_keys);
+    for (int p = static_cast<int>(tutorial::Phase::k_view_first);
          p <= static_cast<int>(tutorial::Phase::k_done); ++p) {
         expected.push_back(static_cast<tutorial::Phase>(p));
     }
@@ -3154,9 +3153,9 @@ TEST(TutorialDirectorRespawnTest, ARespawnFacesTheActiveRowsFaceZone) {
 
 TEST(TutorialDirectorRespawnTest, ARespawnInARowWithoutAFaceZoneHasNoYaw) {
     Harness h;
-    advanceTo(h, tutorial::Phase::k_keys);
+    advanceTo(h, tutorial::Phase::k_view_first);
     if (HasFatalFailure()) return;
-    ASSERT_FALSE(tutorial::faceZoneName(tutorial::Phase::k_keys).has_value());
+    ASSERT_FALSE(tutorial::faceZoneName(tutorial::Phase::k_view_first).has_value());
     dieAndRespawn(h);
     if (HasFatalFailure()) return;
     EXPECT_FALSE(h.director.view().respawn_yaw_rad.has_value());
@@ -3298,6 +3297,39 @@ TEST(TutorialDirectorPopupTest, AShockGrenadeThenAProtectorQueueShockThenProtect
     expectPopupTextFreeOfBraces(h);
     dismissPopup(h, PK::k_protector);
     EXPECT_EQ(popupKind(h), std::nullopt);
+}
+
+TEST(TutorialDirectorPopupTest, TheBoomBlasterBoothQueuesItsPopupOnce) {
+    Harness h;
+    if (!heavyAtTheBooths(h)) return;
+    stepOntoBooth(h, weaponBooth(W::k_boom_blaster));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), PK::k_boom_blaster);
+    expectPopupTextFreeOfBraces(h);
+    std::optional<ui::TutorialPopup> const& p = h.director.view().popup;
+    ASSERT_TRUE(p.has_value());
+    weapon::Shockwave const* row = common::extension<weapon::Shockwave>(W::k_boom_blaster);
+    ASSERT_NE(row, nullptr);
+    std::string const metres = std::to_string(
+        static_cast<long long>(std::floor(row->range.numerical_value_in(mm) / 1000.0)));
+    bool named = false;
+    for (std::size_t at = p->body.find(metres); at != std::string::npos;
+         at = p->body.find(metres, at + 1)) {
+        bool const digit_before =
+            at > 0 && std::isdigit(static_cast<unsigned char>(p->body[at - 1]));
+        std::size_t const end = at + metres.size();
+        bool const digit_after =
+            end < p->body.size() && std::isdigit(static_cast<unsigned char>(p->body[end]));
+        named = named || (!digit_before && !digit_after);
+    }
+    EXPECT_TRUE(named) << "body \"" << p->body << "\" names the row's range " << metres << " m";
+    dismissPopup(h, PK::k_boom_blaster);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+    leaveBooths(h);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_boom_blaster));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), std::nullopt) << "raising it again does nothing";
 }
 
 TEST(TutorialDirectorPopupTest, ReapplyingAShockBoothDoesNotRequeueTheShockPopup) {

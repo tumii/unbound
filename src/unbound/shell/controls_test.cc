@@ -102,9 +102,6 @@ TEST_F(ControlsTest, EveryModalAndNonPlayingScreenKillsInput) {
     m_context.panels.loadout_screen_open = true;
     expect_dead("loadout screen");
     m_context = base;
-    m_context.panels.key_walkthrough_open = true;
-    expect_dead("key walkthrough");
-    m_context = base;
     m_context.panels.tutorial_dialog_open = true;
     expect_dead("tutorial dialog");
     m_context = base;

@@ -139,17 +139,6 @@ TEST_F(RoutingTest, QuitEventGoesToQuit) {
     EXPECT_TRUE(r.commands.empty());
 }
 
-TEST_F(RoutingTest, CapturingWalkthroughTakesKeysAndButtonsWithoutCommands) {
-    m_context.panels.key_walkthrough_capturing = true;
-    for (ShellEvent const& event : {ShellEvent{down(k_key_escape)}, ShellEvent{down(k_t)},
-                                    ShellEvent{press(k_button_left)}}) {
-        EventRoute r = route(event);
-        EXPECT_EQ(r.consumer, RouteConsumer::k_key_walkthrough);
-        EXPECT_TRUE(r.commands.empty());
-    }
-    EXPECT_FALSE(m_state.chat_input_open);
-}
-
 TEST_F(RoutingTest, OpenChatFieldTakesKeysWithoutCommand) {
     m_state.chat_input_open = true;
     for (ShellEvent const& event :
@@ -843,22 +832,7 @@ TEST_F(RoutingTest, SpectatorClickNeedsImGuiNotWantingMouse) {
     EXPECT_EQ(countOf<HudPress>(route(press(k_button_left)).commands), 0u);
 }
 
-// --- documented gates (walkthrough, panels, spawn release, kill-cam verdicts) -------------------
-
-TEST_F(RoutingTest, OpenWalkthroughBlocksMenuLoadoutReplayTimeScaleAndPlaybackKeys) {
-    m_context.panels.key_walkthrough_open = true;
-    m_bindings.replay_back = key(k_key_left);
-    m_session.local_play = true;
-    m_context.live_playback = true;
-    EXPECT_EQ(countOf<OpenSettings>(route(down(k_key_escape)).commands), 0u);
-    EXPECT_EQ(countOf<ToggleLoadoutScreen>(route(down(k_n)).commands), 0u);
-    EXPECT_EQ(countOf<ReplayKey>(route(down(k_r)).commands), 0u);
-    EXPECT_EQ(countOf<TimeScaleKey>(route(down(k_p)).commands), 0u);
-    EXPECT_EQ(countOf<PlaybackKey>(route(down(k_key_left)).commands), 0u);
-    m_context.panels.loadout_screen_open = true;
-    EXPECT_EQ(countOf<CloseLoadoutScreen>(route(down(k_key_escape)).commands), 0u);
-    EXPECT_EQ(countOf<SelectLoadoutRow>(route(down(k_key_2)).commands), 0u);
-}
+// --- documented gates (panels, spawn release, kill-cam verdicts) -------------------------------
 
 TEST_F(RoutingTest, TutorialDialogIsNotAPanelForLaterHandlers) {
     m_context.panels.tutorial_dialog_open = true;
@@ -1243,7 +1217,6 @@ TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.debug_spectate = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.killcam_on = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_zoom_active = true; }));
-    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.key_walkthrough_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.settings_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.tutorial_dialog_open = true; }));
