@@ -888,6 +888,86 @@ TEST_F(FunnelTest, LoadoutPickWithoutAHeldBodyAsksForNoRepick) {
     EXPECT_FALSE(m_death.loadout_repick_pending);
 }
 
+// --- suit caps ---
+
+PlayerState teammateIn(std::uint8_t team, suit::SuitType s) {
+    PlayerState p;
+    p.spawn.team_id = team;
+    p.spawn.suit_type = s;
+    return p;
+}
+
+TEST_F(FunnelTest, ChooseLoadoutRefusesAClosedSuitAndChangesNothing) {
+    m_funnel.join_funnel.team = 1;
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_population[1] = 1;
+    view->match.local_team = 1;
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_medium);
+    std::uint32_t const picks = m_funnel.loadout_picks;
+
+    EXPECT_FALSE(
+        chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+    EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_medium);
+    EXPECT_EQ(m_funnel.loadout_picks, picks);
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+
+    EXPECT_TRUE(
+        chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_medium)));
+}
+
+// Team 1 of two (the local player in it), heavy at one third: one heavy fits.
+TEST_F(FunnelTest, ChooseLoadoutRefusesASuitWhoseCapTeammatesAlreadyFill) {
+    m_funnel.join_funnel.team = 1;
+    auto view = freshView();
+    view->match.suit_cap_thirds = {3, 2, 1};
+    view->match.team_population[1] = 2;
+    view->match.local_team = 1;
+    view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{teammateIn(1, suit::SuitType::k_heavy)});
+    EXPECT_FALSE(
+        chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)));
+
+    view->others = std::make_shared<std::vector<PlayerState> const>(
+        std::vector<PlayerState>{teammateIn(2, suit::SuitType::k_heavy)});
+    EXPECT_TRUE(chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_heavy)))
+        << "a heavy on the other team does not count";
+}
+
+TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutStep) {
+    walkToSpawnStep();
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_population[1] = 1;
+    view->match.local_team = 1;
+
+    confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+    EXPECT_FALSE(m_requests.respawn.has_value());
+    EXPECT_FALSE(takeFunnelAppEffects(m_funnel).published_spawn.has_value());
+    EXPECT_EQ(g_bodies_made, 0);
+    ASSERT_TRUE(m_funnel.loadout_notice.has_value());
+    EXPECT_EQ(m_funnel.loadout_notice->text, app::suitFullText(suit::SuitType::k_heavy));
+    EXPECT_EQ(m_funnel.loadout_notice->shown_at_ns, m_in.now_ns);
+    EXPECT_FALSE(m_funnel.join_funnel.loadout_confirmed);
+    EXPECT_EQ(ui::joinStage(m_funnel.join_funnel), ui::JoinStage::k_pick_loadout);
+}
+
+TEST_F(FunnelTest, ConfirmRespawnWithAnAllowedPendingLoadoutPublishes) {
+    walkToSpawnStep();
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_medium);
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_population[1] = 1;
+    view->match.local_team = 1;
+
+    confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+    EXPECT_TRUE(m_requests.respawn.has_value());
+    EXPECT_FALSE(m_funnel.loadout_notice.has_value());
+}
+
 TEST_F(FunnelTest, PublishedSpawnCarriesThePendingLoadout) {
     walkToSpawnStep();
     (void)chooseLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_heavy));
