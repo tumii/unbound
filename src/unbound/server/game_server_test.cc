@@ -5390,6 +5390,19 @@ TEST(GameServerForfeitTest, AWarmupForfeitHandsTheSlotToTheNextEntrant) {
     EXPECT_EQ(server.teamOf(a), k_spectator_team);
 }
 
+TEST(GameServerForfeitTest, AForfeitWithNobodyWaitingIsRefused) {
+    GameServer server(makeFlatMap(), Slice{}, 512);
+    server.setModeRules(warmDuelRules());
+    std::uint64_t const a = server.addAgent(makeDuelist(0.0));
+    std::uint64_t const b = server.addAgent(makeDuelist(3000.0));
+    server.joinQueue(a);
+    server.joinQueue(b);
+    server.tick();
+    EXPECT_FALSE(server.forfeit(a));
+    server.tick();
+    EXPECT_TRUE(server.isDuelist(a));
+}
+
 TEST(GameServerForfeitTest, ALiveForfeitIsRefused) {
     GameServer server(makeFlatMap(), Slice{}, 512);
     server.setModeRules(instantDuelRules(3));
