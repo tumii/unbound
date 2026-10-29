@@ -46,6 +46,12 @@ struct TutorialFrameFacts {
 /// \brief The client's tutorial run: the director and its app-state channel, the shell-side
 ///   latches (tutorial::TutorialShell), the name dialog's buffer, and the config set the run
 ///   writes to. main.cpp owns at most one and calls it in frame order.
+/// \brief What main.cpp must do after TutorialFrontEnd::update.
+struct TutorialFrameResult {
+    bool rebind = false;     ///< install_player_config fired: re-apply the bindings
+    bool quit_game = false;  ///< the completion popup's Quit was taken: end the process
+};
+
 class TutorialFrontEnd {
    public:
     /// \brief Starts the run on `*map`.
@@ -65,7 +71,8 @@ class TutorialFrontEnd {
     [[nodiscard]] tutorial::TutorialChannels channels();
 
     /// \brief One frame. TutorialShell::update gets `view`, `facts` and whatever the last
-    ///   drawDialogs recorded (a name confirm, a popup dismiss; each is consumed once). Then its
+    ///   drawDialogs recorded (a name confirm, a popup dismiss, a popup Quit forwarded as
+    ///   ShellEvents::popup_quit; each is consumed once). Then its
     ///   actions are applied:
     ///   install_player_config: a fresh set loaded from config_dir's "default" gets the name, the
     ///     colours and a new uid, and is installed under uniqueConfigName(config_dir,
@@ -74,11 +81,13 @@ class TutorialFrontEnd {
     ///     config '<slug>' -- this session only". Either way `*config` becomes the fresh set.
     ///   write_completion: config->tutorial_completed = 1, then the player domain is saved into
     ///     the run's config set when there is one; "[tutorial] complete -- free play unlocked".
-    /// \return true iff install_player_config fired this frame (the caller re-applies its
-    ///   bindings).
+    ///     It is applied before this call returns, so a quit never skips it.
+    /// \return rebind iff install_player_config fired this frame (the caller re-applies its
+    ///   bindings); quit_game iff the shell's quit_game fired this frame.
     /// \pre begin returned no problem; `config` non-null.
-    [[nodiscard]] bool update(SessionView const& view, TutorialFrameFacts const& facts,
-                              std::string const& config_dir, GameConfig* config);
+    [[nodiscard]] TutorialFrameResult update(SessionView const& view,
+                                             TutorialFrameFacts const& facts,
+                                             std::string const& config_dir, GameConfig* config);
 
     /// \brief TutorialShell::dialogOpen of this run.
     [[nodiscard]] bool dialogOpen() const;
@@ -87,7 +96,8 @@ class TutorialFrontEnd {
     /// \brief Draws the name dialog while TutorialShell::nameDialogOpen(), else the current
     ///   popup if any (dismissible per popupDismissible). The modal dim goes under it when `dim`.
     ///   The first time the name dialog shows, its colours are seeded from `config`'s player and
-    ///   effect colours. Records a confirm or dismiss for the next update. ImGui; not unit-tested.
+    ///   effect colours. Records a confirm, dismiss or Quit for the next update. ImGui; not
+    ///   unit-tested.
     void drawDialogs(GameConfig const& config, bool dim, int ui_w, int ui_h);
 
    private:
@@ -98,6 +108,7 @@ class TutorialFrontEnd {
     bool m_name_dialog_seeded = false;
     std::optional<tutorial::NameDialogResult> m_name_confirmed;
     bool m_popup_dismissed = false;
+    bool m_popup_quit = false;
     /// \brief The run's config set (its name), where the key save and the completion write land;
     ///   unset until one is adopted or installed.
     std::optional<std::string> m_config_name;
