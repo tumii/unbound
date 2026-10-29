@@ -796,6 +796,24 @@ cc_test(
 # own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
 # confirm button. Split out of main.cpp so
 # tools/scene_viewer submits the same windows the game does.
+# The end-of-match summary screen (ImGui) over ui:match_summary_layout.
+cc_library(
+    name = "match_summary_screen",
+    srcs = ["match_summary_screen.cpp"],
+    hdrs = ["match_summary_screen.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":shell_panels",
+        "//src/unbound/ui:match_summary_layout",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:color",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "@imgui",
+    ],
+)
+
 cc_library(
     name = "shell_panels",
     srcs = ["shell_panels.cpp"],
@@ -1227,7 +1245,9 @@ cc_binary(
         ":launch",
         "//src/unbound/config:loadout_config",
         ":loadout_screen",
+        ":match_summary_screen",
         ":model_shot",
+        "//src/unbound/render:speed_unit",
         ":preview_overlays",
         "//src/unbound/shell:replay_label",
         ":live_profile",
@@ -1281,6 +1301,7 @@ cc_binary(
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
+        "//src/unbound/ui:match_summary_layout",
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",
