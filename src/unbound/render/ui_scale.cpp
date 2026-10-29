@@ -32,9 +32,17 @@ float logicalExtent(int pixels, float scale) {
 
 }  // namespace
 
-UiViewport uiViewport(int pixel_width, int pixel_height) {
+UiViewport uiViewport(int pixel_width, int pixel_height, int scale_percent) {
+    double const step = k_ui_scale_step;
     int const steps = std::max(1, std::min(pixel_width / 320, pixel_height / 180));
-    float const scale = k_ui_scale_step * static_cast<float>(steps);
+    double const cap = step * static_cast<double>(steps);
+    double const ratio =
+        std::min(static_cast<double>(pixel_width) / static_cast<double>(k_ui_reference_width),
+                 static_cast<double>(pixel_height) / static_cast<double>(k_ui_reference_height));
+    double const automatic = ratio >= 1.0 ? std::sqrt(ratio) : ratio;
+    double const wanted = automatic * static_cast<double>(scale_percent) / 100.0;
+    double const rounded = step * std::floor(wanted / step + 0.5);
+    float const scale = static_cast<float>(std::clamp(rounded, step, cap));
     return UiViewport{.width = logicalExtent(pixel_width, scale),
                       .height = logicalExtent(pixel_height, scale),
                       .scale = scale};

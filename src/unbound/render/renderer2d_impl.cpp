@@ -52,7 +52,10 @@ namespace {
 class Renderer2d final : public Renderer {
    public:
     Renderer2d(SDL_Window* window, GameMap const& map, int width, int height)
-        : m_map(&map), m_width(width), m_height(height), m_ui(render::uiViewport(width, height)) {
+        : m_map(&map),
+          m_width(width),
+          m_height(height),
+          m_ui(render::uiViewport(width, height, render::k_ui_scale_percent_neutral)) {
         m_renderer = SDL_CreateRenderer(window, nullptr);
         if (m_renderer == nullptr) {
             throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());

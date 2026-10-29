@@ -129,8 +129,8 @@ FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels, bool b
     int pixel_width = 0;
     int pixel_height = 0;
     SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
-    render::UiViewport const ui =
-        render::uiViewport(std::max(1, pixel_width), std::max(1, pixel_height));
+    render::UiViewport const ui = render::uiViewport(
+        std::max(1, pixel_width), std::max(1, pixel_height), render::k_ui_scale_percent_neutral);
     inputs.display_width = ui.width;
     inputs.display_height = ui.height;
     inputs.ui_scale = ui.scale;

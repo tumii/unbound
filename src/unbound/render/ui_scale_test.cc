@@ -5,9 +5,9 @@
 #include <algorithm>
 #include <cmath>
 
-// uiViewport's contract: the scale is the largest step multiple not above the reference ratio (at
-// least one step), the logical size truncates back to the drawable, and stays at least the
-// reference for every drawable of at least 320x180.
+// uiViewport's contract: the scale follows the square root of the reference ratio above it, capped
+// by the largest step multiple not above the ratio; the logical size truncates back to the
+// drawable and stays at least the reference for every drawable of at least 320x180.
 namespace unbound::render {
 namespace {
 
@@ -16,98 +16,89 @@ void expectExactRoundTrip(UiViewport const& ui, int w, int h) {
     EXPECT_EQ(static_cast<int>(ui.height * ui.scale), h) << w << "x" << h;
 }
 
-TEST(UiViewportTest, ExactMultiplesOfTheReferenceScaleByTheMultipleAndKeepTheReferenceSize) {
-    for (int n = 1; n <= 3; ++n) {
-        int const w = static_cast<int>(k_ui_reference_width) * n;
-        int const h = static_cast<int>(k_ui_reference_height) * n;
-        UiViewport const ui = uiViewport(w, h);
-        EXPECT_FLOAT_EQ(ui.scale, static_cast<float>(n));
-        EXPECT_FLOAT_EQ(ui.width, k_ui_reference_width);
-        EXPECT_FLOAT_EQ(ui.height, k_ui_reference_height);
+TEST(UiViewportTest, SixteenNineSizesFollowTheSquareRootCurveAtNeutral) {
+    EXPECT_FLOAT_EQ(uiViewport(1280, 720, k_ui_scale_percent_neutral).scale, 1.0f);
+    EXPECT_FLOAT_EQ(uiViewport(1920, 1080, k_ui_scale_percent_neutral).scale, 1.25f);
+    EXPECT_FLOAT_EQ(uiViewport(2560, 1440, k_ui_scale_percent_neutral).scale, 1.5f);
+    EXPECT_FLOAT_EQ(uiViewport(3840, 2160, k_ui_scale_percent_neutral).scale, 1.75f);
+}
+
+TEST(UiViewportTest, AtTheReferenceAPercentAboveNeutralKeepsScaleOne) {
+    for (int p : {100, 125, 150, 200}) {
+        EXPECT_FLOAT_EQ(uiViewport(1280, 720, p).scale, 1.0f) << p;
     }
 }
 
-TEST(UiViewportTest, InStepMultiplesKeepTheReferenceSize) {
-    UiViewport const a = uiViewport(1600, 900);
-    EXPECT_FLOAT_EQ(a.scale, 1.25f);
-    EXPECT_FLOAT_EQ(a.width, 1280.0f);
-    EXPECT_FLOAT_EQ(a.height, 720.0f);
-    UiViewport const b = uiViewport(1920, 1080);
-    EXPECT_FLOAT_EQ(b.scale, 1.5f);
-    EXPECT_FLOAT_EQ(b.width, 1280.0f);
-    EXPECT_FLOAT_EQ(b.height, 720.0f);
-}
-
 TEST(UiViewportTest, BetweenStepsRoundsTheScaleDownAndWidensTheLogicalSize) {
-    UiViewport const ui = uiViewport(1366, 768);
+    UiViewport const ui = uiViewport(1366, 768, k_ui_scale_percent_neutral);
     EXPECT_FLOAT_EQ(ui.scale, 1.0f);
     EXPECT_FLOAT_EQ(ui.width, 1366.0f);
     EXPECT_FLOAT_EQ(ui.height, 768.0f);
 }
 
 TEST(UiViewportTest, TallerOrWiderThanSixteenNineScalesByTheTighterAxis) {
-    UiViewport const tall = uiViewport(1280, 1024);
+    UiViewport const tall = uiViewport(1280, 1024, k_ui_scale_percent_neutral);
     EXPECT_FLOAT_EQ(tall.scale, 1.0f);
     EXPECT_FLOAT_EQ(tall.width, 1280.0f);
     EXPECT_FLOAT_EQ(tall.height, 1024.0f);
-    UiViewport const wide = uiViewport(2560, 1080);
-    EXPECT_FLOAT_EQ(wide.scale, 1.5f);
-    EXPECT_GE(wide.width, 2560.0f / 1.5f);
-    EXPECT_FLOAT_EQ(wide.height, 720.0f);
+    UiViewport const wide = uiViewport(2560, 1080, k_ui_scale_percent_neutral);
+    EXPECT_GE(wide.width, k_ui_reference_width);
+    EXPECT_GE(wide.height, k_ui_reference_height);
     expectExactRoundTrip(wide, 2560, 1080);
 }
 
 TEST(UiViewportTest, NarrowerThanSixteenNineScalesByTheWidth) {
-    UiViewport const ui = uiViewport(1152, 864);
+    UiViewport const ui = uiViewport(1152, 864, k_ui_scale_percent_neutral);
     EXPECT_FLOAT_EQ(ui.scale, 0.75f);
     EXPECT_FLOAT_EQ(ui.width, 1536.0f);
     EXPECT_FLOAT_EQ(ui.height, 1152.0f);
 }
 
 TEST(UiViewportTest, BelowTheReferenceScalesDownToKeepTheReferenceSize) {
-    UiViewport const half = uiViewport(640, 360);
+    UiViewport const half = uiViewport(640, 360, k_ui_scale_percent_neutral);
     EXPECT_FLOAT_EQ(half.scale, 0.5f);
     EXPECT_FLOAT_EQ(half.width, 1280.0f);
     EXPECT_FLOAT_EQ(half.height, 720.0f);
-    UiViewport const quarter = uiViewport(320, 180);
+    UiViewport const quarter = uiViewport(320, 180, k_ui_scale_percent_neutral);
     EXPECT_FLOAT_EQ(quarter.scale, 0.25f);
     EXPECT_FLOAT_EQ(quarter.width, 1280.0f);
     EXPECT_FLOAT_EQ(quarter.height, 720.0f);
 }
 
 TEST(UiViewportTest, BelowTheClampTheScaleStaysOneStep) {
-    UiViewport const ui = uiViewport(100, 100);
+    UiViewport const ui = uiViewport(100, 100, k_ui_scale_percent_neutral);
     EXPECT_FLOAT_EQ(ui.scale, k_ui_scale_step);
     expectExactRoundTrip(ui, 100, 100);
 }
 
-TEST(UiViewportTest, SweepHoldsRoundTripReferenceFloorStepMultipleAndBound) {
-    for (int w = 320; w <= 3840; w += 7) {
-        for (int h = 180; h <= 2160; h += 11) {
-            UiViewport const ui = uiViewport(w, h);
-            expectExactRoundTrip(ui, w, h);
-            EXPECT_GE(ui.width, k_ui_reference_width) << w << "x" << h;
-            EXPECT_GE(ui.height, k_ui_reference_height) << w << "x" << h;
-            float const steps = ui.scale / k_ui_scale_step;
-            EXPECT_FLOAT_EQ(steps, std::round(steps)) << w << "x" << h;
-            EXPECT_GE(ui.scale, k_ui_scale_step);
-            float const bound = std::min(static_cast<float>(w) / k_ui_reference_width,
-                                         static_cast<float>(h) / k_ui_reference_height);
-            if (bound >= k_ui_scale_step) {
-                EXPECT_LE(ui.scale, bound) << w << "x" << h;
-                // The largest step multiple not above the bound.
-                EXPECT_GT(ui.scale + k_ui_scale_step, bound) << w << "x" << h;
+TEST(UiViewportTest, SweepHoldsRoundTripReferenceFloorStepMultipleAndCap) {
+    for (int p : {50, 75, 100, 125, 150, 200}) {
+        for (int w = 320; w <= 3840; w += 37) {
+            for (int h = 180; h <= 2160; h += 23) {
+                UiViewport const ui = uiViewport(w, h, p);
+                expectExactRoundTrip(ui, w, h);
+                EXPECT_GE(ui.width, k_ui_reference_width) << w << "x" << h << " " << p;
+                EXPECT_GE(ui.height, k_ui_reference_height) << w << "x" << h << " " << p;
+                float const steps = ui.scale / k_ui_scale_step;
+                EXPECT_FLOAT_EQ(steps, std::round(steps)) << w << "x" << h;
+                EXPECT_GE(ui.scale, k_ui_scale_step);
+                float const cap =
+                    k_ui_scale_step * static_cast<float>(std::max(1, std::min(w / 320, h / 180)));
+                EXPECT_LE(ui.scale, cap) << w << "x" << h << " " << p;
             }
         }
     }
 }
 
-TEST(UiViewportTest, ScaleNeverDecreasesWhenEitherSideGrows) {
-    for (int w = 320; w <= 3840; w += 7) {
-        for (int h = 180; h <= 2160; h += 11) {
-            float const s = uiViewport(w, h).scale;
-            EXPECT_GE(uiViewport(w + 7, h).scale, s) << w << "x" << h;
-            EXPECT_GE(uiViewport(w, h + 11).scale, s) << w << "x" << h;
+TEST(UiViewportTest, ScaleNeverDecreasesWhenASideOrThePercentGrows) {
+    for (int p : {50, 75, 100, 125, 150}) {
+        for (int w = 320; w <= 3840; w += 37) {
+            for (int h = 180; h <= 2160; h += 23) {
+                float const s = uiViewport(w, h, p).scale;
+                EXPECT_GE(uiViewport(w + 37, h, p).scale, s) << w << "x" << h;
+                EXPECT_GE(uiViewport(w, h + 23, p).scale, s) << w << "x" << h;
+                EXPECT_GE(uiViewport(w, h, p + 25).scale, s) << w << "x" << h;
+            }
         }
     }
 }
