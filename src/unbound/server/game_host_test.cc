@@ -4593,6 +4593,207 @@ TEST(GameHostLivesTest, AJoinersSpawnRequestOnATeamAtZeroLivesGetsTheLineAndNoBo
 }
 
 // ============================================================================
+// Suit caps through the host
+// ============================================================================
+
+// Hello, an optional team pick, then a `suit` SpawnRequest on every Welcome without an id, for
+// up to `ticks` ticks or until a Welcome carries an id; returns that id (k_unspawned_agent_id
+// when none came). Everything the host sends is unwrapped through the client's own stream, so
+// private chat lines land in client.chat.
+std::uint64_t joinAsking(GameHost& host, LoopbackLink& link, TestClient& client,
+                         std::optional<std::uint8_t> team, suit::SuitType suit, int ticks = 120) {
+    client.link->send(encodeHello());
+    if (team.has_value()) {
+        client.stream.send(encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, *team}));
+    }
+    std::uint64_t id = k_unspawned_agent_id;
+    for (int t = 0; t < ticks && id == k_unspawned_agent_id; ++t) {
+        for (std::vector<std::byte>& out : client.stream.drainOutgoing(++client.now_ticks)) {
+            client.link->send(std::move(out));
+        }
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : client.link->receive()) {
+            try {
+                client.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) == MessageType::k_chat_line) {
+                client.chat.push_back(decodeChatLine(dg));
+            } else if (messageType(dg) == MessageType::k_welcome) {
+                id = decodeWelcomeAgentId(dg);
+                if (id == k_unspawned_agent_id) {
+                    client.link->send(
+                        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit), 0, 0}));
+                }
+            }
+        }
+    }
+    client.agent_id = id;
+    return id;
+}
+
+std::string suitFullLine(std::uint8_t team, suit::SuitType s, std::size_t cap) {
+    return spawnRefusalLine(SpawnRefusal{SpawnRefusalKind::k_suit_full, team, s, cap});
+}
+
+bool heardAnyFullLine(TestClient const& client) {
+    return std::any_of(client.chat.begin(), client.chat.end(), [](ChatLine const& l) {
+        return l.text.find(" is full on ") != std::string::npos;
+    });
+}
+
+// Duel is medium only (preset thirds {0, 3, 0}): a closed suit's cap is 0.
+TEST(GameHostSuitCapTest, AnIdlessDuelJoinerAskingLightGetsTheLineAndNoId) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id, suit::SuitType::k_medium)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostDuelRules(600));
+    std::size_t const bodies_before = host.state().agents.size();
+
+    TestClient a{&link.client()};
+    EXPECT_EQ(joinAsking(host, link, a, std::nullopt, suit::SuitType::k_light),
+              k_unspawned_agent_id);
+    EXPECT_TRUE(clientHeard(a, suitFullLine(0, suit::SuitType::k_light, 0)))
+        << "an id-less joiner without a team pick asks for team 0";
+    EXPECT_EQ(host.state().agents.size(), bodies_before) << "no body was built";
+}
+
+TEST(GameHostSuitCapTest, AnIdlessDuelJoinerAskingMediumSpawns) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id, suit::SuitType::k_medium)};
+    LoopbackLink link;
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostDuelRules(600));
+
+    TestClient a{&link.client()};
+    std::uint64_t const id = joinAsking(host, link, a, std::nullopt, suit::SuitType::k_medium);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    for (int t = 0; t < 20 && !hasAgent(host.state(), id); ++t) tickHost(host, link, {&a});
+    EXPECT_TRUE(hasAgent(host.state(), id));
+    EXPECT_FALSE(heardAnyFullLine(a));
+}
+
+// The ego and A hold the duelist slots, C waits; C's remembered request turns heavy, then A
+// forfeits in warmup and C's promotion replays the heavy request.
+TEST(GameHostSuitCapTest, APromotedDuelistWhoseRequestWasHeavyGetsTheLineAndNoBody) {
+    WireDuel d(600);
+    ASSERT_NE(d.a.agent_id, k_unspawned_agent_id);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    d.tick();
+    ASSERT_EQ(d.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id));
+    ASSERT_FALSE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: C waits on the ladder";
+
+    d.c.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_heavy), 0, 0}));
+    for (int t = 0; t < 5; ++t) d.tick();
+    ASSERT_FALSE(hasAgent(d.host.state(), d.c.agent_id));
+
+    sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20 && !isDuelistIn(d.host.match(), d.c.agent_id); ++t) d.tick();
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.c.agent_id)) << "setup: A's forfeit promotes C";
+    std::string const line =
+        suitFullLine(d.host.match().teams.at(d.c.agent_id), suit::SuitType::k_heavy, 0);
+    for (int t = 0; t < 30 && !clientHeard(d.c, line); ++t) d.tick();
+    EXPECT_TRUE(clientHeard(d.c, line));
+    EXPECT_FALSE(clientHeard(d.a, line)) << "that joiner alone";
+    EXPECT_FALSE(hasAgent(d.host.state(), d.c.agent_id));
+}
+
+ModeRules hostTdmRules() {
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    rules.suit_cap_thirds = {3, 2, 1};  // set here, not read from the preset
+    rules.warmup_s = 600;
+    rules.time_limit_s = 0;
+    return rules;
+}
+
+// TDM heavy at one third: a two-player team fields one heavy (ceil(2 / 3) = 1).
+TEST(GameHostSuitCapTest, TheSecondHeavyOfATwoPlayerTdmTeamIsRefused) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostTdmRules());
+    ASSERT_TRUE(host.requestLocalTeam(2));  // the ego stays off team 1
+
+    TestClient first{&link.client()};
+    TestClient second{&second_link};
+    std::uint64_t const first_id = joinAsking(host, link, first, 1, suit::SuitType::k_heavy);
+    ASSERT_NE(first_id, k_unspawned_agent_id) << "one heavy fits";
+    for (int t = 0; t < 20 && !hasAgent(host.state(), first_id); ++t) {
+        tickHost(host, link, {&first});
+    }
+    ASSERT_TRUE(hasAgent(host.state(), first_id));
+
+    EXPECT_EQ(joinAsking(host, link, second, 1, suit::SuitType::k_heavy), k_unspawned_agent_id);
+    EXPECT_TRUE(clientHeard(second, suitFullLine(1, suit::SuitType::k_heavy, 1)));
+    EXPECT_FALSE(heardAnyFullLine(first));
+}
+
+// ============================================================================
+// Smoke: suit caps on a TDM team through the host
+// ============================================================================
+
+// The plan's scenario: TDM, team 1 holds the host's own player and four joiners. One joiner spawns
+// light; three then ask heavy in turn: two spawn heavy, the third gets "Heavy is full on CORE (2
+// of 2)" and no body, then asks medium and spawns.
+TEST(GameHostSmokeTest, ATdmTeamFieldsTwoHeaviesOfFiveAndTheThirdTakesMedium) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& l2 = link.addClient();
+    Channel& l3 = link.addClient();
+    Channel& l4 = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    host.setModeRules(hostTdmRules());
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    if (!hasAgent(host.state(), k_ego_agent_id)) {
+        host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    }
+
+    TestClient light{&link.client()};
+    TestClient h1{&l2};
+    TestClient h2{&l3};
+    TestClient h3{&l4};
+    std::vector<TestClient*> const all{&light, &h1, &h2, &h3};
+    auto settle = [&](std::uint64_t id) {
+        for (int t = 0; t < 20 && !hasAgent(host.state(), id); ++t) tickHost(host, link, all);
+        return hasAgent(host.state(), id);
+    };
+    ASSERT_NE(joinAsking(host, link, light, 1, suit::SuitType::k_light), k_unspawned_agent_id);
+    ASSERT_TRUE(settle(light.agent_id));
+    ASSERT_NE(joinAsking(host, link, h1, 1, suit::SuitType::k_heavy), k_unspawned_agent_id);
+    ASSERT_TRUE(settle(h1.agent_id));
+    ASSERT_NE(joinAsking(host, link, h2, 1, suit::SuitType::k_heavy), k_unspawned_agent_id);
+    ASSERT_TRUE(settle(h2.agent_id));
+
+    EXPECT_EQ(joinAsking(host, link, h3, 1, suit::SuitType::k_heavy), k_unspawned_agent_id);
+    EXPECT_TRUE(clientHeard(h3, "Heavy is full on CORE (2 of 2)"));
+
+    std::uint64_t const id = joinAsking(host, link, h3, 1, suit::SuitType::k_medium);
+    ASSERT_NE(id, k_unspawned_agent_id);
+    ASSERT_TRUE(settle(id));
+    for (PlayerState const& p : host.state().agents) {
+        if (p.spawn.agent_id == id) EXPECT_EQ(p.spawn.suit_type, suit::SuitType::k_medium);
+        if (p.spawn.agent_id == h1.agent_id || p.spawn.agent_id == h2.agent_id) {
+            EXPECT_EQ(p.spawn.suit_type, suit::SuitType::k_heavy);
+        }
+    }
+}
+
+// ============================================================================
 // Smoke: a duel map through the host
 // ============================================================================
 
