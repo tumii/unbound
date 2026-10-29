@@ -159,7 +159,9 @@ Pair run(WorldState const& start, Vec3Point<ExactLength> aim, int ticks) {
             for (std::size_t i = counted; i < h.agent_count; ++i) {
                 ++r.parts_reaching[h.agents[i]];
                 if (h.agents[i] == k_light) {
-                    double const share = start.rules.shockwave_damage_percent / 100.0;
+                    double const share =
+                        static_cast<double>(extension<weapon::Shockwave>(k_w)->damage_percent) /
+                        100.0;
                     r.expected_light_damage.push_back(static_cast<std::int32_t>(
                         std::llround(share * bluntHitpoints(shockwavePush(p, r.fired.tick)))));
                 }
@@ -233,7 +235,7 @@ Vec3Point<ExactLength> aimAtLightsChest() {
 
 }  // namespace
 
-TEST(BoomBlasterSmokeTest, PushesTheLightForwardWithoutDamageAndThrowsTheShooterBack) {
+TEST(BoomBlasterSmokeTest, PushesTheLightForwardAndThrowsTheShooterBack) {
     WorldState const start = scenarioOne();
     Pair const r = run(start, aimAtLightsChest(), 30);
     EXPECT_EQ(r.shots, 1);
@@ -242,7 +244,6 @@ TEST(BoomBlasterSmokeTest, PushesTheLightForwardWithoutDamageAndThrowsTheShooter
     Vec3<ExactSpeed> const light = r.first_push.at(k_light);
     EXPECT_GT(light.x, 0 * mm / s);
     EXPECT_LT(abs(light.y), light.x);
-    EXPECT_TRUE(r.damage.empty());
 
     // The teammate 3 m off the line at 10 m is out of every part's reach: no part records it and
     // it moves exactly as in the control world.
@@ -295,9 +296,8 @@ TEST(BoomBlasterSmokeTest, OneShotSpawnsSevenPartsWithConsecutiveIds) {
     for (std::size_t i = 1; i < ids.size(); ++i) EXPECT_EQ(ids[i], ids[i - 1] + 1);
 }
 
-TEST(BoomBlasterSmokeTest, WithADamageShareTheLightTakesHitpointsFromThePushes) {
+TEST(BoomBlasterSmokeTest, TheLightTakesTheRowsDamageShareFromThePushes) {
     WorldState start = scenarioOne();
-    start.rules.shockwave_damage_percent = 10;
     Pair const r = run(start, aimAtLightsChest(), 30);
     std::int32_t total = 0;
     std::vector<std::int32_t> got;
@@ -462,7 +462,7 @@ TEST(BoomBlasterSmokeTest, ATeammateAtTheClustersEdgeIsPushedByThePartsThatReach
     Vec3<ExactSpeed> const mate = r.first_push.at(k_mate);
     EXPECT_GT(mate.x, 0 * mm / s);
     EXPECT_GT(mate.y, 0 * mm / s);
-    EXPECT_TRUE(r.damage.empty());
+    for (DamageEvent const& d : r.damage) EXPECT_NE(d.target_agent, k_mate);
 }
 
 // A client that takes the world mid-flight off the wire and re-simulates it sees the same part
@@ -482,7 +482,6 @@ TEST(BoomBlasterSmokeTest, AClientResimulatingThePartsSeesTheSameRadiiAndBounces
     // The session rules are not on the wire; a client re-applies them (GameClient's overrides).
     client.rules.constraint = server.rules.constraint;
     client.rules.friendly_fire = server.rules.friendly_fire;
-    client.rules.shockwave_damage_percent = server.rules.shockwave_damage_percent;
     int bounced = 0;
     for (int t = 0; t < 25; ++t) {
         auto idle = [](WorldState const& s) {

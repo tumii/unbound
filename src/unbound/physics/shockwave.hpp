@@ -86,13 +86,13 @@ struct ShotRecoil {
 ///     `prev_position` to `position` touches (`sweptSphereCapsuleOverlap`). Its velocity gains `J /
 ///     suit mass` along `shockwavePushDirection(v, w, c)`, `c` the capsule's centre at `position`
 ///     (feet + half its height), rounded to whole mm/s, and its id is recorded. When
-///     `rules.shockwave_damage_percent > 0` the push also deals `llround(percent / 100 *
-///     bluntHitpoints(J))` hitpoints through `applyDamage` (shield first, at `now`) where
-///     `damageLands(p.spawn.owner, p.spawn.owner_team, agent, rules.friendly_fire)` (self always
-///     lands); when hitpoints are removed `damage_out` gets a `DamageEvent` {owner, the agent, the
-///     amount, the agent's position, the part's velocity, `k_projectile`, `p.spawn.weapon`, no flag
-///     drop, not midair, shield blocked, yaw toward the part}. At 0 no hitpoints, no
-///     `DamageEvent`. A push never forces a flag drop.
+///     the part's `weapon::Shockwave::damage_percent > 0` the push also deals
+///     `llround(damage_percent / 100 * bluntHitpoints(J))` hitpoints through `applyDamage` (shield
+///     first, at `now`) where `damageLands(p.spawn.owner, p.spawn.owner_team, agent,
+///     rules.friendly_fire)` (self always lands); when hitpoints are removed `damage_out` gets a
+///     `DamageEvent` {owner, the agent, the amount, the agent's position, the part's velocity,
+///     `k_projectile`, `p.spawn.weapon`, no flag drop, not midair, shield blocked, yaw toward the
+///     part}. At 0 no hitpoints, no `DamageEvent`. A push never forces a flag drop.
 ///   - Free flag rounds (body `k_flag`, `k_free`, not `should_despawn`), in ascending `spawn.id`
 ///     order while the list holds fewer than `k_max_teams` flags: one whose hit volume (pole base
 ///     swept from `prev_position` to `position`, each lowered by the flag body radius) the swept
@@ -110,8 +110,8 @@ struct ShotRecoil {
 ///   shooter only on a steep shot at the floor beside the feet (about 85 degrees down on flat
 ///   ground); at shallower aims (60 degrees) the rebound leaves forward and the shooter feels the
 ///   recoil alone.
-/// \pre every agent's suit mass > 0; `rules.shockwave_damage_percent <= 100`; `now` the tick being
-///   stepped (`>=` every part's `spawn_timestamp`); every element of `late_sweeps` has its
+/// \pre every agent's suit mass > 0; `now` the tick being stepped (`>=` every part's
+/// `spawn_timestamp`); every element of `late_sweeps` has its
 ///   round's `spawn_timestamp <= tick < now`.
 void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::vector<PlayerState>& agents, std::span<FlagState const> flags,

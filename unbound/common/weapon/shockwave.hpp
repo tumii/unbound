@@ -2,6 +2,7 @@
 
 #include <array>    // for array, to_array
 #include <cstddef>  // for size_t
+#include <cstdint>  // for uint8_t
 
 #include "unbound/common/extension.hpp"          // for ExtensionEntry, ExtensionTable
 #include "unbound/common/fundamental_types.hpp"  // for I32
@@ -16,8 +17,9 @@ namespace weapon {
 /// \brief The push wave of a shockwave weapon: each of its parts (one round per pellet) grows
 ///   linearly from `start_radius` at the muzzle to `end_radius` at `range` of nominal flight; a
 ///   part's push of a target it reaches at nominal distance `d` is `peak_impulse / pellets *
-///   (1 - d / range)`; the shooter gets `recoil_impulse` backward along the aim once per shot; a
-///   shot costs `energy_cost` of the shooter's energy.
+///   (1 - d / range)` and deals `damage_percent` % of that push's blunt hitpoints; the shooter
+///   gets `recoil_impulse` backward along the aim once per shot; a shot costs `energy_cost` of
+///   the shooter's energy.
 /// \todo ISSUE 26-09-28-15 Remaining floats in //unbound/common
 struct Shockwave {
     MilliMeterF64 start_radius = 0.0 * mm;
@@ -26,23 +28,26 @@ struct Shockwave {
     MomentumF64 peak_impulse = 0.0 * kg * mm / s;
     MomentumF64 recoil_impulse = 0.0 * kg * mm / s;
     I32 energy_cost = 0;
+    /// \brief Share (0..100) of `bluntHitpoints(push impulse)` each push deals; 0 = push only.
+    std::uint8_t damage_percent = 0;
 };
 
 /// \brief \ref Shockwave of every weapon whose body is \ref ProjectileType::k_shockwave: the boom
 ///   blaster
-/// \detail Push only by default (the session's `shockwave_damage_percent` adds hitpoints); the
-///   wave grows fast with the distance flown.
+/// \detail Mostly push: each push deals a tenth of its blunt hitpoints; the wave grows fast with
+///   the distance flown.
 inline constexpr std::array k_shockwave_extensions =
     std::to_array<ExtensionEntry<WeaponType, Shockwave>>(  //
         {
             {//
              .key = WeaponType::k_boom_blaster,
              .value = {.start_radius = 150.0 * mm,
-                       .end_radius = 1'650.0 * mm,
-                       .range = 25'000.0 * mm,
+                       .end_radius = 2'250.0 * mm,
+                       .range = 35'000.0 * mm,
                        .peak_impulse = 8'000'000.0 * kg * mm / s,
                        .recoil_impulse = 2'000'000.0 * kg * mm / s,
-                       .energy_cost = 800}},
+                       .energy_cost = 800,
+                       .damage_percent = 10}},
         });
 
 /// \brief The tangent of the ring parts' angle off the aim (the hexagon's neighbour spacing per
@@ -110,7 +115,7 @@ consteval bool everyShockwaveRowIsConsistent() {
             static_cast<double>(describe(e.key).lifetime.numerical_value_in(ns)) / 1e9;
         if (!(w.start_radius > 0.0 * mm && w.start_radius < w.end_radius && range > 0.0 &&
               w.peak_impulse > 0.0 * kg * mm / s && w.recoil_impulse >= 0.0 * kg * mm / s &&
-              w.energy_cost >= 0)) {
+              w.energy_cost >= 0 && w.damage_percent <= 100)) {
             return false;
         }
         if (absolute(flown - range) >= 1.0) return false;
@@ -143,7 +148,8 @@ consteval bool shockwavePatternIsATurnedHexagon() {
 static_assert(detail::exactlyShockwaveBodiesHaveShockwave(),
               "exactly the shockwave-body weapons have a Shockwave row, each with 7 pellets");
 static_assert(detail::everyShockwaveRowIsConsistent(),
-              "Shockwave rows: positive growing radius, range = launch speed x lifetime, gap-free");
+              "Shockwave rows: positive growing radius, damage share <= 100, range = launch speed "
+              "x lifetime, gap-free");
 static_assert(detail::shockwavePatternIsATurnedHexagon(),
               "k_shockwave_pattern: a centre and six ring entries on k_shockwave_ring_tan, "
               "distinct up_mix");
