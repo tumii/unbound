@@ -17,20 +17,20 @@ Two mechanisms exist:
 
 | Action | Field | Default |
 |---|---|---|
-| Move left / right | `bind_move_left` / `bind_move_right` | Left, A / Right, D |
+| Move left / right | `bind_move_left` / `bind_move_right` | A, Left / D, Right |
 | Move forward / back | `bind_move_forward` / `bind_move_back` | W / S |
 | Jet | `bind_jet` | Mouse Right |
-| Ski + jet down (composite) | `bind_ski_down` | Down, Space |
-| Up + jump (composite) | `bind_up_jump` | Up, Left Ctrl |
+| Ski + jet down (composite) | `bind_ski_down` | unbound |
+| Up + jump (composite) | `bind_up_jump` | Left Shift |
 | Up + jump + jet (composite) | `bind_up_jump_jet` | unbound |
 | Fire | `bind_fire` | Mouse Left |
 | Throw / place. Utility arm: hold >= 0.5 s spins up, release throws a grenade or places the deployable; with the flag carried, throws the flag. Weapon arm: selects the arm slot. Grapple arm: fires on release; press again to release the rope, in flight or attached | `bind_throw` | F |
-| Melee attack (locks fire and throw for the swing) | `bind_melee` | E |
+| Melee attack (locks fire and throw for the swing) | `bind_melee` | E, Mouse X2 |
 | Reload (magazine weapons, held magazine not full) | `bind_reload` | R |
 | Jump (elemental; repeat limited by `k_jump_min_interval`, a press during the wait is dropped) | `bind_jump` | unbound |
-| Ski (elemental) | `bind_ski` | unbound |
-| Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
-| Attach (elemental; read only with `attach_mode = hold` or `toggle`. In the default `side` mode, hold ski and forward or the side key toward a face of 60 degrees or more within reach; the away side key, releasing ski or a jump lets go, and after a jump the same wall does not catch you again) | `bind_attach` | unbound |
+| Ski (elemental; with `attach_mode = hold` and `attach_with_ski` it also holds the attach) | `bind_ski` | Space |
+| Jet up / down (elemental; each thrusts only while the jet is held) | `bind_up`, `bind_down` | unbound / Left Ctrl |
+| Attach (elemental; read only with `attach_mode = hold` or `toggle`. In the default `hold` mode, hold ski (with `attach_with_ski`) or this key near a face of 60 degrees or more within reach; releasing or a jump lets go. In the `side` option, hold ski and forward or the side key toward the face; the away side key, releasing ski or a jump lets go. After a jump the same wall does not catch you again) | `bind_attach` | unbound |
 | View cycle: first person, each enabled third-person port (graphics `third_1..3_enabled`), first person. A following spectator cycles the same | `bind_toggle_view` | C |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port) | `bind_view_first`, `bind_view_third_1` .. `_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | unbound |
@@ -39,7 +39,7 @@ Two mechanisms exist:
 | Equip the arm weapon slot (weapon arm only) | `bind_weapon_slot_arm` | unbound |
 | Weapon next / prev (one change per wheel notch per frame) | `bind_weapon_next` / `bind_weapon_prev` | unbound |
 | Weapon last | `bind_weapon_last` | Q |
-| FOV hold zoom in (to `fov_min_deg`) / hold wide (to `fov_max_deg`) | `bind_fov_hold_in` / `bind_fov_hold_out` | Mouse Middle / unbound |
+| FOV hold zoom in (to `fov_min_deg`) / hold wide (to `fov_max_deg`) | `bind_fov_hold_in` / `bind_fov_hold_out` | , Mouse X1 / unbound |
 | FOV step in / out by `fov_step_deg` | `bind_fov_step_in` / `bind_fov_step_out` | unbound |
 | FOV set to min / max / reset to `fov_deg` | `bind_fov_min` / `bind_fov_max` / `bind_fov_reset` | unbound |
 | Open config menu | `bind_open_menu` | Escape |
@@ -52,7 +52,7 @@ Two mechanisms exist:
 | Time scale reset to 100 % and running / pause and resume; local only | `bind_time_reset` / `bind_time_pause` | Keypad * / Keypad / |
 | Pick saved loadout 1..9 for the next spawn; alive or on the map screen. Inert while spectating or watching, in a replay or live rewind, and in the kill-cam | `bind_loadout_1` .. `_9` | Keypad 1 .. Keypad 9 |
 | Trajectory preview: your own path for the next 2 s as a translucent tube (hold; toggle with input setting `trajectory_preview_toggle = true`) | `bind_trajectory_preview` | Left Alt |
-| Marker laser: a beam from the left wrist to the crosshair point (hold; toggle with `marker_laser_toggle = true`). With the large weapon current, a press toggles its always-on laser (dumb fire) whatever `marker_laser_toggle` says | `bind_marker_laser` | Left Shift |
+| Marker laser: a beam from the left wrist to the crosshair point (hold; toggle with `marker_laser_toggle = true`). With the large weapon current, a press toggles its always-on laser (dumb fire) whatever `marker_laser_toggle` says | `bind_marker_laser` | Mouse Middle |
 | Voice menu (VGS): opens the on-screen menu; then G Global or V Vicinity, then S Shazbot says the line (V G S to all, centred; V V S from your body, heard within hearing range). Menu letters are fixed, not bindable. A key not in the menu closes it and does its own job; Escape closes it; captured keys stay off for gameplay until released. Opens only in play: not in a replay or playback, spectating, the kill-cam or death zoom, an open panel or tutorial dialog, or the chat field | `bind_voice_menu` | V |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
@@ -80,7 +80,8 @@ The first-start wizard's "simplified" scheme starts from the defaults and binds
 `bind_up_jump`, `bind_ski_down`, `bind_up` and `bind_down`, and sets
 `jet_down_enabled = false`, `attach_mode = hold`, `attach_with_ski = true`:
 one key jumps or jets up, Space skis and attaches, nothing thrusts down.
-"Advanced" is the defaults unchanged.
+"Advanced" is the defaults unchanged: Left Shift jumps and jets up, Left Ctrl
+jets down, right mouse jets, Space skis and holds an attach.
 
 ## Mouse wheel
 
@@ -157,23 +158,12 @@ opens at the first 3D view step, X (slice/side view) only once the course
 completes; weapon keys are taught in order (melee at the melee step, which
 breaks the box in the first doorway; fire and slot 1 at the fire step, then the
 pistol; the disc launcher after the first hit on the shielded box, slots 2/3
-with it; the grenade throw at the grenade step in room 3; attach (ski + forward or the side key toward the wall) from leg A, after the key setup; leg D puts the rubber grenade and leg E the grapple on the arm, refilled on every respawn). The first phase asks your name in a WELCOME dialog: Enter
+with it; the grenade throw at the grenade step in room 3; attach (hold ski near the wall) from leg A; leg D puts the rubber grenade and leg E the grapple on the arm, refilled on every respawn). The first phase asks your name in a WELCOME dialog: Enter
 confirms it (same as "Start", only with a non-blank name). The SHIELDS and
 GRENADES popups close with Enter or "Got it", not during their first second;
 the TUTORIAL COMPLETE popup takes Enter as "Roam on" (or click "Quit"), with the same delay.
 While a dialog or popup is open the game gets no input, Escape included.
 
-Key setup: after the three view steps a CONTROLS panel opens (cursor released,
-sim input gated). "Keep the recommended keys" keeps the defaults; "Choose my
-own keys" asks twelve essentials one press each (forward, back, left, right,
-jump/jet up, ski/jet down, jet, fire, weapon slots 1 and 2, throw, melee), then
-offers the remaining thirteen (slots 3/4, last weapon, first/third person,
-slice view, respawn, map, loadout screen, chat all/team, zoom in/out,
-screenshot) as one yes/no. Inside the panel Escape keeps the current key and
-moves on, Backspace goes back one step; a key already used is taken from its
-previous action. Neither Escape (`bind_open_menu`) nor the F-keys are asked.
-When the panel closes every domain is written to `<your name>.<domain>.cfg`,
-that config becomes active and the new keys are live without a restart.
 `--tutorial` restarts the course; `tutorial_completed` (player domain) records
 completion.
 
