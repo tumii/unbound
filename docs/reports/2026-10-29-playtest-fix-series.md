@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D11, O2
+Next: D15, O2
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -16,6 +16,10 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D8: No art-critic pass on boom-blaster-range-damage: no render code changed; the longer, larger wave is covered by P-WPN-30.
 - D9: Tutorial-course-tweaks round 1 closed a confirmed contract gap (the boom blaster popup names the row's range in whole metres, rounded down: Doxygen in `tutorial_view.hpp` and `director.hpp`, pinned by the tester) plus a BUILD comment and reflows; headers, comments and one test only, not counted against the budget, not re-reviewed.
 - D10: Closed issue 26-10-25-15 (should the key walkthrough ask the unbound keys): the walkthrough is gone, and its only code link went with `key_picker.cpp`.
+- D11: Render-fps-cap round 1 (counted) fixed the reviewer's must-fix: `max_render_fps = nan` passed the parser and made `frameWaitNs` sleep forever; non-finite values are now bad values in every `DoubleField`, and `frameWaitNs` treats a non-finite cap as the top bound. Re-reviewed and re-tested. The tester's leftover (a NaN cap is not usable in a constant expression although the header says constexpr) was rejected as must-fix by the reviewer; left as a nit.
+- D12: Main was red on `dependency-graph.sh` after the render-fps-cap merge (`render:gpu_context -> render:present_mode` not allowed); fixed forward by the coder with one rule line, merged as a second merge commit. Coder and reviewer had both reported the gate green from a `tail` of its output.
+- D13: Read the STATUS hard cap as 45 KiB (46 080 bytes): the file was 46 068 bytes at the start of the run. Compressed wording in about twenty bullets to stay under it; no fact dropped.
+- D14: Fixed my own PLAYTEST insertions from earlier in the run (P-HUD-22/23, P-CFG-25, P-MAP-33) that had landed between a step and its sub-bullets.
 
 ## Open points for the developer
 
@@ -54,3 +58,11 @@ The tutorial's "Set up your keys" step and the whole in-game key walkthrough are
 MERGED e273ce1, 501 tests + 2 smoke.
 
 Checklist: STATUS touched: tutorial bullet (no keys step, one leg A wall, boom blaster popup); issues touched: 26-10-25-15 deleted (D10); PLAYTEST touched: P-MAP-33 added, P-MOD-27 leg A line points to it, loadout screen (L) in the armory step; KEYS unchanged: no binding named the walkthrough; MAP touched: `shell_state` latches, `key_picker.hpp` removed from app; plan deleted; worktree and branch removed below; no journal.
+
+### render-fps-cap
+
+A `vsync` graphics key (default on; off = MAILBOX where available, else IMMEDIATE; 2D `SDL_SetRenderVSync`) and `max_render_fps` 30..360, both live from the menu; the frame wait comes from `shell::frameWaitNs` and is slept with `SDL_DelayPrecise`; a non-finite value in any decimal config key is now rejected (D11). Unverified: no client launch and no Windows build (P-PERF-08). Reviewer: mergeable after round 1; nit: constexpr evaluation covers finite caps only.
+
+MERGED cde215b, fix-forward 3b2300b, 503 tests + 2 smoke.
+
+Checklist: STATUS touched: menus bullet (live `vsync`, `max_render_fps` 30..360), new frame pacing bullet, trims to stay under the cap (D13); issues unchanged: nothing deferred; PLAYTEST touched: P-PERF-08 added; KEYS unchanged: no bindings; MAP touched: render `:present_mode`, shell `frame_pacing.hpp`; plan deleted; worktree and branch removed below; no journal.
