@@ -200,6 +200,8 @@ class GameServer {
     ///   nothing changes (a k_lives team out of lives gets no new body; a body over the team's
     ///   suit cap is not built; a living agent's in-place re-spawn is never refused for lives,
     ///   and its own body never counts against its suit's cap).
+    /// \todo ISSUE 26-10-29-08 GameServer::resetAgent: no promise whether an in-place reset keeps
+    ///   the life for match stats
     void resetAgent(std::uint64_t agent_id, PlayerState state);
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every

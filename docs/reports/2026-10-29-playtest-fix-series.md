@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D15, O2
+Next: D16, O2
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -20,6 +20,7 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D12: Main was red on `dependency-graph.sh` after the render-fps-cap merge (`render:gpu_context -> render:present_mode` not allowed); fixed forward by the coder with one rule line, merged as a second merge commit. Coder and reviewer had both reported the gate green from a `tail` of its output.
 - D13: Read the STATUS hard cap as 45 KiB (46 080 bytes): the file was 46 068 bytes at the start of the run. Compressed wording in about twenty bullets to stay under it; no fact dropped.
 - D14: Fixed my own PLAYTEST insertions from earlier in the run (P-HUD-22/23, P-CFG-25, P-MAP-33) that had landed between a step and its sub-bullets.
+- D15: Laser-spotting-stats' acceptance `rg 26-10-28-11 src docs` still finds `docs/reports/2026-10-28-match-scoring-series.md`; reports are history and keep the ID.
 
 ## Open points for the developer
 
@@ -66,3 +67,11 @@ A `vsync` graphics key (default on; off = MAILBOX where available, else IMMEDIAT
 MERGED cde215b, fix-forward 3b2300b, 503 tests + 2 smoke.
 
 Checklist: STATUS touched: menus bullet (live `vsync`, `max_render_fps` 30..360), new frame pacing bullet, trims to stay under the cap (D13); issues unchanged: nothing deferred; PLAYTEST touched: P-PERF-08 added; KEYS unchanged: no bindings; MAP touched: render `:present_mode`, shell `frame_pacing.hpp`; plan deleted; worktree and branch removed below; no journal.
+
+### laser-spotting-stats
+
+A wrist-laser mark now adds the lasering agent to the marked life's spotters exactly like a turret mark (one spotter per agent per life), so a lasered enemy who grabs your flag counts as your spotted carrier; issue 26-10-28-11 closed. Rules tests for every class plus a server smoke test. Reviewer: mergeable; the smoke test relies on `resetAgent` keeping the life, which no header promises (issue 26-10-29-08).
+
+MERGED 0a83ffa, 504 tests + 2 smoke.
+
+Checklist: STATUS touched: match stats bullet (spotting); issues touched: 26-10-28-11 closed by the coder, nit-26-10-29-08 filed with link; PLAYTEST touched: P-MOD-36; KEYS unchanged: no bindings; MAP unchanged: headers modified only, one test target; plan deleted; worktree and branch removed below; no journal.
