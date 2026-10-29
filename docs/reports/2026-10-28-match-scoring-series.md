@@ -1,6 +1,6 @@
 # Run log: match scoring series (2026-10-28)
 
-Next: D17, O5
+Next: D22, O5
 
 Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> laser-mark (laser-mark parked once, re-planned mid-run).
 
@@ -22,6 +22,11 @@ Plans: match-stats, then mode-scoring -> suit-limits beside clearance-skip -> la
 - D14: Mode-scoring forfeit with only two ladder entrants is refused (nobody waits to take the slot); the plan's "accepted iff duelist" let it merely swap the duelists.
 - D15: Mode-scoring's local-play match reset on every ego respawn (pre-existing: the local respawn rebuilds the server and `setModeRules` restarts warmup) becomes an issue; the TDM lives playtest runs under `--host`. A decisive kill on the map clock's expiry tick ends the round as a draw (the plan's clock-first order), kept.
 - D16: Laser-mark parked a second time without stopping the run (nothing else in the series depends on it); branch `worktree-agent-a4748a854db21e08a` kept, its plan back to draft.
+- D17: No art-critic pass on suit-limits: the greyed " full" loadouts are drawn only in the funnel panel, which the scene viewer shows with every suit open; the label is a playtest step, unphotographed.
+- D18: Suit-limits client gate mirrors the server exactly: it adds 1 for the local player unless that player is already counted in the announced team population (the plan's `local_team == team` rule under-counted an auto-joined joiner and greyed suits the server allows).
+- D19: `k_suit_full` applies only to teams the mode plays (1..team_count, or 0 when teamless), never to spectators or team 0 in a team mode, so refusal lines never read "MERC (0 of 0)" or "team 255".
+- D20: Suit-limits round 2 (the last): the client gate also skips teams the mode does not play, matching the server after D19; without it duel greyed light and heavy for a player with no team pick.
+- D21: Suit-limits round 2 was the reviewer's own one-line fix plus a doc line; merged after the tester pinned it, without another review pass.
 
 ## Open points for the developer
 
@@ -55,6 +60,21 @@ Warmup scores reset at go-live with flags sent home; duels are sets with a map l
 MERGED 4986ce0, 499 tests + 2 smoke.
 Checklist: STATUS touched: Game modes (presets, keys, match, duel ladder, match stats), plus trims to stay under 45 KB; issues touched: filed 26-10-29-00 (local respawn restarts the match), -01 (lives without teams), -02 (rejoin loophole), all linked; 26-10-17-06 closed by the coder; PLAYTEST touched: P-MOD-31..33 (TDM under `--host`); KEYS touched: F8 forfeit; MAP touched: rules `spawn_gate`; plan deleted; worktree and branch removed; journals: none.
 
+### suit-limits
+
+Per-mode suit caps (duel medium only, TDM thirds {3,2,1}, config keys) refused on the server with a private line, carried in `k_match_state` and greyed in the funnel by the same rule. Two fix rounds: the client's player count and played-team rule now mirror the server exactly (D18-D20), plus Doxygen; the tester covered the contract in three passes.
+MERGED 007c1bf, 500 tests + 2 smoke.
+Checklist: STATUS touched: Suits and loadouts (caps), trims to stay under 45 KB; issues touched: filed 26-10-29-03 (initial and team-0 bodies skip the caps), linked; PLAYTEST touched: P-MOD-34, P-MOD-35 (panel labels unphotographed); KEYS unchanged: no binding; MAP touched: game `suit_cap`; plan deleted; worktree and branch removed; journals: none.
+
 ### laser-mark
 
 Parked twice on its sim cost gate; not merged. The second attempt (cherry-picked steps, `laserRayAgent` with capsule-first test) still costs 12-25 ms per tick in the marker pass. See O4.
+
+## Points of attention
+
+- Bench gates need a quiet machine: clearance-skip's first bench was noise because a second coder was building, and laser-mark's second bench ran beside a reviewer (load 7-23). Plans with a bench criterion should run in a slot of their own, or the orchestrator holds other agents while the bench runs.
+- Plan formulas were taken literally and contradicted their own examples three times (accuracy by payload left out every bullet weapon; a teamless continuous end always read MATCH DRAW; the TDM "four joiners, two heavies" smoke cannot happen as players join one by one). The planner should check each rule against its acceptance examples and the weapon table.
+- A client mirror of a server rule (the suit gate) drifted twice within one plan; such plans should name the server function the client mirrors and ask for one shared predicate.
+- STATUS sits at its 45 KB cap: every merge cost several hundred bytes of trimming elsewhere. Consider moving per-area detail into MAP or headers.
+- The scene viewer cannot show match banners or the funnel with a full suit, so three visible changes went without an art-critic pass; scene options for both would close that.
+- `SendMessage` to a coder fails while the orchestrator stands in that coder's worktree: exit the worktree first. Worktree removal works only outside the sandbox. Stage files by path: `git add -A docs` swept the developer's own plan edits into a doc commit once.

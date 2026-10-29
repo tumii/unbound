@@ -71,6 +71,7 @@ GameHost::GameHost(GameMap map, WorldState initial, Channel* client_link,
     bool const has_ego = std::any_of(
         m_server.state().agents.begin(), m_server.state().agents.end(),
         [](PlayerState const& agent) { return agent.spawn.agent_id == k_ego_agent_id; });
+    // ISSUE 26-10-29-03 Initial and team-0 bodies skip the suit caps
     if (has_ego) m_server.joinQueue(k_ego_agent_id);
 }
 
