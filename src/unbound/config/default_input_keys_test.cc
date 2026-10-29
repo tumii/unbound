@@ -92,6 +92,18 @@ TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForEveryTableField) {
     EXPECT_EQ(parsed.config.jet_down_enabled, d.jet_down_enabled);
 }
 
+TEST(DefaultInputKeysTest, ShippedInputFileMatchesTheSchemaForTheSummaryKey) {
+    std::string const text = readFile("configs/default.input.cfg");
+    ASSERT_FALSE(text.empty());
+    GameConfig scrambled;
+    scrambled.bind_match_summary = {"F12", "F11"};
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_input, text, scrambled);
+    ASSERT_TRUE(parsed.ok());
+    expectBinding(parsed.config.bind_match_summary, GameConfig{}.bind_match_summary,
+                  "bind_match_summary");
+    EXPECT_FALSE(GameConfig{}.bind_match_summary.primary.empty());
+}
+
 TEST(DefaultInputKeysTest, NoDefaultKeyDrivesTwoGameplayActions) {
     std::vector<NamedBinding> const actions = {
         {"bind_up_jump", &GameConfig::bind_up_jump},
@@ -116,6 +128,13 @@ TEST(DefaultInputKeysTest, NoDefaultKeyDrivesTwoGameplayActions) {
         {"bind_weapon_slot_2", &GameConfig::bind_weapon_slot_2},
         {"bind_weapon_slot_3", &GameConfig::bind_weapon_slot_3},
         {"bind_weapon_slot_4", &GameConfig::bind_weapon_slot_4},
+        {"bind_open_menu", &GameConfig::bind_open_menu},
+        {"bind_respawn", &GameConfig::bind_respawn},
+        {"bind_map", &GameConfig::bind_map},
+        {"bind_loadout_screen", &GameConfig::bind_loadout_screen},
+        {"bind_match_summary", &GameConfig::bind_match_summary},
+        {"bind_chat", &GameConfig::bind_chat},
+        {"bind_chat_team", &GameConfig::bind_chat_team},
     };
     GameConfig const d{};
     std::map<std::string, std::string> owner;
