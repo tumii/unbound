@@ -55,6 +55,7 @@ cc_test(
     # sandbox like the transport tests below.
     tags = ["requires-network"],
     deps = [
+        ":process",
         ":socket",
         ":socket_os",
         ":socket_types",
