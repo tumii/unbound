@@ -398,6 +398,58 @@ TEST_F(RoutingTest, LoadoutKeyThenEscapeClosesScreenInOneFrame) {
     EXPECT_EQ(countOf<OpenSettings>(routes[1].commands), 0u);
 }
 
+// --- match summary -----------------------------------------------------------------------------
+
+TEST_F(RoutingTest, SummaryKeyTogglesAndItsRepeatGivesNothing) {
+    m_bindings.match_summary = key(k_a);
+    EXPECT_EQ(countOf<ToggleMatchSummary>(route(down(k_a)).commands), 1u);
+    EXPECT_TRUE(route(down(k_a, true)).commands.empty());
+}
+
+TEST_F(RoutingTest, SummaryKeyIgnoredWithSettingsOrLoadoutScreenOrInTutorial) {
+    m_bindings.match_summary = key(k_a);
+    m_context.panels.settings_open = true;
+    EXPECT_EQ(countOf<ToggleMatchSummary>(route(down(k_a)).commands), 0u);
+    m_context.panels.settings_open = false;
+    m_context.panels.loadout_screen_open = true;
+    EXPECT_EQ(countOf<ToggleMatchSummary>(route(down(k_a)).commands), 0u);
+    m_context.panels.loadout_screen_open = false;
+    m_session.tutorial_active = true;
+    EXPECT_EQ(countOf<ToggleMatchSummary>(route(down(k_a)).commands), 0u);
+}
+
+TEST_F(RoutingTest, EscapeClosesTheSummaryOnlyWhenFocused) {
+    EventRoute unfocused = route(down(k_key_escape));
+    EXPECT_EQ(countOf<CloseMatchSummary>(unfocused.commands), 0u);
+    EXPECT_EQ(countOf<OpenSettings>(unfocused.commands), 1u);
+
+    m_context.panels.match_summary_focused = true;
+    EventRoute focused = route(down(k_key_escape));
+    ASSERT_EQ(focused.commands.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<CloseMatchSummary>(focused.commands[0]));
+    EXPECT_TRUE(route(down(k_key_escape, true)).commands.empty());
+}
+
+TEST_F(RoutingTest, SummaryKeyThenEscapeClosesTheSummaryInOneFrame) {
+    m_bindings.match_summary = key(k_a);
+    std::vector<EventRoute> routes = routeAll({down(k_a), down(k_key_escape)});
+    ASSERT_EQ(routes.size(), 2u);
+    EXPECT_EQ(countOf<ToggleMatchSummary>(routes[0].commands), 1u);
+    EXPECT_EQ(countOf<CloseMatchSummary>(routes[1].commands), 1u);
+    EXPECT_EQ(countOf<OpenSettings>(routes[1].commands), 0u);
+}
+
+TEST_F(RoutingTest, DuringAHighlightEscapeSummaryKeyAndLeftPressLeaveIt) {
+    m_bindings.match_summary = key(k_a);
+    m_context.highlight_active = true;
+    for (ShellEvent const& event : {ShellEvent{down(k_key_escape)}, ShellEvent{down(k_a)},
+                                    ShellEvent{press(k_button_left)}}) {
+        EventRoute r = route(event);
+        ASSERT_EQ(r.commands.size(), 1u);
+        EXPECT_TRUE(std::holds_alternative<LeaveHighlight>(r.commands[0]));
+    }
+}
+
 // --- repeats ------------------------------------------------------------------------------------
 
 TEST_F(RoutingTest, RepeatsOfRepeatGatedKeysGiveNoCommand) {
@@ -1216,6 +1268,7 @@ TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.spectating = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.debug_spectate = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.killcam_on = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.match_summary_focused = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_zoom_active = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.settings_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));

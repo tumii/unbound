@@ -223,6 +223,36 @@ cc_library(
     ],
 )
 
+# Pure layout of the end-of-match / end-of-map summary screen (app/match_summary_screen draws it).
+cc_library(
+    name = "match_summary_layout",
+    srcs = ["match_summary_layout.cpp"],
+    hdrs = ["match_summary_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:accuracy",
+        "//unbound/game:game_mode",
+        "//unbound/state:match_stats",
+    ],
+)
+
+cc_test(
+    name = "match_summary_layout_test",
+    srcs = ["match_summary_layout_test.cc"],
+    deps = [
+        ":match_summary_layout",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:weapon",
+        "//unbound/game:accuracy",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "scoreboard_layout_test",
     srcs = ["scoreboard_layout_test.cc"],

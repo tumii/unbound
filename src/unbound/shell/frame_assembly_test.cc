@@ -598,6 +598,13 @@ TEST_F(FrameAssemblyTest, EgoWithABodyIsInTheWorldUnlessAKillCamIsOn) {
     EXPECT_FALSE(assemble().ego_in_world);
 }
 
+TEST_F(FrameAssemblyTest, EgoWithABodyIsNotInTheWorldDuringAHighlight) {
+    m_view->local.has_body = true;
+    m_view->highlight.active = true;
+    begin();
+    EXPECT_FALSE(assemble().ego_in_world);
+}
+
 TEST_F(FrameAssemblyTest, EgoWithoutABodyIsNotInTheWorld) {
     m_view->local.has_body = false;
     begin();

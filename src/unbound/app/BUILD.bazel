@@ -364,6 +364,29 @@ cc_test(
 )
 
 cc_test(
+    name = "highlight_smoke_test",
+    srcs = ["highlight_smoke_test.cc"],
+    deps = [
+        ":session",
+        "//src/unbound/audio:sound_queue",
+        "//src/unbound/net",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/shell:killcam",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "//unbound/kinematics:tuning",
+        "//unbound/state:agent",
+        "//unbound/state:world",
+        "//unbound/test_support:quantity_matchers",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "replay_thread_smoke_test",
     size = "medium",
     srcs = ["replay_thread_smoke_test.cc"],
@@ -787,6 +810,34 @@ cc_test(
         "//unbound/state:controls",
         "//unbound/state:projectile",
         "//unbound/state:world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The end-of-match summary screen (ImGui) over ui:match_summary_layout.
+cc_library(
+    name = "match_summary_screen",
+    srcs = ["match_summary_screen.cpp"],
+    hdrs = ["match_summary_screen.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":shell_panels",
+        "//src/unbound/ui:match_summary_layout",
+        "//src/unbound/world:color_palette",
+        "//src/unbound/world:team_palette",
+        "//unbound/common:color",
+        "//unbound/common:units",
+        "//unbound/game:game_mode",
+        "@imgui",
+    ],
+)
+
+cc_test(
+    name = "match_summary_screen_test",
+    srcs = ["match_summary_screen_test.cc"],
+    deps = [
+        ":match_summary_screen",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1227,7 +1278,9 @@ cc_binary(
         ":launch",
         "//src/unbound/config:loadout_config",
         ":loadout_screen",
+        ":match_summary_screen",
         ":model_shot",
+        "//src/unbound/render:speed_unit",
         ":preview_overlays",
         "//src/unbound/shell:replay_label",
         ":live_profile",
@@ -1281,6 +1334,7 @@ cc_binary(
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
+        "//src/unbound/ui:match_summary_layout",
         "//src/unbound/ui:session_derivations",
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world",

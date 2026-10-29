@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -1178,6 +1179,76 @@ TEST(DeducedBounceDatagramsTest, OnlyRemoteBouncesStillRecord) {
     std::vector<NetGameEvent> const events = decodeGameEvents(datagrams[0]);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].owner, 2u);
+}
+
+// --- recordingTimeOfTick ------------------------------------------------------------------------
+
+constexpr std::int64_t k_grid = k_physics_tick_ns;
+constexpr std::int64_t k_rt_start = 3 * k_s;
+constexpr std::int64_t k_rt_end = k_rt_start + (600 * k_grid);
+constexpr std::int64_t k_tick_base = 50 * k_s;
+
+// World tick k_tick_base + (t - start): one world tick per recorded tick, strictly increasing.
+TickPoint linearTick(NanosecondI64 t) {
+    return tickFromNanos(k_tick_base + (t.numerical_value_in(ns) - k_rt_start));
+}
+
+NanosecondI64 timeOf(TickPoint tick, std::function<TickPoint(NanosecondI64)> const& tick_at) {
+    return recordingTimeOfTick(at(k_rt_start), at(k_rt_end), tick, tick_at);
+}
+
+TEST(RecordingTimeOfTickTest, AtOrBeforeTheFirstTickGivesStart) {
+    EXPECT_QUANTITY_EQ(timeOf(tickFromNanos(k_tick_base), linearTick), at(k_rt_start));
+    EXPECT_QUANTITY_EQ(timeOf(tickFromNanos(k_tick_base - (10 * k_grid)), linearTick),
+                       at(k_rt_start));
+}
+
+TEST(RecordingTimeOfTickTest, BeyondTheLastTickGivesEnd) {
+    TickPoint const beyond = tickFromNanos(k_tick_base + (k_rt_end - k_rt_start) + k_grid);
+    EXPECT_QUANTITY_EQ(timeOf(beyond, linearTick), at(k_rt_end));
+}
+
+TEST(RecordingTimeOfTickTest, AnExactMiddleHitGivesItsTime) {
+    std::int64_t const middle = k_rt_start + (217 * k_grid);
+    EXPECT_QUANTITY_EQ(timeOf(linearTick(at(middle)), linearTick), at(middle));
+}
+
+TEST(RecordingTimeOfTickTest, APlateauGivesTheEarliestTimeReachingIt) {
+    std::int64_t const plateau_from = k_rt_start + (300 * k_grid);
+    std::int64_t const plateau_to = plateau_from + (7 * k_grid);
+    auto const tick_at = [&](NanosecondI64 t) {
+        std::int64_t const v = t.numerical_value_in(ns);
+        if (v < plateau_from) return linearTick(t);
+        if (v <= plateau_to) return linearTick(at(plateau_from));
+        return linearTick(at(v - (7 * k_grid)));
+    };
+    EXPECT_QUANTITY_EQ(timeOf(linearTick(at(plateau_from)), tick_at), at(plateau_from));
+}
+
+TEST(RecordingTimeOfTickTest, TheResultIsOnTheGridAndTheEarliestReachingTheTick) {
+    // A target between two grid times lands on the later one.
+    TickPoint const target = tickFromNanos(k_tick_base + (123 * k_grid) + (k_grid / 2));
+    NanosecondI64 const r = timeOf(target, linearTick);
+    EXPECT_EQ((r.numerical_value_in(ns) - k_rt_start) % k_grid, 0);
+    EXPECT_TRUE(linearTick(r) >= target);
+    EXPECT_TRUE(linearTick(r - at(k_grid)) < target);
+}
+
+TEST(RecordingTimeOfTickTest, ProbesStayWithinTheStatedBound) {
+    std::int64_t const steps = ((k_rt_end - k_rt_start) / k_grid) + 1;
+    int bound = 0;
+    while ((std::int64_t{1} << bound) < steps) ++bound;  // ceil(log2(steps))
+    bound += 1;
+    for (std::int64_t const i :
+         {std::int64_t{1}, std::int64_t{217}, std::int64_t{599}, std::int64_t{600}}) {
+        int calls = 0;
+        auto const counting = [&](NanosecondI64 t) {
+            ++calls;
+            return linearTick(t);
+        };
+        (void)timeOf(linearTick(at(k_rt_start + (i * k_grid))), counting);
+        EXPECT_LE(calls, bound) << i;
+    }
 }
 
 }  // namespace

@@ -25,6 +25,7 @@ unbound::shell::ShellBindings resolveShellBindings(unbound::GameConfig const& co
     unbound::shell::ShellBindings out;
     out.open_menu = resolveShellKey(config.bind_open_menu);
     out.loadout_screen = resolveShellKey(config.bind_loadout_screen);
+    out.match_summary = resolveShellKey(config.bind_match_summary);
     out.chat = resolveShellKey(config.bind_chat);
     out.chat_team = resolveShellKey(config.bind_chat_team);
     out.voice_menu = resolveShellKey(config.bind_voice_menu);

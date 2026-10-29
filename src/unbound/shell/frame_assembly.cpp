@@ -271,7 +271,7 @@ FrameAssembly assembleFrame(AssemblyState& state, FrameInputs const& in,
     PlayerState const* const followed =
         spectatorCamerasOn(cameras) ? ui::followedAgent(state.spectator_targets, cameras.spectate)
                                     : nullptr;
-    bool const ego_in_world = view.local.has_body && !death.killcam_on;
+    bool const ego_in_world = view.local.has_body && !death.killcam_on && !view.highlight.active;
     out.ego_in_world = ego_in_world;
 
     app::ShellHudInputs& hud = out.hud;

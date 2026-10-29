@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <functional>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>
@@ -17,6 +18,7 @@
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/game_mode.hpp"
+#include "unbound/kinematics/tuning.hpp"
 
 namespace unbound {
 
@@ -419,6 +421,55 @@ SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 d
     state.clock->setSpeed(app::killCamSlowMotionPercent(state.clock->position(), shot, death_time));
     state.killcam = KillCamSpool{death_time + app::k_killcam_tail_ns * ns, false, shot};
     return state;
+}
+
+NanosecondI64 recordingTimeOfTick(NanosecondI64 start, NanosecondI64 end, TickPoint tick,
+                                  std::function<TickPoint(NanosecondI64)> const& tick_at) {
+    if (tick_at(start) >= tick) return start;
+    NanosecondI64 const step = k_physics_tick_ns * ns;
+    std::int64_t const last = (end - start).numerical_value_in(ns) / k_physics_tick_ns;
+    std::int64_t below = 0;
+    std::int64_t reached = last + 1;
+    while (reached - below > 1) {
+        std::int64_t const mid = below + ((reached - below) / 2);
+        if (tick_at(start + (mid * step)) >= tick) {
+            reached = mid;
+        } else {
+            below = mid;
+        }
+    }
+    if (reached > last) return end;
+    return start + (reached * step);
+}
+
+std::optional<SpoolState> startHighlight(replay::ReplayReader& reader, NanosecondI64 head,
+                                         std::uint64_t agent, TickPoint tick) {
+    if (!reader.hasWorld()) return std::nullopt;
+    NanosecondI64 const start = reader.start();
+    NanosecondI64 moment{};
+    try {
+        if (tick < reader.worldAt(start).tick || tick > reader.worldAt(head).tick) {
+            return std::nullopt;
+        }
+        moment = recordingTimeOfTick(start, head, tick,
+                                     [&](NanosecondI64 t) { return reader.worldAt(t).tick; });
+    } catch (std::exception const&) {
+        return std::nullopt;
+    }
+    auto const has_body_at = [&](NanosecondI64 t) {
+        try {
+            WorldState const world = reader.worldAt(t);
+            return std::ranges::any_of(world.agents, [&](PlayerState const& body) {
+                return body.spawn.agent_id == agent;
+            });
+        } catch (std::exception const&) {
+            return false;
+        }
+    };
+    if (!has_body_at(std::max(start, moment - app::k_highlight_lead_ns)) && !has_body_at(moment)) {
+        return std::nullopt;
+    }
+    return startKillCam(start, head, moment, app::k_highlight_lead_ns, moment);
 }
 
 // ISSUE 26-10-11-05 Kill-cam fatal-shot search: slack residuals

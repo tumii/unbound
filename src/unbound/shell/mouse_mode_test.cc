@@ -19,7 +19,7 @@ TEST(WantsRelativeMouseTest, PlayingSideViewWithNothingActiveReleases) {
 TEST(WantsRelativeMouseTest, EveryModalReleasesAnOtherwiseCapturingState) {
     bool MouseOwners::* const modals[] = {
         &MouseOwners::config_menu_open, &MouseOwners::loadout_screen_open, &MouseOwners::chat_open,
-        &MouseOwners::tutorial_dialog_open};
+        &MouseOwners::tutorial_dialog_open, &MouseOwners::match_summary_focused};
     ASSERT_TRUE(wantsRelativeMouse(capturing()));
     for (bool MouseOwners::* const modal : modals) {
         MouseOwners owners = capturing();

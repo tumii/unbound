@@ -92,6 +92,10 @@ class SessionViewBuilder {
     void setLocalPlayer(LocalPlayerView const& local);
     /// \brief Replaces `SessionView::killcam`.
     void setKillCam(KillCamView killcam);
+    /// \brief Replaces `SessionView::highlight`.
+    void setHighlight(HighlightView highlight);
+    /// \brief Replaces `SessionView::rewind_first_tick`.
+    void setRewindFirstTick(std::optional<TickPoint> tick);
     /// \brief Replaces `SessionView::local_death`.
     void setLocalDeath(LocalDeathView local_death);
     /// \brief Feeds `world` to the builder's `RoundLedger` (`RoundLedger::observe`); call after
