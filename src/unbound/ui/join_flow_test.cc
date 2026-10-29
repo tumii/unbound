@@ -462,6 +462,7 @@ TEST(BodiesInSuitTest, CountsOnlyThatTeamInThatSuit) {
 MatchViewState heavyCappedAtOneThird(std::uint8_t population_of_team_1) {
     MatchViewState m;
     m.suit_cap_thirds = {3, 2, 1};
+    m.team_count = 2;
     m.team_population[1] = population_of_team_1;
     return m;
 }
@@ -493,6 +494,7 @@ TEST(SuitAllowedForTeamTest, AnUncappedSuitIsAllowedHoweverFull) {
 TEST(SuitAllowedForTeamTest, AClosedSuitIsNeverAllowed) {
     MatchViewState m;
     m.suit_cap_thirds = {0, 3, 0};
+    m.team_count = 2;
     m.team_population[1] = 1;
     EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_light, 0));
     EXPECT_FALSE(suitAllowedForTeam(m, std::nullopt, 1, suit::SuitType::k_heavy, 0));

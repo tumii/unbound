@@ -901,6 +901,7 @@ TEST_F(FunnelTest, ChooseLoadoutRefusesAClosedSuitAndChangesNothing) {
     m_funnel.join_funnel.team = 1;
     auto view = freshView();
     view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
     view->match.team_population[1] = 1;
     view->match.local_team = 1;
     m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -922,6 +923,7 @@ TEST_F(FunnelTest, ChooseLoadoutRefusesASuitWhoseCapTeammatesAlreadyFill) {
     m_funnel.join_funnel.team = 1;
     auto view = freshView();
     view->match.suit_cap_thirds = {3, 2, 1};
+    view->match.team_count = 2;
     view->match.team_population[1] = 2;
     view->match.local_team = 1;
     view->others = std::make_shared<std::vector<PlayerState> const>(
@@ -940,6 +942,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithACappedPendingLoadoutRewindsToTheLoadoutSte
     m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_heavy);
     auto view = freshView();
     view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
     view->match.team_population[1] = 1;
     view->match.local_team = 1;
 
@@ -960,6 +963,7 @@ TEST_F(FunnelTest, ConfirmRespawnWithAnAllowedPendingLoadoutPublishes) {
     m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_medium);
     auto view = freshView();
     view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
     view->match.team_population[1] = 1;
     view->match.local_team = 1;
 
