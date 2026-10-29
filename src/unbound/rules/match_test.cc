@@ -2022,6 +2022,11 @@ TEST(ApplyMatchActionTest, TheNextWarmupStepSpectatesTheForfeiterAndAnnouncesThe
     EXPECT_TRUE(newcomer_announced);
 }
 
+TEST(ApplyMatchActionTest, ADuelistWithNobodyWaitingCannotForfeit) {
+    MatchState const warm = duelWarmup({1, 2});
+    expectRefused(act(warm, Forfeit{1}, flatFloor(), worldAt(atSeconds(0))), warm);
+}
+
 TEST(ApplyMatchActionTest, AWaitingEntrantCannotForfeit) {
     MatchState const warm = duelWarmup({1, 2, 3});
     expectRefused(act(warm, Forfeit{3}, flatFloor(), worldAt(atSeconds(0))), warm);

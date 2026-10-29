@@ -4463,6 +4463,128 @@ TEST(GameHostLivesTest, TheLocalRespawnOfATeamOutOfLivesIsRefusedWithTheLine) {
                            spawnRefusalLine(SpawnRefusal{SpawnRefusalKind::k_no_lives, 1})));
 }
 
+void sendTeamRequest(TestClient& client, TeamRequestKind kind, std::uint8_t team) {
+    client.stream.send(encodeTeamRequest(TeamRequestData{kind, team}));
+}
+
+// Ego, A and C on a duel ladder in that order (the ego first, joiners by first spawn).
+struct WireDuel {
+    GameMap map = makeFlatMap();
+    LoopbackLink link;
+    Channel& c_link = link.addClient();
+    GameHost host;
+    TestClient a{&link.client()};
+    TestClient c{&c_link};
+
+    explicit WireDuel(std::int32_t warmup_s)
+        : host(makeHost(
+              map,
+              [] {
+                  WorldState w;
+                  w.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+                  return w;
+              }(),
+              link)) {
+        host.setModeRules(hostDuelRules(warmup_s));
+        a.agent_id = handshakeOn(host, link, *a.link);
+        c.agent_id = handshakeOn(host, link, *c.link);
+    }
+    void tick() { tickHost(host, link, {&a, &c}); }
+};
+
+TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInWarmupForfeits) {
+    WireDuel d(600);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    d.tick();
+    ASSERT_EQ(d.host.match().phase, MatchPhase::k_warmup);
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id)) << "setup: A holds the second slot";
+
+    sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20; ++t) d.tick();
+    EXPECT_FALSE(isDuelistIn(d.host.match(), d.a.agent_id));
+    EXPECT_TRUE(isDuelistIn(d.host.match(), d.c.agent_id));
+    EXPECT_EQ(d.host.match().queue.back(), d.a.agent_id);
+    EXPECT_FALSE(clientHeard(d.a, std::string(k_forfeit_refused_line)));
+}
+
+TEST(GameHostForfeitTest, ADuelistJoinersSpectateRequestInLiveIsRefusedPrivately) {
+    WireDuel d(1);
+    ASSERT_NE(d.c.agent_id, k_unspawned_agent_id);
+    for (int t = 0; t < 2000 && d.host.match().phase != MatchPhase::k_live; ++t) {
+        if (!hasAgent(d.host.state(), k_ego_agent_id)) {
+            d.host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0},
+                                false);
+        }
+        if (isDuelistIn(d.host.match(), d.a.agent_id) && !hasAgent(d.host.state(), d.a.agent_id)) {
+            d.a.link->send(encodeSpawnRequest(
+                SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+        }
+        d.tick();
+    }
+    ASSERT_EQ(d.host.match().phase, MatchPhase::k_live);
+    ASSERT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id));
+    std::uint8_t const team = d.host.match().teams.at(d.a.agent_id);
+
+    sendTeamRequest(d.a, TeamRequestKind::k_spectate, 0);
+    for (int t = 0; t < 20 && !clientHeard(d.a, std::string(k_forfeit_refused_line)); ++t) {
+        d.tick();
+    }
+    EXPECT_TRUE(clientHeard(d.a, std::string(k_forfeit_refused_line)));
+    EXPECT_FALSE(clientHeard(d.c, std::string(k_forfeit_refused_line))) << "that joiner alone";
+    EXPECT_TRUE(isDuelistIn(d.host.match(), d.a.agent_id));
+    EXPECT_EQ(d.host.match().teams.at(d.a.agent_id), team);
+    EXPECT_TRUE(hasAgent(d.host.state(), d.a.agent_id));
+}
+
+// tdm with 0 lives per team: both teams stand on bodies, so the match stays live; a joiner who
+// switches teams loses its body and its spawn request is refused.
+TEST(GameHostLivesTest, AJoinersSpawnRequestOnATeamAtZeroLivesGetsTheLineAndNoBody) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHost(map, initial, link);
+    ModeRules rules = rulesFor(ModeKind::k_tdm);
+    ASSERT_EQ(rules.scoring, ScoringKind::k_lives);
+    rules.score_limit = 0;
+    rules.warmup_s = 1;  // everyone is in before go-live: a bodiless team at 0 lives is out
+    rules.time_limit_s = 0;
+    host.setModeRules(rules);
+    ASSERT_TRUE(host.requestLocalTeam(1));
+    if (!hasAgent(host.state(), k_ego_agent_id)) {
+        host.respawnLocal(makeAgent(0.0, 5000.0, k_ego_agent_id), Vec3d{1.0, 0.0, 0.0}, false);
+    }
+    TestClient mover{&link.client()};
+    TestClient enemy{&second_link};
+    mover.agent_id = handshakeWithTeamPick(host, link, *mover.link, mover.stream, 1);
+    enemy.agent_id = handshakeWithTeamPick(host, link, *enemy.link, enemy.stream, 2);
+    ASSERT_NE(mover.agent_id, k_unspawned_agent_id) << "a first spawn is never refused";
+    ASSERT_NE(enemy.agent_id, k_unspawned_agent_id);
+    for (int t = 0; t < 2000 && host.match().phase != MatchPhase::k_live; ++t) {
+        tickHost(host, link, {&mover, &enemy});
+    }
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live);
+    ASSERT_EQ(host.match().team_scores[2], 0);
+
+    sendTeamRequest(mover, TeamRequestKind::k_join_team, 2);
+    for (int t = 0; t < 20 && hasAgent(host.state(), mover.agent_id); ++t) {
+        tickHost(host, link, {&mover, &enemy});
+    }
+    ASSERT_FALSE(hasAgent(host.state(), mover.agent_id)) << "setup: the switch drops the body";
+    ASSERT_EQ(host.match().phase, MatchPhase::k_live);
+
+    std::string const line = spawnRefusalLine(SpawnRefusal{SpawnRefusalKind::k_no_lives, 2});
+    mover.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    for (int t = 0; t < 20 && !clientHeard(mover, line); ++t) {
+        tickHost(host, link, {&mover, &enemy});
+    }
+    EXPECT_TRUE(clientHeard(mover, line));
+    EXPECT_FALSE(clientHeard(enemy, line));
+    EXPECT_FALSE(hasAgent(host.state(), mover.agent_id));
+}
+
 // ============================================================================
 // Smoke: a duel map through the host
 // ============================================================================
