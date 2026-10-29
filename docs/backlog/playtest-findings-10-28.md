@@ -1,0 +1,28 @@
+- there is a fix on claude/clever-hypatia-1dim0t for windows, apply it
+- tutorial 2d hud broken (same on linux)
+- tutorial F3 now also opens draw timings, by default that window shall be minimized to not interfere.
+- 2d: crosshair is not drawn at mouse but in screen center
+- tutorial: disable the key-setter prompt (we now have a prompt at the first startup)
+- tutorial flag completed not set -> how do we quit the tutorial anyway? or the game for that matter, there is no "close game" -> should be a button in ESC menu
+- tutorial ski wall too hard, lets do only one (the left one, a bit longer)
+- tutorial map had flickering textures on NVIDIA on windows inside the crater
+- tutorial shall get a popup message once it is done, asking to roam on or quit, that is where the completed flag should be set
+- page did not show the server on the correct address anymore (offline, no answer, from self (when dedicated server was started) and joiner), but we could connect by pressing connect regardless
+- loadout screen should go to `L` instead of `N`
+- some sounds did not come out on tutorial map (self shooting no sound, but explosions had), issue did not come back later on other maps.
+- skiing downhill or down-pipe felt too slow -> double check the math, what are the "terminal" velocities (when we do not accelerate anymore when skiing down a slope of a certain angle), and what SHOULD be the terminal velocities (from physics, assuming no friction/taking the games friction values into account)?
+- ball launcher ball gets stuck on self on arm slot
+- shotgun on arm slot reloads with left arm (very strange animation)
+- mortar etc. take too much screen space when moving straight, can we move them back a bit?
+- when reloading shotgun with activated wrist laser, the laser goes front still
+- as joiner, the hosts view direction and jets are not shown (fixed view direction, no jet plume)
+  => also killcam was broken then.
+- max-fps setting is a dummy, not setting anything, max should be 360 not 240
+- font and borders/hp bars are too large/thick on higher resolutions (we did test a lot in windowed smaller resolutions, there it was fine)
+- impalers seem overtuned (that is in the works anyway)
+- boom blaster needs a popup in tutorial to teach it and needs 10m more range in game, 10% damage can be fixed (remove tuning flag)
+- animation of legs is comical (should be more in line with the actual moving speed, animation is like walking, doing a single step, but in game, you are practically always sprinting (also to the sides...))
+- attachment sound was not well received, could be warmer, less aufdringlich
+- side note: default keys should not combine down and ski -> shift up, ctrl down, space ski+attach, hold ski as default attach mode; mouse 3 for laser? (can we bind capslock without ill side effect?) mouse 4 for melee?
+- minimap shall not draw the glowing outlines of buildings etc.
+
