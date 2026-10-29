@@ -1886,6 +1886,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.live.body.ski_lock_drain_millis = new_ski_lock_millis;
     out.live.body.jet_drain_millis = new_jet_drain_millis;
     out.live.body.jetting = jetting;
+    out.live.body.jet_thrust_dir = jetting ? toStoredNormal(normalized(Vec3<double>{
+                                                 thrust_accel.x.numerical_value_in(mm / (s * s)),
+                                                 thrust_accel.y.numerical_value_in(mm / (s * s)),
+                                                 thrust_accel.z.numerical_value_in(mm / (s * s))}))
+                                           : Vec3<double>{};
     out.live.body.skiing = skiing_out;
     out.live.body.ski_heading = toStoredNormal(ski_heading);
     out.live.body.ski_locked = ski_locked_out;
@@ -1971,6 +1976,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.live.body.ski_locked = false;
         out.live.body.attach_work_mm_s = 0;
         out.live.body.jetting = false;
+        out.live.body.jet_thrust_dir = Vec3<double>{};
         out.live.body.skiing = false;
     }
     NanosecondI64 const hold_floor = held && prev.spawn.hold_until_release

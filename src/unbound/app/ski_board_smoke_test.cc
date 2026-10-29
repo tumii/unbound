@@ -28,7 +28,6 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
-#include "unbound/state/debug.hpp"
 #include "unbound/state/events.hpp"
 #include "unbound/state/rules.hpp"
 #include "unbound/test_support/quantity_matchers.hpp"
@@ -252,8 +251,7 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     expectNear(leaned.up, up, 1e-12);
     expectNear(leaned.bottom_mm + leaned.up * leaned.height_mm, sole_mm, 1e-9);
 
-    render::ThrusterDemand const demand =
-        render::thrusterDemand(s, assisted_presentation, PlayerDebugInfo{}, sole.up);
+    render::ThrusterDemand const demand = render::thrusterDemand(s, assisted_presentation, sole.up);
     EXPECT_TRUE(demand.lit);
     expectNear(Vec3d{demand.exhaust.x, demand.exhaust.y, demand.exhaust.z},
                Vec3d{up.x, up.y, -up.z}, 1e-12);

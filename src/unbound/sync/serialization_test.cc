@@ -12,10 +12,13 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
@@ -253,6 +256,78 @@ TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
             }
         }
     }
+}
+
+// AgentBody::jet_thrust_dir rides the snapshot on its grid: assorted grid directions (zero, axis
+// units, a diagonal) come back exactly in a full and a lean snapshot, and re-encode to the same
+// bytes.
+TEST(SerializationTest, JetThrustDirSurvivesFullAndLeanSnapshotsExactly) {
+    std::vector<Vec3<double>> const dirs = {
+        Vec3<double>{0.0, 0.0, 0.0},       Vec3<double>{1.0, 0.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0},      Vec3<double>{0.0, 0.0, 1.0},
+        Vec3<double>{0.7071, 0.0, 0.7071}, Vec3<double>{-0.5774, 0.5774, -0.5774}};
+    WorldState original = makeVariedWorld();
+    PlayerState const base = original.agents.front();
+    original.agents.clear();
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+        PlayerState agent = base;
+        agent.spawn.agent_id = 100 + i;
+        agent.live.body.jetting = i != 0;
+        agent.live.body.jet_thrust_dir = dirs[i];
+        original.agents.push_back(agent);
+    }
+    for (SnapshotSections const sections :
+         {SnapshotSections::k_full, SnapshotSections::k_agents_only}) {
+        std::vector<std::byte> const bytes = serializeWorldState(original, sections);
+        WorldState const restored = deserializeWorldState(bytes);
+        ASSERT_EQ(restored.agents.size(), dirs.size());
+        for (std::size_t i = 0; i < dirs.size(); ++i) {
+            Vec3<double> const got = restored.agents[i].live.body.jet_thrust_dir;
+            EXPECT_EQ(got.x, dirs[i].x) << i;
+            EXPECT_EQ(got.y, dirs[i].y) << i;
+            EXPECT_EQ(got.z, dirs[i].z) << i;
+            EXPECT_EQ(restored.agents[i].live.body.jetting, original.agents[i].live.body.jetting);
+        }
+        EXPECT_EQ(serializeWorldState(restored, sections), bytes);
+    }
+}
+
+// step() never reads jet_thrust_dir (agent.hpp): two prev states differing only in it step,
+// under the same jetting input, to states whose snapshot bytes are equal.
+TEST(SerializationTest, StepIgnoresThePreviousJetThrustDir) {
+    GameMap map;
+    map.width_m = 2000.0;
+    map.depth_m = 2000.0;
+    map.cell_size_m = 2000.0;
+    MapLayer layer;
+    layer.grid_width = 2;
+    layer.grid_height = 2;
+    layer.heights_m = {0.0F, 0.0F, 0.0F, 0.0F};
+    layer.normals_xyz_m = {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+    map.layers.push_back(layer);
+
+    PlayerState zero;
+    zero.spawn.suit_type = suit::SuitType::k_medium;
+    zero.live.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 3000 * mm};
+    zero.live.body.prev_position = zero.live.body.position;
+    zero.live.body.jetting = true;
+    zero.live.vitals.energy = suit::describe(suit::SuitType::k_medium).energy;
+    PlayerState unit = zero;
+    unit.live.body.jet_thrust_dir = Vec3<double>{0.0, 1.0, 0.0};
+
+    PlayerInputState in;
+    in.controls.jet_held = true;
+    in.controls.move_forward = true;
+    in.controls.thrust_z = 1;
+    in.controls.view_yaw = yawToQuantum(1.0);
+    TickPoint const now = tickFromNanos(10'000'000);
+    auto const bytes_of = [](PlayerState const& s) {
+        WorldState w;
+        w.agents = {s};
+        return serializeWorldState(w);
+    };
+    EXPECT_EQ(bytes_of(step(zero, in, now, map, freeHeading()).state),
+              bytes_of(step(unit, in, now, map, freeHeading()).state));
 }
 
 // The attach work drives the hum on every machine, so a snapshot carries it.

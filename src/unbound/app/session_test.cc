@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <exception>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <string>
@@ -34,6 +35,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -1436,6 +1438,89 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     ASSERT_TRUE(view.has_body) << "the joiner never spawned";
     EXPECT_EQ(view.state.live.slots.current, defaultSpawnSlot(loadout.weapons))
         << "a stale bodiless-ego input mirror must not re-equip melee on a remote joiner's spawn";
+}
+
+// A listen host's ego looks a quarter turn round with a raised pitch; a REAL runClientThread
+// joiner over loopback UDP publishes that ego among its `others` with the host's view yaw and
+// pitch (carried from the newest snapshot, not reset by the joiner's default-control prediction).
+TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSeesTheListenHostsLook) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+    PlayerState const initial_state = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    WorldState initial_world;
+    PlayerState host_ego = makeSpawnState(map, 500.0, 0.0, loadout, 0 * ns);
+    host_ego.spawn.agent_id = k_ego_agent_id;
+    initial_world.agents.push_back(host_ego);
+    GameHost host(
+        map, initial_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, 5);
+
+    std::uint16_t const host_yaw = yawToQuantum(std::numbers::pi / 2.0);
+    std::int16_t const host_pitch = 3000;
+    PlayerInputState host_input;
+    host_input.controls.view_yaw = host_yaw;
+    host_input.controls.view_pitch = host_pitch;
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    SoundSceneQueue scene_queue;
+    PlayerIdentity const identity;
+    respawn_buffer.publish(
+        RespawnRequest{/*request_id=*/1, initial_state,
+                       Loadout{initial_state.spawn.suit_type, initial_state.spawn.loadout.weapons},
+                       Slice{}, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
+
+    {
+        std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                            &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
+                            &sound_queue, &scene_queue, &map, std::string("test"),
+                            std::string("127.0.0.1"), host_link->localPort(), identity,
+                            /*replay_buffer=*/nullptr, replay::Settings{},
+                            /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                            /*killcam_requests=*/nullptr, /*kill_cam=*/false, nullptr, nullptr);
+
+        auto pump = [&] {
+            host.setLocalInput(host_input);
+            host.poll();
+            host.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        };
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (std::chrono::steady_clock::now() < deadline) {
+            pump();
+            if (session_view_buffer.read().local.has_body) break;
+        }
+        auto const settle =
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(k_regression_net_wait_ms);
+        while (std::chrono::steady_clock::now() < settle) pump();
+    }  // jthread's destructor requests stop and joins
+
+    SessionView const view = session_view_buffer.read();
+    ASSERT_TRUE(view.local.has_body) << "the joiner never spawned";
+    ASSERT_NE(view.others, nullptr);
+    PlayerState const* seen = nullptr;
+    for (PlayerState const& other : *view.others) {
+        if (other.spawn.agent_id == k_ego_agent_id) seen = &other;
+    }
+    ASSERT_NE(seen, nullptr) << "the joiner never saw the host's ego";
+    EXPECT_EQ(seen->live.look.view_yaw, host_yaw);
+    EXPECT_EQ(seen->live.look.view_pitch, host_pitch);
 }
 
 // A server-administered map change (GameHost::changeMap) re-Welcomes a
