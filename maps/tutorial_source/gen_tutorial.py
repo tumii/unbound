@@ -33,6 +33,7 @@ CELL_M = 2.0
 Z_ZERO_MM = -59999
 Z_STEP_MM = 3
 
+# ISSUE 26-10-29-05 Tutorial crater: flickering textures on NVIDIA under Windows
 CRATER_C = (-254.0, 224.0)
 CRATER_R = 15.0
 RIM_Z = 130.0
