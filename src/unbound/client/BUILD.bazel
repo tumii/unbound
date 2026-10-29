@@ -47,6 +47,7 @@ cc_test(
         "//unbound/kinematics:flag",
         "//unbound/kinematics:presentation_fold",
         "//unbound/kinematics:suit",
+        "//unbound/kinematics:wrist_laser",
         "//unbound/state:agent",
         "//unbound/state:agent_presentation",
         "//unbound/state:controls",
