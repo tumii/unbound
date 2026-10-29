@@ -227,6 +227,7 @@ render:bloom_renderer -> render:bloom_upsample_frag
 render:bloom_renderer -> render:fullscreen_vert
 render:gpu_context -> render:bloom_renderer
 render:gpu_context -> render:glow_tuning
+render:gpu_context -> render:present_mode
 # The render.acquire, render.passes and render.submit scopes of renderFrame.
 render:gpu_context -> profile
 
