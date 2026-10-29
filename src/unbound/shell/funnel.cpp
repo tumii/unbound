@@ -84,6 +84,17 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
         ui::teamOutOfLives(in.view->match, state.join_funnel.team.value_or(0))) {
         return;
     }
+    if (in.view != nullptr) {
+        std::uint8_t const team = state.join_funnel.team.value_or(0);
+        suit::SuitType const suit = state.pending_loadout.suit;
+        if (!ui::suitAllowedForTeam(
+                in.view->match, ui::localBodyTeam(in.view->local.has_body, in.view->local.state),
+                team, suit, ui::bodiesInSuit(*in.view->others, team, suit))) {
+            state.loadout_notice = LoadoutNotice{app::suitFullText(suit), in.now_ns};
+            state.join_funnel.loadout_confirmed = false;
+            return;
+        }
+    }
     if (publishRespawn(state, screen, in, context, death.had_real_spawn, point, direction, ids,
                        requests)) {
         noteRespawnPublished(death);
@@ -93,7 +104,12 @@ void confirmRespawn(FunnelState& state, ScreenState& screen, DeathState& death,
 
 bool chooseLoadout(FunnelState& state, DeathState& death, SessionView const& view,
                    std::optional<int> index, Loadout const& loadout) {
-    if (!ui::suitAllowedForTeam(loadout.suit, state.join_funnel.team.value_or(0))) return false;
+    std::uint8_t const team = state.join_funnel.team.value_or(0);
+    if (!ui::suitAllowedForTeam(view.match,
+                                ui::localBodyTeam(view.local.has_body, view.local.state), team,
+                                loadout.suit, ui::bodiesInSuit(*view.others, team, loadout.suit))) {
+        return false;
+    }
     state.pending_loadout = loadout;
     state.pending_loadout_index = index;
     ++state.loadout_picks;

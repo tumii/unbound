@@ -10,8 +10,10 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/rules/match.hpp"
 #include "src/unbound/rules/spawn_select.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -28,6 +30,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/suit_cap.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -1304,7 +1307,7 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
     EXPECT_TRUE(server.state().agents.empty()) << "and no tick conjures one";
 
     ASSERT_TRUE(server.assignTeam(id, 1));
-    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    server.resetAgent(id, makeAgent(500.0, 1000.0, 0, suit::SuitType::k_medium));
     ASSERT_EQ(server.state().agents.size(), 1u);
     EXPECT_EQ(server.state().agents[0].spawn.agent_id, id);
     EXPECT_EQ(server.state().agents[0].spawn.team_id, 1);
@@ -1582,7 +1585,7 @@ TEST(GameServerTest, ChatRefusesEmptyAndWhitespaceOnlyLines) {
 
 // A spawnable duelist body: one point of armor, so a single burst decides it.
 PlayerState makeDuelist(double x_mm) {
-    PlayerState p = makeAgent(x_mm, 0.0);
+    PlayerState p = makeAgent(x_mm, 0.0, 0, suit::SuitType::k_medium);
     p.live.vitals.armor = 1;
     p.live.vitals.shield = 0;
     return p;
@@ -5319,7 +5322,8 @@ TEST(GameServerLivesTest, AnAgentOfATeamOutOfLivesGetsNoBodyInLive) {
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_live) << "c still stands for team 2";
     ASSERT_EQ(f.server.teamScores()[2], 0);
 
-    std::optional<SpawnRefusal> const refusal = f.server.spawnRefusalFor(f.b);
+    std::optional<SpawnRefusal> const refusal =
+        f.server.spawnRefusalFor(f.b, f.server.teamOf(f.b), suit::SuitType::k_light);
     ASSERT_TRUE(refusal.has_value());
     EXPECT_EQ(refusal->team_id, 2);
     f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
@@ -5331,7 +5335,8 @@ TEST(GameServerLivesTest, ALivingAgentOfATeamOutOfLivesMayStillBeReset) {
     ASSERT_TRUE(f.server.killAgent(f.b));
     f.server.tick();
     ASSERT_EQ(f.server.teamScores()[2], 0);
-    EXPECT_FALSE(f.server.spawnRefusalFor(f.c).has_value());
+    EXPECT_FALSE(
+        f.server.spawnRefusalFor(f.c, f.server.teamOf(f.c), suit::SuitType::k_light).has_value());
     f.server.resetAgent(f.c, makeAgent(9000.0, 0.0));
     EXPECT_TRUE(hasAgent(f.server.state(), f.c));
 }
@@ -5341,9 +5346,76 @@ TEST(GameServerLivesTest, WarmupNeverRefusesABody) {
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_warmup);
     ASSERT_TRUE(f.server.killAgent(f.b));
     f.server.tick();
-    EXPECT_FALSE(f.server.spawnRefusalFor(f.b).has_value());
+    EXPECT_FALSE(
+        f.server.spawnRefusalFor(f.b, f.server.teamOf(f.b), suit::SuitType::k_light).has_value());
     f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
     EXPECT_TRUE(hasAgent(f.server.state(), f.b));
+}
+
+// Suit caps through resetAgent: team 2 holds b and c (n = 2); medium two thirds (cap 2), heavy
+// one third (cap 1). The thirds are set here, not read from the tdm preset.
+struct CappedLivesMatch : LivesMatch {
+    CappedLivesMatch() : LivesMatch(50) {
+        ModeRules rules = server.match().rules;
+        rules.suit_cap_thirds = {3, 2, 1};
+        server.setModeRules(rules);
+        server.tick();
+    }
+    [[nodiscard]] std::optional<suit::SuitType> suitOf(std::uint64_t id) const {
+        for (PlayerState const& p : server.state().agents) {
+            if (p.spawn.agent_id == id) return p.spawn.suit_type;
+        }
+        return std::nullopt;
+    }
+};
+
+TEST(GameServerSuitCapTest, AResetOverTheTeamsSuitCapChangesNothing) {
+    CappedLivesMatch f;
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0, 0, suit::SuitType::k_heavy));
+    ASSERT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy) << "b alone takes the one heavy slot";
+    ASSERT_EQ(f.suitOf(f.c), suit::SuitType::k_light);
+
+    std::optional<SpawnRefusal> const refusal =
+        f.server.spawnRefusalFor(f.c, 2, suit::SuitType::k_heavy);
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_EQ(refusal->kind, SpawnRefusalKind::k_suit_full);
+    EXPECT_EQ(refusal->team_id, 2);
+    EXPECT_EQ(refusal->suit, suit::SuitType::k_heavy);
+    EXPECT_EQ(refusal->cap, suitCap(1, 2));
+
+    f.server.resetAgent(f.c, makeAgent(6000.0, 0.0, 0, suit::SuitType::k_heavy));
+    EXPECT_EQ(f.suitOf(f.c), suit::SuitType::k_light) << "the refused reset leaves c as it was";
+}
+
+TEST(GameServerSuitCapTest, AResetOneBelowTheCapIsAllowed) {
+    CappedLivesMatch f;
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0, 0, suit::SuitType::k_medium));
+    ASSERT_EQ(f.suitOf(f.b), suit::SuitType::k_medium);
+    EXPECT_FALSE(f.server.spawnRefusalFor(f.c, 2, suit::SuitType::k_medium).has_value());
+    f.server.resetAgent(f.c, makeAgent(6000.0, 0.0, 0, suit::SuitType::k_medium));
+    EXPECT_EQ(f.suitOf(f.c), suit::SuitType::k_medium);
+}
+
+TEST(GameServerSuitCapTest, ALivingAgentReAskingItsOwnCappedSuitIsAllowed) {
+    CappedLivesMatch f;
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0, 0, suit::SuitType::k_heavy));
+    ASSERT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy);
+    EXPECT_FALSE(f.server.spawnRefusalFor(f.b, 2, suit::SuitType::k_heavy).has_value());
+    f.server.resetAgent(f.b, makeAgent(4000.0, 0.0, 0, suit::SuitType::k_heavy));
+    EXPECT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy);
+    EXPECT_TRUE(hasAgent(f.server.state(), f.b));
+}
+
+TEST(GameServerSuitCapTest, MatchStateDataCarriesTheCapsAndEveryTeamsPopulation) {
+    CappedLivesMatch f;
+    MatchStateData const data = f.server.matchStateData();
+    EXPECT_EQ(data.suit_cap_thirds, f.server.modeRules().suit_cap_thirds);
+    for (std::uint8_t t = 0; t <= k_max_teams; ++t) {
+        EXPECT_EQ(data.team_population[t], teamPopulation(f.server.match(), f.server.state(), t))
+            << int{t};
+    }
+    EXPECT_EQ(data.team_population[1], 1);
+    EXPECT_EQ(data.team_population[2], 2);
 }
 
 ModeRules warmDuelRules() {

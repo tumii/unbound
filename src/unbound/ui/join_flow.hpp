@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "src/unbound/render/session_types.hpp"
@@ -11,6 +12,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/suit_cap.hpp"
+#include "unbound/state/agent.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
 // ordered path -- team, then loadout, then spawn point -- before anything may
@@ -178,12 +181,51 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
     }
 }
 
-/// \brief The per-team loadout seam: server rules may restrict which suits a team
-///   may field.
-/// \detail Declared, not built -- loadout data is still a placeholder, so every
-///   suit is allowed for every team and no per-team table exists to consult.
-[[nodiscard]] constexpr bool suitAllowedForTeam(suit::SuitType /*suit*/, std::uint8_t /*team_id*/) {
-    return true;
+/// \brief Bodies in `bodies` on `team` (spawn.team_id) whose suit (spawn.suit_type) is `suit`.
+[[nodiscard]] inline std::size_t bodiesInSuit(std::span<PlayerState const> bodies,
+                                              std::uint8_t team, suit::SuitType suit) {
+    return static_cast<std::size_t>(std::ranges::count_if(bodies, [&](PlayerState const& body) {
+        return body.spawn.team_id == team && body.spawn.suit_type == suit;
+    }));
+}
+
+/// \brief Whether the local player may pick `suit` for a spawn on `team`, by the announced caps:
+///   suitCapAllows(match.suit_cap_thirds[suit], n, others_in_suit) with n =
+///   match.team_population[team] + (counted ? 0 : 1).
+/// \pre `suit` is a valid SuitType; team <= k_max_teams; `others_in_suit` counts other agents'
+///   bodies only (bodiesInSuit over SessionView::others); `local_body_team` is the local player's
+///   body's team (LocalPlayerView: state.spawn.team_id while has_body), nullopt without a body.
+/// \detail Mirrors the server's spawnRefusal (k_suit_full). A team the mode does not play
+///   (!teamPlayable(team, match.team_count): team 0 while team_count > 0, k_spectator_team)
+///   always allows. `counted` is whether the local player is already in the announced
+///   team_population of `team`: its body is on `team` (local_body_team == team), or it has no
+///   body, match.local_agent_id is in match.queue (a ladder entrant) and match.local_team ==
+///   team. A local_agent_id not in match.queue (e.g. a joiner the server has not minted an id
+///   for) is never counted without a body, whatever team it picked. A cap of k_suit_cap_unlimited
+///   (3) always allows, whatever n, so a default MatchViewState (no announcement yet) allows every
+///   suit. Pure.
+[[nodiscard]] inline bool suitAllowedForTeam(MatchViewState const& match,
+                                             std::optional<std::uint8_t> local_body_team,
+                                             std::uint8_t team, suit::SuitType suit,
+                                             std::size_t others_in_suit) {
+    std::uint8_t const thirds = match.suit_cap_thirds[static_cast<std::size_t>(suit)];
+    if (thirds >= k_suit_cap_unlimited) return true;
+    if (!teamPlayable(team, match.team_count)) return true;
+    bool const counted =
+        local_body_team.has_value()
+            ? *local_body_team == team
+            : match.local_team == team &&
+                  std::ranges::find(match.queue, match.local_agent_id) != match.queue.end();
+    std::size_t const n = match.team_population[team] + (counted ? 0 : 1);
+    return suitCapAllows(thirds, n, others_in_suit);
+}
+
+/// \brief The local player's body's team for suitAllowedForTeam: `local.state.spawn.team_id`
+///   while `local.has_body`, else nullopt.
+[[nodiscard]] inline std::optional<std::uint8_t> localBodyTeam(bool has_body,
+                                                               PlayerState const& state) {
+    if (!has_body) return std::nullopt;
+    return state.spawn.team_id;
 }
 
 /// \brief Whether the funnel's own input (team/suit keys, F8) should answer right

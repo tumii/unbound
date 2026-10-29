@@ -1999,6 +1999,26 @@ TEST(GameConfigTest, ModeRulesFromConfigApplyOverridesOverThePreset) {
     EXPECT_EQ(tdm.time_limit_s, rulesFor(ModeKind::k_tdm).time_limit_s);  // untouched by config
 }
 
+// suit_cap_<suit>: -1 keeps the preset, 0..3 set that suit's thirds (0 closes it).
+TEST(GameConfigTest, SuitCapKeysOverrideOneSuitEachAndMinusOneKeepsThePreset) {
+    std::array<int GameConfig::*, 3> const keys{
+        &GameConfig::suit_cap_light, &GameConfig::suit_cap_medium, &GameConfig::suit_cap_heavy};
+    ModeRules const preset = rulesFor(ModeKind::k_tdm);
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        for (int const v : {-1, 0, 3}) {
+            GameConfig config;
+            config.game_mode = "tdm";
+            config.*keys[i] = v;
+            ModeRules const rules = modeRulesFromConfig(config);
+            for (std::size_t j = 0; j < keys.size(); ++j) {
+                std::uint8_t const want =
+                    (j == i && v >= 0) ? static_cast<std::uint8_t>(v) : preset.suit_cap_thirds[j];
+                EXPECT_EQ(rules.suit_cap_thirds[j], want) << i << " " << v << " " << j;
+            }
+        }
+    }
+}
+
 // shockwave_damage_percent: 0..100, default 0 (push only); out of range keeps the default with a
 // warning; modeRulesFromConfig carries it into ModeRules.
 TEST(GameConfigTest, ShockwaveDamagePercentParsesWithinZeroToHundredAndReachesModeRules) {

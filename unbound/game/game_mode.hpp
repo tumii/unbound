@@ -6,6 +6,8 @@
 #include <optional>
 #include <string_view>
 
+#include "unbound/common/suit/suit_type.hpp"
+
 namespace unbound {
 
 // DATA, not algorithm: the mode taxonomy and its option struct, with no
@@ -156,6 +158,11 @@ struct ModeRules {
     /// Round-based modes: seconds the map runs before mapVerdict decides it; 0 = no map clock.
     /// Preset: 1200 for k_duel, 0 for every other mode.
     std::uint32_t map_time_limit_s = 0;
+    /// Per suit (index = SuitType value), the share of a team, in thirds (0..3), that may field
+    /// it (suit_cap.hpp suitCap); 3 = no cap. Presets: k_duel {0, 3, 0} (medium only), k_tdm
+    /// {3, 2, 1}, every other mode {3, 3, 3}.
+    std::array<std::uint8_t, static_cast<std::size_t>(suit::SuitType::k_count)> suit_cap_thirds{
+        3, 3, 3};
     [[nodiscard]] bool operator==(ModeRules const&) const = default;
 };
 
@@ -193,6 +200,7 @@ struct ModeRules {
                 .friendly_fire = false,
                 .match_limit = 5,
                 .map_time_limit_s = 1200,
+                .suit_cap_thirds = {0, 3, 0},
             };
         // Team-duel: like duel, but the survivor keeps their hitpoints and a
         // downed player is replaced by the next teammate in line.
@@ -234,6 +242,7 @@ struct ModeRules {
                 .intermission_s = 10,
                 .friendly_fire = false,
                 .overtime_min = -1,
+                .suit_cap_thirds = {3, 2, 1},
             };
         // Symmetrical bases, base-to-base travel time ~30s; matches run up
         // to about half an hour.

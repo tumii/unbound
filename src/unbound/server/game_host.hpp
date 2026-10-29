@@ -106,11 +106,18 @@ inline constexpr std::string_view k_forfeit_refused_line = "forfeit is possible 
 ///     Accepted (warmup, someone waiting behind the duelists): it moves to the ladder's back and
 ///     the next tick's promotion spectates it. Refused: that joiner alone gets
 ///     k_forfeit_refused_line privately; its slot, team and body are kept.
-///   - Spawn refusal: a non-reserve_only SpawnRequest from a joiner with an id for which
-///     GameServer::spawnRefusalFor has a value (a k_lives team at 0 lives, live phase, no body)
-///     gives no body: that joiner gets spawnRefusalLine privately, resetAgent is not called; the
-///     spawn marker is still recorded and broadcast and the Welcome is still sent, as for any
-///     spawn request. A first spawn (no id yet) is never refused.
+///   - Spawn refusal: every non-reserve_only SpawnRequest is checked before any body is built
+///     with GameServer::spawnRefusalFor(id, teamOf(id), loadout suit) for a joiner with an id,
+///     (nullopt, pending funnel team or 0, loadout suit) for a joiner without one. A refusal (a
+///     k_lives team at 0 lives, live phase, no body; or the suit over the team's cap) gives no
+///     body and mints no id: that joiner alone gets spawnRefusalLine as one server chat line on
+///     its reliable stream (an id-less joiner included); addAgent/resetAgent are not called; the
+///     spawn marker is still recorded and broadcast and the Welcome is still sent (with
+///     k_unspawned_agent_id when it has no id), as for any spawn request. A ladder promotion's
+///     replayed request (spawnPromoted) and respawnLocal run the same check with the promoted
+///     id or k_ego_agent_id. The request a promotion replays is the entrant's latest
+///     SpawnRequest as received, reserve_only or not (the joiner's last_spawn_request, the
+///     ego's last respawnLocal), recorded whether that request was refused or not.
 ///   Everything per-joiner (id, inputs, ack baseline, reliable streams, identity, spawn marker,
 ///   liveness) lives in one Joiner record, so nothing is special about the first client to
 ///   connect. Deliberately headless (no SDL) so the whole join/spawn/step/snapshot flow is
@@ -144,8 +151,8 @@ class GameHost {
     ///   spawns unheld. Reservation and last-spawn-request are remembered even while the ego is a
     ///   spectator (a later promotion replays them). Keeps the rest of the world (bots, joiners)
     ///   intact -- so the host dying doesn't disturb anyone. Not reserve_only with
-    ///   GameServer::spawnRefusalFor(k_ego_agent_id) set: the reservation is still recorded, the
-    ///   ego gets spawnRefusalLine privately and no body.
+    ///   GameServer::spawnRefusalFor(k_ego_agent_id, its team, spawn's suit) set: the reservation
+    ///   is still recorded, the ego gets spawnRefusalLine privately and no body.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
 
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
@@ -601,11 +608,16 @@ class GameHost {
     ///   the same two effects the ordinary timeout release has, so a stale-uid takeover reads
     ///   "as if timed out" end to end, not just in the id/stats bookkeeping.
     void releaseJoinerByPeer(PeerId peer);
+    // Sends each of `lines` as a server chat line (k_server_chat_agent_id, never in the recent
+    // chat ring) on `joiner`'s reliable stream, whether or not it has an agent id yet.
+    void sendServerLines(Joiner& joiner, std::span<std::string const> lines);
     // Spawn-on-promotion: `agent_id` was just handed a duelist slot (a
     // k_up_next match event this tick) but promoteFromQueue built it no body
     // -- replay its last requested spawn (the ego's own, or the owning
     // joiner's) through the same selectSpawn placement a fresh SpawnRequest
     // gets. A no-op if `agent_id` names neither the ego nor a known joiner.
+    // Refused by GameServer::spawnRefusalFor (its team and the request's suit): the marker is
+    // still recorded, no body is built and the entrant gets spawnRefusalLine privately.
     void spawnPromoted(std::uint64_t agent_id);
     // Players occupying a slot right now: the local ego (listen-server only)
     // plus every connected joiner.

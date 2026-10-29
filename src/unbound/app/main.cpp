@@ -1636,9 +1636,18 @@ int main(int argc, char** argv) {
                 },
                 open_settings_menu,
                 !tutorial_active};
+            std::uint8_t const funnel_team = shell.funnel.join_funnel.team.value_or(0);
+            std::array<bool, 3> suit_open{};
+            for (std::size_t s = 0; s < suit_open.size(); ++s) {
+                auto const suit = static_cast<unbound::suit::SuitType>(s);
+                suit_open[s] = unbound::ui::suitAllowedForTeam(
+                    view->match,
+                    unbound::ui::localBodyTeam(view->local.has_body, view->local.state),
+                    funnel_team, suit, unbound::ui::bodiesInSuit(*view->others, funnel_team, suit));
+            }
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
                 shell.funnel.join_funnel, view->match, config, shell.funnel.pending_loadout_index,
-                ui_w, funnel_panel_actions);
+                suit_open, ui_w, funnel_panel_actions);
         }
 
         // The join funnel's prompt: a fixed top-right window stacked directly under the Loadout

@@ -775,6 +775,7 @@ cc_library(
     name = "loadout_notice",
     hdrs = ["loadout_notice.hpp"],
     visibility = ["//visibility:public"],
+    deps = ["//unbound/common:suit"],
 )
 
 cc_test(
@@ -782,6 +783,7 @@ cc_test(
     srcs = ["loadout_notice_test.cc"],
     deps = [
         ":loadout_notice",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "unbound/common/suit/suits.hpp"
+
 // The on-screen confirmation of a saved-loadout pick: its text and its fade. The funnel
 // (shell/funnel.hpp) starts it; the app draws it.
 
@@ -21,6 +23,14 @@ inline constexpr double k_loadout_notice_fade_s = 1.0;
     std::string text = "Loadout ";
     text.append(name);
     text.append(" selected");
+    return text;
+}
+
+/// \brief The notice for a spawn whose suit is capped: exactly suit::displayName(suit) + " is
+///   full on your team".
+[[nodiscard]] inline std::string suitFullText(suit::SuitType suit) {
+    std::string text(suit::displayName(suit));
+    text.append(" is full on your team");
     return text;
 }
 

@@ -156,9 +156,12 @@ cc_library(
     srcs = ["spawn_gate.cpp"],
     hdrs = ["spawn_gate.hpp"],
     deps = [
+        ":match",
         "//src/unbound/world:team_palette",
+        "//unbound/common:suit",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/state:agent",
         "//unbound/state:match",
         "//unbound/state:world",
@@ -171,8 +174,10 @@ cc_test(
     deps = [
         ":spawn_gate",
         "//src/unbound/world:team_palette",
+        "//unbound/common:suit",
         "//unbound/game:game_mode",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/state:agent",
         "//unbound/state:match",
         "//unbound/state:world",

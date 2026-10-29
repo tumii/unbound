@@ -130,6 +130,7 @@ cc_library(
         "//unbound/common:angle",
         "//unbound/common:suit",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/state:agent",
         "//unbound/state:agent_identity",
         "//unbound/state:controls",

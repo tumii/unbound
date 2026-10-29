@@ -931,7 +931,8 @@ int main(int argc, char** argv) {
                 unbound::app::FunnelPanelActions const no_op_actions;
                 float const panel_h = unbound::app::drawFunnelPanel(
                     join_funnel, unbound::MatchViewState{}, config,
-                    /*selected_loadout=*/std::nullopt, ui_w, no_op_actions);
+                    /*selected_loadout=*/std::nullopt, /*suit_open=*/{true, true, true}, ui_w,
+                    no_op_actions);
                 float const anchor_y = unbound::ui::joinPromptAnchorY(
                     /*loadout_panel_shown=*/true, panel_h,
                     unbound::render::k_loadout_panel_margin_px,

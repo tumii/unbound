@@ -188,6 +188,8 @@ cc_test(
     name = "game_server_test",
     srcs = ["game_server_test.cc"],
     deps = [
+        "//src/unbound/net:messages",
+        "//src/unbound/rules:match",
         ":game_server",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -208,6 +210,7 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:match_phase",
+        "//unbound/game:suit_cap",
         "//unbound/kinematics:deployable",
         "//unbound/kinematics:flag",
         "//unbound/kinematics:suit",

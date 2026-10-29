@@ -80,11 +80,15 @@ struct FunnelPanelActions {
 ///   The spectate button reads `k_spectate_key_hint + ": " + ui::spectateActionWord(match)`
 ///   ("F8: forfeit" for a current duelist). While the funnel has no body and
 ///   ui::teamOutOfLives(match, the funnel's team, 0 when none is picked), one line "No lives
-///   left: watching until the match ends" stands above the loadout heading.
+///   left: watching until the match ends" stands above the loadout heading. `suit_open` (index =
+///   SuitType value) is whether the funnel's team may field each suit (the caller computes it
+///   with ui::suitAllowedForTeam over ui::bodiesInSuit of the other bodies): a loadout whose suit
+///   is closed is disabled and its label ends in " full".
 /// \pre window_width > 0; selected_loadout, if set, is in 1..9.
 float drawFunnelPanel(ui::JoinFunnel const& funnel, MatchViewState const& match,
                       GameConfig const& config, std::optional<int> selected_loadout,
-                      int window_width, FunnelPanelActions const& actions);
+                      std::array<bool, 3> const& suit_open, int window_width,
+                      FunnelPanelActions const& actions);
 
 /// \brief What the key walkthrough's buttons do. Each may be empty (the button draws, a click
 ///   is a no-op) so tools/scene_viewer can submit the window without a live picker.
