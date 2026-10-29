@@ -49,7 +49,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   profile shows "<thread>: no data".
 /// \detail The plot spans 0 to twice the thread's budget in ms (unbounded without a budget), 440 x
 ///   48 px; the table's five columns are label, mean, p99, max (ms, two decimals) and in %. The
-///   window is resizable and scrolls.
+///   window is resizable and scrolls. The window starts collapsed (title bar only) the first time
+///   it is drawn in a run; an expand or collapse by the player then holds for the rest of the run.
 void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 
 /// \brief Draws every enabled, gated element of `hud_state.layout` (render/hud_layout.hpp) at its
