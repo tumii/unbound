@@ -103,8 +103,9 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h);
 ///   draws, in file order, every enabled element of the set whose `group` equals
 ///   `resolveCrosshairGroup(*hud_state.crosshair, weapon)` where `weapon` is
 ///   `currentWeapon(hud_state.snapshot)` when `has_player_state` and `std::nullopt` otherwise --
-///   each element positioned as if the viewport centre were the crosshair element's own resolved
-///   anchor point (its `offset` is relative to that point), through the same text/line/circle
+///   each element positioned as if the viewport centre were
+///   `crosshairCentre(rect, hud_state.crosshair_anchor_override)` (its `offset` is relative to
+///   that point), through the same text/line/circle
 ///   drawers an ordinary element uses. `score` requires `(hud_state.gameplay_hud ||
 ///   (hud_state.world_hud && hud_state.spectator_layout)) && hud_state.match != nullptr &&
 ///   hud_state.match->show` (a free-flying spectator sees it in the spectator layout) and draws the

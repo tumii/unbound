@@ -258,6 +258,23 @@ struct HudRect {
     float h = 0.0f;
 };
 
+/// \brief A point of the logical UI viewport (render/ui_scale.hpp), in logical px from its
+///   top-left corner.
+struct HudPoint {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+/// \brief The point the `crosshair` element centres its shapes and its hurt ring on:
+///   `*anchor_override` when set, else the element's resolved anchor point `{rect.x, rect.y}`.
+/// \detail `rect.w`/`rect.h` are ignored. Pure.
+[[nodiscard]] HudPoint crosshairCentre(HudRect const& rect,
+                                       std::optional<HudPoint> anchor_override);
+
+/// \brief Whether `layout` holds at least one element with `type == HudElementType::k_crosshair`
+///   and `enabled`. Pure.
+[[nodiscard]] bool hasEnabledCrosshair(HudLayout const& layout);
+
 /// \brief Resolves `e`'s screen rect for a `viewport_w` x `viewport_h` window.
 /// \detail The anchor point is `e.anchor`'s screen reference (a corner, an edge midpoint, or the
 ///   center) plus `e.offset_x`/`e.offset_y`. The element's own `e.pivot` point (same eight

@@ -64,20 +64,21 @@ inline constexpr char const* k_setup_display_range_text =
                                                          std::array<int, 3> effect_rgb);
 
 /// \brief `config` with the display step's answers applied (graphics and hud domains only).
-/// \detail Sets window_width = `width`, window_height = `height` and window_mode =
-///   windowModeToken(`mode`); for every level render_mode = "3d"; view_mode is left as it was.
-///   Per level:
+/// \detail Sets window_width = `width`, window_height = `height`, window_mode =
+///   windowModeToken(`mode`) and ui_scale_percent = `ui_scale_percent`; for every level render_mode
+///   = "3d"; view_mode is left as it was. Per level:
 ///   - k_low: glow_percent 0, suit_model "capsule", death_debris "off";
 ///   - k_medium: glow_percent = GameConfig{}.glow_percent, suit_model "body", death_debris "on";
 ///   - k_high: glow_percent = GameConfig{}.glow_percent, suit_model "mesh", death_debris "on".
 ///   The hud_element_1..64 fields are replaced by fitHudLines(their current values,
-///   uiViewport(width, height).width, uiViewport(width, height).height).lines (the logical
-///   viewport, render/ui_scale.hpp). Every other field (spectator_element_* included) is returned
-///   unchanged. Pure.
+///   uiViewport(width, height, ui_scale_percent).width, uiViewport(width, height,
+///   ui_scale_percent).height).lines (the logical viewport, render/ui_scale.hpp). Every other field
+///   (spectator_element_* included) is returned unchanged. Pure.
 /// \pre k_setup_min_width <= width <= k_setup_max_width && k_setup_min_height <= height <=
-///   k_setup_max_height.
+///   k_setup_max_height && k_min_ui_scale_percent <= ui_scale_percent <= k_max_ui_scale_percent.
 [[nodiscard]] GameConfig applyDisplaySetup(GameConfig config, int width, int height,
-                                           WindowMode mode, DetailLevel detail);
+                                           WindowMode mode, DetailLevel detail,
+                                           int ui_scale_percent);
 
 /// \brief `config` with its input domain replaced by a key scheme built on `defaults`.
 /// \detail k_advanced: every input-domain field takes `defaults`' value. k_simplified: the same

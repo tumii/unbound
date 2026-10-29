@@ -1125,13 +1125,15 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
     draw_list->AddCircle(center, e.radius_px, colorU32(e.color), 0, e.border_px);
 }
 
-/// \brief Draws the resolved group of `hud_state.crosshair` at `rect`'s anchor point, plus the
-///   overcharge ring and the hurt ring (`drawHurtRing`) centred on that same point.
+/// \brief Draws the resolved group of `hud_state.crosshair` at `centre =
+///   render::crosshairCentre(rect, hud_state.crosshair_anchor_override)` (the mouse in the 2D
+///   backend, `rect`'s anchor point otherwise), plus the hurt ring (`drawHurtRing`) centred on
+///   that same point.
 /// \detail A no-op with a null set. Resolves the weapon (`currentWeapon(hud_state.snapshot)` when
 ///   `has_player_state`, else `std::nullopt`) against `resolveCrosshairGroup`, then draws every
 ///   enabled element of the matching group, in file order, through the same text/line/circle
-///   drawers an ordinary element uses -- each shape's `offset` is relative to `rect`'s own anchor
-///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself,
+///   drawers an ordinary element uses -- each shape's `offset` is relative to `centre` (viewport
+///   centre re-based onto `centre.x`/`centre.y`) rather than the viewport itself,
 ///   moved down by `hud_state.crosshair_offset_y_px` (the rings are not moved).
 ///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
 ///   draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
@@ -1146,18 +1148,20 @@ void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect
                                    : std::nullopt;
     std::string const group = render::resolveCrosshairGroup(*hud_state.crosshair, weapon);
     if (group.empty()) return;
+    render::HudPoint const centre =
+        render::crosshairCentre(rect, hud_state.crosshair_anchor_override);
     if (hud_state.has_player_state) {
         ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
         std::optional<double> const view_yaw_rad =
             hud_state.slice_view ? std::nullopt : hud_state.compass_yaw_rad;
         drawHurtRing(draw_list, hud_state.snapshot, hud_state.snapshot_presentation, hud_state.now,
-                     ImVec2(rect.x, rect.y), viewport_h, view_yaw_rad);
+                     ImVec2(centre.x, centre.y), viewport_h, view_yaw_rad);
     }
     for (render::HudElement const& c : hud_state.crosshair->elements) {
         if (!c.enabled || c.group != group) continue;
         render::HudElement shifted = c;
-        shifted.offset_x += rect.x - viewport_w / 2.0f;
-        shifted.offset_y += rect.y - viewport_h / 2.0f + hud_state.crosshair_offset_y_px;
+        shifted.offset_x += centre.x - viewport_w / 2.0f;
+        shifted.offset_y += centre.y - viewport_h / 2.0f + hud_state.crosshair_offset_y_px;
         ImVec2 const content = contentSizeFor(shifted);
         render::HudRect const shifted_rect =
             resolveHudRect(shifted, viewport_w, viewport_h, content.x, content.y);

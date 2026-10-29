@@ -1599,6 +1599,7 @@ cc_library(
         ":hover_mine_pose",
         ":hud",
         ":hud_common",
+        ":hud_layout",
         ":imgui_ui_scale",
         ":map_view",
         ":melee_trail",

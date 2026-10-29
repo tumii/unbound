@@ -240,11 +240,11 @@ PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
 
 class Renderer3d final : public Renderer {
    public:
-    Renderer3d(SDL_Window* window, GameMap const& map, int width, int height)
+    Renderer3d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent)
         : m_map(&map),
           m_width(width),
           m_height(height),
-          m_ui(render::uiViewport(width, height)),
+          m_ui(render::uiViewport(width, height, ui_scale_percent)),
           m_map_camera_fit(render::makeMapSelectCamera(map, height, m_ui.scale, width)),
           m_map_camera(m_map_camera_fit) {
         m_gpu.emplace(window);
@@ -2159,9 +2159,10 @@ class Renderer3d final : public Renderer {
 
 }  // namespace
 
-std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width,
-                                           int height) {
-    return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), map, width, height);
+std::unique_ptr<Renderer> create3dRenderer(void* window, GameMap const& map, int width, int height,
+                                           int ui_scale_percent) {
+    return std::make_unique<Renderer3d>(static_cast<SDL_Window*>(window), map, width, height,
+                                        ui_scale_percent);
 }
 
 }  // namespace unbound

@@ -17,6 +17,7 @@
 
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/renderer.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -25,6 +26,7 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/kinematics/agent_queries.hpp"
 #include "unbound/kinematics/debug.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
@@ -39,6 +41,18 @@
 namespace unbound {
 namespace {
 
+/// \brief Whether drawHudLayout draws a crosshair this frame for `hud`: `crosshair_hud`, a
+///   crosshair set and a layout are present, the layout has an enabled `crosshair` element, and
+///   the set resolves a non-empty group for the current weapon (`currentWeapon(hud.snapshot)`
+///   when `has_player_state`, else none).
+bool drawsCrosshair(HudState const& hud) {
+    if (!hud.crosshair_hud || hud.crosshair == nullptr || hud.layout == nullptr) return false;
+    if (!render::hasEnabledCrosshair(*hud.layout)) return false;
+    std::optional<weapon::WeaponType> const weapon =
+        hud.has_player_state ? std::optional{currentWeapon(hud.snapshot)} : std::nullopt;
+    return !render::resolveCrosshairGroup(*hud.crosshair, weapon).empty();
+}
+
 [[nodiscard]] SDL_FColor toFColor(RenderColor c) { return SDL_FColor{c.r, c.g, c.b, c.a}; }
 [[nodiscard]] SDL_Color toColorU8(RenderColor c) {
     return SDL_Color{static_cast<Uint8>(c.r * 255.0f), static_cast<Uint8>(c.g * 255.0f),
@@ -51,8 +65,11 @@ namespace {
 
 class Renderer2d final : public Renderer {
    public:
-    Renderer2d(SDL_Window* window, GameMap const& map, int width, int height)
-        : m_map(&map), m_width(width), m_height(height), m_ui(render::uiViewport(width, height)) {
+    Renderer2d(SDL_Window* window, GameMap const& map, int width, int height, int ui_scale_percent)
+        : m_map(&map),
+          m_width(width),
+          m_height(height),
+          m_ui(render::uiViewport(width, height, ui_scale_percent)) {
         m_renderer = SDL_CreateRenderer(window, nullptr);
         if (m_renderer == nullptr) {
             throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
@@ -192,6 +209,8 @@ class Renderer2d final : public Renderer {
         hud_for_layout.crosshair_hud = hud_for_layout.aim_hud;
         hud_for_layout.world_hud = !hud.modal_open && playing;
         hud_for_layout.slice_view = true;
+        hud_for_layout.crosshair_anchor_override =
+            render::HudPoint{.x = s.mouse_x / m_ui.scale, .y = s.mouse_y / m_ui.scale};
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
         // ego's own mouse-aim yaw (the 2D backend has no mouselook heading), only while the ego
         // itself is the overview's viewer row -- a followed remote has no aim direction to read and
@@ -206,6 +225,10 @@ class Renderer2d final : public Renderer {
                              agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
         if (!playing) drawSpawnMarkers(s);
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
+        if (drawsCrosshair(hud_for_layout) &&
+            !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+        }
         if (s.show_hit_marker)
             render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
         if (s.show_scoreboard)
@@ -268,7 +291,9 @@ class Renderer2d final : public Renderer {
                              s.spawn_zone_veil);
         }
 
+        SDL_SetRenderScale(m_renderer, m_ui.scale, m_ui.scale);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
+        SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
         if (m_screenshot_requested) {
             m_screenshot_requested = false;
             SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
@@ -444,9 +469,10 @@ class Renderer2d final : public Renderer {
 
 }  // namespace
 
-std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width,
-                                           int height) {
-    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), map, width, height);
+std::unique_ptr<Renderer> create2dRenderer(void* window, GameMap const& map, int width, int height,
+                                           int ui_scale_percent) {
+    return std::make_unique<Renderer2d>(static_cast<SDL_Window*>(window), map, width, height,
+                                        ui_scale_percent);
 }
 
 }  // namespace unbound

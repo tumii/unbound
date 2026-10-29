@@ -56,15 +56,15 @@ struct FramePump {
 ///   and held buttons (SDL_GetMouseState), the relative motion since the last read
 ///   (SDL_GetRelativeMouseState), whether `window` is in relative mouse mode,
 ///   `display_width`/`display_height` and `ui_scale` from render::uiViewport of the window's
-///   drawable size in pixels (SDL_GetWindowSizeInPixels), the ImGui capture flags as ImGui left
-///   them at the end of the last frame, `panels`,
-///   `backend_3d` and `supports_mouselook`.
+///   drawable size in pixels (SDL_GetWindowSizeInPixels) and `ui_scale_percent`, the ImGui capture
+///   flags as ImGui left them at the end of the last frame, `panels`, `backend_3d` and
+///   `supports_mouselook`.
 /// \detail Does not feed ImGui. `levels`, `aim_world`, `view` and the other app-owned fields are
 ///   left default for the caller.
 /// \pre Called on the thread that pumps SDL, between ImGui frames; `window` is the live window;
 ///   `pick_world` and `cursor_ray` are callable.
 [[nodiscard]] FramePump pumpFrame(std::int64_t now_ns, shell::PanelFlags const& panels,
-                                  bool backend_3d, bool supports_mouselook,
+                                  bool backend_3d, bool supports_mouselook, int ui_scale_percent,
                                   WorldPicker const& pick_world, CursorRayer const& cursor_ray,
                                   SDL_Window* window);
 
