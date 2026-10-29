@@ -23,7 +23,6 @@
 #include "unbound/state/agent.hpp"
 #include "unbound/state/controls.hpp"
 #include "unbound/state/rules.hpp"
-#include "unbound/test_support/quantity_matchers.hpp"
 
 namespace unbound {
 namespace {
@@ -33,8 +32,8 @@ using namespace mp_units::si::unit_symbols;
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 constexpr double k_deg = std::numbers::pi / 180.0;
-constexpr std::uint16_t k_yaw_px = 0;      // view along +x
-constexpr std::uint16_t k_yaw_ny = 49152;  // view along -y
+constexpr std::uint16_t k_yaw_along_px = 0;
+constexpr std::uint16_t k_yaw_along_ny = 49152;
 
 // A plane descending along +x at `deg` degrees, 300 m along the fall line, centred on the origin.
 GameMap longSlopeDownX(double deg) {
@@ -98,7 +97,9 @@ struct Stepper {
 
 // --- uniform slope: the terminal speed is where the speed along the fall line turns ---
 
-constexpr std::array<double, 3> k_slope_degrees = {10.0, 20.0, 30.0};
+constexpr std::array<double, 4> k_slope_degrees = {10.0, 20.0, 30.0, 45.0};
+// Near the high end, with 250 m of slope ahead.
+constexpr double k_slope_start_x_mm = -100'000.0;
 constexpr int k_slope_ticks = 50;
 
 struct SlopeRun {
@@ -113,10 +114,9 @@ SlopeRun runOnSlope(suit::SuitType suit, double deg, bool omni, double k) {
     double const cos_t = std::cos(deg * k_deg);
     Speed const v_start = k * skiTerminalSpeed(suit, sin_t, omni);
     double const v_mms = v_start.numerical_value_in(mm / s);
-    double const x0 = -100'000.0;  // near the high end, 250 m of slope ahead
+    double const x0 = k_slope_start_x_mm;
     double const z0 = -std::tan(deg * k_deg) * x0 + layerMm() / cos_t;
     PlayerState agent = bodyAt(suit, x0, 0.0, z0, Vec3<double>{v_mms * cos_t, 0.0, -v_mms * sin_t});
-    // As a previous skiing tick would have left it.
     agent.live.body.skiing = true;
     agent.live.body.grounded = true;
     agent.live.body.ski_normal = Vec3<double>{sin_t, 0.0, cos_t};
@@ -124,7 +124,7 @@ SlopeRun runOnSlope(suit::SuitType suit, double deg, bool omni, double k) {
 
     SlopeRun run{speedOf(agent), speedOf(agent), true};
     Stepper stepper{map};
-    PlayerInputState const in = skiInput(k_yaw_px, !omni);
+    PlayerInputState const in = skiInput(k_yaw_along_px, !omni);
     for (int t = 0; t < k_slope_ticks; ++t) {
         agent = stepper.once(agent, in);
         if (!agent.live.body.skiing) run.skiing_every_tick = false;
@@ -179,7 +179,7 @@ TEST(SkiTerminalSmokeTest, SkateparkMidlinePipeArrivesNearTheDragOnlyClosedForm)
     for (suit::SuitType const suit : k_suits) {
         Stepper stepper{map};
         PlayerState agent = bodyAt(suit, k_pipe_x_mm, k_pipe_start_y_mm, k_pipe_start_z_mm);
-        PlayerInputState const in = skiInput(k_yaw_ny, false);
+        PlayerInputState const in = skiInput(k_yaw_along_ny, false);
         std::optional<Vec3<Length>> p0;
         Speed v0 = 0.0 * m / s;
         bool skiing_since_p0 = true;
