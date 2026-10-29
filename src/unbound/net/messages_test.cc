@@ -787,6 +787,13 @@ TEST(MessagesTest, SimRulesOfAnyOtherLengthThanThreeBytesIsRejected) {
     EXPECT_THROW(decodeSimRules(longer), std::runtime_error);
 }
 
+TEST(MessagesTest, SimRulesWithAFriendlyFireByteAboveOneIsRejected) {
+    std::vector<std::byte> bytes = encodeSimRules(SimRulesData{MatchPhase::k_live, true});
+    ASSERT_EQ(bytes.size(), 3U);
+    bytes[2] = std::byte{2};
+    EXPECT_THROW(decodeSimRules(bytes), std::runtime_error);
+}
+
 TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {
     std::vector<std::byte> const join =
         encodeTeamRequest(TeamRequestData{TeamRequestKind::k_join_team, 2});

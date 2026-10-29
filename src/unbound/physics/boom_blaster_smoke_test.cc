@@ -519,3 +519,76 @@ TEST(BoomBlasterSmokeTest, AClientResimulatingThePartsSeesTheSameRadiiAndBounces
 }
 
 }  // namespace unbound
+
+namespace unbound {
+namespace {
+
+// A world with the boom heavy alone, or with one light standing on the firing line at `x_mm`.
+WorldState lineWorld(std::optional<std::int64_t> light_x_mm) {
+    WorldState w;
+    w.rules.constraint = freeHeading();
+    w.rules.friendly_fire = false;
+    w.agents.push_back(boomHeavy());
+    if (light_x_mm) {
+        w.agents.push_back(standing(k_light, suit::SuitType::k_light, *light_x_mm, 0, 2));
+    }
+    return w;
+}
+
+std::int64_t lightsChestMm() {
+    return suit::describe(suit::SuitType::k_light).height.numerical_value_in(mm) / 2;
+}
+
+}  // namespace
+
+// Every part flies its row's range of nominal flight (launch speed x lifetime) and then expires.
+TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
+    GameMap const map = flatFloor();
+    WorldState w = lineWorld(std::nullopt);
+    double const tick_travel_mm =
+        static_cast<double>(weapon::describe(k_w).launch_speed.numerical_value_in(mm / s)) *
+        static_cast<double>(k_physics_tick_ns) / 1e9;
+    double const range_mm = row().range.numerical_value_in(mm);
+    std::map<std::uint64_t, double> flown;  // part id -> summed path length
+    std::map<std::uint64_t, bool> alive;
+    int const max_ticks = static_cast<int>(std::ceil(range_mm / tick_travel_mm)) + 20;
+    for (int t = 0; t < max_ticks; ++t) {
+        PlayerInputState in;
+        // Up and forward into open air, away from the floor.
+        in.controls.aim_target = aimAt(100'000, 0, 40'000);
+        in.controls.tick = w.tick + k_physics_tick_ns * ns;
+        in.controls.fire_held = t == 0;
+        in.intents.fire_pressed = t == 0;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        w = stepWorld(w, wi, map);
+        for (auto& entry : alive) entry.second = false;
+        for (ProjectileState const& p : w.projectiles) {
+            if (p.spawn.weapon != k_w) continue;
+            alive[p.spawn.id] = true;
+            double const dx = (p.live.position.x - p.live.prev_position.x).numerical_value_in(mm);
+            double const dy = (p.live.position.y - p.live.prev_position.y).numerical_value_in(mm);
+            double const dz = (p.live.position.z - p.live.prev_position.z).numerical_value_in(mm);
+            flown[p.spawn.id] += std::hypot(dx, dy, dz);
+        }
+    }
+    ASSERT_EQ(flown.size(), 7U);
+    for (auto const& [id, a] : alive) EXPECT_FALSE(a) << "part " << id << " outlived its range";
+    for (auto const& [id, d] : flown) {
+        // The muzzle tick's travel may be partial; allow one tick's travel each way.
+        EXPECT_NEAR(d, range_mm, 2.0 * tick_travel_mm) << "part " << id;
+    }
+}
+
+// The push falls off as 1 - d / range: a target near the muzzle gets more than one far down the
+// range, just inside the former 25 m reach, which the longer range still pushes.
+TEST(BoomBlasterRangeTest, ANearerTargetIsPushedHarderThanOneFarDownTheRange) {
+    Pair const near = run(lineWorld(5'000), aimAt(5'000, 0, lightsChestMm()), 30);
+    Pair const far = run(lineWorld(24'000), aimAt(24'000, 0, lightsChestMm()), 40);
+    ASSERT_TRUE(near.first_push.contains(k_light));
+    ASSERT_TRUE(far.first_push.contains(k_light));
+    EXPECT_GT(far.first_push.at(k_light).x, 0 * mm / s);
+    EXPECT_GT(near.first_push.at(k_light).x, far.first_push.at(k_light).x);
+}
+
+}  // namespace unbound
