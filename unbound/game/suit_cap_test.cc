@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 
 namespace unbound {
