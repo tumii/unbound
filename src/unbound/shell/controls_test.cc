@@ -105,6 +105,9 @@ TEST_F(ControlsTest, EveryModalAndNonPlayingScreenKillsInput) {
     m_context.panels.tutorial_dialog_open = true;
     expect_dead("tutorial dialog");
     m_context = base;
+    m_context.panels.match_summary_focused = true;
+    expect_dead("match summary");
+    m_context = base;
     m_context.app_mode = AppMode::k_connecting;
     expect_dead("connecting");
     m_context = base;

@@ -1268,6 +1268,7 @@ TEST_F(VoiceMenuRoutingTest, VoiceMenuAllowedHoldsInPlainPlayOnly) {
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.spectating = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.debug_spectate = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.killcam_on = true; }));
+    EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.match_summary_focused = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.death_zoom_active = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.settings_open = true; }));
     EXPECT_TRUE(refused([](S&, I&, C& c, P&) { c.panels.loadout_screen_open = true; }));

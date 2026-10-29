@@ -156,6 +156,7 @@ TEST(MatchSummaryTest, LiveSpoolFrameChangesNothing) {
     expectSkipped([](SessionView& v) {
         v.replay_playback.active = true;
         v.replay_playback.live = true;
+        v.replay_playback.at_live = false;
     });
 }
 
@@ -167,6 +168,18 @@ TEST(MatchSummaryTest, RecordedLivePhaseDuringHighlightDoesNotCloseAfterwards) {
     observeMatchSummaries(s, viewOn("m", MatchPhase::k_intermission));
     EXPECT_TRUE(s.open);
     EXPECT_TRUE(s.focused);
+}
+
+TEST(MatchSummaryTest, LivePlaybackAtTheLiveEdgeIsObserved) {
+    auto s = fresh();
+    SessionView v = viewOn("m");
+    v.replay_playback.active = true;
+    v.replay_playback.live = true;
+    v.replay_playback.at_live = true;
+    v.match_summary = tag(MatchSummaryKind::k_match, 100);
+    observeMatchSummaries(s, v);
+    EXPECT_TRUE(s.open);
+    EXPECT_FALSE(s.focused);
 }
 
 TEST(MatchSummaryTest, FileReplayViewIsObserved) {
