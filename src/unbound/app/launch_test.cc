@@ -12,44 +12,36 @@
 #include "src/unbound/serve/model_shot_spec.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-// app/launch.hpp's launchGameProcess: StartAction::Mode::k_tutorial maps to
-// the --tutorial flag (launch.hpp documents the return format
-// this test reads the flags from: "launched <flags...> (pid <pid>)").
+// app/launch.hpp's launchArgs: StartAction::Mode::k_tutorial maps to the --tutorial flag.
 namespace unbound::app {
 namespace {
 
-TEST(LaunchGameProcessTest, TutorialModeEmitsTheTutorialFlag) {
+TEST(LaunchArgsTest, TutorialModeEmitsTheTutorialFlag) {
     StartAction action;
     action.mode = StartAction::Mode::k_tutorial;
-    std::string const status = launchGameProcess("/bin/true", action);
-    if (status.find("launch failed") != std::string::npos) {
-        GTEST_SKIP() << "could not spawn /bin/true here: " << status;
-    }
-    EXPECT_NE(status.find("--tutorial"), std::string::npos) << status;
+    EXPECT_EQ(launchArgs(action), std::vector<std::string>{"--tutorial"});
 }
 
 // The panel's "local" start action must carry --play, so a portable
 // launch's marker does not re-open the panel in the spawned child (cli_args.hpp's --play).
-TEST(LaunchGameProcessTest, LocalModeEmitsThePlayFlag) {
+TEST(LaunchArgsTest, LocalModeEmitsThePlayFlag) {
     StartAction action;
     action.mode = StartAction::Mode::k_local;
-    std::string const status = launchGameProcess("/bin/true", action);
-    if (status.find("launch failed") != std::string::npos) {
-        GTEST_SKIP() << "could not spawn /bin/true here: " << status;
-    }
-    EXPECT_NE(status.find("--play"), std::string::npos) << status;
+    EXPECT_EQ(launchArgs(action), std::vector<std::string>{"--play"});
 }
 
 // A k_replay launch answers "watching <file>", not the generic status.
-TEST(LaunchGameProcessTest, ReplayModeAnswersWatchingTheFile) {
+TEST(PanelChildrenTest, ReplayModeAnswersWatchingTheFile) {
     StartAction action;
     action.mode = StartAction::Mode::k_replay;
     action.replay_file = "19700101-000000-cave-server-low.ubreplay";
-    std::string const status = launchGameProcess("/bin/true", action);
+    PanelChildren children;
+    std::string const status = children.launch("/bin/true", action);
     if (status.find("launch failed") != std::string::npos) {
         GTEST_SKIP() << "could not spawn /bin/true here: " << status;
     }
     EXPECT_EQ(status, "watching " + action.replay_file);
+    children.stopAll(k_panel_child_stop_grace);
 }
 
 // renderModelShot's outcome mapping, driven by a fake child: a shell script that ignores its

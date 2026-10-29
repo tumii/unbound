@@ -2,8 +2,11 @@
 #define UNBOUND_APP_LAUNCH_HPP
 
 #include <chrono>
+#include <cstddef>
 #include <string>
+#include <vector>
 
+#include "src/unbound/platform/process.hpp"
 #include "src/unbound/serve/config_server.hpp"
 #include "src/unbound/serve/model_shot_spec.hpp"
 
@@ -13,17 +16,41 @@
 // never spawns anything.
 namespace unbound::app {
 
-/// \brief Turns a panel start action into a child process (`self_path` re-spawned with the
-///   flags that match `action.mode`: `--play` for k_local, `--host`, `--serve`, `--tutorial` for
-///   k_tutorial, `--connect <ip> [--port <port>]` split from `action.address` at its last
-///   colon for k_connect, or `--replay <dir>/<action.replay_file>` for k_replay, where `<dir>`
-///   is platform::resolveRuntimePath("replays") made absolute -- the directory the panel lists).
-/// \detail Returns a one-line status for the browser: "launch failed" if the spawn itself
-///   fails, else "watching <action.replay_file>" for k_replay and "launched <flags...> (pid
-///   <pid>)" for every other mode. The file name is not validated here; the panel does that
-///   before it calls the launcher.
-[[nodiscard]] std::string launchGameProcess(std::string const& self_path,
-                                            unbound::StartAction const& action);
+/// \brief How long PanelChildren::stopAll waits after terminate before it kills what still runs.
+inline constexpr std::chrono::milliseconds k_panel_child_stop_grace{2'000};
+
+/// \brief The argv after the executable that a panel start action launches. Pure.
+/// \detail k_local {"--play"}; k_host {"--host"}; k_serve {"--serve"}; k_tutorial {"--tutorial"};
+///   k_connect {"--connect", <ip>} when `action.address` has no ':', else {"--connect", <text
+///   before the last ':'>, "--port", <text after it>}; k_replay {"--replay", <dir>/<replay_file>}
+///   with <dir> = platform::resolveRuntimePath("replays") made absolute (left as resolved when
+///   that fails). The replay file name is not validated here (the panel does that first).
+[[nodiscard]] std::vector<std::string> launchArgs(unbound::StartAction const& action);
+
+/// \brief Every child the configure panel launched, so the panel can stop them when it quits.
+class PanelChildren {
+   public:
+    /// \brief Spawns `self_path` with launchArgs(action) through platform::spawnTracked and keeps
+    ///   the child; first drops (reaps) every kept child that is no longer running.
+    /// \return The browser's status line: "launch failed" when the spawn fails (nothing kept),
+    ///   "watching <action.replay_file>" for k_replay, else "launched <launchArgs joined by ' '>
+    ///   (pid <pid>)".
+    /// \pre POSIX: platform::spawnSelf is never called in this process (spawnTracked's \pre).
+    [[nodiscard]] std::string launch(std::string const& self_path,
+                                     unbound::StartAction const& action);
+
+    /// \brief How many kept children are still running; drops (reaps) the exited ones.
+    [[nodiscard]] std::size_t runningCount();
+
+    /// \brief Stops every kept child: terminate() on each running one, then polls until none runs
+    ///   or `grace` has passed since the first terminate, then kill() on each still running.
+    /// \detail Returns after at most about `grace` plus the kills' reaps. Afterwards
+    ///   runningCount() == 0 and nothing is kept. With no running child it returns at once.
+    void stopAll(std::chrono::milliseconds grace);
+
+   private:
+    std::vector<platform::TrackedChild> m_children;
+};
 
 /// \brief How long renderModelShot waits for its child by default: a cold renderer start plus
 ///   500 settle ticks take a few seconds.
