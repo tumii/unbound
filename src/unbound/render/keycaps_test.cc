@@ -2,10 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <utility>
 #include <vector>
 
-// render/keycaps.hpp's pure data functions: keymapCaps' two layouts (cell positions, action
+// render/keycaps.hpp's pure data functions: keymapCaps' two sets (cell positions, action
 // labels, key names, lit state) and keymapGrid. drawKeycaps itself is ImGui drawing code and is
 // out of scope.
 namespace unbound::render {
@@ -13,15 +14,18 @@ namespace {
 
 HudKeyLabels sampleLabels() {
     HudKeyLabels labels;
+    labels.up = "U";
+    labels.jump = "J";
+    labels.down = "Dn";
+    labels.ski = "Sk";
+    labels.jet = "Jt";
     labels.move_left = "A";
     labels.move_right = "D";
     labels.move_forward = "W";
     labels.move_back = "S";
-    labels.jump = "Space";
-    labels.ski = "Left Ctrl";
-    labels.jet = "Mouse Left";
-    labels.attach = "E";
-    labels.fire = "Mouse Right";
+    labels.fire = "F";
+    labels.reload = "R";
+    labels.mark = "M";
     return labels;
 }
 
@@ -32,123 +36,94 @@ Keycap const* findAt(std::vector<Keycap> const& caps, int col, int row) {
     return nullptr;
 }
 
-// -- k_free: the 5x2 layout ---------------------------------------------
-//   Up            Forward              Jet
-//   Down   Left   Back      Right      Attach
+struct Cell {
+    int col, row;
+    std::string HudKeyLabels::* label;
+    bool HudKeyLevels::* level;
+    char const* tag;
+    bool free_only;
+};
 
-TEST(KeymapCapsTest, FreeSetHasEightCapsAtTheDocumentedGridCells) {
-    HudKeyLevels levels;
-    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_free, levels, sampleLabels());
-    EXPECT_EQ(caps.size(), 8u);
-    for (auto const [col, row] :
-         {std::pair{0, 0}, std::pair{0, 1}, std::pair{1, 1}, std::pair{2, 0}, std::pair{2, 1},
-          std::pair{3, 1}, std::pair{4, 0}, std::pair{4, 1}}) {
-        EXPECT_NE(findAt(caps, col, row), nullptr) << "col=" << col << " row=" << row;
-    }
+std::vector<Cell> const& documentedCells() {
+    static std::vector<Cell> const k_cells = {
+        {0, 0, &HudKeyLabels::up, &HudKeyLevels::up, "UP", false},
+        {1, 0, &HudKeyLabels::jump, &HudKeyLevels::jump, "JUMP", false},
+        {4, 0, &HudKeyLabels::move_forward, &HudKeyLevels::move_forward, "FWD", true},
+        {7, 0, &HudKeyLabels::fire, &HudKeyLevels::fire, "FIRE", false},
+        {8, 0, &HudKeyLabels::jet, &HudKeyLevels::jet, "JET", false},
+        {0, 1, &HudKeyLabels::down, &HudKeyLevels::down, "DOWN", false},
+        {1, 1, &HudKeyLabels::ski, &HudKeyLevels::ski, "SKI", false},
+        {3, 1, &HudKeyLabels::move_left, &HudKeyLevels::move_left, "LEFT", false},
+        {4, 1, &HudKeyLabels::move_back, &HudKeyLevels::move_back, "BACK", true},
+        {5, 1, &HudKeyLabels::move_right, &HudKeyLevels::move_right, "RIGHT", false},
+        {7, 1, &HudKeyLabels::reload, &HudKeyLevels::reload, "RELOAD", false},
+        {8, 1, &HudKeyLabels::mark, &HudKeyLevels::mark, "MARK", false},
+    };
+    return k_cells;
 }
 
-// k_free's `label` is the ACTUALLY BOUND key (so a rebound action never shows a lying WASD-shaped
-// glyph) and `key_name` is a short, static action tag -- the reverse of k_slice's own convention
-// (see keymapCaps' own doc).
+// -- k_free: twelve caps, bound key big, tag small -------------------------------------------
+
 TEST(KeymapCapsTest, FreeSetLabelsAndKeyNamesMatchTheDocumentedCells) {
     HudKeyLabels const labels = sampleLabels();
-    HudKeyLevels levels;
-    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_free, levels, labels);
-
-    struct Cell {
-        int col, row;
-        std::string_view label;
-        char const* key_name;
-    };
-    std::vector<Cell> const cells = {
-        {0, 0, labels.jump, "UP"},        {0, 1, labels.ski, "DOWN"},
-        {1, 1, labels.move_left, "LEFT"}, {2, 0, labels.move_forward, "FWD"},
-        {2, 1, labels.move_back, "BACK"}, {3, 1, labels.move_right, "RIGHT"},
-        {4, 0, labels.jet, "JET"},        {4, 1, labels.attach, "ATT"},
-    };
-    for (Cell const& cell : cells) {
+    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_free, HudKeyLevels{}, labels);
+    EXPECT_EQ(caps.size(), 12u);
+    for (Cell const& cell : documentedCells()) {
         Keycap const* c = findAt(caps, cell.col, cell.row);
-        ASSERT_NE(c, nullptr) << cell.key_name;
-        EXPECT_EQ(c->label, cell.label) << cell.key_name;
-        EXPECT_EQ(c->key_name, cell.key_name);
+        ASSERT_NE(c, nullptr) << cell.tag;
+        EXPECT_EQ(c->label, labels.*cell.label) << cell.tag;
+        EXPECT_EQ(c->key_name, cell.tag);
     }
 }
 
 TEST(KeymapCapsTest, FreeSetLitFollowsLevelsFieldByField) {
-    HudKeyLevels levels;
-    levels.jump = true;
-    levels.move_back = true;
-    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_free, levels, sampleLabels());
-
-    EXPECT_TRUE(findAt(caps, 0, 0)->lit);   // UP == jump
-    EXPECT_FALSE(findAt(caps, 0, 1)->lit);  // DOWN == ski
-    EXPECT_FALSE(findAt(caps, 1, 1)->lit);  // LEFT == move_left
-    EXPECT_FALSE(findAt(caps, 2, 0)->lit);  // FWD == move_forward
-    EXPECT_TRUE(findAt(caps, 2, 1)->lit);   // BACK == move_back
-    EXPECT_FALSE(findAt(caps, 3, 1)->lit);  // RIGHT == move_right
-    EXPECT_FALSE(findAt(caps, 4, 0)->lit);  // JET
-    EXPECT_FALSE(findAt(caps, 4, 1)->lit);  // ATT
+    for (Cell const& lit_cell : documentedCells()) {
+        HudKeyLevels levels;
+        levels.*lit_cell.level = true;
+        std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_free, levels, sampleLabels());
+        for (Cell const& cell : documentedCells()) {
+            EXPECT_EQ(findAt(caps, cell.col, cell.row)->lit, &cell == &lit_cell)
+                << lit_cell.tag << " set, checking " << cell.tag;
+        }
+    }
 }
 
-// -- k_slice: an inverted T (UP/LEFT/DOWN/RIGHT) plus JET ------------------------------------
-
-TEST(KeymapCapsTest, SliceSetHasFiveCapsAtTheInvertedTPlusJetCells) {
-    HudKeyLevels levels;
-    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_slice, levels, sampleLabels());
-    EXPECT_EQ(caps.size(), 5u);
-    EXPECT_NE(findAt(caps, 1, 0), nullptr) << "UP";
-    EXPECT_NE(findAt(caps, 0, 1), nullptr) << "LEFT";
-    EXPECT_NE(findAt(caps, 1, 1), nullptr) << "DOWN";
-    EXPECT_NE(findAt(caps, 2, 1), nullptr) << "RIGHT";
-    EXPECT_NE(findAt(caps, 3, 1), nullptr) << "JET";
-}
+// -- k_slice: the same cells without FWD/BACK, tag big, bound key small ----------------------
 
 TEST(KeymapCapsTest, SliceSetLabelsAndKeyNamesMatchTheDocumentedCells) {
     HudKeyLabels const labels = sampleLabels();
-    HudKeyLevels levels;
-    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_slice, levels, labels);
-
-    Keycap const* up = findAt(caps, 1, 0);
-    Keycap const* left = findAt(caps, 0, 1);
-    Keycap const* down = findAt(caps, 1, 1);
-    Keycap const* right = findAt(caps, 2, 1);
-    Keycap const* jet = findAt(caps, 3, 1);
-    ASSERT_NE(up, nullptr);
-    ASSERT_NE(left, nullptr);
-    ASSERT_NE(down, nullptr);
-    ASSERT_NE(right, nullptr);
-    ASSERT_NE(jet, nullptr);
-
-    EXPECT_EQ(up->label, "UP");
-    EXPECT_EQ(up->key_name, labels.jump);
-    EXPECT_EQ(left->label, "LEFT");
-    EXPECT_EQ(left->key_name, labels.move_left);
-    EXPECT_EQ(down->label, "DOWN");
-    EXPECT_EQ(down->key_name, labels.ski);
-    EXPECT_EQ(right->label, "RIGHT");
-    EXPECT_EQ(right->key_name, labels.move_right);
-    EXPECT_EQ(jet->label, "JET");
-    EXPECT_EQ(jet->key_name, labels.jet);
+    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_slice, HudKeyLevels{}, labels);
+    EXPECT_EQ(caps.size(), 10u);
+    for (Cell const& cell : documentedCells()) {
+        Keycap const* c = findAt(caps, cell.col, cell.row);
+        if (cell.free_only) {
+            EXPECT_EQ(c, nullptr) << cell.tag;
+            continue;
+        }
+        ASSERT_NE(c, nullptr) << cell.tag;
+        EXPECT_EQ(c->label, cell.tag);
+        EXPECT_EQ(c->key_name, labels.*cell.label) << cell.tag;
+    }
 }
 
 TEST(KeymapCapsTest, SliceSetLitFollowsLevelsFieldByField) {
-    HudKeyLevels levels;
-    levels.jump = true;
-    levels.move_right = true;
-    std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_slice, levels, sampleLabels());
-
-    EXPECT_TRUE(findAt(caps, 1, 0)->lit);   // UP == jump
-    EXPECT_FALSE(findAt(caps, 0, 1)->lit);  // LEFT == move_left
-    EXPECT_FALSE(findAt(caps, 1, 1)->lit);  // DOWN == ski
-    EXPECT_TRUE(findAt(caps, 2, 1)->lit);   // RIGHT == move_right
-    EXPECT_FALSE(findAt(caps, 3, 1)->lit);  // JET
+    for (Cell const& lit_cell : documentedCells()) {
+        HudKeyLevels levels;
+        levels.*lit_cell.level = true;
+        std::vector<Keycap> const caps = keymapCaps(HudKeySet::k_slice, levels, sampleLabels());
+        for (Keycap const& cap : caps) {
+            bool const is_lit_cell = cap.col == lit_cell.col && cap.row == lit_cell.row;
+            EXPECT_EQ(cap.lit, is_lit_cell) << lit_cell.tag << " set, checking " << cap.label;
+        }
+    }
 }
 
 // -- keymapGrid ----------------------------------------------------------------------------
 
-TEST(KeymapGridTest, FreeIsFiveColumnsSliceIsFourColumnsBothTwoRows) {
-    EXPECT_EQ(keymapGrid(HudKeySet::k_free), (std::pair<int, int>{5, 2}));
-    EXPECT_EQ(keymapGrid(HudKeySet::k_slice), (std::pair<int, int>{4, 2}));
+TEST(KeymapGridTest, EverySetIsNineColumnsByTwoRows) {
+    EXPECT_EQ(keymapGrid(HudKeySet::k_free), (std::pair<int, int>{9, 2}));
+    EXPECT_EQ(keymapGrid(HudKeySet::k_slice), (std::pair<int, int>{9, 2}));
+    EXPECT_EQ(keymapGrid(HudKeySet::k_auto), (std::pair<int, int>{9, 2}));
 }
 
 // -- resolveKeySet --------------------------------------
@@ -174,15 +149,16 @@ TEST(KeymapCapsTest, AutoSetBehavesAsTheFreeSet) {
     HudKeyLabels const labels = sampleLabels();
     HudKeyLevels levels;
     levels.jump = true;
-
     std::vector<Keycap> const auto_caps = keymapCaps(HudKeySet::k_auto, levels, labels);
-    EXPECT_EQ(auto_caps.size(), 8u);
-    Keycap const* up = findAt(auto_caps, 0, 0);
-    ASSERT_NE(up, nullptr);
-    EXPECT_EQ(up->label, labels.jump);
-    EXPECT_EQ(up->key_name, "UP");
-    EXPECT_TRUE(up->lit);
-    EXPECT_EQ(findAt(auto_caps, 4, 0)->key_name, "JET");  // present only in the free layout
+    std::vector<Keycap> const free_caps = keymapCaps(HudKeySet::k_free, levels, labels);
+    ASSERT_EQ(auto_caps.size(), free_caps.size());
+    for (std::size_t i = 0; i < auto_caps.size(); ++i) {
+        EXPECT_EQ(auto_caps[i].label, free_caps[i].label);
+        EXPECT_EQ(auto_caps[i].key_name, free_caps[i].key_name);
+        EXPECT_EQ(auto_caps[i].lit, free_caps[i].lit);
+        EXPECT_EQ(auto_caps[i].col, free_caps[i].col);
+        EXPECT_EQ(auto_caps[i].row, free_caps[i].row);
+    }
 }
 
 }  // namespace

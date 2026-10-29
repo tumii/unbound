@@ -130,30 +130,36 @@ void drawKeycaps(ImDrawList* draw_list, ImVec2 origin, float cap_px, float gap_p
 
 std::vector<Keycap> keymapCaps(HudKeySet set, HudKeyLevels const& levels,
                                HudKeyLabels const& labels) {
-    switch (set) {
-        case HudKeySet::k_free:
-            return {
-                Keycap{labels.jump, "UP", levels.jump, 0, 0},
-                Keycap{labels.ski, "DOWN", levels.ski, 0, 1},
-                Keycap{labels.move_left, "LEFT", levels.move_left, 1, 1},
-                Keycap{labels.move_forward, "FWD", levels.move_forward, 2, 0},
-                Keycap{labels.move_back, "BACK", levels.move_back, 2, 1},
-                Keycap{labels.move_right, "RIGHT", levels.move_right, 3, 1},
-                Keycap{labels.jet, "JET", levels.jet, 4, 0},
-                Keycap{labels.attach, "ATT", levels.attach, 4, 1},
-            };
-        case HudKeySet::k_slice:
-            return {
-                Keycap{"UP", labels.jump, levels.jump, 1, 0},
-                Keycap{"LEFT", labels.move_left, levels.move_left, 0, 1},
-                Keycap{"DOWN", labels.ski, levels.ski, 1, 1},
-                Keycap{"RIGHT", labels.move_right, levels.move_right, 2, 1},
-                Keycap{"JET", labels.jet, levels.jet, 3, 1},
-            };
-        case HudKeySet::k_auto:
-            return keymapCaps(HudKeySet::k_free, levels, labels);
+    struct Cell {
+        std::string_view tag;
+        std::string_view key;
+        bool lit;
+        int col;
+        int row;
+        bool free_only;
+    };
+    std::array<Cell, 12> const cells = {{
+        {"UP", labels.up, levels.up, 0, 0, false},
+        {"JUMP", labels.jump, levels.jump, 1, 0, false},
+        {"FWD", labels.move_forward, levels.move_forward, 4, 0, true},
+        {"FIRE", labels.fire, levels.fire, 7, 0, false},
+        {"JET", labels.jet, levels.jet, 8, 0, false},
+        {"DOWN", labels.down, levels.down, 0, 1, false},
+        {"SKI", labels.ski, levels.ski, 1, 1, false},
+        {"LEFT", labels.move_left, levels.move_left, 3, 1, false},
+        {"BACK", labels.move_back, levels.move_back, 4, 1, true},
+        {"RIGHT", labels.move_right, levels.move_right, 5, 1, false},
+        {"RELOAD", labels.reload, levels.reload, 7, 1, false},
+        {"MARK", labels.mark, levels.mark, 8, 1, false},
+    }};
+    bool const slice = set == HudKeySet::k_slice;
+    std::vector<Keycap> caps;
+    for (Cell const& cell : cells) {
+        if (slice && cell.free_only) continue;
+        caps.push_back(slice ? Keycap{cell.tag, cell.key, cell.lit, cell.col, cell.row}
+                             : Keycap{cell.key, cell.tag, cell.lit, cell.col, cell.row});
     }
-    return {};
+    return caps;
 }
 
 }  // namespace unbound::render

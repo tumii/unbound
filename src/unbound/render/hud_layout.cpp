@@ -1308,19 +1308,18 @@ std::array<std::string, 64> defaultHudLines() {
     minimap.team_bg = true;
     lines[next++] = serializeHudElement(minimap);
 
-    // Bottom-right, 16px left of the weapons box's own 216px width plus its own -16 margin: the
-    // pressed-keys overlay that replaces the tutorial panel's own key caps. `set=auto` draws the
-    // free-heading grid in a mouselook 3D view and the clamped-slice inverted-T in the 2D backend
-    // or a 3D side view.
+    // Bottom-centre above the compass: the pressed-keys overlay that replaces the tutorial panel's
+    // own key caps. `set=auto` draws the twelve-cap grid in a mouselook 3D view and the ten-cap
+    // slice grid in the 2D backend or a 3D side view.
     HudElement keys;
     keys.type = HudElementType::k_keymap;
     keys.name = "keys";
-    keys.anchor = HudAnchor::k_bottom_right;
-    keys.pivot = HudAnchor::k_bottom_right;
-    keys.offset_x = -248.0f;
-    keys.offset_y = -24.0f;
-    keys.width = 230.0f;
-    keys.height = 90.0f;
+    keys.anchor = HudAnchor::k_bottom;
+    keys.pivot = HudAnchor::k_bottom;
+    keys.offset_x = 0.0f;
+    keys.offset_y = -60.0f;
+    keys.width = 414.0f;
+    keys.height = 92.0f;
     keys.keyset = HudKeySet::k_auto;
     lines[next++] = serializeHudElement(keys);
 

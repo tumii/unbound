@@ -595,7 +595,7 @@ struct GameConfig {
         "type=minimap name=minimap anchor=top-left offset=16,16 size=180,180 bg=#00000080 "
         "border=1 team_border=1 team_bg=1";
     std::string hud_element_14 =
-        "type=keymap name=keys anchor=bottom-right offset=-248,-24 size=230,90 set=auto";
+        "type=keymap name=keys anchor=bottom offset=0,-60 size=414,92 set=auto";
     std::string hud_element_15 =
         "type=score name=score anchor=top offset=0,8 size=440,56 bg=#00000070 border=1 "
         "team_border=1 team_bg=1";

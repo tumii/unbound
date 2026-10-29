@@ -844,7 +844,7 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 
 // Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief). Element 14 (index 13) is the `keys` keymap, bottom-right with `set=auto`. Element 11
+// \brief). Element 14 (index 13) is the `keys` keymap, bottom-centre with `set=auto`. Element 11
 // (index 10) is the one `crosshair` element, the only crosshair line. Score/compass/announce follow
 // `keys`, after all of these indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
