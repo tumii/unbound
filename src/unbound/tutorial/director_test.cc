@@ -3296,6 +3296,22 @@ TEST(TutorialDirectorPopupTest, AShockGrenadeThenAProtectorQueueShockThenProtect
     EXPECT_EQ(popupKind(h), std::nullopt);
 }
 
+TEST(TutorialDirectorPopupTest, TheBoomBlasterBoothQueuesItsPopupOnce) {
+    Harness h;
+    if (!heavyAtTheBooths(h)) return;
+    stepOntoBooth(h, weaponBooth(W::k_boom_blaster));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), PK::k_boom_blaster);
+    expectPopupTextFreeOfBraces(h);
+    dismissPopup(h, PK::k_boom_blaster);
+    EXPECT_EQ(popupKind(h), std::nullopt);
+    leaveBooths(h);
+    if (HasFatalFailure()) return;
+    stepOntoBooth(h, weaponBooth(W::k_boom_blaster));
+    if (HasFatalFailure()) return;
+    EXPECT_EQ(popupKind(h), std::nullopt) << "raising it again does nothing";
+}
+
 TEST(TutorialDirectorPopupTest, ReapplyingAShockBoothDoesNotRequeueTheShockPopup) {
     Harness h;
     advanceToWithPhasePopupsDismissed(h, tutorial::Phase::k_booths);
