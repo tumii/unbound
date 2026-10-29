@@ -119,10 +119,15 @@ GameConfig allBindingsUnbound() {
     config.bind_jet = {"", ""};
     config.bind_attach = {"", ""};
     config.bind_fire = {"", ""};
+    config.bind_up = {"", ""};
+    config.bind_down = {"", ""};
     config.bind_jump = {"", ""};
     config.bind_up_jump = {"", ""};
+    config.bind_up_jump_jet = {"", ""};
     config.bind_ski = {"", ""};
     config.bind_ski_down = {"", ""};
+    config.bind_reload = {"", ""};
+    config.bind_marker_laser = {"", ""};
     config.bind_weapon_slot_1 = {"", ""};
     config.bind_weapon_slot_2 = {"", ""};
     config.bind_respawn = {"", ""};
@@ -144,35 +149,41 @@ TEST(HudKeyLabelsTest, ElementalFieldsTakePrimaryThenSecondaryThenEmpty) {
     EXPECT_TRUE(labels.fire.empty());
 }
 
-TEST(HudKeyLabelsTest, JumpPrefersTheCompositeUpJumpOverTheElementalJump) {
+TEST(HudKeyLabelsTest, JumpPrefersTheElementalJumpOverTheCompositeUpJump) {
     GameConfig config = allBindingsUnbound();
-    config.bind_up_jump = {"Up", "Left Ctrl"};
-    config.bind_jump = {"Space", ""};
-    EXPECT_EQ(hudKeyLabels(config).jump, "Up");
-}
-
-TEST(HudKeyLabelsTest, JumpFallsBackToTheElementalJumpOnlyWhenUpJumpIsFullyUnbound) {
-    GameConfig config = allBindingsUnbound();
-    config.bind_up_jump = {"", ""};
+    config.bind_up_jump = {"Left Shift", ""};
     config.bind_jump = {"Space", ""};
     EXPECT_EQ(hudKeyLabels(config).jump, "Space");
 }
 
-TEST(HudKeyLabelsTest, SkiPrefersTheCompositeSkiDownOverTheElementalSki) {
+TEST(HudKeyLabelsTest, JumpFallsBackToTheCompositeUpJumpWhenTheElementalIsUnbound) {
     GameConfig config = allBindingsUnbound();
-    config.bind_ski_down = {"Down", "Space"};
-    config.bind_ski = {"Left Shift", ""};
-    EXPECT_EQ(hudKeyLabels(config).ski, "Down");
+    config.bind_up_jump = {"Left Shift", ""};
+    EXPECT_EQ(hudKeyLabels(config).jump, "Left Shift");
 }
 
-TEST(HudKeyLabelsTest, SkiFallsBackToTheElementalSkiOnlyWhenSkiDownIsFullyUnbound) {
+TEST(HudKeyLabelsTest, SkiPrefersTheElementalSkiOverTheCompositeSkiDown) {
     GameConfig config = allBindingsUnbound();
-    config.bind_ski_down = {"", ""};
+    config.bind_ski_down = {"Down", "Space"};
     config.bind_ski = {"Left Shift", ""};
     EXPECT_EQ(hudKeyLabels(config).ski, "Left Shift");
 }
 
-// -- jet's bind_up_jump_jet fallback and jump's third-level fallback --------------
+TEST(HudKeyLabelsTest, SkiDownAloneCaptionsBothDownAndSki) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_ski_down = {"Down", "Space"};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.ski, "Down");
+    EXPECT_EQ(labels.down, "Down");
+}
+
+TEST(HudKeyLabelsTest, UpJumpAloneCaptionsBothUpAndJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"Left Shift", ""};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Left Shift");
+    EXPECT_EQ(labels.jump, "Left Shift");
+}
 
 TEST(HudKeyLabelsTest, JetFallsBackToUpJumpJetWhenBindJetIsFullyUnbound) {
     GameConfig config = allBindingsUnbound();
@@ -187,27 +198,129 @@ TEST(HudKeyLabelsTest, JetPrefersBindJetOverUpJumpJetWhenBothAreBound) {
     EXPECT_EQ(hudKeyLabels(config).jet, "Mouse Right");
 }
 
-// jump's own two-level rule (bind_up_jump then bind_jump) gains a third fallback to
-// bind_up_jump_jet -- so a player who binds only the up+jet composite still sees a key under UP.
-TEST(HudKeyLabelsTest, JumpFallsBackToUpJumpJetWhenBothUpJumpAndJumpAreUnbound) {
+TEST(HudKeyLabelsTest, UpJumpJetAloneCaptionsUpJumpAndJet) {
     GameConfig config = allBindingsUnbound();
-    config.bind_up_jump = {"", ""};
-    config.bind_jump = {"", ""};
     config.bind_up_jump_jet = {"Mouse Right", ""};
-    EXPECT_EQ(hudKeyLabels(config).jump, "Mouse Right");
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Mouse Right");
+    EXPECT_EQ(labels.jump, "Mouse Right");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+}
+
+TEST(HudKeyLabelsTest, UpTakesTheElementalUpAloneAndOverUpJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up = {"U", ""};
+    EXPECT_EQ(hudKeyLabels(config).up, "U");
+    config.bind_up_jump = {"Left Shift", ""};
+    EXPECT_EQ(hudKeyLabels(config).up, "U");
+}
+
+TEST(HudKeyLabelsTest, DownTakesTheElementalDownAloneAndOverSkiDown) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_down = {"Left Ctrl", ""};
+    EXPECT_EQ(hudKeyLabels(config).down, "Left Ctrl");
+    config.bind_ski_down = {"Down", ""};
+    EXPECT_EQ(hudKeyLabels(config).down, "Left Ctrl");
+}
+
+TEST(HudKeyLabelsTest, UpJumpBeatsUpJumpJetForUpAndJump) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"Left Shift", ""};
+    config.bind_up_jump_jet = {"Mouse Right", ""};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.up, "Left Shift");
+    EXPECT_EQ(labels.jump, "Left Shift");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+}
+
+TEST(HudKeyLabelsTest, SecondaryOnlyBindingCaptionsTheListCaps) {
+    struct Case {
+        GameConfig::Binding GameConfig::* member;
+        std::string HudKeyLabels::* field;
+        char const* name;
+    };
+    std::vector<Case> const cases = {
+        {&GameConfig::bind_up, &HudKeyLabels::up, "bind_up"},
+        {&GameConfig::bind_up_jump, &HudKeyLabels::up, "bind_up_jump/up"},
+        {&GameConfig::bind_up_jump_jet, &HudKeyLabels::up, "bind_up_jump_jet/up"},
+        {&GameConfig::bind_jump, &HudKeyLabels::jump, "bind_jump"},
+        {&GameConfig::bind_up_jump, &HudKeyLabels::jump, "bind_up_jump/jump"},
+        {&GameConfig::bind_up_jump_jet, &HudKeyLabels::jump, "bind_up_jump_jet/jump"},
+        {&GameConfig::bind_down, &HudKeyLabels::down, "bind_down"},
+        {&GameConfig::bind_ski_down, &HudKeyLabels::down, "bind_ski_down/down"},
+        {&GameConfig::bind_ski, &HudKeyLabels::ski, "bind_ski"},
+        {&GameConfig::bind_ski_down, &HudKeyLabels::ski, "bind_ski_down/ski"},
+        {&GameConfig::bind_jet, &HudKeyLabels::jet, "bind_jet"},
+        {&GameConfig::bind_up_jump_jet, &HudKeyLabels::jet, "bind_up_jump_jet/jet"},
+    };
+    for (Case const& c : cases) {
+        SCOPED_TRACE(c.name);
+        GameConfig config = allBindingsUnbound();
+        config.*c.member = {"", "Keypad 7"};
+        EXPECT_EQ(hudKeyLabels(config).*c.field, "Keypad 7");
+    }
+}
+
+TEST(HudKeyLabelsTest, BindAttachChangesNoField) {
+    for (GameConfig const& base : {allBindingsUnbound(), GameConfig{}}) {
+        GameConfig with_attach = base;
+        with_attach.bind_attach = {"G", "Mouse X1"};
+        HudKeyLabels const a = hudKeyLabels(base);
+        HudKeyLabels const b = hudKeyLabels(with_attach);
+        EXPECT_EQ(a.up, b.up);
+        EXPECT_EQ(a.jump, b.jump);
+        EXPECT_EQ(a.down, b.down);
+        EXPECT_EQ(a.ski, b.ski);
+        EXPECT_EQ(a.jet, b.jet);
+        EXPECT_EQ(a.move_left, b.move_left);
+        EXPECT_EQ(a.move_right, b.move_right);
+        EXPECT_EQ(a.move_forward, b.move_forward);
+        EXPECT_EQ(a.move_back, b.move_back);
+        EXPECT_EQ(a.fire, b.fire);
+        EXPECT_EQ(a.reload, b.reload);
+        EXPECT_EQ(a.mark, b.mark);
+    }
+}
+
+TEST(HudKeyLabelsTest, ReloadAndMarkFollowTheirOneBinding) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_reload = {"T", ""};
+    config.bind_marker_laser = {"", "Mouse Middle"};
+    HudKeyLabels const labels = hudKeyLabels(config);
+    EXPECT_EQ(labels.reload, "T");
+    EXPECT_EQ(labels.mark, "Mouse Middle");
+}
+
+TEST(HudKeyLabelsTest, SchemaDefaultsGiveTheDocumentedKeyNames) {
+    HudKeyLabels const labels = hudKeyLabels(GameConfig{});
+    EXPECT_EQ(labels.up, "Left Shift");
+    EXPECT_EQ(labels.jump, "Left Shift");
+    EXPECT_EQ(labels.down, "Left Ctrl");
+    EXPECT_EQ(labels.ski, "Space");
+    EXPECT_EQ(labels.move_forward, "W");
+    EXPECT_EQ(labels.move_left, "A");
+    EXPECT_EQ(labels.move_back, "S");
+    EXPECT_EQ(labels.move_right, "D");
+    EXPECT_EQ(labels.fire, "Mouse Left");
+    EXPECT_EQ(labels.reload, "R");
+    EXPECT_EQ(labels.jet, "Mouse Right");
+    EXPECT_EQ(labels.mark, "Mouse Middle");
 }
 
 TEST(HudKeyLabelsTest, AllBindingsUnboundYieldsEveryFieldEmpty) {
     HudKeyLabels const labels = hudKeyLabels(allBindingsUnbound());
+    EXPECT_TRUE(labels.up.empty());
+    EXPECT_TRUE(labels.jump.empty());
+    EXPECT_TRUE(labels.down.empty());
+    EXPECT_TRUE(labels.ski.empty());
+    EXPECT_TRUE(labels.jet.empty());
     EXPECT_TRUE(labels.move_left.empty());
     EXPECT_TRUE(labels.move_right.empty());
     EXPECT_TRUE(labels.move_forward.empty());
     EXPECT_TRUE(labels.move_back.empty());
-    EXPECT_TRUE(labels.jump.empty());
-    EXPECT_TRUE(labels.ski.empty());
-    EXPECT_TRUE(labels.jet.empty());
-    EXPECT_TRUE(labels.attach.empty());
     EXPECT_TRUE(labels.fire.empty());
+    EXPECT_TRUE(labels.reload.empty());
+    EXPECT_TRUE(labels.mark.empty());
 }
 
 // -- tutorialKeyNames --------------------------------------------------------------------------
@@ -226,7 +339,7 @@ TEST(TutorialKeyNamesTest, DirectFieldsTakePrimaryThenSecondary) {
     EXPECT_EQ(names.fire, "Mouse Left");
 }
 
-TEST(TutorialKeyNamesTest, UpPrefersUpJumpDownPrefersSkiDownSameAsHudKeyLabels) {
+TEST(TutorialKeyNamesTest, UpPrefersJumpDownPrefersSkiSameAsHudKeyLabels) {
     GameConfig config = allBindingsUnbound();
     config.bind_up_jump = {"Up", ""};
     config.bind_jump = {"Space", ""};
@@ -234,20 +347,18 @@ TEST(TutorialKeyNamesTest, UpPrefersUpJumpDownPrefersSkiDownSameAsHudKeyLabels) 
     config.bind_ski = {"Left Shift", ""};
 
     ui::TutorialKeyNames const names = tutorialKeyNames(config);
-    EXPECT_EQ(names.up, "Up");
-    EXPECT_EQ(names.down, "Down");
-}
-
-TEST(TutorialKeyNamesTest, UpAndDownFallBackToTheElementalBindingWhenTheCompositeIsUnbound) {
-    GameConfig config = allBindingsUnbound();
-    config.bind_up_jump = {"", ""};
-    config.bind_jump = {"Space", ""};
-    config.bind_ski_down = {"", ""};
-    config.bind_ski = {"Left Shift", ""};
-
-    ui::TutorialKeyNames const names = tutorialKeyNames(config);
     EXPECT_EQ(names.up, "Space");
     EXPECT_EQ(names.down, "Left Shift");
+}
+
+TEST(TutorialKeyNamesTest, UpAndDownFallBackToTheCompositeWhenTheElementalIsUnbound) {
+    GameConfig config = allBindingsUnbound();
+    config.bind_up_jump = {"Up", ""};
+    config.bind_ski_down = {"Down", ""};
+
+    ui::TutorialKeyNames const names = tutorialKeyNames(config);
+    EXPECT_EQ(names.up, "Up");
+    EXPECT_EQ(names.down, "Down");
 }
 
 TEST(TutorialKeyNamesTest, SlotRespawnAndViewBindingsMapToTheirOwnFields) {

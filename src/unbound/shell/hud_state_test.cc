@@ -46,9 +46,10 @@ using namespace mp_units::si::unit_symbols;
 // HudKeyLevels has no operator== (it lives in render/view_state.hpp, not owned by this test) --
 // compare field by field.
 bool sameKeyLevels(HudKeyLevels const& a, HudKeyLevels const& b) {
-    return a.move_left == b.move_left && a.move_right == b.move_right &&
-           a.move_forward == b.move_forward && a.move_back == b.move_back && a.jump == b.jump &&
-           a.ski == b.ski && a.jet == b.jet && a.attach == b.attach;
+    return a.up == b.up && a.jump == b.jump && a.down == b.down && a.ski == b.ski &&
+           a.jet == b.jet && a.move_left == b.move_left && a.move_right == b.move_right &&
+           a.move_forward == b.move_forward && a.move_back == b.move_back && a.fire == b.fire &&
+           a.reload == b.reload && a.mark == b.mark;
 }
 
 PlayerState makeSnapshot(std::uint64_t agent_id, std::int64_t x_mm) {
@@ -85,20 +86,24 @@ TEST(HudKeyLevelsFromActionLevelsTest, AllFalseLevelsYieldAllFalse) {
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
 }
 
-TEST(HudKeyLevelsFromActionLevelsTest, EachOfTheEightActionsAloneSetsOnlyItsOwnField) {
+TEST(HudKeyLevelsFromActionLevelsTest, EachElementalActionAloneSetsOnlyItsOwnField) {
     struct Case {
         InputAction action;
         HudKeyLevels expected;
     };
     std::vector<Case> const cases = {
+        {InputAction::k_up, HudKeyLevels{.up = true}},
+        {InputAction::k_jump, HudKeyLevels{.jump = true}},
+        {InputAction::k_down, HudKeyLevels{.down = true}},
+        {InputAction::k_ski, HudKeyLevels{.ski = true}},
+        {InputAction::k_jet, HudKeyLevels{.jet = true}},
         {InputAction::k_move_left, HudKeyLevels{.move_left = true}},
         {InputAction::k_move_right, HudKeyLevels{.move_right = true}},
         {InputAction::k_move_forward, HudKeyLevels{.move_forward = true}},
         {InputAction::k_move_back, HudKeyLevels{.move_back = true}},
-        {InputAction::k_jump, HudKeyLevels{.jump = true}},
-        {InputAction::k_ski, HudKeyLevels{.ski = true}},
-        {InputAction::k_jet, HudKeyLevels{.jet = true}},
-        {InputAction::k_attach, HudKeyLevels{.attach = true}},
+        {InputAction::k_fire, HudKeyLevels{.fire = true}},
+        {InputAction::k_reload, HudKeyLevels{.reload = true}},
+        {InputAction::k_marker_laser, HudKeyLevels{.mark = true}},
     };
     for (Case const& c : cases) {
         SCOPED_TRACE(static_cast<int>(c.action));
@@ -108,31 +113,53 @@ TEST(HudKeyLevelsFromActionLevelsTest, EachOfTheEightActionsAloneSetsOnlyItsOwnF
     }
 }
 
-TEST(HudKeyLevelsFromActionLevelsTest, UnrelatedFireActionYieldsAllFalse) {
+TEST(HudKeyLevelsFromActionLevelsTest, UnrelatedAttachActionYieldsAllFalse) {
     ActionLevels levels{};
-    levels[static_cast<std::size_t>(InputAction::k_fire)] = true;
+    levels[static_cast<std::size_t>(InputAction::k_attach)] = true;
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
 }
 
-// The up and down keys are highlighted in the HUD:
-// configs/default.input.cfg leaves bind_jump/bind_ski EMPTY
-// and binds Up/Left Ctrl to the composite bind_up_jump and Down/Space to bind_ski_down instead --
-// exactly the sources hudKeyLabels already reads for those two caps' bound-key labels (see
-// hud_weapon_keys.cpp). The keymap element's UP/DOWN caps must light under the out-of-the-box
-// bindings while held, not only when the elemental InputAction::k_jump/k_ski are read; LEFT/
-// RIGHT/JET (no composite alternative) light from their own actions.
-TEST(HudKeyLevelsFromActionLevelsTest, DefaultBindingsCompositeUpJumpAndSkiDownLightTheirCaps) {
+TEST(HudKeyLevelsFromActionLevelsTest, ThrowMeleeWeaponFovAndTrajectoryActionsYieldAllFalse) {
+    for (InputAction const action :
+         {InputAction::k_throw, InputAction::k_melee_attack, InputAction::k_weapon_slot_1,
+          InputAction::k_fov_hold_in, InputAction::k_trajectory_preview}) {
+        SCOPED_TRACE(static_cast<int>(action));
+        ActionLevels levels{};
+        levels[static_cast<std::size_t>(action)] = true;
+        EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
+    }
+}
+
+TEST(HudKeyLevelsFromActionLevelsTest, TwoHeldActionsLightTheUnionOfTheirFields) {
+    ActionLevels levels{};
+    levels[static_cast<std::size_t>(InputAction::k_ski_down)] = true;
+    levels[static_cast<std::size_t>(InputAction::k_fire)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels),
+                              HudKeyLevels{.down = true, .ski = true, .fire = true}));
+
+    ActionLevels overlapping{};
+    overlapping[static_cast<std::size_t>(InputAction::k_up_jump)] = true;
+    overlapping[static_cast<std::size_t>(InputAction::k_jet)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(overlapping),
+                              HudKeyLevels{.up = true, .jump = true, .jet = true}));
+}
+
+// Lit by effect: a composite action lights every cap whose effect it includes.
+TEST(HudKeyLevelsFromActionLevelsTest, CompositeActionsLightEveryCapTheyFeed) {
     ActionLevels up_jump_levels{};
     up_jump_levels[static_cast<std::size_t>(InputAction::k_up_jump)] = true;
-    EXPECT_TRUE(
-        sameKeyLevels(hudKeyLevelsFromActionLevels(up_jump_levels), HudKeyLevels{.jump = true}))
-        << "the default bind_up_jump binding must light the UP/JUMP cap";
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(up_jump_levels),
+                              HudKeyLevels{.up = true, .jump = true}));
 
     ActionLevels ski_down_levels{};
     ski_down_levels[static_cast<std::size_t>(InputAction::k_ski_down)] = true;
-    EXPECT_TRUE(
-        sameKeyLevels(hudKeyLevelsFromActionLevels(ski_down_levels), HudKeyLevels{.ski = true}))
-        << "the default bind_ski_down binding must light the DOWN/SKI cap";
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(ski_down_levels),
+                              HudKeyLevels{.down = true, .ski = true}));
+
+    ActionLevels up_jump_jet_levels{};
+    up_jump_jet_levels[static_cast<std::size_t>(InputAction::k_up_jump_jet)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(up_jump_jet_levels),
+                              HudKeyLevels{.up = true, .jump = true, .jet = true}));
 }
 
 // -- hudKeyLevelsFromInput -------------------------------------------------------------------
@@ -141,13 +168,23 @@ TEST(HudKeyLevelsFromInputTest, DefaultInputYieldsAllFalse) {
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(PlayerInputState{}), HudKeyLevels{}));
 }
 
-TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
+TEST(HudKeyLevelsFromInputTest, EachMappedFieldAloneSetsOnlyItsOwnLevel) {
     struct Case {
         std::function<void(PlayerInputState&)> set;
         HudKeyLevels expected;
         char const* label;
     };
     std::vector<Case> const cases = {
+        {[](PlayerInputState& s) { s.controls.thrust_z = 1; }, HudKeyLevels{.up = true},
+         "thrust_z up"},
+        {[](PlayerInputState& s) { s.intents.jump_pressed = true; }, HudKeyLevels{.jump = true},
+         "jump_pressed"},
+        {[](PlayerInputState& s) { s.controls.thrust_z = -1; }, HudKeyLevels{.down = true},
+         "thrust_z down"},
+        {[](PlayerInputState& s) { s.controls.ski_held = true; }, HudKeyLevels{.ski = true},
+         "ski_held"},
+        {[](PlayerInputState& s) { s.controls.jet_held = true; }, HudKeyLevels{.jet = true},
+         "jet_held"},
         {[](PlayerInputState& s) { s.controls.move_left = true; }, HudKeyLevels{.move_left = true},
          "move_left"},
         {[](PlayerInputState& s) { s.controls.move_right = true; },
@@ -156,14 +193,12 @@ TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
          HudKeyLevels{.move_forward = true}, "move_forward"},
         {[](PlayerInputState& s) { s.controls.move_back = true; }, HudKeyLevels{.move_back = true},
          "move_back"},
-        {[](PlayerInputState& s) { s.intents.jump_pressed = true; }, HudKeyLevels{.jump = true},
-         "jump_pressed"},
-        {[](PlayerInputState& s) { s.controls.ski_held = true; }, HudKeyLevels{.ski = true},
-         "ski_held"},
-        {[](PlayerInputState& s) { s.controls.jet_held = true; }, HudKeyLevels{.jet = true},
-         "jet_held"},
-        {[](PlayerInputState& s) { s.controls.attach_held = true; }, HudKeyLevels{.attach = true},
-         "attach_held"},
+        {[](PlayerInputState& s) { s.controls.fire_held = true; }, HudKeyLevels{.fire = true},
+         "fire_held"},
+        {[](PlayerInputState& s) { s.intents.reload_pressed = true; }, HudKeyLevels{.reload = true},
+         "reload_pressed"},
+        {[](PlayerInputState& s) { s.controls.laser_held = true; }, HudKeyLevels{.mark = true},
+         "laser_held"},
     };
     for (Case const& c : cases) {
         SCOPED_TRACE(c.label);
@@ -173,9 +208,9 @@ TEST(HudKeyLevelsFromInputTest, EachOfTheEightFieldsAloneSetsOnlyItsOwnLevel) {
     }
 }
 
-TEST(HudKeyLevelsFromInputTest, ThrustZAndDashPressedHaveNoKeyCapAndAreIgnored) {
+TEST(HudKeyLevelsFromInputTest, AttachHeldAndDashPressedHaveNoKeyCapAndAreIgnored) {
     PlayerInputState input;
-    input.controls.thrust_z = 1;
+    input.controls.attach_held = true;
     input.intents.dash_pressed = true;
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromInput(input), HudKeyLevels{}));
 }
