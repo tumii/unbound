@@ -93,7 +93,9 @@ class GameServer {
     /// \brief Adds an agent (e.g. on connect) with a server-assigned stable id, which is returned
     ///   and also written into the stored agent's `agent_id`.
     /// \detail `uid` is the joiner's stable config uid if already known at spawn time (see
-    ///   setAgentUid) -- 0 (default) when none was announced yet.
+    ///   setAgentUid) -- 0 (default) when none was announced yet. `initial.spawn.team_id` is not
+    ///   honoured: it is overwritten with `teamOf(id)` for the new id, which is 0 until a team is
+    ///   recorded for it (`assignTeam`). `initial.live.body.prev_position` is set to its position.
     std::uint64_t addAgent(PlayerState initial, std::uint64_t uid = 0);
     /// \brief `agent_id` leaves the match: its body is removed from the world and its scoreboard
     ///   row departs (or folds into a present twin, below).

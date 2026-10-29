@@ -56,4 +56,20 @@ struct LaserRayHit {
                                        Vec3<Length> const& origin, Vec3<double> const& dir,
                                        double range_mm, double solid_step_mm);
 
+/// \brief The agent the laser ray origin + t * dir, 0 < t <= range_mm, ends on, or empty:
+///   always `castLaserRay(agents, map, excluded_agent, origin, dir, range_mm,
+///   solid_step_mm).agent_id`.
+/// \pre `dir` is a unit vector; `range_mm > 0`; `solid_step_mm > 0`.
+/// \detail Tests the capsules first (castLaserRay's candidates (a), `excluded_agent` skipped, a
+///   ray starting inside or on a capsule not a hit on it). With no capsule entry within range it
+///   returns empty without marching solids. With the nearest entry at distance t, it returns that
+///   agent when t <= solid_step_mm; otherwise it marches solids only up to t (castLaserRay's (b)
+///   with range min(range_mm, t)) and returns the agent unless a solid sample lies nearer than t
+///   (an agent and a solid at equal distance give the agent). Deployables are not solid for the
+///   ray. Pure; safe to call from several threads at once.
+[[nodiscard]] std::optional<std::uint64_t> laserRayAgent(
+    std::span<PlayerState const> agents, GameMap const& map,
+    std::optional<std::uint64_t> excluded_agent, Vec3<Length> const& origin,
+    Vec3<double> const& dir, double range_mm, double solid_step_mm);
+
 }  // namespace unbound

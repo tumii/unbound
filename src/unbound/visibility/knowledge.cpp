@@ -5,14 +5,12 @@
 #include <cmath>
 #include <cstddef>
 
-#include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/knowledge.hpp"
 #include "unbound/kinematics/knowledge.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
-#include "unbound/kinematics/wrist_laser.hpp"
 
 namespace unbound::visibility {
 namespace {
@@ -133,15 +131,11 @@ bool visionRayClear(GameMap const& map, Vec3<double> const& from_mm, Vec3<double
                 .hit;
 }
 
-std::vector<std::uint64_t> laserTrackedAgents(WorldState const& world, GameMap const& map,
-                                              KnowledgeSide side) {
+std::vector<std::uint64_t> laserTrackedAgents(WorldState const& world, KnowledgeSide side) {
     std::vector<std::uint64_t> ids;
     for (PlayerState const& agent : world.agents) {
-        if (!isSensor(side, agent) || !laserShown(agent)) continue;
-        LaserRayHit const hit = castLaserRay(world.agents, map, agent.spawn.agent_id,
-                                             eyePoint(agent), aimDirFromViewAngles(agent),
-                                             k_marker_laser_range_mm, k_marker_laser_solid_step_mm);
-        if (hit.agent_id.has_value()) ids.push_back(*hit.agent_id);
+        if (!isSensor(side, agent) || !agent.live.look.laser_mark.has_value()) continue;
+        ids.push_back(*agent.live.look.laser_mark);
     }
     for (DeployableState const& turret : world.deployables) {
         if (turret.spawn.kind != DeployableKind::k_marker_turret || turret.live.hitpoints <= 0 ||
@@ -161,7 +155,7 @@ TeamKnowledge stepKnowledge(TeamKnowledge const& prev, WorldState const& world,
                             GameMap const& map) {
     KnowledgeSide const side = prev.side;
     NanosecondI64 const dt = std::min(world.tick - prev.updated_at, k_knowledge_max_step);
-    std::vector<std::uint64_t> const tracked_ids = laserTrackedAgents(world, map, side);
+    std::vector<std::uint64_t> const tracked_ids = laserTrackedAgents(world, side);
 
     std::vector<PlayerState const*> subjects;
     for (PlayerState const& agent : world.agents) {
