@@ -303,6 +303,12 @@ struct GameConfig {
     // 0..100: the share of the force-to-damage rule a shockwave push also deals
     // (ModeRules::shockwave_damage_percent, SessionRules::shockwave_damage_percent); 0 = push only.
     int shockwave_damage_percent = 0;
+    // ModeRules::suit_cap_thirds per suit: the share of a team, in thirds (0..3), that may field
+    // the suit. -1 keeps the mode's preset; unlike the other mode keys, 0 is meaningful here (the
+    // suit is closed). Range -1..3.
+    int suit_cap_light = -1;
+    int suit_cap_medium = -1;
+    int suit_cap_heavy = -1;
     // Seconds an unheld flag (flying or dropped) waits before it returns home on its own
     // ModeRules::flag_return_s, SessionRules::flag_return_ns. Defaults to the one
     // value every mode preset shares (60s; no mode overrides it); 0 in a
@@ -906,6 +912,8 @@ GameConfig loadGameConfig(std::string const& path, std::vector<std::string>* war
 ///   also roam's own value everywhere), so only a deliberate non-zero overrides; friendly_fire
 ///   reads the same way -- 1 turns it on, 0 leaves the preset alone. match_limit and
 ///   map_time_limit_s: N > 0 overrides, -1 sets the rule to 0 (off), 0 keeps the preset.
+///   suit_cap_light, suit_cap_medium, suit_cap_heavy: 0..3 set suit_cap_thirds at that suit's
+///   index (0 closes the suit), -1 keeps the preset.
 [[nodiscard]] ModeRules modeRulesFromConfig(GameConfig const& config);
 
 /// \brief The domain token `section` serializes as in the schema, file suffixes and active.cfg
