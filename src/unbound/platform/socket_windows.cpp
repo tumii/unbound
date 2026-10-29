@@ -35,6 +35,10 @@ void initSockets() {
     }();
 }
 
+SocketHandle openTcpSocketNoInherit() { return ::socket(AF_INET, SOCK_STREAM, 0); }
+
+SocketHandle acceptNoInherit(SocketHandle socket) { return ::accept(socket, nullptr, nullptr); }
+
 void closeSocket(SocketHandle socket) {
     if (isValidSocket(socket)) ::closesocket(static_cast<SOCKET>(socket));
 }

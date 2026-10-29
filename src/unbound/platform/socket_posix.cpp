@@ -18,6 +18,12 @@ void closeSocket(SocketHandle socket) {
     if (isValidSocket(socket)) ::close(socket);
 }
 
+SocketHandle openTcpSocketNoInherit() { return ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); }
+
+SocketHandle acceptNoInherit(SocketHandle socket) {
+    return ::accept4(socket, nullptr, nullptr, SOCK_CLOEXEC);
+}
+
 bool setNonBlocking(SocketHandle socket) {
     int const flags = ::fcntl(socket, F_GETFL, 0);
     return flags >= 0 && ::fcntl(socket, F_SETFL, flags | O_NONBLOCK) >= 0;
