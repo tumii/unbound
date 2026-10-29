@@ -200,14 +200,19 @@ void foldDamage(MatchStatsTracker& tracker, StatsStepInputs const& in, TickPoint
     }
 }
 
-/// \brief Step 3 of foldMatchStatsStep: marker-turret marks.
+/// \brief Step 3 of foldMatchStatsStep: marker-turret and wrist-laser marks.
 void foldSpotting(StatsMemory& memory, StatsStepInputs const& in) {
-    // ISSUE 26-10-28-11 wrist-laser marks credit no spotting
     for (DeployableState const& deployable : in.after.deployables) {
         if (!deployable.live.marked_agent.has_value()) continue;
         std::uint64_t const marked = *deployable.live.marked_agent;
         if (!isEnemy(in.match, deployable.spawn.owner, marked)) continue;
         memory.lives[marked].spotters.insert(deployable.spawn.owner);
+    }
+    for (PlayerState const& agent : in.after.agents) {
+        if (!agent.live.look.laser_mark.has_value()) continue;
+        std::uint64_t const marked = *agent.live.look.laser_mark;
+        if (!isEnemy(in.match, agent.spawn.agent_id, marked)) continue;
+        memory.lives[marked].spotters.insert(agent.spawn.agent_id);
     }
 }
 
