@@ -682,6 +682,11 @@ TEST(ConfigServerTest, PageRefreshesOnVisibilityChange) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("visibilitychange"), std::string::npos);
+        EXPECT_NE(page->find("addEventListener('focus'") == std::string::npos
+                      ? page->find("addEventListener(\"focus\"")
+                      : 0,
+                  std::string::npos)
+            << "a window focus listener";
     });
 }
 
