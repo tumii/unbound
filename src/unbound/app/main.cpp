@@ -1641,8 +1641,9 @@ int main(int argc, char** argv) {
             for (std::size_t s = 0; s < suit_open.size(); ++s) {
                 auto const suit = static_cast<unbound::suit::SuitType>(s);
                 suit_open[s] = unbound::ui::suitAllowedForTeam(
-                    view->match, funnel_team, suit,
-                    unbound::ui::bodiesInSuit(*view->others, funnel_team, suit));
+                    view->match,
+                    unbound::ui::localBodyTeam(view->local.has_body, view->local.state),
+                    funnel_team, suit, unbound::ui::bodiesInSuit(*view->others, funnel_team, suit));
             }
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
                 shell.funnel.join_funnel, view->match, config, shell.funnel.pending_loadout_index,

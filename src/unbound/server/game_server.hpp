@@ -654,6 +654,8 @@ class GameServer {
 
     /// \brief The k_match_state payload: mode and team count from modeRules(), the match phase,
     ///   phaseEndsNs(), teamScores(), roundIndex(), queue(), zoneOwners() and overtime();
+    ///   suit_cap_thirds from modeRules().suit_cap_thirds; team_population[t] =
+    ///   teamPopulation(match(), state(), t) for every t in [0, k_max_teams], saturated at 255;
     ///   mode_changes 0 (the host sets it).
     [[nodiscard]] MatchStateData matchStateData() const;
     StateHistory const& history() const { return m_history; }
