@@ -268,7 +268,9 @@ class Renderer2d final : public Renderer {
                              s.spawn_zone_veil);
         }
 
+        SDL_SetRenderScale(m_renderer, m_ui.scale, m_ui.scale);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_renderer);
+        SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
         if (m_screenshot_requested) {
             m_screenshot_requested = false;
             SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
