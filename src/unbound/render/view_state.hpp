@@ -279,8 +279,14 @@ struct HudState {
     ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
     ///   (`render::crosshairOffsetYPx`), 0 otherwise. The 3D backend fills it from its FrameScene
     ///   (`crosshair_launch_elevation_rad`); `buildHudState` leaves it 0. The rings drawn with the
-    ///   crosshair (overcharge, hurt) stay at the element's own anchor.
+    ///   crosshair (overcharge, hurt) stay at the element's own centre (crosshair_anchor_override).
     float crosshair_offset_y_px = 0.0f;
+    /// \brief Where the `crosshair` element centres this frame instead of its layout anchor, in
+    ///   logical px (render::crosshairCentre); std::nullopt = the anchor. The 2D backend sets it
+    ///   every frame to the mouse (window px / UiViewport::scale), the aim point of the slice
+    ///   view; the 3D backend and `buildHudState` leave it unset. `crosshair_offset_y_px` still
+    ///   applies on top, to the shapes only.
+    std::optional<render::HudPoint> crosshair_anchor_override;
     /// \brief Gates the free-floating "Player Debug" ImGui window (`drawPlayerDebugPanel`) in both
     ///   backends' `drawFrame`. The game passes its F3 debug state (hidden until F3, toggled with
     ///   the force widget); `tools/scene_viewer` sets it from `--debug-panel`. Defaults to true.

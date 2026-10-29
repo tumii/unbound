@@ -727,6 +727,16 @@ HudLayout parseHudLayout(std::array<std::string, 64> const& lines) {
     return layout;
 }
 
+HudPoint crosshairCentre(HudRect const& rect, std::optional<HudPoint> anchor_override) {
+    return anchor_override.value_or(HudPoint{.x = rect.x, .y = rect.y});
+}
+
+bool hasEnabledCrosshair(HudLayout const& layout) {
+    return std::ranges::any_of(layout.elements, [](HudElement const& e) {
+        return e.enabled && e.type == HudElementType::k_crosshair;
+    });
+}
+
 HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, float content_w,
                        float content_h) {
     bool const has_explicit_size = e.width > 0.0f && e.height > 0.0f;
