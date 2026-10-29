@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D16, O3
+Next: D22, O6
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -22,11 +22,20 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D14: Fixed my own PLAYTEST insertions from earlier in the run (P-HUD-22/23, P-CFG-25, P-MAP-33) that had landed between a step and its sub-bullets.
 - D15: Laser-spotting-stats' acceptance `rg 26-10-28-11 src docs` still finds `docs/reports/2026-10-28-match-scoring-series.md`; reports are history and keep the ID.
 
+- D16: Committed the developer's ready-but-uncommitted PLAN-quit-flow and PLAN-ui-scale-2d-and-highres to `main` so the worktrees branch with them; in ui-scale I replaced the stale "quit-flow in progress" parallel-work line with a note that its line numbers predate the quit flow.
+- D17: Merged quit-flow and ui-scale while `docs/plans/` had the planner's uncommitted edits (D5 rule); the branches touched no plan file.
+- D18: Quit-flow round 2: the reviewer's should-fix (the smoke test's HTTP client via host python3) could not be done: the tester role may not create the shared non-test helper header. Filed as issue 26-10-29-11 and merged on the reviewer's agreement; the regression is guarded hermetically by `platform` `socket_test`.
+- D19: Ran ui-scale's reviewer and art critic in parallel (both read-only) instead of one after the other.
+- D20: Ui-scale round 1 hid the cursor only when a crosshair group resolves, stricter than the plan's literal condition, to meet its acceptance criterion 8; the new header sentences (not advanced, out-of-range keeps the default, which 400 wins) were pinned by the tester in the same round.
+- D21: Left the stale `.git/config.lock` (2026-10-28 20:49, empty, read-only) alone; git warns on every branch delete.
 ## Open points for the developer
 
 - O1: `guidance/deviation-boom-blaster-push-only.md` still describes the boom blaster as push-only with a damage toggle; it now always deals 10 % of the blunt rule's hitpoints per push. The wording is yours to update (human-owned).
 - O2: The Windows build is unverified for windows-branch-intake (no Windows machine here): run P-WIN-05 (build with only `py.exe`, then `./play --configure`).
 
+- O3: `.git/config.lock` is stale (D21); delete it when no git process runs.
+- O4: Windows is unverified for quit-flow (`TrackedChild`, `openTcpSocketNoInherit`/`acceptNoInherit`; clang-tidy cannot see `windows.h` here) and for ui-scale's 2D path on Windows; fold into P-WIN-05.
+- O5: Three `worktree-agent-*` branches from earlier sessions remain (`a2aa7e849b5fbe2c9`, `a5221ce7ec4ba9cdf`, `aafe7bf045ed5da98`); I did not touch them.
 ## Plans
 
 ### attach-hum
@@ -85,6 +94,22 @@ MERGED f8be687, 504 tests + 2 smoke.
 
 Checklist: STATUS touched: build bullet (OS headers guarded), trims to stay under the cap; issues touched: nit-26-10-29-09 filed with link, 26-09-03-07 updated (Windows cross-compile gate still open); PLAYTEST touched: P-WIN-05; KEYS unchanged: no bindings; MAP touched: platform line (`socket_types.hpp`, `socket_os.hpp`); plan deleted; worktree and branch removed below; no journal.
 
+### quit-flow
+
+The Escape menu has a red "Quit game" with a confirm (host: joiners dropped), the finished tutorial saves `tutorial_completed` and offers Roam on / Quit, and the panel's red X quits it and stops every child it launched (TERM, 2 s, kill); the panel tab rereads disk on focus. Round 1 fixed panel sockets leaking into children (the start request hung for the child's life), round 2 moved that OS split into `platform`. Reviewer: mergeable; art critic: mergeable (taste: Quit scrolls with the menu, two different reds, the confirm and popup Quit buttons are not red).
+
+MERGED 69239a8, 505 tests + 2 smoke.
+
+Checklist: STATUS touched: tutorial, menus, browser panel bullets; issues touched: 26-08-04-06 and 26-10-18-06 rewritten, 26-10-29-10..13 filed with links; PLAYTEST touched: P-CFG-26/27, P-MOD-37/38; KEYS touched: completion popup Enter; MAP touched: launch, process, socket lines; plan deleted; worktree and branch removed; journals went with the worktree.
+
+### ui-scale-2d-and-highres
+
+The 2D backend draws ImGui at the UI render scale, the UI scale follows the square root of the resolution ratio times graphics `ui_scale_percent` (50..200, restart; wizard 75..150), and the 2D crosshair sits on the mouse with the OS arrow hidden while it draws. Round 1 added the missing `backend_2d -> hud_layout` rule line and the stricter cursor gate (D20). Reviewer: mergeable, nits; art critic: mergeable from 3D shots at four sizes (taste: settings window does not use the extra height, HUD small at 4K). Every 2D change is unphotographed and untested by design (P-HUD-24..26).
+
+MERGED ab63a19, 505 tests + 2 smoke.
+
+Checklist: STATUS touched: UI scale bullet, frame pacing trim; issues touched: nit-26-10-29-14 filed with links; PLAYTEST touched: P-HUD-24..28; KEYS unchanged: no bindings; MAP unchanged: headers modified only; plan deleted; worktree and branch removed; no journal.
+
 ## Points of attention
 
 - Gate output read through `tail` hides failures: `dependency-graph.sh` prints a FAIL line before its last PASS lines, and the render-fps-cap coder and reviewer both reported it green. Briefs now ask agents to grep the full output; the agent files' gate wording could say so.
@@ -93,3 +118,6 @@ Checklist: STATUS touched: build bullet (OS headers guarded), trims to stay unde
 - The scene viewer's `--camera free` is body-relative unless `--camera-frame world`; the first tutorial shots missed the wall because of it (now in STATUS).
 - A second `bazel` in a worktree while an agent builds there kills the server ("Socket closed"); shots wait for the agent.
 - Coders sometimes write the first test themselves (attach-hum); the tester audits it, which works, but the coder agent file could restate the rule.
+- From inside `EnterWorktree` the session cannot write the main checkout's `generated/` with the file tools, and `SendMessage` cannot resume an agent whose worktree the session stands in: keep scene scripts in the worktree's `generated/` and copy them over, and `ExitWorktree` before every resume.
+- The tester's path guard forbids non-test helper headers, so a shared test helper (a `testonly` library) needs a coder round.
+- A coder's hand-back can go missing after a resume; read the branch (`git log`) and run the gate yourself instead of waiting.
