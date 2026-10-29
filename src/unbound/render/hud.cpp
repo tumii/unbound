@@ -227,6 +227,7 @@ void drawProfilePanel(HudState const& hud_state, int display_w, int display_h) {
     render::ProfileWindowRect const rect = render::profileWindowRect(display_w, display_h);
     ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowCollapsed(true, ImGuiCond_Once);
     ImGui::Begin("Profile", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
     drawProfileSection("main", hud_state.main_profile.get());
     ImGui::Separator();
