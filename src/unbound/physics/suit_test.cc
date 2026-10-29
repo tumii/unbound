@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/entity.hpp"
@@ -258,7 +259,7 @@ std::array<double, 6> slopeSines() {
     std::array<double, 6> sines{};
     sines[0] = 0.0;
     for (std::size_t i = 0; i < k_interior_slope_degrees.size(); ++i) {
-        sines[i + 1] = std::sin(k_interior_slope_degrees[i] * M_PI / 180.0);
+        sines[i + 1] = std::sin(k_interior_slope_degrees[i] * std::numbers::pi / 180.0);
     }
     sines[5] = 1.0;
     return sines;
@@ -326,8 +327,9 @@ TEST(SkiTerminalSpeedTest, LessDragGivesAGreaterTerminalSpeedOnEverySlope) {
             for (std::size_t i = 1; i < by_drag_descending.size(); ++i) {
                 suit::SuitType const more = by_drag_descending[i - 1];
                 suit::SuitType const less = by_drag_descending[i];
+                // The contract orders only distinct drags.
                 if (suit::airDrag(suit::describe(more)) == suit::airDrag(suit::describe(less))) {
-                    continue;  // equal drag: the contract orders only distinct drags
+                    continue;
                 }
                 EXPECT_LT(skiTerminalSpeed(more, sine, omni), skiTerminalSpeed(less, sine, omni))
                     << suit::name(more) << " vs " << suit::name(less) << " sin " << sine;
