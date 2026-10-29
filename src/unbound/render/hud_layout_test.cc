@@ -2358,5 +2358,50 @@ TEST(HasEnabledCrosshairTest, EnabledNonCrosshairElementsOnlyCountAsNone) {
     EXPECT_FALSE(hasEnabledCrosshair(layout));
 }
 
+// -- the keymap element `keys` in the shipped file and the schema seed ------------------------
+
+HudElement const* keymapNamedKeys(HudLayout const& layout) {
+    for (HudElement const& e : layout.elements) {
+        if (e.type == HudElementType::k_keymap && e.name == "keys") return &e;
+    }
+    return nullptr;
+}
+
+void expectKeysElementPlacement(std::array<std::string, 64> const& lines) {
+    HudLayout const layout = parseHudLayout(lines);
+    EXPECT_TRUE(layout.errors.empty());
+    HudElement const* keys = keymapNamedKeys(layout);
+    ASSERT_NE(keys, nullptr);
+    EXPECT_TRUE(keys->enabled);
+    EXPECT_EQ(keys->anchor, HudAnchor::k_bottom);
+    EXPECT_EQ(keys->offset_x, 0.0f);
+    EXPECT_EQ(keys->offset_y, -60.0f);
+    EXPECT_EQ(keys->width, 414.0f);
+    EXPECT_EQ(keys->height, 92.0f);
+    EXPECT_EQ(keys->keyset, HudKeySet::k_auto);
+}
+
+TEST(KeymapElementTest, ShippedFileCarriesTheKeysElementBottomCentreAtNineByTwoSize) {
+    expectKeysElementPlacement(fileHudLines());
+}
+
+TEST(KeymapElementTest, SchemaSeedCarriesTheKeysElementBottomCentreAtNineByTwoSize) {
+    expectKeysElementPlacement(defaultHudLines());
+}
+
+TEST(KeymapElementTest, ShippedKeysRectIntersectsNoOtherSizedElementAt1280x720) {
+    HudLayout const layout = parseHudLayout(fileHudLines());
+    HudElement const* keys = keymapNamedKeys(layout);
+    ASSERT_NE(keys, nullptr);
+    HudRect const k = resolveHudRect(*keys, 1280.0f, 720.0f, 0.0f, 0.0f);
+    for (HudElement const& e : layout.elements) {
+        if (&e == keys || !e.enabled || e.width <= 0.0f || e.height <= 0.0f) continue;
+        HudRect const r = resolveHudRect(e, 1280.0f, 720.0f, 0.0f, 0.0f);
+        bool const overlap =
+            k.x < r.x + r.w && r.x < k.x + k.w && k.y < r.y + r.h && r.y < k.y + k.h;
+        EXPECT_FALSE(overlap) << "keys overlaps " << e.name;
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render

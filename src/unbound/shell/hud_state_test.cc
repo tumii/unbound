@@ -119,6 +119,31 @@ TEST(HudKeyLevelsFromActionLevelsTest, UnrelatedAttachActionYieldsAllFalse) {
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
 }
 
+TEST(HudKeyLevelsFromActionLevelsTest, ThrowMeleeWeaponFovAndTrajectoryActionsYieldAllFalse) {
+    for (InputAction const action :
+         {InputAction::k_throw, InputAction::k_melee_attack, InputAction::k_weapon_slot_1,
+          InputAction::k_fov_hold_in, InputAction::k_trajectory_preview}) {
+        SCOPED_TRACE(static_cast<int>(action));
+        ActionLevels levels{};
+        levels[static_cast<std::size_t>(action)] = true;
+        EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
+    }
+}
+
+TEST(HudKeyLevelsFromActionLevelsTest, TwoHeldActionsLightTheUnionOfTheirFields) {
+    ActionLevels levels{};
+    levels[static_cast<std::size_t>(InputAction::k_ski_down)] = true;
+    levels[static_cast<std::size_t>(InputAction::k_fire)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels),
+                              HudKeyLevels{.down = true, .ski = true, .fire = true}));
+
+    ActionLevels overlapping{};
+    overlapping[static_cast<std::size_t>(InputAction::k_up_jump)] = true;
+    overlapping[static_cast<std::size_t>(InputAction::k_jet)] = true;
+    EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(overlapping),
+                              HudKeyLevels{.up = true, .jump = true, .jet = true}));
+}
+
 // Lit by effect: a composite action lights every cap whose effect it includes.
 TEST(HudKeyLevelsFromActionLevelsTest, CompositeActionsLightEveryCapTheyFeed) {
     ActionLevels up_jump_levels{};
