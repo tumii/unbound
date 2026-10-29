@@ -30,16 +30,11 @@ tutorial::TutorialChannels TutorialFrontEnd::channels() {
 
 bool TutorialFrontEnd::update(SessionView const& view, TutorialFrameFacts const& facts,
                               std::string const& config_dir, GameConfig* config) {
-    tutorial::ShellEvents const events{m_name_confirmed,
-                                       m_popup_dismissed,
-                                       facts.view,
-                                       facts.key_names,
-                                       facts.loadout_screen_open,
-                                       facts.loadout_picks,
-                                       facts.pending_loadout,
-                                       facts.now_ns,
-                                       facts.third_port,
-                                       facts.third_ports_enabled};
+    tutorial::ShellEvents const events{
+        m_name_confirmed,    m_popup_dismissed,        false,
+        facts.view,          facts.key_names,          facts.loadout_screen_open,
+        facts.loadout_picks, facts.pending_loadout,    facts.now_ns,
+        facts.third_port,    facts.third_ports_enabled};
     m_name_confirmed.reset();
     m_popup_dismissed = false;
     tutorial::TutorialShellActions const actions = m_shell.update(view, events);

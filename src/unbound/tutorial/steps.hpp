@@ -665,7 +665,8 @@ inline constexpr std::array<Step, k_phase_count> k_steps = {{
      .rule = CompletionRule::k_never,
      .task_group = 9,
      .weapons = steps_detail::k_w4,
-     .spawn_slot = 2},
+     .spawn_slot = 2,
+     .popup = ui::TutorialPopupKind::k_complete},
 }};
 
 /// \brief True iff every row of k_steps sits at the index of its own phase.
