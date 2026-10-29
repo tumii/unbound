@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -233,6 +234,30 @@ struct SpoolState {
 [[nodiscard]] SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head,
                                       NanosecondI64 death_time, NanosecondI64 lead,
                                       std::optional<NanosecondI64> shot_time = std::nullopt);
+
+/// \brief The earliest recording time in [start, end], on the k_physics_tick_ns grid from
+///   `start`, at which `tick_at` reaches `tick` (tick_at(t) >= tick); `end` when it never does.
+/// \pre start <= end; `tick_at` is non-decreasing on [start, end].
+/// \detail `start` when tick_at(start) >= tick. Found by bisection over the grid times
+///   start + i * k_physics_tick_ns <= end: at most ceil(log2((end - start) / k_physics_tick_ns +
+///   1)) + 1 calls of `tick_at`. Pure apart from `tick_at`.
+[[nodiscard]] NanosecondI64 recordingTimeOfTick(
+    NanosecondI64 start, NanosecondI64 end, TickPoint tick,
+    std::function<TickPoint(NanosecondI64)> const& tick_at);
+
+/// \brief The highlight of `agent` at world tick `tick` over the live buffer [reader.start(),
+///   head], or nullopt when it cannot play.
+/// \pre reader.start() <= head when `reader.hasWorld()`.
+/// \detail nullopt when !reader.hasWorld(), tick < reader.worldAt(reader.start()).tick, or
+///   tick > reader.worldAt(head).tick (either of those worlds failing to decode also gives
+///   nullopt). Otherwise, with m = recordingTimeOfTick(reader.start(), head, tick, t ->
+///   reader.worldAt(t).tick) (a probe that fails to decode gives nullopt): nullopt when `agent`
+///   has a body neither in reader.worldAt(max(reader.start(), m - app::k_highlight_lead_ns)) nor
+///   in reader.worldAt(m) (a world that fails to decode counts as without it); else
+///   startKillCam(reader.start(), head, m, app::k_highlight_lead_ns, m).
+[[nodiscard]] std::optional<SpoolState> startHighlight(replay::ReplayReader& reader,
+                                                       NanosecondI64 head, std::uint64_t agent,
+                                                       TickPoint tick);
 
 /// \brief The recording time the round that killed the local player was fired, for a kill by
 ///   `killer` with `MatchEventData::detail` `kill_detail` that entered the buffer at `death_time`,
