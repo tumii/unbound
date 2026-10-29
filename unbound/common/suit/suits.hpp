@@ -17,7 +17,8 @@ namespace suit {
 
 /// \brief Every suit, indexed by \ref SuitType, ordered light, medium, heavy.
 /// \detail Invariants checked by static_assert next to the table: one entry per SuitType, keyed by
-///   index. For every row: mass, radius, energy, energy_regen_per_second and air_drag > 0;
+///   index. For every row: mass, radius, energy, energy_regen_per_second, air_drag and
+///   relative_air_drag > 0;
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
 ///   dash); thruster_count >= 1; slot_switch_duration > 0. The dash's share of the pool rises
 ///   strictly from light to medium to heavy (`a.dash_energy_cost * b.energy <
@@ -41,6 +42,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .thruster_count = 2,
          // relative air drag 1x the 2e-6/mm base
          .air_drag = 2e-6 / mm,
+         .relative_air_drag = 1,
          // no additional slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 0, .large = 0},
          .grenades = 3,
@@ -62,6 +64,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .thruster_count = 4,
          // relative air drag 2x the 2e-6/mm base
          .air_drag = 4e-6 / mm,
+         .relative_air_drag = 2,
          // an additional medium slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 0},
          .grenades = 4,
@@ -83,6 +86,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .thruster_count = 8,
          // relative air drag 4x the 2e-6/mm base
          .air_drag = 8e-6 / mm,
+         .relative_air_drag = 4,
          // a medium and a large slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 1},
          .grenades = 5,
@@ -96,7 +100,8 @@ static_assert(
     [] {
         for (SuitDescription const& d : k_suits) {
             if (d.mass <= 0.0 * kg || d.radius <= 0 * mm || d.energy <= 0 ||
-                d.energy_regen_per_second <= 0 || d.air_drag <= 0.0 / mm) {
+                d.energy_regen_per_second <= 0 || d.air_drag <= 0.0 / mm ||
+                d.relative_air_drag == 0) {
                 return false;
             }
             if (d.height <= 2 * d.radius) return false;
@@ -117,6 +122,33 @@ static_assert(
         return true;
     }(),
     "a heavier suit's dash takes a larger share of its pool");
+
+/// \brief The drag deceleration coefficient of relative drag 1 at `k_air_drag_reference_mass`:
+///   times speed times velocity it gives the drag deceleration.
+inline constexpr PerMilliMeterF64 k_air_drag_per_relative = 1.5e-6 / mm;
+
+/// \brief The mass at which relative drag 1 decelerates by exactly `k_air_drag_per_relative`
+///   (the light suit's mass).
+inline constexpr KilogramF64 k_air_drag_reference_mass = 100.0 * kg;
+
+/// \brief The drag deceleration coefficient of `row`:
+///   `k_air_drag_per_relative * (row.relative_air_drag * (k_air_drag_reference_mass / row.mass))`;
+///   `airDragAccel(airDrag(row), v)` (physics/entity.hpp) is the drag deceleration at `v`.
+/// \pre `row.mass > 0` and `row.relative_air_drag > 0` (table invariants).
+/// \detail `relative_air_drag` scales the drag *force* (area times drag coefficient); the
+///   deceleration is that force over the mass. So:
+///   - it is proportional to `relative_air_drag` at a fixed mass;
+///   - it is inversely proportional to `mass` at a fixed relative drag;
+///   - `airDrag(row) * row.mass / row.relative_air_drag` is the same for every row
+///     (`k_air_drag_per_relative * k_air_drag_reference_mass`);
+///   - a row of relative drag 1 at the reference mass gets exactly `k_air_drag_per_relative`
+///     (bit for bit).
+///   Always > 0. Pure, constexpr.
+[[nodiscard]] constexpr PerMilliMeterF64 airDrag(SuitDescription const& row) {
+    return k_air_drag_per_relative *
+           (static_cast<double>(row.relative_air_drag) *
+            (k_air_drag_reference_mass / row.mass).numerical_value_in(mp_units::one));
+}
 
 /// \brief All static properties of `t`.
 /// \pre `t` is `k_light`, `k_medium` or `k_heavy`; `k_count` or any other byte is undefined
