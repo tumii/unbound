@@ -1,7 +1,7 @@
 #include "src/unbound/shell/frame_pacing.hpp"
 
-#include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "gtest/gtest.h"
 #include "src/unbound/config/game_config.hpp"
@@ -9,7 +9,8 @@
 namespace unbound::shell {
 namespace {
 
-std::int64_t targetNs(double cap) { return std::llround(1e9 / cap); }
+// The documented rounding: 1e9 / cap + 0.5 truncated to whole ns (round half up).
+std::int64_t targetNs(double cap) { return static_cast<std::int64_t>(1e9 / cap + 0.5); }
 
 TEST(FramePacingTest, ZeroElapsedWaitsTheWholeTarget) {
     for (double const cap : {k_min_render_fps, 144.0, k_max_render_fps}) {
@@ -46,6 +47,15 @@ TEST(FramePacingTest, CapsOutsideTheRangeBehaveAsTheNearestBound) {
         EXPECT_EQ(frameWaitNs(0.0, elapsed), frameWaitNs(k_min_render_fps, elapsed));
         EXPECT_EQ(frameWaitNs(k_max_render_fps + 140.0, elapsed),
                   frameWaitNs(k_max_render_fps, elapsed));
+    }
+}
+
+TEST(FramePacingTest, ANonFiniteCapCountsAsTheTopBound) {
+    double const inf = std::numeric_limits<double>::infinity();
+    for (double const cap : {std::numeric_limits<double>::quiet_NaN(), inf, -inf}) {
+        for (std::int64_t const elapsed : {std::int64_t{0}, std::int64_t{1'000'000}}) {
+            EXPECT_EQ(frameWaitNs(cap, elapsed), frameWaitNs(k_max_render_fps, elapsed)) << cap;
+        }
     }
 }
 

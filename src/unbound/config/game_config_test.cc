@@ -2840,5 +2840,14 @@ TEST(GameConfigTest, MaxRenderFpsAcceptsBothBoundsAndRejectsAboveTheTop) {
     EXPECT_EQ(warnings.size(), 1u);
 }
 
+TEST(GameConfigTest, MaxRenderFpsNonFiniteKeepsTheDefaultWithOneNote) {
+    for (std::string const bad : {"nan", "inf", "-inf"}) {
+        std::vector<std::string> warnings;
+        GameConfig const config = parseGameConfig("max_render_fps = " + bad + "\n", &warnings);
+        EXPECT_EQ(config.max_render_fps, GameConfig{}.max_render_fps) << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
 }  // namespace
 }  // namespace unbound
