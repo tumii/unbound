@@ -418,6 +418,25 @@ TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
     expectDirNear(d.exhaust, Vec3<double>{-0.6, 0.0, -0.8});
 }
 
+// Unit directions (horizontal, straight up, straight down, vectored) and grid-stored ones a hair
+// off unit length: the exhaust is -normalized(jet_thrust_dir), so always unit.
+TEST(ThrusterDemandTest, JettingExhaustsAgainstEveryStoredDirection) {
+    for (Vec3<double> const dir :
+         {Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0},
+          Vec3<double>{0.0, 0.0, -1.0}, Vec3<double>{0.7071, 0.7071, 0.0},
+          Vec3<double>{-0.5774, 0.5774, 0.5774}}) {
+        PlayerState state;
+        state.live.body.jetting = true;
+        state.live.body.jet_thrust_dir = dir;
+        ThrusterDemand const d = thrusterDemand(state, AgentPresentation{}, k_level_board);
+        EXPECT_TRUE(d.lit);
+        expectDirNear(d.exhaust, normalized(dir) * -1.0);
+        EXPECT_NEAR(
+            d.exhaust.x * d.exhaust.x + d.exhaust.y * d.exhaust.y + d.exhaust.z * d.exhaust.z, 1.0,
+            1e-12);
+    }
+}
+
 TEST(ThrusterDemandTest, JettingWithZeroThrustDirectionExhaustsStraightDown) {
     PlayerState state;
     state.live.body.jetting = true;
