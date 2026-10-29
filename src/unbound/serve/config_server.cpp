@@ -1132,13 +1132,17 @@ std::optional<DetailLevel> detailLevelFromToken(std::string const& token) {
 /// \brief POST /setup/display: applies the display answers to the active set.
 SetupReply setupDisplay(std::string const& config_dir, std::string const& body) {
     std::optional<std::map<std::string, std::string>> const fields =
-        parseSetupBody(body, {"width", "height", "window_mode", "detail"});
-    if (!fields || fields->size() != 4) return badSetup();
+        parseSetupBody(body, {"width", "height", "window_mode", "detail", "ui_scale_percent"});
+    if (!fields || fields->size() != 5) return badSetup();
     std::optional<int> const width = parseSetupInt(fields->at("width"));
     std::optional<int> const height = parseSetupInt(fields->at("height"));
     std::optional<WindowMode> const mode = windowModeFromToken(fields->at("window_mode"));
     std::optional<DetailLevel> const detail = detailLevelFromToken(fields->at("detail"));
-    if (!width || !height || !mode || !detail) return badSetup();
+    std::optional<int> const ui_scale_percent = parseSetupInt(fields->at("ui_scale_percent"));
+    if (!width || !height || !mode || !detail || !ui_scale_percent) return badSetup();
+    if (*ui_scale_percent < k_min_ui_scale_percent || *ui_scale_percent > k_max_ui_scale_percent) {
+        return badSetup();
+    }
     if (*width < k_setup_min_width || *width > k_setup_max_width || *height < k_setup_min_height ||
         *height > k_setup_max_height) {
         return {.status = "400 Bad Request", .body = k_setup_display_range_text};
@@ -1146,7 +1150,7 @@ SetupReply setupDisplay(std::string const& config_dir, std::string const& body) 
     std::optional<std::string> const name = activePlayerSet(config_dir);
     if (!name) return noPlayerSelected();
     GameConfig const updated = applyDisplaySetup(loadGameConfigNamedSet(config_dir, *name), *width,
-                                                 *height, *mode, *detail);
+                                                 *height, *mode, *detail, *ui_scale_percent);
     return savedOrFailed(writeSetDomains(config_dir, *name, updated,
                                          {ConfigSection::k_graphics, ConfigSection::k_hud}));
 }

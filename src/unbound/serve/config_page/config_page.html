@@ -136,6 +136,12 @@ button.action:disabled { background:#333; color:#778; cursor:not-allowed; }
 <option value="medium" selected>medium</option>
 <option value="high">high</option>
 </select></div>
+<div class="row"><label>UI size</label><select id="setup-ui-scale">
+<option value="75">75 %</option>
+<option value="100" selected>100 %</option>
+<option value="125">125 %</option>
+<option value="150">150 %</option>
+</select></div>
 <button class="action" onclick="setupDisplayNext()">Next</button>
 </div>
 <div class="setup-step" id="setup-step-keys">
@@ -2669,7 +2675,8 @@ async function setupDisplayNext() {
     size = document.getElementById('setup-resolution').value.split('x').map(Number);
   }
   const body = 'width=' + size[0] + '\nheight=' + size[1] + '\nwindow_mode=' + mode +
-    '\ndetail=' + document.getElementById('setup-detail').value + '\n';
+    '\ndetail=' + document.getElementById('setup-detail').value +
+    '\nui_scale_percent=' + document.getElementById('setup-ui-scale').value + '\n';
   if ((await setupPost('/setup/display', body)) === null) return;
   showSetupStep('setup-step-keys');
 }
