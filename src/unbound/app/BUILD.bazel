@@ -815,10 +815,6 @@ cc_test(
     ],
 )
 
-# The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
-# own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
-# confirm button. Split out of main.cpp so
-# tools/scene_viewer submits the same windows the game does.
 # The end-of-match summary screen (ImGui) over ui:match_summary_layout.
 cc_library(
     name = "match_summary_screen",
@@ -847,6 +843,10 @@ cc_test(
     ],
 )
 
+# The shell's own ImGui windows that are neither a HUD layout element nor a menu module of their
+# own: the modal dim backdrop, the connecting box, the map-select funnel panel and the spawn
+# confirm button. Split out of main.cpp so
+# tools/scene_viewer submits the same windows the game does.
 cc_library(
     name = "shell_panels",
     srcs = ["shell_panels.cpp"],

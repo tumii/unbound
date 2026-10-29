@@ -518,13 +518,13 @@ void beginRouteFrame(RoutingState& state);
 ///   ToggleMatchSummary flips and CloseMatchSummary clears match_summary_focused); every other
 ///   context field stays as given. One route per event, same index.
 ///   Unlike the app, which rebuilds the whole context before every step, this form freezes every
-///   RouteContext field except panels.settings_open and panels.loadout_screen_open for the whole
-///   frame: app_mode, killcam_on, death_zoom_active, spawn_button_shown, body_waiting,
-///   killcam_skip_allowed, spawn_release_ready, over_hud_action, over_spawn_button (the same
-///   values for every event), relative_mouse, spectating, the playback, view, funnel and map
-///   flags, team_count, the window size, the binding sets and the other panel flags. A command
-///   that would change one of them (a kill-cam skip, MapKey, MapPress, ...) does not affect the
-///   later events' routes.
+///   RouteContext field except panels.settings_open, panels.loadout_screen_open and
+///   panels.match_summary_focused for the whole frame: app_mode, killcam_on, death_zoom_active,
+///   spawn_button_shown, body_waiting, killcam_skip_allowed, spawn_release_ready, over_hud_action,
+///   over_spawn_button (the same values for every event), relative_mouse, spectating, the playback,
+///   view, funnel and map flags, team_count, the window size, the binding sets and the other panel
+///   flags. A command that would change one of them (a kill-cam skip, MapKey, MapPress, ...) does
+///   not affect the later events' routes.
 [[nodiscard]] std::vector<EventRoute> routeEvents(RoutingState& state, FrameInputs const& in,
                                                   RouteContext const& context);
 

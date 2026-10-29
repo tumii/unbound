@@ -21,7 +21,8 @@ void observeMatchSummaries(MatchSummaryScreenState& state, SessionView const& vi
         state.map_name = view.session.map_name;
     }
     if (view.highlight.active || view.killcam.active ||
-        (view.replay_playback.active && view.replay_playback.live)) {
+        (view.replay_playback.active && view.replay_playback.live &&
+         !view.replay_playback.at_live)) {
         return;
     }
     bool const new_match = view.match_summary != nullptr &&

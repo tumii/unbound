@@ -27,8 +27,8 @@ constexpr float k_panel_max_height = 640.0f;
 constexpr float k_title_font_scale = 1.5f;
 /// \brief Scale of a player's accuracy line against the panel font.
 constexpr float k_accuracy_font_scale = 0.85f;
-/// \brief Height of the awards area in logical px.
-constexpr float k_awards_height = 150.0f;
+/// \brief The smallest height of the rows area in logical px; the awards area gives way below it.
+constexpr float k_rows_min_height = 60.0f;
 /// \brief Text colour of an absent player.
 constexpr ImVec4 k_absent_color{0.55f, 0.55f, 0.55f, 1.0f};
 /// \brief Distance of the highlight hint's baseline above the viewport's bottom edge, logical px.
@@ -179,8 +179,11 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
     ImGui::Separator();
 
     float const footer_height = ImGui::GetTextLineHeightWithSpacing() * 1.5f;
-    float const rows_height =
-        std::max(ImGui::GetContentRegionAvail().y - k_awards_height - footer_height, 60.0f);
+    float const awards_height =
+        (static_cast<float>(layout.awards.size()) * ImGui::GetFrameHeightWithSpacing()) +
+        (ImGui::GetStyle().WindowPadding.y * 2.0f);
+    float const rows_height = std::max(
+        ImGui::GetContentRegionAvail().y - awards_height - footer_height, k_rows_min_height);
     ImGuiWindowFlags const child_flags =
         focused ? ImGuiWindowFlags_None : ImGuiWindowFlags_NoInputs;
     if (ImGui::BeginChild("##summary_rows", ImVec2{0.0f, rows_height}, ImGuiChildFlags_None,
@@ -204,7 +207,7 @@ std::optional<HighlightPick> drawMatchSummaryScreen(
     ImGui::EndChild();
 
     ImGui::Separator();
-    if (ImGui::BeginChild("##summary_awards", ImVec2{0.0f, k_awards_height}, ImGuiChildFlags_None,
+    if (ImGui::BeginChild("##summary_awards", ImVec2{0.0f, awards_height}, ImGuiChildFlags_None,
                           child_flags)) {
         for (std::size_t i = 0; i < layout.awards.size(); ++i) {
             ui::SummaryAwardLine const& line = layout.awards[i];

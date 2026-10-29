@@ -177,7 +177,9 @@ struct FrameAssembly {
     app::ShellHudInputs hud;
     app::FrameSceneInput scene;
     SceneOverlays overlays;
-    bool ego_in_world = false;  ///< the ego's live body is part of the drawn world
+    /// The ego's live body is part of the drawn world: it has a body and neither a kill-cam nor a
+    /// highlight replay (SessionView::highlight.active) shows the recorded world.
+    bool ego_in_world = false;
     /// The K/M death prompt, when it shows (set by stepShell, never assembleFrame).
     std::optional<DeathPromptView> death_prompt;
 };

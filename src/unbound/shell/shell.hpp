@@ -142,7 +142,7 @@ struct FrameLabels {
     std::optional<ui::VoiceMenuView> voice_menu;
     /// The summary screen's tag to draw: MatchSummaryScreenState::shown when matchSummaryDrawn
     /// holds over this frame's gates (Tab held, settings, loadout screen, chat, app mode, the
-    /// after-death view), else null.
+    /// after-death view, a running highlight), else null.
     std::shared_ptr<MatchSummaryTag const> match_summary;
     bool match_summary_focused = false;  ///< MatchSummaryScreenState::focused
     /// Award highlights may start: not a replay session and the match phase is not k_live.

@@ -34,18 +34,17 @@ struct MatchSummaryScreenState {
 /// \brief Folds this frame's view into `state`, in order:
 ///   1. A `view.session.map_name` different from `state.map_name` resets the state to its default
 ///      and stores the name.
-///   2. A frame showing a highlight, a kill-cam or a live-buffer spool skips the rest (nothing else
-///   changes,
-///      `last_phase` included).
+///   2. A frame showing a highlight, a kill-cam or the spooled past of a live buffer skips the
+///      rest (nothing else changes, `last_phase` included).
 ///   3. A tag in `view.match_summary` / `view.map_summary` that is not sameSummary as
 ///      latest_match / latest_map replaces it; when either replaced, `shown` is the new tag (the
 ///      map one when both are new this frame) and `open` becomes true.
 ///   4. When `last_phase` is set and not k_live and `view.match.phase` is k_live, the screen
 ///      closes (open and focused false). `last_phase` then becomes `view.match.phase`.
 /// \detail Step 2's skip: `view.highlight.active`, `view.killcam.active`, or
-/// `view.replay_playback.active &&
-///   view.replay_playback.live`. A `--replay` view (playback active, not live) is observed. Step 3
-///   keeps `focused` as it was.
+///   `view.replay_playback.active && view.replay_playback.live && !view.replay_playback.at_live`.
+///   A live-buffer view at live (a watching spectator's live frames) and a `--replay` view
+///   (playback active, not live) are observed. Step 3 keeps `focused` as it was.
 void observeMatchSummaries(MatchSummaryScreenState& state, SessionView const& view);
 
 /// \brief The summary key: closed -> open and focused on the newer of latest_match / latest_map
