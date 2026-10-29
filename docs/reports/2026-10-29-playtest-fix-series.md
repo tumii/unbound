@@ -1,6 +1,6 @@
 # Run log: post-playtest fix series (2026-10-29)
 
-Next: D9, O2
+Next: D11, O2
 
 Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage, tutorial-course-tweaks, render-fps-cap; further plans as the developer marks them ready.
 
@@ -14,6 +14,8 @@ Plans, in merge order: attach-hum, playtest-ui-quick, boom-blaster-range-damage,
 - D6: Playtest-ui-quick's art-critic should-fix (no classic-map shot) closed by one `katabatic_t2` shot I looked at (small structures, no glow) and the `_t2` map named in P-HUD-23; its two contrast notes appended to issue 26-09-05-02 (d).
 - D7: Boom-blaster round 1 was comments and Doxygen only (history wording in a test comment, the damage share named instead of "a tenth", a reflowed `\pre`); not re-reviewed, not counted against the budget.
 - D8: No art-critic pass on boom-blaster-range-damage: no render code changed; the longer, larger wave is covered by P-WPN-30.
+- D9: Tutorial-course-tweaks round 1 closed a confirmed contract gap (the boom blaster popup names the row's range in whole metres, rounded down: Doxygen in `tutorial_view.hpp` and `director.hpp`, pinned by the tester) plus a BUILD comment and reflows; headers, comments and one test only, not counted against the budget, not re-reviewed.
+- D10: Closed issue 26-10-25-15 (should the key walkthrough ask the unbound keys): the walkthrough is gone, and its only code link went with `key_picker.cpp`.
 
 ## Open points for the developer
 
@@ -44,3 +46,11 @@ The boom blaster flies 35 m (end radius 2.25 m, same growth per metre) and every
 MERGED 6f63018, 502 tests + 2 smoke.
 
 Checklist: STATUS touched: replay format, re-applied rules, boom blaster bullet, server keys, broadcasts; issues touched: nit-26-10-29-07 filed with link; PLAYTEST touched: P-WPN-30 rewritten (35 m, 10 %), P-WPN-33 deleted (its key is gone); KEYS unchanged: no bindings; MAP unchanged: headers modified only; plan deleted; worktree and branch removed below; no journal.
+
+### tutorial-course-tweaks
+
+The tutorial's "Set up your keys" step and the whole in-game key walkthrough are gone (`k_view_first` leads to `k_balcony`; `app:key_picker` and every shell gate for it removed), leg A keeps one flying wall (the west one, 5 m longer at each end), and the boom blaster booth raises a BOOM BLASTER popup naming the row's range. Reviewer: one must-fix (the popup range had no header promise or test), closed in round 1 (D9); nits on two 5 m literals from the plan in `map_test`. Art critic: one clean wall, mergeable; taste: from the roof the wall is seen nearly edge-on and lines up with pillar A, and from above its lower edge seems to sit on the terrain (both the plan's placement). Popup unphotographed (P-MAP-33).
+
+MERGED e273ce1, 501 tests + 2 smoke.
+
+Checklist: STATUS touched: tutorial bullet (no keys step, one leg A wall, boom blaster popup); issues touched: 26-10-25-15 deleted (D10); PLAYTEST touched: P-MAP-33 added, P-MOD-27 leg A line points to it, loadout screen (L) in the armory step; KEYS unchanged: no binding named the walkthrough; MAP touched: `shell_state` latches, `key_picker.hpp` removed from app; plan deleted; worktree and branch removed below; no journal.

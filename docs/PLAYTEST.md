@@ -607,12 +607,12 @@ Settings: `--host` with `bots = 4`, `respawn_delay_s = 3`, `kill_cam = true`, `s
 - P-MOD-26 Tutorial signs (tutorial from k_roof, 3D, 720p and 1080p):
   - On the roof: a big A high above pillar A (look up about 36 degrees), glowing; the target box's edges glow. At pillar A, A turns black and B glows blue (Wrong: letters missing, all glowing; Over: glow hiding the pillar). Do you find the A without being told to look up (issue 26-10-27-10 (g))?
   - The pipe: an F over its middle glows during the pipe steps.
-  - Armory: each booth's name is readable from about 15-20 m (not from the hall entrance; issue 26-10-27-10 (f)); at a booth the stand shows its numbers; they match the loadout screen (N).
+  - Armory: each booth's name is readable from about 15-20 m (not from the hall entrance; issue 26-10-27-10 (f)); at a booth the stand shows its numbers; they match the loadout screen (L).
   - Medium armour booth: suit numbers (armor, energy, ...). Ground and west-line tags: none overlapping.
 - P-MOD-27 Tutorial course fixes (`./play --tutorial`, 3D, 1280x720 and 1920x1080):
   - From leg B on, die 10 times (fall, K). After each respawn the HUD weapon rows and the held weapons match what fires (Wrong: melee-only rows and empty hands while rounds fly).
   - Letters: on the roof the A glows the goal box blue; at pillar A the A turns black, B glows blue, C-F stay white; after the armory every letter is black (Wrong: white glow, done letters still white; Over: black letters invisible against the sky -- say whether they still read as letters at night).
-  - Leg A: two walls, first on the east, second on the west, overlapping; light, then medium and heavy (M): chain them to pillar A (Wrong: a gap you cannot bridge; say whether the overlap feels long enough).
+  - Leg A: see P-MAP-33.
 - P-MOD-28 Tutorial armory gallery (`./play --tutorial` to k_booths, 3D, 1280x720 and 1920x1080; light, then heavy via M):
   - Walk over every kind of booth: no bump, no launch; each shows a gold outline on the floor and a turning model: grenades as balls, hover mines as discs, ground mines, protector, marker and hook as their models (Wrong: an empty booth; Over: outlines that glare from across the hall). Judge the size of the placed and hover models.
   - Floors: each sized floor starts with its armour on the east; the top floor has no ball launcher. Ground: the 4 x 5 grid under the medium floor reads by column (payload) and row (chassis); melee and lance in front; the west wall line from protector to the arm guns, tags readable facing the hall; each arm gun's tag reads "UTILITY ARM:" above its name, no other tag has that line.
@@ -860,6 +860,10 @@ Build first: `bazel build //...`.
   - Crater: ride the inner wall all the way round at about 60, 90 and 120 m in both directions, light and heavy: never lifted onto the rim or a ledge without flying there (Wrong: any teleport).
 - P-MAP-31 SW house niche from outside (`/map tutorial`, roam, 3D): the alcove reads as a small box on the house's north face at about 35 m, not as a hole in the wall; no sky gap around the pipe's extension inside.
 - P-MAP-32 Drop spawn bands (`./play --host`, `/map drop`, join team 1): the map-select view shows the whole southern cap of the circle as your zone, team 2's northern cap opposite; clicking anywhere inside spawns you there on the water or a tower top (Wrong: small discs only, a zone running past the boundary wall, spawning inside terrain). Say whether the corner towers, whose centres sit just outside the band's arc, are easy to pick.
+- P-MAP-33 Tutorial course tweaks (`./play --tutorial`, 3D, light suit):
+  - After the first-person step the next task is the balcony; no key dialog appears (Wrong: a "Set up your keys" step or dialog).
+  - Leg A from the roof edge: one wall floats north of the roof, left of the direct line to pillar A, reaching alongside it. Hold down + forward against its east face: the lock holds along the whole wall and you can land on A; repeat with the heavy (roof pillar, K). Wrong: two walls, or a light suit with full energy cannot reach the wall from the roof. Over-corrected: the wall touches or blocks pillar A.
+  - Armory, as heavy: step onto the boom blaster booth. Correct: a BOOM BLASTER popup naming the range (35 m); dismissing works after 1 s; the booth again shows nothing. Fire at your feet: boom jump as the popup says.
   - Team 2 likewise in the north. `/mode tdm` with bots: bots spawn spread across their band, not stacked.
 - P-PERF-01 Live Profile window.
   - Settings: server cfg `map_path = maps/skatepark.fpsmap`, `bots = 8`; graphics windowed at `window_width = 1280`, `window_height = 720`, then again at 1920x1080. Run `./play --play`, spawn, press F3.
