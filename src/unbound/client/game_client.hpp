@@ -41,8 +41,9 @@ struct PredictedTick {
 ///   ahead of the authoritative server, then reconciles on each snapshot by rolling back to it and
 ///   replaying the client's own logged controls and actions forward.
 /// \detail Every other agent is predicted with default controls and an empty action list between
-///   snapshots, so a remote never fires, switches or dashes in prediction. Headless (no SDL) so
-///   it's unit-testable and the app can wrap it.
+///   snapshots, so a remote never fires, switches, dashes or jets in prediction; its replicated
+///   look, jet bit and jet direction are carried from the newest snapshot instead (state()).
+///   Headless (no SDL) so it's unit-testable and the app can wrap it.
 /// \todo ISSUE 26-09-02-07 Unified simulation buffer and future positioning (design note)
 class GameClient {
    public:
@@ -51,7 +52,8 @@ class GameClient {
     ///   must start from the same state) -- in practice the Welcome, which carries every agent's
     ///   loadout: the loadout of every agent in `initial` is remembered as if setAgentLoadout had
     ///   been called for it. `local_agent_id` is the server-assigned id of the agent this client
-    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on.
+    ///   controls. Authored actions get consecutive seqs from `first_action_seq` on. `initial` is
+    ///   also the carry source of state() until the first applySnapshot.
     /// \pre `first_action_seq > 0`.
     GameClient(GameMap map, std::uint64_t local_agent_id, WorldState initial,
                std::size_t input_log_capacity, std::uint64_t first_action_seq = 1);
@@ -74,7 +76,8 @@ class GameClient {
     ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
     ///   per-agent debug samples (see stepWorld's `debug_out`). `melee_swings` = the step's
     ///   `WorldStepEvents::melee_swings` with owner == the local agent id. Reconciliation replays
-    ///   inside applySnapshot report none.
+    ///   inside applySnapshot report none. After the step, every remote agent carries its look,
+    ///   jet bit and jet direction from the carry source (state()).
     /// \todo ISSUE 26-07-03-02 Roll back rejected predicted placements
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
@@ -112,9 +115,9 @@ class GameClient {
     ///   (server-truth correction). When false (lean snapshot), projectiles and explosions
     ///   are preserved from the client's predicted state so own predicted shots survive across
     ///   lean applies; deployables are the snapshot's (plus the own placements the replay
-    ///   re-creates), as after a full snapshot. After every replayed step, every remote agent's
-    ///   `look.laser_mark` is reset to its value in `authoritative` (empty for an agent absent
-    ///   from it); only the local agent's mark is the replay's own.
+    ///   re-creates), as after a full snapshot. `authoritative` becomes the carry source of
+    ///   state() before the first replayed step, and after every replayed step every remote agent
+    ///   carries its look, jet bit and jet direction from it (state()).
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received);
 
@@ -134,14 +137,24 @@ class GameClient {
     ///   `SessionRules::friendly_fire`.
     void setMatchOverride(bool friendly_fire);
 
-    /// \brief The predicted world: the last snapshot advanced by the replayed and predicted
-    ///   local ticks.
-    /// \detail Remote agents step with default controls, so their laser would read as not shown;
-    ///   every remote agent's `look.laser_mark` is therefore the one of the last applied snapshot
-    ///   (empty for an agent absent from it), carried through every predicted and replayed tick.
-    ///   Before any snapshot has been applied, state() holds the constructor's `initial` world
-    ///   with its marks as given until the first predict(), which clears every remote mark. Only
-    ///   the local agent's mark is predicted by stepWorld.
+    /// \brief The predicted world: the last snapshot advanced by the replayed and predicted local
+    ///   ticks, with every remote agent's look, jet bit and jet direction as the server last sent
+    ///   them.
+    /// \detail The carry source is the `authoritative` world of the newest applySnapshot call, or
+    ///   the constructor's `initial` before the first. After every predict() step and every
+    ///   replayed step of applySnapshot, each agent of state() whose `agent_id` differs from
+    ///   localAgentId() and that the carry source holds under the same `agent_id` gets that source
+    ///   agent's whole `live.look` (view_yaw, view_pitch, aim_target, laser_on, large_laser_off,
+    ///   laser_warmup_ns, laser_mark), its `live.body.jetting` and its `live.body.jet_thrust_dir`,
+    ///   unchanged. Without this, remotes step with default controls and would read as view yaw 0,
+    ///   level pitch, no aim target, laser off, not jetting and no jet direction.
+    /// \detail A remote the carry source does not hold keeps what stepWorld produced. The local
+    ///   agent's look, jet bit and jet direction are always its own prediction's (from its own
+    ///   controls), never the carry source's.
+    /// \detail The carry never changes motion: every other field of a remote (body position,
+    ///   velocity, grounded, ski and attach state, vitals, slots, arm, grapple, melee) is exactly
+    ///   what stepping the same worlds with that remote on default controls and no actions gives.
+    ///   Right after construction, before any predict(), state() is `initial` as given.
     WorldState const& state() const { return m_world; }
 
     /// \brief The world of the newest applySnapshot call as passed in (before the reconciliation
@@ -197,9 +210,12 @@ class GameClient {
     // setMatchOverride.
     void applyMatchOverride();
 
-    // Sets every remote m_world agent's look.laser_mark to its value in m_last_authoritative
-    // (empty when absent or before the first snapshot) -- see state().
-    void applyRemoteLaserMarks();
+    // Clears m_carried and fills it from every agent of `source` but the local one -- see state().
+    void rememberCarried(WorldState const& source);
+
+    // Writes the carried look, jet bit and jet direction into every remote m_world agent that
+    // m_carried holds; others are untouched -- see state().
+    void applyCarriedRemotes();
 
     // Writes every remembered loadout into the m_world agent with the same id -- see
     // setAgentLoadout.
@@ -247,6 +263,14 @@ class GameClient {
     // Every agent's loadout as the Welcome and k_agent_loadouts delivered it (agent id ->
     // loadout); see setAgentLoadout.
     std::unordered_map<std::uint64_t, AgentLoadout> m_loadouts;
+    // A remote agent's replicated values that state() carries over its default-control steps.
+    struct CarriedRemote {
+        AgentLook look;
+        bool jetting = false;
+        Vec3<double> jet_thrust_dir{};
+    };
+    // The carry source (agent id -> carried values), the local agent excluded; only looked up.
+    std::unordered_map<std::uint64_t, CarriedRemote> m_carried;
 };
 
 }  // namespace unbound

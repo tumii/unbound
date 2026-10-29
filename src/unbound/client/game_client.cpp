@@ -22,6 +22,7 @@ GameClient::GameClient(GameMap map, std::uint64_t local_agent_id, WorldState ini
       m_next_action_seq(first_action_seq) {
     for (PlayerState const& agent : m_world.agents)
         m_loadouts[agent.spawn.agent_id] = agent.spawn.loadout;
+    rememberCarried(m_world);
 }
 
 void GameClient::setAgentLoadout(std::uint64_t agent_id, AgentLoadout const& loadout) {
@@ -63,7 +64,7 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
                                 /*timing_out=*/nullptr, &events, debug_out);
     m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
     m_world = std::move(next);
-    applyRemoteLaserMarks();
+    applyCarriedRemotes();
     notePredictedDamage(events, m_world.tick);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
@@ -148,18 +149,25 @@ void GameClient::applyMatchOverride() {
     m_world.rules.friendly_fire = m_match_override->friendly_fire;
 }
 
-void GameClient::applyRemoteLaserMarks() {
+void GameClient::rememberCarried(WorldState const& source) {
+    m_carried.clear();
+    for (PlayerState const& agent : source.agents) {
+        if (agent.spawn.agent_id == m_local_agent_id) continue;
+        m_carried[agent.spawn.agent_id] =
+            CarriedRemote{.look = agent.live.look,
+                          .jetting = agent.live.body.jetting,
+                          .jet_thrust_dir = agent.live.body.jet_thrust_dir};
+    }
+}
+
+void GameClient::applyCarriedRemotes() {
     for (PlayerState& agent : m_world.agents) {
         if (agent.spawn.agent_id == m_local_agent_id) continue;
-        std::optional<std::uint64_t> mark;
-        if (m_last_authoritative.has_value()) {
-            auto const it =
-                std::ranges::find_if(m_last_authoritative->agents, [&](PlayerState const& other) {
-                    return other.spawn.agent_id == agent.spawn.agent_id;
-                });
-            if (it != m_last_authoritative->agents.end()) mark = it->live.look.laser_mark;
-        }
-        agent.live.look.laser_mark = mark;
+        auto const it = m_carried.find(agent.spawn.agent_id);
+        if (it == m_carried.end()) continue;
+        agent.live.look = it->second.look;
+        agent.live.body.jetting = it->second.jetting;
+        agent.live.body.jet_thrust_dir = it->second.jet_thrust_dir;
     }
 }
 
@@ -173,6 +181,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
         saved_explosions = std::move(prior.explosions);
     }
     m_world = authoritative;
+    rememberCarried(authoritative);
     applyLoadouts();
     // Re-assert the session's movement mode before replaying: a deserialized
     // snapshot's constraint always reads clamped (deliberately not
@@ -230,7 +239,7 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                     m_map, /*timing_out=*/nullptr, &events);
         m_presentation = foldWorldPresentation(m_presentation, m_world, next, events);
         m_world = std::move(next);
-        applyRemoteLaserMarks();
+        applyCarriedRemotes();
         notePredictedDamage(events, m_world.tick);
     }
     if (!full) {
