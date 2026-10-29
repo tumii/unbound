@@ -82,9 +82,10 @@ struct RoundOrigin {
 
 /// \brief What foldMatchStatsStep remembers of one agent's current life.
 struct LifeRecord {
-    std::set<std::uint64_t> damagers;           ///< enemies that dealt > 0 damage this life
-    std::set<std::uint64_t> carrier_damagers;   ///< enemies that did so while it carried a flag
-    std::set<std::uint64_t> spotters;           ///< marker owners that marked it this life
+    std::set<std::uint64_t> damagers;          ///< enemies that dealt > 0 damage this life
+    std::set<std::uint64_t> carrier_damagers;  ///< enemies that did so while it carried a flag
+    std::set<std::uint64_t> spotters;  ///< enemies whose marker turret or wrist laser marked
+                                       ///< it this life
     std::set<std::uint64_t> spotters_credited;  ///< spotters already credited for this life
     bool carried_flag = false;                  ///< grabbed a flag of another team this life
 };
