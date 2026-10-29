@@ -46,6 +46,7 @@ Two mechanisms exist:
 | Respawn key: suicide while alive (immediate zoom-out, no spawn screen); while dead, in the kill-cam, the death zoom or held in the capsule, requests the release on your remembered spot (latched until the body is ready) | `bind_respawn` | K |
 | Open the map/spawn screen, from every state (never gated in a kill-cam or the death zoom); alive and not held it opens the non-destructive re-pick | `bind_map` | M |
 | Open the loadout screen (nine loadouts; owns the keyboard, releases mouselook), in play or on the map screen | `bind_loadout_screen` | L |
+| Match summary: a passive screen opens itself at a match or map end; the key focuses it (passive -> focused), closes it (focused -> closed) or reopens the newest summary focused. Escape closes a focused screen. A click on a replayable award plays its highlight; during a highlight Escape, N or a left click returns to the summary | `bind_match_summary` | N |
 | Chat (all) / chat (team) | `bind_chat` / `bind_chat_team` | Y / U |
 | Screenshot | `bind_screenshot` | PrintScreen |
 | Time scale faster / slower by 5 % of normal (max 400 %, min 5 %); local sessions only | `bind_time_faster` / `bind_time_slower` | Keypad + / Keypad - |
