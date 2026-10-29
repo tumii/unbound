@@ -23,8 +23,8 @@ inline constexpr char const* k_spectate_key_hint = "F8";
 /// \brief The loadout step's own keys: pick one of the nine named loadouts.
 inline constexpr char const* k_loadout_keys_hint = "1-9";
 /// \brief Opens the full loadout editor (app/loadout_screen.hpp), named on the loadout step's
-///   prompt as the second (aside) offer.
-inline constexpr char const* k_loadout_screen_key_hint = "N";
+///   prompt as the second (aside) offer: the shipped default of bind_loadout_screen.
+inline constexpr char const* k_loadout_screen_key_hint = "L";
 /// The spawn-confirm key, named on the spawn step's prompt.
 inline constexpr char const* k_spawn_confirm_key_hint = "Enter";
 /// \brief The auto-join key (F5 / the Auto button), named on the team step's prompt.
