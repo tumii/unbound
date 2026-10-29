@@ -102,8 +102,10 @@ class TutorialShell {
     ///   what happens (quit_game set, kind dismissed once). An ignored popup_quit (no popup, a kind
     ///   that does not offer quit, before the min-open time, outside the tutorial) changes
     ///   nothing. write_completion is decided in the same call as quit_game, so a call that fires
-    ///   both reports both. The k_complete popup is in the same view as the first `completed`, so
-    ///   write_completion fires no later than the first update that reports that popup.
+    ///   both reports both. write_completion fires on the first view with `completed`; that view
+    ///   reports the k_complete popup unless an earlier popup is still queued, in which case
+    ///   k_complete is reported later, so write_completion always fires no later than the first
+    ///   update that reports that popup.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
     /// \brief Takes an existing player set's name as the tutorial's answered name, so the name

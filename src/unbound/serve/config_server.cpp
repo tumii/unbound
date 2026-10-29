@@ -1257,9 +1257,34 @@ bool isReplayFileName(std::string_view name) {
            name.find("..") == std::string_view::npos;
 }
 
+namespace {
+
+/// \brief The socket type flags the panel's listening socket is created with: SOCK_STREAM, plus
+///   SOCK_CLOEXEC on POSIX so a launched child never inherits it (Windows children inherit no
+///   handles anyway).
+constexpr int panelStreamType() {
+#ifdef _WIN32
+    return SOCK_STREAM;
+#else
+    return SOCK_STREAM | SOCK_CLOEXEC;
+#endif
+}
+
+/// \brief Accepts the next connection on `listen_fd`; on POSIX the accepted socket is
+///   close-on-exec (accept4 with SOCK_CLOEXEC).
+platform::SocketHandle acceptPanelConnection(platform::SocketHandle listen_fd) {
+#ifdef _WIN32
+    return ::accept(listen_fd, nullptr, nullptr);
+#else
+    return ::accept4(listen_fd, nullptr, nullptr, SOCK_CLOEXEC);
+#endif
+}
+
+}  // namespace
+
 ConfigServer::ConfigServer(std::uint16_t port) {
     platform::initSockets();
-    m_listen_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    m_listen_fd = ::socket(AF_INET, panelStreamType(), 0);
     if (!platform::isValidSocket(m_listen_fd)) fail("socket");
     int const on = 1;
     ::setsockopt(m_listen_fd, SOL_SOCKET, SO_REUSEADDR, platform::sendBuffer(&on),
@@ -1291,7 +1316,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
     replay_panel.replays_dir = replays_dir;
     replay_panel.maps_dir = maps_dir;
     while (true) {
-        platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
+        platform::SocketHandle const fd = acceptPanelConnection(m_listen_fd);
         if (!platform::isValidSocket(fd)) {
             if (platform::lastSocketError() == platform::SocketError::k_interrupted) continue;
             return;  // listen socket broke
