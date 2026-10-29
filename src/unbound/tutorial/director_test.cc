@@ -3568,5 +3568,28 @@ TEST(TutorialDirectorArmoryTest, SmokeShockGrenadeThenArmGunThenTheVolcanoTakesT
     EXPECT_EQ(h.director.takeTutorLines().size(), 1U);
 }
 
+// Entering k_done raises the k_complete popup in the same afterTick that first reports completed;
+// no earlier phase raises it.
+TEST(TutorialDirectorTest, TheFirstCompletedViewCarriesTheCompletePopup) {
+    Harness h;
+    h.tick();
+    for (int guard = 0; guard < 64 && !h.director.view().completed; ++guard) {
+        std::optional<ui::TutorialPopup> const& popup = h.director.view().popup;
+        EXPECT_FALSE(popup.has_value() && popup->kind == ui::TutorialPopupKind::k_complete)
+            << "phase " << static_cast<int>(h.director.phase());
+        // The shell dismisses each teaching popup it is shown, as a player would.
+        if (popup.has_value()) {
+            h.app_state.popups_dismissed[static_cast<std::size_t>(popup->kind)] = true;
+        }
+        completeActivePhase(h);
+    }
+    ui::TutorialView const& view = h.director.view();
+    ASSERT_TRUE(view.completed);
+    ASSERT_TRUE(view.popup.has_value());
+    EXPECT_EQ(view.popup->kind, ui::TutorialPopupKind::k_complete);
+    EXPECT_FALSE(view.popup->title.empty());
+    EXPECT_FALSE(view.popup->body.empty());
+}
+
 }  // namespace
 }  // namespace unbound::tutorial
