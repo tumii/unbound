@@ -973,6 +973,28 @@ TEST_F(FunnelTest, ConfirmRespawnWithAnAllowedPendingLoadoutPublishes) {
     EXPECT_FALSE(m_funnel.loadout_notice.has_value());
 }
 
+TEST_F(FunnelTest, ChooseLoadoutWithoutATeamPickInADuelDoesNotRefuseAClosedSuit) {
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
+    ASSERT_FALSE(m_funnel.join_funnel.team.has_value());
+    EXPECT_TRUE(
+        chooseLoadout(m_funnel, m_death, *view, 1, defaultLoadout(suit::SuitType::k_light)));
+    EXPECT_EQ(m_funnel.pending_loadout.suit, suit::SuitType::k_light);
+}
+
+TEST_F(FunnelTest, ConfirmRespawnWithoutATeamPickInADuelShowsNoSuitFullNotice) {
+    m_funnel.pending_loadout = defaultLoadout(suit::SuitType::k_light);
+    auto view = freshView();
+    view->match.suit_cap_thirds = {0, 3, 0};
+    view->match.team_count = 2;
+    ASSERT_FALSE(m_funnel.join_funnel.team.has_value());
+    confirmRespawn(m_funnel, m_screen, m_death, m_in, m_context, k_in_one,
+                   ui::directionTowardMapCentre(k_in_one), m_ids, m_requests);
+    EXPECT_FALSE(m_funnel.loadout_notice.has_value() &&
+                 m_funnel.loadout_notice->text == app::suitFullText(suit::SuitType::k_light));
+}
+
 TEST_F(FunnelTest, PublishedSpawnCarriesThePendingLoadout) {
     walkToSpawnStep();
     (void)chooseLoadout(m_funnel, m_death, *m_in.view, 2, defaultLoadout(suit::SuitType::k_heavy));
