@@ -47,6 +47,13 @@ class GpuContext {
     ///   `ImGui_ImplSDLRenderer3_NewFrame()` in the 2D path.
     void newFrame();
 
+    /// \brief Sets the swapchain's present mode for `vsync` (see Renderer::setVsync): VSYNC when
+    ///   `vsync`, else MAILBOX, else IMMEDIATE, whichever the window supports first, else VSYNC;
+    ///   SDR composition. On failure prints `[render] present mode change failed: <SDL error>` and
+    ///   keeps the previous mode.
+    /// \pre No swapchain texture acquired and not yet submitted.
+    void setVsync(bool vsync);
+
     /// \brief Callback recording scene geometry inside the scene pass (HDR colour target of
     ///   k_scene_color_format plus k_depth_format depth), after its clear. Receives the active
     ///   command buffer (for pushing uniforms) and render pass (for binding pipelines/buffers and

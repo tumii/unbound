@@ -311,6 +311,8 @@ class Renderer3d final : public Renderer {
 
     [[nodiscard]] bool supportsMouselook() const override { return true; }
 
+    void setVsync(bool vsync) override { m_gpu->setVsync(vsync); }
+
     void beginFrame() override {
         m_gpu->newFrame();
         ImGui_ImplSDL3_NewFrame();
