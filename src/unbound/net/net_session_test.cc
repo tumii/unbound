@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -19,6 +20,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/score_rules.hpp"
+#include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/types.hpp"
 #include "unbound/common/units.hpp"
@@ -2658,6 +2660,86 @@ TEST(NetSessionTest, MapChatCommandPrivatelyRepliesAndTheAppliedChangeReachesBot
     }
     ASSERT_TRUE(client_session_map.has_value()) << "the client was never told about the new map";
     EXPECT_EQ(*client_session_map, host.serverInfo().map_name) << "both ends must agree on the map";
+}
+
+// Agent A looks a quarter turn round with a raised pitch and jets forward; joiner B, predicting A
+// on default controls, still reads A's look, jet bit and jet direction from the newest snapshot it
+// applied -- and reads A as not jetting once a snapshot says so.
+TEST(NetSessionTest, AJoinerSeesARemotesLookJetBitAndJetDirectionFromTheNewestSnapshot) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    server.setConstraint(freeHeading());
+    std::uint64_t const a = server.addAgent(makeAgent(0.0, 5000.0));
+    std::uint64_t const b = server.addAgent(makeAgent(-3000.0, 5000.0));
+    GameClient client_b(map, b, server.state(), 512);
+    client_b.setConstraintOverride(freeHeading());
+    LoopbackLink link_b;
+
+    std::int64_t last_b = -1;
+    std::optional<PlayerState> a_in_newest;  // A as the newest snapshot B applied holds it
+    auto pull = [&] {
+        for (auto const& [from, dg] : link_b.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last_b) {
+                client_b.applySnapshot(snap);
+                last_b = toNanos(snap.tick);
+                for (PlayerState const& agent : snap.agents) {
+                    if (agent.spawn.agent_id == a) a_in_newest = agent;
+                }
+            }
+        }
+    };
+    auto a_in = [&](WorldState const& w) -> PlayerState const* {
+        for (PlayerState const& agent : w.agents) {
+            if (agent.spawn.agent_id == a) return &agent;
+        }
+        return nullptr;
+    };
+    auto run = [&](bool jet, int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            link_b.advance();
+            pull();
+            link_b.client().send(
+                serializePlayerInput(predictStamped(client_b, PlayerInputState{})));
+            for (auto const& [from, dg] : link_b.server().receive()) {
+                server.setInput(b, deserializePlayerInput(dg));
+            }
+            PlayerInputState in;
+            in.controls.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
+            in.controls.view_pitch = 4000;
+            in.controls.move_forward = true;
+            in.controls.jet_held = jet;
+            server.setInput(a, in);
+            server.tick();
+            link_b.server().send(server.snapshot());
+        }
+    };
+
+    run(/*jet=*/true, 30);
+    ASSERT_TRUE(a_in_newest.has_value()) << "B applied a snapshot holding A";
+    ASSERT_TRUE(a_in_newest->live.body.jetting) << "test setup: A jets in B's newest snapshot";
+    Vec3<double> const dir = a_in_newest->live.body.jet_thrust_dir;
+    EXPECT_GT(dir.y, 0.0) << "A jets toward its quarter-turn heading";
+    PlayerState const* seen = a_in(client_b.state());
+    ASSERT_NE(seen, nullptr);
+    EXPECT_GT(toNanos(client_b.tick()), last_b) << "B predicted past the snapshot";
+    EXPECT_EQ(seen->live.look.view_yaw, a_in_newest->live.look.view_yaw);
+    EXPECT_EQ(seen->live.look.view_yaw, yawToQuantum(std::numbers::pi / 2.0));
+    EXPECT_EQ(seen->live.look.view_pitch, a_in_newest->live.look.view_pitch);
+    EXPECT_NE(seen->live.look.view_pitch, 0);
+    EXPECT_TRUE(seen->live.body.jetting);
+    EXPECT_EQ(seen->live.body.jet_thrust_dir.x, dir.x);
+    EXPECT_EQ(seen->live.body.jet_thrust_dir.y, dir.y);
+    EXPECT_EQ(seen->live.body.jet_thrust_dir.z, dir.z);
+
+    run(/*jet=*/false, 30);
+    ASSERT_FALSE(a_in_newest->live.body.jetting) << "test setup: A stopped in the newest snapshot";
+    seen = a_in(client_b.state());
+    ASSERT_NE(seen, nullptr);
+    EXPECT_FALSE(seen->live.body.jetting);
+    EXPECT_EQ(seen->live.body.jet_thrust_dir.x, 0.0);
+    EXPECT_EQ(seen->live.body.jet_thrust_dir.y, 0.0);
+    EXPECT_EQ(seen->live.body.jet_thrust_dir.z, 0.0);
 }
 
 }  // namespace
