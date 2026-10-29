@@ -1304,7 +1304,7 @@ TEST(GameServerTest, SpectatingRemovesTheBodyAndLeavingItRestoresOne) {
     EXPECT_TRUE(server.state().agents.empty()) << "and no tick conjures one";
 
     ASSERT_TRUE(server.assignTeam(id, 1));
-    server.resetAgent(id, makeAgent(500.0, 1000.0));
+    server.resetAgent(id, makeAgent(500.0, 1000.0, 0, suit::SuitType::k_medium));
     ASSERT_EQ(server.state().agents.size(), 1u);
     EXPECT_EQ(server.state().agents[0].spawn.agent_id, id);
     EXPECT_EQ(server.state().agents[0].spawn.team_id, 1);
@@ -1582,7 +1582,7 @@ TEST(GameServerTest, ChatRefusesEmptyAndWhitespaceOnlyLines) {
 
 // A spawnable duelist body: one point of armor, so a single burst decides it.
 PlayerState makeDuelist(double x_mm) {
-    PlayerState p = makeAgent(x_mm, 0.0);
+    PlayerState p = makeAgent(x_mm, 0.0, 0, suit::SuitType::k_medium);
     p.live.vitals.armor = 1;
     p.live.vitals.shield = 0;
     return p;
@@ -5319,7 +5319,8 @@ TEST(GameServerLivesTest, AnAgentOfATeamOutOfLivesGetsNoBodyInLive) {
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_live) << "c still stands for team 2";
     ASSERT_EQ(f.server.teamScores()[2], 0);
 
-    std::optional<SpawnRefusal> const refusal = f.server.spawnRefusalFor(f.b);
+    std::optional<SpawnRefusal> const refusal =
+        f.server.spawnRefusalFor(f.b, f.server.teamOf(f.b), suit::SuitType::k_light);
     ASSERT_TRUE(refusal.has_value());
     EXPECT_EQ(refusal->team_id, 2);
     f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
@@ -5331,7 +5332,8 @@ TEST(GameServerLivesTest, ALivingAgentOfATeamOutOfLivesMayStillBeReset) {
     ASSERT_TRUE(f.server.killAgent(f.b));
     f.server.tick();
     ASSERT_EQ(f.server.teamScores()[2], 0);
-    EXPECT_FALSE(f.server.spawnRefusalFor(f.c).has_value());
+    EXPECT_FALSE(
+        f.server.spawnRefusalFor(f.c, f.server.teamOf(f.c), suit::SuitType::k_light).has_value());
     f.server.resetAgent(f.c, makeAgent(9000.0, 0.0));
     EXPECT_TRUE(hasAgent(f.server.state(), f.c));
 }
@@ -5341,7 +5343,8 @@ TEST(GameServerLivesTest, WarmupNeverRefusesABody) {
     ASSERT_EQ(f.server.match().phase, MatchPhase::k_warmup);
     ASSERT_TRUE(f.server.killAgent(f.b));
     f.server.tick();
-    EXPECT_FALSE(f.server.spawnRefusalFor(f.b).has_value());
+    EXPECT_FALSE(
+        f.server.spawnRefusalFor(f.b, f.server.teamOf(f.b), suit::SuitType::k_light).has_value());
     f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
     EXPECT_TRUE(hasAgent(f.server.state(), f.b));
 }

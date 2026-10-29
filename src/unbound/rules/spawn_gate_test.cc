@@ -6,6 +6,7 @@
 
 #include "gtest/gtest.h"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
 #include "unbound/state/agent.hpp"
@@ -42,7 +43,8 @@ WorldState withBodyOf(std::uint64_t id, std::uint8_t team) {
 }
 
 TEST(SpawnGateTest, ABodilessAgentOfALiveKLivesTeamAtZeroIsRefused) {
-    std::optional<SpawnRefusal> const r = spawnRefusal(outOfLives(), WorldState{}, k_agent, 2);
+    std::optional<SpawnRefusal> const r =
+        spawnRefusal(outOfLives(), WorldState{}, k_agent, 2, suit::SuitType::k_light);
     ASSERT_TRUE(r.has_value());
     EXPECT_EQ(r->kind, SpawnRefusalKind::k_no_lives);
     EXPECT_EQ(r->team_id, 2);
@@ -53,7 +55,7 @@ TEST(SpawnGateTest, AnotherScoringKindIsNeverRefused) {
                                    ScoringKind::k_captures}) {
         MatchState m = outOfLives();
         m.rules.scoring = kind;
-        EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 2).has_value())
+        EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 2, suit::SuitType::k_light).has_value())
             << static_cast<int>(kind);
     }
 }
@@ -62,7 +64,8 @@ TEST(SpawnGateTest, WarmupAndIntermissionAreNeverRefused) {
     for (MatchPhase const phase : {MatchPhase::k_warmup, MatchPhase::k_intermission}) {
         MatchState m = outOfLives();
         m.phase = phase;
-        EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 2).has_value());
+        EXPECT_FALSE(
+            spawnRefusal(m, WorldState{}, k_agent, 2, suit::SuitType::k_light).has_value());
     }
 }
 
@@ -70,20 +73,25 @@ TEST(SpawnGateTest, ATeamOutsideTheNumberedTeamsIsNeverRefused) {
     MatchState m = outOfLives();
     m.team_scores[0] = 0;
     m.team_scores[3] = 0;
-    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 0).has_value());
-    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 3).has_value());
-    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, k_spectator_team).has_value());
+    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 0, suit::SuitType::k_light).has_value());
+    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 3, suit::SuitType::k_light).has_value());
+    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, k_spectator_team, suit::SuitType::k_light)
+                     .has_value());
 }
 
 TEST(SpawnGateTest, ATeamWithLivesLeftIsNotRefused) {
     MatchState m = outOfLives();
     m.team_scores[2] = 1;
-    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 2).has_value());
+    EXPECT_FALSE(spawnRefusal(m, WorldState{}, k_agent, 2, suit::SuitType::k_light).has_value());
 }
 
 TEST(SpawnGateTest, ALivingAgentsRespawnInPlaceIsNotRefused) {
-    EXPECT_FALSE(spawnRefusal(outOfLives(), withBodyOf(k_agent, 2), k_agent, 2).has_value());
-    EXPECT_TRUE(spawnRefusal(outOfLives(), withBodyOf(k_agent + 1, 2), k_agent, 2).has_value())
+    EXPECT_FALSE(
+        spawnRefusal(outOfLives(), withBodyOf(k_agent, 2), k_agent, 2, suit::SuitType::k_light)
+            .has_value());
+    EXPECT_TRUE(
+        spawnRefusal(outOfLives(), withBodyOf(k_agent + 1, 2), k_agent, 2, suit::SuitType::k_light)
+            .has_value())
         << "someone else's body does not count";
 }
 

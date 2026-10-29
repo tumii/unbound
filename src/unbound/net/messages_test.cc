@@ -696,17 +696,19 @@ TEST(MessagesTest, MatchStateOvertimeRoundTripsEveryKind) {
     }
 }
 
-// The overtime byte follows mode_changes, the last field, so it is the datagram's last byte.
+// The overtime byte follows mode_changes; only the suit caps and team populations come after it.
 TEST(MessagesTest, MatchStateDecodeRejectsAnOvertimeByteAtOrPastTheKindCount) {
     MatchStateData state;
     state.overtime = OvertimeKind::k_flag_held;
     std::vector<std::byte> good = encodeMatchState(state);
+    std::size_t const overtime_at =
+        good.size() - 1 - state.suit_cap_thirds.size() - state.team_population.size();
     ASSERT_EQ(decodeMatchState(good).overtime, OvertimeKind::k_flag_held);
-    ASSERT_EQ(good.back(), static_cast<std::byte>(OvertimeKind::k_flag_held))
-        << "test setup: the overtime byte must be the last one";
+    ASSERT_EQ(good[overtime_at], static_cast<std::byte>(OvertimeKind::k_flag_held))
+        << "test setup: the overtime byte must sit before the trailing fields";
     for (std::size_t const bad : {k_overtime_kind_count, std::size_t{255}}) {
         std::vector<std::byte> msg = good;
-        msg.back() = static_cast<std::byte>(bad);
+        msg[overtime_at] = static_cast<std::byte>(bad);
         EXPECT_THROW(decodeMatchState(msg), std::runtime_error) << bad;
     }
 }
