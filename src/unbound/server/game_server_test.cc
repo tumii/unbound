@@ -28,6 +28,7 @@
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/suit_cap.hpp"
 #include "unbound/kinematics/deployable.hpp"
 #include "unbound/kinematics/flag.hpp"
 #include "unbound/kinematics/suit.hpp"
@@ -5346,6 +5347,60 @@ TEST(GameServerLivesTest, WarmupNeverRefusesABody) {
     EXPECT_FALSE(
         f.server.spawnRefusalFor(f.b, f.server.teamOf(f.b), suit::SuitType::k_light).has_value());
     f.server.resetAgent(f.b, makeAgent(3000.0, 0.0));
+    EXPECT_TRUE(hasAgent(f.server.state(), f.b));
+}
+
+// Suit caps through resetAgent: team 2 holds b and c (n = 2); medium two thirds (cap 2), heavy
+// one third (cap 1). The thirds are set here, not read from the tdm preset.
+struct CappedLivesMatch : LivesMatch {
+    CappedLivesMatch() : LivesMatch(50) {
+        ModeRules rules = server.match().rules;
+        rules.suit_cap_thirds = {3, 2, 1};
+        server.setModeRules(rules);
+        server.tick();
+    }
+    [[nodiscard]] std::optional<suit::SuitType> suitOf(std::uint64_t id) const {
+        for (PlayerState const& p : server.state().agents) {
+            if (p.spawn.agent_id == id) return p.spawn.suit_type;
+        }
+        return std::nullopt;
+    }
+};
+
+TEST(GameServerSuitCapTest, AResetOverTheTeamsSuitCapChangesNothing) {
+    CappedLivesMatch f;
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0, 0, suit::SuitType::k_heavy));
+    ASSERT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy) << "b alone takes the one heavy slot";
+    ASSERT_EQ(f.suitOf(f.c), suit::SuitType::k_light);
+
+    std::optional<SpawnRefusal> const refusal =
+        f.server.spawnRefusalFor(f.c, 2, suit::SuitType::k_heavy);
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_EQ(refusal->kind, SpawnRefusalKind::k_suit_full);
+    EXPECT_EQ(refusal->team_id, 2);
+    EXPECT_EQ(refusal->suit, suit::SuitType::k_heavy);
+    EXPECT_EQ(refusal->cap, suitCap(1, 2));
+
+    f.server.resetAgent(f.c, makeAgent(6000.0, 0.0, 0, suit::SuitType::k_heavy));
+    EXPECT_EQ(f.suitOf(f.c), suit::SuitType::k_light) << "the refused reset leaves c as it was";
+}
+
+TEST(GameServerSuitCapTest, AResetOneBelowTheCapIsAllowed) {
+    CappedLivesMatch f;
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0, 0, suit::SuitType::k_medium));
+    ASSERT_EQ(f.suitOf(f.b), suit::SuitType::k_medium);
+    EXPECT_FALSE(f.server.spawnRefusalFor(f.c, 2, suit::SuitType::k_medium).has_value());
+    f.server.resetAgent(f.c, makeAgent(6000.0, 0.0, 0, suit::SuitType::k_medium));
+    EXPECT_EQ(f.suitOf(f.c), suit::SuitType::k_medium);
+}
+
+TEST(GameServerSuitCapTest, ALivingAgentReAskingItsOwnCappedSuitIsAllowed) {
+    CappedLivesMatch f;
+    f.server.resetAgent(f.b, makeAgent(3000.0, 0.0, 0, suit::SuitType::k_heavy));
+    ASSERT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy);
+    EXPECT_FALSE(f.server.spawnRefusalFor(f.b, 2, suit::SuitType::k_heavy).has_value());
+    f.server.resetAgent(f.b, makeAgent(4000.0, 0.0, 0, suit::SuitType::k_heavy));
+    EXPECT_EQ(f.suitOf(f.b), suit::SuitType::k_heavy);
     EXPECT_TRUE(hasAgent(f.server.state(), f.b));
 }
 
