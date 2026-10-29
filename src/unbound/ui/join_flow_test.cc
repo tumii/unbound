@@ -545,5 +545,16 @@ TEST(LocalBodyTeamTest, IsTheBodysTeamOnlyWithABody) {
     EXPECT_EQ(localBodyTeam(false, p), std::nullopt);
 }
 
+// Teams a duel does not play (team 0, spectators) are never capped, as on the server.
+TEST(SuitAllowedForTeamTest, AnUnplayedTeamAllowsEveryClosedSuit) {
+    MatchViewState m;
+    m.suit_cap_thirds = {0, 3, 0};
+    m.team_count = 2;
+    for (std::uint8_t const team : {std::uint8_t{0}, k_spectator_team}) {
+        EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, team, suit::SuitType::k_light, 0));
+        EXPECT_TRUE(suitAllowedForTeam(m, std::nullopt, team, suit::SuitType::k_heavy, 0));
+    }
+}
+
 }  // namespace
 }  // namespace unbound::ui
