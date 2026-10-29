@@ -33,6 +33,9 @@ struct ShellEvents {
     std::optional<NameDialogResult> name_confirmed;
     /// The player pressed Enter or "Got it" on the popup this frame.
     bool popup_dismissed = false;
+    /// The player pressed "Quit" on the popup this frame. Taken only while the current popup's
+    /// kind offers quit (ui::tutorialPopupOffersQuit) and popupDismissible(); otherwise ignored.
+    bool popup_quit = false;
     /// This frame's view kind (which of side-2d/side-3d/third/first the shell is rendering),
     /// mirrored into `appState()`'s `TutorialAppState::view`.
     TutorialViewKind view = TutorialViewKind::k_side_2d;
@@ -66,6 +69,9 @@ struct TutorialShellActions {
     /// Write `tutorial_completed = 1` into the tutorial's config set -- the frame the director's
     /// view first reports `completed`, once.
     bool write_completion = false;
+    /// Set on the one call a popup_quit is taken: main.cpp ends the process. The popup's kind
+    /// counts as dismissed from that call on.
+    bool quit_game = false;
 };
 
 /// \brief The tutorial's shell-side state machine: the name dialog, the teaching popups and the
@@ -90,7 +96,14 @@ class TutorialShell {
     ///   (`view.tutorial->gates.loadout_screen` or `view.tutorial->completed`); an open seen while
     ///   the gate is closed never counts, and a call with the gate closed forgets an earlier open.
     ///   Once set it stays set. `popup_dismissed` is handled per the class detail, against this
-    ///   call's `now_ns` and the popup this call's view reports.
+    ///   call's `now_ns` and the popup this call's view reports. A taken `popup_quit` marks the
+    ///   current popup's kind dismissed (as a taken popup_dismissed does) and sets quit_game; when
+    ///   popup_quit and popup_dismissed arrive in the same call and the quit is taken, the quit is
+    ///   what happens (quit_game set, kind dismissed once). An ignored popup_quit (no popup, a kind
+    ///   that does not offer quit, before the min-open time, outside the tutorial) changes
+    ///   nothing. write_completion is decided in the same call as quit_game, so a call that fires
+    ///   both reports both. The k_complete popup is in the same view as the first `completed`, so
+    ///   write_completion fires no later than the first update that reports that popup.
     TutorialShellActions update(SessionView const& view, ShellEvents const& events);
 
     /// \brief Takes an existing player set's name as the tutorial's answered name, so the name

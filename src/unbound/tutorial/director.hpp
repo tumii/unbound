@@ -201,7 +201,10 @@ class TutorialDirector {
     ///   the popup queue, raising it again does nothing; view().popup is the popup of the queue's
     ///   front (title and body key-substituted, free of `{`), nullopt when the queue is empty.
     ///   The k_boom_blaster body names extension<weapon::Shockwave>(k_boom_blaster)->range in
-    ///   whole metres, rounded down.
+    ///   whole metres, rounded down. Entering k_done raises ui::TutorialPopupKind::k_complete (its
+    ///   Step::popup) in the same afterTick that sets view().completed; its title is "TUTORIAL
+    ///   COMPLETE" and its body names free play, roaming on and quitting, with key names
+    ///   substituted like the other popups.
     /// \pre Exactly once per tick, after that tick's beforeTick.
     void afterTick(GameServer const& server, WorldStepEvents const& events);
 

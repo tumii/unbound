@@ -57,10 +57,14 @@ TutorialShellActions TutorialShell::update(SessionView const& view, ShellEvents 
                !m_popup_first_seen_ns.has_value()) {
         m_popup_first_seen_ns = m_now_ns;
     }
-    if (events.popup_dismissed && popupDismissible()) {
+    bool const dismissible = popupDismissible();
+    bool const quit_taken =
+        events.popup_quit && dismissible && ui::tutorialPopupOffersQuit(current->kind);
+    if ((events.popup_dismissed || quit_taken) && dismissible) {
         m_popup_dismissed[popupIndex(current->kind)] = true;
         m_popup_first_seen_ns.reset();
     }
+    actions.quit_game = quit_taken;
 
     // ISSUE 26-10-27-04 Tutorial loadout step: leftovers from review
     bool const loadout_gate_open = tutorial_view.gates.loadout_screen || tutorial_view.completed;
