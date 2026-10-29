@@ -66,6 +66,7 @@
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/match_phase.hpp"
 #include "unbound/kinematics/projectile.hpp"
 #include "unbound/kinematics/tuning.hpp"
 #include "unbound/state/agent_identity.hpp"
@@ -280,6 +281,13 @@ struct LiveSpool {
     std::uint32_t killcam_ends = 0;
     /// The last KillCamRequest request_id acted on (0 = none yet).
     std::uint64_t last_killcam_request_id = 0;
+    /// The spooled kill-cam state is a highlight (KillCamRequestKind::k_highlight), not a death
+    /// kill-cam.
+    bool highlight = false;
+    /// How many highlights ended on their own this session (`HighlightView::ends`).
+    std::uint32_t highlight_ends = 0;
+    /// The live reader's start and the tick of its world there, refreshed when the start moves.
+    std::optional<std::pair<NanosecondI64, TickPoint>> first_tick;
     std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
     LiveSoundGate gate;
     /// The tape epoch of the live sounds and scene: the thread's start, then the steady_clock ns
@@ -354,6 +362,14 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
 ///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
 ///   KillCamView: active while a kill-cam is spooled.
+///   A k_highlight request (with a reader, no death kill-cam running, the live match phase not
+///   k_live) replaces the state with `startHighlight(reader, head, agent, tick)` and follows
+///   `agent`; nullopt drops it. A death kill-cam starting ends a highlight; the live phase turning
+///   k_live leaves one (leaveKillCam). A highlight that ends on its own counts
+///   `HighlightView::ends`, never `KillCamView::ends`. While a highlight runs the KillCamView stays
+///   inactive and the HighlightView is {true, agent, ends}; otherwise {false, 0, ends}. Both views
+///   carry `rewind_first_tick`: the tick of the reader's world at its start (decoded once per
+///   start), nullopt without a reader or when that world fails to decode.
 /// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
 void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SnapshotBuffer<PlaybackCommand> const* commands,
@@ -411,24 +427,72 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                 spool->state = startKillCam(reader->start(), head, death, lead, shot);
                 spool->viewer_id = spool->pending_killcam->viewer_id;
                 spool->cause = spool->pending_killcam->cause;
+                spool->highlight = false;
             }
             spool->pending_killcam.reset();
         }
         if (killcam_request) {
-            spool->state = killcam_request->kind == KillCamRequestKind::k_skip
-                               ? leaveKillCam(std::move(spool->state))
-                               : interactKillCam(std::move(spool->state));
+            switch (killcam_request->kind) {
+                case KillCamRequestKind::k_skip:
+                    spool->state = leaveKillCam(std::move(spool->state));
+                    break;
+                case KillCamRequestKind::k_interact:
+                    spool->state = interactKillCam(std::move(spool->state));
+                    break;
+                case KillCamRequestKind::k_highlight:
+                    if ((!spool->state.killcam || spool->highlight) &&
+                        live_view->current().match.phase != MatchPhase::k_live) {
+                        if (std::optional<SpoolState> highlight =
+                                startHighlight(*reader, head, killcam_request->highlight_agent,
+                                               killcam_request->highlight_tick)) {
+                            spool->state = std::move(*highlight);
+                            spool->viewer_id = killcam_request->highlight_agent;
+                            spool->highlight = true;
+                        }
+                    }
+                    break;
+            }
         }
         if (release_requested) spool->state = leaveKillCam(std::move(spool->state));
+        if (spool->highlight && live_view->current().match.phase == MatchPhase::k_live) {
+            spool->state = leaveKillCam(std::move(spool->state));
+        }
         spool->state =
             nextSpoolState(std::move(spool->state), command, watching, reader->start(), head, wall);
-        if (spool->state.killcam_ended) ++spool->killcam_ends;
+        if (spool->state.killcam_ended) {
+            if (spool->highlight) {
+                ++spool->highlight_ends;
+            } else {
+                ++spool->killcam_ends;
+            }
+        }
     }
+    if (!spool->state.killcam) spool->highlight = false;
+    std::optional<TickPoint> rewind_first_tick;
+    if (reader != nullptr && reader->hasWorld()) {
+        NanosecondI64 const start = reader->start();
+        if (!spool->first_tick || spool->first_tick->first != start) {
+            try {
+                spool->first_tick = std::pair{start, reader->worldAt(start).tick};
+            } catch (std::exception const&) {
+                spool->first_tick.reset();
+            }
+        }
+        if (spool->first_tick) rewind_first_tick = spool->first_tick->second;
+    } else {
+        spool->first_tick.reset();
+    }
+    live_view->setRewindFirstTick(rewind_first_tick);
     if (was_spooled && !spool->state.clock) spool->live_epoch_ns = nowNs();
     spool->gate.settle(!spool->state.clock.has_value(), spool->live_epoch_ns, sound_queue);
     KillCamView killcam;
     killcam.ends = spool->killcam_ends;
-    if (spool->state.killcam) {
+    HighlightView highlight;
+    highlight.ends = spool->highlight_ends;
+    if (spool->highlight) {
+        highlight.active = true;
+        highlight.viewer_id = spool->viewer_id;
+    } else if (spool->state.killcam) {
         killcam.active = true;
         killcam.viewer_id = spool->viewer_id;
         killcam.cause = spool->cause;
@@ -455,6 +519,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                                  &spool->view, sound_queue, scene_queue);
         if (spool->state.killcam) spool->view.setLocalPlayer(live.local);
         spool->view.setKillCam(killcam);
+        spool->view.setHighlight(highlight);
+        spool->view.setRewindFirstTick(live.rewind_first_tick);
         spool->view.setSession(live.session, live.team_count);
         spool->view.publish(session_view_buffer);
         return;
@@ -478,6 +544,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     }
     live_view->setReplayPlayback(std::move(playback));
     live_view->setKillCam(killcam);
+    live_view->setHighlight(highlight);
     live_scene.tape = TapeState{1.0, spool->live_epoch_ns};
     scene_queue->publish(std::move(live_scene));
     live_view->publish(session_view_buffer);

@@ -4,13 +4,12 @@
 #include <span>
 #include <vector>
 
+#include "unbound/game/accuracy.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/state/match_stats.hpp"
 
 // Roles and awards read from summary rows.
 namespace unbound {
-
-inline constexpr std::int64_t k_accuracy_min_rounds = 10;
 
 /// \brief The role a row reads as, from three pairs: (damage_on_defense, damage_on_offense),
 ///   (kills_near_enemy_flag, kills_near_own_flag), (kills_after_own_grab,

@@ -152,17 +152,24 @@ struct SpawnReleaseRequest {
 
 /// \brief What a kill-cam input the thread cannot see as a playback command asks for.
 enum class KillCamRequestKind : std::uint8_t {
-    k_interact,  ///< a camera key, the look button or a HUD click: keep the kill-cam up
-    k_skip,      ///< any other key or button: leave the kill-cam for live
+    k_interact,   ///< a camera key, the look button or a HUD click: keep the kill-cam up
+    k_skip,       ///< any other key or button: leave the kill-cam (or highlight) for live
+    k_highlight,  ///< replay `highlight_tick` from `highlight_agent`'s first person
 };
 
-/// \brief One kill-cam input from the render thread; a host or client thread
-///   acts once per new request_id (0 = none).
+/// \brief One kill-cam or highlight input from the render thread; a host or client thread acts
+///   once per new request_id (0 = none).
 /// \detail Same request_id dedup pattern as SuicideRequest (latest wins within one thread
-///   iteration). Ignored when no kill-cam runs.
+///   iteration). k_interact and k_skip act on a running kill-cam or highlight and are ignored when
+///   none runs. k_highlight starts a highlight (app::startHighlight) unless a death kill-cam runs,
+///   the live match phase is k_live, the thread has no live buffer, or startHighlight gives
+///   nullopt; then it is dropped. `highlight_agent` and `highlight_tick` are read only for
+///   k_highlight.
 struct KillCamRequest {
     std::uint64_t request_id = 0;
     KillCamRequestKind kind = KillCamRequestKind::k_interact;
+    std::uint64_t highlight_agent = 0;
+    TickPoint highlight_tick = tickFromNanos(0);
 };
 
 /// \brief What the render thread sees of the locally-controlled agent.
@@ -268,6 +275,16 @@ struct KillCamView {
     std::uint32_t ends = 0;
 };
 
+/// \brief The highlight a host or client thread is showing from its live buffer; inactive
+///   otherwise. A highlight never shows as a KillCamView.
+/// \detail `viewer_id` is whose first person the shell follows. `ends` counts, for the whole
+///   session, the highlights that ended on their own; it is published whether or not one is active.
+struct HighlightView {
+    bool active = false;
+    std::uint64_t viewer_id = 0;
+    std::uint32_t ends = 0;
+};
+
 /// \brief Everything the render thread may know about the game this tick (see Design). Every
 ///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
 ///   to SessionView's own default member initializers, even before the first `setWorld`/
@@ -344,6 +361,11 @@ struct SessionView {
     PlaybackView replay_playback;
     /// The kill-cam being shown; inactive outside one.
     KillCamView killcam;
+    /// The running highlight (KillCamRequestKind::k_highlight); inactive otherwise.
+    HighlightView highlight;
+    /// The world tick of the live buffer's first recorded world; nullopt when the session keeps no
+    /// live buffer (local play, `spectator_rewind_buffer` off, `--replay`, before the first world).
+    std::optional<TickPoint> rewind_first_tick;
     /// The local player's deaths so far and the last one's cause.
     LocalDeathView local_death;
 };

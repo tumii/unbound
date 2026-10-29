@@ -98,6 +98,7 @@ cc_library(
         "//src/unbound/config",
         "//src/unbound/input:bindings",
         "//src/unbound/input:keymap",
+        "//src/unbound/ui:match_summary_layout",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/render:api",
         "//src/unbound/world",
@@ -980,6 +981,30 @@ cc_test(
     ],
 )
 
+# The end-of-match summary screen's open/focus/close state, its auto-open and its draw gate.
+cc_library(
+    name = "match_summary",
+    srcs = ["match_summary.cpp"],
+    hdrs = ["match_summary.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cameras",
+        ":session_datums",
+        "//src/unbound/render:api",
+        "//unbound/game:match_phase",
+    ],
+)
+
+cc_test(
+    name = "match_summary_test",
+    srcs = ["match_summary_test.cc"],
+    deps = [
+        ":match_summary",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Relative mouse mode as a pure function of the screen state.
 cc_library(
     name = "mouse_mode",
@@ -1112,6 +1137,7 @@ cc_library(
         ":killcam",
         "//src/unbound/config:loadout_config",
         ":loadout_notice",
+        ":match_summary",
         ":mouse_mode",
         ":mouse_sensitivity",
         ":playback_command",
@@ -1138,6 +1164,7 @@ cc_library(
         "//src/unbound/ui:voice_menu",
         "//src/unbound/world",
         "//unbound/common:types",
+        "//unbound/game:match_phase",
         "//unbound/kinematics:tuning",
         "//unbound/state:agent",
     ],

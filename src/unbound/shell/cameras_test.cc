@@ -465,6 +465,19 @@ TEST_F(CamerasTest, DeathZoomFliesFreeWithNoFollow) {
     EXPECT_FALSE(m_state.spectator_camera.target().has_value());
 }
 
+TEST_F(CamerasTest, AHighlightCountsAsSpectating) {
+    setView(true, ui::BodilessKind::k_owed, {makeAgent(5)});
+    WatchContext context;
+    (void)watch({}, context);
+    ASSERT_FALSE(m_state.spectating);
+    context.highlight_active = true;
+    (void)watch({}, context);
+    EXPECT_TRUE(m_state.spectating);
+    context.highlight_active = false;
+    (void)watch({}, context);
+    EXPECT_FALSE(m_state.spectating);
+}
+
 // --- relative mouse motion and the look ---
 
 TEST_F(CamerasTest, MouselookConsumesMotionAndTurnsTheView) {

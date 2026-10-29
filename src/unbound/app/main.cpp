@@ -43,6 +43,7 @@
 #include "src/unbound/app/live_profile.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/local_knowledge.hpp"
+#include "src/unbound/app/match_summary_screen.hpp"
 #include "src/unbound/app/model_shot.hpp"
 #include "src/unbound/app/overlays_worker.hpp"
 #include "src/unbound/app/preview_overlays.hpp"
@@ -79,6 +80,7 @@
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/ui_scale.hpp"
@@ -113,6 +115,7 @@
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
+#include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/visibility/knowledge.hpp"
 #include "src/unbound/world/chat_rate.hpp"
@@ -1466,6 +1469,22 @@ int main(int argc, char** argv) {
             unbound::app::drawConnectingBox(net.host_address, net.port, ui_w, ui_h, view->connect);
         }
 
+        // The end-of-match summary screen: passive (input-transparent) or focused (modal).
+        if (labels.match_summary != nullptr) {
+            unbound::ui::MatchSummaryLayout const summary_layout = unbound::ui::layoutMatchSummary(
+                labels.match_summary->summary,
+                unbound::render::speedUnitFromToken(config.speed_unit)
+                    .value_or(unbound::render::SpeedUnit::k_kmh));
+            if (std::optional<unbound::app::HighlightPick> const pick =
+                    unbound::app::drawMatchSummaryScreen(
+                        summary_layout, labels.match_summary_focused, labels.rewind_first_tick,
+                        labels.highlights_allowed,
+                        unbound::app::bindingKeyLabel(config.bind_match_summary), shell.palette,
+                        ui_w, ui_h)) {
+                next_panel_actions.highlight_pick = *pick;
+            }
+        }
+
         // The modal settings menu, drawn before the HUD so it always sits on top. A domain LOAD
         // that touches `input` re-applies bindings immediately, same as a capture-widget rebind.
         if (config_menu.open) unbound::app::drawModalDim();
@@ -1943,6 +1962,11 @@ int main(int argc, char** argv) {
         }
         if (labels.loadout_notice.has_value()) {
             drawLoadoutNotice(labels.loadout_notice->text, labels.loadout_notice->alpha);
+        }
+        // The way back to the summary while a highlight replays.
+        if (labels.highlight_hint) {
+            unbound::app::drawHighlightHint(
+                unbound::app::bindingKeyLabel(config.bind_match_summary), ui_w, ui_h);
         }
         // The KILLCAM label while one runs, and the SPAWN NOW button (or its countdown) on the
         // spawn screen while the body waits for it, in the local team's hue.

@@ -33,6 +33,10 @@ void followPanelCommand(PanelFlags& panels, ShellCommand const& command) {
         panels.loadout_screen_open = !panels.loadout_screen_open;
     }
     if (std::holds_alternative<CloseLoadoutScreen>(command)) panels.loadout_screen_open = false;
+    if (std::holds_alternative<ToggleMatchSummary>(command)) {
+        panels.match_summary_focused = !panels.match_summary_focused;
+    }
+    if (std::holds_alternative<CloseMatchSummary>(command)) panels.match_summary_focused = false;
 }
 
 }  // namespace
@@ -71,8 +75,8 @@ bool voiceMenuAllowed(RoutingState const& state, FrameInputs const& in,
     return context.app_mode == AppMode::k_playing && !in.session->replay_mode &&
            !context.replay_playback_active && !context.live_playback && !context.spectating &&
            !context.debug_spectate && !context.killcam_on && !context.death_zoom_active &&
-           !panels.settings_open && !panels.loadout_screen_open && !panels.tutorial_dialog_open &&
-           !state.chat_input_open;
+           !panels.settings_open && !panels.loadout_screen_open && !panels.match_summary_focused &&
+           !panels.tutorial_dialog_open && !state.chat_input_open;
 }
 
 void beginRouteFrame(RoutingState& state) { state.chat_opened_this_frame = false; }
@@ -308,6 +312,26 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                     }
                     return fired(RouteConsumer::k_shell, {}, std::nullopt);
                 }
+                stage = RouteStage::k_summary_escape;
+                break;
+            }
+            case RouteStage::k_summary_escape: {
+                if (context.highlight_active) {
+                    bool const leave_key =
+                        fresh_down && (key_event->key == k_key_escape ||
+                                       matches(bindings.match_summary, key_event->key));
+                    bool const left_press = button_down && button_event->button == k_button_left;
+                    if (leave_key || left_press) {
+                        return fired(RouteConsumer::k_shell, {LeaveHighlight{}}, std::nullopt);
+                    }
+                }
+                if (panels.match_summary_focused && key_down && key_event->key == k_key_escape) {
+                    bool const imgui_owns_escape = in.imgui.popup_open || in.imgui.want_text_input;
+                    if (!key_event->repeat && !imgui_owns_escape) {
+                        return fired(RouteConsumer::k_shell, {CloseMatchSummary{}}, std::nullopt);
+                    }
+                    return fired(RouteConsumer::k_shell, {}, std::nullopt);
+                }
                 stage = RouteStage::k_spawn_screen_escape;
                 break;
             }
@@ -335,11 +359,18 @@ RouteStep routeEventStep(RoutingState& state, ShellEvent const& event, FrameInpu
                 break;
             }
             case RouteStage::k_loadout_screen: {
-                stage = RouteStage::k_loadout_rows;
+                stage = RouteStage::k_summary_key;
                 if (!session.replay_mode &&
                     (!session.tutorial_active || context.tutorial_loadout_screen) &&
                     !panels.settings_open && fresh_key(bindings.loadout_screen)) {
                     return fired(RouteConsumer::k_shell, {ToggleLoadoutScreen{}}, stage);
+                }
+                break;
+            }
+            case RouteStage::k_summary_key: {
+                stage = RouteStage::k_loadout_rows;
+                if (!session.tutorial_active && no_panel && fresh_key(bindings.match_summary)) {
+                    return fired(RouteConsumer::k_shell, {ToggleMatchSummary{}}, std::nullopt);
                 }
                 break;
             }

@@ -18,6 +18,7 @@
 #include "src/unbound/shell/keys.hpp"
 #include "src/unbound/shell/session_datums.hpp"
 #include "src/unbound/shell/time_scale.hpp"
+#include "src/unbound/ui/match_summary_layout.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
@@ -109,6 +110,9 @@ struct PanelFlags {
     bool settings_capturing = false;
     bool loadout_screen_open = false;
     bool tutorial_dialog_open = false;
+    /// The summary screen is focused (MatchSummaryScreenState::focused); the shell fills it from
+    /// its own state, the app leaves it false.
+    bool match_summary_focused = false;
 };
 
 /// \brief A loadout a panel picked: its row `index` (1-9), the loadout and the row's display name
@@ -128,6 +132,7 @@ struct PanelActions {
     bool spectate = false;                                  ///< the funnel panel's Spectate button
     std::optional<PanelLoadoutPick> funnel_loadout;         ///< a saved row of the funnel panel
     bool confirm_remembered_spawn = false;                  ///< the join prompt's spawn button
+    std::optional<ui::HighlightPick> highlight_pick;        ///< a replayable award of the summary
     /// The chat field's Enter with what was typed (possibly empty): the field closes and a
     /// non-empty line is sent in the field's scope.
     std::optional<std::string> chat_send;

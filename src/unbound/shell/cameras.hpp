@@ -125,7 +125,10 @@ struct MouseDelta {
 struct WatchContext {
     bool killcam_on = false;         ///< a kill-cam is on screen this frame
     bool death_zoom_active = false;  ///< the death zoom-out is on screen (as of last frame)
-    bool funnel_watching = false;    ///< the player picked watching in the join funnel
+    /// A highlight replay runs (SessionView::highlight.active): the spectator cameras apply, with
+    /// or without a body of the local player, so the follow camera can show the award winner.
+    bool highlight_active = false;
+    bool funnel_watching = false;  ///< the player picked watching in the join funnel
     bool supports_mouselook = false;
     std::optional<Ray3d> click_ray;  ///< the ray under this frame's spectator click, if any
 };
@@ -301,10 +304,10 @@ void followFromHud(CameraState& state, std::uint64_t agent_id);
 /// \pre `in.view` and `in.session` are non-null.
 /// \detail In this order:
 ///   - k_enter_killcam saves the spectator camera (camera_before_killcam).
-///   - spectating becomes ui::usesSpectatorCameras(view) or a kill-cam or the death zoom-out on
-///     screen; watching_cameras becomes the funnel's watching without a body. A change of either
-///     resets the follow, puts the spectator camera in free fly and ends debug spectate;
-///     watch_started reports a change to watching.
+///   - spectating becomes ui::usesSpectatorCameras(view) or a kill-cam, the death zoom-out or a
+///     highlight (context.highlight_active) on screen; watching_cameras becomes the funnel's
+///     watching without a body. A change of either resets the follow, puts the spectator camera in
+///     free fly and ends debug spectate; watch_started reports a change to watching.
 ///   - k_enter_killcam follows the viewer at once in first person; k_leave_killcam restores the
 ///     saved camera exactly (when one was saved) and resets the follow. It does not end
 ///     spectating by itself: spectating is recomputed from `context` in the step above.
