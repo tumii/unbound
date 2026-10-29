@@ -478,10 +478,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState const& agent = next.agents[i];
         if (agent.live.vitals.armor <= 0 || !laserShown(agent)) continue;
-        laser_marks[i] = castLaserRay(next.agents, map, agent.spawn.agent_id, eyePoint(agent),
-                                      aimDirFromViewAngles(agent), k_marker_laser_range_mm,
-                                      k_marker_laser_solid_step_mm)
-                             .agent_id;
+        laser_marks[i] = laserRayAgent(next.agents, map, agent.spawn.agent_id, eyePoint(agent),
+                                       aimDirFromViewAngles(agent), k_marker_laser_range_mm,
+                                       k_marker_laser_solid_step_mm);
     }
     for (std::size_t i = 0; i < next.agents.size(); ++i)
         next.agents[i].live.look.laser_mark = laser_marks[i];

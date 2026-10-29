@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -72,14 +73,12 @@ std::optional<double> capsuleEntry(Vec3<double> const& origin, Vec3<double> cons
     return best;
 }
 
-}  // namespace
-
-LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map,
-                         std::optional<std::uint64_t> excluded_agent, Vec3<Length> const& origin,
-                         Vec3<double> const& dir, double range_mm, double solid_step_mm) {
-    Vec3<double> const origin_mm = toMm(origin);
-    std::optional<double> agent_t;
-    std::optional<std::uint64_t> agent_id;
+/// \brief The nearest capsule entry `(t, agent_id)` along the ray with `t <= range_mm`, skipping
+///   `excluded_agent`, or nullopt when no capsule is entered within range.
+std::optional<std::pair<double, std::uint64_t>> nearestCapsuleEntry(
+    std::span<PlayerState const> agents, std::optional<std::uint64_t> excluded_agent,
+    Vec3<double> const& origin_mm, Vec3<double> const& dir, double range_mm) {
+    std::optional<std::pair<double, std::uint64_t>> best;
     for (PlayerState const& agent : agents) {
         if (excluded_agent.has_value() && agent.spawn.agent_id == *excluded_agent) continue;
         Capsule const volume = suitCapsule(agent.spawn.suit_type);
@@ -92,10 +91,24 @@ LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map
         std::optional<double> const t = capsuleEntry(origin_mm, dir, toMm(bottom), toMm(top),
                                                      volume.radius_mm.numerical_value_in(mm));
         if (!t.has_value() || *t > range_mm) continue;
-        if (!agent_t.has_value() || *t < *agent_t) {
-            agent_t = t;
-            agent_id = agent.spawn.agent_id;
-        }
+        if (!best.has_value() || *t < best->first) best = std::pair{*t, agent.spawn.agent_id};
+    }
+    return best;
+}
+
+}  // namespace
+
+LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map,
+                         std::optional<std::uint64_t> excluded_agent, Vec3<Length> const& origin,
+                         Vec3<double> const& dir, double range_mm, double solid_step_mm) {
+    Vec3<double> const origin_mm = toMm(origin);
+    std::optional<std::pair<double, std::uint64_t>> const entry =
+        nearestCapsuleEntry(agents, excluded_agent, origin_mm, dir, range_mm);
+    std::optional<double> agent_t;
+    std::optional<std::uint64_t> agent_id;
+    if (entry.has_value()) {
+        agent_t = entry->first;
+        agent_id = entry->second;
     }
     if (agent_t.has_value() && *agent_t <= solid_step_mm) {
         return LaserRayHit{origin + dir * (*agent_t * mm), agent_id, false};
@@ -110,6 +123,22 @@ LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map
     }
     double const end_t = solid_t.value_or(range_mm);
     return LaserRayHit{origin + dir * (end_t * mm), std::nullopt, solid_t.has_value()};
+}
+
+std::optional<std::uint64_t> laserRayAgent(std::span<PlayerState const> agents, GameMap const& map,
+                                           std::optional<std::uint64_t> excluded_agent,
+                                           Vec3<Length> const& origin, Vec3<double> const& dir,
+                                           double range_mm, double solid_step_mm) {
+    Vec3<double> const origin_mm = toMm(origin);
+    std::optional<std::pair<double, std::uint64_t>> const entry =
+        nearestCapsuleEntry(agents, excluded_agent, origin_mm, dir, range_mm);
+    if (!entry.has_value()) return std::nullopt;
+    auto const [agent_t, agent_id] = *entry;
+    if (agent_t <= solid_step_mm) return agent_id;
+    ClearanceHit const solid = clearanceAlong(map, origin_mm, dir, std::min(range_mm, agent_t),
+                                              solid_step_mm, solid_step_mm);
+    if (solid.hit && std::max(solid.distance_mm, solid_step_mm) < agent_t) return std::nullopt;
+    return agent_id;
 }
 
 }  // namespace unbound
