@@ -329,6 +329,19 @@ TEST(TutorialShellQuitTest, TheFirstCompletedViewWithTheCompletePopupWritesCompl
     EXPECT_FALSE(first.quit_game);
 }
 
+// With an earlier popup still queued the first completed view shows that popup; the completion is
+// written there, and the later k_complete view does not write it again.
+TEST(TutorialShellQuitTest, CompletionIsWrittenBeforeAQueuedPopupGivesWayToTheCompletePopup) {
+    TutorialShell shell;
+    SessionView queued = popupView(ui::TutorialPopupKind::k_shield);
+    queued.tutorial->completed = true;
+    EXPECT_TRUE(shell.update(queued, at(1'000)).write_completion);
+    SessionView complete = popupView(ui::TutorialPopupKind::k_complete);
+    complete.tutorial->completed = true;
+    EXPECT_FALSE(
+        shell.update(complete, at(1'000 + ui::k_tutorial_popup_min_open_ns)).write_completion);
+}
+
 TEST(TutorialShellPopupTest, PopupsDismissedTurnsTrueExactlyWhenADismissIsTaken) {
     TutorialShell shell;
     SessionView const view = popupView(ui::TutorialPopupKind::k_protector);

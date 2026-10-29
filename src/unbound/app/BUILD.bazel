@@ -947,6 +947,7 @@ cc_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":launch",
+        "//src/unbound/platform:process",
         "//src/unbound/serve",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
