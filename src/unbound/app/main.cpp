@@ -1275,9 +1275,10 @@ int main(int argc, char** argv) {
                     ? static_cast<std::uint8_t>(shell.cameras.mouselook_view)
                     : std::uint8_t{0},
                 unbound::shell::thirdPortsEnabled(config)};
-            if (tutorial_front->update(*view, facts, config_dir, &config)) {
-                apply_bindings();
-            }
+            unbound::app::TutorialFrameResult const tutorial_frame =
+                tutorial_front->update(*view, facts, config_dir, &config);
+            if (tutorial_frame.rebind) apply_bindings();
+            if (tutorial_frame.quit_game) running = false;
         }
 
         // 1. Pump: this frame's events and every pump-time value the shell reads.

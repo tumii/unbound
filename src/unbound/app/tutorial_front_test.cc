@@ -34,7 +34,7 @@ SessionView awaitingNameView() {
     return view;
 }
 
-bool updateOnce(TutorialFrontEnd& front, SessionView const& view) {
+TutorialFrameResult updateOnce(TutorialFrontEnd& front, SessionView const& view) {
     GameConfig config;
     return front.update(view, TutorialFrameFacts{}, ::testing::TempDir(), &config);
 }
