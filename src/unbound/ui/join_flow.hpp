@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 #include "src/unbound/render/session_types.hpp"
@@ -11,6 +12,8 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/game_mode.hpp"
 #include "unbound/game/match_phase.hpp"
+#include "unbound/game/suit_cap.hpp"
+#include "unbound/state/agent.hpp"
 
 // The join funnel: a session joins bodiless, in the map overview, and walks one
 // ordered path -- team, then loadout, then spawn point -- before anything may
@@ -178,12 +181,27 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
     }
 }
 
-/// \brief The per-team loadout seam: server rules may restrict which suits a team
-///   may field.
-/// \detail Declared, not built -- loadout data is still a placeholder, so every
-///   suit is allowed for every team and no per-team table exists to consult.
-[[nodiscard]] constexpr bool suitAllowedForTeam(suit::SuitType /*suit*/, std::uint8_t /*team_id*/) {
-    return true;
+/// \brief Bodies in `bodies` on `team` (spawn.team_id) whose suit (spawn.suit_type) is `suit`.
+[[nodiscard]] inline std::size_t bodiesInSuit(std::span<PlayerState const> bodies,
+                                              std::uint8_t team, suit::SuitType suit) {
+    return static_cast<std::size_t>(std::ranges::count_if(bodies, [&](PlayerState const& body) {
+        return body.spawn.team_id == team && body.spawn.suit_type == suit;
+    }));
+}
+
+/// \brief Whether the local player may pick `suit` for a spawn on `team`, by the announced caps:
+///   suitCapAllows(match.suit_cap_thirds[suit], n, others_in_suit) with n =
+///   match.team_population[team] + (match.local_team == team ? 0 : 1).
+/// \pre `suit` is a valid SuitType; team <= k_max_teams; `others_in_suit` counts other agents'
+///   bodies only (bodiesInSuit over SessionView::others).
+/// \detail A cap of k_suit_cap_unlimited (3) always allows, whatever n, so a default
+///   MatchViewState (no announcement yet) allows every suit. Pure.
+[[nodiscard]] inline bool suitAllowedForTeam(MatchViewState const& match, std::uint8_t team,
+                                             suit::SuitType suit, std::size_t others_in_suit) {
+    std::uint8_t const thirds = match.suit_cap_thirds[static_cast<std::size_t>(suit)];
+    if (thirds >= k_suit_cap_unlimited) return true;
+    std::size_t const n = match.team_population[team] + (match.local_team == team ? 0 : 1);
+    return suitCapAllows(thirds, n, others_in_suit);
 }
 
 /// \brief Whether the funnel's own input (team/suit keys, F8) should answer right
