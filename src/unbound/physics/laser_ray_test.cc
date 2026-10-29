@@ -257,5 +257,120 @@ TEST(CastLaserRayTest, ConcurrentCastsGiveTheSingleThreadResult) {
     }
 }
 
+// --- laserRayAgent: always castLaserRay(...).agent_id on the same arguments. ---
+
+// Returns laserRayAgent's answer after checking it equals castLaserRay's agent_id.
+std::optional<std::uint64_t> agentOnRay(std::vector<PlayerState> const& agents, GameMap const& map,
+                                        std::optional<std::uint64_t> excluded,
+                                        Vec3<Length> const& origin, Vec3<double> const& dir,
+                                        double range_mm = k_range_mm,
+                                        double step_mm = k_marker_laser_solid_step_mm) {
+    std::optional<std::uint64_t> const fast =
+        laserRayAgent(agents, map, excluded, origin, dir, range_mm, step_mm);
+    LaserRayHit const full = castLaserRay(agents, map, excluded, origin, dir, range_mm, step_mm);
+    EXPECT_EQ(fast, full.agent_id);
+    return fast;
+}
+
+Vec3<Length> middleOrigin() { return Vec3<Length>{0.0 * mm, 0.0 * mm, capsuleMiddle()}; }
+
+TEST(LaserRayAgentTest, AClearRayEndsOnTheAgent) {
+    GameMap const map = flatFloor();
+    EXPECT_EQ(agentOnRay({agentAt(2, 5000)}, map, std::nullopt, middleOrigin(), k_plus_x),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(LaserRayAgentTest, ABoxNearerThanTheAgentGivesNothing) {
+    GameMap const map = floorWithWall(1800.0, 600.0);
+    EXPECT_EQ(agentOnRay({agentAt(2, 5000)}, map, std::nullopt, middleOrigin(), k_plus_x),
+              std::nullopt);
+}
+
+TEST(LaserRayAgentTest, AnAgentInFrontOfABoxWins) {
+    GameMap const map = floorWithWall(5000.0, 400.0);
+    EXPECT_EQ(agentOnRay({agentAt(2, 2000)}, map, std::nullopt, middleOrigin(), k_plus_x),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(LaserRayAgentTest, AnEntryWithinOneStepBeatsASolidAtTheProbe) {
+    constexpr double k_step = 2000.0;
+    GameMap const map = floorWithWall(1700.0, 1500.0);
+    EXPECT_EQ(agentOnRay({agentAt(2, 1000)}, map, std::nullopt, middleOrigin(), k_plus_x,
+                         k_range_mm, k_step),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(LaserRayAgentTest, AnAgentAndASolidAtEqualDistanceGiveTheAgent) {
+    constexpr double k_step = 1000.0;
+    constexpr std::int64_t k_agent_x = 6000;
+    double const radius = capsuleRadius().numerical_value_in(mm);
+    double const origin_x = static_cast<double>(k_agent_x) - radius - 3.0 * k_step;
+    GameMap const map = floorWithWall(origin_x + 2.5 * k_step, k_step);
+    Vec3<Length> const origin{origin_x * mm, 0.0 * mm, capsuleMiddle()};
+    EXPECT_EQ(agentOnRay({agentAt(2, k_agent_x)}, map, std::nullopt, origin, k_plus_x, k_range_mm,
+                         k_step),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(LaserRayAgentTest, OpenSkyAndGroundAheadGiveNothing) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const agents{agentAt(2, 5000)};
+    EXPECT_EQ(agentOnRay(agents, map, std::nullopt, middleOrigin(), Vec3<double>{0.0, 0.0, 1.0}),
+              std::nullopt);
+    EXPECT_EQ(agentOnRay(agents, map, std::nullopt, middleOrigin(), k_down), std::nullopt);
+    double const s = std::sqrt(0.5);
+    EXPECT_EQ(agentOnRay(agents, map, std::nullopt, middleOrigin(), Vec3<double>{-s, 0.0, -s}),
+              std::nullopt);
+}
+
+TEST(LaserRayAgentTest, TheExcludedAgentIsSkippedAndTheOneBehindCounts) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const agents{agentAt(2, 2000), agentAt(4, 5000)};
+    EXPECT_EQ(agentOnRay(agents, map, std::uint64_t{2}, middleOrigin(), k_plus_x),
+              std::optional<std::uint64_t>{4});
+}
+
+TEST(LaserRayAgentTest, AnOriginInsideACapsuleIsNoHitOnIt) {
+    GameMap const map = flatFloor();
+    // The origin is agent 0's capsule middle; nobody is excluded.
+    std::vector<PlayerState> const agents{agentAt(0, 0), agentAt(4, 5000)};
+    EXPECT_EQ(agentOnRay(agents, map, std::nullopt, middleOrigin(), k_plus_x),
+              std::optional<std::uint64_t>{4});
+    EXPECT_EQ(agentOnRay({agentAt(0, 0)}, map, std::nullopt, middleOrigin(), k_plus_x),
+              std::nullopt);
+}
+
+TEST(LaserRayAgentTest, OfTwoAgentsOnTheRayTheNearerWins) {
+    GameMap const map = flatFloor();
+    EXPECT_EQ(agentOnRay({agentAt(4, 6000), agentAt(2, 3000)}, map, std::nullopt, middleOrigin(),
+                         k_plus_x),
+              std::optional<std::uint64_t>{2});
+}
+
+TEST(LaserRayAgentTest, AnAgentBeyondTheRangeIsNotHit) {
+    GameMap const map = flatFloor();
+    EXPECT_EQ(agentOnRay({agentAt(2, 5000)}, map, std::nullopt, middleOrigin(), k_plus_x, 3000.0),
+              std::nullopt);
+}
+
+TEST(LaserRayAgentTest, AFanAroundTheSilhouetteAgreesWithTheFullCast) {
+    GameMap const map = floorWithWall(5600.0, 400.0);
+    std::vector<PlayerState> const agents{agentAt(2, 5000)};
+    Vec3<Length> const origin{0.0 * mm, 0.0 * mm, capsuleMiddle()};
+    bool saw_hit = false;
+    bool saw_miss = false;
+    for (double yaw = -0.08; yaw <= 0.08; yaw += 0.002) {
+        for (double pitch = -0.3; pitch <= 0.3; pitch += 0.02) {
+            Vec3<double> const d{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw),
+                                 std::sin(pitch)};
+            std::optional<std::uint64_t> const got =
+                agentOnRay(agents, map, std::nullopt, origin, d);
+            (got ? saw_hit : saw_miss) = true;
+        }
+    }
+    EXPECT_TRUE(saw_hit);
+    EXPECT_TRUE(saw_miss);
+}
+
 }  // namespace
 }  // namespace unbound
