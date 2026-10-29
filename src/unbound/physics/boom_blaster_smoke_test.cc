@@ -581,7 +581,7 @@ TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
 }
 
 // The push falls off as 1 - d / range: a target near the muzzle gets more than one far down the
-// range, just inside the former 25 m reach, which the longer range still pushes.
+// range, which the wave still reaches and pushes.
 TEST(BoomBlasterRangeTest, ANearerTargetIsPushedHarderThanOneFarDownTheRange) {
     Pair const near = run(lineWorld(5'000), aimAt(5'000, 0, lightsChestMm()), 30);
     Pair const far = run(lineWorld(24'000), aimAt(24'000, 0, lightsChestMm()), 40);

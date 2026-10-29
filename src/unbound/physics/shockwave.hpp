@@ -111,8 +111,8 @@ struct ShotRecoil {
 ///   ground); at shallower aims (60 degrees) the rebound leaves forward and the shooter feels the
 ///   recoil alone.
 /// \pre every agent's suit mass > 0; `now` the tick being stepped (`>=` every part's
-/// `spawn_timestamp`); every element of `late_sweeps` has its
-///   round's `spawn_timestamp <= tick < now`.
+///   `spawn_timestamp`); every element of `late_sweeps` has its round's `spawn_timestamp <= tick
+///   < now`.
 void applyShockwavePushes(std::vector<ProjectileState>& projectiles,
                           std::vector<PlayerState>& agents, std::span<FlagState const> flags,
                           SessionRules const& rules, TickPoint now,

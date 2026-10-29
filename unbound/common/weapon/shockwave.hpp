@@ -34,8 +34,8 @@ struct Shockwave {
 
 /// \brief \ref Shockwave of every weapon whose body is \ref ProjectileType::k_shockwave: the boom
 ///   blaster
-/// \detail Mostly push: each push deals a tenth of its blunt hitpoints; the wave grows fast with
-///   the distance flown.
+/// \detail Mostly push: each push deals the row's `damage_percent` of its blunt hitpoints; the
+///   wave grows fast with the distance flown.
 inline constexpr std::array k_shockwave_extensions =
     std::to_array<ExtensionEntry<WeaponType, Shockwave>>(  //
         {
