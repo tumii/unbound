@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <map>
 #include <memory>
@@ -84,6 +85,12 @@ class Renderer2d final : public Renderer {
     Renderer2d& operator=(Renderer2d const&) = delete;
 
     [[nodiscard]] bool supportsMouselook() const override { return false; }
+
+    void setVsync(bool vsync) override {
+        if (!SDL_SetRenderVSync(m_renderer, vsync ? 1 : SDL_RENDERER_VSYNC_DISABLED)) {
+            std::fprintf(stderr, "[render] vsync change failed: %s\n", SDL_GetError());
+        }
+    }
 
     void beginFrame() override {
         ImGui_ImplSDLRenderer3_NewFrame();

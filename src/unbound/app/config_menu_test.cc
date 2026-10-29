@@ -261,6 +261,19 @@ TEST(ConfigMenuFieldAppliesLiveTest, TheCueSoundPercentsAreLive) {
     EXPECT_EQ(seen, live.size());
 }
 
+// vsync and the frame cap are read every frame by the render loop, so both are live despite the
+// graphics section (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, VsyncAndMaxRenderFpsAreLiveDespiteGraphicsSection) {
+    int found = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "vsync" && field.key != "max_render_fps") continue;
+        ++found;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics) << field.key;
+        EXPECT_TRUE(fieldAppliesLive(field)) << field.key;
+    }
+    EXPECT_EQ(found, 2);
+}
+
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
@@ -270,6 +283,8 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
         if (field.key == "self_view") continue;
+        if (field.key == "vsync") continue;
+        if (field.key == "max_render_fps") continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }
 }

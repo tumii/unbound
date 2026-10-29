@@ -25,6 +25,9 @@ struct IntField {
 struct BoolField {
     bool GameConfig::* member;
 };
+/// \brief A decimal floating-point key bounded to [min, max]: a value outside the range, a
+///   non-finite value (nan, inf) or one that is not a number is a bad value, so the parse keeps
+///   the default and adds one note.
 struct DoubleField {
     double GameConfig::* member;
     double min;
