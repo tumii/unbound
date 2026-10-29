@@ -300,7 +300,8 @@ TEST(ApplyDisplaySetupTest, EachLevelAndModeSetsTheDocumentedGraphicsFields) {
          {WindowMode::k_borderless, WindowMode::k_fullscreen, WindowMode::k_windowed}) {
         for (DetailLevel const level :
              {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
-            GameConfig const out = applyDisplaySetup(input, 1920, 1080, mode, level);
+            GameConfig const out = applyDisplaySetup(input, 1920, 1080, mode, level,
+                                                     render::k_ui_scale_percent_neutral);
             EXPECT_EQ(out.window_width, 1920);
             EXPECT_EQ(out.window_height, 1080);
             EXPECT_EQ(out.window_mode, windowModeToken(mode));
@@ -332,7 +333,8 @@ TEST(ApplyDisplaySetupTest, ThirdPersonViewModeStaysForEveryLevel) {
     input.view_mode = "third";
     for (DetailLevel const level :
          {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
-        GameConfig const out = applyDisplaySetup(input, 1280, 720, WindowMode::k_windowed, level);
+        GameConfig const out = applyDisplaySetup(input, 1280, 720, WindowMode::k_windowed, level,
+                                                 render::k_ui_scale_percent_neutral);
         EXPECT_EQ(out.view_mode, "third");
     }
 }
@@ -343,7 +345,8 @@ TEST(ApplyDisplaySetupTest, OnlyTheGraphicsAndHudDomainsChange) {
          {WindowMode::k_borderless, WindowMode::k_fullscreen, WindowMode::k_windowed}) {
         for (DetailLevel const level :
              {DetailLevel::k_low, DetailLevel::k_medium, DetailLevel::k_high}) {
-            GameConfig const out = applyDisplaySetup(input, 1280, 720, mode, level);
+            GameConfig const out = applyDisplaySetup(input, 1280, 720, mode, level,
+                                                     render::k_ui_scale_percent_neutral);
             for (ConfigSection const domain :
                  domainsExcept({ConfigSection::k_graphics, ConfigSection::k_hud})) {
                 EXPECT_FALSE(domainDiffers(domain, out, input)) << configSectionName(domain);
@@ -356,7 +359,8 @@ TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
     GameConfig const input = customized();
     for (auto const [w, h] : std::vector<std::pair<int, int>>{{1280, 720}, {1920, 1080}}) {
         GameConfig const out =
-            applyDisplaySetup(input, w, h, WindowMode::k_windowed, DetailLevel::k_high);
+            applyDisplaySetup(input, w, h, WindowMode::k_windowed, DetailLevel::k_high,
+                              render::k_ui_scale_percent_neutral);
         render::UiViewport const ui = render::uiViewport(w, h, render::k_ui_scale_percent_neutral);
         EXPECT_EQ(
             linesWithPrefix(out, "hud_element_"),
@@ -368,11 +372,13 @@ TEST(ApplyDisplaySetupTest, HudLinesAreTheFitOfTheInputAndSpectatorLinesStay) {
 
 TEST(ApplyDisplaySetupTest, BoundarySizesAreAccepted) {
     GameConfig const small = applyDisplaySetup(GameConfig{}, k_setup_min_width, k_setup_min_height,
-                                               WindowMode::k_windowed, DetailLevel::k_low);
+                                               WindowMode::k_windowed, DetailLevel::k_low,
+                                               render::k_ui_scale_percent_neutral);
     EXPECT_EQ(small.window_width, k_setup_min_width);
     EXPECT_EQ(small.window_height, k_setup_min_height);
     GameConfig const large = applyDisplaySetup(GameConfig{}, k_setup_max_width, k_setup_max_height,
-                                               WindowMode::k_fullscreen, DetailLevel::k_high);
+                                               WindowMode::k_fullscreen, DetailLevel::k_high,
+                                               render::k_ui_scale_percent_neutral);
     EXPECT_EQ(large.window_width, k_setup_max_width);
     EXPECT_EQ(large.window_height, k_setup_max_height);
 }
@@ -381,7 +387,8 @@ TEST(ApplyDisplaySetupTest, SixteenNineSizesFitAtTheirLogicalViewport) {
     GameConfig const input = customized();
     for (auto const [w, h] : std::vector<std::pair<int, int>>{{1920, 1080}, {2560, 1440}}) {
         GameConfig const out =
-            applyDisplaySetup(input, w, h, WindowMode::k_borderless, DetailLevel::k_high);
+            applyDisplaySetup(input, w, h, WindowMode::k_borderless, DetailLevel::k_high,
+                              render::k_ui_scale_percent_neutral);
         render::UiViewport const ui = render::uiViewport(w, h, render::k_ui_scale_percent_neutral);
         EXPECT_EQ(
             linesWithPrefix(out, "hud_element_"),
@@ -393,7 +400,8 @@ TEST(ApplyDisplaySetupTest, SixteenNineSizesFitAtTheirLogicalViewport) {
 TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
     GameConfig const input = customized();
     GameConfig const out =
-        applyDisplaySetup(input, 1280, 1024, WindowMode::k_windowed, DetailLevel::k_low);
+        applyDisplaySetup(input, 1280, 1024, WindowMode::k_windowed, DetailLevel::k_low,
+                          render::k_ui_scale_percent_neutral);
     EXPECT_EQ(linesWithPrefix(out, "hud_element_"),
               render::fitHudLines(linesWithPrefix(input, "hud_element_"), 1280.0f, 1024.0f).lines);
 }
@@ -404,7 +412,8 @@ TEST(ApplyDisplaySetupTest, ATallerScreenFitsAtItsOwnLogicalSize) {
 TEST(ApplyDisplaySetupTest, SmokeTenEightyHudHasNoOverlapAtTheLogicalViewport) {
     GameConfig const shipped = loadGameConfigNamedSet("configs", "default");
     GameConfig const out =
-        applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high);
+        applyDisplaySetup(shipped, 1920, 1080, WindowMode::k_borderless, DetailLevel::k_high,
+                          render::k_ui_scale_percent_neutral);
     render::UiViewport const ui =
         render::uiViewport(1920, 1080, render::k_ui_scale_percent_neutral);
     render::HudLayout const layout = render::parseHudLayout(linesWithPrefix(out, "hud_element_"));

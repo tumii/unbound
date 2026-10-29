@@ -2395,7 +2395,8 @@ TEST(SetupRoutesTest, PostSetupPlayerWithABadBodyIs400AndWritesNothing) {
     EXPECT_EQ(snapshotConfigFiles(config_dir), before);
 }
 
-std::string const k_display_body = "width=1920\nheight=1080\nwindow_mode=windowed\ndetail=high\n";
+std::string const k_display_body =
+    "width=1920\nheight=1080\nwindow_mode=windowed\ndetail=high\nui_scale_percent=100\n";
 
 TEST(SetupRoutesTest, PostSetupDisplayWithoutAPlayerIs409AndMalformedIs400) {
     std::string const config_dir = firstStartDir("config_server_test_setup_display_409");
@@ -2418,12 +2419,18 @@ TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
         std::string const slug = readActiveSelection(config_dir).at(ConfigSection::k_player);
         auto const before = snapshotConfigFiles(config_dir);
         for (std::string const body :
-             {std::string("width=1279\nheight=720\nwindow_mode=windowed\ndetail=low\n"),
-              std::string("width=7681\nheight=1080\nwindow_mode=windowed\ndetail=low\n"),
-              std::string("width=1920\nheight=719\nwindow_mode=windowed\ndetail=low\n"),
-              std::string("width=1920\nheight=4321\nwindow_mode=windowed\ndetail=low\n"),
-              std::string("width=1920\nheight=1080\nwindow_mode=tiny\ndetail=low\n"),
-              std::string("width=1920\nheight=1080\nwindow_mode=windowed\ndetail=ultra\n"),
+             {std::string("width=1279\nheight=720\nwindow_mode=windowed\ndetail=low\nui_scale_"
+                          "percent=100\n"),
+              std::string("width=7681\nheight=1080\nwindow_mode=windowed\ndetail=low\nui_scale_"
+                          "percent=100\n"),
+              std::string("width=1920\nheight=719\nwindow_mode=windowed\ndetail=low\nui_scale_"
+                          "percent=100\n"),
+              std::string("width=1920\nheight=4321\nwindow_mode=windowed\ndetail=low\nui_scale_"
+                          "percent=100\n"),
+              std::string(
+                  "width=1920\nheight=1080\nwindow_mode=tiny\ndetail=low\nui_scale_percent=100\n"),
+              std::string("width=1920\nheight=1080\nwindow_mode=windowed\ndetail=ultra\nui_scale_"
+                          "percent=100\n"),
               std::string("width=1920\nheight=1080\nwindow_mode=windowed\n")}) {
             auto const rejected = httpRequest(port, "POST", "/setup/display", body);
             EXPECT_EQ(statusOf(rejected), 400) << body;
@@ -2432,7 +2439,7 @@ TEST(SetupRoutesTest, PostSetupDisplaySavesGraphicsAndRejectsSizesOutOfBounds) {
 
         auto const saved = httpRequest(port, "POST", "/setup/display",
                                        "detail=low\r\nwindow_mode=fullscreen\r\nheight=720\r\n"
-                                       "width=1280\r\n");
+                                       "width=1280\r\nui_scale_percent=100\r\n");
         EXPECT_EQ(statusOf(saved), 200) << *saved;
         EXPECT_EQ(responseBody(saved), "saved\n");
         GameConfig const set = loadGameConfigNamedSet(config_dir, slug);
@@ -2449,8 +2456,10 @@ TEST(SetupRoutesTest, PostSetupDisplayBelowTheMinimumAnswersTheRangeText) {
         ASSERT_EQ(statusOf(httpRequest(port, "POST", "/setup/player", k_player_body)), 200);
         auto const before = snapshotConfigFiles(config_dir);
         for (std::string const body :
-             {std::string("width=1279\nheight=720\nwindow_mode=windowed\ndetail=low\n"),
-              std::string("width=1280\nheight=719\nwindow_mode=windowed\ndetail=low\n")}) {
+             {std::string("width=1279\nheight=720\nwindow_mode=windowed\ndetail=low\nui_scale_"
+                          "percent=100\n"),
+              std::string("width=1280\nheight=719\nwindow_mode=windowed\ndetail=low\nui_scale_"
+                          "percent=100\n")}) {
             auto const rejected = httpRequest(port, "POST", "/setup/display", body);
             EXPECT_EQ(statusOf(rejected), 400) << body;
             EXPECT_EQ(responseBody(rejected), k_setup_display_range_text) << body;
@@ -2686,7 +2695,7 @@ TEST(SetupRoutesTest, SmokeWizardSequenceLeavesALoadableActiveSet) {
 
     // Criterion 4: graphics and hud are the display step applied to the default set.
     GameConfig const displayed =
-        applyDisplaySetup(defaults, 1920, 1080, WindowMode::k_windowed, DetailLevel::k_high);
+        applyDisplaySetup(defaults, 1920, 1080, WindowMode::k_windowed, DetailLevel::k_high, 100);
     EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, loaded, displayed));
     EXPECT_FALSE(domainDiffers(ConfigSection::k_hud, loaded, displayed));
 
