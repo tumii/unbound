@@ -952,6 +952,75 @@ TEST(NetSessionTest, JoinerMeleeSwingFacingTheHostsEgoDamagesItAndCreditsTheJoin
         << "the joiner's stats must attribute exactly the damage the swing dealt";
 }
 
+// Joiner A holds its laser on an enemy bot; joiner B, A's teammate, reads A's laser_mark from the
+// snapshots it applies (the mark is replicated, not recomputed by the viewer).
+TEST(NetSessionTest, AJoinersLaserMarkReachesItsTeammatesAppliedSnapshot) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    // A at x = 0 faces +x (view_yaw 0) at level pitch; the bot, the same suit, stands 6 m ahead,
+    // so A's eye ray crosses the bot's capsule. B stands off the ray behind A.
+    PlayerState a_state = makeAgent(0.0, 5000.0);
+    a_state.spawn.team_id = 1;
+    PlayerState b_state = makeAgent(-3000.0, 5000.0);
+    b_state.spawn.team_id = 1;
+    b_state.live.body.position.y = 3000 * mm;
+    b_state.live.body.prev_position = b_state.live.body.position;
+    PlayerState bot_state = makeAgent(6000.0, 5000.0);
+    bot_state.spawn.team_id = 2;
+    std::uint64_t const a = server.addAgent(a_state);
+    std::uint64_t const b = server.addAgent(b_state);
+    std::uint64_t const bot = server.addAgent(bot_state);
+    GameClient client_a(map, a, server.state(), 512);
+    GameClient client_b(map, b, server.state(), 512);
+    LoopbackLink link_a;
+    LoopbackLink link_b;
+
+    std::int64_t last_a = -1;
+    std::int64_t last_b = -1;
+    std::optional<std::uint64_t> b_sees;
+    auto pull = [](LoopbackLink& link, GameClient& client, std::int64_t& last) {
+        for (auto const& [from, dg] : link.client().receive()) {
+            WorldState const snap = deserializeWorldState(dg);
+            if (toNanos(snap.tick) > last) {
+                client.applySnapshot(snap);
+                last = toNanos(snap.tick);
+            }
+        }
+    };
+    for (int t = 1; t <= 300; ++t) {
+        link_a.advance();
+        link_b.advance();
+        pull(link_a, client_a, last_a);
+        pull(link_b, client_b, last_b);
+        PlayerInputState a_in;
+        a_in.controls.laser_held = true;
+        link_a.client().send(serializePlayerInput(predictStamped(client_a, a_in)));
+        link_b.client().send(serializePlayerInput(predictStamped(client_b, PlayerInputState{})));
+        for (auto const& [from, dg] : link_a.server().receive()) {
+            server.setInput(a, deserializePlayerInput(dg));
+        }
+        for (auto const& [from, dg] : link_b.server().receive()) {
+            server.setInput(b, deserializePlayerInput(dg));
+        }
+        server.tick();
+        std::vector<std::byte> const snapshot = server.snapshot();
+        link_a.server().send(snapshot);
+        link_b.server().send(snapshot);
+    }
+    pull(link_b, client_b, last_b);
+    ASSERT_GT(last_b, 0) << "B applied snapshots";
+    for (PlayerState const& agent : server.state().agents) {
+        if (agent.spawn.agent_id == a) {
+            ASSERT_EQ(agent.live.look.laser_mark, std::optional<std::uint64_t>{bot})
+                << "test setup: A's laser rests on the bot on the server";
+        }
+    }
+    for (PlayerState const& agent : client_b.state().agents) {
+        if (agent.spawn.agent_id == a) b_sees = agent.live.look.laser_mark;
+    }
+    EXPECT_EQ(b_sees, std::optional<std::uint64_t>{bot});
+}
+
 // The joiner-slot-switch-and-melee-swing scenario's pose/trail half moved to
 // render:weapon_presentation_snapshot_test: it needs
 // render/melee_trail.hpp, which net/ tests should not depend on. That test asserts the same
