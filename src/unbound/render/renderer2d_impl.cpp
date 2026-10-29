@@ -17,6 +17,7 @@
 
 #include "src/unbound/render/hud.hpp"
 #include "src/unbound/render/hud_common.hpp"
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
 #include "src/unbound/render/renderer.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -195,6 +196,8 @@ class Renderer2d final : public Renderer {
         hud_for_layout.crosshair_hud = hud_for_layout.aim_hud;
         hud_for_layout.world_hud = !hud.modal_open && playing;
         hud_for_layout.slice_view = true;
+        hud_for_layout.crosshair_anchor_override =
+            render::HudPoint{.x = s.mouse_x / m_ui.scale, .y = s.mouse_y / m_ui.scale};
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the
         // ego's own mouse-aim yaw (the 2D backend has no mouselook heading), only while the ego
         // itself is the overview's viewer row -- a followed remote has no aim direction to read and
@@ -209,6 +212,11 @@ class Renderer2d final : public Renderer {
                              agentDebugOf(s.agent_debug, snapshot.spawn.agent_id), m_ui.scale);
         if (!playing) drawSpawnMarkers(s);
         drawHudLayout(hud_for_layout, palette, m_ui.width, m_ui.height);
+        if (hud_for_layout.crosshair_hud && hud.crosshair != nullptr && hud.layout != nullptr &&
+            render::hasEnabledCrosshair(*hud.layout) &&
+            !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+        }
         if (s.show_hit_marker)
             render::drawHitMarker(s.mouse_x / m_ui.scale, s.mouse_y / m_ui.scale);
         if (s.show_scoreboard)
