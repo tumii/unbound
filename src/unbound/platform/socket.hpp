@@ -7,7 +7,7 @@
 #include "src/unbound/platform/socket_types.hpp"
 
 // The handful of socket operations that are genuinely per-OS; everything else
-// is BSD-compatible and stays spelled out at the call site (socket_types.hpp).
+// is BSD-compatible and stays spelled out at the call site (socket_os.hpp).
 namespace unbound::platform {
 
 /// \brief Brings the process's socket stack up. A no-op on POSIX, WSAStartup

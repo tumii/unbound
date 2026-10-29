@@ -31,6 +31,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/platform/socket_os.hpp"
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/replay/replay_codec.hpp"

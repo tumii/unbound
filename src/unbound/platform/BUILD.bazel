@@ -7,19 +7,26 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # an unsupported target OS fails at analysis with the missing arm named, rather
 # than compiling into something that cannot work.
 
-# Data leaf: the socket type surface, named by the transports (their handle
-# members) without pulling in the shim functions below.
+# Data leaf: the socket handle, named by the transports (their handle members)
+# without pulling in the shim functions below or any OS header.
 cc_library(
     name = "socket_types",
     hdrs = ["socket_types.hpp"],
-    # socket_types.hpp pulls in <winsock2.h> (and thus <windows.h>) on the
-    # Windows arm; these defines propagate to every dependent so min/max stay
-    # functions rather than macros and the header does not drag in GDI etc.
-    defines = select({
-        "@platforms//os:windows": ["NOMINMAX", "WIN32_LEAN_AND_MEAN"],
-        "//conditions:default": [],
-    }),
     visibility = ["//visibility:public"],
+)
+
+# The OS socket headers and the per-OS types over them. Header-only and for
+# .cpp/.cc files only (enforced by scripts/check_structural_deps.sh), so no
+# public header carries <winsock2.h> and its macros to its includers.
+cc_library(
+    name = "socket_os",
+    hdrs = ["socket_os.hpp"],
+    visibility = [
+        "//src/unbound/net:__pkg__",
+        "//src/unbound/platform:__pkg__",
+        "//src/unbound/serve:__pkg__",
+    ],
+    deps = [":socket_types"],
 )
 
 cc_library(
@@ -34,7 +41,10 @@ cc_library(
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
-    deps = [":socket_types"],
+    deps = [
+        ":socket_os",
+        ":socket_types",
+    ],
 )
 
 cc_test(
@@ -46,6 +56,7 @@ cc_test(
     tags = ["requires-network"],
     deps = [
         ":socket",
+        ":socket_os",
         ":socket_types",
         "//src/unbound/net",
         "@googletest//:gtest",
