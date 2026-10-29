@@ -774,37 +774,24 @@ TEST(MessagesTest, SimRulesRoundTrips) {
     EXPECT_THROW(decodeSimRules(encodeHello()), std::runtime_error);  // wrong type
 }
 
-TEST(MessagesTest, SimRulesCarriesTheShockwaveDamagePercentAndRejectsAboveHundred) {
-    for (std::uint8_t const percent : {std::uint8_t{0}, std::uint8_t{10}, std::uint8_t{100}}) {
-        SimRulesData const round =
-            decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, true, percent}));
-        EXPECT_EQ(round.shockwave_damage_percent, percent);
-        EXPECT_TRUE(round.friendly_fire);
-        EXPECT_EQ(round.phase, MatchPhase::k_live);
-    }
-    EXPECT_THROW(decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, false, 101})),
-                 std::runtime_error);
-    EXPECT_THROW(decodeSimRules(encodeSimRules(SimRulesData{MatchPhase::k_live, false, 255})),
-                 std::runtime_error);
-}
-
-TEST(MessagesTest, SimRulesShorterThanFourBytesIsRejectedAndTrailingBytesAreIgnored) {
-    std::vector<std::byte> const full =
-        encodeSimRules(SimRulesData{MatchPhase::k_warmup, true, 10});
-    ASSERT_GE(full.size(), 4U);
-    for (std::size_t n = 1; n < 4; ++n) {
+TEST(MessagesTest, SimRulesOfAnyOtherLengthThanThreeBytesIsRejected) {
+    std::vector<std::byte> const full = encodeSimRules(SimRulesData{MatchPhase::k_warmup, true});
+    ASSERT_EQ(full.size(), 3U);
+    for (std::size_t n = 1; n < 3; ++n) {
         std::vector<std::byte> const cut(full.begin(),
                                          full.begin() + static_cast<std::ptrdiff_t>(n));
         EXPECT_THROW(decodeSimRules(cut), std::runtime_error) << n;
     }
-    std::vector<std::byte> const four(full.begin(), full.begin() + 4);
-    EXPECT_EQ(decodeSimRules(four).shockwave_damage_percent, 10);
-    std::vector<std::byte> longer = four;
-    longer.push_back(std::byte{0xFF});
-    SimRulesData const extra = decodeSimRules(longer);
-    EXPECT_EQ(extra.shockwave_damage_percent, 10);
-    EXPECT_TRUE(extra.friendly_fire);
-    EXPECT_EQ(extra.phase, MatchPhase::k_warmup);
+    std::vector<std::byte> longer = full;
+    longer.push_back(std::byte{0});
+    EXPECT_THROW(decodeSimRules(longer), std::runtime_error);
+}
+
+TEST(MessagesTest, SimRulesWithAFriendlyFireByteAboveOneIsRejected) {
+    std::vector<std::byte> bytes = encodeSimRules(SimRulesData{MatchPhase::k_live, true});
+    ASSERT_EQ(bytes.size(), 3U);
+    bytes[2] = std::byte{2};
+    EXPECT_THROW(decodeSimRules(bytes), std::runtime_error);
 }
 
 TEST(MessagesTest, TeamRequestRoundTripsAndRejectsAnImpossibleTeam) {

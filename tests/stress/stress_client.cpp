@@ -280,8 +280,7 @@ void StressClient::processDatagrams() {
                                          m_next_action_seq);
                         if (m_constraint) m_client->setConstraintOverride(*m_constraint);
                         if (m_sim_rules) {
-                            m_client->setMatchOverride(m_sim_rules->friendly_fire,
-                                                       m_sim_rules->shockwave_damage_percent);
+                            m_client->setMatchOverride(m_sim_rules->friendly_fire);
                         }
                         if (m_state == State::k_spawning || m_state == State::k_respawning) {
                             if (m_metrics.connect_time_ms == 0.0) {
@@ -359,8 +358,7 @@ void StressClient::processDatagrams() {
                 case MessageType::k_sim_rules:
                     m_sim_rules = decodeSimRules(datagram);
                     if (m_client) {
-                        m_client->setMatchOverride(m_sim_rules->friendly_fire,
-                                                   m_sim_rules->shockwave_damage_percent);
+                        m_client->setMatchOverride(m_sim_rules->friendly_fire);
                     }
                     break;
 

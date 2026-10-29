@@ -259,9 +259,6 @@ struct MatchStateData {
 struct SimRulesData {
     MatchPhase phase = MatchPhase::k_live;
     bool friendly_fire = false;
-    /// SessionRules::shockwave_damage_percent: one byte after friendly_fire; decode throws on a
-    ///   value > 100 ("net message: invalid shockwave damage percent").
-    std::uint8_t shockwave_damage_percent = 0;
 };
 
 /// \brief Spectating is its OWN request kind, not the k_spectator_team number
@@ -426,9 +423,8 @@ VoiceDelivery decodeVoiceLine(std::vector<std::byte> const& datagram);
 /// GameServer's match state; see MatchStateData.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to
-///   GameClient::setMatchOverride (a snapshot never carries
-///   friendly_fire or shockwave_damage_percent). Payload: phase, friendly_fire (0/1),
-///   shockwave_damage_percent (one byte each).
+///   GameClient::setMatchOverride (a snapshot never carries friendly_fire). k_sim_rules
+///   payload: phase, friendly_fire (0/1), one byte each.
 std::vector<std::byte> encodeSimRules(SimRulesData const& rules);
 /// \brief A client's team pick; send it through net/reliable_stream (see
 ///   TeamRequestData).
@@ -586,9 +582,10 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram);
 HitConfirmData decodeHitConfirm(std::vector<std::byte> const& datagram);
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
 /// \brief The SimRulesData `encodeSimRules` wrote.
-/// \detail Throws std::runtime_error on a datagram of another type, one shorter than 1 + 3 bytes
-///   ("net message: truncated sim rules"), or a shockwave damage percent above 100 ("net message:
-///   invalid shockwave damage percent"). Bytes after the third payload byte are ignored.
+/// \detail Throws std::runtime_error on a datagram of another type, a payload of any length
+///   other than 2 bytes ("net message: truncated sim rules" when shorter, "net message: oversized
+///   sim rules" when longer), or a friendly_fire byte above 1 ("net message: invalid friendly
+///   fire").
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram);
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);
 /// \brief Decodes a k_team_assigned datagram.

@@ -944,20 +944,18 @@ std::vector<std::byte> encodeSimRules(SimRulesData const& rules) {
     std::vector<std::byte> payload;
     payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(rules.phase)));
     payload.push_back(static_cast<std::byte>(rules.friendly_fire ? 1U : 0U));
-    payload.push_back(static_cast<std::byte>(rules.shockwave_damage_percent));
     return withType(MessageType::k_sim_rules, std::move(payload));
 }
 
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_sim_rules);
-    if (datagram.size() < 1 + 3) throw std::runtime_error("net message: truncated sim rules");
+    if (datagram.size() < 1 + 2) throw std::runtime_error("net message: truncated sim rules");
+    if (datagram.size() > 1 + 2) throw std::runtime_error("net message: oversized sim rules");
+    auto const friendly_fire = static_cast<std::uint8_t>(datagram[2]);
+    if (friendly_fire > 1) throw std::runtime_error("net message: invalid friendly fire");
     SimRulesData rules;
     rules.phase = static_cast<MatchPhase>(static_cast<std::uint8_t>(datagram[1]));
-    rules.friendly_fire = static_cast<std::uint8_t>(datagram[2]) != 0;
-    rules.shockwave_damage_percent = static_cast<std::uint8_t>(datagram[3]);
-    if (rules.shockwave_damage_percent > 100) {
-        throw std::runtime_error("net message: invalid shockwave damage percent");
-    }
+    rules.friendly_fire = friendly_fire == 1;
     return rules;
 }
 

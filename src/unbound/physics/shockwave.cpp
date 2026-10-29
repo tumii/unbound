@@ -8,8 +8,10 @@
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
 #include "src/unbound/physics/physics_world.hpp"
+#include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
+#include "unbound/common/weapon/shockwave.hpp"
 #include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/game_mode.hpp"
@@ -139,11 +141,12 @@ void pushAgents(ProjectileState& part, Sweep const& sweep, std::vector<PlayerSta
         double const delta = (sweep.impulse / mass).numerical_value_in(mm / s);
         agent.live.body.velocity =
             toExactSpeedVec(toVec3d(agent.live.body.velocity) + direction * delta);
-        if (rules.shockwave_damage_percent == 0) continue;
+        weapon::Shockwave const* const row = extension<weapon::Shockwave>(part.spawn.weapon);
+        if (row == nullptr || row->damage_percent == 0) continue;
         if (!damageLands(part.spawn.owner, part.spawn.owner_team, agent, rules.friendly_fire)) {
             continue;
         }
-        double const share = static_cast<double>(rules.shockwave_damage_percent) / 100.0;
+        double const share = static_cast<double>(row->damage_percent) / 100.0;
         auto const demanded =
             static_cast<std::int32_t>(std::llround(share * bluntHitpoints(sweep.impulse)));
         std::int32_t const shield_before = agent.live.vitals.shield;
