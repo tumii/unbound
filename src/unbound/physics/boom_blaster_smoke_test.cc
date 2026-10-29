@@ -542,6 +542,7 @@ std::int64_t lightsChestMm() {
 }  // namespace
 
 // Every part flies its row's range of nominal flight (launch speed x lifetime) and then expires.
+// ISSUE 26-10-29-07 Boom blaster: test gaps around reach, suits and the kernel scenario
 TEST(BoomBlasterRangeTest, APartFliesTheRowsRangeAndThenExpires) {
     GameMap const map = flatFloor();
     WorldState w = lineWorld(std::nullopt);
