@@ -20,7 +20,7 @@ state, kinematics <- render:api <- render:backend_2d, render:backend_3d
                   <- ui, audio, animation, overview         (never physics: check_structural_deps.sh assertion 11)
                      ui <- render:api (+ render:camera3d, see below)
 config <- serve                platform <- net, serve, app
-visibility -> physics(:sim, castLaserRay), world, kinematics, state, game;  <- app, tools/scene_viewer only
+visibility -> world, kinematics, state, game;  <- app, tools/scene_viewer only
 rules <- server, shell (spawn_select only), tutorial, app, tests/stress, tools/scene_viewer, tools/course_dims (spawn_state)   (rules -> state, game, kinematics, world)
 tutorial <- app only   (tutorial -> game, kinematics, rules, server, shell, state, sync, ui, world; never physics, render, net or app)
 shell <- app, tools/scene_viewer      (no SDL, no ImGui: assertion 14)
@@ -196,7 +196,7 @@ Presentation poses that renderers draw and the simulation never reads. Depends o
 Headless, pure, SDL-free; deps physics (`:sim`, `:types`), world, structure, common; nothing in render depends on it. `trajectory.hpp` (`predictTrajectory`: one agent stepped through the real `step()` with fixed controls), `marker_laser.hpp` (`castMarkerLaser`), `grapple_aim.hpp` (`previewGrappleAim`). Read by `app:preview_overlays`, `app:world_overlays` and `tools/scene_viewer`. The drawn shapes (`TrajectoryTube`, `MarkerBeam`) live in `render:api`.
 
 ### visibility
-What a side senses of its enemies and the knowledge update; pure, SDL-free. `knowledge.hpp`: `sphereQuarters`, `visionCandidate`, `visionRayClear` (over `world:jet_clearance`), `laserTrackedAgents` (`physics` `castLaserRay`, the V preview's ray), `stepKnowledge`, `KnowledgeTracker` (`due`, `held`). Deps physics `:sim`, world, kinematics, state, game. Only `app` (`local_knowledge`, `knowledge_worker`) and `tools/scene_viewer` depend on it; render and overview never (they read `kinematics:knowledge`). Shaped to run on the server later.
+What a side senses of its enemies and the knowledge update; pure, SDL-free. `knowledge.hpp`: `sphereQuarters`, `visionCandidate`, `visionRayClear` (over `world:jet_clearance`), `laserTrackedAgents` (reads each agent's sim-resolved `look.laser_mark`; no ray), `stepKnowledge`, `KnowledgeTracker` (`due`, `held`). Deps world, kinematics, state, game. Only `app` (`local_knowledge`, `knowledge_worker`) and `tools/scene_viewer` depend on it; render and overview never (they read `kinematics:knowledge`). Shaped to run on the server later.
 
 ### render
 One package, layers (`render_api/` and `render3d/` do not exist). Render code stays untyped (no mp-units); it crosses through `unbound/common/units.hpp` / `vec3.hpp` helpers. Rules: `render:*` never depends on `app`; the two backends never depend on each other (shared data goes to `:visuals` or the shared leaves).
