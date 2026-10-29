@@ -60,11 +60,12 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
     return (row.thruster_count * k_thruster_force_newtons_per_unit / mass_value) * (m / (s * s));
 }
 
-/// \brief Ground friction rate of `t`: `(k_run_accel - air_drag * k_run_top_speed^2) /
+/// \brief Ground friction rate of `t`: `(k_run_accel - suit::airDrag(suit::describe(t)) *
+///   k_run_top_speed^2) /
 ///   k_run_top_speed`, the rate at which friction alone caps a flat run at `k_run_top_speed`.
 /// \pre `t` valid.
 [[nodiscard]] constexpr PerSecondF64 groundFrictionCoeff(suit::SuitType t) {
-    return (k_run_accel - suit::describe(t).air_drag * k_run_top_speed * k_run_top_speed) /
+    return (k_run_accel - suit::airDrag(suit::describe(t)) * k_run_top_speed * k_run_top_speed) /
            k_run_top_speed;
 }
 

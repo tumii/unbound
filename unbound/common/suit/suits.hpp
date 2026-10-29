@@ -17,7 +17,7 @@ namespace suit {
 
 /// \brief Every suit, indexed by \ref SuitType, ordered light, medium, heavy.
 /// \detail Invariants checked by static_assert next to the table: one entry per SuitType, keyed by
-///   index. For every row: mass, radius, energy, energy_regen_per_second, air_drag and
+///   index. For every row: mass, radius, energy, energy_regen_per_second and
 ///   relative_air_drag > 0;
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
 ///   dash); thruster_count >= 1; slot_switch_duration > 0. The dash's share of the pool rises
@@ -40,8 +40,6 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          // 50 % of the pool
          .dash_energy_cost = 500,
          .thruster_count = 2,
-         // relative air drag 1x the 2e-6/mm base
-         .air_drag = 2e-6 / mm,
          .relative_air_drag = 1,
          // no additional slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 0, .large = 0},
@@ -62,8 +60,6 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          // 65 % of the pool
          .dash_energy_cost = 1300,
          .thruster_count = 4,
-         // relative air drag 2x the 2e-6/mm base
-         .air_drag = 4e-6 / mm,
          .relative_air_drag = 2,
          // an additional medium slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 0},
@@ -84,8 +80,6 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          // 80 % of the pool
          .dash_energy_cost = 3200,
          .thruster_count = 8,
-         // relative air drag 4x the 2e-6/mm base
-         .air_drag = 8e-6 / mm,
          .relative_air_drag = 4,
          // a medium and a large slot
          .capacity = {.sidearm = 1, .small = 1, .medium = 1, .large = 1},
@@ -100,8 +94,7 @@ static_assert(
     [] {
         for (SuitDescription const& d : k_suits) {
             if (d.mass <= 0.0 * kg || d.radius <= 0 * mm || d.energy <= 0 ||
-                d.energy_regen_per_second <= 0 || d.air_drag <= 0.0 / mm ||
-                d.relative_air_drag == 0) {
+                d.energy_regen_per_second <= 0 || d.relative_air_drag == 0) {
                 return false;
             }
             if (d.height <= 2 * d.radius) return false;
