@@ -21,6 +21,19 @@ void initSockets();
 /// close / closesocket. A k_invalid_socket is ignored.
 void closeSocket(SocketHandle socket);
 
+/// \brief A new IPv4 TCP socket that child processes never inherit.
+/// \detail POSIX: socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), closed on exec. Windows:
+///   socket(AF_INET, SOCK_STREAM, 0); children spawned without handle inheritance never get it.
+///   k_invalid_socket on failure (lastSocketError() says why).
+[[nodiscard]] SocketHandle openTcpSocketNoInherit();
+
+/// \brief Accepts the next connection on the listening `socket`, as a socket child processes
+///   never inherit (POSIX: accept4 with SOCK_CLOEXEC; Windows: accept, inheritance as for
+///   openTcpSocketNoInherit). Blocks like accept; k_invalid_socket on failure (lastSocketError()
+///   says why).
+/// \pre `socket` is a listening TCP socket.
+[[nodiscard]] SocketHandle acceptNoInherit(SocketHandle socket);
+
 /// fcntl(O_NONBLOCK) / ioctlsocket(FIONBIO).
 [[nodiscard]] bool setNonBlocking(SocketHandle socket);
 

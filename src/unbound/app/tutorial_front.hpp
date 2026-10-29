@@ -52,7 +52,6 @@ struct TutorialFrameResult {
 /// \brief The client's tutorial run: the director and its app-state channel, the shell-side
 ///   latches (tutorial::TutorialShell), the name dialog's buffer, and the config set the run
 ///   writes to. main.cpp owns at most one and calls it in frame order.
-
 class TutorialFrontEnd {
    public:
     /// \brief Starts the run on `*map`.

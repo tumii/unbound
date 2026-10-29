@@ -370,8 +370,8 @@ struct ModelRenderResult {
 class ConfigServer {
    public:
     /// \brief Binds 127.0.0.1:`port` (0 = OS-assigned; see `port()`).
-    /// \detail The listening socket and every accepted connection are close-on-exec on POSIX
-    ///   (Windows: never inherited by children spawned without handle inheritance), so a child the
+    /// \detail The listening socket and every accepted connection are never inherited by child
+    ///   processes (platform::openTcpSocketNoInherit, platform::acceptNoInherit), so a child the
     ///   launcher starts holds neither and a request answers as soon as the panel closes it.
     /// \throws std::runtime_error on socket failure.
     explicit ConfigServer(std::uint16_t port = 0);
