@@ -497,6 +497,10 @@ struct GameConfig {
     // screen, edit/select one of the nine named loadouts. While open, gameplay input and
     // mouselook capture are suppressed exactly as the settings menu's are.
     Binding bind_loadout_screen{"L", ""};
+    // Cycles the end-of-match summary screen (app/match_summary_screen.hpp): closed -> focused,
+    // passive -> focused, focused -> closed. While focused, gameplay input and mouselook capture
+    // are suppressed as the loadout screen's are; during a highlight replay it leaves the replay.
+    Binding bind_match_summary{"N", ""};
     // Opens the chat input (all-chat). While it owns the keyboard, gameplay
     // input and mouselook capture are suppressed exactly as the settings menu
     // does; Escape cancels without sending.
