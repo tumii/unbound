@@ -298,7 +298,6 @@ TEST(LaserTrackedAgentsTest, ADeadSensorsMarkTracksNothing) {
 
 TEST(LaserTrackedAgentsTest, AnEnemysLaserOnTheSideTracksNothing) {
     LaserScene scene(2);
-    scene.world.agents[1].live.look.view_yaw = yawToQuantum(std::numbers::pi);
     markWithLaser(&scene.world.agents[1], 0);
     EXPECT_TRUE(laserTrackedAgents(scene.world, k_side).empty());
 }

@@ -33,7 +33,6 @@ constexpr std::uint64_t k_owner = 3;
 constexpr std::uint64_t k_target = 7;
 constexpr double k_near_mm = 6'000.0;
 constexpr double k_far_mm = 150'000.0;
-// Owner and target sit symmetric about the map centre.
 constexpr int k_max_warm_ticks = 1000;
 
 std::vector<suit::SuitType> const k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
@@ -190,19 +189,19 @@ TEST(LaserMarkTest, OpenSkyGivesNoMark) {
     EXPECT_FALSE(scene.warmMark().has_value());
 }
 
-TEST(LaserMarkTest, ADeadOwnerLeavesNoMark) {
+// The marker pass runs before the death prune: a target already dead at the tick's start is still
+// on the ray, and the owner's mark names it although it is gone from the returned world.
+TEST(LaserMarkTest, AMarkMayNameAnAgentPrunedThisTick) {
     Scene scene(suit::SuitType::k_medium, suit::SuitType::k_medium, k_near_mm);
     WorldState w = stepUntilWarm(scene.world, scene.map);
-    ASSERT_TRUE(find(w, k_owner)->live.look.laser_mark.has_value());
+    ASSERT_EQ(find(w, k_owner)->live.look.laser_mark, std::optional<std::uint64_t>{k_target});
     for (PlayerState& a : w.agents) {
-        if (a.spawn.agent_id == k_owner) a.live.vitals.armor = 0;
+        if (a.spawn.agent_id == k_target) a.live.vitals.armor = 0;
     }
     WorldState const next = stepOnce(w, scene.map, true);
-    // A dead owner is pruned within the tick; whatever remains carries no mark from it.
-    ASSERT_FALSE(next.agents.empty());
-    for (PlayerState const& a : next.agents) {
-        EXPECT_FALSE(a.live.look.laser_mark.has_value()) << "agent " << a.spawn.agent_id;
-    }
+    ASSERT_EQ(find(next, k_target), nullptr) << "test setup: the dead target is pruned";
+    ASSERT_NE(find(next, k_owner), nullptr);
+    EXPECT_EQ(find(next, k_owner)->live.look.laser_mark, std::optional<std::uint64_t>{k_target});
 }
 
 TEST(LaserMarkTest, ATeammateIsMarkedToo) {
@@ -211,13 +210,13 @@ TEST(LaserMarkTest, ATeammateIsMarkedToo) {
 }
 
 TEST(LaserMarkTest, TheAgentOrderDoesNotChangeTheMarks) {
-    // Two owners lasering each other plus a bystander: swapped order, same marks per id.
+    // Two owners lasering each other plus a bystander behind one of them: swapped order, same
+    // marks.
     PlayerState a = agentAt(k_owner, 1, suit::SuitType::k_light, -3000.0);
     PlayerState b = agentAt(k_target, 2, suit::SuitType::k_heavy, 3000.0);
-    PlayerState const c = agentAt(11, 2, suit::SuitType::k_medium, 0.0);
-    // `a` aims over the bystander's head at `b`'s head; `b` aims at the bystander.
-    aimAt(&a, eyePoint(b));
-    aimAt(&b, capsuleCentre(c));
+    PlayerState const c = agentAt(11, 2, suit::SuitType::k_medium, 20'000.0);
+    aimAt(&a, capsuleCentre(b));
+    aimAt(&b, capsuleCentre(a));
     a.live.look.laser_warmup_ns = k_laser_warmup_ns;
     a.live.look.laser_on = true;
     b.live.look.laser_warmup_ns = k_laser_warmup_ns;
@@ -245,7 +244,9 @@ TEST(LaserMarkTest, TheAgentOrderDoesNotChangeTheMarks) {
         EXPECT_EQ(find(forward, id)->live.look.laser_mark, find(backward, id)->live.look.laser_mark)
             << "agent " << id;
     }
-    EXPECT_TRUE(find(forward, k_target)->live.look.laser_mark.has_value()) << "a real mark";
+    EXPECT_EQ(find(forward, k_owner)->live.look.laser_mark, std::optional<std::uint64_t>{k_target});
+    EXPECT_EQ(find(forward, k_target)->live.look.laser_mark, std::optional<std::uint64_t>{k_owner});
+    EXPECT_FALSE(find(forward, 11)->live.look.laser_mark.has_value());
 }
 
 TEST(LaserMarkTest, TheLargeCarriersAlwaysOnLaserMarksWithoutTheKey) {
