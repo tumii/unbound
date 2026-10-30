@@ -1,14 +1,17 @@
 #include <cmath>        // for llround
 #include <cstddef>      // for size_t
+#include <algorithm>    // for max
 #include <cstdint>      // for int32_t
 #include <cstdio>       // for printf, putchar
 #include <optional>     // for optional
 #include <string_view>  // for string_view
 
+#include "unbound/common/color.hpp"                     // for Color
 #include "unbound/common/extension.hpp"                 // for extension
 #include "unbound/common/suit/suits.hpp"                // for k_suits, SuitDescription
 #include "unbound/common/units.hpp"                     // for kg, m, mm, ns, s
 #include "unbound/common/weapon/explosion.hpp"          // for Explosion
+#include "unbound/common/weapon/fuse.hpp"               // for Fuse
 #include "unbound/common/weapon/impact_behaviors.hpp"   // for name(ImpactBehavior)
 #include "unbound/common/weapon/payloads.hpp"           // for name(PayloadType)
 #include "unbound/common/weapon/projectiles.hpp"        // for name(ProjectileType)
@@ -17,6 +20,7 @@
 #include "unbound/common/weapon/weapons.hpp"            // for k_weapons, WeaponDescription
 #include "unbound/game/damage.hpp"                      // for blastCentreHitpoints
 #include "unbound/game/shield.hpp"                      // for k_shield_max_hitpoints
+#include "unbound/kinematics/explosion.hpp"             // for k_explosion_full_falloff_fraction
 #include "unbound/kinematics/jet_ground_effect.hpp"     // for k_jet_ground_effect_range_mm
 #include "unbound/kinematics/suit.hpp"                  // for thrustAccel, dashImpulse
 #include "unbound/kinematics/tuning.hpp"                // for k_gravity, k_ski_layer
@@ -47,6 +51,8 @@ void printKey(std::string_view key) {
 }
 
 /// \brief Writes the shared tuning every suit has in common as the `"global"` object.
+/// \detail `tick_s` is the sim tick (`k_physics_tick_ns`) in s, `full_falloff_fraction` is
+///   `k_explosion_full_falloff_fraction`.
 void printGlobals() {
     printKey("global");
     std::printf("{");
@@ -65,7 +71,11 @@ void printGlobals() {
     printKey("ski_layer_m");
     std::printf("%g, ", k_ski_layer.numerical_value_in(m));
     printKey("jet_ground_effect_range_m");
-    std::printf("%g", k_jet_ground_effect_range_mm / 1000.0);
+    std::printf("%g, ", k_jet_ground_effect_range_mm / 1000.0);
+    printKey("tick_s");
+    std::printf("%.17g, ", static_cast<double>(k_physics_tick_ns) / 1e9);
+    printKey("full_falloff_fraction");
+    std::printf("%.17g", k_explosion_full_falloff_fraction);
     std::printf("}");
 }
 
@@ -73,7 +83,8 @@ void printGlobals() {
 /// \detail `thrust_m_s2` is the jet acceleration (`thrustAccel`), `thrust_to_weight` that over
 ///   gravity, `dash_kmh` the level dash's velocity change (`dashImpulse(t, 0)`),
 ///   `dash_overcharge_s` how long a dash suspends regeneration, `air_drag_relative` the drag
-///   coefficient over the lightest suit's.
+///   coefficient over the lightest suit's, `kill_hp` the hitpoints it loses before dying
+///   (`killHitpoints`).
 void printSuit(suit::SuitDescription const& row) {
     double const thrust = thrustAccel(row.type).numerical_value_in(m / (s * s));
     std::printf("{");
@@ -123,7 +134,9 @@ void printSuit(suit::SuitDescription const& row) {
     printKey("grenades");
     std::printf("%d, ", static_cast<int>(row.grenades));
     printKey("slot_switch_s");
-    std::printf("%g}", seconds(row.slot_switch_duration));
+    std::printf("%g, ", seconds(row.slot_switch_duration));
+    printKey("kill_hp");
+    std::printf("%lld}", static_cast<long long>(killHitpoints(row.type)));
 }
 
 /// \brief Whether `t` is a melee-category row.
@@ -141,7 +154,13 @@ void printSuit(suit::SuitDescription const& row) {
 ///   s, else 0; `shot_hp` is `shotHitpoints(type)`, for a melee-category row
 ///   `meleeHitArmorDamage(type)`; `dps` is `sustainedDps(type)`. `to_kill` and `ttk_s` are arrays
 ///   in `suit::k_suits` order: `hitsToKill(type, suit)` and `timeToKill(type, suit)` in s, -1 when
-///   that is empty.
+///   that is empty. `color` is `weapon::color(type)` as `"#rrggbb"` (alpha dropped). `graphed` is
+///   `isSlotDamageRow(type)`; `shot_ticks` is `[shotTick(type, 0), ..., shotTick(type, N)]` with
+///   `N = max(1, magazineRounds(type))` for a graphed row, `[]` otherwise, so shot k leaves on
+///   `shot_ticks[k % N] + (k / N) * (shot_ticks[N] - shot_ticks[0])`. `blast_delay_ticks` is
+///   `ticksCovering(directHit(type)->blast_delay)`, 0 without a direct hit. `arm_delay_s`,
+///   `fuse_after_impact_s`, `bounce_window_s` and `hard_fuse_s` are the `weapon::Fuse` fields in
+///   s, 0 without a Fuse.
 void printWeapon(weapon::WeaponDescription const& row) {
     weapon::Explosion const* const blast = extension<weapon::Explosion>(row.type);
     std::optional<DirectHit> const hit = directHit(row.type);
@@ -217,6 +236,33 @@ void printWeapon(weapon::WeaponDescription const& row) {
                 static_cast<int>(melee ? meleeHitArmorDamage(row.type) : shotHitpoints(row.type)));
     printKey("dps");
     std::printf("%g, ", sustainedDps(row.type));
+    Color const tint = weapon::color(row.type);
+    printKey("color");
+    std::printf("\"#%02x%02x%02x\", ", static_cast<unsigned>(tint.r), static_cast<unsigned>(tint.g),
+                static_cast<unsigned>(tint.b));
+    bool const graphed = isSlotDamageRow(row.type);
+    printKey("graphed");
+    std::printf("%s, ", graphed ? "true" : "false");
+    printKey("shot_ticks");
+    std::printf("[");
+    if (graphed) {
+        std::size_t const rounds = std::max<std::size_t>(1, magazineRounds(row.type));
+        for (std::size_t k = 0; k <= rounds; ++k) {
+            std::printf(k > 0 ? ", %lld" : "%lld", static_cast<long long>(*shotTick(row.type, k)));
+        }
+    }
+    std::printf("], ");
+    printKey("blast_delay_ticks");
+    std::printf("%lld, ", static_cast<long long>(hit ? ticksCovering(hit->blast_delay) : 0));
+    weapon::Fuse const* const fuse = extension<weapon::Fuse>(row.type);
+    printKey("arm_delay_s");
+    std::printf("%g, ", fuse != nullptr ? seconds(fuse->arm_delay) : 0.0);
+    printKey("fuse_after_impact_s");
+    std::printf("%g, ", fuse != nullptr ? seconds(fuse->fuse_after_impact) : 0.0);
+    printKey("bounce_window_s");
+    std::printf("%g, ", fuse != nullptr ? seconds(fuse->bounce_window) : 0.0);
+    printKey("hard_fuse_s");
+    std::printf("%g, ", fuse != nullptr ? seconds(fuse->hard_fuse) : 0.0);
     printKey("to_kill");
     std::printf("[");
     for (std::size_t i = 0; i < suit::k_suits.size(); ++i) {
