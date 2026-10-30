@@ -43,6 +43,7 @@
 #include "src/unbound/shell/frame_scene.hpp"
 #include "src/unbound/shell/hud_state.hpp"
 #include "src/unbound/shell/hud_weapon_keys.hpp"
+#include "src/unbound/shell/killcam.hpp"
 #include "src/unbound/shell/time_scale.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
@@ -55,6 +56,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/spawn_zone.hpp"
+#include "tools/scene_viewer/scene_fixtures.hpp"
 #include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
@@ -311,6 +313,18 @@ struct CameraPlan {
             return unbound::AppMode::k_playing;
     }
     return unbound::AppMode::k_playing;
+}
+
+[[nodiscard]] unbound::DebugPanelTab debugPanelTab(unbound::tools::SceneDebugTab tab) {
+    switch (tab) {
+        case unbound::tools::SceneDebugTab::k_player:
+            return unbound::DebugPanelTab::k_player;
+        case unbound::tools::SceneDebugTab::k_timing:
+            return unbound::DebugPanelTab::k_timing;
+        case unbound::tools::SceneDebugTab::k_controls:
+            return unbound::DebugPanelTab::k_controls;
+    }
+    return unbound::DebugPanelTab::k_player;
 }
 
 [[nodiscard]] unbound::Color colorOf(unbound::tools::SceneColor c) {
@@ -593,6 +607,7 @@ int main(int argc, char** argv) {
     unbound::app::ConfigMenuState config_menu;
     if (script.menu == SceneMenu::k_config) {
         unbound::app::openConfigMenu(&config_menu, config_dir);
+        config_menu.show_advanced = script.menu_advanced;
     }
     unbound::app::LoadoutScreen loadout_screen;
     if (script.menu == SceneMenu::k_loadout) {
@@ -601,10 +616,17 @@ int main(int argc, char** argv) {
             loadout_screen.selected_row = script.loadout_index;
         }
         loadout_screen.focused_slot = script.menu_focus;
+        if (script.weapons.has_value() || script.grenade.has_value() ||
+            script.arm_item != unbound::ArmItem::k_grenade) {
+            std::size_t const row = static_cast<std::size_t>(std::max(script.loadout_index, 1));
+            loadout_screen.rows[row - 1].loadout = unbound::tools::resolveLoadout(script, config);
+        }
     }
     unbound::ui::JoinFunnel const join_funnel{};
 
     std::int64_t const last_tick = unbound::tools::lastSceneTick(script);
+    std::shared_ptr<unbound::profile::LiveProfile const> const scene_profile =
+        script.profile_fixture ? unbound::tools::sceneLiveProfile("main") : nullptr;
 
     std::unique_ptr<unbound::app::OffscreenRenderer> offscreen =
         unbound::app::OffscreenRenderer::create("scene_viewer", map, script.width, script.height);
@@ -797,6 +819,10 @@ int main(int argc, char** argv) {
             unbound::app::ballisticTilts(world.agents, map, unbound::effectiveConstraint(world));
         scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
             scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
+        if (script.scoreboard) {
+            scene.show_scoreboard = true;
+            scene.scoreboard = unbound::tools::sceneScoreRows(world);
+        }
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;
@@ -888,8 +914,16 @@ int main(int argc, char** argv) {
             shell_hud_inputs.spectator_layout = true;
             shell_hud_inputs.spectator_rows = &spectator_rows;
         }
-        unbound::HudState const hud_state = unbound::app::buildHudState(
+        unbound::HudState hud_state = unbound::app::buildHudState(
             unbound::app::hudStateInputFrom(session_view, shell_hud_inputs));
+        hud_state.main_profile = scene_profile;
+        hud_state.profile_expanded = script.profile_fixture;
+        if (script.debug_tab.has_value()) hud_state.debug_tab = debugPanelTab(*script.debug_tab);
+        if (script.death_prompt.has_value()) {
+            hud_state.death_prompt = unbound::tools::sceneDeathPrompt(
+                *script.death_prompt, script.death_prompt_blink, config, script.width,
+                script.height, scene_input.now_ns);
+        }
 
         if (want_screenshot) renderer.requestScreenshot();
         renderer.beginFrame();
@@ -899,8 +933,10 @@ int main(int argc, char** argv) {
         int const ui_h = static_cast<int>(ui.height);
         switch (script.menu) {
             case SceneMenu::k_connecting:
-                unbound::app::drawConnectingBox("scene_viewer", 0, ui_w, ui_h,
-                                                unbound::ConnectProgress{});
+                unbound::app::drawConnectingBox(
+                    "scene_viewer", 0, ui_w, ui_h,
+                    unbound::ConnectProgress{.seconds_waiting =
+                                                 script.connect_seconds.value_or(0.0)});
                 break;
             case SceneMenu::k_config: {
                 unbound::app::drawModalDim();
@@ -939,6 +975,9 @@ int main(int argc, char** argv) {
             }
             case SceneMenu::k_none:
                 break;
+        }
+        if (script.killcam_label.has_value()) {
+            unbound::app::drawKillCamLabel(unbound::app::killCamLabel(*script.killcam_label));
         }
         if (script.voice_menu.has_value()) {
             unbound::render::HudElement const voice_element = unbound::render::voiceMenuElement(

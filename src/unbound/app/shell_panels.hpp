@@ -1,5 +1,7 @@
 #pragma once
 
+#include <imgui.h>
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -36,6 +38,20 @@ void drawModalDim();
 ///   the chat overlay when FrameLabels::voice_menu is set and voiceMenuElement(active layout) is
 ///   enabled, with resolveHudRect of that element; by the scene viewer the same way.
 void drawVoiceMenu(ui::VoiceMenuView const& view, render::HudRect rect);
+
+/// \brief The kill-cam label and countdown's font size, as a multiple of the HUD font.
+inline constexpr float k_killcam_label_font_scale = 1.5f;
+
+/// \brief Draws `text` at `font_scale` times the HUD font, centred on (`centre_x`, `centre_y`) on
+///   the foreground draw list.
+/// \pre An ImGui frame is open.
+void drawCentredText(std::string const& text, float font_scale, float centre_x, float centre_y,
+                     ImU32 color);
+
+/// \brief The kill-cam label (`killCamLabel`), horizontally centred on the main viewport,
+///   `k_killcam_label_top_fraction` of its height from the top.
+/// \pre An ImGui frame is open.
+void drawKillCamLabel(std::string const& label);
 
 /// \brief Submits the centred auto-sized connecting box: `connectBoxTitle(progress, host, port)`,
 ///   then `connectHintLines(progress, port)` (one line per entry). Drawn while
