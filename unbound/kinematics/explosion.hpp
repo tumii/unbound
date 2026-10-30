@@ -46,12 +46,12 @@ inline constexpr double k_explosion_full_falloff_fraction = 0.5;
     return (radius_mm - distance_mm) / (radius_mm - full_mm);
 }
 
-/// \brief Blast falloff f of `explosion` at `target_position` (mm): `explosionFalloffAt` of
-///   R = `explosionRadius(explosion)` at the Euclidean distance d from the blast centre, i.e. 1
-///   for d <= R/2, `(R − d)/(R/2)` for R/2 < d < R, 0 for d >= R (0 everywhere when R <= 0).
+/// \brief Blast falloff of `explosion` at `target_position` (mm): `explosionFalloffAt` of
+///   `explosionRadius(explosion)` at the Euclidean distance from the blast centre.
 /// \pre as `explosionRadius`.
 /// \detail The one falloff every blast push and every blast damage uses (agents, free projectiles,
-///   flying and planted flags, deployables). Strictly decreasing on (R/2, R). Pure.
+///   flying and planted flags, deployables); its shape, `k_explosion_full_falloff_fraction`
+///   included, is `explosionFalloffAt`'s. Pure.
 [[nodiscard]] inline double explosionFalloff(Explosion const& explosion,
                                              Vec3d const& target_position) {
     double const dx =
