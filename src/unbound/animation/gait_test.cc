@@ -775,10 +775,9 @@ TEST_P(GaitReversalFrameRateTest, TheOuterFootIsDownAfterTheCrossingAndStill30Ms
 INSTANTIATE_TEST_SUITE_P(UsualFrameRates, GaitReversalFrameRateTest,
                          ::testing::Values(60, 144, 240));
 
-// Not in the header: a swinging foot does not hang nearly still through a reversal.
 TEST(GaitReversalTest, ASwingingFootIsNotNearlyStillForLong) {
     constexpr std::int64_t k_step_ns = 1'000'000;
-    constexpr double k_still_mm_s = 300.0;
+    double const k_still_mm_s = mmS(k_walk_min_speed);
     constexpr std::int64_t k_longest_still_ns = k_gait_plant_flight_ns;
     double const top = mmS(k_run_top_speed);
     double const accel = k_run_accel.numerical_value_in(mm / (s * s));
@@ -1092,7 +1091,8 @@ TEST(SteadyFootStepTest, ASwingsOwnLiftIsZeroAtBothEnds) {
 
 // --- slowing down ---
 
-// Speed falls too gently to plant: landings keep half a cycle apart at the cadence of the moment.
+// Speed falls too gently to plant: landings keep half a cycle apart at the cadence of the moment,
+// the mean cadence of the interval's two ends.
 TEST(GaitSlowingTest, LandingsKeepTheCadenceOfTheMomentWhileItFalls) {
     constexpr std::int64_t k_step_ns = 1'000'000;
     for (SuitType const suit : k_suits) {
@@ -1108,7 +1108,6 @@ TEST(GaitSlowingTest, LandingsKeepTheCadenceOfTheMomentWhileItFalls) {
                     state, suit, sampleAlong(direction(0), k_run_top_speed * share), k_step_ns);
                 for (GaitFoot const foot : k_feet) {
                     if (gaitOf(state, foot).planted || !gaitOf(next, foot).planted) continue;
-                    // The moment is the interval: the mean cadence of its two ends.
                     double const cadence = gaitCadence(suit, next.speed_mm_s * mm / s);
                     double const half_ns = 1.0 / (cadence + last_cadence) * 1e9;
                     last_cadence = cadence;

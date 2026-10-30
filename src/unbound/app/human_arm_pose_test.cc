@@ -2129,10 +2129,9 @@ TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
             bool const stepping = target.left_foot != FootStep{} || target.right_foot != FootStep{};
             if (stepping) {
                 ++walking_ticks;
-                if (previous_phase - phase > 0.5) {
+                if (previous_phase - phase > 0.9) {
                     ++wraps;
                 } else if (phase < previous_phase) {
-                    // Past a wrap, only a foot that lands, lifts or is held moves the phase back.
                     EXPECT_TRUE(foot_changed);
                 }
             } else if (t > 0) {
