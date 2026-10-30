@@ -276,7 +276,7 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
                 setVelocity(state, speed_mm_s, dir * std::numbers::pi / 4.0);
                 for (int phase = 0; phase < 16; ++phase) {
                     Driven d = driven(Family::k_walking, state, pitch);
-                    d.motion.stride_phase = phase / 16.0;
+                    d.motion = bodyMotionTarget(d.state, d.aim, {}, phase / 16.0);
                     set.push_back(d);
                 }
             }

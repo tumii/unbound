@@ -50,8 +50,8 @@ struct DrivenMotion {
 ///   - standing at pitches -89, -60, -45, -30, 0, 30, 45, 60, 89 (label `"standing pitch <p>"`);
 ///   - walking at the speeds `k_walk_min_speed + 2 mm/s`, 3000 mm/s and `k_run_top_speed`, in the
 ///     8 travel directions `d * 45` degrees (`d` = 0..7; velocity components rounded to whole
-///     mm/s), pitches -45, 0, 45, `stride_phase` `k / 16` (`k` = 0..15) (label `"walking pitch <p>
-///     speed <s> mm/s dir <deg> phase <k>/16"`);
+///     mm/s), pitches -45, 0, 45, the motion `bodyMotionTarget(state, aim, {}, k / 16)` (`k` =
+///     0..15) (label `"walking pitch <p> speed <s> mm/s dir <deg> phase <k>/16"`);
 ///   - skiing (`body.skiing`) at pitches -45, 0, 45, unlocked then locked (`body.ski_locked`), the
 ///     ski normal world up, tilted 30 degrees toward +y or toward -y (normal index 0, 1, 2), the
 ///     foot lift 0 or `maxSkiFootLift(suit)` (label `"skiing pitch <p>[ locked] normal <n>[ foot

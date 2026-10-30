@@ -48,7 +48,7 @@ struct FootStep {
 ///   there. `head_pitch`: the head
 ///   about the head joint around the chest's `right` axis, positive looking up. `drop`: how far the
 ///   body above the legs is lowered along its own up axis, the feet staying planted and the knees
-///   bending forward; zero at rest. The four stride fields step the feet;
+///   bending forward; zero at rest. `left_foot` and `right_foot` step the feet;
 ///   all zero at rest.
 /// \todo ISSUE 26-10-01-12 Body motion and stride taste
 struct BodyMotion {
@@ -57,16 +57,10 @@ struct BodyMotion {
     double torso_pitch = 0.0;
     double head_pitch = 0.0;
     Length drop{};
-    /// The right foot's position in its step cycle, in [0, 1); the left foot is half a cycle
-    /// later. Stance is the first half of a cycle, swing the second.
-    double stride_phase = 0.0;
-    /// The foot's peak offset from its rest place along the body's forward axis (signed).
-    Length stride_forward{};
-    /// The foot's lateral swing along the body's right axis (signed): half the side step. Each
-    /// foot's lateral offset is kept on its own side of its rest place (`torsoSkeletonPose`).
-    Length stride_right{};
-    /// The foot's peak height above its rest place during the swing. Never negative.
-    Length stride_lift{};
+    /// The left foot's step; zero at rest.
+    FootStep left_foot{};
+    /// The right foot's step; zero at rest.
+    FootStep right_foot{};
     /// The feet's pitch relative to the root, radians, about the root's `right`, positive tipping
     /// the foot's toe down (the root pitch's sign); 0 at rest. Turns each foot bone about its own
     /// joint (`torsoSkeletonPose`).
@@ -130,8 +124,8 @@ namespace detail {
 /// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
 ///   the ready pose carried by the chest.
 /// \pre `aim_dir` unit; `state.spawn.suit_type` valid; every field of `motion` finite; `0 <=
-///   motion.drop`, and `motion.drop` below `restLegLength(state.spawn.suit_type)`; `0 <=
-///   motion.stride_phase < 1`; `motion.stride_lift >= 0`.
+///   motion.drop`, and `motion.drop` below `restLegLength(state.spawn.suit_type)`; each
+///   `FootStep::lift >= 0`.
 /// \detail With `R = restSkeletonPose(state, aim_dir)`, `j = suitSkeleton(suit).joint`, `P0 =
 ///   state.live.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A
 ///   pitch by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p
@@ -166,24 +160,20 @@ namespace detail {
 ///     `right` (so `forward` tilts toward `up` for a positive `head_pitch`).
 ///   - Drop: with `d = motion.drop`, every bone but thighs, shins and feet is moved by `-T.up *
 ///     d` after the rules above.
-///   - Legs, when `drop != 0`, `foot_lift != 0` or any of `stride_forward`, `stride_right`,
-///     `stride_lift` is nonzero
-///     (else they stay as above): per side with cycle position `u` (`stride_phase` for the right
-///     foot, `frac(stride_phase + 1/2)` for the left): `w = 1 - 4u` and `lift = 0` for `u < 1/2`;
-///     `w = 4u - 3` and `lift = stride_lift * sin(2 pi (u - 1/2))` for `u >= 1/2`. The ankle
-///     target is the foot's rest place under `T` plus `T.forward * stride_forward * w + T.right *
-///     (stride_right * w + side * |stride_right|) + T.up * lift`, with `side = +1` for the right
-///     foot and `-1` for the left, plus `T.up * foot_lift` for both feet (a side step: the foot on
-///     the travel side reaches out by up to `2 |stride_right|` and the trailing foot closes up to
-///     its rest place, never past it). The hip is the thigh's rest origin under `T`, lowered by
-///     `drop` along `T.up` with the pelvis. `solveTwoBone(hip, ankle target, a, b, T.forward)`
-///     gives the knee (its joint) and, with a stride or a foot lift, the foot's origin (its
-///     effector: the target when it is within `a + b` of the hip, else the point at `a + b` from
-///     the hip toward it; without either the foot keeps its rest origin under `T` exactly); `a`,
-///     `b` are the rest distances hip to knee and knee to ankle. The foot's axes are `T`'s pitched
-///     by `foot_pitch` about `T.right`, then rolled by `foot_roll` about the pitched `forward`
-///     (both feet alike). Foot origins are unchanged by them, and so are thighs, shins and every
-///     other bone; the foot angles do not take part in the "legs re-posed when" trigger above (they
+///   - Legs, when `drop != 0`, `foot_lift != 0` or a `FootStep` has a nonzero `right`, `forward` or
+///     `lift` (else they stay as above): per side with `S` that side's step, the ankle target is
+///     the foot's rest place under `T` plus `T.forward * S.forward + T.right * S.right + T.up *
+///     (S.lift + foot_lift)`. A leg with no drop, no foot lift and no such step of its own stays
+///     as above, so a step on one foot moves only that side's thigh, shin and foot. The hip is the
+///     thigh's rest origin under `T`, lowered by `drop` along `T.up` with the pelvis.
+///     `solveTwoBone(hip, ankle target, a, b, T.forward)` gives the knee (its joint) and, with a
+///     step or a foot lift, the foot's origin (its effector: the target when it is within `a + b`
+///     of the hip, else the point at `a + b` from the hip toward it; without either the foot keeps
+///     its rest origin under `T` exactly); `a`, `b` are the rest distances hip to knee and knee to
+///     ankle. The foot's axes are `T`'s pitched by `foot_pitch + S.pitch` about `T.right`, then
+///     rolled by `foot_roll` about the pitched `forward`; the feet may differ in pitch. Foot
+///     origins are unchanged by them, and so are thighs, shins and every other bone; the foot
+///     angles do not take part in the "legs re-posed when" trigger above (they
 ///     only turn the foot axes). Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
 ///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
 ///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the root transform's
@@ -205,15 +195,9 @@ namespace detail {
 ///     geometric bend plane `cross(d_a, d_b)` as at rest (`detail::limbFrames`).
 ///   Consequences of the leg rule: `|knee - hip| == a`, `|foot - knee| == b` (1e-6 mm); the knee
 ///   is ahead of the line hip to foot along `T.forward`; the foot is on its target whenever the
-///   target is within `a + b` of the hip; with all stride fields zero the feet are where they are
-///   without the drop and the legs are the drop-only legs; `w` and `lift` are continuous in `u`,
-///   including from just below 1 to 0; the two feet are half a cycle apart, so while one is in
-///   stance the other swings; a foot lifts only in its swing; during stance a foot within reach
-///   moves in the body's frame by `-(T.forward * stride_forward + T.right * stride_right) * 4` per
-///   unit of phase; the right foot's lateral offset from its rest place along `T.right` is always
-///   in `[0, 2 |stride_right|]` and the left foot's in `[-2 |stride_right|, 0]`, so the feet are
-///   never closer across than at rest and the legs never cross. With a drop the head, chest and
-///   pelvis origins are `d` lower along `T.up`; with `d == 0` and no stride the leg bones are
+///   target is within `a + b` of the hip; with both steps zero the feet are where they are
+///   without the drop and the legs are the drop-only legs. With a drop the head, chest and
+///   pelvis origins are `d` lower along `T.up`; with `d == 0` and no step the leg bones are
 ///   exactly the rest legs under `T` and every bone is what it is without the drop rule. Exactness
 ///   (for `drop == 0`; a drop moves every origin above the legs and re-poses the legs as above): a
 ///   bone whose frame the motion does not move is `R`'s bit for bit. With `root_pitch == root_roll
@@ -225,7 +209,7 @@ namespace detail {
 ///   Consequences: every frame is orthonormal and right-handed (within 1e-12); the distance between
 ///   a bone's origin and its parent's equals the rest distance within 1e-9 mm, except the abdomen's
 ///   from the pelvis and the chest's from the abdomen under a nonzero `torso_pitch` (the waist
-///   pivots above), and, with a drop or a stride, the knee's from the hip and the ankle's from the
+///   pivots above), and, with a drop or a step, the knee's from the hip and the ankle's from the
 ///   knee (within 1e-6 mm, as the leg paragraph states) and the foot's from the shin; for `drop ==
 ///   0`, `P0` is fixed under the root transform (the point rigid with the pelvis that rests on `P0`
 ///   stays on `P0`); `torso_pitch` moves only the abdomen, chest, neck, head and arm bones;
@@ -311,13 +295,16 @@ namespace detail {
     Vec3<Length> const head_origin = head.origin;
     head = detail::pitchedFrame(chest, -motion.head_pitch);
     head.origin = head_origin;
-    bool const strides = motion.stride_forward != Length{} || motion.stride_right != Length{} ||
-                         motion.stride_lift != Length{};
+    auto const steps = [](FootStep const& step) {
+        return step.right != Length{} || step.forward != Length{} || step.lift != Length{};
+    };
     auto const turn_feet = [&](SkeletonPose& turned) {
-        if (motion.foot_pitch == 0.0 && motion.foot_roll == 0.0) return;
-        BoneFrame const foot_axes =
-            detail::rolledFrame(detail::pitchedFrame(root, motion.foot_pitch), motion.foot_roll);
-        for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
+        for (auto const [foot, step] : {std::pair{Bone::k_left_foot, &motion.left_foot},
+                                        std::pair{Bone::k_right_foot, &motion.right_foot}}) {
+            double const pitch = motion.foot_pitch + step->pitch;
+            if (pitch == 0.0 && motion.foot_roll == 0.0) continue;
+            BoneFrame const foot_axes =
+                detail::rolledFrame(detail::pitchedFrame(root, pitch), motion.foot_roll);
             BoneFrame& bone = turned.bones[toUnderlying(foot)];
             bone.right = foot_axes.right;
             bone.forward = foot_axes.forward;
@@ -325,7 +312,8 @@ namespace detail {
         }
     };
     bool const lifts = motion.foot_lift != Length{};
-    if (motion.drop == Length{} && !strides && !lifts) {
+    if (motion.drop == Length{} && !steps(motion.left_foot) && !steps(motion.right_foot) &&
+        !lifts) {
         turn_feet(pose);
         return pose;
     }
@@ -340,31 +328,23 @@ namespace detail {
             origin = origin - lowered;
         }
     }
-    for (auto const [thigh, shin, foot, phase_shift, side] :
-         {std::tuple{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot, 0.5, -1.0},
-          std::tuple{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot, 0.0, 1.0}}) {
+    for (auto const [thigh, shin, foot, step] :
+         {std::tuple{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot, &motion.left_foot},
+          std::tuple{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot,
+                     &motion.right_foot}}) {
+        bool const stepping = steps(*step);
+        if (motion.drop == Length{} && !stepping && !lifts) continue;
         BoneFrame const rest_thigh = pose.bones[toUnderlying(thigh)];
         BoneFrame const rest_shin = pose.bones[toUnderlying(shin)];
         Vec3<Length> const ankle = pose.bones[toUnderlying(foot)].origin;
-        Vec3<Length> target = ankle + root.up * motion.foot_lift;
-        if (strides) {
-            double cycle = motion.stride_phase + phase_shift;
-            cycle -= std::floor(cycle);
-            double weight = 1.0 - 4.0 * cycle;
-            Length lift{};
-            if (cycle >= 0.5) {
-                weight = 4.0 * cycle - 3.0;
-                lift = motion.stride_lift * std::sin(2.0 * std::numbers::pi * (cycle - 0.5));
-            }
-            target = target + root.forward * (motion.stride_forward * weight) +
-                     root.right * (motion.stride_right * weight + abs(motion.stride_right) * side) +
-                     root.up * lift;
-        }
+        Vec3<Length> const target = ankle + root.forward * step->forward +
+                                    root.right * step->right +
+                                    root.up * (step->lift + motion.foot_lift);
         Vec3<Length> const hip = rest_thigh.origin - lowered;
         TwoBonePosture const leg =
             solveTwoBone(hip, target, magnitude(rest_shin.origin - rest_thigh.origin),
                          magnitude(ankle - rest_shin.origin), root.forward);
-        Vec3<Length> const placed = strides || lifts ? leg.effector : ankle;
+        Vec3<Length> const placed = stepping || lifts ? leg.effector : ankle;
         detail::LimbFrames const limb = detail::limbFrames(
             rest_thigh, {rest_thigh.origin, rest_shin.origin, ankle}, {hip, leg.joint, placed});
         pose.bones[toUnderlying(thigh)] = limb.first;
@@ -375,20 +355,20 @@ namespace detail {
     return pose;
 }
 
-/// \brief Where the drawn feet stand and which way their soles face: the right foot bone's axes of
-///   `torsoSkeletonPose(state, aim_dir, motion)`, with the origin at the rest feet point moved by
+/// \brief Where the drawn feet stand and which way their soles face: the rest feet's axes under
+///   `motion`, with the origin at the rest feet point moved by
 ///   the root transform.
 /// \pre as `torsoSkeletonPose`.
-/// \detail Axes: exactly the right foot bone's axes of `torsoSkeletonPose(state, aim_dir, motion)`
-///   (the rest pelvis axes pitched by `root_pitch`, rolled by `root_roll`, then pitched by
-///   `foot_pitch` and rolled by `foot_roll`; the left foot has the same axes). Origin: `P0 -
-///   T.up * shoulder_up`, with `T` the root axes (pitch and roll only), `P0 =
+/// \detail Axes: the right foot bone's axes of `torsoSkeletonPose(state, aim_dir, motion)` when
+///   `right_foot.pitch == 0` (the rest pelvis axes pitched by `root_pitch`, rolled by `root_roll`,
+///   then pitched by `foot_pitch` and rolled by `foot_roll`; no `FootStep` plays a part). Origin:
+///   `P0 - T.up * shoulder_up`, with `T` the root axes (pitch and roll only), `P0 =
 ///   state.live.body.position + (0, 0, shoulder_up)` and `shoulder_up` from
 ///   `suitGeometry(state.spawn.suit_type).body_proportions` -- the point `state.live.body.position`
 ///   maps to under the root transform. With all four angles 0 the origin is
 ///   `state.live.body.position` (1e-9 mm) and `up` is `(0, 0, 1)`. The origin depends on `motion`
 ///   only through `root_pitch` and `root_roll`; the axes only through those and `foot_pitch`,
-///   `foot_roll` (not drop, torso, head, stride, `board_roll` or `foot_lift`). Translating
+///   `foot_roll` (not drop, torso, head, a `FootStep`, `board_roll` or `foot_lift`). Translating
 ///   `state.live.body.position` translates the origin. Pure.
 [[nodiscard]] inline BoneFrame bodySoleFrame(PlayerState const& state, Vec3<double> const& aim_dir,
                                              BodyMotion const& motion) {

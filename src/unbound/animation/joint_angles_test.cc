@@ -114,17 +114,15 @@ SkeletonPose rigidlyMoved(SkeletonPose pose, Vec3<double> const& axis, double an
 // The motions torsoSkeletonPose is exercised with: rest, each trunk angle in and out of the
 // table ranges, root lean, a drop, a stride and a combination.
 std::vector<BodyMotion> drivenMotions() {
-    return {BodyMotion{},
-            BodyMotion{.torso_pitch = 10.0 * k_deg},
-            BodyMotion{.torso_pitch = -12.0 * k_deg, .head_pitch = 50.0 * k_deg},
-            BodyMotion{.torso_pitch = 40.0 * k_deg, .head_pitch = -80.0 * k_deg},
-            BodyMotion{.head_pitch = 89.0 * k_deg},
-            BodyMotion{.root_pitch = 0.3, .root_roll = -0.2, .torso_pitch = 0.2, .head_pitch = 0.4},
-            BodyMotion{.root_pitch = -0.3, .torso_pitch = 0.3, .drop = 80.0 * mm},
-            BodyMotion{.stride_phase = 0.7,
-                       .stride_forward = 150.0 * mm,
-                       .stride_right = 30.0 * mm,
-                       .stride_lift = 60.0 * mm}};
+    return {
+        BodyMotion{},
+        BodyMotion{.torso_pitch = 10.0 * k_deg},
+        BodyMotion{.torso_pitch = -12.0 * k_deg, .head_pitch = 50.0 * k_deg},
+        BodyMotion{.torso_pitch = 40.0 * k_deg, .head_pitch = -80.0 * k_deg},
+        BodyMotion{.head_pitch = 89.0 * k_deg},
+        BodyMotion{.root_pitch = 0.3, .root_roll = -0.2, .torso_pitch = 0.2, .head_pitch = 0.4},
+        BodyMotion{.root_pitch = -0.3, .torso_pitch = 0.3, .drop = 80.0 * mm},
+        BodyMotion{.right_foot = {.right = 30.0 * mm, .forward = -150.0 * mm, .lift = 60.0 * mm}}};
 }
 
 // --- lateralDirection and lateralCoordinates ---
@@ -452,7 +450,7 @@ TEST(LimbJointsFromTest, InvertsJointAnglesOnEveryTorsoSkeletonPose) {
             for (Limb const limb : k_limbs) {
                 SCOPED_TRACE(::testing::Message()
                              << suit::name(suit) << " limb " << static_cast<int>(limb) << " torso "
-                             << m.torso_pitch << " phase " << m.stride_phase);
+                             << m.torso_pitch);
                 LimbBones const b = limbBones(limb);
                 std::array<Vec3<Length>, 2> const j = limbJointsFrom(
                     suit, limb, pose.bones[toUnderlying(b.parent)], a.limbs[toUnderlying(limb)]);
