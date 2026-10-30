@@ -199,6 +199,9 @@ struct DeathPromptView {
     float height = 0.0f;
 };
 
+/// \brief The Player Debug tabs.
+enum class DebugPanelTab : std::uint8_t { k_player, k_timing, k_controls };
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -226,6 +229,10 @@ struct HudState {
                              // reference the fps overlay colors against
     /// \brief The main thread's live profile (main.cpp); null when not profiled (tools).
     std::shared_ptr<profile::LiveProfile const> main_profile;
+    /// The tab Player Debug forces open each frame; nullopt (the game) leaves the choice to ImGui.
+    std::optional<DebugPanelTab> debug_tab;
+    /// The Profile window opens expanded rather than collapsed. False in the game.
+    bool profile_expanded = false;
     /// \brief The session thread's live profile (SessionView::session_profile); null when none.
     std::shared_ptr<profile::LiveProfile const> session_profile;
     /// \brief Live profiles of the client's worker threads (today: "knowledge"), in a fixed order;

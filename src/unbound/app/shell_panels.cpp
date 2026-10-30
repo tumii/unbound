@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 
 #include "src/unbound/config/loadout_config.hpp"
@@ -262,6 +263,26 @@ TutorialPopupChoice drawTutorialPopup(ui::TutorialPopup const& popup, bool dismi
     if (quit_clicked) return TutorialPopupChoice::k_quit;
     if (dismiss_clicked || enterPressed()) return TutorialPopupChoice::k_dismiss;
     return TutorialPopupChoice::k_none;
+}
+
+void drawCentredText(std::string const& text, float font_scale, float centre_x, float centre_y,
+                     ImU32 color) {
+    float const size = ImGui::GetFontSize() * font_scale;
+    ImVec2 const text_size = ImGui::GetFont()->CalcTextSizeA(
+        size, std::numeric_limits<float>::max(), 0.0f, text.c_str());
+    ImVec2 const position{centre_x - (text_size.x * 0.5f), centre_y - (text_size.y * 0.5f)};
+    ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size, position, color, text.c_str());
+}
+
+void drawKillCamLabel(std::string const& label) {
+    constexpr float k_killcam_label_top_fraction = 0.18f;
+    constexpr ImU32 k_killcam_label_color = IM_COL32(255, 80, 64, 255);
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    float const size = ImGui::GetFontSize() * k_killcam_label_font_scale;
+    drawCentredText(
+        label, k_killcam_label_font_scale, viewport->Pos.x + (viewport->Size.x * 0.5f),
+        viewport->Pos.y + (viewport->Size.y * k_killcam_label_top_fraction) + (size * 0.5f),
+        k_killcam_label_color);
 }
 
 }  // namespace unbound::app
