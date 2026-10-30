@@ -49,7 +49,7 @@ void drawCentredText(std::string const& text, float font_scale, float centre_x, 
                      ImU32 color);
 
 /// \brief The kill-cam label (`killCamLabel`), horizontally centred on the main viewport,
-///   `k_killcam_label_top_fraction` of its height from the top.
+///   18% of its height from the top.
 /// \pre An ImGui frame is open.
 void drawKillCamLabel(std::string const& label);
 

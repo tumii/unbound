@@ -358,7 +358,13 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             }
         }
 
-        if (target != nullptr) {
+        std::optional<Vec3d> const aim_point = aimPointForTick(script, agent_index, tick);
+        if (aim_point.has_value()) {
+            input.controls.aim_target =
+                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_point->x)),
+                                       exactLengthFromMm(std::llround(aim_point->y)),
+                                       exactLengthFromMm(std::llround(aim_point->z))};
+        } else if (target != nullptr) {
             Vec3Point<ExactLength> const point = agentCapsuleCentre(*target);
             Vec3<Length> const eye = eyePoint(agent);
             double const dx =
@@ -372,12 +378,6 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             input.controls.view_yaw = yawToQuantum(yaw);
             input.controls.view_pitch = pitchToQuantum(pitch);
             input.controls.aim_target = point;
-        } else if (std::optional<Vec3d> const aim_point =
-                       aimPointForTick(script, agent_index, tick)) {
-            input.controls.aim_target =
-                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_point->x)),
-                                       exactLengthFromMm(std::llround(aim_point->y)),
-                                       exactLengthFromMm(std::llround(aim_point->z))};
         } else {
             input.controls.aim_target =
                 aimTargetFor(agent, input.controls.view_yaw, input.controls.view_pitch);
@@ -590,8 +590,9 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
 
 bool writeSceneTrace(std::string const& tag, std::string const& path, std::string const& trace) {
     if (path == "-") {
-        std::fwrite(trace.data(), 1, trace.size(), stdout);
-        return true;
+        if (std::fwrite(trace.data(), 1, trace.size(), stdout) == trace.size()) return true;
+        std::fprintf(stderr, "%s: cannot write '%s'\n", tag.c_str(), path.c_str());
+        return false;
     }
     std::filesystem::path const fs_path(path);
     if (fs_path.has_parent_path()) {

@@ -105,8 +105,8 @@ std::optional<Vec3d> parseTriple(std::string_view text) {
     return Vec3d{values[0], values[1], values[2]};
 }
 
-// The arm throwable of a `<chassis>:<payload>` pair, or nullopt unless each side names one of
-// `armThrowBehaviors()` / `armThrowPayloads()`.
+/// \brief The arm throwable of a `<chassis>:<payload>` pair, or nullopt unless each side names one
+///   of `armThrowBehaviors()` / `armThrowPayloads()`.
 std::optional<weapon::WeaponType> strictArmThrow(std::string_view chassis,
                                                  std::string_view payload) {
     std::optional<weapon::ImpactBehavior> const behavior = weapon::impactBehaviorFromName(chassis);
@@ -121,7 +121,7 @@ std::optional<weapon::WeaponType> strictArmThrow(std::string_view chassis,
     return armThrowFromNames(chassis, payload);
 }
 
-// Parses a `--slot` / `slot=` value: an `InventorySlot` index.
+/// \brief Parses a `--slot` / `slot=` value: an `InventorySlot` index, else nullopt.
 std::optional<std::uint8_t> parseSlot(std::string const& text) {
     auto const n = parseI64(text);
     if (!n || *n < 0 || *n >= static_cast<std::int64_t>(k_inventory_slot_count)) {
@@ -130,7 +130,7 @@ std::optional<std::uint8_t> parseSlot(std::string const& text) {
     return static_cast<std::uint8_t>(*n);
 }
 
-// Parses one `--structure` value; see SceneStructureSpec.
+/// \brief Parses one `--structure` value, or nullopt when malformed; see SceneStructureSpec.
 std::optional<SceneStructureSpec> parseStructure(std::string_view text) {
     std::size_t const colon = text.find(':');
     if (colon == std::string_view::npos) return std::nullopt;
@@ -572,7 +572,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 script.death_prompt = SceneDeathPrompt{.ready = true};
             } else {
                 auto const n = parseI64(std::string(value));
-                if (!n || *n < 0) return "invalid --death-prompt '" + std::string(value) + "'";
+                if (!n || *n < 0 || *n > std::numeric_limits<std::int64_t>::max() / 1'000'000) {
+                    return "invalid --death-prompt '" + std::string(value) + "'";
+                }
                 script.death_prompt = SceneDeathPrompt{.hold_left_ms = *n};
             }
         } else if (flag == "--killcam-label") {

@@ -281,7 +281,6 @@ cc_binary(
         "//src/unbound/overview:overview_structures",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
-        "//src/unbound/platform:paths",
         "//src/unbound/render:api",
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",

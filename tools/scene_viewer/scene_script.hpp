@@ -433,8 +433,9 @@ struct SceneScript {
     std::vector<SceneStructureSpec> structures;
     /// `--box <mm>`: scene_viewer.cpp seeds one 2m-cube map structure directly ahead of the spawn
     /// (the agent's default +x facing, view_yaw 0, unless a scripted `look` action turns it), this
-    /// many mm out, resting on the ground -- an aim target for e.g. the grapple's own scenes.
-    /// `nullopt` (the default) seeds nothing.
+    /// many mm out, its base at the ego's spawn height (the ground on a flat map, the pillar top on
+    /// the viewers' stage, where `--pole` starts too) -- an aim target for e.g. the grapple's own
+    /// scenes. `nullopt` (the default) seeds nothing.
     std::optional<double> box_ahead_mm;
     /// `--box-yaw <deg>`: yaws the `--box` structure this many degrees about its own centre (no
     /// effect without `--box`) -- lets a scene put a non-axis-aligned box in front of the camera to
@@ -469,7 +470,8 @@ struct SceneScript {
     std::int64_t until_ms = 0;
     /// `--verify-determinism`: run the scene twice from scratch and report the first tick, if any,
     /// whose `worldSignature` differs between the two runs. See `scene_runner.hpp`'s
-    /// `firstDivergingTick`.
+    /// `firstDivergingTick`. Only scene_trace runs it: scene_viewer refuses it with exit 2 before
+    /// SDL starts (`scene_viewer: --verify-determinism needs scene_trace`).
     bool verify_determinism = false;
     /// `--predict <i>`: every frame draws `agents[i]`'s trajectory tube predicted from its scripted
     ///   controls at the current tick (`sceneInputsForTick`), i.e. "if these keys stay held from
@@ -522,8 +524,8 @@ struct SceneScript {
     ///   window expanded. Needs `--debug-panel`, else `"--profile-fixture needs --debug-panel"`.
     bool profile_fixture = false;
     /// `--death-prompt <ms>|ready`: the K/M prompt, with `<ms>` of hold left (a non-negative
-    ///   integer) or ready; anything else is `"invalid --death-prompt '<v>'"`. See
-    ///   SceneDeathPrompt.
+    ///   integer whose nanoseconds fit `std::int64_t`) or ready; anything else is `"invalid
+    ///   --death-prompt '<v>'"`. See SceneDeathPrompt.
     std::optional<SceneDeathPrompt> death_prompt;
     /// `--death-prompt-blink`: the prompt blinks at the shot's time. Needs `--death-prompt`, else
     ///   `"--death-prompt-blink needs --death-prompt"`.
