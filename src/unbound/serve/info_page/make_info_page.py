@@ -411,6 +411,7 @@ def grenade_note(weapons):
 
 
 SIDEARM_ROWS = {'thumper': 'grenade_launcher', 'pistol': 'chaingun'}
+LEAD_FAMILIES = ('disc_launcher', 'chaingun', 'grenade_launcher')
 GRAPH_COLUMNS = ('SA', 'S', 'M', 'L')
 
 
@@ -429,9 +430,11 @@ def graph_rows(weapons):
     (title, {column: weapon}) with columns among 'SA', 'S', 'M', 'L' ('SA' for category
     'sidearm', else the SIZE_LABELS label of the category). A weapon is keyed by its family; a
     sidearm whose name or family is a SIDEARM_ROWS key is keyed by that key's value instead, so it
-    joins that family's row; any other sidearm gets a row of its own. Rows in first-appearance
-    order of `weapons` (the first weapon keyed to a row places it). The title is `family_title`
-    of the row's non-sidearm weapons, or the sidearm's display name for a row without any.
+    joins that family's row; any other sidearm gets a row of its own. Row order: the rows of
+    LEAD_FAMILIES first, in that order (a LEAD_FAMILIES entry without graphed weapons is skipped),
+    then the remaining rows in first-appearance order in `weapons` of their non-sidearm weapons
+    (a row without any at its sidearm's position). The title is `family_title` of the row's
+    non-sidearm weapons, or the sidearm's display name for a row without any.
     Raises ValueError when a SIDEARM_ROWS key names no graphed weapon's name or family, or a
     value names no graphed weapon's family."""
     shown = graphed_weapons(weapons)
@@ -443,13 +446,22 @@ def graph_rows(weapons):
         if family not in families:
             raise ValueError(f'SIDEARM_ROWS: {family!r} names no graphed weapon family')
     rows = {}
-    for w in shown:
+    sized_at = {}
+    sidearm_at = {}
+    for index, w in enumerate(shown):
         key = w['family']
         if w['category'] == 'sidearm':
             key = SIDEARM_ROWS.get(w['name'], SIDEARM_ROWS.get(w['family'], key))
+            sidearm_at.setdefault(key, index)
+        else:
+            sized_at.setdefault(key, index)
         rows.setdefault(key, {})[graph_column(w)] = w
+    lead = [key for key in LEAD_FAMILIES if key in rows]
+    rest = sorted((key for key in rows if key not in lead),
+                  key=lambda key: sized_at.get(key, sidearm_at.get(key)))
     result = []
-    for cells in rows.values():
+    for key in lead + rest:
+        cells = rows[key]
         sized = [cells[c] for c in GRAPH_COLUMNS[1:] if c in cells]
         title = family_title(sized) if sized else cells['SA']['display_name']
         result.append((title, cells))
@@ -564,7 +576,7 @@ def graph_json(stats):
 
 TABLE_CATEGORIES = {'sidearm': 'SA', 'small': 'S', 'medium': 'M', 'large': 'L', 'arm': 'Arm',
                     'melee': 'Melee'}
-TABLE_GROUPS = ('sidearm', 'sized', 'melee', 'arm')
+TABLE_GROUPS = ('melee', 'arm')
 
 
 def weapon_notes(w):
@@ -610,6 +622,7 @@ def value_range(values, digits, unit=''):
 
 
 def table_row(cells):
+    """One table row with `cells` (HTML, already escaped) as its `<td>`s in order."""
     return '<tr>' + ''.join(f'<td>{c}</td>' for c in cells) + '</tr>'
 
 
@@ -659,17 +672,28 @@ def payload_row(rows, suit_count):
     return table_row(cells)
 
 
-def weapon_table(weapons, suits=None):
-    """The unified weapon table HTML: header Name, Cat, DpS, TTK L, TTK M, TTK H, V, R, RoF,
-    DpP, FpP, Notes (one TTK column per suit headed by the initial of its display name; without
-    `suits` the heads are L, M, H); one row per shown weapon outside the grenade and deployable
-    groups (sidearms, sized, melee, arm, each in input order), then one row per grenade/mine
-    payload named '<payload_display> payload', merged over every chassis carrying it (`min–max`
-    where they disagree; V blank). Cells are blank where the value is 0 or absent."""
-    initials = [s['display_name'][0] for s in suits] if suits else ['L', 'M', 'H']
+def weapon_table(weapons, suits):
+    """The unified weapon table HTML: header Name, Cat, DpS, one `TTK <initial>` per suit of
+    `suits` (the first letter of its display_name, in order; L, M, H for the game's suits), V, R,
+    RoF, DpP, FpP, Notes. One row per shown weapon outside the grenade and deployable groups, in
+    this order: the `graph_rows` rows in matrix order, each as its SA, S, M, L weapons; then the
+    remaining sidearm and sized weapons in input order (unclustered sidearms, sized rows the
+    viewer does not draw); then melee, then arm, each in input order. Then one row per
+    grenade/mine payload named '<payload_display> payload', merged over every chassis carrying it
+    (`min–max` where they disagree; V blank). Cells are blank where the value is 0 or absent.
+    Raises ValueError as `graph_rows` does."""
+    initials = [s['display_name'][0] for s in suits]
     heads = (['Name', 'Cat', 'DpS'] + [f'TTK {i}' for i in initials] +
              ['V', 'R', 'RoF', 'DpP', 'FpP', 'Notes'])
     body = []
+    placed = set()
+    for _, cells in graph_rows(weapons):
+        for column in GRAPH_COLUMNS:
+            if column in cells:
+                body.append(weapon_row(cells[column]))
+                placed.add(cells[column]['name'])
+    body += [weapon_row(w) for w in weapons
+             if weapon_group(w) in ('sidearm', 'sized') and w['name'] not in placed]
     for group in TABLE_GROUPS:
         body += [weapon_row(w) for w in weapons if weapon_group(w) == group]
     payloads = {}
