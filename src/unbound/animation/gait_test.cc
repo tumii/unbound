@@ -76,6 +76,18 @@ void expectSameStep(FootStep const& expected, FootStep const& actual, Length tol
     EXPECT_QUANTITY_NEAR(expected.right, actual.right, tolerance);
     EXPECT_QUANTITY_NEAR(expected.forward, actual.forward, tolerance);
     EXPECT_QUANTITY_NEAR(expected.lift, actual.lift, tolerance);
+    // A pitch of this size moves the ball of a foot by about the tolerance.
+    EXPECT_NEAR(expected.pitch, actual.pitch,
+                (tolerance / (restLegLength(SuitType::k_light) * k_gait_toe_leg_share))
+                    .numerical_value_in(mp_units::one));
+}
+
+// The heel lead `Q` of `steadyFootStep`'s Doxygen.
+double heelLead(SuitType suit, Speed speed, GaitTravel travel, double look) {
+    double const stance_s = gaitStanceShare(suit, speed, travel) / gaitCadence(suit, speed);
+    return std::min(gaitToeOff(speed),
+                    k_gait_pitch_rate * k_gait_heel_rate_share * stance_s / 2.0) *
+           look;
 }
 
 // The largest move of `foot` between neighbouring phases of `count` over the cycle, wrap included.
@@ -455,7 +467,8 @@ TEST(AdvanceGaitTest, OneLongCallIsNearlyManyShortOnes) {
     }
 }
 
-TEST(AdvanceGaitTest, FromRestASteadySampleSettlesWithinThreeCycles) {
+// From rest the feet need not fall in step this fast (the ramp test below covers rest).
+TEST(AdvanceGaitTest, FromARunningStateASteadySampleTracksTheGaitAfterThreeCycles) {
     for (SuitType const suit : k_suits) {
         for (int eighth = 0; eighth < 8; ++eighth) {
             for (Speed const speed : sweepSpeeds()) {
@@ -463,7 +476,8 @@ TEST(AdvanceGaitTest, FromRestASteadySampleSettlesWithinThreeCycles) {
                 GaitSample const sample = sampleAlong(travel, speed);
                 auto const cycles_ns =
                     static_cast<std::int64_t>(3.0 / gaitCadence(suit, speed) * 1e9);
-                GaitState state;
+                GaitState state =
+                    settledGait(suit, sampleAlong(direction(eighth + 1), speed * 0.7), 0.35);
                 for (std::int64_t t = 0; t < cycles_ns; t += k_frame_60_ns) {
                     state = advanceGait(state, suit, sample, k_frame_60_ns);
                 }
@@ -726,8 +740,8 @@ TEST_P(GaitFrameSplitTest, ThePitchAndItsLiftMoveAtTheBoundedRateAndTwoFeetAreNe
                 GaitSample const sample = script(t);
                 GaitState const next = advanceGait(state, suit, sample, frame_ns);
                 for (GaitFoot const foot : k_feet) {
-                    double const from = gaitOf(state, foot).pitch;
-                    double const to = gaitOf(next, foot).pitch;
+                    double const from = gaitFootStep(state, foot, suit, sample).pitch;
+                    double const to = gaitFootStep(next, foot, suit, sample).pitch;
                     ASSERT_LE(std::abs(to - from), k_gait_pitch_rate * frame_s + 1e-12);
                     ASSERT_LE(toe_mm * std::abs(std::sin(to) - std::sin(from)),
                               toe_mm * k_gait_pitch_rate * frame_s + 1e-9);
@@ -745,7 +759,120 @@ INSTANTIATE_TEST_SUITE_P(EveryFrameRate, GaitFrameSplitTest,
                          ::testing::Values(std::int64_t{1'000'000}, std::int64_t{4'166'666},
                                            std::int64_t{16'666'666}, std::int64_t{33'333'333}));
 
-TEST(SteadyFootStepTest, TheSwingsPitchIsTheDocumentedOneAndStanceIsFlat) {
+// The header's bound: a swinging foot moves at most the rate, and a landing adds at most the
+// body's own travel for the rest of that sub-step. Frames no longer than one sub-step.
+class GaitSwingBoundTest : public ::testing::TestWithParam<std::int64_t> {};
+
+TEST_P(GaitSwingBoundTest, ASwingingFootMovesAtMostTheRate) {
+    std::int64_t const frame_ns = GetParam();
+    double const limit_mm = k_gait_swing_rate_mm_s * frame_ns * 1e-9;
+    for (SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        for (auto const script : {sharpSample, scriptedSample}) {
+            GaitState state;
+            for (std::int64_t t = 0; t < 6'000'000'000; t += frame_ns) {
+                GaitSample const sample = script(t);
+                GaitState const next = advanceGait(state, suit, sample, frame_ns);
+                for (GaitFoot const foot : k_feet) {
+                    if (gaitOf(state, foot).planted) continue;
+                    double const moved_mm =
+                        hypot(gaitOf(next, foot).right - gaitOf(state, foot).right,
+                              gaitOf(next, foot).forward - gaitOf(state, foot).forward)
+                            .numerical_value_in(mm);
+                    double const body_mm =
+                        std::hypot(sample.velocity_mm_s.x, sample.velocity_mm_s.y) * frame_ns *
+                        1e-9;
+                    double const bound =
+                        limit_mm + (gaitOf(next, foot).planted ? body_mm : 0.0) + 1e-6;
+                    EXPECT_LE(moved_mm, bound)
+                        << "t " << t << " landing " << gaitOf(next, foot).planted;
+                    if (::testing::Test::HasFailure()) return;
+                }
+                state = next;
+            }
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(ShortFrames, GaitSwingBoundTest,
+                         ::testing::Values(std::int64_t{1'000'000}, std::int64_t{4'166'666},
+                                           k_gait_step_ns));
+
+TEST(GaitStartUpTest, FromRestOnARampTheFeetLandInStepBy700Ms) {
+    constexpr std::int64_t k_step_ns = 1'000'000;
+    constexpr std::int64_t k_in_step_ns = 700'000'000;
+    double const accel = k_run_accel.numerical_value_in(mm / (s * s));
+    for (SuitType const suit : k_suits) {
+        double const half_cycle_ns = 0.5 / gaitCadence(suit, k_run_top_speed) * 1e9;
+        for (int const eighth : {0, 4}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " dir " << eighth);
+            GaitState state;
+            int landings = 0;
+            std::int64_t last_ns = 0;
+            GaitFoot last_foot = GaitFoot::k_left;
+            for (std::int64_t t = 0; t < 2'500'000'000; t += k_step_ns) {
+                double const v = std::min(accel * t * 1e-9, mmS(k_run_top_speed));
+                GaitState const next =
+                    advanceGait(state, suit, sampleAt(direction(eighth), v), k_step_ns);
+                for (GaitFoot const foot : k_feet) {
+                    if (gaitOf(state, foot).planted || !gaitOf(next, foot).planted) continue;
+                    if (t >= k_in_step_ns) {
+                        if (landings > 0) {
+                            EXPECT_NE(foot, last_foot);
+                            EXPECT_NEAR(static_cast<double>(t - last_ns), half_cycle_ns,
+                                        half_cycle_ns * 0.1);
+                        }
+                        ++landings;
+                        last_ns = t;
+                        last_foot = foot;
+                    }
+                }
+                state = next;
+            }
+            EXPECT_GT(landings, 3);
+        }
+    }
+}
+
+TEST(SteadyFootStepTest, TheHeelRisesOverTheEndOfStance) {
+    for (SuitType const suit : k_suits) {
+        for (int eighth = 0; eighth < 8; ++eighth) {
+            GaitTravel const travel = direction(eighth);
+            double const b = gaitStanceShare(suit, k_run_top_speed, travel);
+            double previous = 0.0;
+            for (int i = 0; i <= 10; ++i) {
+                double const u = b * (0.5 + 0.049 * i);
+                double const pitch =
+                    steadyFootStep(suit, GaitFoot::k_right, travel, k_run_top_speed, u, 0.0).pitch;
+                if (i > 0) EXPECT_GT(pitch, previous);
+                previous = pitch;
+            }
+        }
+    }
+}
+
+TEST(AdvanceGaitTest, TheLimiterNeverClipsTheSteadyGait) {
+    for (SuitType const suit : k_suits) {
+        for (Speed const speed : sweepSpeeds()) {
+            for (int eighth = 0; eighth < 8; ++eighth) {
+                GaitTravel const travel = direction(eighth);
+                GaitSample const sample = sampleAlong(travel, speed);
+                GaitState state = settledGait(suit, sample, 0.1);
+                for (int frame = 0; frame < 240; ++frame) {
+                    state = advanceGait(state, suit, sample, 4'166'666);
+                    for (GaitFoot const foot : k_feet) {
+                        EXPECT_NEAR(
+                            gaitOf(state, foot).pitch,
+                            steadyFootStep(suit, foot, travel, speed, state.phase, 0.0).pitch, 0.1)
+                            << suit::name(suit) << " dir " << eighth << " speed " << mmS(speed);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(SteadyFootStepTest, ThePitchIsTheDocumentedOneInStanceAndSwing) {
     for (SuitType const suit : k_suits) {
         for (Speed const speed : sweepSpeeds()) {
             GaitTravel const travel = direction(1);
@@ -757,10 +884,19 @@ TEST(SteadyFootStepTest, TheSwingsPitchIsTheDocumentedOneAndStanceIsFlat) {
                     FootStep const step =
                         steadyFootStep(suit, GaitFoot::k_right, travel, speed, u, view);
                     double const look = std::clamp((60.0 - degrees) / 15.0, 0.0, 1.0);
-                    double const bend = std::sin(std::numbers::pi * (u - b) / (1.0 - b));
-                    double const expected = u < b ? 0.0 : gaitToeOff(speed) * bend * bend * look;
+                    double const lead = heelLead(suit, speed, travel, look);
+                    double const p = (u - b) / (1.0 - b);
+                    double const bend = std::sin(std::numbers::pi * p);
+                    double const expected = u < b ? lead * std::max(0.0, 2.0 * u / b - 1.0)
+                                                  : std::max(gaitToeOff(speed) * bend * bend * look,
+                                                             lead * (1.0 - p) * (1.0 - p));
                     EXPECT_NEAR(step.pitch, expected, 1e-12);
-                    if (u < b) EXPECT_QUANTITY_EQ(step.lift, 0.0 * mm);
+                    if (u < b) {
+                        EXPECT_QUANTITY_NEAR(
+                            step.lift,
+                            restLegLength(suit) * k_gait_toe_leg_share * std::sin(expected),
+                            1e-9 * mm);
+                    }
                 }
             }
         }
@@ -788,40 +924,39 @@ TEST(SteadyFootStepTest, ASwingsOwnLiftIsZeroAtBothEnds) {
         for (Speed const speed : sweepSpeeds()) {
             GaitTravel const travel = direction(0);
             double const b = gaitStanceShare(suit, speed, travel);
-            for (double const u : {b, 1.0 - 1e-12}) {
-                EXPECT_QUANTITY_NEAR(
-                    steadyFootStep(suit, GaitFoot::k_right, travel, speed, u, 0.0).lift, 0.0 * mm,
-                    1e-6 * mm);
-            }
+            // At the start only the raised heel lifts the foot; at the end nothing does.
+            Length const heel = restLegLength(suit) * k_gait_toe_leg_share *
+                                std::sin(heelLead(suit, speed, travel, 1.0));
+            EXPECT_QUANTITY_NEAR(
+                steadyFootStep(suit, GaitFoot::k_right, travel, speed, b, 0.0).lift, heel,
+                1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(
+                steadyFootStep(suit, GaitFoot::k_right, travel, speed, 1.0 - 1e-12, 0.0).lift,
+                0.0 * mm, 1e-6 * mm);
         }
     }
 }
 
 // --- slowing down ---
 
-// Speed falls in steps too small to plant: a foot that lands is not lifted again at once.
-TEST(GaitSlowingTest, AFootThatLandsWhileSlowingIsNotLiftedAgainAtOnce) {
+// Speed falls too gently to plant: a normal swing still ends at the end of the foot's cycle.
+TEST(GaitSlowingTest, ASwingEndsAtTheEndOfItsCycleWhileTheCadenceFalls) {
     constexpr std::int64_t k_step_ns = 1'000'000;
-    constexpr std::int64_t k_shortest_stance_ns = 3 * k_gait_step_ns;
     for (SuitType const suit : k_suits) {
         for (int i = 0; i < 16; ++i) {
             GaitState state =
                 settledGait(suit, sampleAlong(direction(0), k_run_top_speed), i / 16.0);
-            std::array<std::int64_t, 2> landed_ns = {-1, -1};
             for (std::int64_t t = 0; t < 1'500'000'000; t += k_step_ns) {
                 double const share = std::max(0.2, 1.0 - t * 1e-9 / 1.5);
                 GaitState const next = advanceGait(
                     state, suit, sampleAlong(direction(0), k_run_top_speed * share), k_step_ns);
                 for (GaitFoot const foot : k_feet) {
-                    std::size_t const index = toUnderlying(foot);
-                    if (!gaitOf(state, foot).planted && gaitOf(next, foot).planted) {
-                        landed_ns[index] = t;
-                    }
-                    if (gaitOf(state, foot).planted && !gaitOf(next, foot).planted &&
-                        landed_ns[index] >= 0) {
-                        EXPECT_GT(t - landed_ns[index], k_shortest_stance_ns)
-                            << suit::name(suit) << " phase " << i << " t " << t;
-                    }
+                    if (gaitOf(state, foot).planted || !gaitOf(next, foot).planted) continue;
+                    double const u = foot == GaitFoot::k_right
+                                         ? next.phase
+                                         : next.phase + (next.phase < 0.5 ? 0.5 : -0.5);
+                    EXPECT_LT(std::min(u, 1.0 - u), 0.03)
+                        << suit::name(suit) << " phase " << i << " t " << t;
                 }
                 state = next;
             }
