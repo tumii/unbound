@@ -15,7 +15,6 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <limits>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -282,42 +281,12 @@ void drawLoadoutNotice(std::string const& text, float alpha) {
     ImGui::GetForegroundDrawList()->AddText(position, color, text.c_str());
 }
 
-/// \brief The KILLCAM label's top edge as a fraction of the viewport height (below the score,
-///   time-scale and replay labels, above the player lists).
-constexpr float k_killcam_label_top_fraction = 0.18f;
-/// \brief The KILLCAM label's and the countdown's font size as a multiple of the HUD font.
-constexpr float k_killcam_label_font_scale = 1.5f;
 /// \brief The SPAWN NOW label's font size as a multiple of the HUD font ("prominently").
 constexpr float k_spawn_button_font_scale = 2.0f;
-constexpr ImU32 k_killcam_label_color = IM_COL32(255, 80, 64, 255);
 constexpr ImU32 k_spawn_button_fill_color = IM_COL32(12, 12, 16, 230);
 constexpr ImU32 k_spawn_countdown_color = IM_COL32(220, 220, 220, 255);
 constexpr float k_spawn_button_border_px = 3.0f;
 constexpr float k_spawn_button_key_gap_px = 6.0f;
-
-/// \brief Draws `text` on ImGui's foreground draw list at `font_scale` times the HUD font,
-///   horizontally centred on `centre_x` with its vertical centre at `centre_y`.
-/// \pre An ImGui frame is open.
-void drawCentredText(std::string const& text, float font_scale, float centre_x, float centre_y,
-                     ImU32 color) {
-    float const size = ImGui::GetFontSize() * font_scale;
-    ImVec2 const text_size = ImGui::GetFont()->CalcTextSizeA(
-        size, std::numeric_limits<float>::max(), 0.0f, text.c_str());
-    ImVec2 const position{centre_x - (text_size.x * 0.5f), centre_y - (text_size.y * 0.5f)};
-    ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size, position, color, text.c_str());
-}
-
-/// \brief Draws the kill-cam label (shell/killcam.hpp's killCamLabel), horizontally
-///   centred on the main viewport, `k_killcam_label_top_fraction` of its height from the top.
-/// \pre An ImGui frame is open.
-void drawKillCamLabel(std::string const& label) {
-    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
-    float const size = ImGui::GetFontSize() * k_killcam_label_font_scale;
-    drawCentredText(
-        label, k_killcam_label_font_scale, viewport->Pos.x + (viewport->Size.x * 0.5f),
-        viewport->Pos.y + (viewport->Size.y * k_killcam_label_top_fraction) + (size * 0.5f),
-        k_killcam_label_color);
-}
 
 /// \brief Draws the SPAWN NOW button in `rect` (main-viewport pixels): when
 ///   `ready`, a dark fill with a `hue` border, "SPAWN NOW" in `hue` at `k_spawn_button_font_scale`

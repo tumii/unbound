@@ -23,6 +23,7 @@ cd "$(git rev-parse --show-toplevel)"
 out="${1:-/tmp/unbound_sv/shock_lance_a}"
 bazel-bin/tools/scene_viewer/scene_viewer \
     --out "$out" \
+    --map flat \
     --suit light --ego-team 1 \
     --weapons shock_lance \
     --agent "suit=light,team=2,x=1500,y=0" \

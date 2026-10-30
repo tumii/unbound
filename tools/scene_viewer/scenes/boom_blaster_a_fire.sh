@@ -30,24 +30,24 @@ mortar="melee,chaingun_s,disc_launcher_m,pistol,mortar,railgun"
 
 for model in body mesh; do
     for camera in side front back; do
-        "$V" --out "$out/fire/$model/$camera" --suit heavy --suit-model "$model" \
+        "$V" --map flat --out "$out/fire/$model/$camera" --suit heavy --suit-model "$model" \
             --weapons "$blaster" --agent suit=light,x=3000 --camera "$camera" \
             --do "switch:4@0,fire@600" --at 0,300,600,640,680,760,900 --size 1280x720 "$@"
-        "$V" --out "$out/jump/$model/$camera" --suit heavy --suit-model "$model" \
+        "$V" --map flat --out "$out/jump/$model/$camera" --suit heavy --suit-model "$model" \
             --weapons "$blaster" --camera "$camera" --do "switch:4@0,look:0,-85@0,fire@600" \
             --at 600,620,640,660,700,800 --size 1280x720 "$@"
-        "$V" --out "$out/mortar/$model/$camera" --suit heavy --suit-model "$model" \
+        "$V" --map flat --out "$out/mortar/$model/$camera" --suit heavy --suit-model "$model" \
             --weapons "$mortar" --camera "$camera" --do "switch:4@0" --at 0,600 \
             --size 1280x720 "$@"
     done
-    "$V" --out "$out/fire/$model/first" --suit heavy --suit-model "$model" \
+    "$V" --map flat --out "$out/fire/$model/first" --suit heavy --suit-model "$model" \
         --weapons "$blaster" --agent suit=light,x=3000 --camera first \
         --do "switch:4@0,fire@600" --at 640 --size 1280x720 "$@"
 done
-"$V" --out "$out/fire/wide" --suit heavy --suit-model mesh --weapons "$blaster" \
+"$V" --map flat --out "$out/fire/wide" --suit heavy --suit-model mesh --weapons "$blaster" \
     --agent suit=light,x=3000 --camera free --camera-frame world --camera-at 1500,-9000,2500 \
     --look-at 1500,0,1200 --do "switch:4@0,fire@600" --at 600,640,680,720,800,900 \
     --size 1280x720 "$@"
-"$V" --out "$out/fire/target_eye" --suit light --suit-model mesh --camera first \
+"$V" --map flat --out "$out/fire/target_eye" --suit light --suit-model mesh --camera first \
     --agent "suit=heavy,x=3000,yaw=180,weapons=melee;chaingun_s;disc_launcher_m;pistol;boom_blaster;railgun" \
     --do "1:aim_at:0@0,1:switch:4@0,1:fire@600" --at 600,620,640,660,700,800 --size 1280x720 "$@"

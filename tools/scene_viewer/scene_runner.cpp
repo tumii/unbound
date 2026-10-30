@@ -3,12 +3,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <numbers>
 #include <string>
+#include <system_error>
 
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/config/loadout_config.hpp"
-#include "src/unbound/physics/volume_contact.hpp"
+#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/rules/spawn_state.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
@@ -31,17 +35,15 @@ namespace unbound::tools {
 
 namespace {
 
-constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
-
-// The loadout a SCRIPTED (non-ego) agent spawns with -- the per-agent analogue of
-// resolveLoadout, additionally consulting `spec.grenade` (the top-level `--grenade` flag is
-// resolveLoadout's own equivalent for the ego, below).
+// The loadout one agent spec spawns with; see resolveLoadout.
 Loadout resolveAgentLoadout(SceneAgentSpec const& spec, GameConfig const& config) {
     Loadout loadout = spec.loadout_index == 0 ? defaultLoadout(spec.suit)
                                               : app::loadoutFromConfig(config, spec.loadout_index);
     if (spec.weapons.has_value()) loadout.weapons = *spec.weapons;
-    setArmChoices(loadout, spec.arm_item, weapon::behavior(spec.grenade),
-                  weapon::payload(spec.grenade),
+    weapon::WeaponType const loadout_arm = armWeapon(loadout);
+    weapon::WeaponType const throwable = spec.grenade.value_or(
+        weapon::isArmThrowable(loadout_arm) ? loadout_arm : weapon::k_default_arm_throw);
+    setArmChoices(loadout, spec.arm_item, weapon::behavior(throwable), weapon::payload(throwable),
                   loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
     return sanitizeLoadout(loadout);
 }
@@ -111,17 +113,23 @@ void appendLine(std::string* out, std::string const& line) {
 
 }  // namespace
 
+std::string sceneConfigDir() {
+    if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
+        env_dir != nullptr && env_dir[0] != '\0') {
+        return env_dir;
+    }
+    return platform::resolveRuntimePath("configs");
+}
+
+GameConfig loadSceneConfig(SceneScript const& script) {
+    bool const any_saved_loadout = std::ranges::any_of(
+        script.agents, [](SceneAgentSpec const& agent) { return agent.loadout_index != 0; });
+    if (!any_saved_loadout) return GameConfig{};
+    return loadGameConfigNamedSet(sceneConfigDir(), "default");
+}
+
 Loadout resolveLoadout(SceneScript const& script, GameConfig const& config) {
-    Loadout loadout = script.loadout_index == 0
-                          ? defaultLoadout(script.suit)
-                          : app::loadoutFromConfig(config, script.loadout_index);
-    if (script.weapons.has_value()) loadout.weapons = *script.weapons;
-    weapon::WeaponType const loadout_arm = armWeapon(loadout);
-    weapon::WeaponType const throwable = script.grenade.value_or(
-        weapon::isArmThrowable(loadout_arm) ? loadout_arm : weapon::k_default_arm_throw);
-    setArmChoices(loadout, script.arm_item, weapon::behavior(throwable), weapon::payload(throwable),
-                  loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)]);
-    return sanitizeLoadout(loadout);
+    return resolveAgentLoadout(script.agents.front(), config);
 }
 
 PlayerState spawnOnSurface(GameMap const& map, PlayerState state) {
@@ -129,12 +137,7 @@ PlayerState spawnOnSurface(GameMap const& map, PlayerState state) {
         milliMetersF64(static_cast<double>(toMillimeters(state.live.body.position.x)));
     MilliMeterF64 const y_mm =
         milliMetersF64(static_cast<double>(toMillimeters(state.live.body.position.y)));
-    MilliMeterF64 const query_z_mm =
-        milliMetersF64(static_cast<double>(toMillimeters(state.live.body.position.z)));
-    FootprintDisc const disc{x_mm, y_mm, suit::describe(state.spawn.suit_type).radius};
-    VolumeContact const contact = classifyVolumeContact(map, disc, query_z_mm);
-    MilliMeterF64 const surface = contact.ground.has_value() ? contact.ground->height_mm
-                                                             : spawnSurfaceHeight(map, x_mm, y_mm);
+    MilliMeterF64 const surface = spawnSurfaceHeight(map, x_mm, y_mm);
     state.live.body.position.z = exactLengthFromMm(std::llround(toMillimetersF64(surface)));
     return state;
 }
@@ -172,8 +175,7 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
 
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];
-        Loadout const loadout =
-            i == 0 ? resolveLoadout(script, config) : resolveAgentLoadout(spec, config);
+        Loadout const loadout = resolveAgentLoadout(spec, config);
         PlayerState state =
             makeSpawnState(setup.map, spec.x_mm, spec.y_mm, loadout, spawnHoldFromDelay(0.0));
         state.spawn.agent_id = static_cast<std::uint64_t>(i);
@@ -185,6 +187,9 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
             state.live.body.position.z = exactLengthFromMm(std::llround(*spec.z_mm));
         } else if (!skip_ground_clamp) {
             state = spawnOnSurface(setup.map, state);
+        }
+        if (spec.slot.has_value() && loadout.weapons[*spec.slot] != weapon::WeaponType::k_none) {
+            state.live.slots.current = *spec.slot;
         }
         world.agents.push_back(state);
     }
@@ -283,6 +288,21 @@ SceneSetup buildSceneSetup(SceneScript const& script, GameMap const& base_map,
         setup.map.structures.push_back(box);
     }
 
+    for (SceneStructureSpec const& spec : script.structures) {
+        StructurePrimitive structure;
+        structure.kind =
+            spec.kind == SceneStructureKind::k_box ? StructureKind::k_box : StructureKind::k_wedge;
+        structure.center_x_mm = spec.center_mm.x;
+        structure.center_y_mm = spec.center_mm.y;
+        structure.center_z_mm = spec.center_mm.z;
+        structure.half_x_mm = spec.half_extents_mm.x;
+        structure.half_y_mm = spec.half_extents_mm.y;
+        structure.half_z_mm = spec.half_extents_mm.z;
+        structure.yaw_rad = spec.yaw_deg * std::numbers::pi / 180.0;
+        structure.style = setup.map.structure_style;
+        setup.map.structures.push_back(structure);
+    }
+
     for (std::size_t i = 0; i < script.agents.size(); ++i) {
         SceneAgentSpec const& spec = script.agents[i];
         if (spec.flag_team == 0) continue;
@@ -320,8 +340,11 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             agent_index >= 0 && static_cast<std::size_t>(agent_index) < script.agents.size()
                 ? inputForTick(script, agent_index, tick)
                 : PlayerInputState{};
-        if (script.laser && agent_index == 0 && !largeCarrierCurrent(agent)) {
-            input.controls.laser_held = true;
+        if (script.laser && agent_index == 0) {
+            PlayerState held_after_switch = agent;
+            std::optional<std::uint8_t> const pending_slot = input.intents.select_slot;
+            if (pending_slot.has_value()) held_after_switch.live.slots.current = *pending_slot;
+            if (!largeCarrierCurrent(held_after_switch)) input.controls.laser_held = true;
         }
 
         std::optional<int> const aim_target_agent = aimAtTargetForTick(script, agent_index, tick);
@@ -335,7 +358,13 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             }
         }
 
-        if (target != nullptr) {
+        std::optional<Vec3d> const aim_point = aimPointForTick(script, agent_index, tick);
+        if (aim_point.has_value()) {
+            input.controls.aim_target =
+                Vec3Point<ExactLength>{exactLengthFromMm(std::llround(aim_point->x)),
+                                       exactLengthFromMm(std::llround(aim_point->y)),
+                                       exactLengthFromMm(std::llround(aim_point->z))};
+        } else if (target != nullptr) {
             Vec3Point<ExactLength> const point = agentCapsuleCentre(*target);
             Vec3<Length> const eye = eyePoint(agent);
             double const dx =
@@ -381,6 +410,40 @@ std::optional<CameraPose> sceneFreeCameraPose(SceneScript const& script, WorldSt
         target = render::bodyFramePoint(origin, yaw, target);
     }
     return render::lookAtCameraPose(eye, target);
+}
+
+std::optional<CameraPose> sceneOrbitCameraPose(SceneScript const& script, WorldState const& world) {
+    if (script.camera != SceneCamera::k_front && script.camera != SceneCamera::k_back &&
+        script.camera != SceneCamera::k_side && script.camera != SceneCamera::k_top) {
+        return std::nullopt;
+    }
+    auto const agent = std::ranges::find_if(world.agents, [&script](PlayerState const& candidate) {
+        return static_cast<std::int64_t>(candidate.spawn.agent_id) == script.camera_agent;
+    });
+    if (agent == world.agents.end()) return std::nullopt;
+
+    Vec3Point<ExactLength> const centre = agentCapsuleCentre(*agent);
+    Vec3d const pivot{static_cast<double>(toMillimeters(centre.x)),
+                      static_cast<double>(toMillimeters(centre.y)),
+                      static_cast<double>(toMillimeters(centre.z))};
+    double const d = script.distance_mm;
+    Vec3d offset_rfu;
+    switch (script.camera) {
+        case SceneCamera::k_front:
+            offset_rfu = Vec3d{0.0, d, 0.0};
+            break;
+        case SceneCamera::k_back:
+            offset_rfu = Vec3d{0.0, -d, 0.0};
+            break;
+        case SceneCamera::k_side:
+            offset_rfu = Vec3d{d, 0.0, 0.0};
+            break;
+        default:
+            offset_rfu = Vec3d{0.0, -d / std::tan(k_camera_pitch_limit_rad), d};
+            break;
+    }
+    double const yaw = yawFromQuantum(agent->live.look.view_yaw);
+    return render::lookAtCameraPose(render::bodyFramePoint(pivot, yaw, offset_rfu), pivot);
 }
 
 SceneTick stepScene(SceneScript const& script, WorldState const& world, GameMap const& map,
@@ -525,6 +588,28 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
     }
 }
 
+bool writeSceneTrace(std::string const& tag, std::string const& path, std::string const& trace) {
+    if (path == "-") {
+        bool const written = std::fwrite(trace.data(), 1, trace.size(), stdout) == trace.size();
+        if (std::fflush(stdout) == 0 && written) return true;
+        std::fprintf(stderr, "%s: cannot write '%s'\n", tag.c_str(), path.c_str());
+        return false;
+    }
+    std::filesystem::path const fs_path(path);
+    if (fs_path.has_parent_path()) {
+        std::error_code error_code;
+        std::filesystem::create_directories(fs_path.parent_path(), error_code);
+    }
+    std::ofstream file(path, std::ios::binary);
+    file.write(trace.data(), static_cast<std::streamsize>(trace.size()));
+    file.flush();
+    if (!file) {
+        std::fprintf(stderr, "%s: cannot write '%s'\n", tag.c_str(), path.c_str());
+        return false;
+    }
+    return true;
+}
+
 std::optional<std::int64_t> firstDivergingSignature(
     std::vector<std::vector<std::int64_t>> const& a,
     std::vector<std::vector<std::int64_t>> const& b) {
@@ -555,7 +640,7 @@ std::optional<std::int64_t> firstDivergingTick(SceneScript const& script, GameMa
 std::vector<std::int64_t> sceneShotsInTick(SceneScript const& script, std::int64_t tick) {
     std::vector<std::int64_t> shots;
     for (std::int64_t const m : script.shots_ms) {
-        if (m >= 0 && m / k_tick_ms == tick) shots.push_back(m);
+        if (m >= 0 && m / k_scene_tick_ms == tick) shots.push_back(m);
     }
     std::sort(shots.begin(), shots.end());
     return shots;
@@ -567,7 +652,7 @@ std::int64_t lastSceneTick(SceneScript const& script) {
     for (SceneAction const& action : script.actions) {
         last_ms = std::max(last_ms, action.at_ms + action.duration_ms);
     }
-    return last_ms / k_tick_ms;
+    return last_ms / k_scene_tick_ms;
 }
 
 }  // namespace unbound::tools

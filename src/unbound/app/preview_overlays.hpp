@@ -27,8 +27,12 @@ struct PreviewOverlayInputs {
     MovementConstraint constraint;
     bool ego_has_body = false;
     PlayerState ego;
-    /// The controls the ego (or, in the scene viewer, the predicted agent) holds this frame.
+    /// The controls the ego holds this frame.
     PlayerControls held;
+    /// The controls the path tube predicts from, when they differ from `held`: `--predict`'s agent
+    /// in the scene viewer. nullopt: `held`. `held` stays the ego's, which every other overlay
+    /// reads.
+    std::optional<PlayerControls> path_held;
     /// The agent whose path the own-path tube shows: the ego in play, `--predict`'s agent in
     /// the scene viewer.
     std::optional<PlayerState> path_subject;
@@ -79,7 +83,8 @@ struct PreviewOverlays {
 /// \brief What the frame previews.
 /// \pre `world` and `map` are non-null.
 /// \detail Tubes, in this order:
-///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject, held,
+///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject,
+///   path_held.value_or(held),
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
 ///   Let `L = laserShown(ego)` (kinematics/wrist_laser.hpp: V held, or the large weapon drawn and

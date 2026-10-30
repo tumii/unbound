@@ -20,8 +20,6 @@ namespace unbound::tools {
 
 namespace {
 
-constexpr std::int64_t k_tick_ms = k_physics_tick_ns / 1'000'000;
-
 std::optional<std::int64_t> parseI64(std::string const& text) {
     try {
         std::size_t consumed = 0;
@@ -105,6 +103,53 @@ std::optional<Vec3d> parseTriple(std::string_view text) {
         values[i] = *d;
     }
     return Vec3d{values[0], values[1], values[2]};
+}
+
+/// \brief The arm throwable of a `<chassis>:<payload>` pair, or nullopt unless each side names one
+///   of `armThrowBehaviors()` / `armThrowPayloads()`.
+std::optional<weapon::WeaponType> strictArmThrow(std::string_view chassis,
+                                                 std::string_view payload) {
+    std::optional<weapon::ImpactBehavior> const behavior = weapon::impactBehaviorFromName(chassis);
+    std::optional<weapon::PayloadType> const kind = weapon::payloadFromName(payload);
+    if (!behavior || !kind) return std::nullopt;
+    auto const behaviors = armThrowBehaviors();
+    auto const payloads = armThrowPayloads();
+    if (std::ranges::find(behaviors, *behavior) == behaviors.end() ||
+        std::ranges::find(payloads, *kind) == payloads.end()) {
+        return std::nullopt;
+    }
+    return armThrowFromNames(chassis, payload);
+}
+
+/// \brief Parses a `--slot` / `slot=` value: an `InventorySlot` index, else nullopt.
+std::optional<std::uint8_t> parseSlot(std::string const& text) {
+    auto const n = parseI64(text);
+    if (!n || *n < 0 || *n >= static_cast<std::int64_t>(k_inventory_slot_count)) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint8_t>(*n);
+}
+
+/// \brief Parses one `--structure` value, or nullopt when malformed; see SceneStructureSpec.
+std::optional<SceneStructureSpec> parseStructure(std::string_view text) {
+    std::size_t const colon = text.find(':');
+    if (colon == std::string_view::npos) return std::nullopt;
+    std::string_view const kind = text.substr(0, colon);
+    if (kind != "box" && kind != "wedge") return std::nullopt;
+    std::vector<std::string_view> const parts = splitOnChar(text.substr(colon + 1), ',');
+    if (parts.size() != 6 && parts.size() != 7) return std::nullopt;
+    std::array<double, 7> numbers{};
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        std::optional<double> const d = parseF64(std::string(parts[i]));
+        if (!d || !std::isfinite(*d)) return std::nullopt;
+        numbers[i] = *d;
+    }
+    if (numbers[3] <= 0.0 || numbers[4] <= 0.0 || numbers[5] <= 0.0) return std::nullopt;
+    return SceneStructureSpec{
+        .kind = kind == "box" ? SceneStructureKind::k_box : SceneStructureKind::k_wedge,
+        .center_mm = Vec3d{numbers[0], numbers[1], numbers[2]},
+        .half_extents_mm = Vec3d{numbers[3], numbers[4], numbers[5]},
+        .yaw_deg = numbers[6]};
 }
 
 // Parses one `--do` element's action spec (everything before its `@ms`),
@@ -193,6 +238,12 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
         }
         action.kind = SceneAction::Kind::k_aim_at;
         action.target_agent = static_cast<int>(*target);
+    } else if (name == "aim_point") {
+        std::optional<Vec3d> const point =
+            tokens.size() == 2 ? parseTriple(tokens[1]) : std::nullopt;
+        if (!point) return std::string("aim_point needs x,y,z");
+        action.kind = SceneAction::Kind::k_aim_point;
+        action.aim_point = *point;
     } else if (name == "look") {
         std::vector<std::string_view> const angles =
             tokens.size() == 2 ? splitOnChar(tokens[1], ',') : std::vector<std::string_view>{};
@@ -300,6 +351,8 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
                 spec.arm_item = ArmItem::k_grenade;
             } else if (val == "protector") {
                 spec.arm_item = ArmItem::k_protector_turret;
+            } else if (val == "marker") {
+                spec.arm_item = ArmItem::k_marker_turret;
             } else if (val == "weapon") {
                 spec.arm_item = ArmItem::k_weapon;
             } else if (val == "grapple") {
@@ -312,7 +365,11 @@ std::variant<SceneAgentSpec, std::string> parseAgentSpec(std::string_view value)
             if (colon == std::string_view::npos) {
                 return std::string("--agent: grenade needs chassis:payload");
             }
-            spec.grenade = armThrowFromNames(val.substr(0, colon), val.substr(colon + 1));
+            spec.grenade = strictArmThrow(val.substr(0, colon), val.substr(colon + 1));
+            if (!spec.grenade) return "--agent: unknown grenade '" + std::string(val) + "'";
+        } else if (key == "slot") {
+            spec.slot = parseSlot(std::string(val));
+            if (!spec.slot) return "--agent: invalid slot '" + std::string(val) + "'";
         } else if (key == "x") {
             auto const d = parseF64(std::string(val));
             if (!d) return "--agent: invalid x '" + std::string(val) + "'";
@@ -387,6 +444,9 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     // argv order as each --agent is seen.
     double ego_x_mm = 0.0;
     double ego_y_mm = 0.0;
+    std::optional<double> ego_z_mm;
+    std::optional<std::uint8_t> ego_slot;
+    bool camera_given = false;
     std::vector<SceneAgentSpec> scripted_agents;
     std::optional<std::string> camera_agent_text;
 
@@ -436,6 +496,22 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.playback_paused = true;
             continue;
         }
+        if (flag == "--scoreboard") {
+            script.scoreboard = true;
+            continue;
+        }
+        if (flag == "--menu-advanced") {
+            script.menu_advanced = true;
+            continue;
+        }
+        if (flag == "--profile-fixture") {
+            script.profile_fixture = true;
+            continue;
+        }
+        if (flag == "--death-prompt-blink") {
+            script.death_prompt_blink = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 
@@ -450,7 +526,7 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.suit = *parsed;
         } else if (flag == "--ego-team") {
             auto const n = parseI64(std::string(value));
-            if (!n || (*n != 1 && *n != 2)) return "--ego-team must be 1 or 2";
+            if (!n || *n < 0 || *n > 4) return std::string("--ego-team must be 0..4");
             script.ego_team = static_cast<int>(*n);
         } else if (flag == "--loadout") {
             if (value == "default") {
@@ -460,7 +536,52 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 if (!n || *n < 1 || *n > 9) return "unknown --loadout '" + std::string(value) + "'";
                 script.loadout_index = static_cast<int>(*n);
             }
+        } else if (flag == "--slot") {
+            ego_slot = parseSlot(std::string(value));
+            if (!ego_slot) return "invalid --slot '" + std::string(value) + "'";
+        } else if (flag == "--structure") {
+            std::optional<SceneStructureSpec> const structure = parseStructure(value);
+            if (!structure) return "invalid --structure '" + std::string(value) + "'";
+            script.structures.push_back(*structure);
+        } else if (flag == "--backend") {
+            if (value == "2d") {
+                script.backend = SceneBackend::k_2d;
+            } else if (value == "3d") {
+                script.backend = SceneBackend::k_3d;
+            } else {
+                return "unknown --backend '" + std::string(value) + "'";
+            }
+        } else if (flag == "--debug-tab") {
+            if (value == "player") {
+                script.debug_tab = SceneDebugTab::k_player;
+            } else if (value == "timing") {
+                script.debug_tab = SceneDebugTab::k_timing;
+            } else if (value == "controls") {
+                script.debug_tab = SceneDebugTab::k_controls;
+            } else {
+                return "unknown --debug-tab '" + std::string(value) + "'";
+            }
+        } else if (flag == "--connect-seconds") {
+            auto const d = parseF64(std::string(value));
+            if (!d || !std::isfinite(*d) || *d < 0.0) {
+                return "invalid --connect-seconds '" + std::string(value) + "'";
+            }
+            script.connect_seconds = *d;
+        } else if (flag == "--death-prompt") {
+            if (value == "ready") {
+                script.death_prompt = SceneDeathPrompt{.ready = true};
+            } else {
+                auto const n = parseI64(std::string(value));
+                if (!n || *n < 0 || *n > std::numeric_limits<std::int64_t>::max() / 1'000'000) {
+                    return "invalid --death-prompt '" + std::string(value) + "'";
+                }
+                script.death_prompt = SceneDeathPrompt{.hold_left_ms = *n};
+            }
+        } else if (flag == "--killcam-label") {
+            if (value.empty()) return std::string("invalid --killcam-label ''");
+            script.killcam_label = std::string(value);
         } else if (flag == "--camera") {
+            camera_given = true;
             if (value == "front") {
                 script.camera = SceneCamera::k_front;
             } else if (value == "side") {
@@ -668,7 +789,8 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             if (colon == std::string_view::npos) {
                 return std::string("--grenade needs chassis:payload");
             }
-            script.grenade = armThrowFromNames(value.substr(0, colon), value.substr(colon + 1));
+            script.grenade = strictArmThrow(value.substr(0, colon), value.substr(colon + 1));
+            if (!script.grenade) return "unknown --grenade '" + std::string(value) + "'";
         } else if (flag == "--weapons") {
             std::vector<std::string_view> const tokens = splitOnChar(value, ',');
             if (tokens.size() > k_inventory_slot_count) {
@@ -743,12 +865,20 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             scripted_agents.push_back(std::get<SceneAgentSpec>(parsed));
         } else if (flag == "--spawn-xy") {
             std::vector<std::string_view> const parts = splitOnChar(value, ',');
-            if (parts.size() != 2) return "invalid --spawn-xy '" + std::string(value) + "'";
-            auto const x = parseF64(std::string(parts[0]));
-            auto const y = parseF64(std::string(parts[1]));
-            if (!x || !y) return "invalid --spawn-xy '" + std::string(value) + "'";
-            ego_x_mm = *x;
-            ego_y_mm = *y;
+            if (parts.size() != 2 && parts.size() != 3) {
+                return "invalid --spawn-xy '" + std::string(value) + "'";
+            }
+            std::array<double, 3> numbers{};
+            for (std::size_t part = 0; part < parts.size(); ++part) {
+                auto const d = parseF64(std::string(parts[part]));
+                if (!d || !std::isfinite(*d)) {
+                    return "invalid --spawn-xy '" + std::string(value) + "'";
+                }
+                numbers[part] = *d;
+            }
+            ego_x_mm = numbers[0];
+            ego_y_mm = numbers[1];
+            ego_z_mm = parts.size() == 3 ? std::optional<double>(numbers[2]) : std::nullopt;
         } else if (flag == "--trace") {
             script.trace_path = std::string(value);
         } else if (flag == "--until") {
@@ -779,6 +909,24 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     } else if (!script.camera_at.has_value() || !script.look_at.has_value()) {
         return std::string("--camera free needs --camera-at and --look-at");
     }
+    if (camera_given && script.backend == SceneBackend::k_2d) {
+        return std::string("--backend 2d has no --camera");
+    }
+    if (script.connect_seconds.has_value() && script.menu != SceneMenu::k_connecting) {
+        return std::string("--connect-seconds needs --menu connecting");
+    }
+    if (script.menu_advanced && script.menu != SceneMenu::k_config) {
+        return std::string("--menu-advanced needs --menu config");
+    }
+    if (script.debug_tab.has_value() && !script.debug_panel) {
+        return std::string("--debug-tab needs --debug-panel");
+    }
+    if (script.profile_fixture && !script.debug_panel) {
+        return std::string("--profile-fixture needs --debug-panel");
+    }
+    if (script.death_prompt_blink && !script.death_prompt.has_value()) {
+        return std::string("--death-prompt-blink needs --death-prompt");
+    }
     if (script.verify_determinism && script.trace_path == "-") {
         return std::string(
             "--verify-determinism together with --trace - would interleave the two runs on "
@@ -790,8 +938,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
     ego.loadout_index = script.loadout_index;
     ego.weapons = script.weapons;
     ego.arm_item = script.arm_item;
+    ego.grenade = script.grenade;
+    ego.slot = ego_slot;
     ego.x_mm = ego_x_mm;
     ego.y_mm = ego_y_mm;
+    ego.z_mm = ego_z_mm;
     ego.team = script.ego_team;
     ego.body_color = script.body_color;
     ego.effect_color = script.effect_color;
@@ -835,14 +986,14 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
         input.controls.view_pitch = pitchToQuantum(spec.pitch_deg * std::numbers::pi / 180.0);
     }
 
-    std::int64_t const tick_ms = tick * k_tick_ms;
+    std::int64_t const tick_ms = tick * k_scene_tick_ms;
     std::int64_t best_switch_ms = -1;
     std::int64_t best_look_ms = -1;
 
     for (SceneAction const& action : script.actions) {
         if (action.agent != agent_index) continue;
-        std::int64_t const start_tick = action.at_ms / k_tick_ms;
-        std::int64_t const duration_ticks = action.duration_ms / k_tick_ms;
+        std::int64_t const start_tick = action.at_ms / k_scene_tick_ms;
+        std::int64_t const duration_ticks = action.duration_ms / k_scene_tick_ms;
         switch (action.kind) {
             case SceneAction::Kind::k_fire:
                 if (tick == start_tick) {
@@ -929,6 +1080,7 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
                 }
                 break;
             case SceneAction::Kind::k_aim_at:
+            case SceneAction::Kind::k_aim_point:
                 break;
         }
     }
@@ -941,7 +1093,7 @@ PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick) {
 
 std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
                                       std::int64_t tick) {
-    std::int64_t const tick_ms = tick * k_tick_ms;
+    std::int64_t const tick_ms = tick * k_scene_tick_ms;
     std::int64_t best_ms = -1;
     std::optional<int> best_target;
     for (SceneAction const& action : script.actions) {
@@ -952,6 +1104,24 @@ std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index
         }
     }
     return best_target;
+}
+
+std::optional<Vec3d> aimPointForTick(SceneScript const& script, int agent_index,
+                                     std::int64_t tick) {
+    std::int64_t const tick_ms = tick * k_scene_tick_ms;
+    std::int64_t best_ms = -1;
+    std::int64_t best_aim_at_ms = -1;
+    std::optional<Vec3d> best_point;
+    for (SceneAction const& action : script.actions) {
+        if (action.agent != agent_index || action.at_ms > tick_ms) continue;
+        if (action.kind == SceneAction::Kind::k_aim_at) {
+            best_aim_at_ms = std::max(best_aim_at_ms, action.at_ms);
+        } else if (action.kind == SceneAction::Kind::k_aim_point && action.at_ms >= best_ms) {
+            best_ms = action.at_ms;
+            best_point = action.aim_point;
+        }
+    }
+    return best_aim_at_ms >= best_ms ? std::nullopt : best_point;
 }
 
 }  // namespace unbound::tools

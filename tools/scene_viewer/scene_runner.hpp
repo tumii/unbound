@@ -27,41 +27,29 @@ namespace unbound::tools {
 ///   no `k_aim_at` action applies.
 inline constexpr double k_aim_distance_mm = 10'000.0;
 
-/// \brief The loadout the EGO (`script.agents[0]`) spawns with: `defaultLoadout(script.suit)` for
-///   `--loadout default` (0), or the matching SAVED loadout off `config` (its own suit field,
-///   `--suit` is then advisory only) for `--loadout 1..9`. `config` is the one `GameConfig` the
-///   caller resolved (`loadGameConfigFromDomains` off the runtime `configs/` directory, or a
-///   scratch one via `UNBOUND_CONFIG_DIR`) exactly when `--loadout 1..9` is given, including its
-///   first-run player-uid mint.
-/// \detail `script.weapons`, when given, replaces the weapons array afterward (already validated
-///   against the suit by `parseSceneArgs`); `script.arm_item` then replaces `arm_item` the same
-///   way, and `sanitizeLoadout` repairs the result -- so `--arm-item weapon` alone (no explicit
-///   railgun/pistol/... token in the sixth `--weapons` slot, or no `--weapons` at all) still
-///   spawns with the railgun in the arm slot, and `--arm-item grenade|protector|marker|grapple`
-///   clears any weapon `--loadout`'s own saved config had left there. `script.grenade`, when given
-///   (the top-level `--grenade <chassis>:<payload>`), then replaces the loadout's arm throwable the
-///   same way; `nullopt` (the default) keeps the loadout's own throwable (its arm weapon when that
-///   is a throwable, `weapon::k_default_arm_throw` otherwise), so a saved config's own custom
-///   grenade choice for `--loadout 1..9` is preserved. `script.agents[0].grenade` is NOT consulted
-///   here (the ego's own per-scene grenade lives in `script.grenade`, not in `agents[0]`, unlike a
-///   scripted non-ego agent's, which always comes from its own `grenade=` key).
+/// \brief The directory scene tools read config from: `UNBOUND_CONFIG_DIR` when set and non-empty,
+///   else the runtime `configs/`.
+[[nodiscard]] std::string sceneConfigDir();
+
+/// \brief The config a scene runs with; never writes a file and never mints a player uid.
+/// \pre `app::installLoadoutChoices()` ran.
+/// \detail `GameConfig{}` when every agent has `loadout_index == 0`, with no file read. Otherwise
+///   the `default` set of `sceneConfigDir()` via `loadGameConfigNamedSet`, so `active.cfg` and
+///   personal sets are ignored. A missing domain file falls to schema defaults.
+[[nodiscard]] GameConfig loadSceneConfig(SceneScript const& script);
+
+/// \brief The loadout agent 0 spawns with: `script.agents[0]` read like any other agent's spec.
+/// \detail The base is `defaultLoadout(suit)` for `loadout_index` 0, else the saved loadout of
+///   `config` (its own suit field wins over `suit`). `weapons`, then `arm_item`, then `grenade`
+///   replace the base loadout, then `sanitizeLoadout`. `grenade` nullopt keeps the base loadout's
+///   own throwable (its arm weapon when that is a throwable, `weapon::k_default_arm_throw`
+///   otherwise). The top-level `SceneScript::weapons`, `arm_item` and `grenade` are not read.
+/// \pre `script.agents` is non-empty.
 [[nodiscard]] Loadout resolveLoadout(SceneScript const& script, GameConfig const& config);
 
-/// \brief `state` with `position.z` reset to the surface it would land and rest on: `state`'s own
-///   xy footprint (`suit::describe(state.spawn.suit_type).radius`), queried from
-///   `state.live.body.position.z` (the height to fall from -- comfortably above any realistic map
-///   geometry when `state` was just built by `makeSpawnState`).
-/// \detail `AgentLive::body.position` is the capsule's FEET (its lowest point), so no suit-height
-///   offset is added on top -- resting means the feet sit exactly at the bearing face's height,
-///   same as `stepAgent`'s own ground clamp. The surface itself is found by
-///   `classifyVolumeContact` -- the ACTUAL ground-contact code `stepAgent` resolves against --
-///   which is volume-aware over every terrain layer, structure and region exactly like a real
-///   fall from height would resolve; `classifyVolumeContact` documents `ground` as absent only for
-///   an unbounded solid column (nothing to stand on at all), so this falls back to
-///   `spawnSurfaceHeight` (layer-0 terrain, climbed to the top of its solid run when buried, or a
-///   higher structure top) for that
-///   vanishingly-unlikely case, and never fails to place `state` somewhere.
-/// \todo ISSUE 26-09-03-17 Scene viewer: spawn slot, spawn placement, team-0 ego
+/// \brief `state` with its feet on the highest surface over its xy, structures included
+///   (`spawnSurfaceHeight`), rounded to whole mm. Never fails to place `state`.
+/// \detail A spot under a roof lands on the roof; an exact z is `--spawn-xy x,y,z` or `--agent z=`.
 [[nodiscard]] PlayerState spawnOnSurface(GameMap const& map, PlayerState state);
 
 /// \brief The `PlayerControls::aim_target` a scripted agent aims at when no `k_aim_at` action
@@ -86,13 +74,14 @@ struct SceneSetup {
 
 /// \brief Builds the scene's map copy and initial world from `script`.
 /// \detail One `PlayerState` per `script.agents` entry (index `i` gets `agent_id == i`, `team_id
-///   == team`, `view_yaw` from `yaw_deg`, `view_pitch` from `pitch_deg`, the loadout from
-///   `loadout_index`/`weapons`/`arm_item` through `resolveLoadout` for `i == 0` or the analogous
-///   per-agent resolution (also consulting `grenade`, then `sanitizeLoadout`) for `i >= 1`), placed
+///   == team`, `view_yaw` from `yaw_deg`, `view_pitch` from `pitch_deg`, the loadout from its spec
+///   by the rule of `resolveLoadout`), placed
 ///   at `(x_mm, y_mm)` via `makeSpawnState` (a flying start, `k_spawn_height_above_ground_mm` above
 ///   the ground) then, unless `z_mm` is given (an exact override) or this is `script.agents[0]`
 ///   under `script.spawn == SceneSpawn::k_air` (which keeps the flying start), reset to the surface
-///   via `spawnOnSurface`. `world.rules.constraint = freeHeading()`. Then the top-level seeding:
+///   via `spawnOnSurface`; `slot` applies after spawn: a slot that is empty in the agent's resolved
+///   loadout keeps `defaultSpawnSlot`. `world.rules.constraint = freeHeading()`. Then the top-level
+///   seeding:
 ///   `--flags` forces `agents[0].arm_item = k_flag`/`arm.items_ready = 1` and appends a team-2 home
 ///   flag 4m ahead/2.5m right of the ego plus a second team-2 flag it carries; `--flag-dropped`
 ///   (with `--flags`) additionally appends a team-1 `k_dropped` flag 6m ahead/2.5m left,
@@ -102,8 +91,11 @@ struct SceneSetup {
 ///   ahead of the ego along its own +x/view_yaw-0 facing, styled per `script.box_style`, and
 ///   `--pole` one upright `k_frustum` cylinder (`script.pole`'s radius, from the ego's spawn height
 ///   up to its height) centred its distance ahead the same way, in the map's own structure style
-///   -- hence this function returns the map too. Finally, one carried flag per agent whose
-///   `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
+///   -- hence this function returns the map too. Each `script.structures` entry is appended to the
+///   map after `--pole` and `--box`, in order, in the map's own `structure_style`, its `yaw_deg`
+///   converted to `yaw_rad`; agents are
+///   placed before any of these, so `spawnOnSurface` does not see them. Finally, one carried flag
+///   per agent whose `flag_team != 0`: `arm_item` becomes `k_flag` (a release restores
 ///   `armItemForWeapon(arm_weapon)`), `arm.items_ready = 1`, and a `FlagState{k_carried, holder =
 ///   agent_id, position = stand = the agent's own spawn position}` is appended to `world.flags`.
 ///   Last, one `RubberPatch{center = the point rounded to whole mm, source_weapon =
@@ -121,15 +113,19 @@ struct SceneSetup {
 ///   face it (from `eyePoint(agent)`, the acting agent as it is in `world`) when
 ///   `aimAtTargetForTick` names a LIVE agent (present in `world.agents`); otherwise `aim_target =
 ///   aimTargetFor(agent, view_yaw, view_pitch)` (the look-ray rule, `view_yaw`/`view_pitch` being
-///   whatever `inputForTick` itself already resolved from a scripted `look`). The facing
+///   whatever `inputForTick` itself already resolved from a scripted `look`), unless
+///   `aimPointForTick` has a value, which is consulted first: then `aim_target` is that point
+///   rounded to whole mm, `view_yaw`/`view_pitch` as `inputForTick` gave them, whatever an earlier
+///   `aim_at` names. A winning `aim_at` on an absent agent takes the look-ray rule. The facing
 ///   convention, with `(dx, dy, dz)` the target point minus `eyePoint(agent)` (mm, as doubles):
 ///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
 ///   dy)))` -- `common/angle.hpp`'s own quantization, the same pair
 ///   `aimDirFromViewAngles`/`aimBasis` decode on the other end. With `script.laser`, the ego's
-///   entry (agent id 0) also holds `controls.laser_held` on every tick its current slot is not
-///   carried by the large carrier
-///   (`largeCarrierCurrent`), as the game's V key does (there the laser is always on and V would
-///   flip the dumb-fire latch instead), so its laser shows after the warm-up.
+///   entry (agent id 0) also holds `controls.laser_held` on every tick the slot it holds after
+///   this tick's switch (the requested `select_slot` where one is pending, else its current slot)
+///   is not carried by the large carrier (`largeCarrierCurrent`), as the game's V key does (there
+///   the laser is always on and V would flip the dumb-fire latch instead), so a first-tick switch
+///   to the large carrier does not press the laser and its laser shows after the warm-up.
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);
@@ -145,6 +141,18 @@ struct SceneSetup {
 /// \pre `script` came from parseSceneArgs (so k_free has both points).
 [[nodiscard]] std::optional<CameraPose> sceneFreeCameraPose(SceneScript const& script,
                                                             WorldState const& world);
+
+/// \brief The orbit camera's pose for `world`, or nullopt.
+/// \detail Nullopt unless `script.camera` is front, back, side or top, or when no agent has id
+///   `script.camera_agent`. The pivot is that agent's capsule centre and the yaw its current view
+///   yaw. With `d = distance_mm`, the eye's (right, forward, up) offset from the pivot is: front
+///   (0, d, 0); back (0, -d, 0); side (d, 0, 0); top (0, -d / tan(k_camera_pitch_limit_rad), d), so
+///   top looks at the pivot at the pitch limit with the agent's forward up the frame, its eye `d`
+///   above the pivot. The pose looks at the pivot (`lookAtCameraPose`). `distance_mm` has no upper
+///   limit. Pure.
+/// \pre `script` came from `parseSceneArgs`.
+[[nodiscard]] std::optional<CameraPose> sceneOrbitCameraPose(SceneScript const& script,
+                                                             WorldState const& world);
 
 /// \brief One stepped tick's result: the world `stepWorld` produced plus the events it emitted.
 struct SceneTick {
@@ -172,6 +180,12 @@ struct SceneTick {
 /// \detail Pure; `*out` is only ever appended to, never cleared.
 /// \pre `out` non-null.
 void appendTrace(std::string* out, WorldState const& world, WorldStepEvents const& events);
+
+/// \brief Writes `trace` to stdout for `"-"`, else to `path`, creating parent directories. Returns
+///   false, with a line on stderr naming `tag` and the path, when the file cannot be written; a
+///   failed write or flush of stdout for `"-"` counts the same.
+[[nodiscard]] bool writeSceneTrace(std::string const& tag, std::string const& path,
+                                   std::string const& trace);
 
 /// \brief Runs the scene from tick 0 to `last_tick` inclusive twice, each from a fresh
 ///   `buildSceneSetup`, and returns the first tick whose `worldSignature`

@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <exception>
+#include <stdexcept>
 
 #include "src/unbound/app/screenshot_writer.hpp"
 #include "src/unbound/render/imgui_ui_scale.hpp"
@@ -12,10 +13,10 @@
 
 namespace unbound::app {
 
-/// \brief Boots the hidden window, ImGui and the 3D backend; see the header.
+/// \brief Boots the hidden window, ImGui and the backend; see the header.
 std::unique_ptr<OffscreenRenderer> OffscreenRenderer::create(std::string const& tag,
                                                              GameMap const& map, int width,
-                                                             int height) {
+                                                             int height, OffscreenBackend backend) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         std::fprintf(stderr, "%s: SDL_Init failed: %s\n", tag.c_str(), SDL_GetError());
         return nullptr;
@@ -34,17 +35,25 @@ std::unique_ptr<OffscreenRenderer> OffscreenRenderer::create(std::string const& 
 
     std::unique_ptr<OffscreenRenderer> offscreen(new OffscreenRenderer());
     offscreen->m_window = window;
-#ifdef UNBOUND_HAVE_3D
     try {
-        offscreen->m_renderer =
-            create3dRenderer(window, map, width, height, render::k_ui_scale_percent_neutral);
+        if (backend == OffscreenBackend::k_2d) {
+#ifdef UNBOUND_HAVE_2D
+            offscreen->m_renderer =
+                create2dRenderer(window, map, width, height, render::k_ui_scale_percent_neutral);
+#else
+            throw std::runtime_error("no 2D backend in this build");
+#endif
+        } else {
+#ifdef UNBOUND_HAVE_3D
+            offscreen->m_renderer =
+                create3dRenderer(window, map, width, height, render::k_ui_scale_percent_neutral);
+#else
+            throw std::runtime_error("no 3D backend in this build");
+#endif
+        }
     } catch (std::exception const& e) {
         std::fprintf(stderr, "%s: renderer init failed: %s\n", tag.c_str(), e.what());
     }
-#else
-    (void)map;
-    std::fprintf(stderr, "%s: renderer init failed: no 3D backend in this build\n", tag.c_str());
-#endif
     if (!offscreen->m_renderer) return nullptr;
     return offscreen;
 }
