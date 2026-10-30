@@ -17,8 +17,8 @@
 // The legs of a suit on foot: a cadence and a stance sweep that fit the ground speed, flight
 // phases at speed, every travel direction, planted feet that stay put on the ground, and a foot
 // plant on a sharp change of direction. Two lags (`k_gait_velocity_lag_ns`,
-// `k_gait_speed_lag_ns`) keep the feet behind the input; nothing above the legs reads the gait.
-// Frames: `right` and `forward` are along the aim heading. Header-only and pure.
+// `k_gait_speed_lag_ns`) keep the feet behind the input; above the legs only `drop` follows the
+// gait's gate. Frames: `right` and `forward` are along the aim heading. Header-only and pure.
 namespace unbound {
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
@@ -68,8 +68,8 @@ inline constexpr std::int64_t k_gait_speed_lag_ns = 150'000'000;
 
 /// \brief A plant fires when the true velocity along the lagged one falls under this share of the
 ///   lagged speed. At constant deceleration that is at most one velocity lag before the zero
-///   crossing, less while the lag settles (about 48 ms from a settled run, about 42 ms on a short
-///   strafe).
+///   crossing, less while the lag settles: about 48 ms from a settled run at `k_run_accel`, about
+///   42 ms on a short strafe, with frames much shorter than the lag.
 inline constexpr double k_gait_plant_ratio = 0.5;
 
 /// \brief The lagged speed below which no plant fires (3 m/s): no sharp change to show.
@@ -85,7 +85,8 @@ inline constexpr double k_gait_plant_hold_w_max = 0.75;
 
 /// \brief The longest time a plant's landing takes, ns (40 ms): under the trigger's lead on the
 /// zero
-///   crossing, so the foot is down by the turning point.
+///   crossing at `k_run_accel` with frames much shorter than it, so under those conditions the foot
+///   is down by the turning point.
 inline constexpr std::int64_t k_gait_plant_land_ns = 40'000'000;
 
 /// \brief Where a plant's foot lands, as a share of its landing for the old travel: the rest of the
@@ -99,6 +100,15 @@ inline constexpr std::int64_t k_gait_min_swing_ns = 100'000'000;
 ///   degrees) per `k_gait_step_ns`. Above what the steady swing asks for at any speed, so it acts
 ///   only where a plant, a forced lift or a held foot's push-off would otherwise pop.
 inline constexpr double k_gait_pitch_rate = 20.0;
+
+/// \brief The share of `k_gait_pitch_rate` a steady heel lead rises at: under the limit, so the
+///   limit never clips the steady gait.
+inline constexpr double k_gait_heel_rate_share = 0.95;
+
+/// \brief The fastest a swinging foot's horizontal offset changes, mm per second (10 m/s): at most
+///   100 mm per `k_gait_step_ns`. Above the fastest steady swing, so it acts only where a plant
+///   changes the landing under a running swing.
+inline constexpr double k_gait_swing_rate_mm_s = 10000.0;
 
 /// \brief The longest sub-step of `advanceGait`, ns (10 ms): frame-rate independence.
 inline constexpr std::int64_t k_gait_step_ns = 10'000'000;
@@ -256,11 +266,28 @@ struct GaitSweep {
     return GaitSweep{.half = half, .sr = half * travel.right, .sf = half * travel.forward};
 }
 
-/// \brief The pitch a swing at share `p` asks for, viewed at `view_elevation`: `P * sin(pi p)^2 *
-///   gaitLookShare(view_elevation)`, 0 at both ends.
-[[nodiscard]] inline double gaitSwingPitch(Speed speed, double p, double view_elevation) {
+/// \brief The heel lead at the end of a stance along `travel`: `Q = min(P, k_gait_pitch_rate *
+/// k_gait_heel_rate_share
+///   * T / 2) * m`, `T = gaitStanceShare(...) / gaitCadence(...)` the stance's time, `P =
+///   gaitToeOff(speed)`, `m = gaitLookShare(view_elevation)`. A stance's last half reaches it
+///   within the pitch rate.
+/// \pre `speed > 0`.
+[[nodiscard]] inline double gaitHeelLead(suit::SuitType suit, Speed speed, GaitTravel travel,
+                                         double view_elevation) {
+    double const stance_s = gaitStanceShare(suit, speed, travel) / gaitCadence(suit, speed);
+    return std::min(gaitToeOff(speed),
+                    k_gait_pitch_rate * k_gait_heel_rate_share * stance_s / 2.0) *
+           gaitLookShare(view_elevation);
+}
+
+/// \brief The pitch a swing at share `p` asks for: `max(P * sin(pi p)^2 * m, lead * (1 - p)^2)`, `P
+///   = gaitToeOff(speed)`, `m = gaitLookShare(view_elevation)`. Starts at `lead`, the stance's last
+///   pitch, and ends at 0; never above `P` for `lead <= P`.
+[[nodiscard]] inline double gaitSwingPitch(Speed speed, double p, double lead,
+                                           double view_elevation) {
     double const bend = std::sin(std::numbers::pi * p);
-    return gaitToeOff(speed) * bend * bend * gaitLookShare(view_elevation);
+    return std::max(gaitToeOff(speed) * bend * bend * gaitLookShare(view_elevation),
+                    lead * (1.0 - p) * (1.0 - p));
 }
 
 /// \brief A swinging foot at share `p` with the pitch `pitch`, from `(from_right, from_forward)` to
@@ -316,6 +343,7 @@ inline void gaitLift(FootGait& foot, double right, double forward, double u, dou
     foot.swing_elapsed_ns = rest_ns;
     foot.swing_total_ns =
         std::max((1.0 - u) / cadence * 1e9, static_cast<double>(k_gait_min_swing_ns));
+    foot.swing_cadence = cadence;
 }
 
 /// \brief Re-bases `state.phase` so `foot` is at the start of its stance.
@@ -440,52 +468,78 @@ inline void gaitStepPlanted(GaitState& state, GaitFoot which, GaitFootStepInput 
     foot.forward = at.forward * mm;
 }
 
-/// \brief One sub-step of the swinging foot `which`. A landing inside the sub-step spends the rest
-///   of it planted.
+/// \brief One sub-step of the swinging foot `which`.
+/// \detail A normal swing's clock runs on the cycle: the current cadence rescales its time, the
+///   swing's share kept, down to `k_gait_min_swing_ns`, so it ends at the end of the foot's cycle
+///   whether the cadence rose or fell. The plant's foot runs on real time. The foot moves toward
+///   the swing's point at no more than `k_gait_swing_rate_mm_s` and lands where that leaves it; a
+///   landing inside the sub-step spends the rest of it planted.
 inline void gaitStepSwinging(GaitState& state, GaitFoot which, GaitFootStepInput const& in) {
     FootGait& foot = state.feet[toUnderlying(which)];
-    foot.swing_elapsed_ns += in.dt_ns;
-    if (foot.swing_elapsed_ns < foot.swing_total_ns) return;
     bool const planting = state.plant_active && state.plant_foot == which;
+    if (!planting && foot.swing_cadence != in.cadence) {
+        double const share = foot.swing_elapsed_ns / foot.swing_total_ns;
+        foot.swing_total_ns = std::max(foot.swing_total_ns * foot.swing_cadence / in.cadence,
+                                       static_cast<double>(k_gait_min_swing_ns));
+        foot.swing_elapsed_ns = share * foot.swing_total_ns;
+        foot.swing_cadence = in.cadence;
+    }
+    foot.swing_elapsed_ns += in.dt_ns;
     FootStep const landing = gaitLanding(which, in.travel, in.suit, in.speed);
     double const land_right =
         (planting ? state.plant_landing_right : landing.right).numerical_value_in(mm);
     double const land_forward =
         (planting ? state.plant_landing_forward : landing.forward).numerical_value_in(mm);
-    double const rest_s = (foot.swing_elapsed_ns - foot.swing_total_ns) * 1e-9;
-    GaitConfined const at = gaitConfine(land_right - in.vr * rest_s, land_forward - in.vf * rest_s,
-                                        in.radius, gaitSide(which));
-    foot.planted = true;
+    double const p = std::min(foot.swing_elapsed_ns / foot.swing_total_ns, 1.0);
+    double const eased = p * p * (3.0 - 2.0 * p);
+    double const from_right = foot.lift_off_right.numerical_value_in(mm);
+    double const from_forward = foot.lift_off_forward.numerical_value_in(mm);
+    double const now_right = foot.right.numerical_value_in(mm);
+    double const now_forward = foot.forward.numerical_value_in(mm);
+    double const to_right = from_right + (land_right - from_right) * eased - now_right;
+    double const to_forward = from_forward + (land_forward - from_forward) * eased - now_forward;
+    double const gap = std::hypot(to_right, to_forward);
+    double const limit = k_gait_swing_rate_mm_s * in.dt_ns * 1e-9;
+    double const move = gap > limit ? limit / gap : 1.0;
+    double const side = gaitSide(which);
+    double const rest_s = std::max(foot.swing_elapsed_ns - foot.swing_total_ns, 0.0) * 1e-9;
+    bool const lands = foot.swing_elapsed_ns >= foot.swing_total_ns;
+    GaitConfined const at =
+        gaitConfine(now_right + to_right * move - in.vr * rest_s,
+                    now_forward + to_forward * move - in.vf * rest_s, in.radius, side);
     foot.right = at.right * mm;
     foot.forward = at.forward * mm;
+    if (!lands) return;
+    foot.planted = true;
     foot.swing_elapsed_ns = 0.0;
     foot.swing_total_ns = 0.0;
     if (planting) {
         foot.held = true;
         state.plant_active = false;
         gaitRebase(state, which);
-    } else if (gaitFootCycle(which, state.phase) >= k_gait_stance_share_max) {
-        gaitRebase(state, which);
     }
 }
 
-/// \brief The pitch `which` asks for now: for a held foot `P * min(0, w)^2`, `w = dot(offset - mid,
-///   t) / A` clamped to [-1, 1], which passes through 0 with the travel `t` (the foot pushes off
-///   behind the body); for any other planted foot 0; for a swinging foot `gaitSwingPitch`.
+/// \brief The pitch `which` asks for now: for a planted foot, with `w = dot(offset - mid, t) / A`
+///   clamped to [-1, 0], which passes through 0 with the travel `t`: `P * w^2 * m` when held (the
+///   foot pushes off behind the body), else `gaitHeelLead(...) * -w`; for a swinging foot
+///   `gaitSwingPitch`.
 [[nodiscard]] inline double gaitTargetPitch(GaitState const& state, GaitFoot which,
                                             GaitFootStepInput const& in) {
     FootGait const& foot = state.feet[toUnderlying(which)];
+    double const lead = gaitHeelLead(in.suit, in.speed, in.travel, in.view_elevation);
     if (!foot.planted) {
-        return gaitSwingPitch(in.speed, foot.swing_elapsed_ns / foot.swing_total_ns,
+        return gaitSwingPitch(in.speed, foot.swing_elapsed_ns / foot.swing_total_ns, lead,
                               in.view_elevation);
     }
     GaitSweep const sweep = gaitSweep(in.suit, in.speed, in.travel);
-    if (!foot.held || sweep.half <= 0.0) return 0.0;
+    if (sweep.half <= 0.0) return 0.0;
     double const mid = gaitSide(which) * std::abs(sweep.sr);
     double const w = std::clamp(((foot.right.numerical_value_in(mm) - mid) * in.travel.right +
                                  foot.forward.numerical_value_in(mm) * in.travel.forward) /
                                     sweep.half,
                                 -1.0, 0.0);
+    if (!foot.held) return lead * -w;
     return gaitToeOff(in.speed) * w * w * gaitLookShare(in.view_elevation);
 }
 
@@ -551,28 +605,35 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
 /// \detail `u` the foot's cycle position (`phase` for the right, `frac(phase + 1/2)` for the
 ///   left), `b = gaitStanceShare(suit, speed, travel)`, `A`, `sr`, `sf`, `side` as `gaitLanding`.
 ///   Stance (`u < b`): `w = 1 - 2 u / b`, `right = sr * w + side * |sr|`, `forward = sf * w`,
-///   `lift` and `pitch` zero. Swing (`u >= b`): `p = (u - b) / (1 - b)`, `h = p^2 (3 - 2p)`,
-///   `(right, forward)` from `(-sr + side |sr|, -sf)` to the landing by `h`, `pitch = P * sin(pi
-///   p)^2 * m` (`m` as `gaitSwingLift`), `lift = gaitSwingLift(suit, speed, A, view_elevation) *
-///   sin(pi * p^0.7) + toe * sin(pitch)`. `P = gaitToeOff(speed)`, `toe = restLegLength(suit) *
-///   k_gait_toe_leg_share`. Continuous in `phase`, also across the wrap from just below 1 to 0. The
-///   pitch never changes faster than `k_gait_pitch_rate`. During stance the foot moves back at `2 A
-///   / (b / gaitCadence(suit, speed))`, which is `speed` for a unit travel below the stance cap:
-///   the steady foot does not slide on the ground. The two feet are half a cycle apart. `lift >=
-///   0`, and it is 0 in stance. The right foot's `right` is never negative, the left's never
-///   positive: the legs do not cross. Pure.
+///   `pitch = Q * max(0, -w)`, `Q = gaitHeelLead`, `lift = toe * sin(pitch)`. Swing (`u >= b`): `p
+///   = (u - b) / (1 - b)`, `h = p^2 (3 - 2p)`,
+///   `(right, forward)` from `(-sr + side |sr|, -sf)` to the landing by `h`, `pitch =
+///   gaitSwingPitch(speed, p, Q, view_elevation)`, so stance and swing meet at `Q`, `lift =
+///   gaitSwingLift(suit, speed, A, view_elevation) * sin(pi * p^0.7) + toe * sin(pitch)`. `P =
+///   gaitToeOff(speed)`, `toe = restLegLength(suit) * k_gait_toe_leg_share`. Continuous in `phase`,
+///   also across the wrap from just below 1 to 0. The pitch never changes faster than
+///   `k_gait_pitch_rate`. During stance the foot moves back at `2 A / (b / gaitCadence(suit,
+///   speed))`, which is `speed` for a unit travel below the stance cap: the steady foot does not
+///   slide on the ground. The two feet are half a cycle apart. `lift >= 0`, and in stance it only
+///   clears the raised heel. The right foot's `right` is never negative, the left's never positive:
+///   the legs do not cross. Pure.
 [[nodiscard]] inline FootStep steadyFootStep(suit::SuitType suit, GaitFoot foot, GaitTravel travel,
                                              Speed speed, double phase, double view_elevation) {
     double const u = detail::gaitFootCycle(foot, phase);
     double const stance = gaitStanceShare(suit, speed, travel);
+    double const lead = detail::gaitHeelLead(suit, speed, travel, view_elevation);
     detail::GaitSweep const sweep = detail::gaitSweep(suit, speed, travel);
     double const offset = detail::gaitSide(foot) * std::abs(sweep.sr);
     if (u < stance) {
         double const w = 1.0 - 2.0 * u / stance;
-        return FootStep{.right = (sweep.sr * w + offset) * mm, .forward = (sweep.sf * w) * mm};
+        double const pitch = lead * std::max(0.0, -w);
+        return FootStep{.right = (sweep.sr * w + offset) * mm,
+                        .forward = (sweep.sf * w) * mm,
+                        .lift = restLegLength(suit) * k_gait_toe_leg_share * std::sin(pitch),
+                        .pitch = pitch};
     }
     double const p = (u - stance) / (1.0 - stance);
-    return detail::gaitSwingFoot(suit, p, detail::gaitSwingPitch(speed, p, view_elevation),
+    return detail::gaitSwingFoot(suit, p, detail::gaitSwingPitch(speed, p, lead, view_elevation),
                                  (offset - sweep.sr) * mm, -sweep.sf * mm,
                                  gaitLanding(foot, travel, suit, speed),
                                  gaitSwingLift(suit, speed, sweep.half * mm, view_elevation));
@@ -596,6 +657,7 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
     Speed const speed = speed_mm_s * mm / s;
     double const stance = gaitStanceShare(suit, speed, travel);
     double const cadence = gaitCadence(suit, speed);
+    double const lead = detail::gaitHeelLead(suit, speed, travel, sample.view_elevation);
     detail::GaitSweep const sweep = detail::gaitSweep(suit, speed, travel);
     for (GaitFoot const which : {GaitFoot::k_left, GaitFoot::k_right}) {
         FootGait& foot = state.feet[toUnderlying(which)];
@@ -605,17 +667,21 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
             double const w = 1.0 - 2.0 * u / stance;
             foot.right = (sweep.sr * w + offset) * mm;
             foot.forward = (sweep.sf * w) * mm;
+            foot.pitch = lead * std::max(0.0, -w);
             continue;
         }
+        double const p = (u - stance) / (1.0 - stance);
+        double const eased = p * p * (3.0 - 2.0 * p);
+        FootStep const landing = gaitLanding(which, travel, suit, speed);
         foot.planted = false;
-        foot.right = (offset - sweep.sr) * mm;
-        foot.forward = -sweep.sf * mm;
-        foot.lift_off_right = foot.right;
-        foot.lift_off_forward = foot.forward;
+        foot.lift_off_right = (offset - sweep.sr) * mm;
+        foot.lift_off_forward = -sweep.sf * mm;
+        foot.right = foot.lift_off_right + (landing.right - foot.lift_off_right) * eased;
+        foot.forward = foot.lift_off_forward + (landing.forward - foot.lift_off_forward) * eased;
         foot.swing_total_ns = (1.0 - stance) / cadence * 1e9;
         foot.swing_elapsed_ns = (u - stance) / cadence * 1e9;
-        foot.pitch =
-            detail::gaitSwingPitch(speed, (u - stance) / (1.0 - stance), sample.view_elevation);
+        foot.swing_cadence = cadence;
+        foot.pitch = detail::gaitSwingPitch(speed, p, lead, sample.view_elevation);
     }
     return state;
 }
@@ -631,29 +697,33 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
 ///   exactly `-(dot(v, right), dot(v, forward)) * elapsed` while nothing below acts on it, so it
 ///   does not slide on the ground. It lifts past its sweep's end, at the edge of its reach moving
 ///   outward, when it would cross to the other side, or at `k_gait_stance_share_max` of its cycle;
-///   a held foot only by reach or by crossing. A swinging foot lands when its swing time is over.
+///   a held foot only by reach or by crossing. A swing's clock runs on the cycle: it follows the
+///   cadence, not below `k_gait_min_swing_ns`, so a normal swing ends at the end of the foot's
+///   cycle whether the cadence rose or fell; a plant's landing runs on real time.
 ///   Plant: when `|lagged| >= k_gait_plant_min_speed` and `dot(v, lagged) < k_gait_plant_ratio *
 ///   |lagged|^2`, once per such episode, the foot on the old travel side (for a mostly fore-aft
 ///   travel: the planted foot furthest along it, else the swinging foot closest to landing)
 ///   stays down if it is planted with its sweep position `w` from `k_gait_plant_hold_w` to
-///   `k_gait_plant_hold_w_max` (1 at the
-///   landing, -1 at lift-off), and is otherwise on the ground within `k_gait_plant_land_ns`, at
-///   `k_gait_plant_land_share` of its landing for the old travel. It is then held. The cycle is
-///   re-based so that foot is at the start of its stance.
-///   Invariants, every call, both feet, every suit and sample, of `gaitFootStep`:
+///   `k_gait_plant_hold_w_max` (1 at the landing, -1 at lift-off), and is otherwise on the ground
+///   within `k_gait_plant_land_ns`, at `k_gait_plant_land_share` of its landing for the old travel.
+///   It is then held. The cycle is re-based so that foot is at the start of its stance. Invariants,
+///   every call, both feet, every suit and sample, of `gaitFootStep`:
 ///   `|(right, forward)| <= legSweepRadius(suit)`; `side * right >= 0`; `lift >= 0`; `0 <= pitch
-///   <= gaitToeOff(speed)`; `0 <= phase < 1`. A steady sample settles onto `steadyFootStep` within
-///   three cycles (within 5 mm). Split independence: the phase of a call and of many short calls
-///   over the same time agree within 0.01 cycles. Pitch: every sub-step of `dt` changes a foot's
-///   `pitch` by at most `k_gait_pitch_rate * dt`, whatever happens to the foot (plant, lift-off,
-///   landing, the sign flip of the travel), and so changes the part of `lift` it causes, `toe *
-///   sin(pitch)`, by at most `toe * k_gait_pitch_rate * dt`; a swing's own lift is 0 at both its
-///   ends. A held foot's pitch rises from 0 as the body moves away from it, through the flip of the
-///   travel. Reversal: from a settled run reversing at `k_run_accel`, the plant's foot is planted
-///   at the zero crossing of the velocity and still 30 ms later, strictly on its own side of its
-///   rest place. A landing with its cycle position at or past `k_gait_stance_share_max` (cadence
-///   fell during the swing) re-bases the cycle to it, so a slowing foot is not lifted again at
-///   once. Pure, deterministic.
+///   <= gaitToeOff(speed)`; `0 <= phase < 1`. From a `settledGait` state, or any running state, a
+///   steady sample tracks `steadyFootStep` within 5 mm after three cycles at its cadence. From
+///   rest (`GaitState{}`) on a `k_run_accel` ramp to `k_run_top_speed`, the feet land in step, half
+///   a cycle apart, by 700 ms after the ramp starts. Split independence: the phase of a
+///   call and of many short calls over the same time agree within 0.01 cycles. Bounds: every
+///   sub-step of `dt` changes the pitch `gaitFootStep` reads by at most `k_gait_pitch_rate * dt`,
+///   whatever happens to the foot (plant, lift-off, landing, the sign flip of the travel), and so
+///   the part of `lift` it causes, `toe * sin(pitch)`, by at most `toe * k_gait_pitch_rate * dt`;
+///   a swinging foot's `(right, forward)` moves by at most `k_gait_swing_rate_mm_s * dt` (so a
+///   plant or a change of plant under a running swing does not jump), and a landing leaves it there
+///   (plus the body's own travel for the rest of that sub-step), so a plant's foot may land short
+///   of its point; a swing's own lift is 0 at both its ends. A held foot's pitch rises from 0 as
+///   the body moves away from it, through the flip of the travel. Reversal: from a settled run
+///   reversing at `k_run_accel`, the plant's foot is planted at the zero crossing of the velocity
+///   and still 30 ms later, strictly on its own side of its rest place. Pure, deterministic.
 [[nodiscard]] inline GaitState advanceGait(GaitState const& state, suit::SuitType suit,
                                            GaitSample const& sample, std::int64_t elapsed_ns) {
     if (elapsed_ns <= 0) return state;
@@ -667,10 +737,10 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
 
 /// \brief `foot`'s step in `state` for `sample`.
 /// \pre as `advanceGait`.
-/// \detail Planted: `(right, forward)` the stored offset, `pitch` the stored pitch, `lift = toe *
-///   sin(pitch)`. Swinging: as `steadyFootStep`'s swing with the stored pitch, from the stored
-///   lift-off point to the current landing (the plant's stored point for the plant's foot), `p` the
-///   swing time share. The stored pitch is capped at `gaitToeOff` of the lagged speed. Pure.
+/// \detail `(right, forward)` the stored offset, `pitch` the stored pitch capped at `gaitToeOff` of
+///   the lagged speed (the cap falls slower than `k_gait_pitch_rate`, so the read pitch keeps that
+///   bound). Planted: `lift = toe * sin(pitch)`. Swinging: as `steadyFootStep`'s swing, `p` the
+///   swing time share. Pure.
 [[nodiscard]] inline FootStep gaitFootStep(GaitState const& state, GaitFoot foot,
                                            suit::SuitType suit, GaitSample const& sample) {
     FootGait const& gait = state.feet[toUnderlying(foot)];
@@ -684,14 +754,10 @@ inline FootStep gaitLanding(GaitFoot foot, GaitTravel travel, suit::SuitType sui
                         .lift = restLegLength(suit) * k_gait_toe_leg_share * std::sin(pitch),
                         .pitch = pitch};
     }
-    FootStep landing = gaitLanding(foot, travel, suit, speed);
-    if (state.plant_active && state.plant_foot == foot) {
-        landing.right = state.plant_landing_right;
-        landing.forward = state.plant_landing_forward;
-    }
     double const p = std::clamp(gait.swing_elapsed_ns / gait.swing_total_ns, 0.0, 1.0);
     return detail::gaitSwingFoot(
-        suit, p, pitch, gait.lift_off_right, gait.lift_off_forward, landing,
+        suit, p, pitch, gait.right, gait.forward,
+        FootStep{.right = gait.right, .forward = gait.forward},
         gaitSwingLift(suit, speed, sweep.half * mm, sample.view_elevation));
 }
 

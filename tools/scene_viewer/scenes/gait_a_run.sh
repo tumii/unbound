@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Running: each suit holds its largest hand-held gun (the light's small grenade launcher, the
-# medium's and heavy's medium chaingun) at a level look on the flat map,
-# at 1280x720. Output: <out>/<suit>_<shot>/.
-# - run_forward (side view): running forward from 200 ms, sampled every 40 ms from 1200 to 1640 ms,
+# Running: each suit holds a gun it carries at a level look on the flat map, at 1280x720. Output:
+# <out>/<suit>_<shot>/.
+# - run_forward (side view): running forward from 200 ms, sampled every 40 ms from 3000 to 3440 ms,
 #   one cycle at top speed.
 # - run_sideways (front view from 6 m, both feet and the ground in frame): running to the right,
 #   sampled likewise.
+# - medium_start (side view, medium only): the start-up from standing, every 40 ms from 300 to 1100
+#   ms; the feet fall into step and the strides lengthen.
 # Correct: a run at about two strides a second, a long reach, heels kicking up behind, both feet in
 # the air between landings; sideways a quick side run with the feet on their own sides; the upper
 # body, gun and hands as when standing but a few centimetres lower. Wrong: fast scurrying or a walk;
@@ -17,11 +18,11 @@ cd "$(git rev-parse --show-toplevel)"
 
 out="${1:-/tmp/unbound_sv/gait_a_run}"
 shift || true
-at="1200,1240,1280,1320,1360,1400,1440,1480,1520,1560,1600,1640"
+at="3000,3040,3080,3120,3160,3200,3240,3280,3320,3360,3400,3440"
 for suit in light medium heavy; do
     if [[ "$suit" == light ]]; then
-        weapons="melee,pistol,grenade_launcher_s,none,none,none"
-        largest_slot=2
+        weapons="melee,pistol,none,none,none,none"
+        largest_slot=1
     else
         weapons="melee,pistol,chaingun_s,chaingun_m,none,none"
         largest_slot=3
@@ -34,7 +35,7 @@ for suit in light medium heavy; do
         --distance 3500 \
         --size 1280x720 \
         --map flat \
-        --do "switch:${largest_slot}@0,move:f:1800@200" \
+        --do "switch:${largest_slot}@0,move:f:3500@200" \
         --at "$at" \
         "$@"
     bazel-bin/tools/scene_viewer/scene_viewer \
@@ -45,7 +46,18 @@ for suit in light medium heavy; do
         --distance 6000 \
         --size 1280x720 \
         --map flat \
-        --do "switch:${largest_slot}@0,move:r:1800@200" \
+        --do "switch:${largest_slot}@0,move:r:3500@200" \
         --at "$at" \
         "$@"
 done
+bazel-bin/tools/scene_viewer/scene_viewer \
+    --out "$out/medium_start" \
+    --suit medium \
+    --weapons melee,pistol,chaingun_s,chaingun_m,none,none \
+    --camera side \
+    --distance 3500 \
+    --size 1280x720 \
+    --map flat \
+    --do "switch:3@0,move:f:3500@200" \
+    --at "$(seq -s, 300 40 1100)" \
+    "$@"
