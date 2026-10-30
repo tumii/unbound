@@ -60,9 +60,6 @@ using unbound::weapon::WeaponType;
 TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterministic) {
     SceneScript script;
     script.agents.resize(2);
-    script.agents[0].suit = script.suit;
-    script.agents[0].weapons = script.weapons;
-    script.agents[0].grenade = script.grenade;
     script.agents[0].suit = unbound::suit::SuitType::k_light;
     script.agents[0].team = 1;
     script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
@@ -87,6 +84,9 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
     ASSERT_EQ(last_tick, 150);
 
     SceneSetup const setup = buildSceneSetup(script, flatFloor(), config);
+    // The damage below proves nothing unless the ego really carries what agents[0] names.
+    std::size_t const scripted_slot = static_cast<std::size_t>(unbound::InventorySlot::k_weapon_2);
+    EXPECT_EQ(setup.world.agents[0].spawn.loadout.weapons[scripted_slot], WeaponType::k_chaingun_s);
     WorldState world = setup.world;
     std::string trace;
     for (std::int64_t tick = 0; tick <= last_tick; ++tick) {
@@ -128,9 +128,6 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
 // shuriken)).has_explosion is false), and a deterministic replay.
 TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion) {
     SceneScript script;
-    // The ego's (agents[0]) own suit/weapons are resolved through resolveLoadout off the
-    // SceneScript's TOP-LEVEL suit/weapons fields (its own doc comment), not agents[0]'s own --
-    // those only carry team/placement/yaw for the ego; agents[1] (i >= 1) uses its own fields.
     script.suit = unbound::suit::SuitType::k_heavy;
     script.weapons =
         std::array<WeaponType, k_inventory_slot_count>{WeaponType::k_melee,

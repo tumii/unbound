@@ -650,6 +650,43 @@ TEST(BuildPreviewOverlaysGrappleTest, AMissGivesTheShellWithoutAnOrb) {
     EXPECT_FALSE(out.grapple_aim->orb.has_value());
 }
 
+// `path_held` steers the path tube alone: the grapple help keeps reading `held`.
+TEST(BuildPreviewOverlaysGrappleTest, PathHeldMovesTheTubeAndLeavesTheGrappleAimOnHeld) {
+    Scene scene;
+    scene.world.agents[0] = chargingGrappler(scene.world.agents[0]);
+    PreviewOverlayInputs in = scene.inputs();
+    in.show_path = true;
+    in.held.aim_target = Vec3Point<ExactLength>{5000 * mm, 0 * mm, 900 * mm};
+    PlayerControls path_held = in.held;
+    path_held.aim_target = Vec3Point<ExactLength>{2000 * mm, 2000 * mm, 0 * mm};
+    path_held.move_forward = true;
+
+    PreviewOverlays const held_only = buildPreviewOverlays(in, egoColorScene(), k_palette);
+    PreviewOverlayInputs as_path = in;
+    as_path.held = path_held;
+    PreviewOverlays const path_as_held = buildPreviewOverlays(as_path, egoColorScene(), k_palette);
+    in.path_held = path_held;
+    PreviewOverlays const both = buildPreviewOverlays(in, egoColorScene(), k_palette);
+
+    ASSERT_TRUE(both.grapple_aim.has_value());
+    ASSERT_TRUE(held_only.grapple_aim.has_value());
+    ASSERT_TRUE(both.grapple_aim->orb.has_value());
+    ASSERT_TRUE(held_only.grapple_aim->orb.has_value());
+    EXPECT_EQ(both.grapple_aim->orb->center_mm.x, held_only.grapple_aim->orb->center_mm.x);
+    EXPECT_EQ(both.grapple_aim->orb->center_mm.y, held_only.grapple_aim->orb->center_mm.y);
+    EXPECT_EQ(both.grapple_aim->orb->center_mm.z, held_only.grapple_aim->orb->center_mm.z);
+
+    ASSERT_EQ(both.tubes.size(), 1U);
+    ASSERT_EQ(path_as_held.tubes.size(), 1U);
+    ASSERT_EQ(held_only.tubes.size(), 1U);
+    ASSERT_EQ(both.tubes[0].centers_mm.size(), path_as_held.tubes[0].centers_mm.size());
+    for (std::size_t i = 0; i < both.tubes[0].centers_mm.size(); ++i) {
+        EXPECT_EQ(both.tubes[0].centers_mm[i].x, path_as_held.tubes[0].centers_mm[i].x);
+        EXPECT_EQ(both.tubes[0].centers_mm[i].y, path_as_held.tubes[0].centers_mm[i].y);
+    }
+    EXPECT_NE(both.tubes[0].centers_mm.back().x, held_only.tubes[0].centers_mm.back().x);
+}
+
 TEST(BuildPreviewOverlaysGrappleTest, AbsentWhenNotChargingOrWithoutABody) {
     Scene scene;
     PreviewOverlayInputs idle = scene.inputs();

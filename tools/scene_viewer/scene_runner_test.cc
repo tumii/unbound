@@ -5,20 +5,29 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/loadout_config.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/look_at.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/viewer_stage.hpp"
+#include "tools/scene_viewer/scene_map.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
 #include "unbound/common/angle.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -32,6 +41,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/kinematics/suit.hpp"
 #include "unbound/kinematics/weapon_pose.hpp"
+#include "unbound/kinematics/wrist_laser.hpp"
 #include "unbound/state/agent.hpp"
 #include "unbound/state/agent_presentation.hpp"
 #include "unbound/state/controls.hpp"
@@ -83,6 +93,7 @@ using unbound::tools::firstDivergingTick;
 using unbound::tools::k_aim_distance_mm;
 using unbound::tools::lastSceneTick;
 using unbound::tools::SceneAction;
+using unbound::tools::SceneCamera;
 using unbound::tools::sceneInputsForTick;
 using unbound::tools::SceneScript;
 using unbound::tools::SceneSetup;
@@ -802,6 +813,495 @@ TEST(BuildSceneSetupTest, SeedsEachRubberPatchAtTheFirstTickInOrder) {
     EXPECT_QUANTITY_EQ(patches[1].center.x, -300 * mm);
     EXPECT_QUANTITY_EQ(patches[1].center.y, 11 * mm);
     EXPECT_QUANTITY_EQ(patches[1].center.z, 7 * mm);
+}
+
+// -- Parsed scenes -----------------------------------------------------------------------------
+
+constexpr std::array<std::string_view, 3> k_suit_names{"light", "medium", "heavy"};
+
+SceneScript parsedScript(std::vector<std::string_view> args) {
+    args.insert(args.begin(), {"--out", "/tmp/s"});
+    std::variant<SceneScript, std::string> result = unbound::tools::parseSceneArgs(args);
+    if (std::holds_alternative<std::string>(result)) {
+        ADD_FAILURE() << "parse failed: " << std::get<std::string>(result);
+        SceneScript fallback;
+        fallback.agents.resize(1);
+        return fallback;
+    }
+    return std::get<SceneScript>(std::move(result));
+}
+
+std::int64_t surfaceMm(unbound::GameMap const& map, double x_mm, double y_mm) {
+    return std::llround(
+        unbound::spawnSurfaceHeight(map, x_mm * mm, y_mm * mm).numerical_value_in(mm));
+}
+
+unbound::StructurePrimitive boxAt(double x_mm, double z_mm) {
+    unbound::StructurePrimitive box;
+    box.center_x_mm = x_mm;
+    box.center_z_mm = z_mm;
+    box.half_x_mm = box.half_y_mm = box.half_z_mm = 1000.0;
+    return box;
+}
+
+// -- spawnOnSurface -----------------------------------------------------------------------------
+
+TEST(SpawnOnSurfaceTest, TheEgoStandsOnThePillarOfTheStage) {
+    unbound::GameMap const stage = unbound::viewerStageMap();
+    SceneSetup const setup = buildSceneSetup(parsedScript({}), stage, GameConfig{});
+    EXPECT_EQ(toMillimeters(setup.world.agents[0].live.body.position.z), surfaceMm(stage, 0, 0));
+}
+
+TEST(SpawnOnSurfaceTest, AStructureToppedColumnLandsOnTheStructure) {
+    unbound::GameMap map = flatFloor();
+    map.structures.push_back(boxAt(2000.0, 3000.0));
+    std::int64_t const top = surfaceMm(map, 2000, 0);
+    ASSERT_GT(top, surfaceMm(map, -6000, 0));
+
+    SceneSetup const setup = buildSceneSetup(parsedScript({}), map, GameConfig{});
+    PlayerState const moved = unbound::tools::spawnOnSurface(map, [&] {
+        PlayerState state = setup.world.agents[0];
+        state.live.body.position.x = exactLengthFromMm(2000);
+        return state;
+    }());
+    EXPECT_EQ(toMillimeters(moved.live.body.position.z), top);
+}
+
+// -- buildSceneSetup, staging -------------------------------------------------------------------
+
+TEST(BuildSceneSetupTest, SpawnXyZWinsOverSpawnAir) {
+    SceneScript const script = parsedScript({"--spawn", "air", "--spawn-xy", "100,200,750"});
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    EXPECT_EQ(toMillimeters(setup.world.agents[0].live.body.position.z), 750);
+}
+
+TEST(BuildSceneSetupTest, ASlotAppliesWhenOccupiedAndKeepsTheDefaultWhenEmptyForEverySuit) {
+    for (std::string_view const suit : k_suit_names) {
+        bool saw_occupied = false;
+        bool saw_empty = false;
+        for (int slot = 0; slot < static_cast<int>(k_inventory_slot_count); ++slot) {
+            SCOPED_TRACE(std::string(suit) + " slot " + std::to_string(slot));
+            std::string const token = std::to_string(slot);
+            SceneScript const script = parsedScript({"--suit", suit, "--slot", token});
+            SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+            PlayerState const& ego = setup.world.agents[0];
+            auto const& weapons = ego.spawn.loadout.weapons;
+            bool const occupied = weapons[static_cast<std::size_t>(slot)] != WeaponType::k_none;
+            (occupied ? saw_occupied : saw_empty) = true;
+            EXPECT_EQ(ego.live.slots.current, occupied ? slot : unbound::defaultSpawnSlot(weapons));
+        }
+        EXPECT_TRUE(saw_occupied) << suit;
+        EXPECT_TRUE(saw_empty) << suit;
+    }
+}
+
+TEST(BuildSceneSetupTest, EachStructureReachesTheMapInOrderAfterTheBox) {
+    SceneScript const script = parsedScript({"--box", "3000", "--structure", "box:1,2,3,4,5,6",
+                                             "--structure", "wedge:-1,-2,-3,10,20,30,90"});
+    unbound::GameMap const base = flatFloor();
+    SceneSetup const setup = buildSceneSetup(script, base, GameConfig{});
+    std::size_t const before = base.structures.size();
+    ASSERT_EQ(setup.map.structures.size(), before + 3);
+
+    unbound::StructurePrimitive const& box = setup.map.structures[before + 1];
+    EXPECT_EQ(box.kind, unbound::StructureKind::k_box);
+    EXPECT_DOUBLE_EQ(box.center_x_mm, 1.0);
+    EXPECT_DOUBLE_EQ(box.center_y_mm, 2.0);
+    EXPECT_DOUBLE_EQ(box.center_z_mm, 3.0);
+    EXPECT_DOUBLE_EQ(box.half_x_mm, 4.0);
+    EXPECT_DOUBLE_EQ(box.half_y_mm, 5.0);
+    EXPECT_DOUBLE_EQ(box.half_z_mm, 6.0);
+    EXPECT_DOUBLE_EQ(box.yaw_rad, 0.0);
+
+    unbound::StructurePrimitive const& wedge = setup.map.structures[before + 2];
+    EXPECT_EQ(wedge.kind, unbound::StructureKind::k_wedge);
+    EXPECT_DOUBLE_EQ(wedge.center_x_mm, -1.0);
+    EXPECT_DOUBLE_EQ(wedge.half_z_mm, 30.0);
+    EXPECT_NEAR(wedge.yaw_rad, std::numbers::pi / 2.0, 1e-9);
+}
+
+// -- resolveLoadout -----------------------------------------------------------------------------
+
+TEST(ResolveLoadoutTest, WeaponsSetOnAgentZeroAfterParsingReachTheLoadout) {
+    SceneScript script = parsedScript({"--suit", "light"});
+    script.agents[0].weapons = std::array<WeaponType, k_inventory_slot_count>{
+        WeaponType::k_melee, WeaponType::k_pistol, WeaponType::k_chaingun_s,
+        WeaponType::k_none,  WeaponType::k_none,   WeaponType::k_none};
+    Loadout const loadout = unbound::tools::resolveLoadout(script, GameConfig{});
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+              WeaponType::k_pistol);
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)],
+              WeaponType::k_chaingun_s);
+}
+
+TEST(ResolveLoadoutTest, TheTopLevelFieldsAreNotRead) {
+    SceneScript script = parsedScript({"--suit", "light"});
+    Loadout const before = unbound::tools::resolveLoadout(script, GameConfig{});
+    script.weapons = std::array<WeaponType, k_inventory_slot_count>{
+        WeaponType::k_melee, WeaponType::k_none, WeaponType::k_none,
+        WeaponType::k_none,  WeaponType::k_none, WeaponType::k_none};
+    script.grenade =
+        unbound::weapon::armThrowWeapon(ImpactBehavior::k_sticky, PayloadType::k_impulse);
+    Loadout const after = unbound::tools::resolveLoadout(script, GameConfig{});
+    EXPECT_EQ(after.weapons, before.weapons);
+    EXPECT_EQ(unbound::armWeapon(after), unbound::armWeapon(before));
+}
+
+TEST(ResolveLoadoutTest, NoGrenadeKeepsTheLoadoutsThrowableAndASetOneReplacesIt) {
+    SceneScript script = parsedScript({"--suit", "medium"});
+    EXPECT_EQ(unbound::armWeapon(unbound::tools::resolveLoadout(script, GameConfig{})),
+              unbound::armWeapon(unbound::defaultLoadout(unbound::suit::SuitType::k_medium)));
+
+    WeaponType const sticky =
+        unbound::weapon::armThrowWeapon(ImpactBehavior::k_sticky, PayloadType::k_impulse);
+    ASSERT_NE(sticky,
+              unbound::armWeapon(unbound::defaultLoadout(unbound::suit::SuitType::k_medium)));
+    script.agents[0].grenade = sticky;
+    EXPECT_EQ(unbound::armWeapon(unbound::tools::resolveLoadout(script, GameConfig{})), sticky);
+}
+
+// -- sceneOrbitCameraPose -----------------------------------------------------------------------
+
+unbound::Vec3d centreMm(PlayerState const& agent) {
+    unbound::Vec3<unbound::Length> const c = unbound::toLength(agentCapsuleCentre(agent));
+    return {c.x.numerical_value_in(mm), c.y.numerical_value_in(mm), c.z.numerical_value_in(mm)};
+}
+
+unbound::Vec3d poseForward(unbound::CameraPose const& pose) {
+    return {std::cos(pose.pitch_rad) * std::cos(pose.yaw_rad),
+            std::cos(pose.pitch_rad) * std::sin(pose.yaw_rad), std::sin(pose.pitch_rad)};
+}
+
+double length(unbound::Vec3d const& v) { return std::sqrt(unbound::dot(v, v)); }
+
+double rayMissMm(unbound::CameraPose const& pose, unbound::Vec3d const& point) {
+    unbound::Vec3d const to_point = point - pose.position_mm;
+    unbound::Vec3d const forward = poseForward(pose);
+    return length(to_point - forward * unbound::dot(to_point, forward));
+}
+
+std::optional<unbound::CameraPose> orbitPose(std::string_view camera, std::string_view suit,
+                                             double yaw_deg, PlayerState* agent) {
+    SceneScript script = parsedScript({"--suit", suit, "--camera", camera});
+    script.agents[0].yaw_deg = yaw_deg;
+    WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+    *agent = world.agents[0];
+    return unbound::tools::sceneOrbitCameraPose(script, world);
+}
+
+TEST(SceneOrbitCameraPoseTest, EveryOtherCameraHasNoOrbitPose) {
+    for (SceneCamera const camera : {SceneCamera::k_first, SceneCamera::k_third}) {
+        SceneScript script = parsedScript({});
+        script.camera = camera;
+        WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+        EXPECT_FALSE(unbound::tools::sceneOrbitCameraPose(script, world).has_value());
+    }
+}
+
+TEST(SceneOrbitCameraPoseTest, AnAbsentCameraAgentHasNoPose) {
+    SceneScript const script = parsedScript({"--agent", "x=3000", "--camera-agent", "1"});
+    WorldState world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+    world.agents.pop_back();
+    EXPECT_FALSE(unbound::tools::sceneOrbitCameraPose(script, world).has_value());
+}
+
+TEST(SceneOrbitCameraPoseTest, EachCameraStandsItsDistanceOffAndLooksThroughTheCapsuleCentre) {
+    double const distance_mm = SceneScript{}.distance_mm;
+    for (std::string_view const camera : {"front", "back", "side", "top"}) {
+        for (std::string_view const suit : k_suit_names) {
+            for (double const yaw_deg : {0.0, 70.0}) {
+                SCOPED_TRACE(std::string(camera) + " " + std::string(suit));
+                PlayerState agent;
+                std::optional<unbound::CameraPose> const pose =
+                    orbitPose(camera, suit, yaw_deg, &agent);
+                ASSERT_TRUE(pose.has_value());
+                unbound::Vec3d const centre = centreMm(agent);
+                double const from_centre = length(pose->position_mm - centre);
+                if (camera == "top") {
+                    EXPECT_GE(from_centre, distance_mm - 1.0);
+                    EXPECT_NEAR(pose->position_mm.z - centre.z, distance_mm, 1.0);
+                } else {
+                    EXPECT_NEAR(from_centre, distance_mm, 1.0);
+                }
+                EXPECT_LE(rayMissMm(*pose, centre), 1.0);
+            }
+        }
+    }
+}
+
+TEST(SceneOrbitCameraPoseTest, FrontAndBackFaceAcrossThePivotAndSideIsPerpendicular) {
+    for (double const yaw_deg : {0.0, 70.0}) {
+        SCOPED_TRACE(yaw_deg);
+        PlayerState agent;
+        std::optional<unbound::CameraPose> const front =
+            orbitPose("front", "medium", yaw_deg, &agent);
+        std::optional<unbound::CameraPose> const back =
+            orbitPose("back", "medium", yaw_deg, &agent);
+        std::optional<unbound::CameraPose> const side =
+            orbitPose("side", "medium", yaw_deg, &agent);
+        ASSERT_TRUE(front.has_value() && back.has_value() && side.has_value());
+        unbound::Vec3d const centre = centreMm(agent);
+        unbound::Vec3d const front_arm = front->position_mm - centre;
+        unbound::Vec3d const back_arm = back->position_mm - centre;
+        EXPECT_NEAR(length(front_arm + back_arm), 0.0, 1.0);
+
+        double const yaw = unbound::yawFromQuantum(agent.live.look.view_yaw);
+        unbound::Vec3d const forward{std::cos(yaw), std::sin(yaw), 0.0};
+        EXPECT_GT(unbound::dot(front_arm, forward), 0.0);
+        EXPECT_NEAR(unbound::dot(side->position_mm - centre, forward), 0.0, 1.0);
+    }
+}
+
+TEST(SceneOrbitCameraPoseTest, AScriptedLookTurnsTheOrbitWithTheSuit) {
+    SceneScript const script = parsedScript({"--camera", "side", "--do", "look:90,0@0"});
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    WorldState const world = stepScene(script, setup.world, setup.map, 0).world;
+    std::optional<unbound::CameraPose> const pose =
+        unbound::tools::sceneOrbitCameraPose(script, world);
+    ASSERT_TRUE(pose.has_value());
+    double const yaw = unbound::yawFromQuantum(world.agents[0].live.look.view_yaw);
+    ASSERT_NEAR(yaw, std::numbers::pi / 2.0, 0.01);
+    unbound::Vec3d const arm = pose->position_mm - centreMm(world.agents[0]);
+    EXPECT_NEAR(unbound::dot(arm, {std::cos(yaw), std::sin(yaw), 0.0}), 0.0, 1.0);
+}
+
+TEST(SceneOrbitCameraPoseTest, CameraAgentMovesThePivot) {
+    SceneScript const script = parsedScript({"--agent", "x=3000", "--camera-agent", "1"});
+    WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+    std::optional<unbound::CameraPose> const pose =
+        unbound::tools::sceneOrbitCameraPose(script, world);
+    ASSERT_TRUE(pose.has_value());
+    EXPECT_LE(rayMissMm(*pose, centreMm(world.agents[1])), 1.0);
+    EXPECT_NEAR(length(pose->position_mm - centreMm(world.agents[1])), script.distance_mm, 1.0);
+}
+
+TEST(SceneOrbitCameraPoseTest, ADistanceWellPastTwentyMetresIsHonoured) {
+    SceneScript const script = parsedScript({"--distance", "400000"});
+    WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+    std::optional<unbound::CameraPose> const pose =
+        unbound::tools::sceneOrbitCameraPose(script, world);
+    ASSERT_TRUE(pose.has_value());
+    EXPECT_NEAR(length(pose->position_mm - centreMm(world.agents[0])), 400000.0, 1.0);
+}
+
+// -- sceneInputsForTick, laser and aim_point --------------------------------------------------
+
+unbound::PlayerControls const& egoControls(unbound::WorldInput const& input) {
+    return input.agent_inputs[0].controls;
+}
+
+TEST(SceneInputsForTickTest, LaserOnATickZeroSwitchToTheLargeCarrierLeavesTheLatchOff) {
+    Loadout const loadout = unbound::tools::resolveLoadout(parsedScript({"--suit", "heavy"}), {});
+    std::optional<int> large;
+    std::optional<int> plain;
+    for (int slot = 1; slot <= static_cast<int>(InventorySlot::k_weapon_4); ++slot) {
+        if (loadout.weapons[static_cast<std::size_t>(slot)] == WeaponType::k_none) continue;
+        bool const is_large =
+            unbound::carrierClass(unbound::suit::SuitType::k_heavy, loadout.weapons,
+                                  static_cast<InventorySlot>(slot)) ==
+            unbound::weapon::WeaponCategoryType::k_large;
+        (is_large ? large : plain) = slot;
+    }
+    ASSERT_TRUE(large.has_value());
+    ASSERT_TRUE(plain.has_value());
+
+    std::string const plain_token = std::to_string(*plain);
+    std::string const action = "switch:" + std::to_string(*large) + "@0";
+    SceneScript const script =
+        parsedScript({"--suit", "heavy", "--slot", plain_token, "--laser", "--do", action});
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    ASSERT_EQ(setup.world.agents[0].live.slots.current, *plain);
+    WorldState world = setup.world;
+    for (std::int64_t tick = 0; tick < 30; ++tick) {
+        world = stepScene(script, world, setup.map, tick).world;
+    }
+    EXPECT_EQ(world.agents[0].live.slots.current, *large);
+    EXPECT_FALSE(world.agents[0].live.look.large_laser_off);
+}
+
+TEST(SceneInputsForTickTest, LaserIsHeldOnAPlainSlot) {
+    SceneScript const script = parsedScript({"--suit", "medium", "--laser"});
+    SceneSetup const setup = buildSceneSetup(script, flatFloor(), GameConfig{});
+    WorldState world = setup.world;
+    for (std::int64_t tick = 0; tick < 5; ++tick) {
+        EXPECT_TRUE(egoControls(sceneInputsForTick(script, world, tick)).laser_held) << tick;
+        world = stepScene(script, world, setup.map, tick).world;
+    }
+}
+
+TEST(SceneInputsForTickTest, AWinningAimPointIsRoundedAndLeavesTheScriptedView) {
+    SceneScript const script =
+        parsedScript({"--do", "look:30,10@0,aim_point:1000.4,-2000.6,750@0"});
+    WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+    unbound::PlayerControls const controls = egoControls(sceneInputsForTick(script, world, 5));
+    unbound::PlayerInputState const look = unbound::tools::inputForTick(script, 0, 5);
+    ASSERT_TRUE(controls.aim_target.has_value());
+    EXPECT_QUANTITY_EQ(controls.aim_target->x, 1000 * mm);
+    EXPECT_QUANTITY_EQ(controls.aim_target->y, -2001 * mm);
+    EXPECT_QUANTITY_EQ(controls.aim_target->z, 750 * mm);
+    EXPECT_EQ(controls.view_yaw, look.controls.view_yaw);
+    EXPECT_EQ(controls.view_pitch, look.controls.view_pitch);
+}
+
+TEST(SceneInputsForTickTest, ALaterAimAtWinsBackAndATieGoesToAimAt) {
+    for (std::string_view const actions :
+         {"aim_point:1,2,3@0,aim_at:1@100", "aim_at:1@100,aim_point:1,2,3@100"}) {
+        SCOPED_TRACE(actions);
+        SceneScript const script = parsedScript({"--agent", "x=6000", "--do", actions});
+        WorldState const world = buildSceneSetup(script, flatFloor(), GameConfig{}).world;
+        unbound::PlayerControls const controls = egoControls(sceneInputsForTick(script, world, 20));
+        Vec3Point<ExactLength> const centre = agentCapsuleCentre(world.agents[1]);
+        ASSERT_TRUE(controls.aim_target.has_value());
+        EXPECT_QUANTITY_EQ(controls.aim_target->x, centre.x);
+        EXPECT_QUANTITY_EQ(controls.aim_target->z, centre.z);
+    }
+}
+
+// -- Smoke --------------------------------------------------------------------------------------
+
+TEST(SceneSmokeTest, AHeldLaserAimedAtARunnerKeepsItsMarkOnEveryTickPastTheWarmUp) {
+    SceneScript const script =
+        parsedScript({"--map", "flat", "--ego-team", "1", "--suit", "medium", "--laser", "--agent",
+                      "suit=light,team=2,x=20000,y=-6000", "--do", "aim_at:1@0,1:move:l:2000@0"});
+    SceneSetup const setup =
+        buildSceneSetup(script, unbound::tools::resolveSceneMap(script.map_name), GameConfig{});
+    WorldState world = setup.world;
+    std::int64_t const warm_up_ticks =
+        unbound::k_laser_warmup_ns.numerical_value_in(ns) / unbound::k_physics_tick_ns;
+    for (std::int64_t tick = 0; tick < 200; ++tick) {
+        world = stepScene(script, world, setup.map, tick).world;
+        if (tick <= warm_up_ticks) continue;
+        ASSERT_EQ(world.agents[0].live.look.laser_mark, std::optional<std::uint64_t>(1))
+            << "tick " << tick;
+    }
+}
+
+TEST(SceneSmokeTest, AThrownFlagFliesThenRestsAndIsNotGrabbedAgain) {
+    SceneScript const script =
+        parsedScript({"--map", "flat", "--flags", "--do", "throw@100", "--until", "2500"});
+    SceneSetup const setup =
+        buildSceneSetup(script, unbound::tools::resolveSceneMap(script.map_name), GameConfig{});
+    WorldState world = setup.world;
+    std::optional<std::size_t> carried;
+    for (std::size_t i = 0; i < world.flags.size(); ++i) {
+        if (world.flags[i].live.phase == FlagPhase::k_carried) carried = i;
+    }
+    ASSERT_TRUE(carried.has_value());
+
+    bool flew = false;
+    bool rested_after_flying = false;
+    for (std::int64_t tick = 0; tick <= lastSceneTick(script); ++tick) {
+        unbound::tools::SceneTick const stepped = stepScene(script, world, setup.map, tick);
+        world = stepped.world;
+        flew = flew || world.flags[*carried].live.phase == FlagPhase::k_flying;
+        rested_after_flying = rested_after_flying ||
+                              (flew && world.flags[*carried].live.phase == FlagPhase::k_dropped);
+        for (unbound::FlagEvent const& event : stepped.events.flags) {
+            EXPECT_NE(event.kind, unbound::FlagEventKind::k_grabbed) << "tick " << tick;
+        }
+    }
+    EXPECT_TRUE(flew);
+    EXPECT_TRUE(rested_after_flying);
+}
+
+// -- loadSceneConfig ----------------------------------------------------------------------------
+
+class ScopedConfigDir {
+   public:
+    explicit ScopedConfigDir(std::string const& name)
+        : m_dir(std::filesystem::path(::testing::TempDir()) / name) {
+        std::filesystem::remove_all(m_dir);
+        std::filesystem::create_directories(m_dir);
+        ::setenv("UNBOUND_CONFIG_DIR", m_dir.c_str(), 1);
+    }
+    ~ScopedConfigDir() { ::unsetenv("UNBOUND_CONFIG_DIR"); }
+    ScopedConfigDir(ScopedConfigDir const&) = delete;
+    ScopedConfigDir& operator=(ScopedConfigDir const&) = delete;
+
+    [[nodiscard]] std::string path() const { return m_dir.string(); }
+    void write(std::string const& name, std::string const& text) const {
+        std::ofstream(m_dir / name, std::ios::binary) << text;
+    }
+    [[nodiscard]] std::map<std::string, std::string> contents() const {
+        std::map<std::string, std::string> files;
+        for (std::filesystem::directory_entry const& entry :
+             std::filesystem::directory_iterator(m_dir)) {
+            std::ifstream in(entry.path(), std::ios::binary);
+            std::ostringstream text;
+            text << in.rdbuf();
+            files[entry.path().filename().string()] = text.str();
+        }
+        return files;
+    }
+
+   private:
+    std::filesystem::path m_dir;
+};
+
+std::string loadoutsFile(unbound::suit::SuitType suit) {
+    unbound::app::installLoadoutChoices();
+    GameConfig config;
+    unbound::app::loadoutToConfig(config, 1, "fixture", unbound::defaultLoadout(suit));
+    return unbound::serializeGameConfigDomain(unbound::ConfigSection::k_loadouts, config);
+}
+
+TEST(SceneConfigDirTest, FollowsUnboundConfigDir) {
+    ScopedConfigDir const dir("scene_config_dir");
+    EXPECT_EQ(unbound::tools::sceneConfigDir(), dir.path());
+}
+
+TEST(LoadSceneConfigTest, AnAllDefaultScriptReadsNothing) {
+    ScopedConfigDir const dir("scene_config_default");
+    dir.write("default.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_heavy));
+    auto const before = dir.contents();
+
+    GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({}));
+    EXPECT_FALSE(unbound::domainDiffers(unbound::ConfigSection::k_loadouts, config, GameConfig{}));
+    EXPECT_EQ(dir.contents(), before);
+}
+
+TEST(LoadSceneConfigTest, ASavedLoadoutReadsTheDefaultSetAndLeavesTheDirectoryUntouched) {
+    ScopedConfigDir const dir("scene_config_saved");
+    dir.write("default.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_heavy));
+    dir.write("mine.loadouts.cfg", loadoutsFile(unbound::suit::SuitType::k_medium));
+    ASSERT_TRUE(unbound::writeActiveSelectionForName(dir.path(), "mine"));
+    auto const before = dir.contents();
+    ASSERT_TRUE(before.contains("active.cfg"));
+
+    SceneScript const script = parsedScript({"--loadout", "1"});
+    GameConfig const config = unbound::tools::loadSceneConfig(script);
+    EXPECT_EQ(unbound::app::loadoutFromConfig(config, 1).suit, unbound::suit::SuitType::k_heavy);
+    EXPECT_EQ(dir.contents(), before);
+}
+
+TEST(LoadSceneConfigTest, ASavedLoadoutInAnEmptyDirectoryFallsToSchemaDefaultsAndWritesNothing) {
+    ScopedConfigDir const dir("scene_config_empty");
+    GameConfig const config = unbound::tools::loadSceneConfig(parsedScript({"--loadout", "1"}));
+    EXPECT_FALSE(unbound::domainDiffers(unbound::ConfigSection::k_loadouts, config, GameConfig{}));
+    EXPECT_TRUE(dir.contents().empty());
+}
+
+// -- writeSceneTrace ----------------------------------------------------------------------------
+
+TEST(WriteSceneTraceTest, CreatesParentDirectoriesAndHoldsTheText) {
+    std::filesystem::path const root =
+        std::filesystem::path(::testing::TempDir()) / "scene_trace_nested";
+    std::filesystem::remove_all(root);
+    std::filesystem::path const path = root / "a" / "b" / "trace.txt";
+
+    ASSERT_TRUE(unbound::tools::writeSceneTrace("test", path.string(), "tick 0\n"));
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream text;
+    text << in.rdbuf();
+    EXPECT_EQ(text.str(), "tick 0\n");
+}
+
+TEST(WriteSceneTraceTest, AnUnwritablePathReturnsFalse) {
+    std::filesystem::path const file =
+        std::filesystem::path(::testing::TempDir()) / "scene_trace_plain_file";
+    std::ofstream(file) << "x";
+    EXPECT_FALSE(
+        unbound::tools::writeSceneTrace("test", (file / "trace.txt").string(), "tick 0\n"));
 }
 
 }  // namespace

@@ -36,8 +36,13 @@ TEST(ResolveSceneMapTest, NoNameIsTheViewersStage) {
 TEST(ResolveSceneMapTest, FlatIsTheFlatFixture) {
     GameMap const flat = flatGroundMap(k_scene_flat_half_cells);
     expectSameShape(flat, resolveSceneMap("flat"));
-    // and it is not the stage
     EXPECT_FALSE(resolveSceneMap("flat").sky_color.has_value());
+}
+
+TEST(ResolveSceneMapTest, FlatSpansAtLeastFourHundredMetres) {
+    GameMap const flat = resolveSceneMap("flat");
+    EXPECT_GE(flat.width_m, 400.0);
+    EXPECT_GE(flat.depth_m, 400.0);
 }
 
 TEST(ResolveSceneMapTest, AnFpsmapPathIsLoadedAsIs) {
