@@ -8,6 +8,7 @@
 
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/flat_map.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/viewer_stage.hpp"
 
@@ -33,7 +34,7 @@ TEST(ResolveSceneMapTest, NoNameIsTheViewersStage) {
 }
 
 TEST(ResolveSceneMapTest, FlatIsTheFlatFixture) {
-    GameMap const flat = flatFloor();
+    GameMap const flat = flatGroundMap(k_scene_flat_half_cells);
     expectSameShape(flat, resolveSceneMap("flat"));
     // and it is not the stage
     EXPECT_FALSE(resolveSceneMap("flat").sky_color.has_value());

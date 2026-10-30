@@ -91,18 +91,6 @@ using unbound::tools::SceneScript;
 constexpr double k_scripted_fps = 120.0;
 constexpr double k_scripted_ping_ms = 25.0;
 
-// The config directory both the numeric `--loadout` load and every menu's own file listing
-// (config_menu's load/save-as combos, loadout_screen's saved file) read: `UNBOUND_CONFIG_DIR`
-// when set and non-empty, else the game's own runtime `configs/` -- the one rule `resolveLoadout`
-// and the menus share.
-[[nodiscard]] std::string resolveConfigDir() {
-    if (char const* env_dir = std::getenv("UNBOUND_CONFIG_DIR");
-        env_dir != nullptr && env_dir[0] != '\0') {
-        return env_dir;
-    }
-    return unbound::platform::resolveRuntimePath("configs");
-}
-
 // The `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2 with long roster
 // names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a present stats row
 // without a body) and team 2's first carries team 1's flag -- run through ui::buildSpectatorRows
@@ -382,11 +370,9 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    std::string const config_dir = resolveConfigDir();
+    std::string const config_dir = unbound::tools::sceneConfigDir();
     unbound::app::installLoadoutChoices();
-    unbound::GameConfig config = script.loadout_index != 0
-                                     ? unbound::loadGameConfigFromDomains(config_dir)
-                                     : unbound::GameConfig{};
+    unbound::GameConfig config = unbound::tools::loadSceneConfig(script);
 
     std::variant<HudLayoutResolution, std::string> hud_resolved = resolveHudLayout(script);
     if (std::holds_alternative<std::string>(hud_resolved)) {

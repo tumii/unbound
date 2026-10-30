@@ -103,10 +103,9 @@ struct SceneColor {
 enum class SceneMenu { k_none, k_config, k_loadout, k_map_select, k_connecting };
 
 /// \brief Where the scripted agent starts, vertically.
-/// \detail `k_ground` places it standing on the surface under the origin (`classifyVolumeContact`,
-///   falling back to `world::spawnSurfaceHeight` only for the vanishingly-unlikely
-///   unbounded-solid-column case), so ground-gated effects and near-ground shots are live at
-///   `t = 0`; `k_air` keeps `makeSpawnState`'s own 10 m spawn height, falling from there.
+/// \detail `k_ground` places it standing on the highest surface over its column
+///   (`spawnSurfaceHeight`, structures included), so ground-gated effects and near-ground shots are
+///   live at `t = 0`; `k_air` keeps `makeSpawnState`'s own 10 m spawn height, falling from there.
 enum class SceneSpawn { k_ground, k_air };
 
 /// \brief One scripted command and when it starts.
@@ -259,8 +258,8 @@ struct SceneScript {
     std::vector<SceneAction> actions;
 
     std::string out_dir;
-    /// `--map`. Empty (no `--map`) => the viewers' stage (`viewerStageMap`); `"flat"` => the flat
-    /// test-fixture plane (`testing::flatFloor`); a name ending in `.fpsmap` => that file as-is;
+    /// `--map`. Empty (no `--map`) => the viewers' stage (`viewerStageMap`); `"flat"` => the 400 m
+    /// floor (`scene_map.hpp`); a name ending in `.fpsmap` => that file as-is;
     /// otherwise a map name resolved the same way the game resolves `config.map_path`
     /// (`maps/<name>.fpsmap` via `resolveRuntimePath`).
     std::string map_name;
@@ -374,7 +373,7 @@ struct SceneScript {
     /// own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|marker|weapon|grapple`: replaces the loadout's `arm_item`
-    /// after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout` then runs
+    /// after `--loadout`/`--weapons`; `resolveLoadout` then runs
     /// `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of what
     /// `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
     /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
@@ -382,13 +381,10 @@ struct SceneScript {
     /// \todo ISSUE 26-09-03-18 Scene viewer: thrown flag is re-grabbed on landing
     /// \todo ISSUE 26-09-07-16 Scene pictures: railgun back stack, protector arm, thruster
     ArmItem arm_item = ArmItem::k_grenade;
-    /// `--grenade <chassis>:<payload>`, read through `armThrowFromNames`: replaces the EGO's
-    /// loadout's own arm throwable (its `--loadout`'s default or saved value) after
-    /// `--loadout`/`--weapons`/`--arm-item` -- the top-level counterpart to
-    /// `SceneAgentSpec::grenade` (a scripted non-ego `--agent`'s own `grenade=` key), added since a
-    /// kinetic/shock-payload smoke scene needs the EGO itself to throw a specific chassis/payload
-    /// rather than accept `defaultLoadout`'s always-{bouncy, explosive}. `nullopt` (the default)
-    /// leaves the loadout's own throwable untouched.
+    /// `--grenade <chassis>:<payload>`: replaces the ego's arm throwable after
+    /// `--loadout`/`--weapons`/`--arm-item`, copied into `agents[0].grenade`; see
+    /// `SceneAgentSpec::grenade`. Parse input only: the loadout reads `agents[0]`. `nullopt` (the
+    /// default) leaves the loadout's own throwable untouched.
     /// \todo ISSUE 26-09-16-09 Scene grammar: tokens, dash, aim, marker arm
     std::optional<weapon::WeaponType> grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
